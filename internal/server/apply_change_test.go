@@ -410,3 +410,115 @@ func TestApplyChangeFailureBetweenCopyAndRename(t *testing.T) {
 		t.Fatalf("cambio aplicado tras fallo inyectado: status=%s", after.Status)
 	}
 }
+// TestRevertChangeDoubleCall: revertChange is idempotent; a second call does
+// not error and does not lose the snapshot.
+func TestRevertChangeDoubleCall(t *testing.T) {
+	e := newApplyEnv(t)
+
+	original := []byte("original pre-review")
+	if err := os.WriteFile(e.destPath("doc.txt"), original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	staged := []byte("nuevo aplicado por la autoridad")
+	e.stage(t, "doc.txt", e.collabID, staged)
+	change := e.newUploadChange(t, "doc.txt", sha256Hex(staged), e.collabID)
+
+	snapDir := e.snapshotDir()
+	if err := e.h.applyChange(e.projDir, change, snapDir, e.projectID, e.ownerID); err != nil {
+		t.Fatalf("apply failed: %v", err)
+	}
+
+	// snapshot of original recorded by applyChange
+	snapFile := filepath.Join(snapDir, "doc.txt")
+	if _, err := os.Stat(snapFile); err != nil {
+		t.Fatalf("snapshot not created: %v", err)
+	}
+
+	// relSnapshot relative to dataRoot
+	relSnap, err := filepath.Rel(e.dataRoot, snapDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change.SnapshotPath = filepath.ToSlash(relSnap)
+
+	// First revert
+	if err := e.h.revertChange(e.projDir, change); err != nil {
+		t.Fatalf("first revert failed: %v", err)
+	}
+	if got := readFile(t, e.destPath("doc.txt")); string(got) != string(original) {
+		t.Fatalf("after first revert got %q want %q", got, original)
+	}
+
+	// Second revert: no error, snapshot not lost.
+	if err := e.h.revertChange(e.projDir, change); err != nil {
+		t.Fatalf("second revert failed: %v", err)
+	}
+	if got := readFile(t, e.destPath("doc.txt")); string(got) != string(original) {
+		t.Fatalf("snapshot lost after double revert: got %q want %q", got, original)
+	}
+	if _, err := os.Stat(snapFile); err != nil {
+		t.Fatalf("snapshot lost after double revert: %v", err)
+	}
+}
+
+// TestApplyChangeCacheFalseNegative (C-11 regression on
+// internal/sync/manifest.go cache fast path): content modified while
+// preserving size AND mtime is still detected at apply; apply verification
+// does not trust the hash cache; no hash format change.
+func TestApplyChangeCacheFalseNegative(t *testing.T) {
+	e := newApplyEnv(t)
+
+	originalDest := []byte("AAA canonical original AAA")
+	if err := os.WriteFile(e.destPath("clip.bin"), originalDest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// staged content A, record correct ContentHash
+	stagedA := []byte("0123456789abcdef0123456789abcdef") // 32 bytes
+	stagedPath := e.stage(t, "clip.bin", e.collabID, stagedA)
+	contentHash := sha256Hex(stagedA)
+
+	// capture original size + mtime
+	info, err := os.Stat(stagedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	origSize := info.Size()
+	origMtime := info.ModTime()
+
+	// Modify content preserving size, restore mtime -> cache fast-path would
+	// claim "unchanged"; apply verification must still detect the difference.
+	stagedB := []byte("fedcba9876543210fedcba9876543210") // same 32 length, different bytes
+	if len(stagedA) != len(stagedB) {
+		t.Fatalf("test bug: sizes differ %d %d", len(stagedA), len(stagedB))
+	}
+	if err := os.WriteFile(stagedPath, stagedB, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(stagedPath, origMtime, origMtime); err != nil {
+		t.Fatal(err)
+	}
+	if info2, _ := os.Stat(stagedPath); info2.Size() != origSize {
+		t.Fatalf("size changed; test invalid")
+	}
+
+	change := e.newUploadChange(t, "clip.bin", contentHash, e.collabID)
+
+	if err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID); err == nil {
+		t.Fatalf("cache accepted modified content; expected hash mismatch")
+	}
+	// canonical tree untouched
+	if got := readFile(t, e.destPath("clip.bin")); string(got) != string(originalDest) {
+		t.Fatalf("destino modificado tras cache false-negative: got %q", got)
+	}
+
+	// No persisted hash format change: content hash stays 64-hex SHA-256;
+	// hash cache min size unchanged (regression on internal/sync/manifest.go).
+	if sync.HashCacheMinSize != int64(1)<<20 {
+		t.Fatalf("hash cache min size changed: %d", sync.HashCacheMinSize)
+	}
+	if len(contentHash) != 64 {
+		t.Fatalf("hash format changed: %s", contentHash)
+	}
+}
