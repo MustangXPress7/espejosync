@@ -3,6 +3,7 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -334,5 +335,78 @@ func TestApplyChangeNoHistoricalHash(t *testing.T) {
 	}
 	if after.ContentHash != sha256Hex(staged) {
 		t.Fatalf("verified hash not recorded; got %q want %q", after.ContentHash, sha256Hex(staged))
+	}
+}
+
+
+// TestApplyChangeSameVolumeRename: same-volume staged + destination verify
+// hash then rename the staged file directly; no temporal; destination
+// byte-identical; staged moved.
+func TestApplyChangeSameVolumeRename(t *testing.T) {
+	e := newApplyEnv(t)
+
+	staged := []byte("same volume payload, moved not copied")
+	stagedPath := e.stage(t, "nuevo.txt", e.collabID, staged)
+
+	change := e.newUploadChange(t, "nuevo.txt", sha256Hex(staged), e.collabID)
+
+	if err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID); err != nil {
+		t.Fatalf("apply failed: %v", err)
+	}
+
+	got := readFile(t, e.destPath("nuevo.txt"))
+	if string(got) != string(staged) {
+		t.Fatalf("destination not byte-identical: got %q", got)
+	}
+	// staged moved (renamed directly), not left behind
+	if _, err := os.Stat(stagedPath); !os.IsNotExist(err) {
+		t.Fatalf("staged file should have been renamed away")
+	}
+	noLeftoverTemporal(t, e.projDir)
+}
+
+// TestApplyChangeFailureBetweenCopyAndRename: injected failure between verified
+// copy and rename leaves destination byte-for-byte previous, temporal cleaned,
+// change pending.
+func TestApplyChangeFailureBetweenCopyAndRename(t *testing.T) {
+	e := newApplyEnv(t)
+	forceCopyMode(t)
+
+	originalDest := []byte("destino byte a byte anterior")
+	if err := os.WriteFile(e.destPath("doc.bin"), originalDest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	staged := []byte("nuevo contenido verificado que NO debe aterrizar tras el fallo")
+	stagedPath := e.stage(t, "doc.bin", e.collabID, staged)
+	change := e.newUploadChange(t, "doc.bin", sha256Hex(staged), e.collabID)
+
+	prev := applyChangeBeforeRename
+	applyChangeBeforeRename = func() error { return errors.New("injected failure between copy and rename") }
+	t.Cleanup(func() { applyChangeBeforeRename = prev })
+
+	err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID)
+	if err == nil {
+		t.Fatalf("expected injected failure, got nil")
+	}
+
+	// destino byte a byte anterior
+	got := readFile(t, e.destPath("doc.bin"))
+	if string(got) != string(originalDest) {
+		t.Fatalf("destino divergente tras fallo inyectado: got %q want %q", got, originalDest)
+	}
+	// temporal huérfano: cleaned up
+	noLeftoverTemporal(t, e.projDir)
+	// staged not consumed
+	if _, serr := os.Stat(stagedPath); serr != nil {
+		t.Fatalf("staged should remain after injected failure: %v", serr)
+	}
+	// cambio no aplicado tras fallo inyectado: sigue pending
+	after, gerr := e.d.GetPendingChange(change.ID)
+	if gerr != nil {
+		t.Fatalf("reload change: %v", gerr)
+	}
+	if after.Status != "pending" {
+		t.Fatalf("cambio aplicado tras fallo inyectado: status=%s", after.Status)
 	}
 }
