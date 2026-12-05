@@ -1,4 +1,4 @@
-# TEST-3NODES — UAT de 3 instancias (servidor + 2 usuarios)
+﻿# TEST-3NODES — UAT de 3 instancias (servidor + 2 usuarios)
 
 > Flujo de aceptación de 12 pasos (el “10 pasos” es el nombre de la fase; el
 > documento de referencia es `23.5-UAT-FLOW-SERVIDOR.md`).
@@ -50,6 +50,15 @@ servidor es más fiable usar tres PCs.
 - [ ] El servidor está en la misma red y es alcanzable por IP.
 - [ ] `server_mode` está a `0` en Usuario 1 y Usuario 2.
 - [ ] Tengo abiertas las tres UIs y las tres consolas de log.
+
+### 0.5 Huella del certificado (D-24.3-06 / 24.3-07)
+
+Antes de confiar en un custodio por TLS:
+
+1. En el nodo custodio, obtén la huella del certificado que sirve (la misma huella SHA-1 DER que muestra/usa la instalación de CA).
+2. Comprueba que la huella que presenta el certificado TLS coincide con la huella firmada en la invitación (`cert_fp`) que emitió la autoridad para ese custodio.
+3. Si la huella no coincide o falta cuando la invitación la exige, **no** confíes en la conexión: regenera/reemite la invitación y vuelve a comprobar.
+4. Resultado esperado: la invitación solo se acepta cuando la huella presentada coincide con la huella firmada; una huella distinta o una invitación obsoleta tras regenerar el cert se rechaza.
 
 ## 1. Los 12 pasos
 
@@ -160,7 +169,30 @@ Plantilla:
 - **Un solo PC**: discovery y peers pueden duplicarse; no lo confundas con un
   bug de sync.
 
-## 5. Notas de la ronda
+## 5. Escenario grande 24.3 (D-24.3-08, complementario)
+
+Escenario automatizado (Playwright, `e2e/integrity-3nodes.spec.ts`) habilitado
+solo con variable de entorno:
+
+```powershell
+$env:ESPEJOSYNC_E2E_LARGE_MB="11000"   # >= 10240 MB (archivo >= 10 GB, sparse)
+npm --prefix e2e test
+```
+
+Guion (tres nodos, autoridad desconectada):
+
+1. Crear archivo sparse >= 10 GB y calcular huella.
+2. Arrancar custodio (modo servidor), autoridad y colaborador como procesos separados.
+3. Desconectar la autoridad (detener proceso).
+4. **Pull 200**: el colaborador lee salud/lectura del custodio (lectura 24/7) con autoridad desconectada.
+5. **Push parked**: el cambio del colaborador queda en estado `parked` en el custodio.
+6. Volver la autoridad y **decidir** el cambio.
+7. **Decisión aplicada**: el cambio queda aplicado/decidido.
+8. **Copia del colaborador conservada**: el archivo local del colaborador sigue existiendo con el mismo tamaño y hash.
+
+Este escenario complementa (no sustituye) los 12 pasos manuales anteriores.
+
+## 6. Notas de la ronda
 
 ```text
 (espacio para observaciones, capturas y decisiones)
