@@ -145,6 +145,11 @@ func (h *SyncHandler) memberFor(projectID, userID int64) (*db.ProjectMember, err
 // Files are staged under .pending/<userID>/<path> and a PendingChange row is
 // created for each op, so the owner can review them.
 func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET.
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
 	startTotal := time.Now()
 	userID := GetUserID(r)
 	slog.Info("push pipeline", "stage", "handle_push_start", "user_id", userID)
@@ -799,6 +804,11 @@ func classificationFingerprint(database *db.Database, projectID int64) string {
 // handlePull returns the owner's canonical manifest plus the ops needed to
 // bring the collaborator's `since` state up to date.
 func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET.
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
 	userID := GetUserID(r)
 	tokenProject := GetTokenProject(r)
 	var req struct {
@@ -1126,6 +1136,11 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 // target's sections via CheckProjectAccess — out-of-section files are dropped
 // from that target's intent, never delivered (T-22-05-01).
 func (h *SyncHandler) handleForcePush(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET.
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
 	userID := GetUserID(r)
 	var req struct {
 		ProjectID     int64    `json:"project_id"`
@@ -1457,11 +1472,15 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 // handleReview applies pending changes to the canonical tree with a snapshot
 // under .espejosync/review/<changeID>/ and an auto-revert deadline.
 func (h *SyncHandler) handleReview(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET; no auto-revert.
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
 	userID := GetUserID(r)
 	var req struct {
 		ProjectID int64   `json:"project_id"`
 		ChangeIDs []int64 `json:"change_ids"`
-		Hours     int     `json:"hours"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
@@ -1479,9 +1498,6 @@ func (h *SyncHandler) handleReview(w http.ResponseWriter, r *http.Request) {
 	if project.OwnerID != userID {
 		http.Error(w, `{"error":"only owner can review changes"}`, http.StatusForbidden)
 		return
-	}
-	if req.Hours <= 0 {
-		req.Hours = h.Database.GetReviewRevertHours()
 	}
 
 	projectDir := projectDirFor(project, h.StorageRoot)
@@ -1507,9 +1523,8 @@ func (h *SyncHandler) handleReview(w http.ResponseWriter, r *http.Request) {
 			slog.Error("sync/review: apply failed", "change_id", id, "error", err)
 			continue
 		}
-		autoRevertAt := time.Now().Add(time.Duration(req.Hours) * time.Hour)
 		relSnapshot := filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", fmt.Sprintf("%d", id)))
-		if err := h.Database.SetPendingChangeApplied(id, relSnapshot, autoRevertAt); err != nil {
+		if err := h.Database.SetPendingChangeAppliedNoAutoRevert(id, relSnapshot); err != nil {
 			slog.Error("sync/review: failed to mark change applied", "change_id", id, "error", err)
 			continue
 		}
@@ -1533,9 +1548,8 @@ func (h *SyncHandler) handleReview(w http.ResponseWriter, r *http.Request) {
 	}
 
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"message": fmt.Sprintf("%d cambios aplicados (auto-revert en %dh)", applied, req.Hours),
+		"message": fmt.Sprintf("%d cambios aplicados", applied),
 		"applied": applied,
-		"hours":   req.Hours,
 	})
 }
 
@@ -1543,6 +1557,11 @@ func (h *SyncHandler) handleReview(w http.ResponseWriter, r *http.Request) {
 // the pre-review snapshot. On reject with permanent_refusal=true, creates a
 // standing exclusion anchored to the change's content hash.
 func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET.
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
 	userID := GetUserID(r)
 	var req struct {
 		ProjectID              int64  `json:"project_id"`

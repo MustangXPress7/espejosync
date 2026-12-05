@@ -321,6 +321,11 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 // source_path is only sent by the move leg; uploads keep their exact
 // previous request shape.
 func (h *SyncHandler) handleUploadInit(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET.
+	if r.Method != http.MethodPost {
+		jsonError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
 	userID := GetUserID(r)
 	var req struct {
 		ProjectID    int64  `json:"project_id"`
@@ -369,6 +374,11 @@ func statusForUploadErr(msg string) int {
 // chunk SHA-256 travels in X-Chunk-Sha256 and is verified while streaming.
 // Uses pathguard for canonical root boundary and post-open identity verification.
 func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET.
+	if r.Method != http.MethodPut {
+		jsonError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
 	userID := GetUserID(r)
 	id := r.URL.Query().Get("upload_id")
 	offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
@@ -495,6 +505,11 @@ func (h *SyncHandler) handleUploadStatus(w http.ResponseWriter, r *http.Request)
 // handleUploadComplete verifies the assembled blob (size + total SHA-256),
 // stages it as a pending change and cleans up the session.
 func (h *SyncHandler) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
+	// C-13/D-24.3-02: state-changing routes must not accept GET.
+	if r.Method != http.MethodPost {
+		jsonError(w, http.StatusMethodNotAllowed, "método no permitido")
+		return
+	}
 	userID := GetUserID(r)
 	var req struct {
 		UploadID string `json:"upload_id"`
