@@ -1,5 +1,7 @@
 # Public Beta Launch Plan - EspejoSync
 
+> **HIST”RICO (no vigente).** Este plan quedÛ como registro de planificaciÛn previa. No describe la beta vigente ni compromisos activos.
+>
 > **Nota:** documento hist√≥rico/plan interno. El roadmap p√∫blico y las ideas planteadas se recogen en [README.md](README.md).
 >
 > **Estado actual**: Core t√©cnico listo | **Falta**: Distribuci√≥n, confianza, operaciones

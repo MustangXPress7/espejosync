@@ -65,24 +65,26 @@ Basic Auth contra `users.password_hash`.
 - El cookie expira a 8h (`gate.go:247`).
 - No hay refresh token: si expira, el usuario se relogea.
 
-### D5 — Tokens de invitación HMAC-SHA256 firmados
+### D5 -- Invitacion firmada por la autoridad (Ed25519) + compatibilidad local de entrada
 
-`jointoken.go` produce `<base64(payload)>.<base64(hmac_sha256(payload,
-join_secret))>`.
+El token vigente es una invitacion firmada por la autoridad con Ed25519
+(<payload_b64>.<hmac_b64>.<ed25519_sig_b64>). El payload firmado lleva iss,
+ud, proyecto, expiracion y la direccion del custodio; la firma se verifica
+con la identidad Ed25519 de la autoridad (sin compartir join_secret).
 
-**Por qué**:
-- No requiere persistencia en el lado emisor (un token puede ser verificado
-  offline por cualquier instancia que conozca `join_secret`).
-- Caducidad incluida en el payload (no requiere BD lookup para validar).
-- Estándar de facto para "magic links" en apps simples.
+El HMAC historico de dos segmentos queda confinado a la entrada local
+(join/ccept) y no concede permisos nuevos ni amplia payload.Access; su
+retirada queda documentada (decision del owner 2026-12-05, D-24.3-05).
+
+**Por que**:
+- La verificacion no depende de un secreto compartido en el receptor.
+- La autoridad firma; el custodio parka y sirve; el colaborador verifica.
+- Una sola credencial (el grant firmado), sin delegacion paralela.
 
 **Implicaciones**:
-- Si `join_secret` se filtra, todos los tokens son falsificables. Por eso
-  vive solo en la BD del propietario (no se transmite).
-- Los tokens no son "single-use" en sí (la verificación es stateless), pero
-  el endpoint `/api/project/join/accept` marca `used=1` después de aceptar
-  para evitar reutilización en la misma instancia.
-
+- iss y ud se comprueban en la validacion central; ud ajeno se rechaza.
+- El enlace HMAC antiguo solo sirve para entrar al proyecto local.
+- No hay segunda credencial de invitacion.
 ### D6 — Delta-sync basado en manifests SHA-256
 
 `internal/sync/manifest.go` produce un mapa `path → {hash, size, mtime}`.
@@ -120,24 +122,16 @@ del receptor en la UI. Solo los `delete` aplican inmediato.
   (auto-apply) lo activan con `PUT /api/remote-projects/auto-apply`.
 - La UX debe explicar claramente qué hay en el inbox.
 
-### D8 — Snapshot + auto-revert en el workflow de aprobación
+### D8 -- Revision de cambios (auto-revert retirado)
 
-`pending_changes.status` pasa por `applied` con un `auto_revert_at`. Si el
-propietario no decide en `hours` (default 24h), `RevertExpiredLoop`
-restaura el snapshot automáticamente.
-
-**Por qué**:
-- El propietario puede irse a dormir o estar en una sesión de edición. Si
-  no decide, el sistema vuelve atrás y el colaborador sabe que su cambio
-  sigue esperando revisión (no se acepta silenciosamente).
-- Protege contra "olvidos" del propietario.
+El flujo de revision conserva snapshot y decision explicita de la autoridad.
+El auto-revert automatico queda retirado del modelo vigente descrito por esta
+arquitectura; la decision sobre un cambio aplicado no se delega a un temporizador
+silencioso.
 
 **Implicaciones**:
-- El colaborador ve el archivo aplicado durante el periodo de revert.
-  Confuso si no se entiende el flujo. La UI debe explicar el auto-revert.
-- El snapshot vive en `.espejosync/review/<changeID>/` — se borra al
-  decidir.
-
+- El snapshot sirve para revision/reversion explicita cuando corresponde.
+- La documentacion anterior que describia auto-revert queda como historia.
 ### D9 — Discovery LAN compatible con LocalSend
 
 `discovery.go` habla el mismo JSON que LocalSend (`app: localsend`,
@@ -270,7 +264,7 @@ bajo demanda:
    (multipart idéntico a `/api/sync/push` pero contra `/api/bridge/push`).
 2. `handleBridgePush` valida autorización y **stages** los bytes bajo
    `<espejo>/.pending/<userID>/<rel>` y encola un payload `{manifest, ops,
-   instance_id, instance_name, pending_user}` en `bridge_queues`.
+   instance_id, instance_name, pending_user}` en la cola local del puente (hist�rica; no vigente en beta).
 3. `BridgeForwardLoop` (60 s, máx 10 items) reconstruye el multipart desde el
    `.pending/` local y hace POST al **`/api/sync/push` real del owner** con las
    credenciales de la cuenta puente. Así el owner recibe un push normal que
@@ -332,7 +326,7 @@ GET /api/user/profile  → Devuelve { id, username }
 8. client: SetRemoteProjectOutgoingManifest
 ```
 
-### Review + auto-revert
+### Revisi�n de cambios (hist�rico: auto-revert retirado)
 
 ```
 1. POST /api/sync/review { project_id, change_ids, hours }
@@ -340,10 +334,10 @@ GET /api/user/profile  → Devuelve { id, username }
    a. snapshot en .espejosync/review/<id>/
    b. mover de .pending/ a final
    c. SetPendingChangeApplied(id, snapshot, now+hours)
-3. Goroutine RevertExpiredLoop cada 5 min:
-   a. ListAppliedPendingChanges(now)
+3. (retirado) Auto-revert temporizado: no forma parte del modelo vigente.
+
    b. revertChange(...) → restaura snapshot
-   c. MarkPendingChangeReverted(id)
+
 4. POST /api/sync/decide { change_id, decision: "approve"|"reject" }
    a. approve → ApproveAppliedChange (drop snapshot)
    b. reject → revertChange + RejectPendingChange
@@ -362,7 +356,7 @@ GET /api/user/profile  → Devuelve { id, username }
      - uploads/moves → download to .espejosync/inbox/
                       + CreateIncomingChange
 5. SetRemoteProjectManifests(last=ownerMarshal, outgoing=localManifest)
-6. UI "Entrantes": render incoming_changes
+6. UI "Entrantes": renderiza cambios entrantes
    - accept → AcceptIncomingChanges → ApplyDelta(inbox → local)
    - reject → RejectIncomingChanges → rm inbox
 ```
