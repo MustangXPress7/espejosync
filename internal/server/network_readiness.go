@@ -887,7 +887,7 @@ func hostedInviteCustodian(database *db.Database, projectID int64, ownURL string
 // four invite entries (share, cross-machine, degraded card and manual link).
 // authorityURL is where the live join validates the HMAC; the custodian triple
 // travels in dedicated signed claims for the offline collaborator.
-func mintInviteForProject(database *db.Database, secret []byte, identity *crypto.Identity, authorityURL, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, localTcAddr string, localTcPort int) (token, custURL, custTcAddr string, custTcPort int, hosted bool, err error) {
+func mintInviteForProject(database *db.Database, secret []byte, identity *crypto.Identity, authorityURL, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, localTcAddr string, localTcPort int, localCertFingerprint string) (token, custURL, custTcAddr string, custTcPort int, hosted bool, err error) {
 	hosted, custURL, custTcAddr, custTcPort, err = hostedInviteCustodian(database, projectID, authorityURL)
 	if err != nil {
 		return "", "", "", 0, false, err
@@ -897,8 +897,15 @@ func mintInviteForProject(database *db.Database, secret []byte, identity *crypto
 		// Keep the historical local behaviour verbatim.
 		custURL, custTcAddr, custTcPort = authorityURL, localTcAddr, localTcPort
 	}
+	// The cert fingerprint claim is only meaningful when this node is the
+	// custodian (same node). For a remote hosted custodian we do not know its
+	// certificate fingerprint, so we must not claim our own.
+	certFP := ""
+	if !hosted {
+		certFP = strings.TrimSpace(localCertFingerprint)
+	}
 	token, err = GenerateAuthorityJoinTokenForCustodian(secret, identity, authorityURL, custURL, custTcAddr, custTcPort,
-		projectName, projectID, folderPath, access, recipientDID, expiresAt)
+		projectName, projectID, folderPath, access, recipientDID, expiresAt, certFP)
 	if err != nil {
 		return "", "", "", 0, hosted, err
 	}
@@ -1109,9 +1116,15 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		localCertFP := ""
+		if h.tlsCertPath != "" {
+			if fp, fpErr := caThumbprint(h.tlsCertPath); fpErr == nil {
+				localCertFP = fp
+			}
+		}
 		tk, custURL, custTc, custPort, hosted, mintErr := mintInviteForProject(
 			h.database, h.joinSecret, identity, authorityURL, project.Name, project.ID,
-			req.FolderPath, req.Access, req.JoinerDID, expiresAt, localTcAddr, localTcPort)
+			req.FolderPath, req.Access, req.JoinerDID, expiresAt, localTcAddr, localTcPort, localCertFP)
 		if mintErr != nil {
 			writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{"error": mintErr.Error()})
 			return
@@ -2061,6 +2074,20 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		joined.Warnings = []string{"El propietario no estaba disponible; la invitación firmada se verificó localmente y el proyecto se sirve desde el custodio."}
 	} else {
 		defer resp.Body.Close()
+		// D-24.3-06: if the signed invitation carries a custodian certificate
+		// fingerprint claim, compare it against the certificate presented by
+		// the peer before trusting. A mismatch (e.g. cert regenerated) rejects.
+		if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+			if claims, cerr := ValidateJoinTokenByDID(share.Token); cerr == nil && claims != nil {
+				presented := certFingerprintFromDER(resp.TLS.PeerCertificates[0].Raw)
+				if ferr := ValidateGrantCertFingerprint(claims, presented); ferr != nil {
+					writeNetworkJSON(w, http.StatusBadGateway, map[string]interface{}{
+						"error": ferr.Error(),
+					})
+					return
+				}
+			}
+		}
 		if resp.StatusCode != http.StatusOK {
 			body, _ := io.ReadAll(resp.Body)
 			writeNetworkJSON(w, http.StatusBadGateway, map[string]interface{}{

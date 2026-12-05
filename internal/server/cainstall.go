@@ -29,8 +29,15 @@ func caThumbprint(certPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha1.Sum(cert.Raw)
-	return strings.ToUpper(hex.EncodeToString(sum[:])), nil
+	return certFingerprintFromDER(cert.Raw), nil
+}
+
+// certFingerprintFromDER returns the SHA-1 thumbprint of a DER-encoded
+// certificate in the same uppercase hex format as caThumbprint. Reusing the
+// same algorithm keeps the signed claim format stable (D-24.3-06/A3).
+func certFingerprintFromDER(der []byte) string {
+	sum := sha1.Sum(der)
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
 // installCACurrentUser installs the CA into the current user's root store

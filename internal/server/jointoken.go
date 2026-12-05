@@ -50,6 +50,11 @@ type JoinTokenPayload struct {
 	// CustodianTcPort is the exact TCP port of the custodian's Tailcat service.
 	// The public tunnel URL carries a vhost port that is not the service port.
 	CustodianTcPort int `json:"custodian_tc_port,omitempty"`
+	// CertFingerprint is the SHA-1 thumbprint of the custodian's TLS certificate
+	// (same format as caThumbprint/cainstall.go). It travels signed inside the
+	// invitation so the collaborator can verify the presented certificate before
+	// trusting the custodian. Empty when TLS is not active at mint time.
+	CertFingerprint string `json:"cert_fp,omitempty"`
 }
 
 // GenerateJoinToken mints the HMAC-only invitation token (LAN links produced
@@ -86,7 +91,7 @@ func GenerateJoinTokenWithPort(secret []byte, serverURL, projectName string, pro
 // the local node otherwise) and the dedicated custodian_* claims carry the
 // same values. The three-segment format — payload.HMAC.Ed25519 — and the
 // HMAC segment consumed by /api/project/join are unchanged (G-23.18-1).
-func GenerateAuthorityJoinTokenForCustodian(secret []byte, identity *crypto.Identity, serverURL, custodianURL, custodianTcAddr string, custodianTcPort int, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time) (string, error) {
+func GenerateAuthorityJoinTokenForCustodian(secret []byte, identity *crypto.Identity, serverURL, custodianURL, custodianTcAddr string, custodianTcPort int, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, certFingerprint string) (string, error) {
 	if identity == nil || len(identity.PrivateKey) != ed25519.PrivateKeySize {
 		return "", errors.New("autoridad sin identidad Ed25519; no se puede firmar la invitación")
 	}
@@ -105,6 +110,7 @@ func GenerateAuthorityJoinTokenForCustodian(secret []byte, identity *crypto.Iden
 		CustodianURL:    strings.TrimSpace(custodianURL),
 		CustodianTcAddr: tc,
 		CustodianTcPort: custodianTcPort,
+		CertFingerprint: strings.TrimSpace(certFingerprint),
 	}
 	base, err := generateJoinToken(secret, payload)
 	if err != nil {
@@ -123,7 +129,7 @@ func GenerateAuthorityJoinTokenForCustodian(secret []byte, identity *crypto.Iden
 // and tests: the passed tcAddr/tcPort are the destination identity because
 // authority and custodian are the same node (no hosting row).
 func GenerateAuthorityJoinToken(secret []byte, identity *crypto.Identity, serverURL, custodianURL, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, tcAddr string, tcPort int) (string, error) {
-	return GenerateAuthorityJoinTokenForCustodian(secret, identity, serverURL, custodianURL, tcAddr, tcPort, projectName, projectID, folderPath, access, recipientDID, expiresAt)
+	return GenerateAuthorityJoinTokenForCustodian(secret, identity, serverURL, custodianURL, tcAddr, tcPort, projectName, projectID, folderPath, access, recipientDID, expiresAt, "")
 }
 
 func generateJoinToken(secret []byte, payload JoinTokenPayload) (string, error) {
@@ -228,6 +234,52 @@ func ValidateJoinTokenGrant(token, callerDID string, expectedProjectID int64) (*
 // ErrGrantAudienceMismatch is returned by ValidateGrant when `aud` does not
 // match the calling DID: a token with `aud` ajeno is a 403, not a 401.
 var ErrGrantAudienceMismatch = errors.New("la invitación está dirigida a otro destinatario (aud)")
+
+// ErrGrantCertFingerprintMismatch is returned when the invitation's signed
+// cert fingerprint does not match the certificate the collaborator is presented
+// with. Regenerating the custodian certificate makes previously issued
+// invitations stale until they are re-issued (D-24.3-06).
+var ErrGrantCertFingerprintMismatch = errors.New("la huella del certificado no coincide con la invitación firmada; regenera o vuelve a emitir la invitación")
+
+// ValidateGrantCertFingerprint compares the invitation's signed certificate
+// fingerprint claim against the fingerprint of the certificate actually
+// presented by the custodian. When the invitation carries a fingerprint claim,
+// a mismatch (or a missing presented fingerprint) rejects trust. When the claim
+// is empty, there is nothing to compare (legacy invite minted before TLS was
+// active) and the check is a no-op. The fingerprint reuses caThumbprint's
+// format (uppercase SHA-1 hex of the cert DER) so no format/algorithm changes.
+func ValidateGrantCertFingerprint(claims *JoinTokenPayload, presentedFingerprint string) error {
+	if claims == nil {
+		return errors.New("invitación inválida")
+	}
+	expected := strings.TrimSpace(claims.CertFingerprint)
+	if expected == "" {
+		return nil
+	}
+	presented := strings.TrimSpace(presentedFingerprint)
+	if presented == "" {
+		return errors.New("no se pudo comprobar la huella del certificado del custodio")
+	}
+	if !strings.EqualFold(expected, presented) {
+		return ErrGrantCertFingerprintMismatch
+	}
+	return nil
+}
+
+// ValidateJoinTokenGrantWithCert validates the authority-signed grant (central
+// ValidateGrant) and then compares the signed certificate fingerprint claim
+// against the certificate presented by the custodian. Use this at trust points
+// where the collaborator has the presented certificate fingerprint.
+func ValidateJoinTokenGrantWithCert(token, callerDID string, expectedProjectID int64, presentedCertFingerprint string) (*JoinTokenPayload, error) {
+	claims, err := ValidateJoinTokenGrant(token, callerDID, expectedProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if err := ValidateGrantCertFingerprint(claims, presentedCertFingerprint); err != nil {
+		return nil, err
+	}
+	return claims, nil
+}
 
 // ValidateGrant is the SINGLE central validation of an authority-signed grant
 // (C-03 / C-08, D-24.3-05). Every consumer of an authority-signed token must

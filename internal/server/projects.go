@@ -559,9 +559,15 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	// The verified custodian URL comes from the same remote_projects row that
 	// mintInviteForProject reads for the Tailcat identity and exact port: one
 	// verified triple, no parallel credential decision and no fifth mint.
+	localCertFP := ""
+	if h.Network != nil && h.Network.tlsCertPath != "" {
+		if fp, fpErr := caThumbprint(h.Network.tlsCertPath); fpErr == nil {
+			localCertFP = fp
+		}
+	}
 	token, _, _, _, _, mintErr := mintInviteForProject(
 		h.Database, h.JoinSecret, identity, serverURL, project.Name, projectID,
-		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort)
+		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort, localCertFP)
 	if mintErr != nil {
 		http.Error(w, `{"error":"`+mintErr.Error()+`"}`, http.StatusBadRequest)
 		return
@@ -908,9 +914,15 @@ func (h *ProjectMembersHandler) refuseDegradedCardInvite(w http.ResponseWriter, 
 	// Degraded shape: no peer address was supplied, so the shared mint
 	// resolves the custodio from the already-registered hosted project. A
 	// hosted project without a custodian Tailcat identity fails closed here.
+	localCertFP := ""
+	if h.Network != nil && h.Network.tlsCertPath != "" {
+		if fp, fpErr := caThumbprint(h.Network.tlsCertPath); fpErr == nil {
+			localCertFP = fp
+		}
+	}
 	token, _, _, _, _, mintErr := mintInviteForProject(
 		h.Database, h.JoinSecret, identity, serverURL, project.Name, projectID,
-		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort)
+		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort, localCertFP)
 	if mintErr != nil {
 		http.Error(w, `{"error":"`+mintErr.Error()+`"}`, http.StatusBadRequest)
 		return
@@ -1321,9 +1333,15 @@ func (h *ProjectInviteHandler) handleCreate(w http.ResponseWriter, r *http.Reque
 	}
 	// The manual link is the fourth and last mint: same shared triple, same
 	// fail-closed rule as Conexiones and the two card entries.
+	localCertFP := ""
+	if h.Network != nil && h.Network.tlsCertPath != "" {
+		if fp, fpErr := caThumbprint(h.Network.tlsCertPath); fpErr == nil {
+			localCertFP = fp
+		}
+	}
 	signedToken, _, _, _, _, mintErr := mintInviteForProject(
 		h.Database, h.JoinSecret, identity, serverURL, project.Name, req.ProjectID,
-		req.FolderPath, req.Access, req.JoinerDID, expiresAt, tcAddr, tcPort)
+		req.FolderPath, req.Access, req.JoinerDID, expiresAt, tcAddr, tcPort, localCertFP)
 	if mintErr != nil {
 		http.Error(w, `{"error":"`+mintErr.Error()+`"}`, http.StatusBadRequest)
 		return

@@ -54,7 +54,7 @@ func TestCleanStateOfflineJoinCanPushToCustodian(t *testing.T) {
 		[]byte("clean-state-join-secret"), rig.ownerIdent,
 		rig.ownerSrv.URL, rig.custURL, "", 0,
 		rig.project.Name, rig.project.ID, "/", "rw", collabIdent.UserID,
-		time.Now().Add(24*time.Hour))
+		time.Now().Add(24*time.Hour), "")
 	if err != nil {
 		t.Fatal(err)
 	}
