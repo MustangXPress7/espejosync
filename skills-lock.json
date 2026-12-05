@@ -1,0 +1,110 @@
+{
+  "skills": {
+    "api-doc-generator": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "607bbb6c5ae64939a2e27a300a0840c163cc06af53ee23dbe9959d57928f8e9a",
+      "skillPath": "skills/api-doc-generator/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "doc-coauthoring": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "7b8c756125b2f157a1c7e97ecfbf23faeaf8983cc9dcd263eb6f850ee9d0b41b",
+      "skillPath": "skills/doc-coauthoring/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "full-stack-doc": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "f2cba571bd474af717284cb97cfe05e7752574579037e1236f05d6efb2ac6550",
+      "skillPath": "skills/full-stack-doc/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "markitdown-awesome": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "f5454f59c789cc98d037ab5b1a71db4d7f10a19946b12da1dc695859868f45e1",
+      "skillPath": "skills/markitdown-awesome/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "markitdown-cli": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "180794db2839e96d97c908e14a08771e377c5a2899912d8cff09a3a12c875c5f",
+      "skillPath": "skills/markitdown-cli/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "markitdown-ocr": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "5175d3c0b87556010f0c0ad26a493361eb2dd02d9cf2ec0d69be0fa75a9a2bcd",
+      "skillPath": "skills/markitdown-ocr/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "mermaid": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "4c221b3c6b89d8ab7a81c3f2977bd234286364135f46f4228a6d83521ca02a1e",
+      "skillPath": "skills/mermaid/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "openspec-apply-change": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "0a0307e447211b8c9e30aab39f7521ddc14c68458ee84982d84cc28f15bf920d",
+      "skillPath": ".agents/skills/openspec-apply-change/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "openspec-archive-change": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "6d066b645b8328a96588934bdab235c69f5567b5894481efe55e789cb0a79b59",
+      "skillPath": ".agents/skills/openspec-archive-change/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "openspec-explore": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "ab4d00600960f050f7c01a231e03cc3efa6bb1f2a0591cf24aa1ede3915327eb",
+      "skillPath": ".agents/skills/openspec-explore/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "openspec-propose": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "02b282e7e88189a8e5af7e835bb13267cf717ec9cc8bfed057b748aa17b91fae",
+      "skillPath": ".agents/skills/openspec-propose/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "plantuml": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "e3caca02ac3c054348e899ae4d6b9af7f0c3b226152664fbe87fb8d43c517053",
+      "skillPath": "skills/plantuml/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "processon-diagram-generator": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "bbd42f65ee3cc9ea7fe078ac804d9d0cacacfa479ff017eacc2a92014881d0cb",
+      "skillPath": "skills/processon-diagram-generator/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "processon-mindmap": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "a399f51ac60efe1718ffce45b97707123525bf56755c58bbabe844556c3bbcc9",
+      "skillPath": "skills/processon-mindmap/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    },
+    "technical-blog-doc": {
+      "commit": "f0e1ec2006c10ea0b2024f82102603084bd38362",
+      "computedHash": "e45cf7194036369e73bfa7e878e7a1987ddfb31fc881c91efe784aa2f825fea4",
+      "skillPath": "skills/technical-blog-doc/SKILL.md",
+      "source": "full-stack-skills/document-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

@@ -1,0 +1,10 @@
+server:
+  host: 127.0.0.1
+  port: 9092
+storage:
+  root_path: ./data-e2e/tls-data
+database:
+  path: ./data-e2e/tls.db
+tls:
+  enabled: true
+  auto: true

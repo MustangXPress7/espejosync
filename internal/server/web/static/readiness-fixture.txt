@@ -1,0 +1,1 @@
+test-only fixture so the server package can embed a web/static subtree; never shipped in the production binary

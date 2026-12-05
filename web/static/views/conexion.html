@@ -1,0 +1,253 @@
+<!-- 23.17-05: conexion view fragment served from /static/views/conexion.html -->
+<div class="tab-content" data-tab-content="conexion" id="panel-conexion" role="tabpanel" aria-label="Conexión" tabindex="0" hidden>
+    <div class="settings-column">
+        <h2>Conexión</h2>
+
+        <section class="settings-section" id="settings-general" aria-labelledby="settings-general-title">
+                            <h3 class="settings-section-title" id="settings-general-title">General</h3>
+                            <div class="net-status-block" id="identity-card">
+                                <div class="net-status-row">
+                                    <span class="net-status-label">Mi identidad</span>
+                                </div>
+                                <div class="net-status-detail u-flex-col u-items-start u-gap-2">
+                                    <span class="u-flex u-gap-2 u-items-center u-flex-wrap"><strong>Nombre visible:</strong> <span id="identity-display-name">---</span> <button class="btn btn-secondary btn-sm" data-action="act_14">Cambiar nombre</button></span>
+                                    <span class="u-flex u-gap-2 u-items-center u-flex-wrap"><strong>Token de identidad:</strong> <input type="password" id="identity-token" readonly class="font-mono text-xs" aria-label="Token de identidad"> <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="identity-token" aria-label="Ver" title="Ver" aria-pressed="false">👁</button> <button class="btn btn-secondary btn-sm" data-action="act_23">Copiar</button> <button class="btn btn-secondary btn-sm" data-action="act_24">Copiar mi enlace de contacto</button></span>
+                                </div>
+                                <p class="text-secondary text-xs mt-1">El <strong>nombre visible</strong> es lo que ven los demás usuarios de tus proyectos. Puedes cambiarlo cuando quieras.</p>
+                                <p class="text-secondary text-xs mt-1">El <strong>token de identidad</strong> identifica este dispositivo. <strong>Cambiar el nombre NO cambia el token</strong> ni rompe las conexiones ya establecidas.</p>
+                            </div>
+                        </section>
+
+        <!-- 23.17.2 D-33 (owner 2026-11-26, fifth revision): Almacenamiento /
+             Ruta moves into column 1, next to General. No control is added. -->
+        <section class="settings-section" id="settings-almacenamiento" aria-labelledby="settings-almacenamiento-title">
+                            <h3 class="settings-section-title" id="settings-almacenamiento-title">Almacenamiento / Ruta</h3>
+                            <div class="net-status-block">
+                                <p class="text-secondary text-sm">La ruta de cada proyecto se gestiona desde su propia vista (menú "Cambiar ubicación" del proyecto). Ese cambio <strong>solo apunta el proyecto a otra ruta</strong>; no mueve ningún fichero.</p>
+                            </div>
+                        </section>
+
+        <!-- 23.17.2 D-33 (owner 2026-11-26, fifth revision): Alertas / Notis
+             shares column 1 with General and Almacenamiento. -->
+        <section class="settings-section" id="settings-alertas" aria-labelledby="settings-alertas-title">
+                            <h3 class="settings-section-title" id="settings-alertas-title">Alertas / Notificaciones</h3>
+                            <div class="net-status-block">
+                                <div class="net-status-row">
+                                    <span class="net-status-label">Filtro por tipo en el panel de alertas</span>
+                                </div>
+                                <div class="net-status-detail u-flex-wrap u-gap-2">
+                                    <select id="settings-alerts-filter" name="alerts_filter" class="rounded border bg-bg text-sm u-min-w-200 u-p-2" data-action="act_25">
+                                        <option value="">Todos</option>
+                                        <option value="invitation">Invitaciones</option>
+                                        <option value="sync">Cambios de sync</option>
+                                        <option value="conflict">Conflictos</option>
+                                        <option value="connection">Conexión</option>
+                                        <option value="other">Otros</option>
+                                    </select>
+                                    <button class="btn btn-secondary btn-sm" data-action="act_11">Ver panel de alertas</button>
+                                </div>
+                                <p class="text-secondary text-xs mt-1">El filtro solo cambia lo que se <strong>ve</strong> en el panel de alertas. El contador global de no leídas de la barra superior <strong>no cambia</strong>.</p>
+                            </div>
+                        </section>
+    </div>
+
+    <div class="settings-column">
+        <section class="settings-section" id="settings-red" aria-labelledby="settings-red-title">
+                            <h3 class="settings-section-title" id="settings-red-title">Red / Firewall</h3>
+
+                            <section class="status-item" id="readiness-panel">
+                            <h3 id="readiness-title" class="readiness-title">Listo para colaborar</h3>
+                            <p class="dim" id="readiness-summary"></p>
+                            <ul class="readiness-list" id="readiness-checks">
+                                <li data-check="tls_active"><span class="check-icon">&#8226;</span><span>TLS activo</span></li>
+                                <li data-check="ca_installed"><span class="check-icon">&#8226;</span><span>Certificado CA instalado</span><span class="check-detail" id="readiness-ca-detail"></span></li>
+                                <li data-check="firewall_rules_exist"><span class="check-icon">&#8226;</span><span>Reglas de firewall</span></li>
+                                <li data-check="invite_url_ok"><span class="check-icon">&#8226;</span><span>Enlace de invitación</span></li>
+                                <li data-check="lan_ip"><span class="check-icon">&#8226;</span><span>IP local visible</span></li>
+                            </ul>
+                            <p class="dim" id="readiness-admin-hint" hidden></p>
+                            <p class="dim" id="readiness-fw-attempt" hidden></p>
+                        </section>
+
+                        <div class="net-status-block">
+                            <div class="net-status-row">
+                                <span class="net-status-row-indicator" id="net-status-dot"></span>
+                                <span class="net-status-label" id="net-status-text">Servidor activo</span>
+                            </div>
+
+                            <div class="net-status-detail">
+                                <span><strong>IP</strong> <span id="net-lan-ip">---</span></span>
+                                <span class="net-sep">|</span>
+                                <span><strong>URL</strong> <span id="net-external-url" class="word-break-all">---</span></span>
+                            </div>
+                        </div>
+
+                        <div class="net-status-block">
+                            <div class="net-status-row">
+                                <span class="net-status-row-indicator" id="invite-host-dot"></span>
+                                <span class="net-status-label">Host de invitación (opcional, Tailscale)</span>
+                            </div>
+                            <div class="net-status-detail u-flex-wrap u-gap-2">
+                                <input type="text" id="lan-invite-host" name="lan_invite_host" class="px-2 py-1 rounded border bg-bg font-mono text-xs u-flex-1 u-min-w-220" placeholder="maquina.tailnet.ts.net  o  100.64.x.x" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" />
+                                <button class="btn btn-secondary btn-sm" data-action="act_52">Guardar</button>
+                            </div>
+                            <p class="text-secondary text-xs mt-1" id="invite-host-hint"></p>
+                        </div>
+
+                        <div class="net-status-block">
+                            <div class="net-status-row">
+                                <span class="net-status-row-indicator" id="tls-badge-dot"></span>
+                                <span class="net-status-label">Seguridad</span>
+                            </div>
+                            <div class="net-status-detail">
+                                <span>TLS: <span id="tls-badge-inline">---</span></span>
+                                <span class="net-sep">|</span>
+                                <span>Firewall: <span id="diag-firewall-rules">---</span></span>
+                                <span class="net-sep">|</span>
+                                <span>Perfil: <span id="diag-network-profile">---</span></span>
+                            </div>
+                            <div class="lan-mode-notice u-mt-2" id="warn-plain-http" role="alert" hidden>
+                                <span class="lan-mode-badge"></span>
+                            </div>
+                        </div>
+
+                        <div class="net-status-block" id="firewall-actions-block">
+                            <div class="net-status-row">
+                                <span class="net-status-label">Reglas de firewall del sistema</span>
+                            </div>
+                            <div class="net-status-detail u-flex-wrap u-gap-2">
+                                <button class="btn btn-secondary btn-sm" data-action="act_53">Agregar Regla Firewall</button>
+                            </div>
+                            <p class="text-secondary text-xs mt-1">Si marcaste <strong>Red privada</strong> al arrancar, <strong>ya no hace falta nada</strong>. Si no, agrega la regla aquí.</p>
+                            <div id="firewall-hint" class="mt-2 text-sm text-secondary"></div>
+                        </div>
+
+                        <!-- 24-02 (Q24-03): arranque con el sistema, fusionado en Red / Firewall. -->
+                        <div class="net-status-block" id="autostart-block">
+                            <div class="net-status-row">
+                                <label class="net-status-label" for="autostart-toggle">Arrancar con el sistema</label>
+                                <input type="checkbox" id="autostart-toggle" data-action="act_autostart_toggle" aria-describedby="autostart-hint">
+                            </div>
+                            <p class="text-secondary text-xs mt-1" id="autostart-hint">Actívalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.</p>
+                        </div>
+
+                        <!-- Rendimiento del auto-sync (quick task: slider de intervalo) -->
+                        <div class="net-status-block" id="autosync-interval-block">
+                            <div class="net-status-row">
+                                <span class="net-status-label">Intervalo de auto-sync del servidor</span>
+                                <span class="net-status-label" id="autosync-interval-value">5s</span>
+                            </div>
+                            <div class="net-status-detail u-flex-wrap u-items-center u-gap-2">
+                                <input type="range" id="autosync-interval-slider" name="autosync_interval_seconds" min="1" max="3600" step="1" value="5" class="u-flex-1 u-min-w-200" data-action="act_autosync_interval_slide">
+                                <span class="text-xs text-secondary" id="autosync-interval-hint">Cada N segundos el servidor comprueba cambios pendientes para colaborador y propietario.</span>
+                            </div>
+                            <p class="text-secondary text-xs mt-1">Valor menor = sincronización más rápida, mayor uso de CPU. Valor menor uso de CPU, pero cambios tardan más en llegar.</p>
+                        </div>
+                        </section>
+    </div>
+
+    <div class="settings-column">
+        <section class="settings-section" id="settings-conexion" aria-labelledby="settings-conexion-title">
+                            <h3 class="settings-section-title" id="settings-conexion-title">Conexión</h3>
+
+                        <div class="lan-mode-notice" id="warn-tunnel-cleartext" role="alert" hidden>
+                            <span class="lan-mode-badge"></span>
+                        </div>
+
+                        <div class="net-status-block" id="tailcat-block">
+                            <div class="net-status-row">
+                                <span class="net-status-label">Túnel por Tailcat (embebido)</span>
+                                <span class="text-muted text-xs" id="net-tailcat-status-text">Inactivo</span>
+                            </div>
+                            <div class="net-status-detail u-flex-wrap u-gap-2">
+                                <input type="text" id="net-tailcat-addr" name="tailcat_address" readonly class="px-2 py-1 rounded border bg-bg font-mono text-xs u-flex-1 u-min-w-220" placeholder="Dirección tailcat" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" />
+                                <button class="btn btn-secondary btn-sm" data-action="act_27">Copiar</button>
+                                <button class="btn btn-sm net-internet-btn" id="btn-toggle-tailcat" data-action="act_28">Iniciar</button>
+                            </div>
+                            <p class="text-secondary text-xs mt-1" id="net-tailcat-hint"></p>
+                            <div class="lan-mode-notice u-mt-2" id="warn-derp-limited" role="alert" hidden>
+                                <span class="lan-mode-badge"></span>
+                            </div>
+                        </div>
+
+                        <!-- Contactos (22.5-A1): personas con las que has colaborado -->
+                        <div class="net-status-block" id="contacts-block">
+                            <div class="net-status-row">
+                                <span class="net-status-label">Mis contactos</span>
+                                <span class="text-muted text-xs" id="contacts-count">0 contactos</span>
+                            </div>
+                            <div class="net-status-detail u-flex-wrap u-gap-2">
+                                <button class="btn btn-secondary btn-sm" data-action="act_30">Actualizar lista</button>
+                            </div>
+                            <div id="contacts-list" class="contacts-list u-mt-3"></div>
+                            <p class="text-secondary text-xs mt-1" id="contacts-hint">Los contactos se crean automáticamente al aceptar invitaciones o unirse a proyectos. Para invitar, ver proyectos, cambiar el nombre o ver su actividad, usa la tarjeta del contacto en la columna Conexiones del Dashboard.</p>
+                        </div>
+                        </section>
+
+        <!-- 23.17.2 D-33 (owner 2026-11-26, fourth revision): Rol joins
+             Conexión in column 3. No control or section is added. -->
+        <section class="settings-section" id="settings-rol" aria-labelledby="settings-rol-title">
+                            <h3 class="settings-section-title" id="settings-rol-title">Rol</h3>
+                            <div class="form-group u-mb-2">
+                                <label class="u-flex u-items-center u-gap-2 u-cursor-pointer">
+                                    <input class="u-w-auto" type="checkbox" id="server-mode-toggle" data-action="act_50">
+                                    <span>Activar modo servidor</span>
+                                </label>
+                                <p class="text-secondary text-xs mt-1">Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.</p>
+                            </div>
+                            <div id="server-revert-section" class="hidden u-mt-2">
+                                <button class="btn btn-danger btn-sm" data-action="act_51">Resetear instancia</button>
+                                <p class="text-secondary text-xs mt-1">Se borrarán las copias custodiadas; se conservan las conexiones. Requiere reinicio.</p>
+                            </div>
+                        </section>
+    </div>
+
+    <div class="settings-column">
+        <section class="settings-section" id="settings-seguridad" aria-labelledby="settings-seguridad-title">
+                            <h3 class="settings-section-title" id="settings-seguridad-title">Seguridad / Gate</h3>
+                            <h4 class="net-status-label" id="seguridad-tls-title">TLS / HTTPS</h4>
+                            <div class="net-status-block">
+                                <p class="text-muted mb-2">HTTPS con certificado autofirmado para conexiones seguras.</p>
+                                <div class="u-flex u-gap-2 u-items-center u-flex-wrap">
+                                    <span id="tls-badge" class="stat-label u-p-1-2 u-radius-sm u-fs-base">TLS: ---</span>
+                                    <button class="btn btn-secondary btn-sm u-js-hidden" id="btn-tls-regenerate" data-action="act_54">Regenerar cert</button>
+                                    <button class="btn btn-secondary btn-sm u-js-hidden" id="btn-tls-download-ca" data-action="act_55">Descargar CA</button>
+                                </div>
+                                <div class="u-mt-3" id="tls-toggle-row" hidden>
+                                    <button class="btn btn-secondary btn-sm" id="btn-tls-enable" data-action="act_56">Activar HTTPS</button>
+                                    <button class="btn btn-secondary btn-sm" id="btn-tls-disable" data-action="act_57">Desactivar HTTPS</button>
+                                    <span class="u-p-1-2 u-radius-sm u-fs-base u-bg-warning-solid u-text-warning-ink" id="tls-restart-badge" hidden>Reinicio pendiente</span>
+                                </div>
+                                <div class="u-mt-3 u-js-hidden" id="tls-custom-certs">
+                                    <div class="form-group u-mb-2">
+                                        <label for="tls-cert-input">Certificado (PEM)</label>
+                                        <textarea id="tls-cert-input" class="font-mono text-xs" rows="4" placeholder="-----BEGIN CERTIFICATE-----..."></textarea>
+                                    </div>
+                                    <div class="form-group u-mb-2">
+                                        <label for="tls-key-input">Clave privada (PEM)</label>
+                                        <textarea id="tls-key-input" class="font-mono text-xs" rows="4" placeholder="-----BEGIN PRIVATE KEY-----..."></textarea>
+                                    </div>
+                                    <button class="btn btn-primary btn-sm" data-action="act_58">Guardar certificados personalizados</button>
+                                </div>
+                            </div>
+                            <div class="net-status-block">
+                                <p class="text-secondary text-sm">El gate (contraseña maestra) se gestiona desde la pantalla de bloqueo <code class="font-mono text-xs">/gate</code>.</p>
+                            </div>
+                        </section>
+
+        <!-- 23.17.2 D-33 (owner 2026-11-26, fifth revision): «Acerca de» swaps
+             places with Almacenamiento and becomes a direct member of column 4.
+             Same section, same ids, same controls: no new surface. -->
+        <section class="settings-section" id="settings-acerca" aria-labelledby="settings-acerca-title">
+                            <h3 class="settings-section-title" id="settings-acerca-title">Acerca de</h3>
+                            <div class="net-status-block">
+                                <div class="net-status-detail u-flex-col u-items-start u-gap-2">
+                                        <span><strong>Versión:</strong> <span id="acerca-version">---</span></span>
+                                        <span><strong>Build:</strong> <span id="acerca-build-date">—</span></span>
+                                        <span><strong>Commit:</strong> <code id="acerca-commit" class="font-mono text-xs">—</code></span>
+                                </div>
+                                <p class="text-secondary text-xs mt-1">Los enlaces de documentación y actualización se añadirán junto al motor de actualización (fase futura).</p>
+                            </div>
+                        </section>
+    </div>
+</div>

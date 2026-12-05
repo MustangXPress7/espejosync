@@ -1,0 +1,345 @@
+package server
+
+import (
+	"context"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"espejosync/internal/db"
+)
+
+// Grupo mirror de SyncClient: mirrors + autosync (RegisterBridgeMirror, pullBridgeMirrors, AutoSyncLoop/sweep), extraido de client.go
+// byte-identico (fase 22.9 plan 03, Q25-01). El struct SyncClient
+// con clientFor/tailcatClientFor, los guards begin/endPull y los
+// helpers multi-grupo quedan intactos en client.go: aqui solo
+// viven movidos tal cual:
+//   - isBridgeMirror
+//   - pullBridgeMirrors
+//   - AutoSyncLoop
+//   - autoSyncSweep
+//   - autoSyncOne
+//   - autoSyncEligible
+//   - autoSyncBackingOff
+//   - advanceAutoSyncBackoff
+//   - resetAutoSyncBackoff
+//   - RegisterBridgeMirror
+//   - AutoSyncInterval
+
+// isBridgeMirror reports whether rp is THIS node's own mirror of a remote
+// owner, as opposed to a collaborator sharing whose upstream happens to be a
+// bridge node. Only RegisterBridgeMirror writes bridge_state with a non-zero
+// LocalProjectID, and it runs on the bridge node. The lookup is remote-row
+// scoped (F-04): a direct row sharing the owner's project id must never read
+// the mirror's state and take the unconditional mirror path.
+func (c *SyncClient) isBridgeMirror(rp *db.RemoteProject) bool {
+	if c == nil || c.Database == nil || rp == nil || !rp.IsBridge {
+		return false
+	}
+	state, err := c.Database.GetBridgeStateByRemote(int64(rp.ID))
+	return err == nil && state != nil && state.LocalProjectID != 0
+}
+
+// pullBridgeMirrors refreshes the local mirror projects of every is_bridge
+// remote project by pulling changes from the owner. Together with
+// pullBridgeManifests this keeps the bridge able to serve collaborators
+// while the owner is offline.
+func (c *SyncClient) pullBridgeMirrors() {
+	if c.Database == nil {
+		return
+	}
+	rps, err := c.Database.ListRemoteProjects()
+	if err != nil {
+		slog.Error("bridge-pull: list remote projects failed", "error", err)
+		return
+	}
+	for i := range rps {
+		rp := &rps[i]
+		if !rp.IsBridge || rp.RevokedAt != nil || rp.LocalPath == "" || rp.ProjectID == 0 || rp.ServerURL == "" {
+			continue
+		}
+		// Resolve the acting principal from the local mirror project's owner.
+		// A bridge mirror is written on that project's behalf, so its owner
+		// is the real person behind the pull.
+		actingPrincipal := int64(0)
+		if state, err := c.Database.GetBridgeStateByRemote(int64(rp.ID)); err == nil && state != nil && state.LocalProjectID != 0 {
+			if proj, err := c.Database.GetProjectByID(state.LocalProjectID); err == nil {
+				actingPrincipal = proj.OwnerID
+			}
+		}
+		if actingPrincipal == 0 {
+			slog.Warn("bridge-pull: could not resolve acting principal for mirror", "project", rp.ProjectID)
+		}
+		if _, err := c.PullChanges(rp, actingPrincipal); err != nil {
+			slog.Error("bridge-pull: mirror sync failed", "project", rp.ProjectID, "error", err)
+		}
+	}
+}
+
+// AutoSyncLoop keeps every shared remote project current without the user
+// touching anything (22.6-B1). Before this loop existed, a project that arrived
+// via invite or share link sat empty until the user pressed "Actualizar", and
+// the first transfer — the one that matters most — was the one manual step.
+//
+// It sweeps on a timer and also drains the pullNow queue, so accepting an
+// invite triggers the first transfer within milliseconds instead of up to one
+// interval later. Bridge projects are skipped: BridgePullLoop already owns
+// them, and two loops applying the same folder is exactly the corruption this
+// phase is fixing.
+func (c *SyncClient) AutoSyncLoop(ctx context.Context, interval time.Duration) {
+	if c.Database == nil {
+		return
+	}
+	if c.pullNow == nil {
+		c.pullNow = make(chan int64, 32)
+	}
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	c.autoSyncSweep(ctx)
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case rpID := <-c.pullNow:
+			c.autoSyncOne(ctx, rpID)
+		case <-ticker.C:
+			c.autoSyncSweep(ctx)
+		}
+	}
+}
+
+// resolveAutoSyncPrincipal returns the local operator user id background
+// pulls run as, or 0 when no operator identity exists. It never invents a
+// principal: the id comes from settings.operator_user_id (written once at
+// setup, gate.go) and is returned only when the users row still exists, so
+// an attributed row always survives the activity JOIN and stays visible to
+// the collaborator instead of degrading into badge-invisible silence. A
+// stale or missing identity yields 0 and the caller records an explicit
+// occurrence event instead of attributing rows to nobody.
+func (c *SyncClient) resolveAutoSyncPrincipal() int64 {
+	if c == nil || c.Database == nil {
+		return 0
+	}
+	id, err := c.Database.GetOperatorUserID()
+	if err != nil || id == 0 {
+		return 0
+	}
+	if _, err := c.Database.GetUserByID(id); err != nil {
+		slog.Warn("auto-sync: operator user missing, pulls will record occurrence events", "operator_id", id)
+		return 0
+	}
+	return id
+}
+
+// autoSyncSweep pulls every eligible auto-apply remote project once. Failures
+// back the project off so an owner that is offline is retried with growing
+// delays instead of every single sweep.
+// healEmptyCustodianMirror repairs a hosted project whose manifest was cached
+// but whose files were never applied (the one-shot initial pull failed before
+// the authority went offline). Only a custodian is healed: a collaborator's
+// reviewed-mode mirror legitimately keeps its content in .espejosync/inbox
+// and must keep its ETag contract (INV-03/12).
+func (c *SyncClient) healEmptyCustodianMirror(rp *db.RemoteProject) {
+	if c == nil || c.Database == nil || rp == nil || rp.LastManifest == "" {
+		return
+	}
+	if !IsServerMode(c.Database) || !localTreeEmpty(rp.LocalPath) {
+		return
+	}
+	slog.Warn("auto-sync: cached manifest but empty custodian folder; forcing a full pull",
+		"rp_id", rp.ID, "project", rp.ProjectName, "dir", rp.LocalPath)
+	rp.LastManifest = ""
+	_ = c.Database.SetRemoteProjectManifests(int64(rp.ID), "", "")
+}
+
+func (c *SyncClient) autoSyncSweep(ctx context.Context) {
+	rps, err := c.Database.ListRemoteProjects()
+	if err != nil {
+		slog.Error("auto-sync: list remote projects failed", "error", err)
+		return
+	}
+
+	principal := c.resolveAutoSyncPrincipal()
+	if principal == 0 {
+		slog.Warn("auto-sync: could not resolve operator user, pulls will record occurrence events")
+	}
+
+	for i := range rps {
+		rp := &rps[i]
+		hasToken := rp.Username != "" && rp.Password != ""
+		if !hasToken && c.Database != nil {
+			if tok, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID)); err == nil && tok != "" {
+				hasToken = true
+			}
+		}
+		if !autoSyncEligible(rp, hasToken) {
+			continue
+		}
+		if c.autoSyncBackingOff(int64(rp.ID)) {
+			continue
+		}
+		c.healEmptyCustodianMirror(rp)
+		if _, err := c.PullChanges(rp, principal); err != nil {
+			c.advanceAutoSyncBackoff(int64(rp.ID), err)
+			continue
+		}
+		c.resetAutoSyncBackoff(int64(rp.ID))
+	}
+}
+
+// autoSyncOne pulls a single project by id, used for the immediate wake-up
+// after an invite or share link is accepted. Any failure is logged and left to
+// the next sweep: the user is not waiting on a response here.
+func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
+	rp, err := c.Database.GetRemoteProjectByID(rpID)
+	if err != nil {
+		slog.Error("auto-sync: immediate pull target not found", "rp_id", rpID, "error", err)
+		return
+	}
+	hasToken := rp.Username != "" && rp.Password != ""
+	if !hasToken && c.Database != nil {
+		if tok, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID)); err == nil && tok != "" {
+			hasToken = true
+		}
+	}
+	if !autoSyncEligible(rp, hasToken) {
+		return
+	}
+
+	principal := c.resolveAutoSyncPrincipal()
+	if principal == 0 {
+		slog.Warn("auto-sync: could not resolve operator user, pull will record an occurrence event", "rp_id", rpID)
+	}
+
+	start := time.Now()
+	c.healEmptyCustodianMirror(rp)
+	slog.Info("auto-sync: pulling newly accepted project", "rp_id", rpID, "project", rp.ProjectName)
+	n, err := c.PullChanges(rp, principal)
+	if err != nil {
+		c.advanceAutoSyncBackoff(rpID, err)
+		slog.Error("auto-sync: first transfer failed", "rp_id", rpID, "project", rp.ProjectName,
+			"duration_ms", time.Since(start).Milliseconds(), "error", err)
+		return
+	}
+	c.resetAutoSyncBackoff(rpID)
+	slog.Info("auto-sync: first transfer complete", "rp_id", rpID, "project", rp.ProjectName,
+		"changes", n, "duration_ms", time.Since(start).Milliseconds())
+}
+
+// autoSyncEligible reports whether a remote project should be pulled without
+// the user asking. Revoked shares, bridges (owned by BridgePullLoop), reviewed
+// projects and half-configured rows are all left alone. A row is eligible when
+// it has Basic Auth credentials or a stored invite token: setReadAuth uses the
+// token for reads/pulls, and a real 401 backs off via the normal path.
+func autoSyncEligible(rp *db.RemoteProject, hasInviteToken bool) bool {
+	if rp == nil || rp.ID == 0 {
+		return false
+	}
+	if rp.RevokedAt != nil {
+		return false
+	}
+	if rp.ServerURL == "" || rp.ProjectID == 0 || rp.LocalPath == "" {
+		return false
+	}
+	if rp.IsBridge {
+		return false
+	}
+	// Without any credential the pull cannot authenticate; retrying every sweep
+	// would just log the same 401 forever. A stored invite token is enough for
+	// read/pull auth (setReadAuth); Basic Auth may be minted later by a
+	// successful pull.
+	if (rp.Username == "" || rp.Password == "") && !hasInviteToken {
+		return false
+	}
+	return true
+}
+
+// autoSyncBackoff tracks per-project retry delay for the auto-sync sweep. Only
+// accessed from the single AutoSyncLoop goroutine — no mutex needed.
+func (c *SyncClient) autoSyncBackingOff(rpID int64) bool {
+	st, ok := c.autoSyncBackoff[rpID]
+	if !ok {
+		return false
+	}
+	return time.Since(st.lastTry) < st.delay
+}
+
+func (c *SyncClient) advanceAutoSyncBackoff(rpID int64, err error) {
+	if c.autoSyncBackoff == nil {
+		c.autoSyncBackoff = map[int64]pullBackoffState{}
+	}
+	st := c.autoSyncBackoff[rpID]
+	st.lastTry = time.Now()
+	// With a Tailcat fallback available (tailcat_addr persisted at join),
+	// short-circuit the fixed 1m→2m→4m→...→30m backoff so the pull can
+	// immediately re-dial through the tunnel after a network change instead
+	// of waiting out the fixed delay. Without Tailcat, use the exponential
+	// backoff so an offline owner isn't retried on every sweep.
+	hasTailcat := false
+	if c.Database != nil {
+		if rp, lerr := c.Database.GetRemoteProjectByID(rpID); lerr == nil && rp != nil && rp.TailcatAddr != "" {
+			hasTailcat = true
+		}
+	}
+	if hasTailcat {
+		st.delay = 5 * time.Second
+	} else if st.delay == 0 {
+		st.delay = 1 * time.Minute
+	} else {
+		st.delay *= 2
+	}
+	if st.delay > bridgePullMaxBackoff {
+		st.delay = bridgePullMaxBackoff
+	}
+	c.autoSyncBackoff[rpID] = st
+	slog.Warn("auto-sync: pull failed, backing off", "rp_id", rpID,
+		"retry_in", st.delay.String(), "error", err)
+}
+
+func (c *SyncClient) resetAutoSyncBackoff(rpID int64) {
+	delete(c.autoSyncBackoff, rpID)
+}
+
+// RegisterBridgeMirror turns a remote project into a bridge mirror towards the
+// owner backed by the local project localProjectID. It marks the rp as bridge,
+// enables auto-apply for unconditional mirroring, and records the mapping so
+// the forward loop can route queued pushes to the owner.
+//
+// F-05: a (re-)register heals the row. Re-invites store fresh credentials
+// through the accept paths, but the pull loop's in-memory backoff and
+// auth-attention flag would otherwise pin the row for up to 30m; resetting
+// both here makes the next tick retry with the fresh credentials.
+func (c *SyncClient) RegisterBridgeMirror(rpID int64, localProjectID int64) error {
+	if _, err := c.Database.RegisterBridgeMirror(rpID, localProjectID); err != nil {
+		return err
+	}
+	c.ResetBridgeAuth(rpID)
+	return nil
+}
+
+// AutoSyncIntervalDefault es el intervalo por defecto si no hay setting guardado.
+const AutoSyncIntervalDefault = 30 * time.Second
+
+// AutoSyncInterval es el intervalo actual de auto-sync. Se inicializa con el
+// default y se sobrescribe con el valor guardado en settings al arrancar, o
+// manualmente vía el slider de rendimiento (/api/settings/autosync-interval).
+var AutoSyncInterval = AutoSyncIntervalDefault
+
+// GetAutoSyncIntervalFromSettings lee el intervalo guardado en la BD de settings.
+// Devuelve el default si no hay valor o no es parseable.
+func GetAutoSyncIntervalFromSettings(database *db.Database) time.Duration {
+	if database == nil {
+		return AutoSyncIntervalDefault
+	}
+	v, err := database.GetSetting("autosync_interval_seconds")
+	if err != nil || v == "" {
+		return AutoSyncIntervalDefault
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 {
+		return AutoSyncIntervalDefault
+	}
+	return time.Duration(n) * time.Second
+}

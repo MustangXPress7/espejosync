@@ -1,0 +1,144 @@
+<!-- 23.17-05: dashboard view fragment served from /static/views/dashboard.html -->
+<div class="tab-content active" data-tab-content="dashboard" id="panel-dashboard" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
+                <!-- 23.17.1-09 (H1/D-26): the existing #dash-greeting is the
+                     only greeting; no new heading is introduced and Proyectos
+                     still precedes Conexiones. The 75vh cap and the single
+                     scrollbar live on #panel-dashboard in style.css; server
+                     surfaces stay hidden in client mode.
+                     Final UAT: #panel-dashboard is bottom-anchored so the free
+                     ~25vh stays ABOVE the app; content keeps the NATURAL DOM
+                     order (greeting -> two centred columns -> server
+                     surfaces), with no CSS `order`. In server mode the
+                     management block stays below the columns as it comes by
+                     default. updateServerModeUI() still finds the client
+                     columns with querySelector('.dash-columns'). -->
+                <h1 class="dash-greeting" id="dash-greeting"><img src="/static/icon.png" alt="" class="dash-greeting-logo"><span class="dash-greeting-text">Bienvenido</span></h1>
+                <div class="dash-columns">
+                    <div class="dash-column">
+                        <div class="dash-column-header">
+                            <h3>Proyectos</h3>
+                            <span class="dash-column-count" id="stat-projects">0</span>
+                        </div>
+                        <div id="dash-projects" class="dash-column-body" aria-label="Tus proyectos"></div>
+                    </div>
+                    <div class="dash-column">
+                        <div class="dash-column-header">
+                            <h3>Conexiones</h3>
+                            <span class="u-inline-flex u-gap-1 u-items-center">
+                                <button class="btn btn-secondary btn-sm u-p-half-2" data-action="act_15" title="Conectar"><span aria-hidden="true">🪪</span> Conectar</button>
+                                <span class="dash-column-count" id="stat-peers">0</span>
+                            </span>
+                        </div>
+                        <div id="dash-peers" class="dash-column-body" aria-label="Tus conexiones y PCs en la red"></div>
+                    </div>
+                </div>
+                <!-- F-UAT-02 (owner amendment 2026-10-12): NO separate Mis
+                     conexiones section — the hub is MERGED into the
+                     Conexiones dashboard column above (contacts with shared
+                     projects + LAN peers in one column). The contact card
+                     dropdown keeps info + pending Accept/Reject only. -->
+                <!-- 22.11-04 (D-01): #remote-projects-section eliminada — las
+                     remotas viven en #dash-projects con badge remoto y la
+                     sección solo se ocultaba en runtime sin pintar nada. -->
+                <!-- 23-Servidor: dashboard in server mode (3 boxes) -->
+                <div id="dashboard-server-mode" class="dash-columns hidden" data-server-mode="true">
+                    <div class="dash-column">
+                        <div class="dash-column-header">
+                            <h3>Proyectos</h3>
+                            <span class="dash-column-count" id="stat-server-projects">0</span>
+                        </div>
+                        <div id="servidor-projects" class="dash-column-body" aria-label="Proyectos del servidor"></div>
+                    </div>
+                    <div class="dash-column">
+                        <div class="dash-column-header">
+                            <h3>Conexiones</h3>
+                            <span class="u-inline-flex u-gap-1 u-items-center">
+                                <button class="btn btn-secondary btn-sm u-p-half-2" data-action="act_20" title="Compartir servidor"><span aria-hidden="true">🪪</span> Compartir servidor</button>
+                                <span class="dash-column-count" id="stat-server-contacts">0</span>
+                            </span>
+                        </div>
+                        <div id="servidor-contacts" class="dash-column-body" aria-label="Conexiones del servidor"></div>
+                    </div>
+                </div>
+                <!-- Server management (moved from removed Servidor tab).
+                     Final UAT: this block keeps its natural DOM position
+                     BELOW the columns in server mode; no CSS `order` is used,
+                     so the tabpanel keeps its original ARIA order. -->
+                <div id="dashboard-server-mgmt" class="hidden mt-4">
+                    <!-- 23.1-02 (D-04): estados del panel — carga (skeleton), error
+                         con reintento y, cuando hay datos, filas + empty state. -->
+                    <div id="servidor-loading" class="empty-state" role="status" aria-live="polite">
+                        <div class="skeleton skeleton-text"></div>
+                        <span class="text-secondary text-xs">Cargando estado del servidor...</span>
+                    </div>
+                    <div id="servidor-error" class="empty-state u-js-hidden" role="alert">
+                        <span id="servidor-error-text" class="text-secondary text-xs">No se pudo cargar el estado del servidor.</span>
+                        <button type="button" class="btn btn-secondary btn-sm" data-action="act_16">Reintentar</button>
+                    </div>
+                    <div id="servidor-uptime" class="net-status-block">
+                        <div class="net-status-row">
+                            <span class="net-status-label">Estado</span>
+                            <span class="text-muted text-xs" id="servidor-status-text">—</span>
+                        </div>
+                        <div id="servidor-integrity" class="net-status-row u-js-hidden u-mt-1">
+                            <span class="net-status-label">Integridad</span>
+                            <span class="text-muted text-xs" id="servidor-integrity-text">---</span>
+                        </div>
+                    </div>
+                    <div id="pending-inbox-panel" class="net-status-block">
+                        <div class="net-status-row u-flex u-items-center u-gap-2">
+                            <span class="net-status-label">Peticiones pendientes</span>
+                            <span id="inbox-pending-badge" class="tab-badge hidden"></span>
+                            <button type="button" class="btn btn-secondary btn-sm u-ml-auto" data-action="act_17">Reintentar</button>
+                        </div>
+                        <div id="pending-inbox-list" class="net-status-detail u-flex-col u-items-stretch u-gap-2"></div>
+                    </div>
+                    <!-- 23.19-fix (owner): las reglas efectivas se muestran como
+                         dato de troubleshooting del custodio. Sin endpoint,
+                         modal ni pestaña nuevos: reutiliza ?view=rules. -->
+                    <div id="server-rules-diagnostics" class="net-status-block">
+                        <div class="net-status-row">
+                            <span class="net-status-label">Reglas efectivas</span>
+                        </div>
+                        <div class="net-status-detail u-flex-col u-items-stretch u-gap-2" id="server-rules-list">
+                            <span class="text-muted text-xs">—</span>
+                        </div>
+                    </div>
+                    <div id="data-folder-section" class="net-status-block">
+                        <div class="net-status-row">
+                            <span class="net-status-label">Carpeta de datos</span>
+                        </div>
+                        <div class="net-status-detail u-flex-col u-items-stretch u-gap-2">
+                            <div class="u-flex u-gap-2 u-flex-wrap">
+                                <input type="text" id="data-folder-path" name="data_folder_path" class="px-2 py-1 rounded border bg-bg font-mono text-xs u-flex-1 u-min-w-220" title="" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" aria-describedby="data-folder-error" />
+                                <button class="btn btn-secondary btn-sm" data-action="act_18">Seleccionar carpeta</button>
+                            </div>
+                            <div class="text-muted text-xs" id="data-folder-usage">Uso: — de —</div>
+                            <div id="data-folder-capacity" class="text-warning text-xs u-js-hidden" role="status"></div>
+                            <div class="text-error text-xs u-js-hidden" id="data-folder-error"></div>
+                            <div>
+                                <button class="btn btn-primary btn-sm" data-action="act_19">Guardar carpeta de datos</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="servidor-placeholder" class="empty-state u-js-hidden">
+                        <span>Aún no hay conexiones aceptadas</span>
+                    </div>
+                    <div class="net-status-block u-flex u-flex-col u-gap-2">
+                        <!-- 23.19-fix: el único botón de compartir servidor vive en
+                             la columna Conexiones (act_20); este bloque se conserva
+                             como contenedor de acciones del panel, sin duplicarlo. -->
+                        <div id="servidor-actions" class="net-actions u-flex u-gap-2 u-flex-wrap u-items-center"></div>
+                        <div class="form-group u-m-0">
+                            <label class="u-flex u-items-center u-gap-2 u-cursor-pointer">
+                                <input class="u-w-auto" type="checkbox" id="sync-toast-silenced-toggle" data-action="act_22">
+                                <span>Silenciar toasts de sync</span>
+                            </label>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- 23.17.1-07 (E-4): las alertas tienen una sola superficie,
+                     el diálogo #alerts-panel-modal alimentado por el bus. -->
+            </div>

@@ -1,0 +1,38 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = process.cwd();
+const read = (path: string) => readFileSync(resolve(root, path), 'utf8');
+
+describe('23.19-fix: una sola ventana «Reglas» con estilo de la app', () => {
+    it('las reglas por extensión viven dentro del modal de persistentes, renombrado a Reglas', () => {
+        const html = read('web/index.html');
+        const modalStart = html.indexOf('<div class="modal" id="persistent-modal">');
+        const modalEnd = html.indexOf('</div>\n\n    <!-- 22.11-05', modalStart);
+        const modal = html.slice(modalStart, modalEnd > modalStart ? modalEnd : modalStart + 2500);
+        expect(modal).toContain('id="persistent-title">Reglas<');
+        expect(modal).toContain('id="rules-extension-content"');
+        expect(modal).toContain('id="persistent-list"');
+    });
+
+    it('el custodio muestra las reglas efectivas como dato de troubleshooting', () => {
+        const dashboard = read('web/static/views/dashboard.html');
+        expect(dashboard).toContain('id="server-rules-diagnostics"');
+        expect(dashboard).toContain('id="server-rules-list"');
+        const app = read('web/static/app.js');
+        expect(app).toContain("'/api/projects/exclusions?project_id=' + projectID + '&view=rules'");
+    });
+
+    it('el botón del toolbar se llama Reglas y no hay chips sin estilo', () => {
+        const app = read('web/static/app.js');
+        expect(app).toContain('id="pd-btn-persistent-${tabId}" onclick="showPersistentPanel(true)" style="padding:2px 8px;">Reglas</button>');
+        expect(app).not.toContain('id="pd-extension-rules-${tabId}"');
+        expect(app).toContain("document.getElementById('rules-extension-content')");
+
+        const css = read('web/static/style.css');
+        expect(css).toContain('.ext-rule-chip.selected');
+        expect(css).toContain('.rules-section + .rules-section');
+        expect(css).toContain('.u-min-w-120');
+    });
+});

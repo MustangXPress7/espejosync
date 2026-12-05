@@ -1,0 +1,118 @@
+# Binarios Go (espejosync)
+*.exe
+*.exe~
+
+# Binarios frp por plataforma (desde GitHub Releases, no commitear)
+internal/frps/frps_linux_amd64
+internal/frps/frps_linux_arm64
+internal/frps/frps_darwin_amd64
+internal/frps/frps_darwin_arm64
+
+# Datos y DB de pruebas locales (no tocar datos reales)
+data-test/
+data-test2/
+espejosync-test.db
+*.test.db
+probe-*.db
+espejosync.db
+espejosync.db-journal
+*.db-shm
+*.db-wal
+*.db-pos
+
+# Certs autogenerados por TLS del servidor (intencionales, no trackear)
+certs/
+
+# Datos reales del servidor (si se guarda en raíz)
+data/
+config.yaml.local
+
+# Config local de cada PC y CA autogenerada por TLS (no commitear)
+config.yaml
+espejosync-ca.pem
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporales
+*.tmp
+*.tmp.sync
+*.log
+
+e2e/data-e2e/
+e2e/data-curl/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+/test-results/
+/graphify-out/
+/espejosync.exe
+
+# Dependencias de Node (raiz y cualquier subdirectorio)
+# Faltaba esto: `npm install` en la raiz dejaba node_modules/ sin ignorar, y un `git add -A`
+# se llevaba el arbol de dependencias entero al historico. Los ficheros de test de este repo
+# se ejecutan con vitest, asi que la instalacion es una necesidad real y no una excepcion.
+node_modules/
+
+# Fixture de vectores de crypto, GENERADO por el test de Go y consumido por vitest.
+# Ventana #58 de .planning/WINDOWS.md. Versionarlo era un error de diseno: los timestamps
+# exp/iat/nbf se calculan con time.Now(), asi que cada `go test` reescribia el fichero y
+# `git status` nunca salia limpio. Se deja de versionar y se genera en el pipeline
+# (`npm run pretest`), de modo que un clon limpio sigue teniendo los vectores para vitest.
+internal/crypto/test_vectors.json
+
+# Estado de sesión del agente (GSD) — no se commitea
+.gsd/
+
+# Cache de agentes de investigación (GSD) - no se commitea
+.planning/research/.cache/
+web/esbuild-test.mjs
+.archify/
+check-exports.cjs
+check-onclicks.cjs
+check-onclicks2.cjs
+# Scripts de inspeccion de una sola vez, creados a mano para medir el DOM o la API
+# durante una sesion de depuracion. No son parte del producto: se regeneran si hacen falta.
+check_*.ps1
+# Base de datos de los tests e2e. La crea la suite y se conserva entre corridas a proposito
+# (los tests se anclan por id, no por conteo global), asi que no se commitea.
+data-e2e/
+debug.bat
+debug_dm*.db
+fix_db.py
+temp_diff.txt
+test.bat
+test_choice.bat
+test_full.bat
+test_if.bat
+testif.bat
+
+# Estado local de agentes/herramientas (no es producto y no se commitea)
+.agents/
+.graphifyignore
+.opencode/plan/
+
+# Backups de migracion de la DB: se conservan en disco pero no entran en git
+database/*.bak
+
+# Restos de depuracion de sesiones anteriores (se borran, ignore evita que vuelvan)
+$null
+app-d0eb8d2.js
+fix_test.py
+test_before.txt
+espejosync.exe.lnk
+projects/
+temp/
+
+# Planning interno/local (no publicar en el repo limpio)
+.planning/
+

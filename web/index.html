@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/icon.png">
+    <title>EspejoSync — Espejos que se miran</title>
+    <!-- Fonts moved here from the CSS @import: preconnect first, then the sheet. -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&amp;family=Fira+Sans:wght@300;400;500;600;700&amp;display=swap">
+    <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/features/sync/changes.css">
+</head>
+<body data-server-mode="pending">
+    <!-- Splash screen: shown immediately, hidden by waitForBackendReady() once /api/health returns 200.
+         Must be inline (no external JS dependency) so it renders before app.js bootstraps. -->
+    <div id="splash-screen" class="splash-screen" role="status" aria-live="polite">
+        <div class="splash-content">
+            <div class="splash-spinner" aria-hidden="true"></div>
+            <h1 class="splash-title">EspejoSync</h1>
+            <p class="splash-message" id="splash-message">Iniciando EspejoSync...</p>
+            <div class="splash-subsystems u-mt-6 u-js-hidden" id="splash-subsystems" role="list" aria-label="Estado de subsistemas">
+                <div class="splash-subsystem" id="subsystem-db" data-subsystem="db">
+                    <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
+                    <span class="splash-subsystem-label">Base de datos</span>
+                    <span class="splash-subsystem-status" id="subsystem-db-status">Comprobando...</span>
+                </div>
+                <div class="splash-subsystem" id="subsystem-storage" data-subsystem="storage">
+                    <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
+                    <span class="splash-subsystem-label">Almacenamiento</span>
+                    <span class="splash-subsystem-status" id="subsystem-storage-status">Comprobando...</span>
+                </div>
+                <div class="splash-subsystem" id="subsystem-network" data-subsystem="network">
+                    <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
+                    <span class="splash-subsystem-label">Red</span>
+                    <span class="splash-subsystem-status" id="subsystem-network-status">Comprobando...</span>
+                </div>
+                <div class="splash-subsystem" id="subsystem-gate" data-subsystem="gate">
+                    <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
+                    <span class="splash-subsystem-label">Autenticación</span>
+                    <span class="splash-subsystem-status" id="subsystem-gate-status">Comprobando...</span>
+                </div>
+                <div class="splash-subsystem" id="subsystem-http" data-subsystem="http">
+                    <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
+                    <span class="splash-subsystem-label">Servidor HTTP</span>
+                    <span class="splash-subsystem-status" id="subsystem-http-status">Comprobando...</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <a href="#main-content" class="skip-link visually-hidden">Saltar al contenido principal</a>
+    <!-- Mobile user menu trigger — only visible on ≤768px -->
+    <button class="mobile-user-trigger" id="mobile-user-trigger" data-action="act_0" aria-label="Menú de cuenta">
+        <div class="user-avatar" id="mobile-user-avatar">?</div>
+    </button>
+    <!-- Mobile user menu bottom sheet -->
+    <dialog class="mobile-user-menu hidden" id="mobile-user-menu" aria-labelledby="mobile-user-menu-title">
+        <div class="mobile-user-menu-content">
+            <h3 id="mobile-user-menu-title">Cuenta</h3>
+            <button type="button" class="mobile-user-menu-item" data-action="act_1">
+                <span class="user-avatar" id="mobile-user-menu-avatar"></span>
+                <span id="mobile-user-menu-name">---</span>
+                <span class="visually-hidden">Ver mi perfil</span>
+            </button>
+            <button class="btn btn-danger w-full" data-action="act_2">Cerrar sesión</button>
+        </div>
+    </dialog>
+    <div class="mobile-user-menu-overlay hidden" id="mobile-user-menu-overlay" data-action="act_3"></div>
+    <div class="layout" id="app-layout">
+        <header class="topbar">
+            <div class="topbar-brand"><img src="/static/icon.png" alt="" class="brand-icon">EspejoSync</div>
+            <!-- 23.17-05: in-place view switch (no route change) -> ARIA tabs pattern.
+                 The bar is a tablist; action buttons below stay outside it. -->
+            <nav class="tab-bar" id="tab-bar" role="tablist" aria-label="Vistas">
+                <button class="tab active" data-tab="dashboard" role="tab" id="tab-dashboard" aria-controls="panel-dashboard" aria-selected="true" data-action="act_4">Dashboard</button>
+            </nav>
+            <!-- Network status indicator (27c-gap) - positioned after tabs, before +Nuevo -->
+            <button type="button" class="net-status-indicator" id="net-status-indicator" data-action="act_5" title="Estado de red — ver detalles">
+                <span class="net-status-dot" id="topbar-net-status-dot" aria-hidden="true"></span>
+                <span class="net-status-text" id="topbar-net-status-text">Conectando...</span>
+            </button>
+            <span id="server-mode-badge" class="hidden u-ml-1 u-p-1-2 u-radius-sm u-fs-xs u-bg-accent u-text-bg u-fw-600">Servidor</span>
+            <div class="tab-actions">
+                <!-- En modo servidor el botón "+ Nuevo" completo se oculta
+                     (D-S7): su utilidad es nula en el servidor. -->
+                <div class="dropdown" id="new-project-dropdown" data-client-surface="new-project">
+                    <button class="tab-action-btn primary" aria-expanded="false" aria-controls="new-project-menu" data-action="act_6"><span aria-hidden="true">+</span> Nuevo</button>
+                    <div class="dropdown-menu" id="new-project-menu" popover>
+                        <div class="dropdown-menu-status u-p-2-3 u-border-b u-fs-sm u-text-secondary" id="menu-connection-state" role="status" title="Estado de conexión actual">Conectando...</div>
+                        <button class="dropdown-item" data-action="act_7" title="Crear un proyecto local en este equipo" data-client-surface="create-project">proyecto</button>
+                        <button class="dropdown-item" data-action="act_8" title="Unirse a un proyecto remoto con un token de invitación" data-client-surface="join-project">proyecto remoto</button>
+                        <button class="dropdown-item" data-action="act_9" title="Registrar un servidor EspejoSync con un enlace compartido" data-client-surface="add-server">Servidor</button>
+                        <button class="dropdown-item" data-action="act_10">Contacto</button>
+                        <div class="dropdown-menu-help u-p-2-3 u-border-t u-fs-xs u-text-secondary u-max-w-240 u-whitespace-normal">proyecto crea uno local en este equipo; proyecto remoto te une con un token de invitación.</div>
+                    </div>
+                </div>
+                <button class="tab-action-btn" id="btn-alertas" data-action="act_11" title="Alertas">Alertas <span class="tab-badge" id="activity-badge">0</span></button>
+                <button class="tab-action-btn" id="btn-pendientes" data-action="act_12" title="Pendientes">Pendientes <span class="tab-badge" id="parking-badge">0</span></button>
+                <button class="tab-action-btn" data-action="act_13" title="Configuración" aria-label="Configuración"><span aria-hidden="true">⚙</span></button>
+            </div>
+            <button type="button" class="topbar-user" data-action="act_14">
+                <span class="user-avatar" id="user-avatar">?</span>
+                <span id="user-name">---</span>
+                <span class="visually-hidden">Abrir mi perfil</span>
+            </button>
+        </header>
+        <main class="content" id="main-content" tabindex="-1">
+            <!-- 23.17-05 ARIA tab contract. Panel markup now lives in
+                 /static/views/*.html and is mounted below before switchTab.
+                 Bar: role="tablist" + role="tab" + aria-selected + aria-controls.
+                 Panels: role="tabpanel" + aria-labelledby + tabindex="0".
+                 Alert/pending action buttons stay outside the tablist. -->
+            <!-- Dashboard Tab -->
+            <div id="view-mount-dashboard" data-view-mount="dashboard"></div>
+
+            <!-- Connection Tab -->
+            <div id="view-mount-conexion" data-view-mount="conexion"></div>
+
+            <!-- Alerts Tab (22-04): full activity list with pagination -->
+            <div id="view-mount-actividad" data-view-mount="actividad"></div>
+        </main>
+    </div>
+
+    <!-- Share Modal -->
+    <div class="modal" id="share-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+            <h3 id="share-modal-title">Compartir proyecto</h3>
+            <p id="share-modal-peer" class="text-secondary mb-3"></p>
+            <div class="form-group">
+                <label for="share-project">Proyecto a compartir</label>
+                <select id="share-project"></select>
+            </div>
+            <div class="form-group">
+                <label for="share-folder">Carpeta dentro del proyecto</label>
+                <input type="text" id="share-folder" name="share_folder" list="share-folder-list" value="/" placeholder="/" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                <datalist id="share-folder-list"></datalist>
+                <small class="text-secondary text-xs">Ruta dentro del proyecto (p. ej. / o /footage). Elige una sugerencia o escríbela: debe existir en el proyecto.</small>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_62">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_63">Enviar Invitación</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Accept incoming share modal -->
+    <div class="modal" id="accept-share-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="accept-share-title">
+            <h3 id="accept-share-title">Aceptar proyecto compartido</h3>
+            <p id="accept-share-msg" class="text-secondary mb-3"></p>
+            <div class="form-group">
+                <label for="accept-share-local">Carpeta local (obligatorio)</label>
+                <input type="text" id="accept-share-local" name="accept_share_local" list="accept-share-local-list" placeholder="C:\Proyectos\MiProyectoLocal" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                <datalist id="accept-share-local-list"></datalist>
+                <span id="accept-share-local-mark" class="text-xs" aria-live="polite"></span>
+                <small class="text-secondary text-xs">Donde se guardará la copia local del proyecto. La carpeta debe existir en este equipo.</small>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_72">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_73">Aceptar y sincronizar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modals -->
+    <div class="modal" id="profile-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="profile-title">
+            <h3 id="profile-title">Mi Perfil</h3>
+            <div class="form-group"><label for="profile-name">Nombre visible</label><input type="text" id="profile-name" placeholder="Tu nombre visible"></div>
+            <div class="form-group">
+                <label>Token de identidad</label>
+                <div class="u-flex u-gap-2 u-items-center">
+                    <input type="password" id="profile-identity-token" name="profile_identity_token" readonly class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" placeholder="did:ed25519:..." aria-label="Token de identidad" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                    <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="profile-identity-token" aria-label="Ver" title="Ver" aria-pressed="false">👁</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-action="act_23">Copiar</button>
+                </div>
+                <small class="text-secondary">Este token identifica tu dispositivo (did:ed25519:...). <strong>Cambiar el nombre no lo cambia</strong> ni rompe ninguna conexión.</small>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_74">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_75">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="create-user-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
+            <h3 id="create-user-title">Crear Usuario</h3>
+            <div class="form-group"><label for="new-username">Usuario</label><input type="text" id="new-username" name="new_username" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
+            <div class="form-group"><label for="new-password">Contrasena</label><input type="password" id="new-password"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_76">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_77">Crear</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="create-project-modal" data-client-surface="project-create">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-project-title">
+            <h3 id="create-project-title">Crear Proyecto</h3>
+            <div class="form-group"><label for="project-name">Nombre</label><input type="text" id="project-name" data-testid="project-name-input"></div>
+            <div class="form-group"><label for="project-desc">Descripción</label><input type="text" id="project-desc"></div>
+            <div class="form-group"><label for="project-storage">Ubicación física (obligatorio)</label><input type="text" id="project-storage" name="project_storage" list="project-storage-list" placeholder="C:\Proyectos\MiProyecto" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"><datalist id="project-storage-list"></datalist><span id="project-storage-mark" class="text-xs" aria-live="polite"></span><small class="text-secondary text-xs">La carpeta debe existir en este equipo. Escríbela o elige una sugerencia de la lista.</small></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_78">Cancelar</button>
+                <button class="btn btn-primary" data-testid="create-project-btn" data-action="act_79">Crear</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="join-project-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="join-project-title">
+            <h3 id="join-project-title">Unirse a Proyecto</h3>
+            <div class="form-group"><label for="join-token">Token de Invitación</label><input type="text" id="join-token" name="join_token" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
+            <div class="form-group"><label for="join-display-name">Nombre visible (opcional)</label><input type="text" id="join-display-name" maxlength="64" placeholder="Cómo quieres que te vean los demás miembros"><small class="text-secondary text-xs">Este nombre será visible para los demás miembros del proyecto. Si lo dejas vacío, se usará tu nombre de usuario técnico.</small></div>
+            <div class="form-group"><label for="join-local">Carpeta local (obligatorio)</label><input type="text" id="join-local" name="join_local" list="join-local-list" placeholder="C:\Proyectos\MiProyectoLocal" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"><datalist id="join-local-list"></datalist><span id="join-local-mark" class="text-xs" aria-live="polite"></span><small class="text-secondary text-xs">Donde se guardará la copia local. La carpeta debe existir en este equipo. Solo se usa al unirte a un proyecto de otro servidor.</small></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_80">Cancelar</button>
+                <button class="btn btn-primary" id="join-submit" data-action="act_81">Unirse</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="add-contact-did-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-contact-did-title">
+            <h3 id="add-contact-did-title">Nuevo contacto</h3>
+            <div class="form-group"><label for="add-contact-did">Token de identidad (DID)</label><input type="text" id="add-contact-did" name="add_contact_did" placeholder="did:ed25519:..." class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"><small class="text-secondary text-xs">Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le envía una solicitud de contacto; el contacto queda verificado cuando la acepta.</small></div>
+            <p id="add-contact-did-error" class="text-danger text-xs hidden" role="alert"></p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_82">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_83">Agregar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 23.2-06 (G4): registrar un servidor compartido por enlace -->
+    <div class="modal" id="add-server-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-server-title">
+            <h3 id="add-server-title">Agregar servidor</h3>
+            <p class="text-secondary text-sm mb-3">Pega el enlace que te compartió el operador del servidor. Se comprobará que el destino es un servidor EspejoSync y se añadirá a tus Conexiones.</p>
+            <div class="form-group">
+                <label for="add-server-link">Enlace del servidor</label>
+                <input type="text" id="add-server-link" name="add_server_link" placeholder="espejosync://server/... o https://host:puerto" class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="url">
+            </div>
+            <p id="add-server-error" class="text-danger text-xs hidden" role="alert"></p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_84">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_85">Agregar servidor</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 23.2-06 (G4): compartir servidor con advertencia fuerte + opt-in -->
+    <div class="modal" id="server-share-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="server-share-title">
+            <h3 id="server-share-title">Compartir servidor</h3>
+            <p class="text-warning u-fs-base u-fw-600 u-mb-3">Compartir tu servidor con desconocidos es peligroso.</p>
+            <p class="text-secondary text-sm mb-3">El enlace incluye la URL de este servidor y su token de identidad. Quien lo reciba podrá añadir este servidor a sus Conexiones. <strong>Rol en el enlace: Servidor.</strong></p>
+            <label class="u-flex u-items-start u-gap-2 u-cursor-pointer u-mb-3">
+                <input class="u-w-auto u-mt-half" type="checkbox" id="server-share-optin" data-action="act_86">
+                <span>Entiendo los riesgos y quiero compartir mi servidor.</span>
+            </label>
+            <div class="form-group u-js-hidden" id="server-share-output">
+                <label for="server-share-link">Enlace para compartir</label>
+                <div class="u-flex u-gap-2 u-items-center">
+                    <input type="password" id="server-share-link" readonly class="font-mono text-xs w-full">
+                    <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="server-share-link" aria-label="Ver" title="Ver" aria-pressed="false">👁</button>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_87">Cancelar</button>
+                <button class="btn btn-primary" id="server-share-generate" disabled data-action="act_88">Compartir servidor</button>
+                <button class="btn btn-primary u-js-hidden" id="server-share-copy" data-action="act_89">Copiar enlace</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 23.10-02 T1: compartir el enlace de contacto personal (opt-in) -->
+    <div class="modal" id="contact-share-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="contact-share-title">
+            <h3 id="contact-share-title">Mi enlace de contacto</h3>
+            <p class="text-secondary text-sm mb-3">El enlace lleva tu DID, nombre visible, URL y dirección tailcat. Quien lo reciba podrá añadirte como contacto desde «+ Nuevo contacto» sin servidor común. <strong>Rol en el enlace: Contacto.</strong></p>
+            <label class="u-flex u-items-start u-gap-2 u-cursor-pointer u-mb-3">
+                <input class="u-w-auto u-mt-half" type="checkbox" id="contact-share-optin" data-action="act_90">
+                <span>Quiero generar y compartir mi enlace de contacto personal.</span>
+            </label>
+            <div class="form-group u-js-hidden" id="contact-share-output">
+                <label for="contact-share-link">Enlace de contacto</label>
+                <div class="u-flex u-gap-2 u-items-center">
+                    <input type="password" id="contact-share-link" readonly class="font-mono text-xs w-full">
+                    <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="contact-share-link" aria-label="Ver" title="Ver" aria-pressed="false">👁</button>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_91">Cancelar</button>
+                <button class="btn btn-primary" id="contact-share-generate" disabled data-action="act_92">Generar enlace</button>
+                <button class="btn btn-primary u-js-hidden" id="contact-share-copy" data-action="act_93">Copiar enlace</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="invite-pick-project-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-pick-title">
+            <h3 id="invite-pick-title">Invitar a un proyecto</h3>
+            <p class="text-secondary text-sm mb-3">Vas a invitar a <strong id="invite-pick-person"></strong>. Elige ahora el proyecto: la invitación apunta al proyecto que elijas, nunca a uno no compartido.</p>
+            <div class="form-group"><label for="invite-pick-project">Proyecto</label><select id="invite-pick-project" class="w-full px-3 py-2 rounded border bg-bg"></select></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_94">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_95">Continuar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="invite-project-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-project-title">
+            <h3 id="invite-project-title">Invitar a Proyecto</h3>
+            <p class="text-secondary text-sm mb-3">Se generará un token que el colaborador deberá pegar en su propia instancia de EspejoSync.</p>
+            <div class="form-group u-js-hidden" id="invite-known-user-wrap">
+                <label for="invite-known-user-label">Invitando a</label>
+                <input type="text" id="invite-known-user-label" readonly class="text-sm">
+                <input type="hidden" id="invite-known-user" value="">
+                <small class="text-secondary text-xs">Este usuario ya existe en esta instancia: se añadirá como miembro directamente, sin token.</small>
+            </div>
+            <div class="form-group"><label for="invite-folder">Carpeta</label><input type="text" id="invite-folder" name="invite_folder" value="/" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_96">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_97">Crear token</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="invite-link-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-link-title">
+            <h3 id="invite-link-title">Invitación Creada</h3>
+<p id="invite-link-msg" class="text-secondary mb-3"></p>
+<div class="form-group"><label for="invite-link-url">Enlace de invitación</label><div class="u-flex u-gap-2 u-items-center"><input type="password" id="invite-link-url" readonly class="font-mono text-sm w-full"><button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="invite-link-url" aria-label="Ver" title="Ver" aria-pressed="false">👁</button></div></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_98">Cerrar</button>
+                <button class="btn btn-primary" data-action="act_99">Copiar enlace</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 22.8-03 R6: los miembros viven en la sidebar del proyecto, ya no en
+         un modal. loadMembersSidebar (app.js) pinta #pd-members-<tabId>. -->
+
+    <!-- Revoke member modal with granular cleanup options (22-17) -->
+    <div class="modal" id="revoke-member-modal">
+        <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="revoke-member-title">
+            <h3 id="revoke-member-title">Revocar acceso a <span id="revoke-member-name"></span></h3>
+            <p class="text-secondary u-mb-4">Esta acción eliminará la membresía del proyecto. Selecciona que datos adicionales limpiar:</p>
+            <div class="revoke-options u-flex u-flex-col u-gap-3">
+                <label class="revoke-option">
+                    <input type="checkbox" id="revoke-cleanup-pending" value="pending_changes">
+                    <span>Limpiar cambios en parking enviados por el miembro (pendientes de revisión)</span>
+                </label>
+                <label class="revoke-option">
+                    <input type="checkbox" id="revoke-cleanup-incoming" value="incoming_changes">
+                    <span>Limpiar cambios recibidos del miembro en parking (pendientes de decisión)</span>
+                </label>
+                <label class="revoke-option">
+                    <input type="checkbox" id="revoke-cleanup-exclusions" value="exclusions">
+                    <span>Revocar exclusiones creadas por este miembro (re-incluir contenido excluido)</span>
+                </label>
+                <label class="revoke-option">
+                    <input type="checkbox" id="revoke-force-sync" value="force_sync_non_persistent">
+                    <span>Enviar archivos no persistentes antes de revocar (para revisión del miembro)</span>
+                </label>
+            </div>
+            <p class="text-warning u-fs-base u-mt-3 u-mb-0">Por defecto solo se revoca la membresía (todas las opciones desmarcadas). La cuenta del usuario y el historial de actividad se conservan.</p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_100">Cancelar</button>
+                <button class="btn btn-danger" data-action="act_101">Revocar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bulk edit modal: apply a persistent kind to a selection (22-21-gap) -->
+    <div class="modal" id="bulk-edit-modal">
+        <div class="modal-content u-max-w-520" role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title">
+            <h3 id="bulk-edit-title">Editar archivos seleccionados</h3>
+            <p class="text-secondary text-sm mb-3" id="bulk-edit-summary"></p>
+            <div class="form-group">
+                <label for="bulk-edit-kind">Tipo</label>
+                <select id="bulk-edit-kind" data-action="act_102">
+                    <option value="persistent">Convertir a persistente</option>
+                    <option value="project_file">Marcar como archivo de proyecto</option>
+                </select>
+                <small class="text-secondary text-xs" id="bulk-edit-kind-hint">Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto.</small>
+            </div>
+            <div class="form-group">
+                <label>Aplicar a</label>
+                <div class="u-flex u-flex-col u-gap-2 u-max-h-240 u-overflow-y-auto u-border u-radius-md u-p-3" id="bulk-edit-list"></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_103">Cancelar</button>
+                <button class="btn btn-primary" id="bulk-edit-submit" data-action="act_104">Convertir a persistente</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 22.11-05 (D-07): pending-modal deleted — the sentenciador absorbs. -->
+
+    <div class="modal" id="persistent-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="persistent-title">
+            <h3 id="persistent-title">Reglas</h3>
+            <!-- 23.19-fix (owner 2026-11-29): las reglas por extensión se
+                 fusionan en esta ventana, que antes solo mostraba los archivos
+                 persistentes. El botón del toolbar y esta ventana se llaman
+                 «Reglas»; no hay segunda superficie (INV-18). -->
+            <section class="rules-section" aria-label="Reglas por extensión">
+                <div id="rules-extension-content" class="pd-sidebar-extension-rules"></div>
+            </section>
+            <section class="rules-section" aria-labelledby="rules-persistent-title">
+                <h4 id="rules-persistent-title">Archivos persistentes</h4>
+                <div id="persistent-list"></div>
+            </section>
+            <!-- 22-14: persistent implies auto-sync, so the mark form no
+                 longer offers the choice — the note states it is always on. -->
+            <div id="persistent-mark" class="persistent-mark" hidden>
+                <h4>Marcar como persistente</h4>
+                <p class="persistent-mark-path" id="persistent-mark-path"></p>
+                <label class="persistent-mark-label" for="persistent-kind">Tipo</label>
+                <select id="persistent-kind" class="persistent-kind-select">
+                    <option value="persistent" selected>Persistente (protección contra borrado + auto-sincronización)</option>
+                    <option value="project_file">Archivo de proyecto</option>
+                </select>
+                <p class="persistent-mark-label">Auto-sincronización: siempre activada para recursos persistentes</p>
+                <button class="btn btn-primary" data-action="act_105">Marcar</button>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_106">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 22.11-05 (D-06): Exclusiones y Papelera como ventanas propias desde el
+         toolbar de la pestana (showExclusionsWindow / showTrashWindow). -->
+    <div class="modal" id="exclusions-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="exclusions-title">
+            <h3 id="exclusions-title">Exclusiones</h3>
+            <p class="text-secondary text-xs">Contenido que el propietario ha rechazado de forma permanente. Las exclusiones aplican a rechazos desde hoy en adelante: ningún rechazo anterior se convirtió en una exclusión.</p>
+            <div id="exclusions-list" aria-label="Exclusiones del proyecto"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_107">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="trash-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="trash-title">
+            <h3 id="trash-title">Papelera <span id="trash-count"></span></h3>
+            <p class="text-secondary text-xs">Archivos que el propietario borró de tu carpeta. Se conservan 7 días y luego se eliminan definitivamente.</p>
+            <div id="trash-list" aria-label="Papelera del proyecto"></div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_108">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 23.17.1-07 (F-5): la ventana propia de Copias se fusiona en la vista
+         «Copias» del espacio de trabajo. Mismo diálogo nativo, sin id legacy. -->
+    <dialog id="copies-panel-modal" aria-labelledby="copies-title">
+        <div class="modal-content" role="document">
+            <h3 id="copies-title">Copias <span id="copies-count"></span></h3>
+            <p class="text-secondary text-xs">Copias conservadas en tu espacio de trabajo y copias de seguridad del proyecto. Restaurar devuelve el archivo a tu carpeta.</p>
+            <div id="copies-list" aria-label="Copias del espacio de trabajo"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn btn-secondary" data-action="act_109">Cerrar</button>
+            </div>
+        </div>
+    </dialog>
+
+    <!-- 22.11-05 (D-11): reubicacion rustica con cierre obligado. Pegar ruta
+         -> aviso de mover manual -> la app se cierra -> mover -> reabrir.
+         Vale para propios y remotos (openRelocateModal). -->
+    <div class="modal" id="relocate-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="relocate-title">
+            <h3 id="relocate-title">Cambiar ubicación del proyecto</h3>
+            <p class="text-secondary text-xs">Ubicación actual: <code id="relocate-current" class="font-mono text-xs"></code></p>
+            <div class="form-group">
+                <label for="relocate-path">Nueva ruta (pégala)</label>
+                <input type="text" id="relocate-path" name="relocate_path" list="relocate-path-list" placeholder="D:\Proyectos\MiProyecto" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                <datalist id="relocate-path-list"></datalist>
+                <span id="relocate-path-mark" class="text-xs" aria-live="polite"></span>
+                <small class="text-secondary text-xs">Pega la ruta donde moverás la carpeta. No tiene que existir todavía: la crearás tú a mano con la app cerrada.</small>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_110">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_111">Continuar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Network Status Modal (27c-gap) -->
+    <div class="modal" id="network-status-modal">
+        <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="network-status-title">
+            <h3 id="network-status-title">Estado de Red</h3>
+            <div class="net-status-modal-body">
+                <div class="net-status-modal-row">
+                    <span class="net-status-modal-label">Modo:</span>
+                    <span class="net-status-modal-value" id="net-modal-mode">---</span>
+                </div>
+                <div class="net-status-modal-row">
+                    <span class="net-status-modal-label">Estado:</span>
+                    <span class="net-status-modal-value" id="net-modal-healthy">---</span>
+                </div>
+                <div class="net-status-modal-row">
+                    <span class="net-status-modal-label">Última comprobación:</span>
+                    <span class="net-status-modal-value" id="net-modal-lastcheck">---</span>
+                </div>
+                <div class="net-status-modal-row">
+                    <span class="net-status-modal-label">Fallos automáticos:</span>
+                    <span class="net-status-modal-value" id="net-modal-fallbacks">0</span>
+                </div>
+                <div class="net-status-modal-details u-mt-3 u-p-3 u-bg-surface u-border u-radius-md u-fs-base u-js-hidden" id="net-modal-details"></div>
+            </div>
+            <div class="modal-actions u-mt-4 u-flex u-gap-2 u-flex-wrap">
+                <button class="btn btn-primary btn-sm" id="net-modal-refresh" data-action="act_120">Actualizar</button>
+                <button class="btn btn-secondary btn-sm" id="net-modal-force-reconnect" data-action="act_121">Desconectar túnel (volver a LAN)</button>
+            </div>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_123">Cerrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alerts Floating Panel (22.8-01 R3): panel flotante para alertas con filtro por tipo -->
+    <dialog class="alerts-panel hidden" id="alerts-panel-modal" aria-labelledby="alerts-panel-modal-title">
+        <div class="alerts-panel-content u-max-w-600 u-max-h-80vh u-flex u-flex-col">
+            <div class="alerts-panel-header u-flex u-items-center u-justify-between u-p-4-5 u-border-b u-shrink-0">
+                <h3 class="u-m-0" id="alerts-panel-modal-title">Alertas</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-action="act_124" aria-label="Cerrar panel de alertas"><span aria-hidden="true">×</span></button>
+            </div>
+            <div class="alerts-panel-toolbar u-flex u-gap-2 u-p-3-5 u-border-b u-flex-wrap u-shrink-0">
+                <label for="alerts-type-filter" class="text-secondary text-sm u-self-center">Filtrar por tipo:</label>
+                <select id="alerts-type-filter" class="px-3 py-2 rounded border bg-bg text-sm u-min-w-180" data-action="act_25">
+                    <option value="">Todos</option>
+                    <option value="invitation">Invitaciones</option>
+                    <option value="sync">Cambios de sync</option>
+                    <option value="conflict">Conflictos</option>
+                    <option value="connection">Conexión</option>
+                    <option value="other">Otros</option>
+                </select>
+            </div>
+            <div id="alerts-panel-list" class="activity-list u-flex-1 u-overflow-y-auto u-p-3-5" aria-live="polite" aria-label="Alertas filtradas"></div>
+            <div class="alerts-pagination u-flex u-justify-center u-gap-2 u-p-3-5 u-border-t u-shrink-0">
+                <span id="alerts-panel-page-info" class="alerts-page-info"></span>
+            </div>
+        </div>
+        <div class="alerts-panel-overlay" data-action="act_124" aria-hidden="true"></div>
+    </dialog>
+
+    <!-- Pending shipments floating panel (23.14-09): same window pattern as
+         Alerts. Lists every in-transit shipment. Rows have no "mark as seen"
+         button: they disappear on their own once resolved or expired. -->
+    <dialog class="alerts-panel hidden" id="pending-panel-modal" aria-labelledby="pending-panel-title">
+        <div class="alerts-panel-content u-max-w-640 u-max-h-80vh u-flex u-flex-col">
+            <div class="alerts-panel-header u-flex u-items-center u-justify-between u-p-4-5 u-border-b u-shrink-0">
+                <h3 class="u-m-0" id="pending-panel-title">Pendientes</h3>
+                <button type="button" class="btn btn-ghost btn-sm" data-action="act_127" aria-label="Cerrar panel de pendientes"><span aria-hidden="true">×</span></button>
+            </div>
+            <div class="alerts-panel-toolbar u-flex u-gap-2 u-p-3-5 u-border-b u-flex-wrap u-shrink-0 u-items-center">
+                <p class="text-secondary text-sm u-m-0">Envíos que esperan entrega o confirmación. Se actualizan solos.</p>
+                <button class="btn btn-secondary btn-sm ml-auto" type="button" data-action="act_128">Actualizar</button>
+                <button class="btn btn-ghost btn-sm" type="button" id="parking-cleanup-btn" title="Quitar del panel las filas ya entregadas">Limpiar entregadas</button>
+            </div>
+            <div id="pending-shipments-list" class="parking-list u-flex-1 u-overflow-y-auto u-p-3-5" aria-live="polite" aria-label="Envíos pendientes"></div>
+        </div>
+        <div class="alerts-panel-overlay" data-action="act_127" aria-hidden="true"></div>
+    </dialog>
+
+    <div id="transfer-toast" class="transfer-toast hidden">
+        <div class="transfer-toast-text" id="transfer-toast-text">Transferencia…</div>
+        <div class="transfer-bar"><div class="transfer-bar-fill" id="transfer-bar-fill"></div></div>
+    </div>
+
+    <!-- Conflict Modal (22.7-A3) -->
+    <div class="modal" id="conflict-modal">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="conflict-modal-title">
+            <h3 id="conflict-modal-title">⚠ Conflicto</h3>
+            <p class="text-secondary mb-3" id="conflict-modal-message"></p>
+            <p class="text-secondary text-sm" id="conflict-modal-detail"></p>
+            <div class="modal-actions">
+                <button class="btn btn-secondary" data-action="act_129">Cancelar</button>
+                <button class="btn btn-primary" data-action="act_130">Mantener ambos</button>
+                <button class="btn btn-danger" data-action="act_131">Sobrescribir</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cambios Modal (R9, 22.8-04; panel unico desde 22.12-04 D-20): el
+         Sentenciador vive dentro de este modal en una sola tabla ("Cambios
+         entrantes", toda la cola para ambos roles). El panel derecho "Tus
+         cambios" se elimino por orden expresa del owner (2026-10-13: la de la
+         derecha es la columna muerta; la de la izquierda es la funcional). El
+         rol se pinta en la cabecera. Cerrar destruye el estado del panel
+         (destroy() del modulo) para no arrastrar el proyecto anterior. -->
+    <div class="modal changes-modal" id="changes-modal">
+        <div class="modal-content changes-modal-content" role="dialog" aria-modal="true" aria-labelledby="changes-modal-title">
+            <div class="changes-modal-header">
+                <h3 id="changes-modal-title">Cambios</h3>
+                <span class="changes-modal-role" id="changes-modal-role" aria-label="Tu rol en este proyecto"></span>
+                <button class="btn btn-secondary btn-sm" id="changes-modal-close" data-action="act_132">Cerrar</button>
+            </div>
+            <div class="changes-modal-body">
+                <section class="changes-panel changes-panel-incoming" aria-labelledby="changes-incoming-title">
+                    <h4 id="changes-incoming-title">Cambios entrantes</h4>
+                    <p class="changes-panel-subtitle">Lo que te proponen y necesitan tu decisión.</p>
+                    <div id="changes-container" class="changes-container" aria-label="Cambios que necesitan tu decisión"></div>
+                </section>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-container u-fixed u-bottom-5 u-right-5 u-z-3000 u-flex u-flex-col u-gap-2" role="region" aria-live="polite" aria-label="Notificaciones"></div>
+
+    <!-- Crypto library (Wave 1) -->
+    <script type="module" src="/static/dist/lib/crypto.js"></script>
+    <!-- UI components -->
+    <script type="module" src="/static/dist/ui/confirm.js"></script>
+    <script type="module" src="/static/dist/ui/diff.js"></script>
+    <!-- Core modules -->
+    <script type="module" src="/static/dist/core/api.js"></script>
+    <script type="module" src="/static/dist/core/events.js"></script>
+    <script type="module" src="/static/dist/core/store.js"></script>
+    <script type="module" src="/static/dist/core/router.js"></script>
+    <!-- Features modules (Wave 1-2) -->
+    <script type="module" src="/static/dist/features/users/profile.js"></script>
+    <script type="module" src="/static/dist/features/users/contacts.js"></script>
+    <script type="module" src="/static/dist/features/users/did_dialog.js"></script>
+    <script type="module" src="/static/dist/features/users/invitations.js"></script>
+    <script type="module" src="/static/dist/features/sync/changes.js"></script>
+    <script type="module" src="/static/dist/features/sync/conflict-modal.js"></script>
+    <script type="module" src="/static/dist/features/network/peers.js"></script>
+    <script type="module" src="/static/dist/features/network/shares.js"></script>
+    <script type="module" src="/static/dist/features/network/tunnel.js"></script>
+    <script type="module" src="/static/dist/features/network/relay.js"></script>
+    <script type="module" src="/static/dist/features/network/status.js"></script>
+    <script type="module" src="/static/dist/features/projects/list.js"></script>
+    <script type="module" src="/static/dist/features/projects/detail.js"></script>
+    <!-- Legacy app.js (will be refactored in Wave 5) -->
+    <script type="module" src="/static/dist/app.js"></script>
+</body>
+</html>
+

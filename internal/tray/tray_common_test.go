@@ -1,0 +1,215 @@
+package tray
+
+import (
+	"strings"
+	"testing"
+)
+
+// fakeBackend records the high-level OS operations the message loop asks
+// for. It lets the tray slice be tested with no desktop and no real window.
+type fakeBackend struct {
+	events   []string
+	messages []trayMessage
+	actions  []menuAction
+	tip      string
+	addTip   string
+	alert    bool
+}
+
+func (f *fakeBackend) isAlert() bool { return f.alert }
+
+func (f *fakeBackend) notify(message uint32, tip string, alert bool) error {
+	switch message {
+	case nimAdd:
+		f.events = append(f.events, "NIM_ADD")
+		f.addTip = tip
+	case nimModify:
+		f.events = append(f.events, "NIM_MODIFY")
+	case nimDelete:
+		f.events = append(f.events, "NIM_DELETE")
+	}
+	f.tip = tip
+	f.alert = alert
+	return nil
+}
+
+func (f *fakeBackend) nextMessage() (trayMessage, error) {
+	if len(f.messages) == 0 {
+		return trayMessage{kind: msgQuit}, nil
+	}
+	m := f.messages[0]
+	f.messages = f.messages[1:]
+	return m, nil
+}
+
+func (f *fakeBackend) showMenu() (menuAction, error) {
+	f.events = append(f.events, "menu")
+	if len(f.actions) == 0 {
+		return actionNone, nil
+	}
+	a := f.actions[0]
+	f.actions = f.actions[1:]
+	return a, nil
+}
+
+func (f *fakeBackend) showAbout(version string) error {
+	f.events = append(f.events, "about:"+version)
+	return nil
+}
+
+func (f *fakeBackend) openURL(url string) error {
+	f.events = append(f.events, "open:"+url)
+	return nil
+}
+
+func (f *fakeBackend) close() error { return nil }
+
+func hasEvent(events []string, want string) bool {
+	for _, e := range events {
+		if e == want {
+			return true
+		}
+	}
+	return false
+}
+
+// TestTrayMenuAboutAndExit exercises the tracer path end to end behind the
+// injectable seam: NIM_ADD, icon callback, Acerca de (version), icon callback,
+// Salir, NIM_DELETE and srv.Stop() through the onExit callback.
+func TestTrayMenuAboutAndExit(t *testing.T) {
+	stopped := false
+	be := &fakeBackend{
+		messages: []trayMessage{{kind: msgIconClick}, {kind: msgIconClick}},
+		actions:  []menuAction{actionAbout, actionExit},
+	}
+	cfg := loopConfig{
+		version: "beta 0.1.0",
+		url:     "http://localhost:9595/",
+		onExit: func() error {
+			stopped = true
+			return nil
+		},
+	}
+	if err := runLoop(be, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !hasEvent(be.events, "NIM_ADD") {
+		t.Errorf("expected NIM_ADD, got %v", be.events)
+	}
+	if !hasEvent(be.events, "about:beta 0.1.0") {
+		t.Errorf("expected Acerca de with the beta literal, got %v", be.events)
+	}
+	if !hasEvent(be.events, "NIM_DELETE") {
+		t.Errorf("expected NIM_DELETE on Salir, got %v", be.events)
+	}
+	if !stopped {
+		t.Error("expected Salir to stop the server")
+	}
+	if !strings.Contains(be.addTip, "beta 0.1.0") {
+		t.Errorf("expected the version in the NIM_ADD tooltip, got %q", be.addTip)
+	}
+}
+
+// TestTrayMenuOpenInterface proves the menu reuses the dashboard URL instead
+// of inventing a second navigation surface.
+func TestTrayMenuOpenInterface(t *testing.T) {
+	be := &fakeBackend{
+		messages: []trayMessage{{kind: msgIconClick}},
+		actions:  []menuAction{actionOpenInterface},
+	}
+	if err := runLoop(be, loopConfig{version: "beta 0.1.0", url: "http://localhost:9595/"}); err != nil {
+		t.Fatal(err)
+	}
+	if !hasEvent(be.events, "open:http://localhost:9595/") {
+		t.Errorf("expected the dashboard URL to be opened, got %v", be.events)
+	}
+}
+
+// TestTrayTaskbarCreatedReaddsIcon covers the explorer-restart recovery.
+func TestTrayTaskbarCreatedReaddsIcon(t *testing.T) {
+	be := &fakeBackend{messages: []trayMessage{{kind: msgTaskbarCreated}}}
+	if err := runLoop(be, loopConfig{version: "beta 0.1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, e := range be.events {
+		if e == "NIM_ADD" {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Errorf("expected the icon to be re-added after TaskbarCreated, got %d adds (%v)", count, be.events)
+	}
+}
+
+// TestTrayMenuShape pins the four canonical entries and the fact that the
+// update entry is disabled with a visible reason (INV-13).
+func TestTrayMenuShape(t *testing.T) {
+	if len(menuEntries) != 4 {
+		t.Fatalf("expected four menu entries, got %d", len(menuEntries))
+	}
+	want := []string{"Reabrir interfaz", "Acerca de", "Buscar actualizaciones", "Salir"}
+	for i, label := range want {
+		if !strings.HasPrefix(menuEntries[i].label, label) {
+			t.Errorf("entry %d: expected label starting with %q, got %q", i, label, menuEntries[i].label)
+		}
+	}
+	if !menuEntries[2].enabled {
+		t.Error("Buscar actualizaciones must be enabled in plan 04 (D-24-11)")
+	}
+	if strings.Contains(menuEntries[2].label, "Próximamente") {
+		t.Error("the enabled entry must not show the Próximamente reason")
+	}
+}
+
+// TestTrayTooltipLimit guards the 127-character szTip contract.
+func TestTrayTooltipLimit(t *testing.T) {
+	got := tooltip("beta 0.1.0", strings.Repeat("x", 500))
+	if len(got) > 127 {
+		t.Errorf("tooltip length %d exceeds the szTip limit", len(got))
+	}
+	if !strings.HasPrefix(got, "EspejoSync beta 0.1.0") {
+		t.Errorf("tooltip must start with the version, got %q", got)
+	}
+}
+
+// TestTrayPollSwitchesIconOnceOnly proves the 5-second tick asks the backend
+// for a snapshot and issues NIM_MODIFY only on an actual state change — a
+// second alert tick must not repaint the icon (Q24-04).
+func TestTrayPollSwitchesIconOnceOnly(t *testing.T) {
+	states := []trayState{
+		{State: "normal", Tooltip: "EspejoSync beta 0.1.0"},
+		{State: "alerta", Tooltip: "EspejoSync beta 0.1.0 — túnel caído"},
+		{State: "alerta", Tooltip: "EspejoSync beta 0.1.0 — túnel caído"},
+	}
+	index := 0
+	be := &fakeBackend{
+		messages: []trayMessage{{kind: msgTimer}, {kind: msgTimer}, {kind: msgTimer}},
+	}
+	cfg := loopConfig{
+		version: "beta 0.1.0",
+		snapshot: func() trayState {
+			s := states[index]
+			index++
+			return s
+		},
+	}
+	if err := runLoop(be, cfg); err != nil {
+		t.Fatal(err)
+	}
+	modifies := 0
+	for _, e := range be.events {
+		if e == "NIM_MODIFY" {
+			modifies++
+		}
+	}
+	if modifies != 1 {
+		t.Errorf("expected exactly one NIM_MODIFY on state change, got %d (%v)", modifies, be.events)
+	}
+	if !be.alert {
+		t.Error("expected the alert icon after the snapshot turned to alerta")
+	}
+	if !strings.Contains(be.tip, "túnel caído") {
+		t.Errorf("expected the alert reason in the tooltip, got %q", be.tip)
+	}
+}

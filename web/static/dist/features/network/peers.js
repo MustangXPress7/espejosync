@@ -1,0 +1,926 @@
+// web/static/core/api.ts
+var API_BASE = "/api";
+function isApiError(error) {
+  return error && typeof error.status === "number";
+}
+async function fetchWithTimeout(url, options, timeout) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeout);
+  try {
+    const response = await fetch(url, {
+      ...options,
+      signal: controller.signal
+    });
+    return response;
+  } finally {
+    clearTimeout(id);
+  }
+}
+async function handleResponse(response) {
+  const contentType = response.headers.get("content-type");
+  const isJson = contentType && contentType.includes("application/json");
+  let data = isJson ? await response.json() : await response.text();
+  if (!response.ok) {
+    if (!isJson && typeof data === "string") {
+      const trimmed = data.trim();
+      if (trimmed.startsWith("{")) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (parsed && typeof parsed === "object") data = parsed;
+        } catch {
+        }
+      }
+    }
+    const error = new Error(data?.error || (typeof data === "string" && data.trim() ? data.trim() : "") || `HTTP ${response.status}`);
+    error.status = response.status;
+    error.response = response;
+    error.data = data;
+    throw error;
+  }
+  return data;
+}
+async function apiFetch(path, options = {}) {
+  const {
+    timeout = 3e4,
+    retry = false,
+    skipAuth = false,
+    headers = {},
+    ...fetchOptions
+  } = options;
+  const url = `${API_BASE}${path}`;
+  const defaultHeaders = {
+    "Content-Type": "application/json",
+    ...headers
+  };
+  const fetchOpts = {
+    ...fetchOptions,
+    headers: defaultHeaders,
+    credentials: "same-origin"
+  };
+  let lastError = null;
+  const maxRetries = retry === true ? 3 : typeof retry === "number" ? retry : 0;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const response = await fetchWithTimeout(url, fetchOpts, timeout);
+      return await handleResponse(response);
+    } catch (error) {
+      lastError = error;
+      if (isApiError(error) && error.status && error.status >= 400 && error.status < 500 && error.status !== 429) {
+        throw error;
+      }
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw error;
+      }
+      if (attempt < maxRetries) {
+        const delay = Math.min(1e3 * Math.pow(2, attempt), 1e4);
+        await new Promise((resolve) => setTimeout(resolve, delay));
+      }
+    }
+  }
+  throw lastError;
+}
+var api = {
+  get: (path, options) => apiFetch(path, { ...options, method: "GET" }),
+  post: (path, body, options) => apiFetch(path, { ...options, method: "POST", body: JSON.stringify(body) }),
+  put: (path, body, options) => apiFetch(path, { ...options, method: "PUT", body: JSON.stringify(body) }),
+  patch: (path, body, options) => apiFetch(path, { ...options, method: "PATCH", body: JSON.stringify(body) }),
+  delete: (path, options) => apiFetch(path, { ...options, method: "DELETE" }),
+  // Form data upload
+  postForm: (path, formData, options) => apiFetch(path, {
+    ...options,
+    method: "POST",
+    body: formData,
+    headers: {}
+    // Let browser set Content-Type with boundary
+  })
+};
+var identityApi = {
+  get: () => api.get("/identity"),
+  getPublicKey: (userId) => api.get(`/identity/public-key?user_id=${encodeURIComponent(userId)}`)
+};
+var contactsApi = {
+  list: () => api.get("/contacts/"),
+  create: (remoteUserId, displayName, tailcatAddr, did, serverUrl, tailcatPort) => api.post("/contacts/", {
+    remote_user_id: remoteUserId,
+    display_name: displayName,
+    tailcat_addr: tailcatAddr,
+    ...did ? { did } : {},
+    ...serverUrl ? { server_url: serverUrl } : {},
+    ...tailcatPort ? { tailcat_port: tailcatPort } : {}
+  }),
+  update: (contactId, displayName) => api.put(`/contacts/${contactId}/name`, { display_name: displayName }),
+  delete: (contactId) => api.delete(`/contacts/?id=${contactId}`),
+  sync: (since) => api.get(`/users/sync${since ? `?since=${since}` : ""}`),
+  getSharedProjects: (contactId) => api.get(`/contacts/${contactId}/shared-projects`)
+};
+var projectsApi = {
+  list: () => api.get("/projects"),
+  create: (data) => api.post("/projects", data),
+  get: (id) => api.get(`/projects/${id}`),
+  update: (id, data) => api.put(`/projects/${id}`, data),
+  delete: (id) => api.delete(`/projects/${id}`),
+  members: {
+    // OJO con la forma de la ruta: el servidor registra
+    // `/api/projects/members` y lee el proyecto del query string
+    // (`project_id`), no `/api/projects/{id}/members`, que no esta en el mux y
+    // responds 404. Este endpoint estaba mal formado y lo usaban tanto
+    // sentenciador.js como features/projects/detail.js.
+    list: (projectId) => api.get(`/projects/members?project_id=${projectId}`),
+    add: (projectId, data) => api.post(`/projects/${projectId}/members`, data),
+    update: (projectId, userId, data) => api.put(`/projects/${projectId}/members/${userId}`, data),
+    remove: (projectId, userId) => api.delete(`/projects/${projectId}/members/${userId}`)
+  },
+  invites: {
+    list: (projectId) => api.get(`/projects/${projectId}/invites`),
+    create: (projectId, data) => api.post(`/projects/${projectId}/invites`, data),
+    delete: (projectId, inviteId) => api.delete(`/projects/${projectId}/invites/${inviteId}`)
+  },
+  pending: (projectId) => api.get(`/projects/${projectId}/pending`),
+  persistent: (projectId) => api.get(`/projects/${projectId}/persistent`),
+  transferOwnership: (projectId, newOwnerUserId) => api.post("/projects/transfer-ownership", { project_id: projectId, new_owner_user_id: newOwnerUserId }),
+  location: (projectId) => api.get(`/projects/location?project_id=${projectId}`),
+  openFolder: (projectId) => api.post("/projects/open-folder", { project_id: projectId }),
+  lock: (projectId) => api.post("/projects/lock", { project_id: projectId }),
+  forceSync: (projectId) => api.post("/projects/force-sync", { project_id: projectId }),
+  quota: (projectId) => api.get(`/projects/quota?project_id=${projectId}`),
+  snapshots: {
+    create: (projectId, name) => api.post("/projects/snapshot", { project_id: projectId, name }),
+    list: (projectId) => api.get(`/projects/snapshots?project_id=${projectId}`),
+    restore: (projectId, snapshotId) => api.post("/projects/snapshot/restore", { project_id: projectId, snapshot_id: snapshotId }),
+    delete: (projectId, snapshotId) => api.post("/projects/snapshot/delete", { project_id: projectId, snapshot_id: snapshotId })
+  }
+};
+var syncApi = {
+  push: (projectId, data) => api.post("/sync/push", { project_id: projectId, ...data }),
+  pull: (projectId, data) => api.post("/sync/pull", { project_id: projectId, ...data }),
+  file: (projectId, path) => api.get(`/sync/file?project_id=${projectId}&path=${encodeURIComponent(path)}`),
+  manifest: (projectId) => api.get(`/sync/manifest?project_id=${projectId}`),
+  review: (projectId) => api.get(`/sync/review?project_id=${projectId}`),
+  decide: (projectId, data) => api.post("/sync/decide", { project_id: projectId, ...data }),
+  forcePush: (projectId) => api.post("/sync/force-push", { project_id: projectId }),
+  pushToServer: (data) => api.post("/sync/push-to-server", data),
+  decisionMatrix: (projectId, role) => api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}`),
+  upload: {
+    init: (data) => api.post("/sync/upload/init", data),
+    chunk: (data) => api.post("/sync/upload/chunk", data),
+    status: (sessionId) => api.get(`/sync/upload/status?session_id=${sessionId}`),
+    complete: (sessionId) => api.post("/sync/upload/complete", { session_id: sessionId })
+  }
+};
+var networkApi = {
+  status: () => api.get("/network/status"),
+  readiness: () => api.get("/network/readiness"),
+  preferredMode: (mode) => mode ? api.post("/network/preferred-mode", { mode }) : api.get("/network/preferred-mode"),
+  peers: () => api.get("/network/peers"),
+  discovery: () => api.get("/network/discovery"),
+  share: (data) => api.post("/network/share", data),
+  shares: () => api.get("/network/shares"),
+  acceptShare: (data) => api.post("/network/shares/accept", data),
+  rejectShare: (data) => api.post("/network/shares/reject", data),
+  pair: (data) => api.post("/network/pair", data),
+  tls: {
+    regenerate: () => api.post("/network/tls/regenerate", {}),
+    custom: (cert, key) => api.post("/network/tls/custom", { cert, key }),
+    ca: () => api.get("/cert/ca")
+  },
+  transport: (mode) => mode ? api.post("/network/transport", { mode }) : api.get("/network/transport"),
+  firewall: {
+    status: () => api.get("/network/firewall-status"),
+    setup: () => api.post("/gate/setup", { action: "firewall" })
+  },
+  tunnel: {
+    toggle: (enable) => api.post("/gate/toggle-internet", { enable }),
+    cloudflared: {
+      save: (data) => api.post("/network/save-named-tunnel", data),
+      clear: () => api.post("/network/clear-named-tunnel", {}),
+      assist: () => api.post("/network/cf-assist", {})
+    },
+    frp: {
+      save: (data) => api.post("/network/save-tunnel-config", { provider: "frp", ...data })
+    }
+  },
+  relay: {
+    start: (data) => api.post("/network/relay/start", data),
+    stop: () => api.post("/network/relay/stop", {}),
+    status: () => api.get("/network/relay/status")
+  },
+  hostname: {
+    validate: (data) => api.post("/network/validate_hostname", data),
+    clear: () => api.post("/network/clear_hostname", {}),
+    apply: (data) => api.post("/network/apply_hostname", data)
+  }
+};
+var remoteProjectsApi = {
+  list: () => api.get("/remote-projects"),
+  previewJoin: (data) => api.post("/remote-projects/preview-join", data),
+  push: (data) => api.post("/remote-projects/push", data),
+  pull: (data) => api.post("/remote-projects/pull", data),
+  pushStatus: (remoteProjectId) => api.get(`/remote-projects/push/status?remote_project_id=${remoteProjectId}`),
+  incoming: (remoteProjectId) => api.get(`/remote-projects/incoming?remote_project_id=${remoteProjectId}`),
+  incomingDecide: (data) => api.post("/remote-projects/incoming/decide", data),
+  incomingDecideAll: (data) => api.post("/remote-projects/incoming/decide-all", data),
+  incomingDiff: (remoteProjectId, changeId) => api.get(`/remote-projects/incoming/diff?remote_project_id=${remoteProjectId}&change_id=${changeId}`),
+  registerBridge: (data) => api.post("/remote-projects/bridge-register", data),
+  backups: {
+    list: (remoteProjectId) => api.get(`/remote-projects/backups?remote_project_id=${remoteProjectId}`),
+    restore: (remoteProjectId, backupId) => api.post("/remote-projects/backups/restore", { remote_project_id: remoteProjectId, backup_id: backupId }),
+    download: (remoteProjectId, backupId) => api.get(`/remote-projects/backups/download?remote_project_id=${remoteProjectId}&backup_id=${backupId}`),
+    delete: (remoteProjectId, backupId) => api.post("/remote-projects/backups/delete", { remote_project_id: remoteProjectId, backup_id: backupId })
+  },
+  lock: (remoteProjectId) => api.post("/remote-projects/lock", { remote_project_id: remoteProjectId }),
+  forceSync: (remoteProjectId) => api.post("/remote-projects/force-sync", { remote_project_id: remoteProjectId })
+};
+var invitesApi = {
+  pending: () => api.get("/invites/pending"),
+  accept: (token) => api.post("/invites/accept", { token }),
+  reject: (token) => api.post("/invites/reject", { token })
+};
+var joinApi = {
+  join: (token) => api.post("/project/join", { token }, { skipAuth: true }),
+  accept: (token, displayName) => api.post("/project/join/accept", { token, display_name: displayName }, { skipAuth: true })
+};
+var activityApi = {
+  list: (params) => {
+    const query = new URLSearchParams();
+    if (params?.limit) query.set("limit", params.limit.toString());
+    if (params?.offset) query.set("offset", params.offset.toString());
+    if (params?.project_id) query.set("project_id", params.project_id.toString());
+    return api.get(`/activity?${query.toString()}`);
+  },
+  markSeen: (activityIds) => api.post("/activity/mark-seen", { activity_ids: activityIds }),
+  markAllSeen: () => api.post("/activity/mark-all-seen", {})
+};
+var userApi = {
+  profile: () => api.get("/user/profile"),
+  updateProfile: (data) => api.post("/user/profile/update", data)
+};
+var adminApi = {
+  listUsers: () => api.get("/users"),
+  createUser: (data) => api.post("/users/create", data),
+  updateUser: (data) => api.post("/users/update", data),
+  deleteUser: (userId) => api.post("/users/delete", { user_id: userId })
+};
+var healthApi = {
+  check: () => apiFetch("/health", { skipAuth: true }),
+  version: () => apiFetch("/version", { skipAuth: true })
+};
+var trashApi = {
+  list: (projectId) => api.get(`/trash?project_id=${projectId}`),
+  restore: (id) => api.post("/trash/restore", { id }),
+  purge: (id) => api.post("/trash/purge", { id })
+};
+var exclusionsApi = {
+  list: (projectId) => api.get(`/projects/exclusions?project_id=${projectId}`),
+  add: (projectId, contentHash, resourcePath, reason) => api.post("/projects/exclusions", { project_id: projectId, content_hash: contentHash, resource_path: resourcePath, reason }),
+  delete: (projectId, exclusionId) => api.post("/projects/exclusions/delete", { project_id: projectId, exclusion_id: exclusionId })
+};
+var knownMembersApi = {
+  list: (projectId) => api.get(`/projects/known-members?project_id=${projectId}`)
+};
+var connectionsApi = {
+  list: () => api.get("/projects/connections")
+};
+var gateApi = {
+  status: () => apiFetch("/gate/status", { skipAuth: true }),
+  setup: (data) => apiFetch("/gate/setup", { ...data, skipAuth: true }),
+  validate: (data) => apiFetch("/gate/validate", { ...data, skipAuth: true }),
+  lock: () => api.post("/gate/lock", {})
+};
+
+// web/static/core/events.ts
+var EventBus = class {
+  listeners = /* @__PURE__ */ new Map();
+  subscriptionId = 0;
+  /**
+   * Subscribe to an event
+   */
+  on(event, callback) {
+    if (!this.listeners.has(event)) {
+      this.listeners.set(event, /* @__PURE__ */ new Set());
+    }
+    this.listeners.get(event).add(callback);
+    const id = ++this.subscriptionId;
+    return {
+      id,
+      unsubscribe: () => this.off(event, callback)
+    };
+  }
+  /**
+   * Unsubscribe from an event
+   */
+  off(event, callback) {
+    const set = this.listeners.get(event);
+    if (!set) return false;
+    const result = set.delete(callback);
+    if (set.size === 0) {
+      this.listeners.delete(event);
+    }
+    return result;
+  }
+  /**
+   * Emit an event to all subscribers
+   */
+  emit(event, data) {
+    const set = this.listeners.get(event);
+    if (!set) return 0;
+    let count = 0;
+    for (const callback of set) {
+      try {
+        callback(data);
+        count++;
+      } catch (error) {
+        console.error(`Error in event handler for ${event}:`, error);
+      }
+    }
+    return count;
+  }
+  /**
+   * Emit an event asynchronously (non-blocking)
+   */
+  async emitAsync(event, data) {
+    const set = this.listeners.get(event);
+    if (!set) return 0;
+    const promises = Array.from(set).map(async (callback) => {
+      try {
+        await callback(data);
+        return true;
+      } catch (error) {
+        console.error(`Error in async event handler for ${event}:`, error);
+        return false;
+      }
+    });
+    const results = await Promise.allSettled(promises);
+    return results.filter((r) => r.status === "fulfilled" && r.value).length;
+  }
+  /**
+   * Get listener count for an event
+   */
+  listenerCount(event) {
+    return this.listeners.get(event)?.size || 0;
+  }
+  /**
+   * Clear all listeners for an event
+   */
+  clear(event) {
+    this.listeners.delete(event);
+  }
+  /**
+   * Clear all listeners
+   */
+  clearAll() {
+    this.listeners.clear();
+  }
+};
+var events = new EventBus();
+var EventType = {
+  // Sync events
+  SYNC_START: "sync:start",
+  SYNC_PROGRESS: "sync:progress",
+  SYNC_COMPLETE: "sync:complete",
+  SYNC_ERROR: "sync:error",
+  SYNC_INCOMING_CHANGES: "sync:incoming_changes",
+  SYNC_OUTGOING_CHANGES: "sync:outgoing_changes",
+  SYNC_CONFLICT: "sync:conflict",
+  SYNC_DECISION_NEEDED: "sync:decision_needed",
+  // Transfer events
+  TRANSFER_START: "transfer:start",
+  TRANSFER_PROGRESS: "transfer:progress",
+  TRANSFER_COMPLETE: "transfer:complete",
+  TRANSFER_ERROR: "transfer:error",
+  TRANSFER_PAUSE: "transfer:pause",
+  TRANSFER_RESUME: "transfer:resume",
+  TRANSFER_CANCEL: "transfer:cancel",
+  // Network events
+  NETWORK_STATUS_CHANGE: "network:status_change",
+  NETWORK_PEER_DISCOVERED: "network:peer_discovered",
+  NETWORK_PEER_LOST: "network:peer_lost",
+  NETWORK_TUNNEL_CONNECTED: "network:tunnel_connected",
+  NETWORK_TUNNEL_DISCONNECTED: "network:tunnel_disconnected",
+  NETWORK_INVITE_RECEIVED: "network:invite_received",
+  NETWORK_SHARE_RECEIVED: "network:share_received",
+  // Project events
+  PROJECT_CREATED: "project:created",
+  PROJECT_UPDATED: "project:updated",
+  PROJECT_DELETED: "project:deleted",
+  PROJECT_MEMBER_ADDED: "project:member_added",
+  PROJECT_MEMBER_REMOVED: "project:member_removed",
+  PROJECT_MEMBER_UPDATED: "project:member_updated",
+  PROJECT_OWNERSHIP_TRANSFERRED: "project:ownership_transferred",
+  // User events
+  User_PROFILE_UPDATED: "user:profile_updated",
+  User_IDENTITY_CHANGED: "user:identity_changed",
+  // UI events
+  UI_TAB_CHANGED: "ui:tab_changed",
+  UI_MODAL_OPEN: "ui:modal_open",
+  UI_MODAL_CLOSE: "ui:modal_close",
+  UI_TOAST: "ui:toast",
+  UI_CONFIRM: "ui:confirm",
+  UI_NOTIFICATION: "ui:notification",
+  // Auth events
+  AUTH_LOGIN: "auth:login",
+  AUTH_LOGOUT: "auth:logout",
+  AUTH_LOCKED: "auth:locked",
+  AUTH_UNLOCKED: "auth:unlocked",
+  // Settings events
+  SETTINGS_CHANGED: "settings:changed"
+};
+var publishToast = (type, message, duration, action) => {
+  events.emit(EventType.UI_TOAST, { type, message, duration, action });
+  try {
+    const w = window;
+    const render = w.__espejoToastRenderer;
+    if (typeof render === "function") render(message, type);
+  } catch {
+  }
+};
+var emitConfirm = (data) => {
+  events.emit(EventType.UI_CONFIRM, data);
+};
+var emitNotification = (title, body, options) => {
+  events.emit(EventType.UI_NOTIFICATION, { title, body, ...options });
+};
+var emitProjectCreated = (projectId, projectName) => {
+  events.emit(EventType.PROJECT_CREATED, { projectId, projectName });
+};
+var emitProjectUpdated = (projectId, projectName) => {
+  events.emit(EventType.PROJECT_UPDATED, { projectId, projectName });
+};
+var emitMemberAdded = (projectId, userId, username, displayName, access, folderPath) => {
+  events.emit(EventType.PROJECT_MEMBER_ADDED, { projectId, userId, username, displayName, access, folderPath });
+};
+var emitOwnershipTransferred = (projectId, projectName, fromUserId, toUserId) => {
+  events.emit(EventType.PROJECT_OWNERSHIP_TRANSFERRED, { projectId, projectName, fromUserId, toUserId });
+};
+var emitSyncStart = (projectId, direction, remoteProjectId) => {
+  events.emit(EventType.SYNC_START, { projectId, direction, remoteProjectId });
+};
+var emitSyncComplete = (projectId, direction, remoteProjectId) => {
+  events.emit(EventType.SYNC_COMPLETE, { projectId, direction, remoteProjectId });
+};
+var emitIncomingChanges = (projectId, changes) => {
+  events.emit(EventType.SYNC_INCOMING_CHANGES, { projectId, changes });
+};
+var emitTransferProgress = (remoteProjectId, phase, sent, total, transport) => {
+  events.emit(EventType.TRANSFER_PROGRESS, { remoteProjectId, phase, sent, total, transport });
+};
+var emitNetworkStatusChange = (mode, healthy, details) => {
+  events.emit(EventType.NETWORK_STATUS_CHANGE, { mode, healthy, details });
+};
+var emitSettingsChanged = (key, value) => {
+  events.emit(EventType.SETTINGS_CHANGED, { key, value });
+};
+var debugEnabled = false;
+var originalEmit = events.emit.bind(events);
+events.emit = function(event, data) {
+  if (debugEnabled) {
+    console.log(`[Event] ${event}`, data);
+  }
+  return originalEmit(event, data);
+};
+events.debug = (enabled) => {
+  debugEnabled = enabled;
+  console.log(`Event debugging ${enabled ? "enabled" : "disabled"}`);
+};
+
+// web/static/core/store.ts
+var activeComputation = null;
+function signal(initialValue) {
+  let value = initialValue;
+  const subscribers = /* @__PURE__ */ new Set();
+  const getter = () => {
+    if (activeComputation) {
+      activeComputation._deps.add(s);
+    }
+    return value;
+  };
+  const s = getter;
+  s.set = (newValue) => {
+    const nextValue = typeof newValue === "function" ? newValue(value) : newValue;
+    if (Object.is(value, nextValue)) return;
+    value = nextValue;
+    for (const callback of subscribers) {
+      try {
+        callback(value);
+      } catch (error) {
+        console.error("Signal subscriber error:", error);
+      }
+    }
+  };
+  s.subscribe = (callback) => {
+    subscribers.add(callback);
+    return () => subscribers.delete(callback);
+  };
+  s.peek = () => value;
+  return s;
+}
+function computed(fn) {
+  let value;
+  let stale = true;
+  const subscribers = /* @__PURE__ */ new Set();
+  const dependencies = /* @__PURE__ */ new Set();
+  let liveSubscriptions = [];
+  function trigger() {
+    if (!stale) {
+      stale = true;
+      for (const callback of subscribers) {
+        try {
+          callback(value);
+        } catch (error) {
+          console.error("Computed subscriber error:", error);
+        }
+      }
+    }
+  }
+  function recompute() {
+    for (const unsubscribe of liveSubscriptions) unsubscribe();
+    liveSubscriptions = [];
+    dependencies.clear();
+    const previous = activeComputation;
+    activeComputation = c;
+    try {
+      value = fn();
+    } finally {
+      activeComputation = previous;
+    }
+    for (const dep of dependencies) {
+      liveSubscriptions.push(dep.subscribe(trigger));
+    }
+    stale = false;
+    return value;
+  }
+  const c = (() => {
+    return stale ? recompute() : value;
+  });
+  c._deps = dependencies;
+  c.subscribe = (callback) => {
+    subscribers.add(callback);
+    return () => subscribers.delete(callback);
+  };
+  c.peek = () => stale ? recompute() : value;
+  return c;
+}
+function effect(fn) {
+  let cleanup;
+  let stale = true;
+  let liveSubscriptions = [];
+  let disposed = false;
+  const run = () => {
+    if (!stale || disposed) return;
+    stale = false;
+    const tracker = { _deps: /* @__PURE__ */ new Set() };
+    const previous = activeComputation;
+    activeComputation = tracker;
+    try {
+      if (cleanup) {
+        try {
+          cleanup();
+        } catch (e) {
+          console.error("Effect cleanup error:", e);
+        }
+      }
+      cleanup = fn();
+    } finally {
+      activeComputation = previous;
+    }
+    for (const unsubscribe of liveSubscriptions) unsubscribe();
+    liveSubscriptions = [];
+    for (const dep of tracker._deps) {
+      liveSubscriptions.push(dep.subscribe(run));
+    }
+  };
+  run();
+  return () => {
+    disposed = true;
+    if (cleanup) {
+      try {
+        cleanup();
+      } catch (e) {
+        console.error("Effect cleanup error:", e);
+      }
+      cleanup = void 0;
+    }
+    for (const unsubscribe of liveSubscriptions) unsubscribe();
+    liveSubscriptions = [];
+  };
+}
+function createStore(initialState) {
+  const signals = {};
+  for (const key of Object.keys(initialState)) {
+    signals[key] = signal(initialState[key]);
+  }
+  return {
+    get: (key) => signals[key](),
+    set: (key, value) => {
+      signals[key].set(value);
+    },
+    subscribe: (key, callback) => {
+      return signals[key].subscribe(callback);
+    },
+    peek: (key) => signals[key].peek(),
+    keys: () => Object.keys(signals),
+    values: () => Object.values(signals).map((s) => s()),
+    entries: () => Object.entries(signals).map(([k, s]) => [k, s()])
+  };
+}
+var batchDepth = 0;
+var batchedUpdates = [];
+function batch(fn) {
+  batchDepth++;
+  try {
+    fn();
+  } finally {
+    batchDepth--;
+    if (batchDepth === 0) {
+      const updates = [...batchedUpdates];
+      batchedUpdates.length = 0;
+      for (const update of updates) {
+        update();
+      }
+    }
+  }
+}
+function reactiveArray(initial = []) {
+  const signal_ = signal([...initial]);
+  const arr = new Proxy([...initial], {
+    get(target, prop) {
+      if (prop === "push") {
+        return (...items) => {
+          const newLength = target.push(...items);
+          signal_.set([...target]);
+          return newLength;
+        };
+      }
+      if (prop === "pop") {
+        return () => {
+          const result = target.pop();
+          signal_.set([...target]);
+          return result;
+        };
+      }
+      if (prop === "shift") {
+        return () => {
+          const result = target.shift();
+          signal_.set([...target]);
+          return result;
+        };
+      }
+      if (prop === "unshift") {
+        return (...items) => {
+          const newLength = target.unshift(...items);
+          signal_.set([...target]);
+          return newLength;
+        };
+      }
+      if (prop === "splice") {
+        return (start, deleteCount, ...items) => {
+          const result = target.splice(start, deleteCount, ...items);
+          signal_.set([...target]);
+          return result;
+        };
+      }
+      if (prop === "sort") {
+        return (compareFn) => {
+          target.sort(compareFn);
+          signal_.set([...target]);
+          return arr;
+        };
+      }
+      if (prop === "reverse") {
+        return () => {
+          target.reverse();
+          signal_.set([...target]);
+          return arr;
+        };
+      }
+      if (prop === "filter") {
+        return (callback) => {
+          return reactiveArray(target.filter(callback));
+        };
+      }
+      if (prop === "map") {
+        return (callback) => {
+          return reactiveArray(target.map(callback));
+        };
+      }
+      if (prop === "forEach") {
+        return (callback) => {
+          target.forEach(callback);
+        };
+      }
+      if (prop === "find") {
+        return (callback) => {
+          return target.find(callback);
+        };
+      }
+      if (prop === "findIndex") {
+        return (callback) => {
+          return target.findIndex(callback);
+        };
+      }
+      if (prop === "subscribe") {
+        return signal_.subscribe;
+      }
+      if (prop === "length") {
+        return target.length;
+      }
+      if (prop === Symbol.iterator) {
+        return target[Symbol.iterator].bind(target);
+      }
+      if (typeof prop === "string" && /^\d+$/.test(prop)) {
+        return target[parseInt(prop)];
+      }
+      return target[prop];
+    },
+    set(target, prop, value) {
+      if (typeof prop === "string" && /^\d+$/.test(prop)) {
+        target[parseInt(prop)] = value;
+        signal_.set([...target]);
+        return true;
+      }
+      if (prop === "_signal") {
+        target[prop] = value;
+        return true;
+      }
+      return false;
+    }
+  });
+  arr._signal = signal_;
+  return arr;
+}
+function createPersistedStore(key, initialState) {
+  const store = createStore(initialState);
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      for (const key2 of Object.keys(parsed)) {
+        if (key2 in store) {
+          store.set(key2, parsed[key2]);
+        }
+      }
+    }
+  } catch (e) {
+    console.warn(`Failed to load persisted store ${key}:`, e);
+  }
+  for (const key2 of Object.keys(initialState)) {
+    store.subscribe(key2, (value) => {
+      try {
+        const current = store.entries().reduce((acc, [k, v]) => {
+          acc[k] = v;
+          return acc;
+        }, {});
+        localStorage.setItem(key2, JSON.stringify(current));
+      } catch (e) {
+        console.warn(`Failed to save persisted store ${key2}:`, e);
+      }
+    });
+  }
+  return {
+    ...store,
+    save: () => {
+      try {
+        const current = store.entries().reduce((acc, [k, v]) => {
+          acc[k] = v;
+          return acc;
+        }, {});
+        localStorage.setItem(key, JSON.stringify(current));
+      } catch (e) {
+        console.warn(`Failed to save persisted store ${key}:`, e);
+      }
+    },
+    load: () => {
+      try {
+        const saved = localStorage.getItem(key);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          for (const key2 of Object.keys(parsed)) {
+            if (key2 in store) {
+              store.set(key2, parsed[key2]);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn(`Failed to load persisted store ${key}:`, e);
+      }
+    }
+  };
+}
+
+// web/static/features/network/peers.js
+var peers = signal([]);
+var isLoading = signal(false);
+var isDiscovering = signal(false);
+var discoveryStatus = signal(null);
+var savedInviteHost = signal("");
+async function initNetworkPeers() {
+  await loadPeers();
+  await loadDiscoveryStatus();
+  await loadInviteHost();
+  events.on(EventType.NETWORK_PEER_DISCOVERED, async (data) => {
+    await loadPeers();
+  });
+  events.on(EventType.NETWORK_STATUS_CHANGE, async () => {
+    await loadDiscoveryStatus();
+  });
+}
+async function loadPeers() {
+  isLoading.set(true);
+  try {
+    const data = await api.network.peers();
+    peers.set(data || []);
+  } catch (error) {
+    console.error("Failed to load peers:", error);
+  } finally {
+    isLoading.set(false);
+  }
+}
+async function loadDiscoveryStatus() {
+  try {
+    const data = await api.network.discovery();
+    discoveryStatus.set(data);
+  } catch (error) {
+    console.error("Failed to load discovery status:", error);
+  }
+}
+async function loadInviteHost() {
+  try {
+    const data = await api.network.getInviteHost?.() || { host: "" };
+    savedInviteHost.set(data.host || "");
+  } catch (error) {
+  }
+}
+function getPeers() {
+  return peers;
+}
+function getIsLoading() {
+  return isLoading;
+}
+function getIsDiscovering() {
+  return isDiscovering;
+}
+function getDiscoveryStatus() {
+  return discoveryStatus;
+}
+function getSavedInviteHost() {
+  return savedInviteHost;
+}
+function getPeerCount() {
+  return computed(() => peers().length);
+}
+async function startDiscovery() {
+  isDiscovering.set(true);
+  try {
+    await api.network.discovery.start();
+    await loadDiscoveryStatus();
+  } catch (error) {
+    console.error("Failed to start discovery:", error);
+  } finally {
+    isDiscovering.set(false);
+  }
+}
+async function stopDiscovery() {
+  try {
+    await api.network.discovery.stop();
+    await loadDiscoveryStatus();
+  } catch (error) {
+    console.error("Failed to stop discovery:", error);
+  }
+}
+async function shareProject(peerId, projectId, folderPath, access) {
+  try {
+    await api.network.share({ peer_id: peerId, project_id: projectId, folder_path: folderPath, access });
+  } catch (error) {
+    console.error("Failed to share project:", error);
+    throw error;
+  }
+}
+async function saveInviteHost(host) {
+  savedInviteHost.set(host);
+  try {
+    await api.network.saveInviteHost(host);
+  } catch (error) {
+    console.error("Failed to save invite host:", error);
+  }
+}
+function destroy() {
+  peers.set([]);
+  isLoading.set(false);
+  isDiscovering.set(false);
+  discoveryStatus.set(null);
+  savedInviteHost.set("");
+}
+export {
+  destroy,
+  getDiscoveryStatus,
+  getIsDiscovering,
+  getIsLoading,
+  getPeerCount,
+  getPeers,
+  getSavedInviteHost,
+  initNetworkPeers,
+  saveInviteHost,
+  shareProject,
+  startDiscovery,
+  stopDiscovery
+};
+//# sourceMappingURL=peers.js.map

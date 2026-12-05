@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/icon.png">
+    <title>EspejoSync — Espejos que se miran | Acceso</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&amp;family=Fira+Sans:wght@300;400;500;600;700&amp;display=swap">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <main class="gate-container">
+        <div class="gate-logo">
+            <h1><img src="/static/icon.png" alt="" class="gate-logo-img"> EspejoSync</h1>
+            <p class="subtitle" id="subtitle">Cargando...</p>
+        </div>
+
+        <div class="gate-card">
+            <div class="error-message" id="error-message" role="alert"></div>
+
+            <!-- Q25-03 (a) 22.9-06: la pagina de acceso no puede leer /api/network
+                 (pre-auth), asi que deriva del transporte real de esta pagina:
+                 si cargo por http, el trafico va en claro. Hecho, no inventado. -->
+            <div class="u-mb-3 u-p-2-3 u-radius-md u-fs-sm u-bg-warning u-text-warning" id="gate-http-warning" role="alert" hidden
+                >
+                Estás en HTTP plano: cualquiera en tu red local puede leer el tráfico. Activa HTTPS en Configuración.
+            </div>
+
+            <!-- Setup mode (first run) -->
+            <form class="u-js-hidden" id="setup-form">
+                <p class="u-text-secondary u-fs-sm u-mb-4">
+                    Esta es la primera vez que arrancas EspejoSync. Configura los datos básicos:
+                </p>
+                <div class="form-group">
+                    <label for="setup-password">Contraseña maestra</label>
+                    <input type="password" id="setup-password" name="password" required autocomplete="new-password" minlength="4" aria-describedby="setup-password-hint">
+                    <small class="u-text-secondary u-fs-xs" id="setup-password-hint">Mínimo 4 caracteres. No se puede recuperar.</small>
+                </div>
+                <div class="form-group">
+                    <label for="setup-confirm">Repite la contraseña</label>
+                    <input type="password" id="setup-confirm" name="confirm" required autocomplete="new-password" aria-describedby="setup-confirm-hint">
+                    <small class="u-text-secondary u-fs-xs" id="setup-confirm-hint">Repite la contraseña maestra exactamente igual que en el campo anterior.</small>
+                </div>
+                <div class="form-group">
+                    <label for="setup-name">Nombre visible (display name)</label>
+                    <input type="text" id="setup-name" name="display_name" placeholder="Ej: Joan, Carlos..." autocomplete="name" aria-describedby="setup-name-hint">
+                    <small class="u-text-secondary u-fs-xs" id="setup-name-hint">Aparecerá como propietario de los proyectos que compartas. El nombre de usuario para login se genera automáticamente.</small>
+                </div>
+                <!-- Q25-03 (d) 22.9-06: hecho de diseno (bcrypt sin cifrado), sin
+                     condicion de payload: siempre visible en el setup. -->
+                <div class="u-mb-3 u-p-2-3 u-radius-md u-fs-sm u-bg-warning u-text-warning" role="note"
+                    >
+                    Tu clave maestra se guarda en disco protegida solo con bcrypt, sin cifrado. Quien acceda a este equipo puede leerla.
+                </div>
+                <label class="setup-option"><input type="checkbox" id="setup-https" name="enable_https"> <span>Activar HTTPS (recomendado)</span></label>
+                <button type="submit" class="btn-primary">Configurar y entrar</button>
+            </form>
+
+            <!-- Login mode (subsequent runs) -->
+            <form class="u-js-hidden" id="login-form">
+                <div class="form-group">
+                    <label for="login-password">Contraseña maestra</label>
+                    <input type="password" id="login-password" name="password" required autocomplete="current-password" autofocus>
+                </div>
+                <button type="submit" class="btn-primary">Desbloquear</button>
+            </form>
+        </div>
+
+        <p class="footer-text" id="footer-text">Administración del sistema</p>
+    </main>
+
+    <script>
+        (async () => {
+            const subtitle = document.getElementById('subtitle');
+            const errorMsg = document.getElementById('error-message');
+            const setupForm = document.getElementById('setup-form');
+            const loginForm = document.getElementById('login-form');
+            const footerText = document.getElementById('footer-text');
+
+            function showError(msg) {
+                errorMsg.textContent = msg;
+                errorMsg.style.display = 'block';
+            }
+            function clearError() { errorMsg.style.display = 'none'; }
+
+            // Q25-03 (a): aviso HTTP plano en el gate (setup + login).
+            try {
+                if (window.location.protocol === 'http:') {
+                    document.getElementById('gate-http-warning').hidden = false;
+                }
+            } catch (e) { /* sin aviso si no se puede leer el protocolo */ }
+
+            let status;
+            try {
+                const r = await fetch('/api/gate/status', { credentials: 'same-origin' });
+                status = await r.json();
+            } catch (e) {
+                subtitle.textContent = 'Error de conexión';
+                showError('No se puede contactar con el servidor');
+                return;
+            }
+
+            if (status.unlocked) {
+                window.location.href = '/';
+                return;
+            }
+
+            if (!status.configured) {
+                subtitle.textContent = 'Configuración inicial';
+                footerText.textContent = 'Solo se pide una vez';
+                setupForm.classList.remove('u-js-hidden'); setupForm.style.display = '';
+                setupForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    clearError();
+                    const p1 = document.getElementById('setup-password').value;
+                    const p2 = document.getElementById('setup-confirm').value;
+                    const displayName = document.getElementById('setup-name').value.trim();
+                    const enable_https = document.getElementById('setup-https').checked;
+                    if (p1 !== p2) { showError('Las contraseñas no coinciden'); return; }
+                    if (p1.length < 4) { showError('Mínimo 4 caracteres'); return; }
+                    try {
+                        const resp = await fetch('/api/gate/setup', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ password: p1, display_name: displayName, enable_https }),
+                        });
+                        if (resp.ok) {
+                            window.location.href = '/';
+                        } else { const d = await resp.json().catch(() => ({})); showError(resp.status + ': ' + (d.error || 'Error al configurar')); }
+                    } catch (e) { showError('Error de conexión'); }
+                });
+            } else {
+                subtitle.textContent = 'Acceso al sistema';
+                footerText.textContent = 'Introduce la contraseña maestra';
+                loginForm.classList.remove('u-js-hidden'); loginForm.style.display = '';
+                loginForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    clearError();
+                    const pw = document.getElementById('login-password').value;
+                    try {
+                        const resp = await fetch('/api/gate/validate', {
+                            method: 'POST',
+                            credentials: 'same-origin',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ password: pw }),
+                        });
+                        if (resp.ok) { window.location.href = '/'; }
+                        else { const d = await resp.json().catch(() => ({})); showError(resp.status + ': ' + (d.error || 'Contraseña incorrecta')); }
+                    } catch (e) { showError('Error de conexión'); }
+                });
+            }
+        })();
+    </script>
+</body>
+</html>

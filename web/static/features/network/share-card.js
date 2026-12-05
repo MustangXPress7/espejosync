@@ -1,0 +1,99 @@
+// Pending-share card renderer (22.12-review BL-03, D-09/D-10).
+//
+// BL-03: the card MUST NOT build inline onclick handlers from untrusted
+// data. The old template interpolated invite project_name/from_name (LAN
+// input, owner-controlled over the join flow) into a double-quoted HTML
+// attribute while escaping only single quotes — a `"` closed the attribute
+// and a trailing `\` defeated the quote escaping (stored XSS on render, no
+// click needed). Names now travel in data-* attributes (escapeAttr) and the
+// modal opens through addEventListener; values reach showAcceptShareModal
+// via dataset (entities decoded) and paint through textContent there.
+//
+// Pure string builder plus a DOM-thin binder: the builder is vitest-covered
+// in node; the binder needs only querySelectorAll/addEventListener/dataset.
+
+import { escapeText, escapeAttr } from '../../lib/escape.js';
+
+export function pendingShareCardHtml(s, _legacyUnknownSender) {
+    const id = Number((s && s.id) || 0) || 0;
+    // 23.17.1 (bug 2): el nombre del emisor viaja en la fila del share y debe
+    // verse aunque aún no exista un contacto local — es justo el caso de una
+    // solicitud entrante. El badge «origen desconocido» queda reservado para
+    // shares sin from_name. El argumento legado (_legacyUnknownSender) era
+    // `!matchShareToContact`, que ocultaba un nombre perfectamente válido.
+    const fromRaw = String((s && s.from_name) || '').trim();
+    const from = escapeText(fromRaw);
+    const senderUnknown = !fromRaw;
+    // D-23.5-09: a contact-request share (project_id=0 / project_name="Contacto")
+    // is an address-book entry, not a project folder. It must never render the
+    // "Carpeta remota: /" line that produced the spurious "/" prompt.
+    const isContactRequest = s && (s.isContactRequest || (s.project_id === 0 && s.project_name === 'Contacto'));
+
+    if (isContactRequest) {
+        const status = String((s && s.status) || 'pending').toLowerCase();
+        let stateLabel = 'Pendiente';
+        let showActions = true;
+        if (status === 'accepted') { stateLabel = 'Aceptado'; showActions = false; }
+        else if (status === 'rejected') { stateLabel = 'Rechazado'; showActions = false; }
+        else if (status === 'sent') { stateLabel = 'Solicitud enviada'; showActions = false; }
+
+        const fromHtml = senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from;
+        const actions = showActions ? `
+                <div class="dash-card-actions">
+                    <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr((s && s.from_name) || '')}" title="Aceptar solicitud" aria-label="Aceptar solicitud">✓</button>
+                    <span class="dash-action-sep" aria-hidden="true"></span>
+                    <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar solicitud" aria-label="Rechazar solicitud">✗</button>
+                </div>` : '';
+        return `
+            <div class="contact-pending-share contact-request dash-card-head" data-share-id="${id}" style="padding:4px 0;">
+                <div class="dash-card-head-main">
+                    <div class="dash-card-identity">
+                        <span class="contact-pending-share-title" style="font-weight:600;">Solicitud de contacto</span>
+                    </div>
+                    <div class="dash-card-status">
+                        <span>De: ${fromHtml}</span>
+                        <span class="contact-request-state">${escapeText(stateLabel)}</span>
+                    </div>
+                </div>
+                ${actions}
+            </div>`;
+    }
+
+    const project = escapeText((s && s.project_name) || 'Proyecto');
+    const folder = escapeText((s && s.folder_path) || '');
+    return `
+        <div class="contact-pending-share dash-card-head" data-share-id="${id}" style="padding:4px 0;">
+            <div class="dash-card-head-main">
+                <div class="dash-card-identity">
+                    <span class="contact-pending-share-title" style="font-weight:600;" title="${project}">${project}</span>
+                </div>
+                <div class="dash-card-status">
+                    <span>De: ${senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from}</span>
+                    ${folder ? `<span title="${folder}">${folder}</span>` : ''}
+                </div>
+            </div>
+            <div class="dash-card-actions">
+                <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr((s && s.project_name) || '')}" data-from-name="${escapeAttr((s && s.from_name) || '')}" title="Aceptar invitación" aria-label="Aceptar invitación">✓</button>
+                <span class="dash-action-sep" aria-hidden="true"></span>
+                <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar invitación" aria-label="Rechazar invitación">✗</button>
+            </div>
+        </div>`;
+}
+
+export function bindShareCardActions(root, onAccept, onReject) {
+    if (!root || typeof root.querySelectorAll !== 'function') return;
+    root.querySelectorAll('[data-accept-share]').forEach((btn) => {
+        btn.addEventListener('click', () =>
+            onAccept(
+                parseInt(btn.dataset.acceptShare, 10) || 0,
+                btn.dataset.projectName || '',
+                btn.dataset.fromName || '',
+            ),
+        );
+    });
+    root.querySelectorAll('[data-reject-share]').forEach((btn) => {
+        btn.addEventListener('click', () =>
+            onReject(parseInt(btn.dataset.rejectShare, 10) || 0),
+        );
+    });
+}

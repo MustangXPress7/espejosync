@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["../../core/clipboard.ts"],
+  "sourcesContent": ["/**\n * 23.17.1 Nyquist GAP-01 (INV-12): the single clipboard copier, shared by the\n * legacy app and the feature modules. There is deliberately no execCommand\n * fallback: a failed write rejects so callers can report the failure instead\n * of claiming a copy that never happened.\n */\n\nexport function copyToClipboard(text: string): Promise<void> {\n\tif (!navigator.clipboard || typeof navigator.clipboard.writeText !== 'function') {\n\t\treturn Promise.reject(new Error('Portapapeles no disponible'));\n\t}\n\treturn navigator.clipboard.writeText(text);\n}\n"],
+  "mappings": ";AAOO,SAAS,gBAAgB,MAA6B;AAC5D,MAAI,CAAC,UAAU,aAAa,OAAO,UAAU,UAAU,cAAc,YAAY;AAChF,WAAO,QAAQ,OAAO,IAAI,MAAM,4BAA4B,CAAC;AAAA,EAC9D;AACA,SAAO,UAAU,UAAU,UAAU,IAAI;AAC1C;",
+  "names": []
+}

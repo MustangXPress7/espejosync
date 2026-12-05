@@ -1,0 +1,24 @@
+﻿{
+  "name": "espejosync",
+  "version": "0.1.0",
+  "description": "Plataforma de colaboraciÃ³n para equipos audiovisuales",
+  "private": true,
+  "scripts": {
+    "build": "node web/esbuild.config.js",
+    "dev": "node web/esbuild.config.js --watch",
+    "pretest": "go test ./internal/crypto/ -run TestCrossLanguageVectors -count=1",
+    "test": "npm run build && vitest run",
+    "test:watch": "npm run build && vitest"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "jsdom": "^29.1.1",
+    "vitest": "^4.1.11"
+  },
+  "type": "module",
+  "dependencies": {
+    "@noble/ed25519": "^3.2.0",
+    "@noble/hashes": "^2.4.0"
+  }
+}
+

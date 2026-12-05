@@ -1,0 +1,57 @@
+/**
+ * 23.17.1 (bug 3): el contador de alertas y el panel deben leerse de la misma
+ * fuente (`/api/activity`). Estas pruebas fijan el contrato del render puro.
+ */
+
+import { describe, it, expect } from 'vitest';
+import {
+    activityActionLabel,
+    activityActorName,
+    activityAlertHtml,
+    alertsPageInfoLabel,
+    alertsEmptyHtml,
+} from './alerts-view.js';
+
+describe('alerts-view (bug 3: contador y panel coinciden)', () => {
+    it('usa las etiquetas en español del backend, sin claves crudas', () => {
+        expect(activityActionLabel('sync_push_started')).toBe('empezó a enviar cambios en');
+        expect(activityActionLabel('changes_published')).toBe('publicó nuevos cambios en');
+        expect(activityActionLabel('upload')).toBe('subió archivos en');
+        expect(activityActionLabel('accion_nueva')).toBe('accion_nueva');
+    });
+
+    it('muestra el nombre del actor que envía el backend', () => {
+        expect(activityActorName({ username: 'bob', display_name: 'Alicia' })).toBe('Alicia');
+        expect(activityActorName({ username: 'bob' })).toBe('bob');
+        expect(activityActorName({})).toBe('alguien');
+    });
+
+    it('pinta una fila por entrada de actividad y escapa el contenido', () => {
+        const html = activityAlertHtml({
+            id: 7,
+            display_name: '<script>ana</script>',
+            action: 'upload',
+            path: 'video/movie.mp4',
+            created_at: '2026-11-25T10:00:00Z',
+            is_new: true,
+        });
+        expect(html).toContain('data-activity-id="7"');
+        expect(html).toContain('activity-item-new');
+        expect(html).toContain('&lt;script&gt;');
+        expect(html).not.toContain('<script>');
+        expect(html).toContain('subió archivos en');
+        expect(html).toContain('video/movie.mp4');
+    });
+
+    it('el pie del panel cuenta lo que se ve, no un número inventado', () => {
+        expect(alertsPageInfoLabel(3, 3)).toBe('3 alerta(s) reciente(s)');
+        expect(alertsPageInfoLabel(2, 5)).toBe('2 de 5 alerta(s) reciente(s)');
+        expect(alertsPageInfoLabel(0, 0)).toBe('0 alerta(s) reciente(s)');
+    });
+
+    it('los estados vacíos explican el motivo en español', () => {
+        expect(alertsEmptyHtml(false, true)).toContain('No hay alertas');
+        expect(alertsEmptyHtml(false, false)).toContain('No hay más alertas');
+        expect(alertsEmptyHtml(true, true)).toContain('Sin actividad de este contacto');
+    });
+});

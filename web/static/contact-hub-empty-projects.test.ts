@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const source = () => readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+const bundle = () => readFileSync(resolve(process.cwd(), 'web/static/dist/app.js'), 'utf8');
+
+describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () => {
+    it('renderSharedProjects states the absence instead of omitting the section', () => {
+        const app = source();
+        const start = app.indexOf('function renderSharedProjects');
+        const end = app.indexOf('function renderContactHub');
+        expect(start).toBeGreaterThan(-1);
+        expect(end).toBeGreaterThan(start);
+        const render = app.slice(start, end);
+        expect(render).toContain('theirs.length === 0 && mine.length === 0');
+        expect(render).toContain('<em>Sin proyectos</em>');
+        expect(render).not.toContain('No compartís proyectos con este contacto todavía.');
+        expect(render).not.toContain('No hay proyectos alojados en este servidor todavía.');
+    });
+
+    it('renderContactHub keeps using the single shared-projects renderer', () => {
+        const app = source();
+        const hub = app.slice(app.indexOf('function renderContactHub'));
+        expect(hub).toContain('renderSharedProjects(shared, contact)');
+        expect(bundle()).toContain('<em>Sin proyectos</em>');
+    });
+});
+
+describe('23.19-05 — D-11: pending contacts never become owners', () => {
+    it('loadServerDashboard gates collaborators with isAcceptedContact', () => {
+        const app = source();
+        expect(app).toContain("contactDetailStateLabel, isAcceptedContact } from './features/server/contact-state.js'");
+        expect(app).toContain('buildCollaboratorModel(serverContacts, activeRemoteProjects');
+        expect(app).toContain('const collaborators = modeledCollaborators.filter');
+        expect(app).toContain('return !contact || isAcceptedContact(contact);');
+        expect(bundle()).toContain('isAcceptedContact');
+    });
+});
+
+describe('23.19-09 — el desplegable existente sirve también a colaboradores', () => {
+    it('buildConnectionsCards fetches shared-projects for every contact and renders the hub in the existing dropdown', () => {
+        const app = source();
+        const start = app.indexOf('async function buildConnectionsCards');
+        const end = app.indexOf('// Bind Desvincularse + invite buttons');
+        expect(start).toBeGreaterThan(-1);
+        expect(end).toBeGreaterThan(start);
+        const builder = app.slice(start, end);
+        // Owner-agnostic: the fetch happens for every contact in the column,
+        // not behind a server/propietario gate.
+        expect(builder).toContain("api('/api/contacts/' + c.id + '/shared-projects')");
+        expect(builder).toContain('sharedByContactId.set(c.id, shared)');
+        expect(builder).toContain('sharedByContactId,');
+        expect(builder).toContain('renderContactHub(c, shared)');
+        // Reuses contact-extra-<id>; no new tab/modal/endpoint surface.
+        expect(builder).toContain('id="contact-extra-${c.id}"');
+        expect(builder).not.toContain('contact-shared-modal');
+        expect(bundle()).toContain('sharedByContactId');
+    });
+});

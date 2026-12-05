@@ -1,0 +1,678 @@
+/**
+ * Panel de Cambios Styles (antes "Sentenciador Panel Styles")
+ *
+ * 22.8-04 (R9): el fichero pasa a llamarse changes.css; index.html ya no debe
+ * referenciar "sentenciador". Las clases CSS (.sentenciador-*) mantienen su
+ * nombre: el anclaje de e2e/sentenciador.spec.ts y el render del modulo
+ * changes.js dependen de ellas.
+ *
+ * Unified decision panel for owner and collaborator
+ */
+
+/* ============================================================================
+   Layout
+   ============================================================================
+   22.8-06 (dead code): se retiraron .sentenciador-panel/.sentenciador-header/
+   .sentenciador-title(. .project-badge)/.sentenciador-actions/.sentenciador-sidebar/
+   .sentenciador-main: cascara de layout de la pestana que ningun render produce
+   desde la 22.8-03/04 (el modal usa .changes-modal-* de style.css). Medido: 0
+   referencias en web/ y e2e/. La tabla y su toolbar viven dentro del panel del
+   modal. */
+
+/* Barra de filtros: solo los cinco filtros pill ("Todos", "Conflictos",
+   "Pendientes", "Historial", "Corona"). Las acciones masivas NO cuelgan aqui:
+   viven en su propia tira (.sentenciador-bulk-actions) debajo de esta barra,
+   para que una seleccion no apretuje filtros y botones en la misma fila. */
+.sentenciador-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	padding: var(--space-3) var(--space-4);
+	border-bottom: 1px solid var(--border);
+	background: var(--surface-elevated);
+	flex-shrink: 0;
+}
+
+.sentenciador-filters {
+	display: flex;
+	gap: var(--space-1);
+	flex-wrap: wrap;
+}
+
+.filter-btn {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid var(--border);
+	background: var(--surface);
+	border-radius: var(--radius-full);
+	font-size: var(--fs-sm);
+	color: var(--text-secondary);
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	white-space: nowrap;
+}
+
+.filter-btn:hover {
+	background: var(--surface-hover);
+	color: var(--text);
+	border-color: var(--accent);
+}
+
+.filter-btn.active {
+	background: var(--accent);
+	color: var(--accent-contrast);
+	border-color: var(--accent);
+}
+
+.filter-btn .count {
+	background: var(--surface);
+	color: var(--text);
+	padding: 0 var(--space-2);
+	border-radius: var(--radius-full);
+	font-size: var(--fs-xs);
+	font-weight: 600;
+}
+
+.filter-btn.active .count {
+	background: var(--accent-contrast);
+	color: var(--accent);
+}
+
+/* Tira de acciones masivas: franja completa entre los filtros y la tabla.
+   Solo aparece cuando hay seleccion (inline display:none si no la hay). El
+   contador queda a la izquierda y las tres acciones agrupadas a la derecha;
+   en anchos pequenos la tira hace wrap y todo queda alineado a la izquierda. */
+.sentenciador-bulk-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+	padding: var(--space-2) var(--space-4);
+	border-bottom: 1px solid var(--border);
+	background: var(--surface-elevated);
+}
+
+.sentenciador-bulk-actions .bulk-count {
+	margin-right: auto;
+	font-size: var(--fs-xs);
+	font-weight: 600;
+	color: var(--text-secondary);
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+.sentenciador-table-container {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	position: relative;
+}
+
+.sentenciador-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--fs-sm);
+}
+
+.sentenciador-table thead {
+	position: sticky;
+	top: 0;
+	z-index: 10;
+	background: var(--surface-elevated);
+}
+
+.sentenciador-table th {
+	padding: var(--space-3) var(--space-4);
+	text-align: left;
+	font-weight: 600;
+	font-size: var(--fs-xs);
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--text-muted);
+	border-bottom: 1px solid var(--border);
+	white-space: nowrap;
+}
+
+/* La ultima columna ("Acciones") alinea a la derecha, igual que sus botones:
+   cabecera y cuerpo comparten borde. */
+.sentenciador-table thead th:last-of-type {
+	text-align: right;
+}
+
+.sentenciador-table td {
+	padding: var(--space-3) var(--space-4);
+	border-bottom: 1px solid var(--border);
+	vertical-align: middle;
+}
+
+.sentenciador-table tbody tr {
+	transition: background var(--transition-fast), opacity var(--transition-normal);
+}
+
+.sentenciador-table tbody tr:hover {
+	background: var(--surface-hover);
+}
+
+.sentenciador-table tbody tr.fading {
+	opacity: 0;
+	transform: translateX(20px);
+}
+
+/* ============================================================================
+   Row Types
+   ============================================================================ */
+
+.sentenciador-row.conflict {
+	background: linear-gradient(90deg, var(--warning-bg) 0%, transparent 100%);
+}
+
+.sentenciador-row.corona {
+	background: linear-gradient(90deg, var(--accent-bg) 0%, transparent 100%);
+}
+
+.sentenciador-row.crown-transfer {
+	animation: crown-transfer 0.6s ease;
+}
+
+.sentenciador-row.crown-transferring {
+	animation: crown-transfer 0.6s ease;
+}
+
+@keyframes crown-transfer {
+	0% {
+		transform: translateX(0);
+		opacity: 1;
+		background: linear-gradient(90deg, var(--accent-bg) 0%, transparent 100%);
+	}
+	50% {
+		transform: translateX(40px) scale(1.02);
+		opacity: 0.8;
+		background: linear-gradient(90deg, var(--accent) 0%, var(--accent-bg) 100%);
+	}
+	100% {
+		transform: translateX(0);
+		opacity: 1;
+		background: linear-gradient(90deg, var(--accent-bg) 0%, transparent 100%);
+	}
+}
+
+/* ============================================================================
+   Columns
+   ============================================================================ */
+
+.col-change {
+	min-width: 320px;
+	max-width: 680px;
+}
+
+/* 22.12-04 (D-20): el tercio del panel "Tus cambios" vuelve a la tabla —
+   Archivo crece (max-width 500->680) y Acciones fija un minimo para que los
+   botones no se apelotonen en el ancho nuevo. */
+
+.col-owner {
+	min-width: 140px;
+	width: 160px;
+}
+
+.col-you {
+	min-width: 200px;
+	width: 240px;
+}
+
+.change-info {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-width: 0;
+}
+
+.change-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-md);
+	background: var(--surface-elevated);
+	font-size: var(--fs-lg);
+	flex-shrink: 0;
+}
+
+.change-details {
+	min-width: 0;
+	flex: 1;
+}
+
+.change-path {
+	font-weight: 500;
+	color: var(--text);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.change-meta {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--fs-xs);
+	color: var(--text-muted);
+	margin-top: var(--space-1);
+}
+
+.change-size {
+	font-variant-numeric: tabular-nums;
+}
+
+.change-conflict-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: var(--space-1) var(--space-2);
+	background: var(--warning-bg);
+	color: var(--warning-text);
+	border-radius: var(--radius-full);
+	font-size: var(--fs-xs);
+	font-weight: 600;
+}
+
+.change-corona-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	padding: var(--space-1) var(--space-2);
+	background: var(--accent-bg);
+	color: var(--accent-text);
+	border-radius: var(--radius-full);
+	font-size: var(--fs-xs);
+	font-weight: 600;
+}
+
+/* ============================================================================
+   Action Cells
+   ============================================================================ */
+
+.action-cell {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-1);
+	flex-wrap: wrap;
+	min-width: 200px;
+}
+
+.action-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-1);
+	padding: var(--space-1) var(--space-3);
+	border: 1px solid transparent;
+	border-radius: var(--radius-md);
+	font-size: var(--fs-sm);
+	font-weight: 500;
+	cursor: pointer;
+	transition: all var(--transition-fast);
+	white-space: nowrap;
+}
+
+.action-btn:disabled {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+
+.action-btn.primary {
+	background: var(--accent);
+	color: var(--accent-contrast);
+	border-color: var(--accent);
+}
+
+.action-btn.primary:hover:not(:disabled) {
+	background: var(--accent-hover);
+	border-color: var(--accent-hover);
+}
+
+.action-btn.secondary {
+	background: var(--surface);
+	color: var(--text);
+	border-color: var(--border);
+}
+
+.action-btn.secondary:hover:not(:disabled) {
+	background: var(--surface-hover);
+	border-color: var(--accent);
+}
+
+.action-btn.danger {
+	background: var(--error-bg);
+	color: var(--error-text);
+	border-color: var(--error);
+}
+
+.action-btn.danger:hover:not(:disabled) {
+	background: var(--error);
+	border-color: var(--error);
+}
+
+.action-btn.ghost {
+	background: transparent;
+	color: var(--text-secondary);
+	border-color: transparent;
+}
+
+.action-btn.ghost:hover:not(:disabled) {
+	background: var(--surface-hover);
+	color: var(--text);
+}
+
+.action-btn.sm {
+	padding: var(--space-1) var(--space-2);
+	font-size: var(--fs-xs);
+}
+
+.action-btn .icon {
+	font-size: var(--fs-base);
+}
+
+/* ============================================================================
+   Owner Action Display
+   ============================================================================ */
+
+.owner-action {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-md);
+	font-size: var(--fs-xs);
+	font-weight: 500;
+	text-transform: capitalize;
+}
+
+.owner-action.forced {
+	background: var(--error-bg);
+	color: var(--error-text);
+}
+
+.owner-action.accepted {
+	background: var(--success-bg);
+	color: var(--success-text);
+}
+
+.owner-action.deleted {
+	background: var(--warning-bg);
+	color: var(--warning-text);
+}
+
+.owner-action.offered {
+	background: var(--accent-bg);
+	color: var(--accent-text);
+}
+
+/* ============================================================================
+   Crown Row Special Styling
+   ============================================================================ */
+
+.crown-row {
+	position: relative;
+}
+
+.crown-row::before {
+	content: '';
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: 0;
+	width: 4px;
+	background: var(--accent);
+	border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+
+.crown-transfer-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-1) var(--space-3);
+	background: linear-gradient(135deg, var(--accent), var(--accent-hover));
+	color: var(--accent-contrast);
+	border-radius: var(--radius-full);
+	font-size: var(--fs-sm);
+	font-weight: 600;
+	box-shadow: 0 2px 8px rgba(var(--accent-rgb), 0.3);
+}
+
+/* ============================================================================
+   Empty State
+   ============================================================================ */
+
+.sentenciador-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	width: 100%;
+	padding: var(--space-12);
+	text-align: center;
+	color: var(--text-muted);
+}
+
+.sentenciador-empty-icon {
+	font-size: 4rem;
+	margin-bottom: var(--space-4);
+	opacity: 0.5;
+}
+
+.sentenciador-empty h3 {
+	margin: 0 0 var(--space-2);
+	font-size: var(--fs-lg);
+	color: var(--text);
+}
+
+.sentenciador-empty p {
+	margin: 0;
+	max-width: 300px;
+}
+
+/* ============================================================================
+   Loading State
+   ============================================================================ */
+
+.sentenciador-loading {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--space-12);
+}
+
+.sentenciador-loading .spinner {
+	width: 32px;
+	height: 32px;
+	border: 3px solid var(--border);
+	border-top-color: var(--accent);
+	border-radius: 50%;
+	animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+	to { transform: rotate(360deg); }
+}
+
+/* ============================================================================
+   Error State
+   ============================================================================ */
+
+.sentenciador-error {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	padding: var(--space-12);
+	text-align: center;
+	color: var(--error-text);
+	background: var(--error-bg);
+	border-radius: var(--radius-lg);
+	margin: var(--space-4);
+}
+
+.sentenciador-error h3 {
+	margin: 0 0 var(--space-2);
+	font-size: var(--fs-lg);
+}
+
+.sentenciador-error p {
+	margin: 0 0 var(--space-4);
+	max-width: 400px;
+}
+
+/* ============================================================================
+   22.8-GAPS G4: stack columna y bloque inferior de detalle del cambio
+   ============================================================================
+   #changes-container (style.css) es flex ROW y su unico hijo hasta la 22.8-GAPS
+   era la tabla. El stack envuelve toolbar + tira de acciones masivas + tabla y
+   devuelve el panel a columna (toolbar arriba, tabla debajo, detalle al final);
+   como es el unico hijo, el flex row del container deja de afectar al layout.
+   El modal-content sigue centrado (el body conserva su max-height 76vh). */
+.sentenciador-stack {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* Bloque inferior: descripcion legible del cambio seleccionado y las
+   consecuencias de cada accion disponible. Fijo al final del stack con scroll
+   propio (max-height 40%) para no empujar la tabla fuera del modal. */
+.sentenciador-change-details {
+	flex: 0 0 auto;
+	max-height: 40%;
+	overflow-y: auto;
+	border-top: 1px solid var(--border);
+	background: var(--surface-elevated);
+	padding: var(--space-4);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.sentenciador-change-details .scd-header {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--space-3);
+}
+
+.sentenciador-change-details .scd-type-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--radius-md);
+	background: var(--surface);
+	font-size: var(--fs-lg);
+	flex-shrink: 0;
+}
+
+.sentenciador-change-details .scd-heading {
+	flex: 1;
+	min-width: 0;
+}
+
+.sentenciador-change-details .scd-title {
+	font-weight: 600;
+	font-size: var(--fs-base);
+}
+
+.sentenciador-change-details .scd-path {
+	font-size: var(--fs-sm);
+	color: var(--text-secondary);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sentenciador-change-details .scd-meta {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-top: var(--space-1);
+	font-size: var(--fs-xs);
+	color: var(--text-muted);
+}
+
+.sentenciador-change-details .scd-note {
+	margin: 0;
+	font-size: var(--fs-sm);
+	color: var(--text-secondary);
+}
+
+.sentenciador-change-details .scd-consequences {
+	margin: 0;
+	padding-left: var(--space-4);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	font-size: var(--fs-sm);
+}
+
+.sentenciador-change-details .scd-actions {
+	display: flex;
+	gap: var(--space-2);
+	flex-wrap: wrap;
+}
+
+/* Fila cuyo detalle esta abierto en el bloque inferior. */
+.sentenciador-row.details-open {
+	background: var(--accent-bg);
+	box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* ============================================================================
+   Responsive
+   ============================================================================ */
+
+@media (max-width: 1024px) {
+	.sentenciador-filters {
+		flex: 1;
+		flex-wrap: wrap;
+	}
+}
+
+@media (max-width: 640px) {
+	.sentenciador-table-container {
+		margin: 0 calc(-1 * var(--space-4));
+		padding: 0 var(--space-4);
+	}
+	
+	.sentenciador-table {
+		min-width: 600px;
+	}
+	
+	.action-btn {
+		padding: var(--space-1) var(--space-2);
+		font-size: var(--fs-xs);
+	}
+}
+
+/* ============================================================================
+   Reduced Motion
+   ============================================================================ */
+
+/* The global guard in style.css shortens every animation/transition to 0.01ms.
+   This local rule is kept because these two animations need an explicit end
+   state, not just a faster timeline: crown-transfer must not run at all and a
+   fading row must stay at opacity: 0 after its instant transition. The more
+   specific selectors win without !important, so no new rule is introduced. */
+@media (prefers-reduced-motion: reduce) {
+	.sentenciador-row.crown-transfer,
+	.sentenciador-row.crown-transferring {
+		animation: none;
+	}
+	
+	.sentenciador-table tbody tr.fading {
+		transition: none;
+		opacity: 0;
+	}
+}

@@ -1,0 +1,129 @@
+name: E2E Tests
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download embedded binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "espejosync-bin"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+
+          gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir $tmp --clobber
+          Copy-Item (Join-Path $tmp "cloudflared-windows-amd64.exe") "internal/cloudflared/cloudflared.exe" -Force
+
+          gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir $tmp --clobber
+          Expand-Archive -Path (Join-Path $tmp "frp_0.61.1_windows_amd64.zip") -DestinationPath $tmp -Force
+          Get-ChildItem -Recurse -Filter "frpc.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frpc/frpc.exe" -Force
+          Get-ChildItem -Recurse -Filter "frps.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frps/frps.exe" -Force
+        shell: powershell
+
+      - name: Build EspejoSync
+        run: go build -o espejosync.exe .
+        shell: powershell
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: e2e/package-lock.json
+
+      - name: Install Playwright
+        working-directory: ./e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+        shell: powershell
+
+      - name: Start EspejoSync server
+        run: |
+          $server = Start-Process -FilePath ".\espejosync.exe" -ArgumentList "-port 9091" -PassThru -NoNewWindow
+          $env:ESPEJOSYNC_PID = $server.Id
+          Start-Sleep -Seconds 3
+          # Verify server is running
+          try {
+            Invoke-WebRequest -Uri "http://localhost:9091/api/health" -ErrorAction Stop
+            Write-Host "Server started successfully"
+          } catch {
+            Write-Error "Server failed to start"
+            exit 1
+          }
+        shell: powershell
+
+      - name: Run E2E tests
+        working-directory: ./e2e
+        run: npx playwright test --workers=1
+        shell: powershell
+
+  headless-build:
+    name: Headless cross-build (CGO_ENABLED=0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Headless build ${{ matrix.goos }}/${{ matrix.goarch }}
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: go build -tags headless ./...
+
+      - name: Upload Playwright traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: e2e/test-results/
+          retention-days: 7
+
+      - name: Stop EspejoSync server
+        if: always()
+        run: |
+          if ($env:ESPEJOSYNC_PID) {
+            Stop-Process -Id $env:ESPEJOSYNC_PID -Force -ErrorAction SilentlyContinue
+          }
+        shell: powershell

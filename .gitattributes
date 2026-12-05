@@ -1,0 +1,9 @@
+# Source files: esbuild embeds their bytes in source maps, so force LF.
+# Otherwise autocrlf checks them out as CRLF and every build rewrites the maps.
+web/**/*.js   text eol=lf
+web/**/*.ts   text eol=lf
+web/**/*.css  text eol=lf
+web/**/*.html text eol=lf
+
+# Build output: keep generated bundles byte-stable (no EOL conversion).
+web/static/dist/** -text

@@ -1,0 +1,12 @@
+{
+  "name": "espejosync-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "E2E tests del flujo LAN de EspejoSync (Playwright)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.47.0"
+  }
+}

@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  go:
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Download embedded binaries
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tmp = Join-Path $env:RUNNER_TEMP "espejosync-bin"
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+
+          gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir $tmp --clobber
+          Copy-Item (Join-Path $tmp "cloudflared-windows-amd64.exe") "internal/cloudflared/cloudflared.exe" -Force
+
+          gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir $tmp --clobber
+          Expand-Archive -Path (Join-Path $tmp "frp_0.61.1_windows_amd64.zip") -DestinationPath $tmp -Force
+          Get-ChildItem -Recurse -Filter "frpc.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frpc/frpc.exe" -Force
+          Get-ChildItem -Recurse -Filter "frps.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frps/frps.exe" -Force
+        shell: powershell
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./...
+
+  headless-build:
+    name: Headless cross-build (CGO_ENABLED=0)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - goos: windows
+            goarch: amd64
+          - goos: linux
+            goarch: amd64
+          - goos: linux
+            goarch: arm64
+          - goos: darwin
+            goarch: amd64
+          - goos: darwin
+            goarch: arm64
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Headless build ${{ matrix.goos }}/${{ matrix.goarch }}
+        env:
+          CGO_ENABLED: '0'
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+        run: go build -tags headless ./...

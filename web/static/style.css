@@ -1,0 +1,4896 @@
+/* EspejoSync v2 - Dark Theme with Indigo Accent */
+
+/* Web fonts are declared with <link rel="preconnect"> + <link rel="stylesheet">
+   in the <head> of index.html / gate.html / join.html (23.17-01). An @import
+   here delayed CSSOM construction and made the whole stylesheet render-blocking. */
+
+/* Parking: una sola cola y un solo lenguaje de estados. */
+.parking-list { display: flex; flex-direction: column; gap: var(--space-2); }
+.parking-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+}
+.parking-row-main { min-width: 0; }
+.parking-row-title { font-weight: 600; overflow-wrap: anywhere; }
+.parking-row-meta { color: var(--text-secondary); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.parking-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+.parking-actions { display: flex; gap: var(--space-1); flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 768px) {
+  .parking-row { grid-template-columns: 1fr; }
+  .parking-side { align-items: flex-start; }
+}
+
+/* El atributo `hidden` debe ganar a cualquier regla de autor que fije display.
+   El navegador trae `[hidden] { display: none }` en su hoja de UA, pero CUALQUIER
+   regla de autor gana a la hoja de UA por especificidad, asi que basta con que
+   un elemento lleve `hidden` y una clase con `display` para que se pinte igual
+   (`.btn { display: inline-flex }` es el caso real). Sin `!important` aqui, los
+   toggles `el.hidden = true` de app.js serian no-ops visuales.
+
+   Esto ya estaba parcheado a mano para un solo selector
+   (`.readiness-banner[hidden]` mas abajo); esta regla lo generaliza.
+
+   Antes esta regla iba justo despues del `@import` de fuentes; al mover las
+   fuentes al <head> ya no hay restriccion de orden y esta regla puede vivir
+   aqui sin afectar a ninguna carga. */
+[hidden] {
+    display: none !important;
+}
+
+:root {
+    /* Match native controls, scrollbars and form widgets to the dark theme. */
+    color-scheme: dark;
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-hover: #253349;
+    --border: #334155;
+    --border-soft: #1f2d44;
+    --text: #f8fafc;
+    --text-secondary: #b6c2d1;
+    --accent: #6366f1;
+    --accent-hover: #4f46e5;
+    --accent-soft: rgba(99, 102, 241, 0.08);
+    --accent-glow: rgba(99, 102, 241, 0.18);
+    --success: #059669;
+    --success-soft: rgba(5, 150, 105, 0.12);
+    --error: #ef4444;
+    --error-soft: rgba(239, 68, 68, 0.12);
+    --warning: #fbbf24;
+    --warning-soft: rgba(251, 191, 36, 0.12);
+    --warning-bg: var(--warning-soft);
+    --warning-text: var(--warning);
+    --warning-ink: #000; /* foreground on solid warning badges */
+
+    /* Status semantic tokens */
+    --status-success-bg: rgba(5, 150, 105, 0.12);
+    --status-success-border: #059669;
+    --status-success-text: #059669;
+    --status-warning-bg: rgba(251, 191, 36, 0.12);
+    --status-warning-border: #fbbf24;
+    --status-warning-text: #fbbf24;
+    --status-error-bg: rgba(239, 68, 68, 0.12);
+    --status-error-border: #ef4444;
+    --status-error-text: #ef4444;
+    --status-info-bg: rgba(245, 158, 11, 0.08);
+    --status-info-border: #f59e0b;
+    --status-info-text: #f59e0b;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.2);
+    --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.25);
+    --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.4);
+
+    /* Escala única de espaciado */
+    --space-0: 0;
+    --space-1: 4px;
+    --space-half: 2px; /* half-step for 2px inline offsets */
+    --space-2: 8px;
+    --space-3: 12px;
+    --space-4: 16px;
+    --space-5: 20px;
+    --space-6: 24px;
+    --space-8: 32px;
+    --space-10: 40px;
+    --space-12: 48px;
+
+    /* Aliases de espaciado (compatibilidad) */
+    --space-xs: var(--space-1);
+    --space-sm: var(--space-2);
+    --space-md: var(--space-4);
+    --space-lg: var(--space-6);
+
+    /* Radios */
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --surface-elevated: var(--surface-hover);
+    --text-muted: var(--text-secondary);
+
+    /* Escala única de tipografía */
+    --fs-2xs: 0.625rem;
+    --fs-xs: 0.75rem;
+    --fs-sm: 0.8125rem;
+    --fs-base: 0.875rem;
+    --fs-md: 1rem;
+    --fs-lg: 1.125rem;
+    --fs-xl: 1.25rem;
+    --fs-2xl: 1.5rem;
+    --fs-3xl: 2rem;
+
+    /* Aliases de tipografía (compatibilidad) */
+    --fs-xxl: var(--fs-3xl);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+}
+
+body {
+    font-family: 'Fira Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    font-size: var(--fs-base);
+    /* Keep fallback metrics close to Fira Sans while the web font loads. */
+    font-size-adjust: from-font;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+}
+
+a {
+    color: var(--accent);
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+code {
+    font-family: 'Fira Code', 'JetBrains Mono', monospace;
+    font-size: var(--fs-base);
+    background: var(--bg);
+    padding: var(--space-1) calc(var(--space-1) * 1.5);
+    border-radius: var(--radius-sm);
+}
+
+pre {
+    background: var(--bg);
+    padding: var(--space-4);
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+    border: 1px solid var(--border);
+}
+
+pre code {
+    background: none;
+    padding: 0;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--text-secondary);
+}
+
+::selection {
+    background: var(--accent-glow);
+    color: var(--text);
+}
+
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Keep the focus ring visible in Windows High Contrast / Forced Colors Mode. */
+@media (forced-colors: active) {
+    :focus-visible {
+        outline-color: Highlight;
+    }
+}
+
+.admin-tab:focus-visible,
+.nav-item:focus-visible,
+.btn:focus-visible,
+.form-group input:focus-visible,
+.form-group select:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* ============ Layout ============ */
+
+.layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+/* ============ Topbar ============ */
+
+.topbar {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    height: 48px;
+    padding: 0 var(--space-4);
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 50;
+}
+
+.topbar-brand {
+    font-weight: 600;
+    font-size: var(--fs-sm);
+    padding-right: var(--space-4);
+    border-right: 1px solid var(--border);
+    margin-right: var(--space-2);
+    white-space: nowrap;
+    color: var(--text);
+}
+
+.topbar-brand .brand-icon {
+    width: 16px;
+    height: 16px;
+    vertical-align: middle;
+    margin-right: var(--space-1);
+}
+
+.dash-greeting-logo {
+    width: 28px;
+    height: 28px;
+    vertical-align: middle;
+    margin-right: var(--space-2);
+}
+
+.gate-logo-img {
+    width: 48px;
+    height: 48px;
+    vertical-align: middle;
+    margin-right: var(--space-2);
+}
+
+/* ============ Tab bar ============ */
+
+.tab-bar {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    flex: 1;
+    scrollbar-width: none;
+    min-width: 0;
+}
+
+.tab-bar::-webkit-scrollbar { display: none; }
+
+.tab {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all 0.15s ease;
+    border-bottom: 2px solid transparent;
+    position: relative;
+}
+
+.tab:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+
+.tab.active {
+    color: var(--accent);
+    background: var(--bg);
+    border-bottom-color: var(--accent);
+}
+
+.tab-close {
+    width: 16px;
+    height: 16px;
+    border-radius: 3px;
+    font-size: 11px;
+    line-height: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.15s;
+    color: var(--text-secondary);
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+}
+
+.tab:hover .tab-close { opacity: 0.6; }
+.tab-close:hover { opacity: 1; background: rgba(255,255,255,0.1); color: var(--text); }
+
+.tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    background: var(--accent);
+    color: #000;
+}
+
+/* ============ Tab actions ============ */
+
+.tab-actions {
+    display: flex;
+    gap: 4px;
+    margin-left: 8px;
+    padding-left: 8px;
+    border-left: 1px solid var(--border);
+    flex-shrink: 0;
+}
+
+.tab-action-btn {
+    padding: 4px 12px;
+    border-radius: 6px;
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+}
+
+.tab-action-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.tab-action-btn.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.tab-action-btn.primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+    color: #fff;
+}
+
+/* ============ Dropdown ============ */
+
+.dropdown {
+    position: relative;
+}
+
+.dropdown-menu {
+    min-width: 180px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    box-shadow: var(--shadow-lg);
+    z-index: 200;
+    overflow: hidden;
+    animation: fadeIn 0.12s ease;
+}
+
+/* Legacy dropdowns without the Popover API keep the old absolute offset. */
+.dropdown-menu:not([popover]) {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+}
+
+/* Native popovers land in the top layer and are centered by the UA. Anchor
+   them to their trigger only where CSS anchor positioning is supported;
+   elsewhere the centered UA placement is kept as the fallback. The implicit
+   anchor is set by showPopover({ source: trigger }) in app.js. */
+@supports (position-area: block-end) {
+    .dropdown-menu[popover] {
+        inset: auto;
+        margin: 0;
+        position-area: block-end span-inline-end;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+    }
+}
+
+.dropdown-item {
+    display: block;
+    width: 100%;
+    padding: 10px 14px;
+    text-align: left;
+    font-size: var(--fs-sm);
+    color: var(--text);
+    background: none;
+    border: none;
+    border-bottom: 1px solid var(--border-soft);
+    cursor: pointer;
+    transition: background 0.12s;
+}
+
+.dropdown-item:last-child { border-bottom: none; }
+.dropdown-item:hover { background: var(--surface-hover); }
+
+/* ============ Topbar user ============ */
+
+.topbar-user {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 12px;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    flex-shrink: 0;
+    /* Native <button> reset so the former <div> keeps its exact look. */
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+}
+
+.topbar-user:hover { background: var(--surface-hover); }
+
+/* ============ Network Status Indicator (27c-gap) ============ */
+
+.net-status-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 12px;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: transparent;
+    border: none;
+    font: inherit;
+    color: inherit;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: opacity 0.15s;
+    opacity: 0.85;
+}
+
+.net-status-indicator:hover {
+    opacity: 1;
+}
+
+.net-status-indicator:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.net-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--warning);
+    transition: background 0.2s, box-shadow 0.2s;
+    flex-shrink: 0;
+}
+
+.net-status-indicator.lan .net-status-dot,
+.net-status-indicator.tailcat .net-status-dot,
+.net-status-indicator.relay .net-status-dot {
+    animation: pulse-dot 2s infinite;
+}
+
+.net-status-indicator.lan .net-status-dot { background: var(--success); }
+.net-status-indicator.tailcat .net-status-dot { background: var(--accent); }
+.net-status-indicator.relay .net-status-dot { background: var(--warning); }
+.net-status-indicator.error .net-status-dot { background: var(--error); animation: none; box-shadow: 0 0 8px var(--error); }
+
+.net-status-text {
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    transition: color 0.2s;
+}
+
+.net-status-indicator.lan .net-status-text { color: var(--success); }
+.net-status-indicator.tailcat .net-status-text { color: var(--accent); }
+.net-status-indicator.relay .net-status-text { color: var(--warning); }
+.net-status-indicator.error .net-status-text { color: var(--error); }
+
+/* ============ Content ============ */
+
+.content {
+    flex: 1;
+    min-width: 0;
+    padding: 16px 24px;
+    overflow-y: auto;
+}
+
+.tab-content {
+    display: none;
+}
+
+/* D-33 (owner decision 2026-11-26, fifth revision): four fixed columns —
+   General/Almacenamiento/Alertas, Red/Firewall, Conexion/Rol and
+   Seguridad/Acerca. Column tracks keep gap:10px (D-23.17.2-07-03); the
+   intra-column gap keeps the --space-4 breathing of the fourth revision.
+   Short columns stretch to the grid row and their existing section boxes
+   share the height, so no empty tail is left below them. No separator, no
+   new control. Below desktop widths the grid reflows to two columns and then
+   one, where vertical scrolling is explicitly acceptable. */
+.tab-content.active[data-tab-content="conexion"] {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    align-items: start;
+    width: 100%;
+    min-width: 0;
+}
+.tab-content.active[data-tab-content="conexion"] > .settings-column {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    align-self: stretch;
+}
+/* Distribute the column's height among the sections that already exist.
+   The last inner block of each section carries its surface, so stretching it
+   fills the bottom of short columns without adding a decorative separator. */
+.tab-content.active[data-tab-content="conexion"] > .settings-column > .settings-section {
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+.tab-content.active[data-tab-content="conexion"] > .settings-column > .settings-section > .net-status-block:last-child {
+    flex: 1 1 auto;
+}
+@media (max-width: 900px) {
+    .tab-content.active[data-tab-content="conexion"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+@media (max-width: 560px) {
+    .tab-content.active[data-tab-content="conexion"] {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+.tab-content.active[data-tab-content="conexion"] h2 {
+    margin: 0;
+    font-size: var(--fs-base);
+    line-height: 1.3;
+}
+.tab-content.active[data-tab-content="conexion"] .settings-section {
+    margin: 0;
+    min-width: 0;
+}
+/* Compact the existing blocks instead of adding disclosure widgets: same
+   controls, same text, same theme tokens, less padding between them. */
+.tab-content.active[data-tab-content="conexion"] .settings-section-title {
+    font-size: var(--fs-base);
+    line-height: 1.25;
+    margin: 0 0 var(--space-1);
+    padding-bottom: var(--space-half);
+}
+.tab-content.active[data-tab-content="conexion"] .net-status-block {
+    padding: var(--space-1) var(--space-2);
+    margin-bottom: 0;
+}
+.tab-content.active[data-tab-content="conexion"] .net-status-row {
+    margin-bottom: 0;
+}
+.tab-content.active[data-tab-content="conexion"] .text-xs {
+    line-height: 1.3;
+}
+.tab-content.active[data-tab-content="conexion"] .u-mt-3 {
+    margin-top: var(--space-1);
+}
+.tab-content.active[data-tab-content="conexion"] input.u-min-w-220,
+.tab-content.active[data-tab-content="conexion"] select.u-min-w-200 {
+    min-width: 0;
+}
+/* The checkbox is not a text field: undo the generic .form-group input
+   sizing that otherwise pushes the Rol column 7px past its track. */
+.tab-content.active[data-tab-content="conexion"] .form-group input.u-w-auto {
+    width: auto;
+    padding: 0;
+}
+
+.tab-content.active {
+    display: block;
+    animation: fadeIn 0.15s ease;
+}
+
+.badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    background: var(--accent);
+    color: #000;
+    border-radius: 999px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    min-width: 18px;
+    height: 18px;
+    justify-content: center;
+    /* G-22.12-3-13: allow role badges in .dash-card-title to shrink so the
+       title ellipsis is not defeated by inline children. */
+    flex-shrink: 1;
+}
+
+/* ============ Admin tabs ============ */
+
+.admin-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+}
+
+.admin-tab {
+    padding: 10px 18px;
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.admin-tab:hover {
+    color: var(--text);
+}
+
+.admin-tab.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+}
+
+.admin-tab-panel {
+    display: none !important;
+}
+
+.admin-tab-panel.active {
+    display: block !important;
+    animation: fadeIn 0.2s ease;
+}
+
+/* ============ Section header (dashboard activity, invites) ============ */
+
+.section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 28px;
+}
+
+.section-header h3 {
+    margin: 0;
+}
+
+/* ============ Animations ============ */
+
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes pulse-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+h2 {
+    margin: 0 0 24px;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+}
+
+h3 {
+    margin: 28px 0 16px;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    color: var(--text);
+}
+
+/* ============ Stats Cards ============ */
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+}
+
+.stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    position: relative;
+    overflow: hidden;
+    transition: border-color 0.15s ease;
+}
+
+.stat-card:hover {
+    border-color: var(--accent);
+}
+
+.stat-card::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 80px;
+    height: 80px;
+    background: radial-gradient(circle, var(--accent-glow), transparent 70%);
+    pointer-events: none;
+}
+
+.stat-label {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    margin-bottom: 8px;
+}
+
+.stat-value {
+    font-size: var(--fs-xxl);
+    font-weight: 600;
+    color: var(--text);
+    letter-spacing: -0.02em;
+}
+
+/* ============ Network status bar ============ */
+
+/* 22.8-05: section grouping for the Conexion tab (General, Alertas, Red,
+   Conexion, Avanzado, Almacenamiento, Seguridad, Acerca de) */
+.settings-section {
+    margin-top: 12px;
+}
+
+.settings-section-title {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--text, inherit);
+    margin: 0 0 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+}
+
+.net-status-block {
+    padding: 8px 10px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 6px;
+}
+
+.net-status-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 2px;
+}
+
+.net-status-row-indicator {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--text-secondary);
+    flex-shrink: 0;
+}
+
+.net-status-row-indicator.ok {
+    background: var(--success, #4caf50);
+}
+
+.net-status-label {
+    font-weight: 500;
+    font-size: var(--fs-sm);
+}
+
+.net-status-detail {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    padding-left: 16px;
+}
+
+.net-sep {
+    color: var(--text-secondary);
+    opacity: 0.3;
+    user-select: none;
+}
+
+.net-internet-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 16px;
+}
+
+.net-internet-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.net-internet-btn {
+    flex-shrink: 0;
+}
+
+/* ============ Readiness checklist (Red tab) ============ */
+
+.status-item {
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 10px;
+}
+
+.readiness-title {
+    margin: 0 0 4px;
+    font-size: var(--fs-base);
+}
+
+.dim {
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+    margin: 0;
+}
+
+.readiness-list {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.readiness-list li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--fs-sm);
+}
+
+.readiness-list li.ok {
+    color: var(--text);
+}
+
+.readiness-list li.missing {
+    color: var(--error);
+}
+
+.check-icon {
+    line-height: 1;
+}
+
+.check-detail {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+/* ============ Readiness banner (dashboard) ============ */
+
+.readiness-banner {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--text);
+    animation: slideDownFade 200ms ease-out;
+}
+
+.readiness-banner[hidden] {
+    display: none !important;
+}
+
+.readiness-banner.exiting {
+    animation: slideUpFade 150ms ease-in forwards;
+}
+
+.readiness-banner .readiness-banner-title {
+    margin: 0;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--text);
+}
+
+.readiness-banner .readiness-banner-summary {
+    margin: 0;
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+    /* 22.8-GAPS G2: la ventana de estadisticas del banner — pares label/valor
+       con wrap (nunca overflow en movil); en status-ok el margin-left:auto
+       empuja el bloque a la derecha de la fila compacta. */
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 10px;
+}
+
+.readiness-banner .readiness-banner-summary .readiness-stat {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+}
+
+.readiness-banner .readiness-banner-summary .readiness-stat-label {
+    color: var(--text-secondary);
+}
+
+.readiness-banner .readiness-banner-summary .readiness-stat-value {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.readiness-banner .readiness-banner-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* Status OK: compact, one line, no chips */
+.readiness-banner.status-ok {
+    border-left-color: var(--success);
+    background: var(--success-soft);
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+}
+
+.readiness-banner.status-ok .readiness-banner-title {
+    color: var(--success);
+}
+
+.readiness-banner.status-ok .readiness-banner-summary {
+    color: var(--text);
+    margin-left: auto;
+}
+
+.readiness-banner.status-ok .readiness-banner-chips {
+    display: none;
+}
+
+/* Status Missing: expanded, two lines + chips */
+.readiness-banner.status-missing {
+    border-left-color: var(--warning);
+    background: var(--warning-soft);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.readiness-banner.status-missing .readiness-banner-title {
+    color: var(--warning);
+}
+
+.readiness-banner.status-missing .readiness-banner-summary {
+    color: var(--text-secondary);
+}
+
+.readiness-banner.status-missing .readiness-banner-chips {
+    display: flex;
+}
+
+/* ============ Readiness chips (pending steps) ============ */
+
+.chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 10px;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--text);
+    background: var(--surface-hover);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.chip::after {
+    content: "▸";
+    font-size: 0.7em;
+    opacity: 0.6;
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.chip:hover {
+    background: var(--surface);
+    border-color: var(--accent);
+    box-shadow: var(--shadow-md);
+}
+
+.chip:hover::after {
+    opacity: 1;
+    transform: translateX(2px);
+}
+
+.chip:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--accent);
+    border-color: var(--accent);
+}
+
+/* 16-05 (OQ-13): warning (expiring) and danger (expired) chip variants */
+.chip-warning {
+    background: var(--warning-soft);
+    border-color: var(--warning);
+    color: var(--warning);
+}
+
+.chip-warning:hover {
+    background: var(--warning);
+    color: var(--bg);
+    border-color: var(--warning);
+    box-shadow: var(--shadow-md);
+}
+
+.chip-warning:focus-visible {
+    box-shadow: 0 0 0 3px var(--warning);
+    border-color: var(--warning);
+}
+
+.chip-danger {
+    background: var(--error-soft);
+    border-color: var(--error);
+    color: var(--error);
+}
+
+.chip-danger:hover {
+    background: var(--error);
+    color: #fff;
+    border-color: var(--error);
+    box-shadow: var(--shadow-md);
+}
+
+.chip-danger:focus-visible {
+    box-shadow: 0 0 0 3px var(--error);
+    border-color: var(--error);
+}
+
+/* 18-01 (D-18-16): success chip variant for the FRP port check (chip-success) */
+.chip-success {
+    background: var(--success-soft);
+    border-color: var(--success);
+    color: var(--success);
+}
+
+.chip-success:hover {
+    background: var(--success);
+    color: #fff;
+    border-color: var(--success);
+    box-shadow: var(--shadow-md);
+}
+
+.chip-success:focus-visible {
+    box-shadow: 0 0 0 3px var(--success);
+    border-color: var(--success);
+}
+
+/* Button inside chip for the "Renovar en DigitalPlat" action */
+.chip-btn {
+    background: none;
+    border: none;
+    padding: 0 4px;
+    margin-left: 2px;
+    font-size: inherit;
+    font-weight: inherit;
+    color: inherit;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.chip-btn:hover {
+    text-decoration: underline;
+}
+
+/* ============ Readiness check highlight (chip jump target) ============ */
+
+li[data-check].highlight {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    border-radius: 6px;
+    outline: 2px solid var(--accent);
+    animation: readiness-pulse 2s ease;
+}
+
+@keyframes readiness-pulse {
+    0% { box-shadow: 0 0 0 0 var(--accent-glow); }
+    50% { box-shadow: 0 0 0 4px var(--accent-glow); }
+    100% { box-shadow: 0 0 0 0 var(--accent-glow); }
+}
+
+/* ============ Animations ============ */
+
+@keyframes slideDownFade {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes slideUpFade {
+    from {
+        opacity: 1;
+        transform: translateY(0);
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+}
+
+/* ============ Solo Modo LAN notice (D-12/D-17-06) ============ */
+
+.lan-mode-notice {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 16px;
+}
+
+.lan-mode-notice[hidden] {
+    display: none;
+}
+
+.lan-mode-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--warning-text);
+    background: var(--warning-bg);
+    border-radius: 6px;
+}
+
+.lan-mode-icon {
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+}
+
+/* ============ Domain Assistant (Phase 16) ============ */
+
+.domain-assistant {
+    padding: 12px 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 16px;
+}
+
+.domain-assistant[hidden] {
+    display: none !important;
+}
+
+.domain-assistant-buttons {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.byo-domain-input {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-soft);
+    margin-top: 8px;
+}
+
+.byo-domain-input .form-group {
+    margin-bottom: 0;
+}
+
+.byo-domain-input label {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+    font-weight: 500;
+    display: block;
+}
+
+.byo-domain-input input,
+.byo-domain-input select {
+    width: 100%;
+    padding: 8px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--fs-sm);
+    transition: border-color 0.15s ease;
+}
+
+.byo-domain-input input:focus,
+.byo-domain-input select:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+/* ============ Network collapsible sections ============ */
+
+.net-section {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+
+.net-section summary {
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: var(--fs-base);
+    cursor: pointer;
+    background: var(--surface);
+    list-style: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    user-select: none;
+    transition: background 0.15s ease;
+}
+
+.net-section summary:hover {
+    background: var(--border);
+}
+
+.net-section summary::-webkit-details-marker {
+    display: none;
+}
+
+.net-section summary::before {
+    content: '▸';
+    display: inline-block;
+    font-size: 0.75em;
+    transition: transform 0.15s ease;
+    flex-shrink: 0;
+}
+
+.net-section[open] summary::before {
+    transform: rotate(90deg);
+}
+
+.net-section-body {
+    padding: 12px 16px;
+}
+
+.net-section-body > h3:first-child {
+    margin-top: 0;
+}
+
+/* ============ Toolbar ============ */
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+    align-items: center;
+}
+
+.btn-back {
+    margin-bottom: 16px;
+}
+
+/* ============ Buttons ============ */
+
+.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 16px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: var(--fs-base);
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    font-family: inherit;
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--text-secondary);
+    text-decoration: none;
+}
+
+.btn-primary {
+    background: var(--accent);
+    color: #0a0e1a;
+    border-color: var(--accent);
+    font-weight: 600;
+}
+
+.btn-primary:hover {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+
+.btn-secondary {
+    background: var(--surface);
+    color: var(--text);
+    border-color: var(--border);
+}
+
+.btn-secondary:hover {
+    border-color: var(--text-secondary);
+}
+
+.btn-danger {
+    background: var(--error);
+    color: #fff;
+    border-color: var(--error);
+}
+
+.btn-danger:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+}
+
+/* LOW-02 (code review): .btn-warning se usaba en el markup sin regla; sin
+   ella el boton salia con el estilo .btn base (sin jerarquia de advertencia). */
+.btn-warning {
+    background: var(--warning);
+    color: #0a0e1a;
+    border-color: var(--warning);
+    font-weight: 600;
+}
+
+.btn-warning:hover {
+    background: #f59e0b;
+    border-color: #f59e0b;
+}
+
+.btn-logout {
+    width: 100%;
+    padding: 8px;
+    background: transparent;
+    color: var(--text-secondary);
+    border-color: var(--border);
+    font-size: var(--fs-xs);
+}
+
+.btn-logout:hover {
+    background: var(--error-soft);
+    color: var(--error);
+    border-color: var(--error);
+}
+
+.btn-sm {
+    padding: 6px 10px;
+    font-size: var(--fs-xs);
+}
+
+/* ============ Tables ============ */
+
+.table-wrap { overflow-x: auto; } .table { width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    font-size: var(--fs-base);
+}
+
+.table th,
+.table td {
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.table th {
+    background: rgba(0, 0, 0, 0.2);
+    color: var(--text-secondary);
+    font-weight: 500;
+    font-size: var(--fs-xs);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.table tbody tr:hover {
+    background: var(--surface-hover);
+}
+
+.table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.empty-state {
+    text-align: center;
+    color: var(--text-secondary) !important;
+    padding: 32px !important;
+    font-style: italic;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+.empty-state-icon { font-size: var(--fs-xxl); }
+.empty-state-action { margin-top: 8px; }
+
+.text-muted {
+    color: var(--text-secondary);
+    margin-bottom: 16px;
+}
+
+.badge-success {
+    background: var(--success-soft);
+    color: var(--success);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+}
+
+.badge-warning {
+    background: var(--warning-soft);
+    color: var(--warning);
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+}
+
+/* ============ Projects Grid ============ */
+
+.projects-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+}
+
+.project-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.project-card:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-md);
+}
+
+.project-card h4 {
+    margin: 0 0 8px;
+    color: var(--text);
+    font-size: var(--fs-lg);
+}
+
+.project-card p {
+    margin: 0;
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+}
+
+.project-card-meta {
+    margin-top: 12px;
+    display: flex;
+    gap: 12px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+/* ============ Breadcrumb ============ */
+
+.breadcrumb {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    font-size: var(--fs-base);
+    color: var(--text-secondary);
+    flex-wrap: wrap;
+}
+
+.breadcrumb a {
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.breadcrumb a:hover {
+    color: var(--accent);
+}
+
+.breadcrumb-sep {
+    color: var(--text-secondary);
+}
+
+.breadcrumb-up {
+    font-size: var(--fs-sm);
+    padding: 4px 8px;
+    margin-right: 4px;
+    white-space: nowrap;
+}
+.breadcrumb-up:hover {
+    background: var(--surface-hover);
+}
+
+/* ============ File Drop Zone ============ */
+
+.file-drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 12px;
+    padding: 32px;
+    text-align: center;
+    margin-bottom: 24px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    transition: all 0.15s ease;
+}
+
+.file-drop-zone:hover,
+.file-drop-zone.dragover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    color: var(--text);
+}
+
+.file-drop-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(15, 23, 42, 0.9);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: var(--fs-xl);
+    font-weight: 600;
+    color: var(--accent);
+    z-index: 1000;
+    pointer-events: none;
+    border: 4px dashed var(--accent);
+}
+
+/* ============ Modals ============ */
+
+.modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+}
+
+.modal.active {
+    display: flex;
+    animation: fadeIn 0.15s ease;
+}
+
+/* Kept for legacy callers that still add .open to a .modal wrapper; native
+   dialogs opened by ui/modal.js use the [open] attribute instead. Without this
+   rule those wrappers stay display:none and their actions appear to hang. */
+.modal.open {
+    display: flex;
+    animation: fadeIn 0.15s ease;
+}
+
+/* Native <dialog> (23.17-02): showModal() sets [open]. The dialog keeps the
+   legacy full-viewport layout so the existing .modal-content box stays
+   centered; ::backdrop supplies the dimming and contains overscroll instead
+   of locking html/body with overflow:hidden. */
+dialog.modal {
+    background: transparent;
+    backdrop-filter: none;
+    border: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    color: inherit;
+}
+dialog.modal[open] {
+    display: flex;
+}
+dialog.modal::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+    backdrop-filter: blur(4px);
+    overscroll-behavior: contain;
+}
+
+.modal-content {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    width: 100%;
+    max-width: 480px;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+    animation: slideUp 0.2s ease;
+    font-size: var(--fs-base);
+    line-height: 1.6;
+}
+
+@keyframes slideUp {
+    from { transform: translateY(16px); opacity: 0; }
+    to { transform: translateY(0); opacity: 1; }
+}
+
+.modal-content h3 {
+    margin: 0 0 20px;
+    font-size: var(--fs-lg);
+}
+
+.modal-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+    justify-content: flex-end;
+}
+
+/* Gateway selector buttons inside the Solo Modo LAN dialog (D-14/D-17-08) */
+
+.modal-gateway-btn {
+    display: flex;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+    text-align: left;
+    font-size: var(--fs-sm);
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.modal-gateway-btn:hover {
+    background: var(--surface-hover);
+    border-color: var(--accent);
+}
+
+.modal-gateway-btn:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--accent);
+    border-color: var(--accent);
+}
+
+.gateway-icon {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--text-secondary);
+    transition: color 0.15s ease;
+}
+
+.modal-gateway-btn:hover .gateway-icon {
+    color: var(--accent);
+}
+
+.gateway-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.gateway-info strong {
+    font-size: var(--fs-sm);
+    color: var(--text);
+}
+
+.gateway-info span {
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+}
+
+/* ============ Alerts Floating Panel (22.8-01 R3) ============ */
+
+.alerts-panel {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(2px);
+    z-index: 150;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 20px;
+    animation: fadeIn 0.15s ease;
+}
+
+.alerts-panel.active {
+    display: flex;
+}
+
+.alerts-panel-content {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px 12px 0 0;
+    width: 100%;
+    max-width: 600px;
+    max-height: 80vh;
+    box-shadow: var(--shadow-lg);
+    animation: slideUp 0.2s ease;
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+}
+
+.alerts-panel-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+}
+
+/* Native <dialog> panels (23.17-02): showModal() sets [open]. The dialog keeps
+   the full-viewport layout so .alerts-panel-content stays aligned as before;
+   ::backdrop owns the dimming and contains overscroll. */
+dialog.alerts-panel {
+    background: transparent;
+    backdrop-filter: none;
+    border: 0;
+    margin: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    color: inherit;
+}
+dialog.alerts-panel[open] {
+    display: flex;
+}
+dialog.alerts-panel::backdrop {
+    background: rgba(0, 0, 0, 0.4);
+    backdrop-filter: blur(2px);
+    overscroll-behavior: contain;
+}
+
+@media (min-width: 769px) {
+    .alerts-panel {
+        align-items: center;
+        justify-content: center;
+    }
+    .alerts-panel-content {
+        border-radius: 12px;
+        max-height: 70vh;
+    }
+}
+
+.form-group {
+    margin-bottom: 16px;
+}
+
+.form-group label {
+    display: block;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    margin-bottom: 6px;
+    font-weight: 500;
+}
+
+.form-group input,
+.form-group select {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--fs-base);
+    transition: border-color 0.15s ease;
+}
+
+.form-group input:focus,
+.form-group select:focus {
+    outline: none;
+    border-color: var(--accent);
+}
+
+.setup-option {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: var(--fs-base);
+    cursor: pointer;
+    user-select: none;
+}
+
+.setup-option input[type="checkbox"] {
+    width: auto;
+    accent-color: var(--accent);
+}
+
+/* ============ Activity Log ============ */
+
+.activity-list {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    max-height: 600px;
+    overflow-y: auto;
+}
+
+.activity-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border-soft);
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.activity-item:hover {
+    background: var(--accent-soft);
+}
+
+.activity-item:last-child {
+    border-bottom: none;
+}
+
+.activity-item-new {
+    background: var(--accent-soft);
+}
+
+.activity-icon {
+    font-size: var(--fs-lg);
+    margin-top: 2px;
+    flex-shrink: 0;
+    width: 28px;
+    text-align: center;
+}
+
+.activity-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.activity-text {
+    font-size: var(--fs-base);
+    color: var(--text);
+    line-height: 1.4;
+}
+
+.activity-text strong {
+    color: var(--accent);
+    font-weight: 500;
+}
+
+.activity-path {
+    color: var(--text-secondary);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: var(--fs-xs);
+    word-break: break-all;
+}
+
+.activity-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+/* ============ Dashboard compact ============ */
+
+.activity-list--compact {
+    max-height: 280px;
+}
+
+.dash-section {
+    margin-top: 24px;
+}
+
+.dash-section h3 {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    margin-bottom: 12px;
+}
+
+/* Cabecera de sección con contador a la derecha (Mis conexiones, 22-20):
+   mismo patrón que las columnas del dashboard. */
+.dash-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.dash-section-header h3 {
+    margin-bottom: 0;
+}
+
+/* Las tarjetas de conexión no son enlaces: son acciones, no navegación. */
+.connection-card {
+    cursor: default;
+}
+
+.connection-card .connection-projects {
+    margin-top: 4px;
+    font-size: var(--fs-xs, 0.75rem);
+    color: var(--text-secondary);
+}
+
+.dash-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 8px;
+}
+
+.dash-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    cursor: pointer;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    /* G-22.12-3-13: no fixed cap here — the grid (repeat auto-fill,
+       minmax(220px, 1fr)) keeps cards reactive. Long URLs/Tailcat addresses
+       are wrapped inside .dash-card-meta instead of overflowing. */
+    max-width: none;
+    /* 22.8-04 (R9): scroll-margin-top = topbar sticky (48px) + respiro. Sin el,
+       al hacer click una tarjeta del dashboard que requiere scroll (listas
+       largas) quedaba parcialmente bajo la cabecera sticky y el click caia en
+       la topbar o en el separador (fallo intermitente de nav.spec movil). */
+    scroll-margin-top: 64px;
+}
+
+/* Compact progress ring used by restored dashboard cards */
+.progress-ring {
+    --progress: 0%;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: conic-gradient(var(--accent) var(--progress), var(--border) 0);
+    display: inline-block;
+    flex: 0 0 16px;
+}
+.progress-ring.indeterminate {
+    background: conic-gradient(var(--accent) 25%, var(--border) 0);
+    animation: progress-ring-spin 1s linear infinite;
+}
+@keyframes progress-ring-spin {
+    to { transform: rotate(360deg); }
+}
+
+/* Concepto 1: toggle de alojamiento Local/En servidor (destacado cuando hay servidor) */
+.dash-host-toggle {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    padding: 2px 8px;
+    min-width: 0;
+    border-radius: 999px;
+    border-width: 1.5px;
+}
+/* EXTRA3: the "available"/"local" hints are not accents on their own. Lilac
+   comes only from .dash-send-accent, and the hosted control never borrows it
+   from the shared "available" class. */
+.dash-host-toggle.dash-host-available:not(.dash-host-server):not(.is-lock-blocked):not([data-locked="true"]) {
+    box-shadow: 0 0 0 1px var(--accent-glow, rgba(59,130,246,.25));
+}
+.dash-host-toggle.dash-host-local:not(.is-lock-blocked):not([data-locked="true"]) {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--accent-soft);
+}
+.dash-host-toggle.dash-host-local:hover:not(.is-lock-blocked):not([data-locked="true"]) {
+    background: var(--accent-soft, rgba(59,130,246,.12));
+}
+/* EXTRA3: the lilac send accent lives here and only while the project is
+   unlocked; syncLockedUi toggles dash-send-accent with !locked. */
+.dash-host-toggle.dash-send-accent:not(.dash-host-server) {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent-glow);
+}
+/* Traffic light (EXTRA3): a locked send control is neutral no matter which
+   presentational class (.dash-send-accent, .dash-host-local or
+   .dash-host-available) survived a repaint. These rules come after every
+   accent rule, so the cascade — not just JS class bookkeeping — guarantees
+   that yellow on the padlock is the only accent in a locked card. */
+.dash-host-toggle.is-lock-blocked:not(.dash-host-server),
+.dash-host-toggle[data-locked="true"]:not(.dash-host-server) {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text-secondary);
+    box-shadow: none;
+}
+.dash-host-toggle.is-lock-blocked:hover:not(.dash-host-server),
+.dash-host-toggle[data-locked="true"]:hover:not(.dash-host-server) {
+    background: var(--surface-hover);
+    border-color: var(--text-secondary);
+    color: var(--text-secondary);
+}
+.dash-card-identity .dash-host-toggle {
+    margin-left: 2px;
+}
+.dash-host-toggle.dash-host-server {
+    border-color: var(--success, #4caf50);
+    /* "En servidor" is a custodial fact: no lilac halo from the shared
+       .dash-host-available class, even while the project is locked. */
+    box-shadow: none;
+}
+
+/* EXTRA3: a locked project loses the lilac "available/local" highlight on
+   its Enviar a servidor toggle until the owner unlocks it. The neutral
+   tokens are the same ones used by any other inactive control. The :has()
+   rules are kept separate so a browser without :has() still honours the
+   explicit data-locked/.is-locked state. */
+.dash-card:has(.dash-icon-btn[aria-checked="true"]) .dash-host-toggle:not(.dash-host-server) {
+    border-color: var(--border);
+    color: var(--text-secondary);
+    background: var(--surface);
+    box-shadow: none;
+}
+
+.dash-card[data-locked="true"] .dash-host-toggle:not(.dash-host-server),
+.dash-card.is-locked .dash-host-toggle:not(.dash-host-server),
+.dash-host-toggle.is-locked:not(.dash-host-server) {
+    border-color: var(--border);
+    color: var(--text-secondary);
+    background: var(--surface);
+    box-shadow: none;
+}
+
+.dash-card:has(.dash-icon-btn[aria-checked="true"]) .dash-host-toggle:not(.dash-host-server):hover {
+    background: var(--surface-hover);
+    border-color: var(--text-secondary);
+    color: var(--text-secondary);
+}
+
+.dash-card[data-locked="true"] .dash-host-toggle:not(.dash-host-server):hover,
+.dash-card.is-locked .dash-host-toggle:not(.dash-host-server):hover,
+.dash-host-toggle.is-locked:not(.dash-host-server):hover {
+    background: var(--surface-hover);
+    border-color: var(--text-secondary);
+    color: var(--text-secondary);
+}
+
+/* The project-tab switch is styled inline by JS; !important is required to
+   drop its accent while the project is locked. */
+[id^="pd-btn-send-server-"][data-locked="true"],
+[id^="pd-btn-send-server-"].is-locked {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    color: var(--text-secondary) !important;
+    box-shadow: none !important;
+    opacity: 0.6 !important;
+}
+
+/* Concepto 2: control combinado cambios + progreso (anillo exterior + núcleo central) */
+.dash-changes-control {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: none;
+    background: transparent;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: 0 0 30px;
+}
+.dash-changes-control .progress-ring {
+    width: 30px;
+    height: 30px;
+    flex: 0 0 30px;
+}
+.dash-changes-core {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--text-secondary);
+    background: var(--surface, #1e1e1e);
+    border: 1px solid var(--border);
+    box-shadow: inset 0 0 0 1px rgba(0,0,0,0.02);
+    pointer-events: none;
+}
+.dash-changes-control.has-changes .dash-changes-core {
+    color: #fff;
+    background: var(--warning, #f59e0b);
+    border-color: var(--warning, #f59e0b);
+}
+.dash-changes-control:hover .dash-changes-core {
+    filter: brightness(1.05);
+}
+
+.dash-card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
+.dash-card-title {
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    /* G-22.12-3-13: flex row so the project name can ellipsize instead of
+       pushing the Cambios button/badge sideways when the card is wide. */
+    max-width: 100%;
+    font-weight: 600;
+    font-size: var(--fs-sm);
+    margin-bottom: 4px;
+}
+
+.dash-card-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.dash-card-title .badge {
+    flex-shrink: 0;
+    margin-left: 6px;
+    font-size: 0.65rem;
+}
+
+.dash-card-meta {
+    font-size: 0.8rem;
+    color: var(--text-secondary);
+    /* G-22.12-3-13: long Tailcat/server addresses must wrap instead of
+       pushing the card sideways. */
+    overflow-wrap: break-word;
+    word-break: break-all;
+}
+
+/* Dashboard card typology: identidad → estado/atención → acciones (cluster) */
+.dash-card-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 28px;
+    margin-bottom: 2px;
+}
+.dash-card-head-main {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.dash-card-identity {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 0 1 auto;
+}
+.dash-card-identity .dash-card-name {
+    flex: 0 1 auto;
+    max-width: 220px;
+}
+.dash-card-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    overflow: hidden;
+}
+.dash-card-status > * {
+    min-width: 0;
+}
+.dash-card-notice {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+}
+.dash-card-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    margin-left: auto;
+}
+.dash-card-actions .btn {
+    white-space: nowrap;
+}
+.btn.dash-icon-btn,
+.dash-icon-btn {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+    font-size: 14px;
+}
+.btn.dash-icon-btn.btn-sm,
+.dash-icon-btn.btn-sm {
+    min-width: 28px;
+    height: 28px;
+    padding: 0 6px;
+}
+
+/* EXTRA3: the locked lock icon wears the warning accent; the lilac accent is
+   reserved for the send toggle while unlocked. Reuse the theme tokens, no new
+   colour variable. :has() reads the existing switch (aria-checked),
+   data-locked/.is-locked cover an explicit JS state. */
+.dash-card .dash-icon-btn[role="switch"][aria-checked="true"],
+.dash-icon-btn.is-locked,
+.dash-icon-btn.btn-locked,
+[id^="pd-btn-lock-"][aria-checked="true"] {
+    background: var(--warning-soft);
+    border-color: var(--warning);
+    color: var(--warning);
+    box-shadow: 0 0 0 1px var(--warning-soft);
+}
+
+.dash-card .dash-icon-btn[role="switch"][aria-checked="true"]:hover,
+.dash-icon-btn.is-locked:hover,
+.dash-icon-btn.btn-locked:hover,
+[id^="pd-btn-lock-"][aria-checked="true"]:hover {
+    background: var(--warning-soft);
+    border-color: var(--warning);
+    color: var(--warning);
+}
+
+/* Neutralize the unlocked lock: an inherited btn-warning must not paint it
+   yellow when the project is unlocked. */
+[data-lock-project][aria-checked="false"],
+.dash-icon-btn.btn-secondary:not([aria-checked="true"]) {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text-secondary);
+    box-shadow: none;
+}
+
+/* EXTRA3: the primary "Forzar envío" icon must not keep a lilac fill beside a
+   yellow padlock. The button stays available and keeps its action; only the
+   accent follows the lock state. The JS hydrator toggles btn-primary to
+   btn-secondary too, this is the stylesheet backstop. */
+.dash-card[data-locked="true"] .dash-icon-btn.btn-primary:not([role="switch"]),
+.dash-card.is-locked .dash-icon-btn.btn-primary:not([role="switch"]) {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text-secondary);
+}
+.dash-card[data-locked="true"] .dash-icon-btn.btn-primary:not([role="switch"]):hover,
+.dash-card.is-locked .dash-icon-btn.btn-primary:not([role="switch"]):hover {
+    background: var(--surface-hover);
+    border-color: var(--text-secondary);
+    color: var(--text-secondary);
+}
+
+.dash-action-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--border);
+    margin: 0 2px;
+    flex: 0 0 auto;
+}
+.dash-card .badge {
+    font-size: 0.7rem;
+}
+.dash-card-head .badge.dash-role-badge {
+    margin-left: 0;
+}
+.dash-card-submeta {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    margin-top: 2px;
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+
+/* ============ Dashboard greeting + columns ============ */
+
+/* E16 (23.17.2-04; owner-reopened 2026-11-26): #panel-dashboard is the ONLY
+   scroll container. The top band is 25% of the VISIBLE content area (viewport
+   minus the 48px topbar and the 16px+16px vertical padding of .content), not
+   25% of the whole viewport — that mismatch is why the old 25vh read as ~33%.
+   The existing #dash-greeting is centred inside the band with a CSS-only
+   transform; the panel starts at the top of the band with an equal top
+   padding, so the columns still begin just below the band in natural DOM
+   sequence — greeting, the two columns, then the server surfaces. The content
+   area is capped at 75% of the visible area. No wrapper, ARIA or DOM order
+   changes: the keyboard sequence stays intact in client and server mode. */
+.content:has(#panel-dashboard.active) {
+    --dash-visible-area: calc(100vh - 80px); /* 48px topbar + 16px top + 16px bottom padding */
+    --dash-top-band: calc(var(--dash-visible-area) * 0.25);
+    --dash-panel-cap: calc(var(--dash-visible-area) * 0.75);
+    display: flex;
+    flex-direction: column;
+    /* WR-01: the dashboard panel owns the only scrollbar; the flex parent
+       must not grow a second one when band + cap fill the visible area. */
+    overflow: hidden;
+}
+
+.content:has(#panel-dashboard.active)::before {
+    content: '';
+    flex: 0 0 var(--dash-top-band);
+}
+
+#panel-dashboard {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    /* The panel box spans the band (top padding) + the capped content area.
+       The negative margin pulls it back over the empty ::before band so the
+       greeting can be centred inside that band without a new wrapper. */
+    margin-top: calc(-1 * var(--dash-top-band));
+    padding-top: var(--dash-top-band);
+    max-height: calc(var(--dash-top-band) + var(--dash-panel-cap));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+/* Natural order, no `order` overrides. The two column blocks share this
+   rule because only one of them is visible at a time. */
+#panel-dashboard > .dash-columns {
+    flex: 0 0 auto;
+}
+
+#panel-dashboard > #dashboard-server-mgmt {
+    flex: 0 0 auto;
+}
+
+/* The greeting keeps its original first DOM position, above the columns and
+   centred horizontally. translateY lifts its letters to the centre of the top
+   band (half its own height + half the band) — presentation only, no new DOM,
+   ARIA, wrapper or automatic block margin. No new heading introduced. */
+#panel-dashboard > #dash-greeting {
+    flex: 0 0 auto;
+    width: 100%;
+    /* Reset the UA h1 margin-top: the centring transform is relative to the
+       border box, so an inherited ~13px top margin would offset the letters. */
+    margin-top: 0;
+    text-align: center;
+    transform: translateY(calc(-50% - (var(--dash-top-band) / 2)));
+}
+
+.dash-greeting {
+    font-size: 1.25rem;
+    font-weight: 700;
+    margin-bottom: 12px;
+    color: var(--text);
+}
+
+.dash-columns {
+    display: grid;
+    /* F-UAT-02 (owner 2026-10-12): two columns that fill the available
+       width and stay centered — the old repeat(3, 1fr) left a third empty
+       track that pushed both columns off-center. */
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    /* Center both tracks while the content fits the panel. */
+    margin-inline: auto;
+    width: 100%;
+}
+
+@media (max-width: 900px) {
+    .dash-columns { grid-template-columns: 1fr; }
+}
+
+.dash-column {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    display: flex;
+    flex-direction: column;
+    min-height: 120px;
+    /* F-UAT-02: with the hub merged in, the Conexiones column carries
+       contacts + peers — give both columns room instead of the old
+       500px cap. 23.17.1-09: the 75vh cap and the scrollbar live on
+       #panel-dashboard, so columns grow with their content. */
+}
+
+/* F-UAT-02: group label inside a dashboard column (Personas / En la red). */
+.dash-column-group-title {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--text-secondary);
+    padding: 6px 4px;
+    margin: 4px 0;
+}
+
+.dash-column-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.dash-column-header h3 {
+    margin: 0;
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    color: var(--text);
+}
+
+.dash-column-count {
+    background: var(--accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    min-width: 20px;
+    text-align: center;
+}
+
+.dash-column-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 10px;
+}
+
+/* Separador entre proyectos propios y remotos en el dashboard */
+.dash-projects-separator {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    /* Sin `position: relative` el `::before` absolute (1px de linea central)
+       resolvia contra el initial containing block: una columna invisible de
+       1px x viewport-height anclada al top del documento, en x = ancho/2 del
+       viewport. Todo clic cuyo punto cayera en esa columna (p.ej. el card de
+       proyectos en movil, centrado) era interceptado por este separador. */
+    position: relative;
+    padding: 12px 16px;
+    margin: 8px -10px 0 -10px;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 0 0 12px 12px;
+}
+
+.dash-projects-separator.hidden {
+    display: none;
+}
+
+.dash-separator-label {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-secondary);
+    background: var(--bg);
+    padding: 0 12px;
+    position: relative;
+    z-index: 1;
+}
+
+.dash-projects-separator::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 0;
+    width: 1px;
+    height: 100%;
+    background: var(--border);
+}
+
+.dash-activity-toggle {
+    margin-top: 24px;
+}
+
+.dash-activity-toggle summary {
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 8px 0;
+    list-style: none;
+}
+
+.dash-activity-toggle summary::-webkit-details-marker { display: none; }
+
+.dash-activity-toggle summary::before {
+    content: '▸';
+    display: inline-block;
+    margin-right: 6px;
+    transition: transform 0.15s ease;
+}
+
+.dash-activity-toggle[open] summary::before {
+    transform: rotate(90deg);
+}
+
+/* ============ Invites ============ */
+
+.invite-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 20px;
+    margin-bottom: 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+}
+
+.invite-item-info h4 {
+    margin: 0 0 4px;
+    font-size: var(--fs-lg);
+}
+
+.invite-item-info p {
+    margin: 0;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+/* ============ Members ============ */
+
+.member-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.member-item:last-child {
+    border-bottom: none;
+}
+
+.member-name {
+    font-weight: 500;
+    color: var(--text);
+}
+
+.member-access {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    padding: 2px 8px;
+    background: var(--bg);
+    border-radius: 4px;
+}
+
+/* ============ Pending / Persistent ============ */
+
+.pending-item,
+.persistent-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.pending-item:last-child,
+.persistent-item:last-child {
+    border-bottom: none;
+}
+
+.pending-actions,
+.persistent-actions {
+    display: flex;
+    gap: 6px;
+}
+
+/* ============ Exclusiones (rechazo definitivo) ============ */
+
+.pd-exclusions {
+    margin-top: 28px;
+}
+
+.pd-exclusions-note {
+    margin: 4px 0 12px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+.pd-exclusion-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.pd-exclusion-row:last-child {
+    border-bottom: none;
+}
+
+.pd-exclusion-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.pd-exclusion-path {
+    font-weight: 500;
+    color: var(--text);
+    word-break: break-all;
+}
+
+.pd-exclusion-meta {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+/* ============ Papelera (22-11) ============ */
+
+.pd-trash {
+    margin-top: 28px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border-soft);
+}
+
+.pd-trash-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: none;
+    padding: 0;
+    margin: 0;
+    font-size: var(--fs-lg, 1.1rem);
+    font-weight: 600;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.pd-trash-caret {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+.pd-trash-count {
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+
+.pd-trash-note {
+    margin: 4px 0 12px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+.pd-trash-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--border-soft);
+}
+
+.pd-trash-row:last-child {
+    border-bottom: none;
+}
+
+.pd-trash-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.pd-trash-path {
+    font-weight: 500;
+    color: var(--text);
+    word-break: break-all;
+}
+
+.pd-trash-meta {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+.pd-trash-size,
+.pd-trash-time {
+    color: var(--text-secondary);
+}
+
+.pd-trash-actions {
+    display: flex;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+/* ============ Bulk Action Bar (22-15) ============ */
+
+.bulk-action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 12px 16px;
+    margin-top: 16px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    animation: slideDownFade 200ms ease-out;
+}
+
+.bulk-action-bar.hidden {
+    display: none;
+}
+
+.bulk-count {
+    font-size: var(--fs-sm);
+    font-weight: 500;
+    color: var(--accent);
+}
+
+.bulk-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.bulk-actions .btn-sm {
+    padding: 6px 12px;
+}
+
+/* Selected row highlight */
+.table tbody tr.selected {
+    background: var(--accent-soft) !important;
+}
+
+.table tbody tr.selected:hover {
+    background: var(--accent-glow) !important;
+}
+
+/* Checkbox styling in table */
+.table th:first-child,
+.table td:first-child {
+    width: 48px;
+    text-align: center;
+    padding: 12px 8px;
+}
+
+.table th:first-child input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+.table td:first-child input[type="checkbox"].file-row-checkbox {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
+/* ============ Persistentes: tipo + auto-sync (22-05) ============ */
+
+.persistent-mark {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+}
+
+.persistent-mark h4 {
+    margin: 0;
+    font-size: var(--fs-sm);
+}
+
+.persistent-mark-path {
+    margin: 0;
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+    word-break: break-all;
+}
+
+.persistent-mark-label {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+.persistent-kind-select {
+    padding: 8px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm, 6px);
+    font-size: var(--fs-sm);
+    width: 100%;
+}
+
+.persistent-auto-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: var(--fs-sm);
+    cursor: pointer;
+}
+
+.persistent-auto-label input {
+    margin-top: 3px;
+    accent-color: var(--accent);
+}
+
+.persistent-kind {
+    font-size: var(--fs-xs);
+    padding: 2px 8px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.persistent-kind--project {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+.persistent-autosync-on {
+    color: var(--success);
+}
+
+/* ============ Gate & Login ============ */
+
+.gate-container,
+.login-container {
+    width: 100%;
+    max-width: 400px;
+    padding: 40px 20px;
+    margin: auto;
+}
+
+.gate-logo,
+.login-logo {
+    text-align: center;
+    margin-bottom: 40px;
+}
+
+.gate-logo h1,
+.login-logo h1 {
+    font-size: var(--fs-xxl);
+    font-weight: 600;
+    color: var(--text);
+    margin: 0;
+    letter-spacing: -0.02em;
+}
+
+.gate-logo .subtitle,
+.login-logo .subtitle {
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+    margin-top: 8px;
+}
+
+.gate-card,
+.login-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 32px;
+    box-shadow: var(--shadow-lg);
+}
+
+.error-message {
+    display: none;
+    background: var(--error-soft);
+    border: 1px solid var(--error);
+    color: var(--error);
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: var(--fs-base);
+}
+
+.footer-text {
+    text-align: center;
+    margin-top: 24px;
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+}
+
+body {
+    display: flex;
+    justify-content: center;
+    align-items: stretch;
+    min-height: 100vh;
+}
+
+body > .layout {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    width: 100%;
+}
+
+body:has(.gate-container),
+body:has(.login-container) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+
+body:has(.gate-container) > *:not(.gate-container),
+body:has(.login-container) > *:not(.login-container) {
+    display: none;
+}
+
+/* ============ Responsive ============ */
+
+@media (max-width: 768px) {
+    html,
+    body {
+        height: auto;
+    }
+
+    body {
+        display: block;
+    }
+
+    .topbar {
+        flex-wrap: wrap;
+        height: auto;
+        padding: 8px 12px;
+        gap: 6px;
+    }
+
+    .topbar-brand {
+        font-size: var(--fs-xs);
+        padding-right: 8px;
+        margin-right: 4px;
+    }
+
+    .tab-bar {
+        order: 3;
+        width: 100%;
+        overflow-x: auto;
+        padding-bottom: 2px;
+    }
+
+    .tab {
+        font-size: var(--fs-xs);
+        padding: 4px 10px;
+    }
+
+    .tab-actions {
+        margin-left: auto;
+        border-left: none;
+        padding-left: 0;
+    }
+
+    .tab-action-btn {
+        font-size: var(--fs-xs);
+        padding: 3px 8px;
+    }
+
+    /* 22-31-gap #2: por debajo de 768px el trigger fijo `.mobile-user-trigger`
+       ocupa la MISMA esquina (top:12px right:12px) que `.topbar-user`, asi que la
+       cuenta se dibujaba dos veces apilada. En movil manda el trigger, que es el
+       unico que abre el menu de usuario; el de la top bar se retira. */
+    .topbar-user {
+        display: none;
+    }
+
+    .content {
+        padding: 16px;
+    }
+}
+
+/* Mobile user menu */
+.mobile-user-trigger {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    z-index: 150;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-md);
+    cursor: pointer;
+}
+@media (min-width: 769px) {
+    .mobile-user-trigger { display: none !important; }
+}
+
+.mobile-user-menu-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 200;
+    display: none;
+}
+.mobile-user-menu-overlay:not(.hidden) { display: block; }
+
+.mobile-user-menu {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 201;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    padding: 20px 16px 28px;
+    transform: translateY(100%);
+    transition: transform 0.25s ease;
+    box-shadow: var(--shadow-lg);
+    display: none;
+}
+.mobile-user-menu:not(.hidden) {
+    display: block;
+    transform: translateY(0);
+}
+/* Native <dialog> bottom sheet (23.17-02): [open] replaces the .hidden toggle
+   as the visibility source; ::backdrop dims the page and contains overscroll. */
+dialog.mobile-user-menu {
+    border: 0;
+    border-top: 1px solid var(--border);
+    margin: 0;
+    width: 100%;
+    max-width: none;
+}
+dialog.mobile-user-menu[open] {
+    display: block;
+    transform: translateY(0);
+}
+dialog.mobile-user-menu::backdrop {
+    background: rgba(0, 0, 0, 0.5);
+    overscroll-behavior: contain;
+}
+.mobile-user-menu-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.mobile-user-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    /* Native <button> reset so the former <div> keeps its exact look. */
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-bottom: 1px solid var(--border-soft);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.mobile-user-menu-item:last-child { border-bottom: none; }
+.mobile-user-menu .btn { margin-top: 8px; }
+
+/* Transfer progress toast (RP-01) */
+.transfer-toast {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 3000;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    min-width: 260px;
+    max-width: 360px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+}
+.transfer-toast.hidden { display: none; }
+.transfer-toast-text {
+    font-size: var(--fs-base);
+    color: var(--text-secondary);
+    margin-bottom: 10px;
+}
+.transfer-bar {
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+}
+.transfer-bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px;
+    transition: width .4s ease;
+}
+.transfer-bar-fill.indeterminate {
+    animation: transfer-indeterminate 1.2s ease-in-out infinite alternate;
+}
+@keyframes transfer-indeterminate {
+    from { margin-left: 0; width: 30%; }
+    to { margin-left: 70%; width: 30%; }
+}
+
+/* ============ Toast Notifications ============ */
+
+.toast {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px 18px;
+    min-width: 280px;
+    max-width: 360px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    animation: toast-in 0.3s ease;
+}
+
+.toast.hidden { display: none; }
+
+.toast-success { border-left: 4px solid var(--success); }
+.toast-error { border-left: 4px solid var(--error); }
+.toast-warning { border-left: 4px solid var(--warning); }
+.toast-info { border-left: 4px solid var(--accent); }
+
+.toast-icon {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.toast-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.toast-title {
+    font-weight: 500;
+    color: var(--text);
+    margin-bottom: 2px;
+}
+
+.toast-message {
+    font-size: var(--fs-base);
+    color: var(--text-secondary);
+    word-break: break-word;
+}
+
+.toast-close {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 2px;
+    line-height: 1;
+    font-size: var(--fs-lg);
+}
+
+.toast-close:hover {
+    color: var(--text);
+}
+
+@keyframes toast-in {
+    from { opacity: 0; transform: translateX(20px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes toast-out {
+    from { opacity: 1; transform: translateX(0); }
+    to { opacity: 0; transform: translateX(20px); }
+}
+
+/* ============ Skeleton Loaders ============ */
+
+.skeleton {
+    background: linear-gradient(90deg, var(--surface) 25%, var(--surface-hover) 50%, var(--surface) 75%);
+    background-size: 200% 100%;
+    animation: skeleton-shimmer 1.5s ease-in-out infinite;
+    border-radius: 4px;
+}
+.skeleton-text { height: 1rem; margin-bottom: 8px; }
+.skeleton-text:last-child { width: 60%; }
+.skeleton-avatar { width: 36px; height: 36px; border-radius: 50%; }
+.skeleton-card { padding: 20px; }
+.skeleton-table-row { height: 48px; }
+.skeleton-table-row td { padding: 12px 16px; }
+
+@keyframes skeleton-shimmer {
+    0% { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+/* ============ Splash Screen ============ */
+.splash-screen {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+    transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+.splash-screen.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+}
+.splash-content {
+    text-align: center;
+    padding: 24px;
+}
+.splash-spinner {
+    width: 48px;
+    height: 48px;
+    border: 3px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    margin: 0 auto 16px;
+    animation: splash-spin 1s linear infinite;
+}
+@keyframes splash-spin {
+    to { transform: rotate(360deg); }
+}
+.splash-title {
+    font-size: var(--fs-xxl);
+    font-weight: 700;
+    margin: 0 0 8px;
+    color: var(--text);
+}
+.splash-message {
+    font-size: var(--fs-lg);
+    color: var(--text-secondary);
+    margin: 0;
+}
+.splash-subsystems {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: left;
+    max-width: 360px;
+    margin: 24px auto 0;
+    padding: 0 12px;
+}
+.splash-subsystem {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    transition: background 0.2s ease, border-color 0.2s ease;
+}
+.splash-subsystem-icon {
+    font-size: var(--fs-lg);
+    width: 24px;
+    text-align: center;
+    flex-shrink: 0;
+}
+.splash-subsystem-label {
+    flex: 1;
+    font-size: var(--fs-sm);
+    color: var(--text);
+    white-space: nowrap;
+}
+.splash-subsystem-status {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.splash-subsystem.ready .splash-subsystem-icon {
+    color: var(--success);
+}
+.splash-subsystem.ready .splash-subsystem-status {
+    color: var(--success);
+}
+.splash-subsystem.failed .splash-subsystem-icon {
+    color: var(--error);
+}
+.splash-subsystem.failed .splash-subsystem-status {
+    color: var(--error);
+}
+.splash-subsystem.checking .splash-subsystem-icon {
+    color: var(--warning);
+    animation: splash-spin 1s linear infinite;
+}
+
+/* ============ Utility Classes ============ */
+
+.hidden { display: none !important; }
+.inline-flex { display: inline-flex !important; }
+.flex { display: flex !important; }
+.grid { display: grid !important; }
+
+.items-center { align-items: center !important; }
+.justify-between { justify-content: space-between !important; }
+.mt-0 { margin-top: 0 !important; }
+
+.text-secondary { color: var(--text-secondary) !important; }
+.text-muted { color: var(--text-secondary) !important; }
+.text-error { color: var(--error) !important; }
+.text-success { color: var(--success) !important; }
+.text-warning { color: var(--warning) !important; }
+
+.font-mono { font-family: 'JetBrains Mono', 'Fira Code', monospace !important; }
+.font-semibold { font-weight: 600 !important; }
+.font-medium { font-weight: 500 !important; }
+
+.word-break-all { word-break: break-all !important; }
+.whitespace-nowrap { white-space: nowrap !important; }
+
+.rounded { border-radius: 6px !important; }
+.rounded-lg { border-radius: 8px !important; }
+.rounded-xl { border-radius: 12px !important; }
+
+.border { border: 1px solid var(--border) !important; }
+.border-soft { border: 1px solid var(--border-soft) !important; }
+.bg-surface { background: var(--surface) !important; }
+.bg-bg { background: var(--bg) !important; }
+
+.cursor-pointer { cursor: pointer !important; }
+
+.w-full { width: 100% !important; }
+.ml-auto { margin-left: auto !important; }
+
+/* Status container classes */
+.status-container--success {
+    background: var(--status-success-bg);
+    border: 1px solid var(--status-success-border);
+    border-radius: 8px;
+    padding: 12px;
+}
+.status-container--warning {
+    background: var(--status-warning-bg);
+    border: 1px solid var(--status-warning-border);
+    border-radius: 8px;
+    padding: 12px;
+}
+.status-container--error {
+    background: var(--status-error-bg);
+    border: 1px solid var(--status-error-border);
+    border-radius: 8px;
+    padding: 12px;
+}
+.status-container--info {
+    background: var(--status-info-bg);
+    border: 1px solid var(--status-info-border);
+    border-radius: 8px;
+    padding: 12px;
+}
+
+.dropdown-menu button {
+    border-radius: 0;
+    border: none;
+    border-bottom: 1px solid var(--border-soft);
+    justify-content: flex-start;
+}
+.dropdown-menu button:last-child {
+    border-bottom: none;
+}
+.dropdown-menu button:hover {
+    background: var(--surface-hover);
+}
+
+/* Visually hides content while keeping it in the accessibility tree.
+   Focusable content (the skip link) opts out while focused or active. */
+.visually-hidden:where(:not(:focus-within, :active)) {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* Skip link: self-contained pattern (no external utility framework).
+   Hidden by .visually-hidden until focused, then pinned top-left. */
+.skip-link {
+    position: fixed;
+    top: var(--space-2);
+    left: var(--space-2);
+    z-index: 10000;
+    padding: var(--space-3) var(--space-4);
+    background: var(--accent);
+    color: #000;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.skip-link:focus-visible {
+    outline: 2px solid var(--text);
+    outline-offset: 2px;
+}
+
+/* ============ Conflict Modal ============ */
+
+.conflict-modal-overlay {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+}
+
+.conflict-modal-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    max-width: 700px;
+    width: 90%;
+    max-height: 80vh;
+    overflow: auto;
+}
+
+.conflict-modal-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+
+.conflict-modal-header h3 {
+    margin: 0;
+}
+
+.conflict-modal-description {
+    color: var(--text-secondary);
+    margin: 0 0 16px;
+}
+
+.conflict-modal-hash {
+    color: var(--text-secondary);
+    font-size: var(--fs-base);
+    margin: 0 0 16px;
+}
+
+.conflict-tab-bar {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+.conflict-tab-btn {
+    background: none;
+    border: none;
+    padding: 8px 16px;
+    cursor: pointer;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    border-bottom: 2px solid transparent;
+    transition: color 0.15s, border-color 0.15s;
+}
+
+.conflict-tab-btn.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+}
+
+.conflict-tab-content {
+    display: none;
+}
+
+.conflict-tab-content.active {
+    display: block;
+}
+
+.conflict-actions {
+    display: flex;
+    gap: 8px;
+    justify-content: flex-end;
+}
+
+.conflict-diff-container {
+    min-height: 200px;
+}
+
+.conflict-diff-placeholder {
+    color: var(--text-secondary);
+    text-align: center;
+    padding: 40px;
+}
+
+/* ============ Incoming Change Items ============ */
+
+.incoming-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+}
+
+.incoming-item-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    flex: 1;
+    min-width: 200px;
+}
+
+.incoming-item-label {
+    font-size: var(--fs-base);
+}
+
+.incoming-item-actions {
+    display: flex;
+    gap: 6px;
+}
+
+/* ============ Badge Utilities ============ */
+
+.badge-conflict {
+    font-size: var(--fs-xs);
+    color: var(--error);
+    padding: 2px 6px;
+    border: 1px solid var(--error);
+    border-radius: 4px;
+    margin-left: 8px;
+}
+
+.badge-pending {
+    font-size: var(--fs-xs);
+    color: var(--warning);
+    padding: 2px 6px;
+    border: 1px solid var(--warning);
+    border-radius: 4px;
+}
+
+.badge-downloading {
+    font-size: var(--fs-xs);
+    color: var(--accent);
+    padding: 2px 6px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+}
+
+.badge-ready {
+    font-size: var(--fs-xs);
+    color: var(--success);
+    padding: 2px 6px;
+    border: 1px solid var(--success);
+    border-radius: 4px;
+}
+
+/* ============ Vista de proyecto (22.8-03 R6) ============ */
+
+/* Dos columnas: 2fr para el explorador, 1fr para la sidebar de miembros.
+   La barra de acciones de fichero sube a una toolbar propia del explorador. */
+.project-detail-layout {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    gap: 24px;
+    align-items: start;
+}
+
+.pd-explorer {
+    min-width: 0;
+}
+
+.pd-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    border-left: 1px solid var(--border);
+    padding: 4px 0 4px 20px;
+}
+
+.pd-sidebar > h3 {
+    margin-top: 0;
+}
+
+.pd-sidebar-members {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.pd-sidebar-cambios .btn {
+    width: 100%;
+}
+
+/* owner 2026-11-29: estilo de las reglas por extensión dentro de la ventana
+   «Reglas». Reutiliza --surface/--border/--accent y las clases .btn de la app;
+   antes estos chips no tenían ninguna regla CSS y se veían pegados y sin borde. */
+.rules-section + .rules-section {
+    margin-top: var(--space-4);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--border);
+}
+
+.rules-section > h4,
+.ext-rules > h4 {
+    margin: 0 0 var(--space-2);
+    color: var(--text);
+}
+
+.ext-rule-hint,
+.ext-rule-empty {
+    margin: 0 0 var(--space-3);
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+}
+
+.ext-rule-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.ext-rule-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.ext-rule-row.pending {
+    opacity: 0.7;
+}
+
+.ext-rule-ext {
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    color: var(--accent);
+    font-size: var(--fs-sm);
+}
+
+.ext-rule-origin {
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 1px 6px;
+}
+
+.ext-rule-chips {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-left: auto;
+}
+
+.ext-rule-chip[aria-pressed="true"],
+.ext-rule-chip.selected {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.ext-rule-reset {
+    margin-bottom: var(--space-3);
+}
+
+.ext-rule-pending {
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+}
+
+.ext-rule-error {
+    color: var(--error);
+    font-size: var(--fs-xs);
+}
+
+.explorer-toolbar {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin: 12px 0;
+}
+
+/* --- 22.8-04 (R9): quitado el overlay provisional de "Cambios" (22.8-03
+   Task 4). El Sentenciador vive ahora en el modal definitivo #changes-modal
+   (index.html); sus estilos viven abajo. --- */
+
+/* --- 22.8-04 (R9): modal definitivo de "Cambios" -------------------------
+   22.12-04 (D-20): panel UNICO — el panel derecho "Tus cambios" se elimino
+   por orden del owner (columna muerta) y su tercio de ancho vuelve a la
+   tabla (Archivo y Acciones respiran en changes.css). El rol se pinta en la
+   cabecera. Debajo de ~900px el cuerpo permite scroll vertical. El ancho
+   del modal se dimensiona para que la tabla del Sentenciador quepa como en
+   el overlay de 22.8-03 (~900px de modulo). */
+.changes-modal-content {
+    width: min(1200px, 100%);
+    max-width: 1200px;
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+    overflow: hidden;
+}
+
+.changes-modal-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface-elevated);
+    flex: 0 0 auto;
+}
+
+.changes-modal-header h3 {
+    margin: 0;
+    font-size: var(--fs-lg);
+}
+
+.changes-modal-role {
+    flex: 1;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+}
+
+.changes-modal-role[data-role='owner'] {
+    color: var(--warning);
+}
+
+.changes-modal-role[data-role='collaborator'] {
+    color: var(--accent);
+}
+
+.changes-modal-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    max-height: min(76vh, 640px);
+    overflow: hidden;
+    flex: 1 1 auto;
+}
+
+.changes-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    padding: 16px 20px 20px;
+}
+
+.changes-panel h4 {
+    margin: 0 0 4px;
+    font-size: var(--fs-base);
+}
+
+.changes-panel-subtitle {
+    margin: 0 0 12px;
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+}
+
+.changes-panel-incoming .changes-container {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+}
+
+/* Boton "Cambios" de la tarjeta del dashboard (acceso + notificacion). */
+.dash-cambios-btn {
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: border-color 0.15s ease, background 0.15s ease;
+    padding: 3px 8px;
+    /* G-22.12-3-13: never shrink the Cambios button; let the project name
+       ellipsize instead. */
+    flex-shrink: 0;
+    min-width: 0;
+}
+
+.dash-cambios-btn:hover {
+    border-color: var(--warning);
+    background: var(--warning-soft);
+}
+
+.dash-cambios-count {
+    display: inline-block;
+    margin-left: 2px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--warning);
+    color: #1c1917;
+    font-weight: 700;
+    font-size: 0.68rem;
+    line-height: 1.4;
+}
+
+@media (max-width: 900px) {
+    .changes-modal-body {
+        overflow-y: auto;
+        max-height: none;
+    }
+}
+
+/* Movil: una sola columna, sin el borde de separacion lateral. */
+@media (max-width: 768px) {
+    .project-detail-layout {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+
+    .pd-sidebar {
+        border-left: none;
+        padding-left: 0;
+    }
+}
+
+/* ============ Diff Viewer ============ */
+
+.diff-container {
+    font-family: monospace;
+    font-size: var(--fs-base);
+    line-height: 1.6;
+    max-height: 400px;
+    overflow: auto;
+}
+
+.diff-line {
+    display: flex;
+    gap: 8px;
+}
+
+.diff-line-prefix {
+    color: var(--text-secondary);
+    margin-right: 8px;
+    user-select: none;
+    flex-shrink: 0;
+}
+
+.diff-line.delete {
+    background: rgba(255,0,0,0.1);
+}
+
+.diff-line.insert {
+    background: rgba(0,255,0,0.1);
+}
+
+.diff-meta-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--fs-base);
+}
+
+.diff-meta-table th {
+    text-align: left;
+    padding: 8px;
+    border-bottom: 1px solid var(--border);
+}
+
+.diff-meta-table td {
+    padding: 8px;
+}
+
+
+
+
+
+
+
+
+
+@media (prefers-color-scheme: light) {
+:root {
+    color-scheme: light;
+    --bg: #f8fafc;
+    --surface: #ffffff;
+    --surface-hover: #f1f5f9;
+    --border: #e2e8f0;
+    --border-soft: #f1f5f9;
+    --text: #0f172a;
+    --text-secondary: #475569;
+    /* MED-02: los alias deben re-resolverse en claro, o quedarían apuntando
+       a los valores oscuros. */
+    --surface-elevated: #f1f5f9;
+    --text-muted: #475569;
+}
+}
+
+
+/* ============ Per-connection blocks (22-04, D-11/D-13) ============ */
+
+.conn-blocks {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 10px;
+}
+
+.conn-block {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+}
+
+.conn-block-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.conn-block-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.conn-progress {
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    min-height: 1.2em;
+}
+
+.conn-presence {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* ============ Notification widget ball states + alerts tab (22-04) ============ */
+
+.ball-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    margin-right: 6px;
+    border-radius: 999px;
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    background: var(--surface);
+}
+.ball-chip--envio { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.ball-chip--proceso { color: var(--warning); border-color: var(--warning); background: var(--warning-soft); }
+.ball-chip--reenviado { color: var(--status-info-text); border-color: var(--status-info-border); background: var(--status-info-bg); }
+.ball-chip--decision { color: var(--success); border-color: var(--success); background: var(--success-soft); }
+
+.copy-rows {
+    margin-top: 4px;
+    display: grid;
+    gap: 4px;
+}
+.copy-row {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+.copy-notice {
+    margin-top: 6px;
+    font-size: var(--fs-xs);
+    color: var(--warning);
+}
+
+.alerts-pagination {
+    margin-top: 12px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+.alerts-page-info {
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+}
+
+/* Presence indicator states (22-04, D-14/D-19): glyph AND colour differ
+   per state so the status is never colour-only. */
+.conn-presence--ok { color: var(--success); }
+.conn-presence--quiet { color: var(--warning); }
+.conn-presence--none { color: var(--text-secondary); }
+
+/* Members section (22-06, D-15/D-22/D-23) */
+.member-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-soft);
+}
+.member-row:last-child {
+    border-bottom: none;
+}
+.member-avatar {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 600;
+    font-size: var(--fs-sm);
+    flex-shrink: 0;
+}
+.member-info {
+    flex: 1;
+    min-width: 0;
+}
+.member-name {
+    font-weight: 500;
+    font-size: var(--fs-base);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.member-folder {
+    font-size: var(--fs-sm);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.member-section-divider {
+    margin: 8px 0;
+    border-top: 1px solid var(--border);
+}
+.invite-row .member-avatar {
+    background: var(--warning-soft);
+    color: var(--warning);
+}
+.invite-actions {
+    display: flex;
+    gap: 8px;
+}
+.pd-exclusion-reason {
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+}
+.pd-exclusion-time {
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+}
+
+/* ============ Contacts (22.5-A1) ============ */
+
+.contacts-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.contact-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 16px;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.contact-card:hover {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+
+.contact-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.contact-name-input {
+    flex: 1;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 10px;
+    color: var(--text);
+    font-size: var(--fs-base);
+    font-weight: 500;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.contact-name-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--bg);
+}
+
+.contact-name-input[readonly] {
+    cursor: default;
+}
+
+.contact-name-input[readonly]:hover {
+    background: transparent;
+    border-color: transparent;
+}
+
+.contact-edit-btn,
+.contact-delete-btn {
+    padding: 4px 8px;
+    font-size: var(--fs-xs);
+    flex-shrink: 0;
+}
+
+.contact-tailcat,
+.contact-last-seen {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    margin-bottom: 4px;
+    padding-left: 4px;
+}
+
+.contact-tailcat code {
+    background: var(--bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: var(--fs-xs);
+    color: var(--accent);
+    word-break: break-all;
+}
+
+.contact-tailcat .label,
+.contact-last-seen .label {
+    font-weight: 500;
+    color: var(--text);
+}
+
+.contact-invite-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+    margin-bottom: 6px;
+    padding-left: 4px;
+}
+
+.contact-save-btns {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-soft);
+}
+
+.contact-save-btns.hidden {
+    display: none;
+}
+
+/* Expandable contact cards (22.8-02) */
+.contact-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    user-select: none;
+}
+
+.contact-header:hover .contact-expand-icon {
+    color: var(--accent);
+}
+
+.contact-expand-icon {
+    font-size: 10px;
+    color: var(--text-secondary);
+    transition: transform 0.15s ease, color 0.15s ease;
+    flex-shrink: 0;
+    width: 16px;
+    text-align: center;
+}
+
+.contact-card.expanded .contact-expand-icon {
+    transform: rotate(180deg);
+}
+
+/* Shared projects dropdown */
+.contact-shared-projects {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-soft);
+    animation: slideDown 0.2s ease;
+}
+
+@keyframes slideDown {
+    from {
+        opacity: 0;
+        max-height: 0;
+    }
+    to {
+        opacity: 1;
+        max-height: 500px;
+    }
+}
+
+.shared-projects-section {
+    margin-bottom: 12px;
+}
+
+.shared-projects-section:last-child {
+    margin-bottom: 0;
+}
+
+.shared-projects-section-title {
+    font-size: var(--fs-xs);
+    font-weight: 600;
+    color: var(--text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 8px;
+    padding-left: 4px;
+}
+
+.shared-projects-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.shared-project-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    font-size: var(--fs-sm);
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.shared-project-item:hover {
+    border-color: var(--accent);
+    background: var(--surface);
+}
+
+.shared-project-name {
+    flex: 1;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.shared-project-role {
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+
+.shared-project-status {
+    font-size: var(--fs-xs);
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--border-soft);
+    color: var(--text-secondary);
+    white-space: nowrap;
+    flex-shrink: 0;
+    margin-left: 8px;
+}
+
+.shared-project-status.active {
+    background: var(--success);
+    color: #fff;
+}
+
+.contact-shared-projects-loading,
+.contact-shared-projects-empty {
+    text-align: center;
+    padding: 16px;
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+}
+
+.contact-shared-projects-loading {
+    animation: pulse 1.5s ease-in-out infinite;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 0.6; }
+    50% { opacity: 1; }
+}
+
+/* ============ Spacing & Typography Utilities (23.1-01) ============ */
+
+.mt-1 { margin-top: var(--space-1) !important; }
+.mt-2 { margin-top: var(--space-2) !important; }
+.mt-3 { margin-top: var(--space-3) !important; }
+.mt-4 { margin-top: var(--space-4) !important; }
+.mt-6 { margin-top: var(--space-6) !important; }
+
+.mb-1 { margin-bottom: var(--space-1) !important; }
+.mb-2 { margin-bottom: var(--space-2) !important; }
+.mb-3 { margin-bottom: var(--space-3) !important; }
+.mb-4 { margin-bottom: var(--space-4) !important; }
+.mb-6 { margin-bottom: var(--space-6) !important; }
+
+.ml-1 { margin-left: var(--space-1) !important; }
+.ml-2 { margin-left: var(--space-2) !important; }
+.ml-3 { margin-left: var(--space-3) !important; }
+.ml-4 { margin-left: var(--space-4) !important; }
+
+.p-1 { padding: var(--space-1) !important; }
+.p-2 { padding: var(--space-2) !important; }
+.p-3 { padding: var(--space-3) !important; }
+.p-4 { padding: var(--space-4) !important; }
+
+.px-3 { padding-left: var(--space-3) !important; padding-right: var(--space-3) !important; }
+.py-2 { padding-top: var(--space-2) !important; padding-bottom: var(--space-2) !important; }
+
+.gap-1 { gap: var(--space-1) !important; }
+.gap-2 { gap: var(--space-2) !important; }
+.gap-3 { gap: var(--space-3) !important; }
+.gap-4 { gap: var(--space-4) !important; }
+
+.text-xs { font-size: var(--fs-xs) !important; }
+.text-sm { font-size: var(--fs-sm) !important; }
+.text-base { font-size: var(--fs-base) !important; }
+.text-md { font-size: var(--fs-md) !important; }
+.text-lg { font-size: var(--fs-lg) !important; }
+
+/* ==========================================================================
+   23.17-04 — Token-based layout utilities (extracted from static inline styles)
+   --------------------------------------------------------------------------
+   Kept at the end of the sheet so single-class utilities win over component
+   rules of equal specificity. Deliberately no !important: runtime
+   element.style.* mutations in app.js must keep precedence over these classes.
+   ========================================================================== */
+
+/* JS toggles visibility with element.style.display; an untouched element
+   stays hidden, but clearing the inline display reveals it (:not([style])). */
+.u-js-hidden:not([style]) {
+    display: none;
+}
+
+/* El dashboard sirve dos variantes en el mismo HTML: la del propietario y la
+   del custodio. Antes de resolver /api/network/status ninguna es correcta:
+   mostrar la variante local primero producía un parpadeo de interfaz en el
+   servidor. Se ocultan ambas hasta que JS fija el rol en data-server-mode. */
+body[data-server-mode="pending"] .dash-columns {
+    display: none;
+}
+
+.u-bg-accent {
+    background: var(--accent);
+}
+
+.u-bg-secondary {
+    background: var(--bg-secondary);
+}
+
+.u-bg-surface {
+    background: var(--surface);
+}
+
+.u-bg-warning {
+    background: var(--warning-bg);
+}
+
+.u-bg-warning-solid {
+    background: var(--warning);
+}
+
+.u-border {
+    border: 1px solid var(--border);
+}
+
+.u-border-b {
+    border-bottom: 1px solid var(--border);
+}
+
+.u-border-t {
+    border-top: 1px solid var(--border);
+}
+
+.u-bottom-5 {
+    bottom: var(--space-5);
+}
+
+.u-cursor-pointer {
+    cursor: pointer;
+}
+
+.u-fixed {
+    position: fixed;
+}
+
+.u-flex {
+    display: flex;
+}
+
+.u-flex-1 {
+    flex: 1;
+}
+
+.u-flex-col {
+    flex-direction: column;
+}
+
+.u-flex-wrap {
+    flex-wrap: wrap;
+}
+
+.u-font-mono {
+    font-family: monospace;
+}
+
+.u-fs-base {
+    font-size: var(--fs-base);
+}
+
+.u-fs-sm {
+    font-size: var(--fs-sm);
+}
+
+.u-fs-xs {
+    font-size: var(--fs-xs);
+}
+
+.u-fw-600 {
+    font-weight: 600;
+}
+
+.u-gap-1 {
+    gap: var(--space-1);
+}
+
+.u-gap-2 {
+    gap: var(--space-2);
+}
+
+.u-gap-3 {
+    gap: var(--space-3);
+}
+
+.u-h-38 {
+    height: 38px;
+}
+
+.u-inline-flex {
+    display: inline-flex;
+}
+
+.u-items-center {
+    align-items: center;
+}
+
+.u-items-end {
+    align-items: flex-end;
+}
+
+.u-items-start {
+    align-items: flex-start;
+}
+
+.u-items-stretch {
+    align-items: stretch;
+}
+
+.u-justify-between {
+    justify-content: space-between;
+}
+
+.u-justify-center {
+    justify-content: center;
+}
+
+.u-justify-end {
+    justify-content: flex-end;
+}
+
+.u-m-0 {
+    margin: 0;
+}
+
+.u-max-h-240 {
+    max-height: 240px;
+}
+
+.u-max-h-80vh {
+    max-height: 80vh;
+}
+
+.u-max-w-240 {
+    max-width: 240px;
+}
+
+.u-max-w-400 {
+    max-width: 400px;
+}
+
+.u-max-w-480 {
+    max-width: 480px;
+}
+
+.u-max-w-520 {
+    max-width: 520px;
+}
+
+.u-max-w-560 {
+    max-width: 560px;
+}
+
+.u-max-w-600 {
+    max-width: 600px;
+}
+
+.u-max-w-640 {
+    max-width: 640px;
+}
+
+.u-mb-0 {
+    margin-bottom: 0;
+}
+
+.u-mb-1 {
+    margin-bottom: var(--space-1);
+}
+
+.u-mb-2 {
+    margin-bottom: var(--space-2);
+}
+
+.u-mb-3 {
+    margin-bottom: var(--space-3);
+}
+
+.u-mb-4 {
+    margin-bottom: var(--space-4);
+}
+
+.u-mb-flush-1 {
+    margin: 0 0 var(--space-1);
+}
+
+.u-mb-flush-2 {
+    margin: 0 0 var(--space-2);
+}
+
+.u-min-h-20 {
+    min-height: 20px;
+}
+
+.u-min-w-160 {
+    min-width: 160px;
+}
+
+.u-min-w-180 {
+    min-width: 180px;
+}
+
+.u-min-w-200 {
+    min-width: 200px;
+}
+
+.u-min-w-120 {
+    min-width: 120px;
+}
+
+.u-min-w-220 {
+    min-width: 220px;
+}
+
+.u-list-none {
+    list-style: none;
+}
+
+.u-p-0 {
+    padding: 0;
+}
+
+.u-ml-1 {
+    margin-left: var(--space-1);
+}
+
+.u-ml-2 {
+    margin-left: var(--space-2);
+}
+
+.u-ml-auto {
+    margin-left: auto;
+}
+
+.u-mt-1 {
+    margin-top: var(--space-1);
+}
+
+.u-mt-2 {
+    margin-top: var(--space-2);
+}
+
+.u-mt-3 {
+    margin-top: var(--space-3);
+}
+
+.u-mt-4 {
+    margin-top: var(--space-4);
+}
+
+.u-mt-6 {
+    margin-top: var(--space-6);
+}
+
+.u-mt-half {
+    margin-top: var(--space-half);
+}
+
+.u-my-2 {
+    margin: var(--space-2) 0;
+}
+
+.u-overflow-y-auto {
+    overflow-y: auto;
+}
+
+.u-p-1-2 {
+    padding: var(--space-1) var(--space-2);
+}
+
+.u-p-2 {
+    padding: var(--space-2);
+}
+
+.u-p-2-3 {
+    padding: var(--space-2) var(--space-3);
+}
+
+.u-p-3 {
+    padding: var(--space-3);
+}
+
+.u-p-3-5 {
+    padding: var(--space-3) var(--space-5);
+}
+
+.u-p-4 {
+    padding: var(--space-4);
+}
+
+.u-p-4-5 {
+    padding: var(--space-4) var(--space-5);
+}
+
+.u-p-half-2 {
+    padding: var(--space-half) var(--space-2);
+}
+
+.u-pl-5 {
+    padding-left: var(--space-5);
+}
+
+.u-pt-4 {
+    padding-top: var(--space-4);
+}
+
+.u-radius-md {
+    border-radius: var(--radius-md);
+}
+
+.u-radius-sm {
+    border-radius: var(--radius-sm);
+}
+
+.u-right-5 {
+    right: var(--space-5);
+}
+
+.u-self-center {
+    align-self: center;
+}
+
+.u-shrink-0 {
+    flex-shrink: 0;
+}
+
+.u-text {
+    color: var(--text);
+}
+
+.u-text-bg {
+    color: var(--bg);
+}
+
+.u-text-inherit-fallback {
+    color: var(--text, inherit);
+}
+
+.u-text-primary {
+    color: var(--primary);
+}
+
+.u-text-secondary {
+    color: var(--text-secondary);
+}
+
+.u-text-warning {
+    color: var(--warning-text);
+}
+
+.u-text-warning-ink {
+    color: var(--warning-ink);
+}
+
+.u-w-110 {
+    width: 110px;
+}
+
+.u-w-130 {
+    width: 130px;
+}
+
+.u-w-auto {
+    width: auto;
+}
+
+.u-whitespace-normal {
+    white-space: normal;
+}
+
+.u-z-3000 {
+    z-index: 3000;
+}
+
+/* ==========================================================================
+   23.17-04 — prefers-contrast: more
+   --------------------------------------------------------------------------
+   Stronger structural boundaries when the OS requests more contrast. Tokens
+   are re-resolved instead of hard-coding colors, so dark and light themes keep
+   their existing palette. The accent and the focus ring color are untouched;
+   only the ring is thickened and error messages gain a clear delimiter. These
+   rules only ADD contrast — they never remove an outline or a state color.
+   ========================================================================== */
+@media (prefers-contrast: more) {
+    :root {
+        --border: var(--text);
+        --border-soft: var(--text);
+        --text-secondary: var(--text);
+    }
+
+    :focus-visible {
+        outline-width: 3px;
+    }
+
+    [role="alert"],
+    .text-error {
+        border-left: 3px solid var(--error);
+    }
+}
+
+/* ==========================================================================
+   23.17-04 — global reduced-motion guard
+   --------------------------------------------------------------------------
+   Single consolidated rule replacing the three scattered blocks. It shortens
+   every animation/transition and makes scrolling instant for transform- and
+   opacity-based keyframes in both style.css and changes.css. It deliberately
+   does NOT touch outline, border-color or background-color: reduced motion must
+   never hide the focus ring or an error state.
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+    :root,
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
+

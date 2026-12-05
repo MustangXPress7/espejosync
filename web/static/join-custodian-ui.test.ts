@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+/**
+ * 23.18-15 (G-23.18-1 / G-23.18-2): the join modal reached by `Nuevo > Proyecto
+ * Remoto` must not ask the user to pick a transport, and every persisted remote
+ * row must carry the custodian's signed triple rather than the owner's identity.
+ *
+ * app.js is a classic script with side effects, so it is not importable as a
+ * module. The DOM surface is pinned from source and parsed with jsdom; the one
+ * self-contained renderer is extracted and exercised against a real jsdom DOM.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = process.cwd();
+const indexHtml = () => readFileSync(resolve(root, 'web/index.html'), 'utf8');
+const appSource = () => readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+
+function slice(src: string, startMarker: string, endMarker: string): string {
+    const s = src.indexOf(startMarker);
+    expect(s, `no aparece el inicio ${startMarker}`).toBeGreaterThan(-1);
+    const e = src.indexOf(endMarker, s);
+    expect(e, `no aparece el fin ${endMarker}`).toBeGreaterThan(s);
+    return src.slice(s, e);
+}
+
+describe('G-23.18-2: el modal de unión no pide transporte', () => {
+    it('act_8 abre showJoinProjectModal y su modal no contiene control de Tailcat (source + jsdom)', () => {
+        const html = indexHtml();
+        const app = appSource();
+
+        const dispatcher = slice(app, '["act_8"', '["act_9"');
+        expect(dispatcher).toContain('showJoinProjectModal()');
+
+        const modal = slice(html, '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
+        expect(modal).not.toContain('join-tailcat');
+        expect(modal).not.toContain('Conectar vía Tailcat');
+        expect(modal).not.toContain('Tailcat');
+
+        document.body.innerHTML = modal;
+        const dialog = document.getElementById('join-project-modal') as HTMLElement;
+        expect(dialog).not.toBeNull();
+        expect(dialog.querySelector('input[type="checkbox"]')).toBeNull();
+        // solo token, nombre visible y carpeta local
+        expect(dialog.querySelectorAll('input')).toHaveLength(3);
+        // solo Cancelar y Unirse
+        expect(dialog.querySelectorAll('[data-action]')).toHaveLength(2);
+    });
+
+    it('el botón Unirse muestra Uniéndose mientras conecta y se restaura siempre', async () => {
+        const modal = slice(indexHtml(), '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
+        expect(modal).toContain('id="join-submit"');
+        expect(modal).toMatch(/id="join-submit"[^>]*>Unirse</);
+
+        const app = appSource();
+        const setter = slice(app, 'function setJoinSubmitting(', 'async function performJoinProjectWithToken()');
+        const wrapper = slice(app, 'async function joinProjectWithToken()', 'async function performJoinProjectWithToken()');
+
+        function makeJoin(perform: (button: any) => Promise<void>) {
+            const button: any = {
+                textContent: 'Unirse',
+                disabled: false,
+                attrs: {} as Record<string, string>,
+                setAttribute(key: string, value: string) { this.attrs[key] = value; },
+            };
+            const doc: any = { getElementById: (id: string) => id === 'join-submit' ? button : null };
+            // eslint-disable-next-line no-new-func
+            const factory = new Function('document', 'performJoinProjectWithToken', `${setter}\n${wrapper}\nreturn joinProjectWithToken;`);
+            const join = factory(doc, () => perform(button)) as () => Promise<void>;
+            return { button, join };
+        }
+
+        let during = '';
+        const pending = makeJoin(async (button) => {
+            during = `${button.textContent}|${button.disabled}|${button.attrs['aria-busy']}`;
+        });
+        await pending.join();
+        expect(during).toBe('Uniéndose|true|true');
+        expect(pending.button.textContent).toBe('Unirse');
+        expect(pending.button.disabled).toBe(false);
+        expect(pending.button.attrs['aria-busy']).toBe('false');
+
+        const failed = makeJoin(() => Promise.reject(new Error('offline')));
+        await expect(failed.join()).rejects.toThrow('offline');
+        expect(failed.button.textContent).toBe('Unirse');
+        expect(failed.button.disabled).toBe(false);
+    });
+
+    it('la apertura y la unión ya no manipulan el control de transporte', () => {
+        const app = appSource();
+        const show = slice(app, 'function showJoinProjectModal()', '// 22.11-05 (D-09/D-10/D-12 rollout): generic server-validated path picker');
+        expect(show).not.toContain('join-tailcat');
+
+        const join = slice(app, 'async function joinProjectWithToken()', 'function sleep(');
+        expect(join).not.toContain('join-tailcat');
+        expect(join).not.toContain('tcWrap');
+        expect(join).not.toContain('u-js-hidden');
+    });
+
+    it('el texto de Tailcat activo describe una ruta automática y no pide marcar nada', () => {
+        const app = appSource();
+        expect(app).toContain('la ruta se elige automáticamente desde la invitación firmada');
+        expect(app).not.toContain('deben marcar');
+        expect(app).not.toContain('Conectar vía Tailcat');
+        // las ramas de error y de túnel inactivo se conservan
+        expect(app).toContain("tcHint.textContent = 'Error: ' + data.tailcat_error;");
+        expect(app).toContain('Crea un túnel Tailcat embebido');
+    });
+});
+
+describe('G-23.18-1: la triple del custodio se propaga sin salto al propietario', () => {
+    it('preview-join recibe el tc_addr/tc_port firmado del token', () => {
+        const join = slice(appSource(), 'async function joinProjectWithToken()', 'function sleep(');
+        expect(join).toContain('tc_addr: payload.tc_addr || \'\', tc_port: payload.tc_port || 0, server_url: payload.server_url || baseUrl');
+    });
+
+    it('la rama proxy guarda primero la triple devuelta por preview-join', () => {
+        const join = slice(appSource(), 'async function joinProjectWithToken()', 'function sleep(');
+        const save = slice(join, 'server_url: data.server_url || payload.custodian_url', "}).catch(() => null);");
+        expect(save).toContain('data.server_url || payload.custodian_url || payload.server_url || baseUrl');
+        expect(save).toContain('tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || \'\'');
+        expect(save).toContain('tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0');
+    });
+
+    it('la rama directa aplica la misma resolución del custodio', () => {
+        const join = slice(appSource(), 'async function joinProjectWithToken()', 'function sleep(');
+        const save = slice(join, 'server_url: data.server_url || data.custodian_url', "}).catch(() => null);");
+        expect(save).toContain('data.server_url || data.custodian_url || payload.custodian_url || payload.server_url || baseUrl');
+        expect(save).toContain('tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || \'\'');
+        expect(save).toContain('tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0');
+    });
+
+    it('renderInviteLinkModal prefiere la URL del custodio (jsdom)', () => {
+        const renderSource = slice(appSource(), 'function renderInviteLinkModal(', 'async function inviteToProject(');
+        document.body.innerHTML = `
+            <span id="invite-link-title"></span>
+            <span id="invite-link-msg"></span>
+            <input id="invite-link-url" />
+            <div class="modal" id="invite-link-modal"><div class="modal-content"></div></div>
+        `;
+        const factory = new Function('document', 'trapFocus', `${renderSource}\nreturn renderInviteLinkModal;`);
+        const render = factory(document, () => {}) as (invite: Record<string, unknown>) => void;
+        render({ token: 'abc', server_url: 'http://propietario:9091', custodian_url: 'http://custodio:9091' });
+        const input = document.getElementById('invite-link-url') as HTMLInputElement;
+        expect(input.value).toBe('http://custodio:9091/join?join_token=abc');
+        // sin custodio conocido se mantiene el enlace del propietario
+        render({ token: 'abc', server_url: 'http://propietario:9091' });
+        expect(input.value).toBe('http://propietario:9091/join?join_token=abc');
+    });
+});

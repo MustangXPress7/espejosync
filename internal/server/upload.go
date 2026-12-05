@@ -1,0 +1,536 @@
+package server
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	stdsync "sync"
+	"time"
+
+	"espejosync/internal/sync"
+)
+
+// uploadSession tracks one resumable large-file upload (RP-01). Chunks are
+// appended sequentially into a blob under .espejosync/uploads/ and committed
+// into .pending/<userID>/<path> by the complete step.
+//
+// SourcePath is empty for plain uploads. A large move (D-21) sets it to the
+// move's old path, and completion records a "move" pending change carrying
+// that source instead of an "upload" — so the owner removes the old path at
+// review. The destination (RelPath) is fixed at init and every later request
+// only references the session id, so a resumed session can never write
+// outside the destination it was created with.
+type uploadSession struct {
+	ID           string
+	UserID       int64
+	ProjectID    int64
+	RelPath      string
+	SourcePath   string
+	Size         int64
+	SHA256       string
+	Received     int64
+	InstanceID   string
+	InstanceName string
+	CreatedAt    time.Time
+	lastActivity time.Time // guarded by uploadMu; zero until first chunk
+}
+
+// UpdatedAt reports the last known activity time for janitorial sweeps.
+func (s *uploadSession) UpdatedAt() time.Time {
+	if s.lastActivity.IsZero() {
+		return s.CreatedAt
+	}
+	return s.lastActivity
+}
+
+func touchSession(sess *uploadSession) {
+	sess.lastActivity = time.Now()
+}
+
+// maxChunkBytes bounds a single chunk request body (chunk + framing slack).
+var maxChunkBytes = sync.MaxChunkBytes
+
+var uploadMu stdsync.Mutex
+
+// uploads is in-memory only: if the server restarts mid-upload the client
+// gets a 404 from status and restarts the transfer from zero.
+var uploads = map[string]*uploadSession{}
+
+func newUploadID() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (h *SyncHandler) uploadBlobPath(projectDir, id string) string {
+	return filepath.Join(projectDir, ".espejosync", "uploads", id+".blob")
+}
+
+func jsonError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]interface{}{"error": msg})
+}
+
+// startUploadSession validates the request and creates a resumable upload
+// session + blob. Shared by the HTTP init endpoint and the WebRTC data
+// channel path. sourcePath is empty for uploads and carries the move's old
+// path for large moves (D-21). Uses pathguard for canonical root boundary.
+func (h *SyncHandler) startUploadSession(userID int64, projectID int64, rel, sourcePath string, size int64, sha256Hex, instanceID, instanceName string) (*uploadSession, error) {
+	if _, err := h.Database.GetProjectByID(projectID); err != nil {
+		return nil, fmt.Errorf("project not found")
+	}
+	member, err := h.memberFor(projectID, userID)
+	if err != nil || member.Access != "rw" {
+		return nil, fmt.Errorf("access denied")
+	}
+	rel = strings.TrimPrefix(filepath.ToSlash(rel), "/")
+	if !safeRelPath(rel) {
+		return nil, fmt.Errorf("invalid path")
+	}
+	// A move's source gets the same traversal guard as its destination:
+	// the owner will remove that path from the canonical tree at review.
+	if sourcePath != "" {
+		sourcePath = strings.TrimPrefix(filepath.ToSlash(sourcePath), "/")
+		if !safeRelPath(sourcePath) {
+			return nil, fmt.Errorf("invalid path")
+		}
+	}
+	if size <= 0 || sha256Hex == "" {
+		return nil, fmt.Errorf("size and sha256 required")
+	}
+
+	project, _ := h.Database.GetProjectByID(projectID)
+	projectDir := projectDirFor(project, h.StorageRoot)
+	// Enforce project quota before allocating disk space.
+	if growth := size; growth > 0 {
+		if err := enforceProjectQuota(project, projectDir, growth); err != nil {
+			return nil, err
+		}
+	}
+
+	// Use pathguard to resolve and validate the uploads directory
+	uploadsDirRel := filepath.ToSlash(filepath.Join(".espejosync", "uploads"))
+	uploadsDirRel = filepath.Clean(uploadsDirRel)
+	_, uploadsRelPath, err := ResolvePath(projectDir, uploadsDirRel)
+	if err != nil {
+		return nil, fmt.Errorf("resolve uploads dir: %w", err)
+	}
+
+	root, err := OpenRoot(projectDir)
+	if err != nil {
+		return nil, fmt.Errorf("open root: %w", err)
+	}
+	defer root.Close()
+
+	if err := root.MkdirAll(uploadsRelPath, 0o755); err != nil {
+		return nil, fmt.Errorf("failed to access project")
+	}
+
+	id := newUploadID()
+	blobRel := filepath.ToSlash(filepath.Join(".espejosync", "uploads", id+".blob"))
+	blobRel = filepath.Clean(blobRel)
+	_, blobRelPath, err := ResolvePath(projectDir, blobRel)
+	if err != nil {
+		return nil, fmt.Errorf("resolve blob path: %w", err)
+	}
+
+	// Create blob file through root
+	f, err := root.OpenFile(blobRelPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create upload")
+	}
+	f.Close()
+
+	sess := &uploadSession{
+		ID: id, UserID: userID, ProjectID: projectID,
+		RelPath: rel, SourcePath: sourcePath, Size: size, SHA256: sha256Hex,
+		InstanceID: instanceID, InstanceName: instanceName,
+		CreatedAt: time.Now(),
+	}
+	uploadMu.Lock()
+	uploads[id] = sess
+	uploadMu.Unlock()
+
+	slog.Info("sync/upload: session started", "upload_id", id, "path", rel,
+		"size", size, "user_id", userID)
+	h.sweepStaleUploads()
+	return sess, nil
+}
+
+// sweepStaleUploads drops sessions idle for more than a day and their blobs.
+func (h *SyncHandler) sweepStaleUploads() {
+	type staleSess struct {
+		id        string
+		projectID int64
+	}
+	var stale []staleSess
+	now := time.Now()
+	uploadMu.Lock()
+	for id, s := range uploads {
+		if now.Sub(s.CreatedAt) > 24*time.Hour && now.Sub(s.UpdatedAt()) > 24*time.Hour {
+			stale = append(stale, staleSess{id: id, projectID: s.ProjectID})
+			delete(uploads, id)
+		}
+	}
+	uploadMu.Unlock()
+	for _, s := range stale {
+		if project, err := h.Database.GetProjectByID(s.projectID); err == nil {
+			os.Remove(h.uploadBlobPath(projectDirFor(project, h.StorageRoot), s.id))
+		}
+	}
+}
+
+// commitUploadSession verifies the assembled blob (size + total SHA-256),
+// stages it under .pending/<uid>/<rel> as a PendingChange and removes the
+// session. Shared by the HTTP complete endpoint and the WebRTC path.
+// Uses pathguard for canonical root boundary and post-open identity verification.
+func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int64, error) {
+	if sess.Received != sess.Size {
+		return 0, fmt.Errorf("incomplete upload: %d/%d bytes", sess.Received, sess.Size)
+	}
+	project, err := h.Database.GetProjectByID(sess.ProjectID)
+	if err != nil {
+		return 0, fmt.Errorf("project not found")
+	}
+	projectDir := projectDirFor(project, h.StorageRoot)
+
+	blobRel := filepath.ToSlash(filepath.Join(".espejosync", "uploads", sess.ID+".blob"))
+	blobRel = filepath.Clean(blobRel)
+	_, blobRelPath, err := ResolvePath(projectDir, blobRel)
+	if err != nil {
+		return 0, fmt.Errorf("resolve blob path: %w", err)
+	}
+
+	root, err := OpenRoot(projectDir)
+	if err != nil {
+		return 0, fmt.Errorf("open root: %w", err)
+	}
+	defer root.Close()
+
+	// Verify blob size via root
+	blobInfo, err := root.Stat(blobRelPath)
+	if err != nil || blobInfo.Size() != sess.Size {
+		return 0, fmt.Errorf("uploaded data missing or wrong size")
+	}
+	totalHash, err := sync.HashFile(filepath.Join(projectDir, blobRelPath))
+	if err != nil {
+		return 0, fmt.Errorf("failed to verify upload")
+	}
+	if totalHash != sess.SHA256 {
+		root.Remove(blobRelPath)
+		uploadMu.Lock()
+		delete(uploads, sess.ID)
+		uploadMu.Unlock()
+		return 0, fmt.Errorf("total sha256 mismatch")
+	}
+
+	pendingRel := filepath.ToSlash(filepath.Join(".pending", fmt.Sprintf("%d", sess.UserID), filepath.FromSlash(sess.RelPath)))
+	pendingRel = filepath.Clean(pendingRel)
+	_, pendingRelPath, err := ResolvePath(projectDir, pendingRel)
+	if err != nil {
+		return 0, fmt.Errorf("resolve pending path: %w", err)
+	}
+
+	// Create parent directories for pending
+	parentRel := filepath.Dir(pendingRelPath)
+	if parentRel != "." && parentRel != "" {
+		if err := root.MkdirAll(parentRel, 0o755); err != nil {
+			return 0, fmt.Errorf("failed to stage upload")
+		}
+	}
+
+	// Rename blob to pending through root
+	if err := root.Rename(blobRelPath, pendingRelPath); err != nil {
+		return 0, fmt.Errorf("failed to stage upload")
+	}
+
+	// Post-open identity verification for the published file
+	pendingFile, err := root.OpenFile(pendingRelPath, os.O_RDONLY, 0)
+	if err != nil {
+		return 0, fmt.Errorf("failed to open staged file for verification")
+	}
+	if !VerifyHandleIdentity(root, pendingFile, projectDir, pendingRelPath) {
+		pendingFile.Close()
+		return 0, fmt.Errorf("post-open identity mismatch on staged file")
+	}
+	pendingFile.Close()
+
+	instanceID := sess.InstanceID
+	if instanceID == "" {
+		instanceID = "unknown"
+	}
+	// A session carrying a source path is a large move (D-21): the bytes
+	// staged at the destination become a move pending change so the owner
+	// removes the old path at review. Plain uploads keep the exact pending
+	// change they have always produced.
+	action := "upload"
+	sourcePath := ""
+	details := fmt.Sprintf("Subir %s", sess.RelPath)
+	activity := fmt.Sprintf("Subida por chunks completada: %s (%s)", sess.RelPath, humanIBytes(sess.Size))
+	if sess.SourcePath != "" {
+		action = "move"
+		sourcePath = sess.SourcePath
+		details = fmt.Sprintf("Mover %s → %s", sess.SourcePath, sess.RelPath)
+		activity = fmt.Sprintf("Movimiento por chunks completado: %s → %s (%s)", sess.SourcePath, sess.RelPath, humanIBytes(sess.Size))
+	}
+	changeID, err := func() (int64, error) {
+		var changeID int64
+		err := h.Database.WithTx(func(tx *sql.Tx) error {
+			id, err := h.Database.CreatePendingChangeFull(
+				sess.ProjectID, sess.UserID, action, sourcePath, sess.RelPath, details, instanceID, sess.InstanceName, "", tx)
+			if err != nil {
+				return err
+			}
+			changeID = id
+			if err := h.Database.LogActivity(sess.UserID, "sync_push", project.Name, activity, tx); err != nil {
+				return err
+			}
+			// Transfer trace (R22-02): the chunked completion path writes
+			// the same received event as the small-file push path, so both
+			// transports leave an indistinguishable trace.
+			return h.Database.LogActivity(sess.UserID, "sync_push_received", project.Name, activity, tx)
+		})
+		return changeID, err
+	}()
+	if err != nil {
+		// Roll back the rename so the client can retry cleanly.
+		root.Rename(pendingRelPath, blobRelPath)
+		return 0, fmt.Errorf("failed to record change")
+	}
+
+	uploadMu.Lock()
+	delete(uploads, sess.ID)
+	uploadMu.Unlock()
+
+	slog.Info("sync/upload: completed", "upload_id", sess.ID, "change_id", changeID, "via", via)
+
+	return changeID, nil
+}
+
+// handleUploadInit starts a resumable upload session.
+// Body: {project_id, path, size, sha256, instance_id?, instance_name?, source_path?}
+// source_path is only sent by the move leg; uploads keep their exact
+// previous request shape.
+func (h *SyncHandler) handleUploadInit(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	var req struct {
+		ProjectID    int64  `json:"project_id"`
+		Path         string `json:"path"`
+		SourcePath   string `json:"source_path"`
+		Size         int64  `json:"size"`
+		SHA256       string `json:"sha256"`
+		InstanceID   string `json:"instance_id"`
+		InstanceName string `json:"instance_name"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		jsonError(w, http.StatusBadRequest, "invalid request")
+		return
+	}
+	sess, err := h.startUploadSession(userID, req.ProjectID, req.Path, req.SourcePath, req.Size, req.SHA256, req.InstanceID, req.InstanceName)
+	if err != nil {
+		jsonError(w, statusForUploadErr(err.Error()), err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"upload_id":  sess.ID,
+		"chunk_size": sync.ChunkSize,
+	})
+}
+
+// statusForUploadErr maps shared upload-session errors to HTTP codes.
+func statusForUploadErr(msg string) int {
+	switch {
+	case msg == "project not found":
+		return http.StatusNotFound
+	case msg == "access denied":
+		return http.StatusForbidden
+	case msg == "invalid path", msg == "size and sha256 required", msg == "total sha256 mismatch":
+		return http.StatusBadRequest
+	case strings.HasPrefix(msg, "incomplete upload"),
+		msg == "uploaded data missing or wrong size":
+		return http.StatusConflict
+	case strings.HasPrefix(msg, "cuota del proyecto"):
+		return http.StatusForbidden
+	default:
+		return http.StatusInternalServerError
+	}
+}
+
+// handleUploadChunk appends one chunk (raw body) at ?offset=. The expected
+// chunk SHA-256 travels in X-Chunk-Sha256 and is verified while streaming.
+// Uses pathguard for canonical root boundary and post-open identity verification.
+func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	id := r.URL.Query().Get("upload_id")
+	offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if id == "" || err != nil || offset < 0 {
+		jsonError(w, http.StatusBadRequest, "upload_id and offset required")
+		return
+	}
+	uploadMu.Lock()
+	sess, ok := uploads[id]
+	uploadMu.Unlock()
+	if !ok || sess.UserID != userID {
+		jsonError(w, http.StatusNotFound, "unknown upload")
+		return
+	}
+	if offset != sess.Received {
+		writeJSON(w, http.StatusConflict, map[string]interface{}{
+			"error":    "offset mismatch",
+			"received": sess.Received,
+		})
+		return
+	}
+	if offset >= sess.Size {
+		jsonError(w, http.StatusBadRequest, "offset beyond file size")
+		return
+	}
+
+	project, err := h.Database.GetProjectByID(sess.ProjectID)
+	if err != nil {
+		jsonError(w, http.StatusNotFound, "project not found")
+		return
+	}
+	projectDir := projectDirFor(project, h.StorageRoot)
+
+	r.Body = http.MaxBytesReader(w, r.Body, int64(maxChunkBytes))
+	expected := r.Header.Get("X-Chunk-Sha256")
+	if len(expected) != 64 {
+		jsonError(w, http.StatusBadRequest, "X-Chunk-Sha256 required")
+		return
+	}
+
+	blobRel := filepath.ToSlash(filepath.Join(".espejosync", "uploads", id+".blob"))
+	blobRel = filepath.Clean(blobRel)
+	_, blobRelPath, err := ResolvePath(projectDir, blobRel)
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "resolve blob path failed")
+		return
+	}
+
+	root, err := OpenRoot(projectDir)
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "open root failed")
+		return
+	}
+	defer root.Close()
+
+	f, err := root.OpenFile(blobRelPath, os.O_WRONLY, 0o644)
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "failed to open upload")
+		return
+	}
+	defer f.Close()
+
+	// Post-open identity verification for critical write
+	if !VerifyHandleIdentity(root, f, projectDir, blobRelPath) {
+		jsonError(w, http.StatusInternalServerError, "post-open identity mismatch")
+		return
+	}
+
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		jsonError(w, http.StatusInternalServerError, "seek failed")
+		return
+	}
+
+	hasher := sha256.New()
+	tee := io.TeeReader(r.Body, hasher)
+	n, err := sync.CopyLarge(f, tee)
+	if err != nil && err != io.ErrUnexpectedEOF {
+		uploadMu.Lock()
+		sess.Received = offset // discard partial chunk
+		uploadMu.Unlock()
+		jsonError(w, http.StatusBadRequest, "chunk truncated or too large")
+		return
+	}
+	if err := f.Sync(); err != nil {
+		jsonError(w, http.StatusInternalServerError, "write failed")
+		return
+	}
+	got := hex.EncodeToString(hasher.Sum(nil))
+	if got != expected {
+		uploadMu.Lock()
+		sess.Received = offset
+		uploadMu.Unlock()
+		jsonError(w, http.StatusBadRequest, "chunk hash mismatch")
+		return
+	}
+
+	uploadMu.Lock()
+	sess.Received = offset + n
+	touchSession(sess)
+	received := sess.Received
+	uploadMu.Unlock()
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{"received": received})
+}
+
+// handleUploadStatus reports progress so clients can resume after a failure.
+func (h *SyncHandler) handleUploadStatus(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	id := r.URL.Query().Get("upload_id")
+	uploadMu.Lock()
+	sess, ok := uploads[id]
+	uploadMu.Unlock()
+	if !ok || sess.UserID != userID {
+		jsonError(w, http.StatusNotFound, "unknown upload")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"received": sess.Received,
+		"size":     sess.Size,
+		"path":     sess.RelPath,
+	})
+}
+
+// handleUploadComplete verifies the assembled blob (size + total SHA-256),
+// stages it as a pending change and cleans up the session.
+func (h *SyncHandler) handleUploadComplete(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	var req struct {
+		UploadID string `json:"upload_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.UploadID == "" {
+		jsonError(w, http.StatusBadRequest, "upload_id required")
+		return
+	}
+	uploadMu.Lock()
+	sess, ok := uploads[req.UploadID]
+	uploadMu.Unlock()
+	if !ok || sess.UserID != userID {
+		jsonError(w, http.StatusNotFound, "unknown upload")
+		return
+	}
+
+	changeID, err := h.commitUploadSession(sess, "http")
+	if err != nil {
+		jsonError(w, statusForUploadErr(err.Error()), err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"change_id": changeID,
+		"message":   "subida completa",
+	})
+}
+
+func humanIBytes(n int64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := int64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
+}

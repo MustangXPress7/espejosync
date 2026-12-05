@@ -1,0 +1,111 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"espejosync/internal/db"
+)
+
+// ReadTokenAuth accepts the authority-signed invitation token as a single-
+// project credential on the sync routes (pull/file/manifest and, since the
+// B+C product decision, push as well). The token is now a write grant: a
+// verified bearer may submit changes, which are still parked until the
+// authority decides (INV-01/04). It never replaces Basic Auth: a request
+// without a bearer token goes to the existing middleware untouched.
+//
+// The Ed25519 signature proves the token was signed by the key named in its
+// own `iss` field — that alone is NOT proof that this key owns the project.
+// The custodian therefore corroborates `iss` against the owner DID bound at
+// join/accept time (GetHostedProjectOwnerDID) and fails closed when the binding
+// is missing, unreadable or different. No join secret and no second credential
+// are involved (INV-10/16). On success the project id and the addressed
+// recipient DID are put in the request context; handlers use them only to
+// scope reads and to skip member lookups that would otherwise reject a
+// DID-only principal.
+func ReadTokenAuth(database *db.Database, fallback func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		fallbackHandler := fallback(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token := readTokenFromRequest(r)
+			if token == "" {
+				fallbackHandler.ServeHTTP(w, r)
+				return
+			}
+			payload, err := ValidateJoinTokenByDID(token)
+			reject := func() {
+				http.Error(w, `{"error":"token de invitación inválido o caducado"}`, http.StatusUnauthorized)
+			}
+			if err != nil || payload == nil || payload.ProjectID <= 0 || strings.TrimSpace(payload.Audience) == "" {
+				reject()
+				return
+			}
+			ownerDID := ""
+			if database != nil {
+				ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
+			} else {
+				err = errors.New("sin base de datos para verificar la autoridad")
+			}
+			if err != nil || strings.TrimSpace(ownerDID) == "" ||
+				!strings.EqualFold(strings.TrimSpace(payload.Issuer), strings.TrimSpace(ownerDID)) {
+				reject()
+				return
+			}
+			ctx := context.WithValue(r.Context(), TokenProjectKey, payload.ProjectID)
+			ctx = context.WithValue(ctx, TokenUserKey, payload.Audience)
+			ctx = context.WithValue(ctx, TokenAccessKey, payload.Access)
+			ctx = context.WithValue(ctx, TokenFolderKey, payload.FolderPath)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+// readTokenFromRequest prefers the Authorization header. The query parameter
+// is a fallback for /api/sync/file, whose GET cannot always be issued by a
+// client that needs to inject a header (e.g. a bare link or a media downloader).
+func readTokenFromRequest(r *http.Request) string {
+	auth := r.Header.Get("Authorization")
+	if len(auth) >= 7 && strings.EqualFold(auth[:7], "Bearer ") {
+		if token := strings.TrimSpace(auth[7:]); token != "" {
+			return token
+		}
+	}
+	return strings.TrimSpace(r.URL.Query().Get("invite_token"))
+}
+
+// GetTokenProject returns the project id granted by a verified read token,
+// or 0 when the request was authenticated by Basic Auth.
+func GetTokenProject(r *http.Request) int64 {
+	if id, ok := r.Context().Value(TokenProjectKey).(int64); ok {
+		return id
+	}
+	return 0
+}
+
+// GetTokenUser returns the recipient DID addressed by a verified token, or an
+// empty string when the request was authenticated by Basic Auth.
+func GetTokenUser(r *http.Request) string {
+	if did, ok := r.Context().Value(TokenUserKey).(string); ok {
+		return did
+	}
+	return ""
+}
+
+// GetTokenAccess returns the rw/ro scope granted by a verified token. An empty
+// value means the request came from Basic Auth and the member row decides.
+func GetTokenAccess(r *http.Request) string {
+	if access, ok := r.Context().Value(TokenAccessKey).(string); ok {
+		return access
+	}
+	return ""
+}
+
+// GetTokenFolder returns the folder scope granted by a verified token.
+func GetTokenFolder(r *http.Request) string {
+	if folder, ok := r.Context().Value(TokenFolderKey).(string); ok {
+		return folder
+	}
+	return ""
+}

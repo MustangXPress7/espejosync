@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" type="image/png" href="/static/icon.png">
+    <title>EspejoSync — Espejos que se miran | Unirse a Proyecto</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&amp;family=Fira+Sans:wght@300;400;500;600;700&amp;display=swap">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <main class="gate-container">
+        <div class="gate-logo">
+            <h1><img src="/static/icon.png" alt="" class="gate-logo-img"> EspejoSync</h1>
+            <p class="subtitle">Unirse a Proyecto</p>
+        </div>
+
+        <div class="gate-card">
+            <div class="error-message" id="error-message"></div>
+
+            <div class="u-js-hidden" id="join-info">
+                <p class="u-text-secondary u-fs-sm u-mb-4">
+                    Se ha detectado un token de invitación en la URL.
+                </p>
+                <div class="form-group">
+                    <label for="detected-token">Token detectado</label>
+                    <input class="u-font-mono u-fs-sm" type="text" id="detected-token" name="detected_token" readonly spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text">
+                </div>
+                <div class="u-bg-secondary u-radius-md u-p-4 u-mb-4">
+                    <p class="u-text u-fs-sm u-mb-2"><strong>Para unirte al proyecto:</strong></p>
+                    <ol class="u-text-secondary u-fs-sm u-m-0 u-pl-5">
+                        <li>Abre tu propia instancia de EspejoSync</li>
+                        <li>Ve a <strong>Mis Proyectos &gt; Unirse a Proyecto</strong></li>
+                        <li>Pega este token</li>
+                    </ol>
+                </div>
+                <button type="button" class="btn btn-primary" id="copy-token-btn">Copiar token</button>
+                <p id="copy-feedback" class="text-secondary text-xs" role="status" aria-live="polite" hidden></p>
+            </div>
+
+            <div class="u-js-hidden" id="no-token">
+                <p class="u-text-secondary u-fs-sm">
+                    No se detectó ningún token de invitación en la URL.<br><br>
+                    Para unirte a un proyecto, pide al propietario el token de invitación
+                    y pégalo en tu instancia de EspejoSync en <strong>Mis Proyectos &gt; Unirse a Proyecto</strong>.
+                </p>
+            </div>
+        </div>
+
+        <p class="footer-text">Administración del sistema</p>
+    </main>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const token = params.get('join_token') || params.get('token');
+
+        if (token) {
+            document.getElementById('join-info').classList.remove('u-js-hidden'); document.getElementById('join-info').style.display = '';
+            document.getElementById('detected-token').value = token;
+        } else {
+            document.getElementById('no-token').classList.remove('u-js-hidden'); document.getElementById('no-token').style.display = '';
+        }
+
+        function copyToken() {
+            const input = document.getElementById('detected-token');
+            const feedback = document.getElementById('copy-feedback');
+            const announce = (msg) => {
+                feedback.textContent = msg;
+                feedback.hidden = false;
+            };
+            const copiedMsg = 'Token copiado. Abre tu instancia de EspejoSync y pégalo en "Unirse a Proyecto".';
+            const fallback = () => {
+                input.select();
+                if (document.execCommand('copy')) {
+                    announce(copiedMsg);
+                } else {
+                    announce('No se pudo copiar automáticamente. Selecciona el token y cópialo manualmente.');
+                }
+            };
+            // navigator.clipboard is undefined on plain HTTP (the usual LAN
+            // setup): a direct .writeText() throws synchronously and skips both
+            // .then() and .catch(). Feature-detect and route both branches
+            // through the same helper so feedback is always announced.
+            if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+                Promise.resolve(navigator.clipboard.writeText(input.value))
+                    .then(() => announce(copiedMsg))
+                    .catch(fallback);
+            } else {
+                fallback();
+            }
+        }
+        document.getElementById('copy-token-btn').addEventListener('click', copyToken);
+    </script>
+</body>
+</html>
