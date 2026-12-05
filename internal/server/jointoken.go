@@ -142,6 +142,23 @@ func generateJoinToken(secret []byte, payload JoinTokenPayload) (string, error) 
 	return payloadB64 + "." + sigB64, nil
 }
 
+// ValidateJoinToken verifies a historical HMAC-signed invitation token.
+//
+// LEGACY CONFINEMENT (C-03 / D-24.3-05, decision of the owner 2026-12-05):
+// HMAC historical links are kept ONLY to enter a project on this node. They
+// are a courtesy door, never a grant: this wrapper must stay confined to the
+// local join/accept entry points (projects.go ProjectJoinHandler and
+// ProjectJoinAcceptHandler) and must never grant a new permission, never
+// amplify payload.Access, never mint anything. Signature, expiry and scope
+// are still verified, but everything beyond "you may enter" must come from
+// the central grant validation (ValidateGrant / ValidateJoinTokenByDID) with
+// the caller's own DID. Legacy HMAC links are scheduled for removal after
+// 2026-12-05 (owner decision); no compatibility window is added elsewhere.
+//
+// A three-segment authority token (payload.HMAC.Ed25519) is NOT a legacy
+// HMAC-only link for the purpose of new permissions: use ValidateGrant (or
+// ValidateJoinTokenByDID) for anything beyond local entry. No parallel
+// delegation is created (INV-10/16, D-24.3-05).
 func ValidateJoinToken(secret []byte, token string) (*JoinTokenPayload, error) {
 	parts := strings.Split(strings.TrimSpace(token), ".")
 	if len(parts) != 2 && len(parts) != 3 {
@@ -179,6 +196,20 @@ func ValidateJoinToken(secret []byte, token string) (*JoinTokenPayload, error) {
 // without the third (Ed25519) segment is rejected — an older HMAC-only link
 // is only valid at the authority's own join endpoint.
 func ValidateJoinTokenByDID(token string) (*JoinTokenPayload, error) {
+	// Single central validation: no parallel check remains. Callers that know
+	// the calling DID and/or the expected project should call ValidateGrant /
+	// ValidateJoinTokenGrant directly with those values so `aud` and scope are
+	// checked too; this wrapper passes neither, which keeps every historical
+	// consumer working while still verifying `iss`, signature, expiry and
+	// non-empty `aud`.
+	return ValidateJoinTokenGrant(token, "", 0)
+}
+
+// ValidateJoinTokenGrant parses an authority-signed three-segment token
+// (payload.HMAC.Ed25519) and runs the single central ValidateGrant with the
+// calling DID and expected project. Historical HMAC-only two-segment links
+// are NOT accepted here (confined to local join/accept, ValidateJoinToken).
+func ValidateJoinTokenGrant(token, callerDID string, expectedProjectID int64) (*JoinTokenPayload, error) {
 	parts := strings.Split(strings.TrimSpace(token), ".")
 	if len(parts) != 3 {
 		return nil, errors.New("la invitación no lleva firma de la autoridad")
@@ -191,19 +222,72 @@ func ValidateJoinTokenByDID(token string) (*JoinTokenPayload, error) {
 	if err != nil {
 		return nil, errors.New("codificación de la firma inválida")
 	}
-	payload, err := decodeJoinTokenPayload(payloadBytes)
+	return ValidateGrant(payloadBytes, sigBytes, callerDID, expectedProjectID)
+}
+
+// ErrGrantAudienceMismatch is returned by ValidateGrant when `aud` does not
+// match the calling DID: a token with `aud` ajeno is a 403, not a 401.
+var ErrGrantAudienceMismatch = errors.New("la invitación está dirigida a otro destinatario (aud)")
+
+// ValidateGrant is the SINGLE central validation of an authority-signed grant
+// (C-03 / C-08, D-24.3-05). Every consumer of an authority-signed token must
+// go through it; there is no parallel check and no second credential
+// (INV-10/16). It reuses the existing Ed25519 verification and the expiry
+// parsing of decodeJoinTokenPayload.
+//
+// payload       raw signed payload bytes (exactly what was signed).
+// signature     Ed25519 signature over `payload` (must be ed25519.SignatureSize).
+// callerDID     DID presenting the grant. When non-empty, `aud` MUST equal it
+//
+//	(case-insensitive, `did_ed25519_…` normalised to `did:ed25519:…`); a
+//	token with `aud` ajeno is rejected. When empty, `aud` must still be
+//	non-empty but matching cannot be checked here.
+//
+// expectedProjectID project scope. When > 0, `payload.ProjectID` MUST equal it
+//
+//	("alcance"); a token for another project is rejected.
+//
+// Verified on every call: `iss` non-empty and the Ed25519 signature verifies
+// with the key derived from `iss`; `aud` non-empty (and matching `callerDID`
+// when known); expiry `expires_at` RFC3339 present and not in the past; the
+// project scope matches `expectedProjectID` when known; `access` scope, when
+// present, is a known scope (rw/ro) and is never widened. Legacy HMAC-only
+// links are NOT accepted here: no Ed25519 segment, no grant (INV-16).
+func ValidateGrant(payload, signature []byte, callerDID string, expectedProjectID int64) (*JoinTokenPayload, error) {
+	if len(payload) == 0 {
+		return nil, errors.New("grant sin payload")
+	}
+	if len(signature) != ed25519.SignatureSize {
+		return nil, errors.New("firma de la autoridad no válida")
+	}
+	// Expiry parsing reused from decodeJoinTokenPayload (`:209-222`).
+	parsed, err := decodeJoinTokenPayload(payload)
 	if err != nil {
 		return nil, err
 	}
-	issuer := strings.TrimSpace(payload.Issuer)
+	issuer := strings.TrimSpace(parsed.Issuer)
 	if issuer == "" {
 		return nil, errors.New("la invitación no identifica a la autoridad")
 	}
 	pub, err := crypto.PublicKeyFromUserID(issuer)
-	if err != nil || !ed25519.Verify(pub, payloadBytes, sigBytes) {
+	if err != nil || !ed25519.Verify(pub, payload, signature) {
 		return nil, errors.New("firma de la autoridad no válida")
 	}
-	return payload, nil
+	audience := strings.TrimSpace(parsed.Audience)
+	if audience == "" {
+		return nil, errors.New("la invitación no tiene destinatario (aud)")
+	}
+	callerDID = strings.TrimSpace(callerDID)
+	if callerDID != "" && !strings.EqualFold(normalizeInviteDID(audience), normalizeInviteDID(callerDID)) {
+		return nil, ErrGrantAudienceMismatch
+	}
+	if expectedProjectID > 0 && parsed.ProjectID != expectedProjectID {
+		return nil, errors.New("la invitación es para otro proyecto")
+	}
+	if scope := strings.TrimSpace(parsed.Access); scope != "" && scope != "rw" && scope != "ro" {
+		return nil, errors.New("alcance de la invitación no válido")
+	}
+	return parsed, nil
 }
 
 func decodeJoinTokenPayload(payloadBytes []byte) (*JoinTokenPayload, error) {
