@@ -1,9 +1,12 @@
 package server
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -1726,10 +1729,6 @@ func (h *SyncHandler) applyChange(projectDir string, change *db.PendingChange, s
 			return fmt.Errorf("resolve final path: %w", err)
 		}
 
-		data, err := os.ReadFile(pendingPath)
-		if err != nil {
-			return fmt.Errorf("read staged file: %w", err)
-		}
 		parentDir := filepath.Dir(finalPath)
 		clearReadOnlyAttr(projectDir)
 		clearReadOnlyAttr(parentDir)
@@ -1739,14 +1738,22 @@ func (h *SyncHandler) applyChange(projectDir string, change *db.PendingChange, s
 		}
 		// Windows: quitar el atributo solo lectura si el archivo de destino
 		// ya existe (por ejemplo, de un intento previo o de un ZIP), para que
-		// os.WriteFile pueda sobrescribirlo sin fallar con Access is denied.
+		// pueda sobrescribirlo sin fallar con Access is denied.
 		clearReadOnlyAttr(parentDir)
 		clearReadOnlyAttr(finalPath)
-		if err := os.WriteFile(finalPath, data, 0o644); err != nil {
-			return fmt.Errorf("write final file: %w", err)
+
+		// C-04/D-24.3-03: stream the staged bytes into a temporal in the
+		// destination directory, accumulate SHA-256 during the copy, verify
+		// against change.ContentHash, fsync and atomically rename into place.
+		// A hash mismatch aborts without touching the destination and leaves
+		// the change pending. No full-file in-memory read/write. Same volume
+		// renames the verified staged file directly (see applyStagedContent).
+		if err := h.applyStagedContent(projectDir, pendingPath, finalRel, change.ContentHash, change.ID); err != nil {
+			return err
 		}
 
-		// Remove staged file
+		// Remove staged file. In same-volume rename mode the staged file has
+		// already been moved into place; a missing source is not an error.
 		if err := os.Remove(pendingPath); err != nil && !os.IsNotExist(err) {
 			return err
 		}
@@ -1789,6 +1796,216 @@ func (h *SyncHandler) applyChange(projectDir string, change *db.PendingChange, s
 		}
 	}
 	return nil
+}
+
+// applyChangeBeforeRename is an injected-failure seam (C-04/D-24.3-03,
+// T-24.3-15). When non-nil it is invoked once, after the staged content has
+// been verified and the destination is untouched, immediately before the
+// atomic rename. Returning an error aborts the apply: any temporal is removed,
+// the destination is left byte-for-byte unchanged, and the change stays
+// pending. nil in production.
+var applyChangeBeforeRename func() error
+
+// applyChangeSameVolumeFn reports whether two paths live on the same volume so
+// a verified staged file can be renamed directly instead of re-copied. It is a
+// test seam; production uses platformSameVolume.
+var applyChangeSameVolumeFn = platformSameVolume
+
+// applyStagedContent places staged content at finalRel under projectDir
+// atomically (C-04/D-24.3-03).
+//
+// Verified-content contract: the SHA-256 of the staged bytes (accumulated
+// during the copy in the streaming path, or read with a bounded buffer in the
+// rename path) must equal contentHash when a historical hash is present. On
+// mismatch nothing is written to the destination and an error is returned; the
+// caller leaves the change pending. When contentHash is empty there is no
+// historical hash to verify against: the hash is computed, recorded on the
+// change (existing column, no schema change, no new reconciliation), and a
+// log entry notes it was verified a posteriori.
+//
+// Same-volume path: verify staged hash, then os.Rename the staged file
+// directly onto the destination. Cross-volume path: stream-copy staged -> a
+// temporal created in the destination directory accumulating SHA-256, verify,
+// fsync, then root.Rename the temporal onto the destination. The temporal is
+// always cleaned up; the destination is untouched on any failure before the
+// rename, and os.Rename itself is atomic.
+func (h *SyncHandler) applyStagedContent(projectDir, stagedAbs, finalRel, contentHash string, changeID int64) error {
+	canonRoot, err := filepath.EvalSymlinks(projectDir)
+	if err != nil {
+		return fmt.Errorf("canonicalize project root: %w", err)
+	}
+	absFinal, relFinal, err := ResolvePath(projectDir, finalRel)
+	if err != nil {
+		return fmt.Errorf("resolve final path: %w", err)
+	}
+	relFinal = filepath.ToSlash(relFinal)
+	parentAbs := filepath.Dir(absFinal)
+
+	clearReadOnlyAttr(canonRoot)
+	clearReadOnlyAttr(parentAbs)
+	clearReadOnlyAttr(absFinal)
+	if err := os.MkdirAll(parentAbs, 0o755); err != nil {
+		return fmt.Errorf("create parent dir: %w", err)
+	}
+
+	root, err := os.OpenRoot(canonRoot)
+	if err != nil {
+		return fmt.Errorf("open root: %w", err)
+	}
+	defer root.Close()
+
+	if applyChangeSameVolumeFn(stagedAbs, parentAbs) {
+		// Verify staged content with a bounded streaming read, then rename
+		// directly. No temporal is created on this path.
+		stagedHash, err := sync.HashFile(stagedAbs)
+		if err != nil {
+			return fmt.Errorf("hash staged file: %w", err)
+		}
+		if err := verifyAppliedContentHash(stagedHash, contentHash); err != nil {
+			return err
+		}
+		h.recordVerifiedContentHash(changeID, stagedHash, contentHash)
+		if applyChangeBeforeRename != nil {
+			if err := applyChangeBeforeRename(); err != nil {
+				return fmt.Errorf("apply aborted before rename: %w", err)
+			}
+		}
+		if err := os.Rename(stagedAbs, absFinal); err != nil {
+			// Cross-device or other rename failure: fall back to verified
+			// streaming copy. The staged source is still intact; the
+			// destination has not been touched.
+			return h.applyStagedCopy(root, canonRoot, stagedAbs, relFinal, absFinal, contentHash, changeID)
+		}
+		// Post-open identity verification (T-24.3-14) on the published file.
+		applied, openErr := root.OpenFile(relFinal, os.O_RDONLY, 0)
+		if openErr != nil {
+			return fmt.Errorf("open applied file for verification: %w", openErr)
+		}
+		ok := VerifyHandleIdentity(root, applied, canonRoot, relFinal)
+		applied.Close()
+		if !ok {
+			return fmt.Errorf("post-open identity mismatch on applied file")
+		}
+		return nil
+	}
+
+	return h.applyStagedCopy(root, canonRoot, stagedAbs, relFinal, absFinal, contentHash, changeID)
+}
+
+// applyStagedCopy streams stagedAbs into a temporal created in the destination
+// directory, accumulating SHA-256 during the copy, verifies the accumulated
+// hash, fsyncs, then atomically renames the temporal onto absFinal through
+// root. The temporal is removed on every failure path; absFinal is untouched
+// until the rename.
+func (h *SyncHandler) applyStagedCopy(root *os.Root, canonRoot, stagedAbs, relFinal, absFinal, contentHash string, changeID int64) error {
+	parentAbs := filepath.Dir(absFinal)
+	clearReadOnlyAttr(parentAbs)
+	clearReadOnlyAttr(absFinal)
+
+	tmp, err := os.CreateTemp(parentAbs, ".espejosync-apply-*.tmp")
+	if err != nil {
+		return fmt.Errorf("create temporal: %w", err)
+	}
+	tmpName := tmp.Name()
+	// Always clean up the temporal; after a successful rename it no longer
+	// exists at tmpName.
+	defer func() {
+		tmp.Close()
+		os.Remove(tmpName)
+	}()
+
+	in, err := os.Open(stagedAbs)
+	if err != nil {
+		return fmt.Errorf("open staged file: %w", err)
+	}
+	hasher := sha256.New()
+	// 8 MiB pooled buffer (sync.CopyLarge); the full file is never held in
+	// memory, so a multi-GB sparse file applies with bounded heap.
+	if _, err := sync.CopyLarge(io.MultiWriter(tmp, hasher), in); err != nil {
+		in.Close()
+		return fmt.Errorf("copy staged file: %w", err)
+	}
+	if err := in.Close(); err != nil {
+		return fmt.Errorf("close staged file: %w", err)
+	}
+
+	gotHash := hex.EncodeToString(hasher.Sum(nil))
+	if err := verifyAppliedContentHash(gotHash, contentHash); err != nil {
+		return err
+	}
+	h.recordVerifiedContentHash(changeID, gotHash, contentHash)
+
+	// fsync the temporal before publishing it.
+	if err := tmp.Sync(); err != nil {
+		return fmt.Errorf("fsync temporal: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temporal: %w", err)
+	}
+
+	// relative path of the temporal under canonRoot for os.Root.Rename.
+	relTmp, err := filepath.Rel(canonRoot, tmpName)
+	if err != nil {
+		return fmt.Errorf("rel temporal: %w", err)
+	}
+	relTmp = filepath.ToSlash(relTmp)
+
+	if applyChangeBeforeRename != nil {
+		if err := applyChangeBeforeRename(); err != nil {
+			return fmt.Errorf("apply aborted before rename: %w", err)
+		}
+	}
+
+	if err := root.Rename(relTmp, relFinal); err != nil {
+		return fmt.Errorf("rename temporal into place: %w", err)
+	}
+
+	// Post-open identity verification (T-24.3-14): the published handle
+	// resolves to the expected path under the canonical root.
+	applied, err := root.OpenFile(relFinal, os.O_RDONLY, 0)
+	if err != nil {
+		return fmt.Errorf("open applied file for verification: %w", err)
+	}
+	ok := VerifyHandleIdentity(root, applied, canonRoot, relFinal)
+	applied.Close()
+	if !ok {
+		return fmt.Errorf("post-open identity mismatch on applied file")
+	}
+	return nil
+}
+
+// verifyAppliedContentHash checks accumulated/read staged SHA-256 against the
+// declared ContentHash. Empty declared hash means no historical hash to verify
+// against (verified a posteriori); nothing to reject.
+func verifyAppliedContentHash(got, declared string) error {
+	if declared == "" {
+		return nil
+	}
+	if got != declared {
+		return fmt.Errorf("content hash mismatch: staged bytes do not match ContentHash (got %s, want %s)", got, declared)
+	}
+	return nil
+}
+
+// recordVerifiedContentHash records a verified hash on a change that had no
+// historical ContentHash. Best-effort: a persistence failure is logged, never
+// fails the apply. When declaredHash is already set there is nothing new to
+// record. No schema change, no new reconciliation; uses the existing
+// parking.content_hash column (R05/D-24.3-03).
+func (h *SyncHandler) recordVerifiedContentHash(changeID int64, verifiedHash, declaredHash string) {
+	if declaredHash != "" {
+		return
+	}
+	slog.Info("sync/apply: no historical content hash; verified a posteriori",
+		"change_id", changeID, "content_hash", verifiedHash)
+	if h.Database == nil || changeID == 0 {
+		return
+	}
+	if _, err := h.Database.Exec(
+		`UPDATE parking SET content_hash = ? WHERE id = ? AND source = 'pending_changes' AND content_hash = ''`,
+		verifiedHash, changeID); err != nil {
+		slog.Warn("sync/apply: failed to record verified content hash", "change_id", changeID, "error", err)
+	}
 }
 
 // revertChange restores the pre-review snapshot for an applied change.

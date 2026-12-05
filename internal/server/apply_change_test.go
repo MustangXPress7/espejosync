@@ -1,0 +1,338 @@
+package server
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"testing"
+
+	"espejosync/internal/db"
+	"espejosync/internal/sync"
+	"espejosync/testutil"
+)
+
+// sha256Hex returns lowercase hex SHA-256 of b.
+func sha256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// applyEnv builds a real SyncHandler + DB + project laid out like production:
+// dataRoot/projects/<name> projDir, dataRoot/storage storageRoot.
+type applyEnv struct {
+	h         *SyncHandler
+	d         *db.Database
+	projDir   string
+	dataRoot  string
+	projectID int64
+	ownerID   int64
+	collabID  int64
+}
+
+func newApplyEnv(t *testing.T) *applyEnv {
+	t.Helper()
+	d := newTestDB(t)
+	t.Cleanup(func() { d.Close() })
+
+	owner, err := d.CreateUser("owner", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	collab, err := d.CreateUser("collab", "pass", "user", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	dataRoot := t.TempDir()
+	projDir := filepath.Join(dataRoot, "projects", "proj")
+	if err := os.MkdirAll(projDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	project, err := d.CreateProject("proj", "", projDir, owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddProjectMember(project.ID, owner.ID, "/", "rw"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddProjectMember(project.ID, collab.ID, "/", "rw"); err != nil {
+		t.Fatal(err)
+	}
+
+	h := &SyncHandler{
+		StorageRoot: filepath.Join(dataRoot, "storage"),
+		TempDir:     filepath.Join(dataRoot, "temp"),
+		Database:    d,
+	}
+	return &applyEnv{
+		h:         h,
+		d:         d,
+		projDir:   projDir,
+		dataRoot:  dataRoot,
+		projectID: project.ID,
+		ownerID:   owner.ID,
+		collabID:  collab.ID,
+	}
+}
+
+// stagedPath returns the production-style staging location for rel under
+// projDir/.espejosync/staging/<uid>/<rel>; same volume as projDir.
+func (e *applyEnv) stagedPath(rel string, uid int64) string {
+	return filepath.Join(e.projDir, ".espejosync", "staging", strconv.FormatInt(uid, 10), filepath.FromSlash(rel))
+}
+
+// stage writes content for rel to the staging area and returns the staged path.
+func (e *applyEnv) stage(t *testing.T, rel string, uid int64, content []byte) string {
+	t.Helper()
+	dst := e.stagedPath(rel, uid)
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dst
+}
+
+// newUploadChange creates a real pending change row.
+func (e *applyEnv) newUploadChange(t *testing.T, target, contentHash string, uid int64) *db.PendingChange {
+	t.Helper()
+	id, err := e.d.CreatePendingChangeFull(e.projectID, uid, "upload", "", target, "Subir "+target, "instA", "PC", contentHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	change, err := e.d.GetPendingChange(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return change
+}
+
+func (e *applyEnv) snapshotDir() string { return filepath.Join(e.dataRoot, "snapshots") }
+
+func (e *applyEnv) destPath(rel string) string {
+	return filepath.Join(e.projDir, filepath.FromSlash(rel))
+}
+
+func readFile(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// noLeftoverTemporal asserts no apply temporal remains in dir.
+func noLeftoverTemporal(t *testing.T, dir string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return
+		}
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if len(name) >= len(".espejosync-apply-") && name[:len(".espejosync-apply-")] == ".espejosync-apply-" {
+			t.Fatalf("orphan temporal left in %s: %s", dir, name)
+		}
+	}
+}
+
+// forceCopyMode forces the streaming-copy path for the duration of a test.
+func forceCopyMode(t *testing.T) {
+	t.Helper()
+	prev := applyChangeSameVolumeFn
+	applyChangeSameVolumeFn = func(string, string) bool { return false }
+	t.Cleanup(func() { applyChangeSameVolumeFn = prev })
+}
+
+// TestApplyChangeStreaming: with streaming-copy mode, a staged file whose
+// SHA-256 matches ContentHash is applied byte-for-byte; no in-memory full
+// read; temporal renamed into place and cleaned up.
+func TestApplyChangeStreaming(t *testing.T) {
+	e := newApplyEnv(t)
+	forceCopyMode(t)
+
+	staged := []byte("contenido de vídeo staged, byte a byte idéntico al destino")
+	e.stage(t, "clip.mp4", e.collabID, staged)
+
+	change := e.newUploadChange(t, "clip.mp4", sha256Hex(staged), e.collabID)
+
+	if err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID); err != nil {
+		t.Fatalf("apply failed: %v", err)
+	}
+
+	got := readFile(t, e.destPath("clip.mp4"))
+	if string(got) != string(staged) {
+		t.Fatalf("destination not byte-identical: got %q want %q", got, staged)
+	}
+	noLeftoverTemporal(t, e.projDir)
+
+	// Staged file removed after apply.
+	if _, err := os.Stat(e.stagedPath("clip.mp4", e.collabID)); !os.IsNotExist(err) {
+		t.Fatalf("staged file should be removed after apply")
+	}
+}
+
+// TestApplyChangeHashMismatch: a single byte altered in staging makes the
+// accumulated SHA-256 differ from ContentHash; abort without touching the
+// destination; change remains pending.
+func TestApplyChangeHashMismatch(t *testing.T) {
+	e := newApplyEnv(t)
+
+	originalDest := []byte("contenido canónico original, no tocar")
+	if err := os.WriteFile(e.destPath("doc.bin"), originalDest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	staged := []byte("staged bytes that do NOT match the declared hash")
+	e.stage(t, "doc.bin", e.collabID, staged)
+
+	// ContentHash claims a hash of different bytes.
+	declaredHash := sha256Hex([]byte("some other bytes entirely"))
+	change := e.newUploadChange(t, "doc.bin", declaredHash, e.collabID)
+
+	err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID)
+	if err == nil {
+		t.Fatalf("expected hash mismatch error, got nil")
+	}
+
+	got := readFile(t, e.destPath("doc.bin"))
+	if string(got) != string(originalDest) {
+		t.Fatalf("destino modificado tras hash mismatch: got %q want %q", got, originalDest)
+	}
+	noLeftoverTemporal(t, e.projDir)
+
+	// Change not applied: still pending in the DB.
+	after, gerr := e.d.GetPendingChange(change.ID)
+	if gerr != nil {
+		t.Fatalf("reload change: %v", gerr)
+	}
+	if after.Status != "pending" {
+		t.Fatalf("cambio no quedó pending: status=%s", after.Status)
+	}
+	// Staged bytes not consumed on failure.
+	if _, serr := os.Stat(e.stagedPath("doc.bin", e.collabID)); serr != nil {
+		t.Fatalf("staged file should remain after mismatch: %v", serr)
+	}
+}
+
+// TestApplyChangeHashMismatchCopyPath: same guarantee on the streaming-copy
+// (cross-volume) path; accumulated SHA-256 must match ContentHash.
+func TestApplyChangeHashMismatchCopyPath(t *testing.T) {
+	e := newApplyEnv(t)
+	forceCopyMode(t)
+
+	originalDest := []byte("original canonical bytes")
+	if err := os.WriteFile(e.destPath("doc.bin"), originalDest, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	staged := []byte("altered staged bytes, same length!")
+	e.stage(t, "doc.bin", e.collabID, staged)
+	declaredHash := sha256Hex(originalDest) // mismatched vs staged
+	change := e.newUploadChange(t, "doc.bin", declaredHash, e.collabID)
+
+	if err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID); err == nil {
+		t.Fatalf("expected hash mismatch error, got nil")
+	}
+	got := readFile(t, e.destPath("doc.bin"))
+	if string(got) != string(originalDest) {
+		t.Fatalf("destino modificado tras hash mismatch: got %q want %q", got, originalDest)
+	}
+	noLeftoverTemporal(t, e.projDir)
+}
+
+// TestApplyChangeHeapBound: a 2 GiB sparse file applies with bounded heap and
+// no full in-memory materialization. Gated by testutil sparse env var.
+func TestApplyChangeHeapBound(t *testing.T) {
+	size, ok := testutil.SparseGateSize()
+	if !ok {
+		t.Skipf("sparse heap test disabled; set %s > %d", testutil.SparseGateEnv, testutil.SparseGateThresholdMiB)
+	}
+	_ = size
+
+	e := newApplyEnv(t)
+	forceCopyMode(t) // exercise streaming-copy path explicitly
+
+	const twoGiB = int64(2) << 30
+	stagedPath := e.stagedPath("huge.bin", e.collabID)
+	if err := os.MkdirAll(filepath.Dir(stagedPath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := testutil.CreateSparseFile(stagedPath, twoGiB); err != nil {
+		t.Fatalf("create sparse: %v", err)
+	}
+
+	// SHA-256 of the staged sparse content (streamed; not held in memory).
+	stagedHash, err := sync.HashFile(stagedPath)
+	if err != nil {
+		t.Fatalf("hash sparse staged: %v", err)
+	}
+	change := e.newUploadChange(t, "huge.bin", stagedHash, e.collabID)
+
+	const heapThreshold = int64(64) << 20 // <64 MiB agreed bound
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+
+	if err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID); err != nil {
+		t.Fatalf("apply sparse failed: %v", err)
+	}
+
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	runtime.GC()
+	var settled runtime.MemStats
+	runtime.ReadMemStats(&settled)
+
+	// Peak-ish: total bytes allocated during apply must be bounded, not ~2 GiB.
+	if delta := int64(after.TotalAlloc) - int64(before.TotalAlloc); delta >= heapThreshold {
+		t.Fatalf("heap por encima del umbral: allocated %d bytes during apply (>= %d)", delta, heapThreshold)
+	}
+	if int64(settled.HeapAlloc)-int64(before.HeapAlloc) >= heapThreshold {
+		t.Fatalf("heap por encima del umbral after apply: %d vs %d", settled.HeapAlloc, before.HeapAlloc)
+	}
+
+	// Resulting destination is exactly 2 GiB.
+	info, err := os.Stat(e.destPath("huge.bin"))
+	if err != nil {
+		t.Fatalf("stat applied sparse: %v", err)
+	}
+	if info.Size() != twoGiB {
+		t.Fatalf("applied size %d, want %d", info.Size(), twoGiB)
+	}
+	noLeftoverTemporal(t, e.projDir)
+}
+
+// TestApplyChangeNoHistoricalHash: a change without ContentHash has its hash
+// computed, recorded, and noted in log as verified a posteriori; applied.
+func TestApplyChangeNoHistoricalHash(t *testing.T) {
+	e := newApplyEnv(t)
+
+	staged := []byte("cambio sin hash histórico, verificado a posteriori")
+	e.stage(t, "nuevo.txt", e.collabID, staged)
+	change := e.newUploadChange(t, "nuevo.txt", "", e.collabID) // no historical hash
+
+	if err := e.h.applyChange(e.projDir, change, e.snapshotDir(), e.projectID, e.ownerID); err != nil {
+		t.Fatalf("apply failed: %v", err)
+	}
+	if got := readFile(t, e.destPath("nuevo.txt")); string(got) != string(staged) {
+		t.Fatalf("not applied byte-identical: %q", got)
+	}
+
+	// hash recorded on the existing column, no schema change
+	after, err := e.d.GetPendingChange(change.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.ContentHash != sha256Hex(staged) {
+		t.Fatalf("verified hash not recorded; got %q want %q", after.ContentHash, sha256Hex(staged))
+	}
+}
