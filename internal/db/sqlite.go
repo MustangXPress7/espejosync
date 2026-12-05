@@ -1200,6 +1200,21 @@ var migrations = []func(db *Database) error{
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_project_extension_rules_project ON project_extension_rules(project_id)`,
 	),
+	// v60 — 24.3-02 (C-07/D-24.3-01): internal anti-replay table for the
+	// signed share-incoming payload. A (nonce, from_did) pair is single-use;
+	// rows carry a TTL (expires_at, unix seconds) and are purged once expired.
+	// No new credential: replay protection sits beside, not instead of, the
+	// Ed25519 signature; migrate() sets user_version = len(migrations).
+	mig(
+		`CREATE TABLE IF NOT EXISTS share_nonce (
+			nonce TEXT NOT NULL,
+			from_did TEXT NOT NULL,
+			seen_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			PRIMARY KEY (nonce, from_did)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_share_nonce_expires ON share_nonce(expires_at)`,
+	),
 }
 
 // mig converts a list of SQL statements into a versioned migration step.

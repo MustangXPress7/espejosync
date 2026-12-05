@@ -3,7 +3,10 @@ package server
 import (
 	"bytes"
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -1021,6 +1024,7 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 	// Card invites (project_id>0 + card_invite=true) grant a collaborator
 	// access to the project; they do not host bytes on a custodian, so the
 	// admission guard is scoped to the hosting path only (CR-01).
+	custodianDID := ""
 	if !isContactRequest && !req.CardInvite {
 		peerURL := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(req.PeerServerURL, "/")))
 		peerTC := strings.TrimSpace(req.PeerTailcatAddr)
@@ -1040,6 +1044,7 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 			if (peerURL != "" && contactURL == peerURL) ||
 				(peerTC != "" && strings.EqualFold(strings.TrimSpace(c.TailcatAddr), peerTC)) {
 				custodian = true
+				custodianDID = strings.TrimSpace(c.DID)
 				break
 			}
 		}
@@ -1173,7 +1178,30 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 		"from_name":    shareFromName(h.database),
 		"from_did":     fromDID,
 	}
-	shareBody, _ := json.Marshal(shareData)
+	// share-incoming requires a canonical payload signed with this node's
+	// Ed25519 identity; to_did targets the share-incoming recipient (the
+	// peer/custodian), NOT the joiner the invitation is addressed to; ts+nonce
+	// are fresh. custodianDID is the verified contact matching the peer.
+	toDID := custodianDID
+	if toDID == "" {
+		toDID = strings.TrimSpace(req.JoinerDID)
+	}
+	shareBody, signErr := signShareIncoming(h.database, crypto.SignedPayload{
+		ToDID:       toDID,
+		Token:       token,
+		ServerURL:   serverURL,
+		ProjectID:   shareProjectID,
+		ProjectName: projectName,
+		FolderPath:  req.FolderPath,
+		Access:      req.Access,
+		ExpiresAt:   expiresAt.Format(time.RFC3339),
+		TcAddr:      tcAddr,
+		TcPort:      tcPort,
+		FromName:    shareFromName(h.database),
+	})
+	if signErr != nil {
+		slog.Warn("network/share: could not sign share-incoming", "error", signErr)
+	}
 	// WR-09-03 (D-02): this is the second Conexiones entry for a card invite.
 	// It feeds the SAME parked queue as /api/projects/members instead of
 	// POSTing to the peer's share-incoming. The custodian admission guard
@@ -1221,46 +1249,37 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 	writeNetworkJSON(w, http.StatusOK, invitePayload)
 }
 
-// handleShareIncoming (public) stores a share invitation received from another
-// instance on the LAN.
+// shareIncomingTSWindow bounds how far `ts` may be from local time; an invite
+// outside the window is rejected as stale or future-dated. shareIncomingNonceTTL
+// is how long a consumed `nonce` is remembered to block replay; it spans the
+// timestamp window on both sides. shareIncomingMaxBytes caps the signed body.
+const (
+	shareIncomingTSWindow  = 5 * time.Minute
+	shareIncomingNonceTTL  = 10 * time.Minute
+	shareIncomingMaxBytes  = 1 << 20
+	contactRequestProjName = "Contacto"
+)
+
+// handleShareIncoming (public endpoint, but NOT unverified) stores a share
+// invitation received from another instance only after cryptographic
+// verification. The request must carry a canonical payload signed with the
+// sender's existing Ed25519 identity (see internal/crypto.VerifyEnvelope):
+//
+//   - no signature / foreign key / altered byte / invalid signature -> 401, no row;
+//   - from_did is DERIVED from the verified signature, never a declared field;
+//   - to_did must equal this node's local identity -> 401 otherwise;
+//   - ts must be inside shareIncomingTSWindow -> 401 otherwise;
+//   - nonce is single-use per sender with TTL and purge -> replay -> 401;
+//
+// Only then is anything persisted. server_url is corroborated against known
+// addresses of the verified contact; a mismatch leaves the row pending with no
+// outgoing download and no auto-host. No new credential and no unsigned path.
 func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Token       string `json:"token"`
-		ServerURL   string `json:"server_url"`
-		ProjectID   int64  `json:"project_id"`
-		ProjectName string `json:"project_name"`
-		FolderPath  string `json:"folder_path"`
-		Access      string `json:"access"`
-		ExpiresAt   string `json:"expires_at"`
-		FromName    string `json:"from_name"`
-		FromDID     string `json:"from_did"`
-		TcAddr      string `json:"tc_addr"`
-		TcPort      int    `json:"tc_port"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
-			"error": "invalid request body",
+	if r.Method != http.MethodPost {
+		writeNetworkJSON(w, http.StatusMethodNotAllowed, map[string]interface{}{
+			"error": "method not allowed",
 		})
 		return
-	}
-	// Allow project_id=0 for contact requests (project_name="Contacto").
-	// For regular project shares, project_id must be > 0.
-	isContactRequest := req.ProjectID == 0 && req.ProjectName == "Contacto"
-	if req.Token == "" || req.ServerURL == "" || (!isContactRequest && req.ProjectID == 0) {
-		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
-			"error": "token, server_url and project_id required",
-		})
-		return
-	}
-	if req.FolderPath == "" {
-		req.FolderPath = "/"
-	}
-	if req.Access == "" {
-		req.Access = "rw"
-	}
-	expiresAt := h.database.ParkingExpiry()
-	if t, err := time.Parse(time.RFC3339, req.ExpiresAt); err == nil {
-		expiresAt = t
 	}
 	if h.database == nil {
 		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
@@ -1268,11 +1287,106 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 		})
 		return
 	}
+
+	raw, err := io.ReadAll(io.LimitReader(r.Body, shareIncomingMaxBytes))
+	if err != nil {
+		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{"error": "invalid request body"})
+		return
+	}
+	var env crypto.SignedEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "firma no válida"})
+		return
+	}
+
+	// --- Cryptographic verification BEFORE anything is persisted. ----------
+	req, fromDID, err := crypto.VerifyEnvelope(env)
+	if err != nil {
+		slog.Warn("network/share-incoming: rejected; signature not verified", "error", err)
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "firma no válida"})
+		return
+	}
+	// from_did is the verified signer, not a declared body field. req.FromDID
+	// inside the signed payload must equal it; any separate value is ignored.
+	fromDID = strings.TrimSpace(fromDID)
+
+	// to_did must equal this node's local identity.
+	localDID, derr := h.localIdentityDID()
+	if derr != nil || localDID == "" {
+		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": "local identity unavailable"})
+		return
+	}
+	if strings.TrimSpace(req.ToDID) == "" || !strings.EqualFold(strings.TrimSpace(req.ToDID), localDID) {
+		slog.Warn("network/share-incoming: rejected; to_did does not match local identity")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "to_did no corresponde a este nodo"})
+		return
+	}
+
+	// Timestamp window.
+	ts, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(req.TS))
+	if err != nil {
+		// RFC3339 (second precision) is also acceptable.
+		ts, err = time.Parse(time.RFC3339, strings.TrimSpace(req.TS))
+	}
+	if err != nil || !withinShareWindow(ts, shareIncomingTSWindow) {
+		slog.Warn("network/share-incoming: rejected; ts outside window")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "ts fuera de ventana"})
+		return
+	}
+
+	// Anti-replay: a nonce is single-use per sender. Empty nonce is rejected.
+	nonce := strings.TrimSpace(req.Nonce)
+	if nonce == "" {
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "nonce requerido"})
+		return
+	}
+
+	// Allow project_id=0 for contact requests (project_name="Contacto").
+	// For regular project shares, project_id must be > 0.
+	isContactRequest := req.ProjectID == 0 && req.ProjectName == contactRequestProjName
+	if strings.TrimSpace(req.Token) == "" || strings.TrimSpace(req.ServerURL) == "" || (!isContactRequest && req.ProjectID == 0) {
+		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
+			"error": "token, server_url and project_id required",
+		})
+		return
+	}
+
+	// Consume the nonce only after the signed payload has passed verification
+	// and shape checks, and before anything is persisted.
+	nonceOK, nerr := h.database.ConsumeShareNonce(nonce, fromDID, time.Now(), shareIncomingNonceTTL)
+	if nerr != nil {
+		slog.Error("network/share-incoming: nonce check failed", "error", nerr)
+		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": "failed to check nonce"})
+		return
+	}
+	if !nonceOK {
+		slog.Warn("network/share-incoming: rejected; nonce repetido")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "nonce repetido"})
+		return
+	}
+	folderPath := req.FolderPath
+	if folderPath == "" {
+		folderPath = "/"
+	}
+	access := req.Access
+	if access == "" {
+		access = "rw"
+	}
+	expiresAt := h.database.ParkingExpiry()
+	if t, perr := time.Parse(time.RFC3339, req.ExpiresAt); perr == nil {
+		expiresAt = t
+	}
+
+	// server_url corroboration: the sender cannot choose where this node
+	// downloads. A mismatch never blocks storing a pending row, but produces no
+	// outgoing download and no auto-host.
+	serverURLCorroborated := h.serverURLCorroborated(fromDID, req.ServerURL)
+
 	// Contact requests collapse repeats from the same DID into one pending row:
 	// a retry (or a second click) must never paint two cards or leave two
 	// capabilities for the same handshake.
 	if isContactRequest {
-		if _, err := h.database.UpsertIncomingContactRequest(req.Token, req.FromName, req.ServerURL, req.TcAddr, req.TcPort, req.FromDID, expiresAt); err != nil {
+		if _, err := h.database.UpsertIncomingContactRequest(req.Token, req.FromName, req.ServerURL, req.TcAddr, req.TcPort, fromDID, expiresAt); err != nil {
 			slog.Error("network/share-incoming: failed to store contact request", "error", err)
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
 				"error": "failed to store contact request",
@@ -1280,7 +1394,7 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	} else {
-		share, err := h.database.CreateIncomingShare(req.Token, req.FromName, req.ServerURL, req.ProjectID, req.ProjectName, req.FolderPath, req.Access, expiresAt, req.TcAddr, req.TcPort, req.FromDID)
+		share, err := h.database.CreateIncomingShare(req.Token, req.FromName, req.ServerURL, req.ProjectID, req.ProjectName, folderPath, access, expiresAt, req.TcAddr, req.TcPort, fromDID)
 		if err != nil {
 			slog.Error("network/share-incoming: failed to store share", "error", err)
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
@@ -1290,13 +1404,120 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 		}
 		// A server hosts projects from users it already accepted: the share is
 		// accepted on the spot (data folder + owner handshake) instead of
-		// waiting for the operator. Unknown senders still land as pending.
-		h.maybeAutoHostProject(share, req.FromDID)
+		// waiting for the operator. Unknown senders still land as pending, and
+		// nothing is hosted or downloaded when server_url is not corroborated.
+		if serverURLCorroborated {
+			h.maybeAutoHostProject(share, fromDID)
+		}
 	}
-	slog.Info("network/share-incoming: invite stored", "project", req.ProjectName, "from", req.FromName, "tc_addr", req.TcAddr, "tc_port", req.TcPort)
+	slog.Info("network/share-incoming: invite stored", "project", req.ProjectName, "from", req.FromName, "from_did", fromDID, "tc_addr", req.TcAddr, "tc_port", req.TcPort)
 	writeNetworkJSON(w, http.StatusOK, map[string]string{
 		"message": "share invitation received",
 	})
+}
+
+// localIdentityDID returns this node's local Ed25519 DID, creating the identity
+// if needed. to_did on an incoming signed share must match it.
+func (h *NetworkHandler) localIdentityDID() (string, error) {
+	if h == nil || h.database == nil {
+		return "", errors.New("database not available")
+	}
+	ident, err := NewIdentityHandler(h.database).GetOrCreateIdentity()
+	if err != nil || ident == nil {
+		return "", err
+	}
+	return strings.TrimSpace(ident.UserID), nil
+}
+
+// withinShareWindow reports whether ts is within window of now (both stale and
+// future-dated timestamps are rejected).
+func withinShareWindow(ts time.Time, window time.Duration) bool {
+	if ts.IsZero() {
+		return false
+	}
+	delta := time.Since(ts)
+	if delta < 0 {
+		delta = -delta
+	}
+	return delta <= window
+}
+
+// newShareNonce returns a fresh random anti-replay nonce.
+func newShareNonce() string {
+	b := make([]byte, 16)
+	if _, err := cryptorand.Read(b); err != nil {
+		// Fall back to a timestamp-derived nonce; uniqueness is still enforced
+		// at the receiver. crypto/rand failure is not expected in practice.
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b)
+}
+
+// signShareIncoming fills in signer identity, ts and nonce, signs the canonical
+// payload with the local Ed25519 identity, and returns the wire envelope. No new
+// credential is minted; the signature reuses this node's existing identity.
+func signShareIncoming(database *db.Database, p crypto.SignedPayload) ([]byte, error) {
+	if database == nil {
+		return nil, errors.New("database not available")
+	}
+	ident, err := NewIdentityHandler(database).GetOrCreateIdentity()
+	if err != nil || ident == nil || len(ident.PrivateKey) == 0 {
+		return nil, errors.New("no se pudo firmar con la identidad local")
+	}
+	p.FromDID = strings.TrimSpace(ident.UserID)
+	if p.FromDID == "" {
+		return nil, errors.New("identidad local sin DID")
+	}
+	p.TS = time.Now().UTC().Format(time.RFC3339Nano)
+	p.Nonce = newShareNonce()
+	env, err := crypto.SignPayload(p, ident.PrivateKey)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(env)
+}
+
+// normalizeAddr canonicalizes a server address for comparison: trim space,
+// lowercase, drop a single trailing slash.
+func normalizeAddr(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimSuffix(s, "/")
+	return s
+}
+
+// serverURLCorroborated reports whether server_url coincides with a known
+// address (ServerURL or TailcatAddr) of the verified contact identified by
+// from_did. An unverified or unknown sender, or any mismatch, is not
+// corroborated. It never trusts a URL chosen solely by the sender.
+func (h *NetworkHandler) serverURLCorroborated(fromDID, serverURL string) bool {
+	if h == nil || h.database == nil {
+		return false
+	}
+	serverURL = strings.TrimSpace(serverURL)
+	if serverURL == "" || strings.TrimSpace(fromDID) == "" {
+		return false
+	}
+	operatorID := resolveLocalOperator(h.database)
+	if operatorID <= 0 {
+		return false
+	}
+	contact, err := h.database.GetContactByDID(operatorID, fromDID)
+	if err != nil || contact == nil || contact.VerifiedAt == "" {
+		return false
+	}
+	target := normalizeAddr(serverURL)
+	if target == "" {
+		return false
+	}
+	for _, known := range []string{contact.ServerURL, contact.TailcatAddr} {
+		if known == "" {
+			continue
+		}
+		if normalizeAddr(known) == target {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *NetworkHandler) handleListShares(w http.ResponseWriter, r *http.Request) {
@@ -1352,7 +1573,7 @@ func (h *NetworkHandler) sweepOutgoingContactRequests(shares []db.IncomingShare)
 		}
 		share := s
 		peerURL := fmt.Sprintf("http://%s:%d", ip, port)
-		go deliverContactRequest(h.database, h, h.port, share.FromDID, peerURL, "", 0, share.Token, share.ExpiresAt)
+		go deliverContactRequest(h.database, h, h.port, share.FromDID, share.ToDID, peerURL, "", 0, share.Token, share.ExpiresAt)
 	}
 	h.contactRetryMu.Lock()
 	for id := range h.contactRetryAt {

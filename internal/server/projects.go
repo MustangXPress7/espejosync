@@ -2296,7 +2296,7 @@ func (h *ContactsHandler) deliverContactRequestAsync(userID int64, did, name, pe
 				slog.Info("contacts: retrying contact request delivery", "did", did, "attempt", attempt+1, "max", len(backoff)+1)
 				time.Sleep(backoff[attempt-1])
 			}
-			if deliverContactRequest(h.Database, h.Network, h.Port, ownDID, peerURL, peerTailcat, peerTcPort, token, expiresAt) {
+			if deliverContactRequest(h.Database, h.Network, h.Port, ownDID, did, peerURL, peerTailcat, peerTcPort, token, expiresAt) {
 				return
 			}
 		}
@@ -2340,7 +2340,7 @@ func deliverContactRequest(
 	database *db.Database,
 	network *NetworkHandler,
 	port int,
-	fromDID, peerURL, peerTailcat string,
+	fromDID, toDID, peerURL, peerTailcat string,
 	peerTcPort int,
 	token string, expiresAt time.Time,
 ) bool {
@@ -2369,23 +2369,23 @@ func deliverContactRequest(
 		}
 	}
 
-	shareData := map[string]interface{}{
-		"token":        token,
-		"server_url":   localServerURL,
-		"project_id":   int64(0),
-		"project_name": "Contacto",
-		"folder_path":  "/",
-		"access":       "rw",
-		"expires_at":   expiresAt.Format(time.RFC3339),
-		"tc_addr":      localTcAddr,
-		"tc_port":      localTcPort,
-		"from_name":    shareFromName(database),
-		// The requester's identity: without it the peer cannot create its own
-		// side of the contact without calling back, which is exactly what
-		// produced the empty "unsupported protocol scheme" hop.
-		"from_did": fromDID,
-	}
-	shareBody, _ := json.Marshal(shareData)
+	_ = fromDID
+	// share-incoming requires a canonical payload signed with this node's
+	// Ed25519 identity; to_did targets the peer, ts+nonce are fresh. The
+	// requester's own DID is bound by the signature, not a declared field.
+	shareBody, _ := signShareIncoming(database, crypto.SignedPayload{
+		ToDID:       strings.TrimSpace(toDID),
+		Token:       token,
+		ServerURL:   localServerURL,
+		ProjectID:   int64(0),
+		ProjectName: "Contacto",
+		FolderPath:  "/",
+		Access:      "rw",
+		ExpiresAt:   expiresAt.Format(time.RFC3339),
+		TcAddr:      localTcAddr,
+		TcPort:      localTcPort,
+		FromName:    shareFromName(database),
+	})
 
 	// 23.10-02 T3: cuando la pata tailcat se necesita, se usa el puerto que el
 	// peer anuncio en el enlace de contacto (peerTcPort) en lugar de aproximar
