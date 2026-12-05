@@ -34,22 +34,23 @@ func ReadTokenAuth(database *db.Database, fallback func(http.Handler) http.Handl
 				fallbackHandler.ServeHTTP(w, r)
 				return
 			}
-			payload, err := ValidateJoinTokenByDID(token)
 			reject := func() {
 				http.Error(w, `{"error":"token de invitación inválido o caducado"}`, http.StatusUnauthorized)
 			}
-			if err != nil || payload == nil || payload.ProjectID <= 0 || strings.TrimSpace(payload.Audience) == "" {
+			// Single central grant validation (C-03/D-24.3-05): `iss`, `aud`,
+			// expiración y alcance vía ValidateGrant, con el DID del llamador
+			// cuando lo presenta. `aud` debe igualar la identidad esperada, no
+			// sólo no estar vacío; `aud` ajeno -> 403.
+			payload, err := validateReadTokenGrant(database, token, readCallerDID(r))
+			if err != nil {
+				if errors.Is(err, ErrGrantAudienceMismatch) {
+					http.Error(w, `{"error":"la invitación está dirigida a otro destinatario"}`, http.StatusForbidden)
+					return
+				}
 				reject()
 				return
 			}
-			ownerDID := ""
-			if database != nil {
-				ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
-			} else {
-				err = errors.New("sin base de datos para verificar la autoridad")
-			}
-			if err != nil || strings.TrimSpace(ownerDID) == "" ||
-				!strings.EqualFold(strings.TrimSpace(payload.Issuer), strings.TrimSpace(ownerDID)) {
+			if payload == nil || payload.ProjectID <= 0 {
 				reject()
 				return
 			}
@@ -60,6 +61,42 @@ func ReadTokenAuth(database *db.Database, fallback func(http.Handler) http.Handl
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// validateReadTokenGrant runs the single central grant validation
+// (ValidateGrant) for a sync token, then corroborates `iss` against the owner
+// DID bound at join/accept time (GetHostedProjectOwnerDID), failing closed
+// when the binding is missing, unreadable or different (INV-10/16). No join
+// secret and no second credential are involved.
+func validateReadTokenGrant(database *db.Database, token, callerDID string) (*JoinTokenPayload, error) {
+	payload, err := ValidateJoinTokenGrant(token, callerDID, 0)
+	if err != nil {
+		return nil, err
+	}
+	if payload.ProjectID <= 0 {
+		return nil, errors.New("la invitación no tiene proyecto")
+	}
+	ownerDID := ""
+	if database != nil {
+		ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
+	} else {
+		err = errors.New("sin base de datos para verificar la autoridad")
+	}
+	if err != nil || strings.TrimSpace(ownerDID) == "" ||
+		!strings.EqualFold(strings.TrimSpace(payload.Issuer), strings.TrimSpace(ownerDID)) {
+		return nil, errors.New("la autoridad no corresponde al proyecto")
+	}
+	return payload, nil
+}
+
+// readCallerDID extracts the calling identity when the request carries Basic
+// Auth in addition to the token (e.g. a query token plus sync credentials);
+// it is correlation for `aud` matching, never access proof. Empty otherwise.
+func readCallerDID(r *http.Request) string {
+	if username, _, ok := r.BasicAuth(); ok {
+		return normalizeInviteDID(strings.TrimSpace(username))
+	}
+	return ""
 }
 
 // readTokenFromRequest prefers the Authorization header. The query parameter

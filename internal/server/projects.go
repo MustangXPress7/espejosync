@@ -1504,6 +1504,11 @@ func (h *ProjectJoinHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// LEGACY confined entry (C-03/D-24.3-05): ValidateJoinToken verifies the
+	// historical HMAC link ONLY to enter this local project. It never grants a
+	// new permission, never amplifies payload.Access, and is not used on any
+	// other consumer. Legacy HMAC links scheduled for removal after 2026-12-05
+	// (owner decision); no parallel delegation (INV-10/16).
 	payload, err := ValidateJoinToken(h.JoinSecret, token)
 	if err != nil {
 		http.Error(w, `{"error":"invalid or expired token: `+err.Error()+`"}`, http.StatusNotFound)
@@ -1610,6 +1615,11 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			ProjectName: "Contacto",
 		}
 	} else {
+		// LEGACY confined entry (C-03/D-24.3-05): ValidateJoinToken verifies
+		// the historical HMAC link ONLY to accept locally. Membership is
+		// granted exactly payload.FolderPath + payload.Access, never widened;
+		// legacy HMAC links scheduled for removal after 2026-12-05 (owner
+		// decision); no parallel delegation (INV-10/16).
 		payload, err = ValidateJoinToken(h.JoinSecret, req.Token)
 		if err != nil {
 			http.Error(w, `{"error":"invalid or expired token: `+err.Error()+`"}`, http.StatusNotFound)

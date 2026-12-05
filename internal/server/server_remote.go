@@ -808,8 +808,12 @@ func ensureJoinMembership(s *Server, rp *db.RemoteProject, token string) {
 	if token == "" {
 		return
 	}
-	claims, err := ValidateJoinTokenByDID(token)
-	if err != nil || claims == nil || claims.ProjectID != rp.ProjectID {
+	// Single central grant validation (C-03/D-24.3-05): `iss`, `aud`, expiración
+	// y alcance. No basta con `ProjectID`/`Issuer`; `aud` debe ser este nodo
+	// (joiner) y el alcance debe ser este proyecto. Un token con `aud` ajeno no
+	// otorga nada (INV-16).
+	claims, err := ValidateJoinTokenGrant(token, proxyJoinerDID(s), rp.ProjectID)
+	if err != nil || claims == nil {
 		return
 	}
 	if ownerDID := strings.TrimSpace(claims.Issuer); ownerDID != "" {
@@ -970,8 +974,11 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		// Store the self-verifying grant only when its signed project matches
 		// the row being saved: ReadTokenAuth later scopes reads to the token's
 		// project, so a mismatched token must never be attached to this row.
+		// Single central grant validation (C-03/D-24.3-05): `iss`, `aud`,
+		// expiración y alcance, no sólo `ProjectID`. Un token con `aud` ajeno
+		// (dirigido a otro nodo) se rechaza; `aud` debe ser este joiner.
 		if tok := strings.TrimSpace(req.Token); tok != "" {
-			if claims, cerr := ValidateJoinTokenByDID(tok); cerr == nil && claims != nil && claims.ProjectID == req.ProjectID {
+			if claims, cerr := ValidateJoinTokenGrant(tok, proxyJoinerDID(s), req.ProjectID); cerr == nil && claims != nil {
 				if serr := s.database.SetRemoteProjectInviteToken(int64(rp.ID), tok); serr != nil {
 					slog.Warn("remote-projects: failed to store invite token", "error", serr)
 				}
@@ -980,7 +987,7 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 				// is visible to the custodian's grant checks.
 				ensureJoinMembership(s, rp, tok)
 			} else {
-				slog.Warn("remote-projects: invite token rejected (bad signature or project mismatch)",
+				slog.Warn("remote-projects: invite token rejected (bad signature, audience or project mismatch)",
 					"project_id", req.ProjectID)
 			}
 		}
