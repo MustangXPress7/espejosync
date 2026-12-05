@@ -23,9 +23,10 @@ func TestSetupWithoutNetworkMode(t *testing.T) {
 		h.testIsElevated = func() bool { return false }
 		g := NewGateHandler(d, []byte("test-secret-0123456789abcdef0123456789abcdef"), h, nil, false)
 
-		body := `{"password":"1234","display_name":"Op","enable_https":false}`
+		body := `{"password":"12345678","display_name":"Op","enable_https":false}`
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/api/gate/setup", strings.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:1234" // loopback: no one-time token needed
 		g.handleSetup(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -46,9 +47,10 @@ func TestSetupWithoutNetworkMode(t *testing.T) {
 		g := NewGateHandler(d, []byte("test-secret-0123456789abcdef0123456789abcdef"), h, nil, false)
 
 		// field-agnostic decoder: the removed key among unknown fields is ignored
-		body := `{"password":"1234","display_name":"Op","network_mode":"lan","enable_https":false}`
+		body := `{"password":"12345678","display_name":"Op","network_mode":"lan","enable_https":false}`
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/api/gate/setup", strings.NewReader(body))
+		req.RemoteAddr = "127.0.0.1:1234" // loopback: no one-time token needed
 		g.handleSetup(rec, req)
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())

@@ -323,6 +323,16 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 
 	gate := NewGateHandler(database, secret, network, limiter, effectiveTLS)
 
+	// C-02/D-24.3-02: when no master password exists yet, surface a one-time
+	// setup token at startup for initial setup from a remote address. Printed
+	// once to stdout (not added to logs); stored in the settings KV. No new
+	// surface, no migration.
+	if _, err := database.GetMasterPassword(); err != nil {
+		if token, terr := gate.EnsureSetupToken(); terr == nil && token != "" {
+			fmt.Printf("EspejoSync: token de un solo uso para el alta inicial desde red: %s\n", token)
+		}
+	}
+
 	// Load persisted network mode from DB.
 	// LAN is the default (and the only "local" mode since Local was removed).
 	// If a previous install stored "internet", auto-restart the tunnel in the

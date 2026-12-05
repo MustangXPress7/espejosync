@@ -53,6 +53,7 @@ func TestCookieFlags(t *testing.T) {
 			// First, run setup to create the operator user
 			setupBody := `{"password":"password123","display_name":"Test User","enable_https":false}`
 			setupReq := httptest.NewRequest("POST", "/api/gate/setup", strings.NewReader(setupBody))
+			setupReq.RemoteAddr = "127.0.0.1:1234" // loopback: no one-time token needed
 			setupRec := httptest.NewRecorder()
 			g.handleSetup(setupRec, setupReq)
 			if setupRec.Code != http.StatusOK {
@@ -188,6 +189,7 @@ func TestCookieFlagsNoCSRFToken(t *testing.T) {
 	// Setup
 	setupBody := `{"password":"password123","display_name":"Test User","enable_https":false}`
 	setupReq := httptest.NewRequest("POST", "/api/gate/setup", strings.NewReader(setupBody))
+	setupReq.RemoteAddr = "127.0.0.1:1234" // loopback: no one-time token needed
 	setupRec := httptest.NewRecorder()
 	g.handleSetup(setupRec, setupReq)
 	if setupRec.Code != http.StatusOK {

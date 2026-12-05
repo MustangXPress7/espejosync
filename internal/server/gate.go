@@ -5,8 +5,12 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net"
@@ -18,6 +22,66 @@ import (
 )
 
 const gateCookieName = "espejosync_gate"
+
+// setupTokenKey stores a one-time setup token in the existing settings KV.
+// No migration, no new visible surface.
+const setupTokenKey = "setup_token"
+
+// minSetupPasswordLength is the strengthened minimum for the initial master
+// password (was len < 4). Spanish message returned to the user.
+const minSetupPasswordLength = 8
+
+// errMasterPasswordSet signals a concurrent setup already created the master.
+var errMasterPasswordSet = errors.New("master password already set")
+
+// errSetupTokenConsumed signals the one-time setup token is missing/used.
+var errSetupTokenConsumed = errors.New("setup token consumed")
+
+// isLoopbackAddr reports whether ip is a loopback address (verifiable local
+// interaction). "localhost" is treated as loopback.
+func isLoopbackAddr(ip string) bool {
+	if strings.EqualFold(strings.TrimSpace(ip), "localhost") {
+		return true
+	}
+	p := net.ParseIP(strings.TrimSpace(ip))
+	return p != nil && p.IsLoopback()
+}
+
+// constantTimeEqual compares two strings in constant time.
+func constantTimeEqual(a, b string) bool {
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+// recordSetupFailure counts a failed setup attempt on the shared "gate" key.
+func (g *GateHandler) recordSetupFailure(ip string) {
+	if g.limiter != nil {
+		g.limiter.RecordFailure(ip, "gate")
+	}
+}
+
+// recordSetupSuccess resets the shared "gate" key after a successful setup.
+func (g *GateHandler) recordSetupSuccess(ip string) {
+	if g.limiter != nil {
+		g.limiter.RecordSuccess(ip, "gate")
+	}
+}
+
+// EnsureSetupToken returns the current one-time setup token, generating and
+// storing one if absent. Only meaningful before the master password exists.
+func (g *GateHandler) EnsureSetupToken() (string, error) {
+	if existing, err := g.database.GetSetting(setupTokenKey); err == nil && existing != "" {
+		return existing, nil
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	token := hex.EncodeToString(raw)
+	if err := g.database.SetSetting(setupTokenKey, token); err != nil {
+		return "", err
+	}
+	return token, nil
+}
 
 type GateHandler struct {
 	database  *db.Database
@@ -82,103 +146,161 @@ func (g *GateHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleSetup: POST /api/gate/setup {password, display_name, enable_https}
-	// (only when no master password exists yet). Setup always configures LAN
-	// automatically; Internet access is an explicit later step from the Red tab.
-	func (g *GateHandler) handleSetup(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" {
-			http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+// handleSetup: POST /api/gate/setup {password, display_name, enable_https, setup_token}
+// (only when no master password exists yet). Setup always configures LAN
+// automatically; Internet access is an explicit later step from the Red tab.
+//
+// C-02 / D-24.3-02 hardening:
+//   - initial setup is reachable only from a loopback address OR with a
+//     one-time token shown at startup (stored in the settings KV, no migration,
+//     no new visible surface); no remote registration without it;
+//   - it shares the same auth limiter key as handleValidate ("gate");
+//   - the strengthened minimum password is enforced;
+//   - SetMasterPassword + operator creation + operator id + instance name +
+//     tls preference + token consumption run in ONE transaction, so two
+//     concurrent setups produce exactly one winner and no partial state.
+func (g *GateHandler) handleSetup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	if _, err := g.database.GetMasterPassword(); err == nil {
+		slog.Warn("gate setup: master password already configured")
+		http.Error(w, `{"error":"master password already configured"}`, http.StatusConflict)
+		return
+	}
+	var req struct {
+		Password    string `json:"password"`
+		DisplayName string `json:"display_name"`
+		EnableHTTPS bool   `json:"enable_https"`
+		SetupToken  string `json:"setup_token"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+		return
+	}
+
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if ip == "" {
+		ip = r.RemoteAddr
+	}
+
+	// C-02: initial setup requires verifiable local interaction OR a one-time
+	// token shown at startup. A remote address without the token is rejected
+	// with 403 and creates no user and no master password.
+	loopback := isLoopbackAddr(ip)
+	if !loopback {
+		token, _ := g.database.GetSetting(setupTokenKey)
+		if token == "" || !constantTimeEqual(req.SetupToken, token) {
+			g.recordSetupFailure(ip)
+			http.Error(w, `{"error":"alta inicial solo desde este equipo o con token de un solo uso"}`, http.StatusForbidden)
 			return
 		}
-		if _, err := g.database.GetMasterPassword(); err == nil {
-			slog.Warn("gate setup: master password already configured")
-			http.Error(w, `{"error":"master password already configured"}`, http.StatusConflict)
-			return
-		}
-		var req struct {
-			Password    string `json:"password"`
-			DisplayName string `json:"display_name"`
-			EnableHTTPS bool   `json:"enable_https"`
-		}
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
-			return
-		}
-		if len(req.Password) < 4 {
-			http.Error(w, `{"error":"password too short (min 4 chars)"}`, http.StatusBadRequest)
-			return
-		}
-		if err := g.database.SetMasterPassword(req.Password); err != nil {
-			slog.Error("gate setup: failed to save password", "error", err)
-			http.Error(w, `{"error":"failed to save password"}`, http.StatusInternalServerError)
-			return
-		}
+	}
 
-		// Create operator user with fixed ASCII username "operator" and provided display_name
-		// Username is immutable (login, WebDAV root, sync keys); display_name is mutable visible name
-		displayName := req.DisplayName
-		if displayName == "" {
-			displayName = "Operador"
-		}
-		user, err := g.database.CreateUserWithDisplayName("operator", displayName, req.Password, "user", 107374182400)
-		if err != nil {
-			slog.Warn("gate setup: could not create default operator user", "error", err)
-		} else {
-			// Store operator user ID in settings for GateMiddleware
-			g.database.SetSetting("operator_user_id", fmt.Sprintf("%d", user.ID))
-		}
+	// Strengthened minimum password (was len < 4). Spanish message.
+	if len(req.Password) < minSetupPasswordLength {
+		g.recordSetupFailure(ip)
+		http.Error(w, fmt.Sprintf(`{"error":"la contraseña debe tener al menos %d caracteres"}`, minSetupPasswordLength), http.StatusBadRequest)
+		return
+	}
 
-		// Seed the instance name with the human display name typed at setup —
-		// never the fixed machine username "operator" (22.12-10, G-22.12-1-2:
-		// the old seed travelled as share from_name and landed verbatim as the
-		// peer's owner-contact name, rendering as a short DID). When no real
-		// human name was typed the setting stays empty so send sites omit
-		// from_name instead of sending a machine string; GetInstanceName keeps
-		// its hostname fallback for display-only uses.
-		if typedName := strings.TrimSpace(req.DisplayName); typedName != "" && typedName != "operator" {
-			g.database.SetInstanceName(typedName)
-		} else {
-			g.database.SetInstanceName("")
+	displayName := req.DisplayName
+	if displayName == "" {
+		displayName = "Operador"
+	}
+	typedName := strings.TrimSpace(req.DisplayName)
+	instanceName := ""
+	if typedName != "" && typedName != "operator" {
+		instanceName = typedName
+	}
+	tlsValue := "0"
+	if req.EnableHTTPS {
+		tlsValue = "1"
+	}
+
+	errSetup := g.database.WithTx(func(tx *sql.Tx) error {
+		// Re-check inside the transaction: another concurrent setup may have
+		// committed first. SQLite immediate-lock serializes writers; the recheck
+		// makes exactly one winner regardless of interleaving.
+		if _, err := g.database.GetSettingTx(tx, "master_password_hash"); err == nil {
+			return errMasterPasswordSet
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return err
 		}
-
-		// Persist the HTTPS preference chosen in the setup form (default off for
-		// old clients). The listener keeps serving HTTP through the setup — no
-		// hot-swap — and the toggle applies on the next boot.
-		v := "0"
-		if req.EnableHTTPS {
-			v = "1"
-		}
-		g.database.SetSetting("tls_enabled", v)
-
-		// Setup always configures LAN automatically (D-09); the network_mode choice
-		// was removed from the setup contract (D-08). Internet access is configured
-		// later from the Red tab.
-		if g.network != nil {
-			go g.network.EnableLANInternal()
-
-			// Auto-attempt firewall rules server-side. This is best-effort: the setup
-			// response never fails because of it (needs_admin is a UI hint, not an
-			// error). Persist the outcome so the post-setup UI and the network
-			// diagnostic checklist can surface the admin hint later.
-			rulesAdded, needsAdmin, fwErr := g.network.ensureFirewallRules()
-			switch {
-			case fwErr != nil:
-				slog.Error("gate setup: firewall rules attempt failed", "error", fwErr)
-				g.database.SetSetting("firewall_setup_result", "error")
-			case rulesAdded:
-				g.database.SetSetting("firewall_setup_result", "ok")
-			case needsAdmin:
-				g.database.SetSetting("firewall_setup_result", "needs_admin")
-			default:
-				g.database.SetSetting("firewall_setup_result", "skipped_existing")
+		if !loopback {
+			token, _ := g.database.GetSettingTx(tx, setupTokenKey)
+			if token == "" || !constantTimeEqual(req.SetupToken, token) {
+				return errSetupTokenConsumed
+			}
+			if err := g.database.SetSettingTx(tx, setupTokenKey, ""); err != nil {
+				return err
 			}
 		}
-
-		g.setSessionCookie(w)
-		slog.Info("gate setup complete", "username", "operator", "display_name", displayName)
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"message": "master password configured"})
+		if err := g.database.SetMasterPasswordTx(tx, req.Password); err != nil {
+			return err
+		}
+		user, err := g.database.CreateUserWithDisplayNameTx(tx, "operator", displayName, req.Password, "user", 107374182400)
+		if err != nil {
+			return err
+		}
+		if err := g.database.SetSettingTx(tx, "operator_user_id", fmt.Sprintf("%d", user.ID)); err != nil {
+			return err
+		}
+		// Seed instance name (never the machine username; empty when untyped).
+		if err := g.database.SetSettingTx(tx, "instance_name", instanceName); err != nil {
+			return err
+		}
+		if err := g.database.SetSettingTx(tx, "tls_enabled", tlsValue); err != nil {
+			return err
+		}
+		return nil
+	})
+	if errSetup != nil {
+		switch {
+		case errors.Is(errSetup, errMasterPasswordSet):
+			slog.Warn("gate setup: master password already configured")
+			http.Error(w, `{"error":"master password already configured"}`, http.StatusConflict)
+		case errors.Is(errSetup, errSetupTokenConsumed):
+			g.recordSetupFailure(ip)
+			http.Error(w, `{"error":"alta inicial solo desde este equipo o con token de un solo uso"}`, http.StatusForbidden)
+		default:
+			slog.Error("gate setup: failed to complete atomic setup", "error", errSetup)
+			http.Error(w, `{"error":"failed to save password"}`, http.StatusInternalServerError)
+		}
+		return
 	}
+	g.recordSetupSuccess(ip)
+
+	// Setup always configures LAN automatically (D-09); the network_mode choice
+	// was removed from the setup contract (D-08). Internet access is configured
+	// later from the Red tab.
+	if g.network != nil {
+		go g.network.EnableLANInternal()
+
+		// Auto-attempt firewall rules server-side. This is best-effort: the setup
+		// response never fails because of it (needs_admin is a UI hint, not an
+		// error). Persist the outcome so the post-setup UI and the network
+		// diagnostic checklist can surface the admin hint later.
+		rulesAdded, needsAdmin, fwErr := g.network.ensureFirewallRules()
+		switch {
+		case fwErr != nil:
+			slog.Error("gate setup: firewall rules attempt failed", "error", fwErr)
+			g.database.SetSetting("firewall_setup_result", "error")
+		case rulesAdded:
+			g.database.SetSetting("firewall_setup_result", "ok")
+		case needsAdmin:
+			g.database.SetSetting("firewall_setup_result", "needs_admin")
+		default:
+			g.database.SetSetting("firewall_setup_result", "skipped_existing")
+		}
+	}
+
+	g.setSessionCookie(w)
+	slog.Info("gate setup complete", "username", "operator", "display_name", displayName)
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"message": "master password configured"})
+}
 
 // handleValidate: POST /api/gate/validate {password} -> set cookie if correct
 func (g *GateHandler) handleValidate(w http.ResponseWriter, r *http.Request) {

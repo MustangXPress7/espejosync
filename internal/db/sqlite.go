@@ -1481,6 +1481,22 @@ func (db *Database) SetSetting(key, value string) error {
 	return err
 }
 
+// GetSettingTx reads a settings key inside an open transaction.
+func (db *Database) GetSettingTx(tx *sql.Tx, key string) (string, error) {
+	var value string
+	err := tx.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&value)
+	if err != nil {
+		return "", err
+	}
+	return value, nil
+}
+
+// SetSettingTx writes a settings key inside an open transaction.
+func (db *Database) SetSettingTx(tx *sql.Tx, key, value string) error {
+	_, err := tx.Exec(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, value)
+	return err
+}
+
 // HostedProjectOwnerDIDKey is the settings key that binds a hosted project to
 // the DID of the authority that created it. The hub writes this at join/accept
 // time and reads it when verifying an owner delegation, so a token's self-issued
@@ -1554,11 +1570,20 @@ func (db *Database) GetMasterPassword() (string, error) {
 }
 
 func (db *Database) SetMasterPassword(password string) error {
+	return db.WithTx(func(tx *sql.Tx) error {
+		return db.SetMasterPasswordTx(tx, password)
+	})
+}
+
+// SetMasterPasswordTx hashes and stores the master password inside an open
+// transaction so it can share one atomic unit with other writes (e.g. operator
+// creation at initial setup).
+func (db *Database) SetMasterPasswordTx(tx *sql.Tx, password string) error {
 	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		return err
 	}
-	return db.SetSetting("master_password_hash", string(hash))
+	return db.SetSettingTx(tx, "master_password_hash", string(hash))
 }
 
 func (db *Database) GetOperatorUserID() (int64, error) {
@@ -2003,6 +2028,20 @@ func (db *Database) DeleteIncomingShare(id int64) error {
 }
 
 func (db *Database) CreateUser(username, password, role string, quotaBytes int64) (*User, error) {
+	var user *User
+	err := db.WithTx(func(tx *sql.Tx) error {
+		var err error
+		user, err = db.CreateUserTx(tx, username, password, role, quotaBytes)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// CreateUserTx creates a user inside an open transaction.
+func (db *Database) CreateUserTx(tx *sql.Tx, username, password, role string, quotaBytes int64) (*User, error) {
 	if err := validateUsername(username); err != nil {
 		return nil, err
 	}
@@ -2018,7 +2057,7 @@ func (db *Database) CreateUser(username, password, role string, quotaBytes int64
 		quotaBytes = 107374182400
 	}
 
-	result, err := db.conn.Exec(
+	result, err := tx.Exec(
 		`INSERT INTO users (username, password_hash, role, quota_bytes, confirmed) VALUES (?, ?, ?, ?, 1)`,
 		username, string(hash), role, quotaBytes,
 	)
@@ -2039,6 +2078,20 @@ func (db *Database) CreateUser(username, password, role string, quotaBytes int64
 
 // CreateUserWithDisplayName creates a user with both username and display_name.
 func (db *Database) CreateUserWithDisplayName(username, displayName, password, role string, quotaBytes int64) (*User, error) {
+	var user *User
+	err := db.WithTx(func(tx *sql.Tx) error {
+		var err error
+		user, err = db.CreateUserWithDisplayNameTx(tx, username, displayName, password, role, quotaBytes)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return user, nil
+}
+
+// CreateUserWithDisplayNameTx creates a user inside an open transaction.
+func (db *Database) CreateUserWithDisplayNameTx(tx *sql.Tx, username, displayName, password, role string, quotaBytes int64) (*User, error) {
 	if err := validateUsername(username); err != nil {
 		return nil, err
 	}
@@ -2057,7 +2110,7 @@ func (db *Database) CreateUserWithDisplayName(username, displayName, password, r
 		quotaBytes = 107374182400
 	}
 
-	result, err := db.conn.Exec(
+	result, err := tx.Exec(
 		`INSERT INTO users (username, display_name, password_hash, role, quota_bytes, confirmed) VALUES (?, ?, ?, ?, ?, 1)`,
 		username, displayName, string(hash), role, quotaBytes,
 	)
@@ -7517,6 +7570,18 @@ func (db *Database) SetPendingChangeApplied(id int64, snapshotPath string, autoR
 		`UPDATE parking SET state = 'applied', raw_status = 'applied', snapshot_path = ?, applied_at = CURRENT_TIMESTAMP, auto_revert_at = ?, updated_at = CURRENT_TIMESTAMP
 		 WHERE id = ? AND source = 'pending_changes'`,
 		snapshotPath, autoRevertAt.Format(time.RFC3339), id,
+	)
+	return err
+}
+
+// SetPendingChangeAppliedNoAutoRevert marks a pending change applied without an
+// automatic-revert deadline (auto_revert_at stays NULL). Used by /api/sync/review
+// where no auto-revert window exists; only an explicit decision reverts.
+func (db *Database) SetPendingChangeAppliedNoAutoRevert(id int64, snapshotPath string, txs ...*sql.Tx) error {
+	_, err := db.exec(firstTx(txs),
+		`UPDATE parking SET state = 'applied', raw_status = 'applied', snapshot_path = ?, applied_at = CURRENT_TIMESTAMP, auto_revert_at = NULL, updated_at = CURRENT_TIMESTAMP
+		 WHERE id = ? AND source = 'pending_changes'`,
+		snapshotPath, id,
 	)
 	return err
 }

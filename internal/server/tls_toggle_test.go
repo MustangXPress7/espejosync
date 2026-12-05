@@ -239,9 +239,10 @@ func TestTLTSetupPersistsEnableHTTPS(t *testing.T) {
 	h := newTestNetworkHandler(t, d)
 	g := NewGateHandler(d, []byte("test-secret-0123456789abcdef0123456789abcdef"), h, nil, false)
 
-	body := `{"password":"1234","display_name":"Op","enable_https":true}`
+	body := `{"password":"12345678","display_name":"Op","enable_https":true}`
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/api/gate/setup", strings.NewReader(body))
+	req.RemoteAddr = "127.0.0.1:1234" // loopback: no one-time token needed
 	g.handleSetup(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
@@ -256,9 +257,10 @@ func TestTLTSetupPersistsEnableHTTPS(t *testing.T) {
 	h2 := newTestNetworkHandler(t, d2)
 	g2 := NewGateHandler(d2, []byte("test-secret-0123456789abcdef0123456789abcdef"), h2, nil, false)
 
-	body2 := `{"password":"1234","display_name":"Op"}`
+	body2 := `{"password":"12345678","display_name":"Op"}`
 	rec2 := httptest.NewRecorder()
 	req2 := httptest.NewRequest("POST", "/api/gate/setup", strings.NewReader(body2))
+	req2.RemoteAddr = "127.0.0.1:1234" // loopback: no one-time token needed
 	g2.handleSetup(rec2, req2)
 	if rec2.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec2.Code, rec2.Body.String())
