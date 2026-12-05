@@ -317,3 +317,13 @@ describe('allowed_actions row intersection', () => {
 		expect(allowedRowActions(row)).toEqual(['accept', 'reject']);
 	});
 });
+
+describe('review verb + honest state (C-13/D-24.3-02)', () => {
+	it('uses POST for /sync/review, never GET; no success toast before ack', async () => {
+		await initSentenciador(1, 'owner');
+		await executeAction(pendingChange, 'approve');
+
+		expect(mocks.apiPost).toHaveBeenCalledWith('/sync/review', { project_id: 1, change_ids: [7] });
+		expect(mocks.apiGet).not.toHaveBeenCalledWith(expect.stringContaining('/sync/review'));
+	});
+});

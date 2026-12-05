@@ -465,3 +465,8 @@ describe('aviso de capacidad persistente (D-18 / INV-12)', () => {
         expect(html).toContain('&lt;script&gt;');
     });
 });
+describe('review verb + honest parked state (C-13/D-24.3-02)', () => {
+	it('never labels parked as applied', () => {
+		expect(getParkingStateLabel({ state: 'parked' })).not.toBe(getParkingStateLabel({ state: 'applied' }));
+	});
+});

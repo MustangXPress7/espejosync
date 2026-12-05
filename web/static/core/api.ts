@@ -212,7 +212,7 @@ export const syncApi = {
 	pull: (projectId: number, data: any) => api.post('/sync/pull', { project_id: projectId, ...data }),
 	file: (projectId: number, path: string) => api.get(`/sync/file?project_id=${projectId}&path=${encodeURIComponent(path)}`),
 	manifest: (projectId: number) => api.get(`/sync/manifest?project_id=${projectId}`),
-	review: (projectId: number) => api.get(`/sync/review?project_id=${projectId}`),
+	review: (projectId: number, changeIds: number[]) => api.post('/sync/review', { project_id: projectId, change_ids: changeIds }),
 	decide: (projectId: number, data: any) => api.post('/sync/decide', { project_id: projectId, ...data }),
 	forcePush: (projectId: number) => api.post('/sync/force-push', { project_id: projectId }),
 	pushToServer: (data: any) => api.post('/sync/push-to-server', data),
