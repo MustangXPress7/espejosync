@@ -1201,6 +1201,10 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 	})
 	if signErr != nil {
 		slog.Warn("network/share: could not sign share-incoming", "error", signErr)
+		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
+			"error": "no se pudo firmar la invitación con la identidad de la autoridad",
+		})
+		return
 	}
 	// WR-09-03 (D-02): this is the second Conexiones entry for a card invite.
 	// It feeds the SAME parked queue as /api/projects/members instead of
