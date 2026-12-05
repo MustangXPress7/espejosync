@@ -2,7 +2,6 @@
 package testutil
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -53,6 +52,3 @@ func CreateSparseFile(path string, size int64) (int64, error) {
 	}
 	return got, nil
 }
-
-// errNotImplemented is used while the platform implementation is wired up.
-var errNotImplemented = errors.New("testutil: not implemented")
