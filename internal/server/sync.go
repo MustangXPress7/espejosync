@@ -405,15 +405,17 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Stage file content for upload/move ops.
+		stagedKey := ""
 		if op.Type == "upload" || op.Type == "move" {
-			if err := h.stagePendingFile(r, projectID, projectDir, h.StorageRoot, userID, op.Path); err != nil {
+			stagedKey = newStagingKey()
+			if err := h.stagePendingFile(r, projectID, projectDir, h.StorageRoot, userID, op.Path, stagedKey); err != nil {
 				slog.Warn("sync/push: stagePendingFile failed", "path", op.Path, "error", err)
 				http.Error(w, `{"error":"no se pudo preparar `+op.Path+`: `+err.Error()+`. Revise los permisos de escritura de la ruta indicada."}`, http.StatusBadRequest)
 				return
 			}
 		}
 
-		id, err := h.Database.CreatePendingChangeFull(projectID, userID, op.Type, op.TargetPath, op.Path, details, instanceID, instanceName, contentHash)
+		id, err := h.Database.CreatePendingChangeFullWithStagedKey(projectID, userID, op.Type, op.TargetPath, op.Path, details, instanceID, instanceName, contentHash, stagedKey)
 		if err != nil {
 			slog.Error("sync/push: failed to record change", "error", err)
 			continue
@@ -547,7 +549,7 @@ func stagingDir(projectID int64, projectDir, storageRoot, tempDir string, userID
 // roots the writer used. Reads must never assume the primary root: the bytes
 // may be in the project's .pending or in the app-owned staging dir, and which
 // one is used depends on the write permissions at push time.
-func stagedFile(projectID int64, projectDir, storageRoot, tempDir string, userID int64, rel string) (string, error) {
+func stagedFile(projectID int64, projectDir, storageRoot, tempDir string, userID int64, rel, stagedKey string) (string, error) {
 	var tried []string
 	roots := stagingRoots(projectID, projectDir, storageRoot, tempDir)
 	// Backward compat: chunked uploads (upload.go) still stage under
@@ -556,6 +558,36 @@ func stagedFile(projectID int64, projectDir, storageRoot, tempDir string, userID
 	if projectDir != "" {
 		roots = append(roots, filepath.Join(projectDir, ".pending"))
 	}
+	rel = normalizedStagingRel(rel)
+	// 1) Keyed path (24.3-05): unique per change, no user+rel collision.
+	if stagedKey != "" {
+		for _, root := range roots {
+			candidate := filepath.Join(root, filepath.FromSlash(stagedKeyRelPath(stagedKey)))
+			if _, err := os.Stat(candidate); err == nil {
+				return candidate, nil
+			}
+			tried = append(tried, candidate)
+		}
+	}
+	// 2) Case-safe sidecar pointer (rel -> key) for keyed staging when key unknown.
+	sidecar := stagedSidecarRelPath(userID, rel)
+	for _, root := range roots {
+		sc := filepath.Join(root, filepath.FromSlash(sidecar))
+		b, err := os.ReadFile(sc)
+		if err != nil {
+			continue
+		}
+		key := strings.TrimSpace(string(b))
+		if key == "" {
+			continue
+		}
+		candidate := filepath.Join(root, filepath.FromSlash(stagedKeyRelPath(key)))
+		if _, err := os.Stat(candidate); err == nil {
+			return candidate, nil
+		}
+		tried = append(tried, candidate)
+	}
+	// 3) Legacy fallback (rows/files created before staged_key). Do not delete.
 	for _, root := range roots {
 		candidate := filepath.Join(root, strconv.FormatInt(userID, 10), filepath.FromSlash(rel))
 		if _, err := os.Stat(candidate); err == nil {
@@ -569,141 +601,41 @@ func stagedFile(projectID int64, projectDir, storageRoot, tempDir string, userID
 	return "", fmt.Errorf("staged file not found: %s", strings.Join(tried, ", "))
 }
 
-// stagePendingFile stores an uploaded part under <stagingDir>/<userID>/<rel>.
-// Uses pathguard for canonical root boundary and post-open identity verification.
-func (h *SyncHandler) stagePendingFile(r *http.Request, projectID int64, projectDir, storageRoot string, userID int64, rel string) error {
-	fileHeaders := r.MultipartForm.File[rel]
-	if len(fileHeaders) == 0 {
-		base := filepath.Base(rel)
-		if base != rel {
-			fileHeaders = r.MultipartForm.File[base]
-		}
-	}
-	// Match by basename across all keys (handles path-separator or
-	// normalization mismatches between sender and receiver).
-	if len(fileHeaders) == 0 {
-		for k, fh := range r.MultipartForm.File {
-			if filepath.Base(k) == filepath.Base(rel) {
-				fileHeaders = fh
-				break
-			}
-		}
-	}
-	// Match by the part's filename (Content-Disposition filename) when the
-	// field name does not match (some clients send the path only in the
-	// filename, not in the field name).
-	if len(fileHeaders) == 0 {
-		for _, fh := range r.MultipartForm.File {
-			if len(fh) > 0 && fh[0].Filename != "" && filepath.Base(fh[0].Filename) == filepath.Base(rel) {
-				fileHeaders = fh
-				break
-			}
-		}
-	}
-	if len(fileHeaders) == 0 && len(r.MultipartForm.File) == 1 {
-		for _, fh := range r.MultipartForm.File {
-			fileHeaders = fh
-			break
-		}
-	}
-	if len(fileHeaders) == 0 {
-		available := make([]string, 0, len(r.MultipartForm.File))
-		names := make([]string, 0, len(r.MultipartForm.File))
-		for k, fh := range r.MultipartForm.File {
-			available = append(available, k)
-			if len(fh) > 0 {
-				names = append(names, fh[0].Filename)
-			}
-		}
-		slog.Warn("stagePendingFile: no file part", "rel", rel, "available_keys", available, "filenames", names)
-		return fmt.Errorf("no file part for %s", rel)
-	}
-	src, err := fileHeaders[0].Open()
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-
-	base, err := stagingDir(projectID, projectDir, storageRoot, h.TempDir, userID)
-	if err != nil {
-		return err
-	}
-	pendingRel := filepath.ToSlash(filepath.Join(fmt.Sprintf("%d", userID), filepath.FromSlash(rel)))
-	pendingRel = filepath.Clean(pendingRel)
-
-	// Use pathguard to resolve and validate the pending path
-	absTarget, relPath, err := ResolvePath(base, pendingRel)
-	if err != nil {
-		return fmt.Errorf("resolve pending path: %w", err)
-	}
-
-	root, err := OpenRoot(base)
-	if err != nil {
-		return fmt.Errorf("open root: %w", err)
-	}
-	defer root.Close()
-
-	// Create parent directories.
-	parentRel := filepath.Dir(relPath)
-	if parentRel != "." && parentRel != "" {
-		if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
-			return err
-		}
-	}
-
-	dst, err := root.OpenFile(relPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-	if err != nil {
-		return err
-	}
-
-	// Post-open identity verification for critical write
-	if !VerifyHandleIdentity(root, dst, base, relPath) {
-		dst.Close()
-		return fmt.Errorf("post-open identity mismatch")
-	}
-
-	if _, err := sync.CopyLarge(dst, src); err != nil {
-		dst.Close()
-		return err
-	}
-	return dst.Close()
+func newStagingKey() string {
+	return newUploadID()
 }
 
-// StagePendingFile is a package-level function for staging files in the pending directory.
-// Used by both SyncHandler and BridgeHandler.
-func StagePendingFile(r *http.Request, projectID int64, projectDir, storageRoot, tempDir string, userID int64, rel string) error {
+func stagedKeyRelPath(stagedKey string) string {
+	return filepath.ToSlash(filepath.Join("by-key", filepath.Clean(stagedKey)))
+}
+
+// stagedSidecarRelPath stores a case-safe pointer (rel -> staged_key) so lookups
+// without a known key (bridge forward, legacy callers) can resolve the key-based
+// blob. The rel is hex-encoded to preserve case on Windows.
+func stagedSidecarRelPath(userID int64, rel string) string {
+	name := hex.EncodeToString([]byte(filepath.ToSlash(filepath.Clean(filepath.FromSlash(rel))))) + ".key"
+	return filepath.ToSlash(filepath.Join(fmt.Sprintf("%d", userID), ".staging-keys", name))
+}
+
+func normalizedStagingRel(rel string) string {
+	return filepath.ToSlash(filepath.Clean(filepath.FromSlash(strings.TrimPrefix(rel, "/"))))
+}
+
+func stagePendingFileWithKey(r *http.Request, projectID int64, projectDir, storageRoot, tempDir string, userID int64, rel, stagedKey string) error {
+	rel = normalizedStagingRel(rel)
+	if stagedKey == "" {
+		return fmt.Errorf("staged key required")
+	}
+	// Exact match only (24.3-05 / C-05): the multipart part key must equal the
+	// normalized operation path. Basename/filename/single-part fallbacks removed.
 	fileHeaders := r.MultipartForm.File[rel]
 	if len(fileHeaders) == 0 {
-		base := filepath.Base(rel)
-		if base != rel {
-			fileHeaders = r.MultipartForm.File[base]
-		}
-	}
-	// Match by basename across all keys (handles path-separator or
-	// normalization mismatches between sender and receiver).
-	if len(fileHeaders) == 0 {
+		// Accept only an exact normalized match (slash-canonical). No basename/filename fallbacks.
 		for k, fh := range r.MultipartForm.File {
-			if filepath.Base(k) == filepath.Base(rel) {
+			if normalizedStagingRel(k) == rel {
 				fileHeaders = fh
 				break
 			}
-		}
-	}
-	// Match by the part's filename (Content-Disposition filename) when the
-	// field name does not match (some clients send the path only in the
-	// filename, not in the field name).
-	if len(fileHeaders) == 0 {
-		for _, fh := range r.MultipartForm.File {
-			if len(fh) > 0 && fh[0].Filename != "" && filepath.Base(fh[0].Filename) == filepath.Base(rel) {
-				fileHeaders = fh
-				break
-			}
-		}
-	}
-	if len(fileHeaders) == 0 && len(r.MultipartForm.File) == 1 {
-		for _, fh := range r.MultipartForm.File {
-			fileHeaders = fh
-			break
 		}
 	}
 	if len(fileHeaders) == 0 {
@@ -728,14 +660,6 @@ func StagePendingFile(r *http.Request, projectID int64, projectDir, storageRoot,
 	if err != nil {
 		return err
 	}
-	pendingRel := filepath.ToSlash(filepath.Join(fmt.Sprintf("%d", userID), filepath.FromSlash(rel)))
-	pendingRel = filepath.Clean(pendingRel)
-
-	// Use pathguard to resolve and validate the pending path
-	absTarget, relPath, err := ResolvePath(base, pendingRel)
-	if err != nil {
-		return fmt.Errorf("resolve pending path: %w", err)
-	}
 
 	root, err := OpenRoot(base)
 	if err != nil {
@@ -743,30 +667,68 @@ func StagePendingFile(r *http.Request, projectID int64, projectDir, storageRoot,
 	}
 	defer root.Close()
 
-	// Create parent directories.
-	parentRel := filepath.Dir(relPath)
-	if parentRel != "." && parentRel != "" {
-		if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
-			return err
-		}
+	// Store bytes at a key-derived path (never user+rel) so two pushes of the
+	// same rel (or case-colliding rels on Windows) cannot mix bytes.
+	keyRel := stagedKeyRelPath(stagedKey)
+	absTarget, relPath, err := ResolvePath(base, keyRel)
+	if err != nil {
+		return fmt.Errorf("resolve pending path: %w", err)
 	}
-
+	if err := os.MkdirAll(filepath.Dir(absTarget), 0o755); err != nil {
+		return err
+	}
 	dst, err := root.OpenFile(relPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
 	if err != nil {
 		return err
 	}
-
-	// Post-open identity verification for critical write
 	if !VerifyHandleIdentity(root, dst, base, relPath) {
 		dst.Close()
 		return fmt.Errorf("post-open identity mismatch")
 	}
-
 	if _, err := sync.CopyLarge(dst, src); err != nil {
 		dst.Close()
+		_ = root.Remove(relPath)
 		return err
 	}
-	return dst.Close()
+	if err := dst.Close(); err != nil {
+		return err
+	}
+
+	// Write a case-safe sidecar pointer (rel -> key) for lookups that do not
+	// carry the staged_key (bridge forward / legacy read fallback by rel).
+	sidecarRel := stagedSidecarRelPath(userID, rel)
+	absSide, sideRelPath, err := ResolvePath(base, sidecarRel)
+	if err != nil {
+		return fmt.Errorf("resolve staging sidecar: %w", err)
+	}
+	if err := os.MkdirAll(filepath.Dir(absSide), 0o755); err != nil {
+		return err
+	}
+	sf, err := root.OpenFile(sideRelPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		return err
+	}
+	if !VerifyHandleIdentity(root, sf, base, sideRelPath) {
+		sf.Close()
+		return fmt.Errorf("post-open identity mismatch")
+	}
+	if _, err := sf.Write([]byte(stagedKey)); err != nil {
+		sf.Close()
+		return err
+	}
+	return sf.Close()
+}
+
+// stagePendingFile stores an uploaded part under a key-derived staging path.
+// Uses pathguard for canonical root boundary and post-open identity verification.
+func (h *SyncHandler) stagePendingFile(r *http.Request, projectID int64, projectDir, storageRoot string, userID int64, rel, stagedKey string) error {
+	return stagePendingFileWithKey(r, projectID, projectDir, storageRoot, h.TempDir, userID, rel, stagedKey)
+}
+
+// StagePendingFile is a package-level function for staging files in the pending directory.
+// Used by both SyncHandler and BridgeHandler.
+func StagePendingFile(r *http.Request, projectID int64, projectDir, storageRoot, tempDir string, userID int64, rel string) error {
+	return stagePendingFileWithKey(r, projectID, projectDir, storageRoot, tempDir, userID, rel, newStagingKey())
 }
 
 // classificationFingerprint is the stable X-EspejoSync-Rules header value.
@@ -1711,7 +1673,7 @@ func (h *SyncHandler) applyChange(projectDir string, change *db.PendingChange, s
 		// Apply the change: copy from wherever the push staged the bytes (the
 		// project's .pending when it was writable, otherwise the app-owned
 		// staging dir) to the final location.
-		pendingPath, err := stagedFile(change.ProjectID, projectDir, h.StorageRoot, h.TempDir, change.UserID, change.TargetPath)
+		pendingPath, err := stagedFile(change.ProjectID, projectDir, h.StorageRoot, h.TempDir, change.UserID, change.TargetPath, change.StagedKey)
 		if err != nil {
 			return fmt.Errorf("locate staged file: %w", err)
 		}

@@ -175,10 +175,13 @@ func (h *SyncHandler) sweepStaleUploads() {
 	var stale []staleSess
 	now := time.Now()
 	uploadMu.Lock()
+	live := make(map[string]struct{}, len(uploads))
 	for id, s := range uploads {
+		live[id] = struct{}{}
 		if now.Sub(s.CreatedAt) > 24*time.Hour && now.Sub(s.UpdatedAt()) > 24*time.Hour {
 			stale = append(stale, staleSess{id: id, projectID: s.ProjectID})
 			delete(uploads, id)
+			delete(live, id)
 		}
 	}
 	uploadMu.Unlock()
@@ -187,11 +190,63 @@ func (h *SyncHandler) sweepStaleUploads() {
 			os.Remove(h.uploadBlobPath(projectDirFor(project, h.StorageRoot), s.id))
 		}
 	}
+
+	// GC orphan upload blobs (not in any live session) and orphan staged keys
+	// (no active pending/applied row). Never touch live session blobs.
+	activeKeys, _ := h.Database.ActivePendingChangeStagedKeys()
+	projects, err := h.Database.ListAllProjects()
+	if err != nil {
+		return
+	}
+	for _, p := range projects {
+		projectDir := projectDirFor(&p, h.StorageRoot)
+		// Orphan blobs: .espejosync/uploads/*.blob not belonging to a live session.
+		uploadsDir := filepath.Join(projectDir, ".espejosync", "uploads")
+		if entries, err := os.ReadDir(uploadsDir); err == nil {
+			for _, e := range entries {
+				if e.IsDir() || !strings.HasSuffix(e.Name(), ".blob") {
+					continue
+				}
+				id := strings.TrimSuffix(e.Name(), ".blob")
+				if _, ok := live[id]; ok {
+					continue
+				}
+				info, err := e.Info()
+				if err == nil && now.Sub(info.ModTime()) < 10*time.Minute {
+					continue
+				}
+				_ = os.Remove(filepath.Join(uploadsDir, e.Name()))
+			}
+		}
+		// Orphan staged keys: by-key/* not referenced by any active pending change.
+		for _, root := range stagingRoots(p.ID, projectDir, h.StorageRoot, h.TempDir) {
+			byKeyDir := filepath.Join(root, "by-key")
+			entries, err := os.ReadDir(byKeyDir)
+			if err != nil {
+				continue
+			}
+			for _, e := range entries {
+				if e.IsDir() {
+					continue
+				}
+				key := e.Name()
+				if _, ok := activeKeys[key]; ok {
+					continue
+				}
+				info, err := e.Info()
+				if err == nil && now.Sub(info.ModTime()) < 10*time.Minute {
+					// Grace period: in-flight push may have staged but not yet inserted row.
+					continue
+				}
+				_ = os.Remove(filepath.Join(byKeyDir, key))
+			}
+		}
+	}
 }
 
 // commitUploadSession verifies the assembled blob (size + total SHA-256),
-// stages it under .pending/<uid>/<rel> as a PendingChange and removes the
-// session. Shared by the HTTP complete endpoint and the WebRTC path.
+// stages it under a key-derived path as a PendingChange and removes the session.
+// Shared by the HTTP complete endpoint and the WebRTC path.
 // Uses pathguard for canonical root boundary and post-open identity verification.
 func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int64, error) {
 	if sess.Received != sess.Size {
@@ -233,36 +288,68 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 		return 0, fmt.Errorf("total sha256 mismatch")
 	}
 
-	pendingRel := filepath.ToSlash(filepath.Join(".pending", fmt.Sprintf("%d", sess.UserID), filepath.FromSlash(sess.RelPath)))
-	pendingRel = filepath.Clean(pendingRel)
-	_, pendingRelPath, err := ResolvePath(projectDir, pendingRel)
+	// Stage at a key-derived path (24.3-05 / C-05): never user+rel.
+	stagedKey := newStagingKey()
+	base, err := stagingDir(sess.ProjectID, projectDir, h.StorageRoot, h.TempDir, sess.UserID)
+	if err != nil {
+		return 0, fmt.Errorf("failed to stage upload")
+	}
+	stageRoot, err := OpenRoot(base)
+	if err != nil {
+		return 0, fmt.Errorf("open root: %w", err)
+	}
+	defer stageRoot.Close()
+
+	keyRel := stagedKeyRelPath(stagedKey)
+	absKey, keyRelPath, err := ResolvePath(base, keyRel)
 	if err != nil {
 		return 0, fmt.Errorf("resolve pending path: %w", err)
 	}
-
-	// Create parent directories for pending
-	parentRel := filepath.Dir(pendingRelPath)
-	if parentRel != "." && parentRel != "" {
-		if err := root.MkdirAll(parentRel, 0o755); err != nil {
-			return 0, fmt.Errorf("failed to stage upload")
-		}
-	}
-
-	// Rename blob to pending through root
-	if err := root.Rename(blobRelPath, pendingRelPath); err != nil {
+	if err := os.MkdirAll(filepath.Dir(absKey), 0o755); err != nil {
 		return 0, fmt.Errorf("failed to stage upload")
 	}
-
-	// Post-open identity verification for the published file
-	pendingFile, err := root.OpenFile(pendingRelPath, os.O_RDONLY, 0)
+	// Move the verified blob into key staging. Copy+remove for cross-root safety.
+	src, err := root.OpenFile(blobRelPath, os.O_RDONLY, 0)
 	if err != nil {
-		return 0, fmt.Errorf("failed to open staged file for verification")
+		return 0, fmt.Errorf("failed to open upload")
 	}
-	if !VerifyHandleIdentity(root, pendingFile, projectDir, pendingRelPath) {
-		pendingFile.Close()
-		return 0, fmt.Errorf("post-open identity mismatch on staged file")
+	dst, err := stageRoot.OpenFile(keyRelPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		src.Close()
+		return 0, fmt.Errorf("failed to stage upload")
 	}
-	pendingFile.Close()
+	if !VerifyHandleIdentity(stageRoot, dst, base, keyRelPath) {
+		dst.Close()
+		src.Close()
+		return 0, fmt.Errorf("post-open identity mismatch")
+	}
+	if _, err := sync.CopyLarge(dst, src); err != nil {
+		dst.Close()
+		src.Close()
+		_ = stageRoot.Remove(keyRelPath)
+		return 0, fmt.Errorf("failed to stage upload")
+	}
+	if err := dst.Close(); err != nil {
+		src.Close()
+		return 0, fmt.Errorf("failed to stage upload")
+	}
+	src.Close()
+	// Remove blob after successful copy.
+	_ = root.Remove(blobRelPath)
+
+	// Case-safe sidecar pointer (rel -> key) for lookups without staged_key.
+	sidecarRel := stagedSidecarRelPath(sess.UserID, normalizedStagingRel(sess.RelPath))
+	absSide, sideRelPath, err := ResolvePath(base, sidecarRel)
+	if err == nil {
+		if mkErr := os.MkdirAll(filepath.Dir(absSide), 0o755); mkErr == nil {
+			if sf, oerr := stageRoot.OpenFile(sideRelPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644); oerr == nil {
+				if VerifyHandleIdentity(stageRoot, sf, base, sideRelPath) {
+					_, _ = sf.Write([]byte(stagedKey))
+				}
+				_ = sf.Close()
+			}
+		}
+	}
 
 	instanceID := sess.InstanceID
 	if instanceID == "" {
@@ -279,14 +366,14 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 	if sess.SourcePath != "" {
 		action = "move"
 		sourcePath = sess.SourcePath
-		details = fmt.Sprintf("Mover %s → %s", sess.SourcePath, sess.RelPath)
-		activity = fmt.Sprintf("Movimiento por chunks completado: %s → %s (%s)", sess.SourcePath, sess.RelPath, humanIBytes(sess.Size))
+		details = fmt.Sprintf("Mover %s ??' %s", sess.SourcePath, sess.RelPath)
+		activity = fmt.Sprintf("Movimiento por chunks completado: %s ??' %s (%s)", sess.SourcePath, sess.RelPath, humanIBytes(sess.Size))
 	}
 	changeID, err := func() (int64, error) {
 		var changeID int64
 		err := h.Database.WithTx(func(tx *sql.Tx) error {
-			id, err := h.Database.CreatePendingChangeFull(
-				sess.ProjectID, sess.UserID, action, sourcePath, sess.RelPath, details, instanceID, sess.InstanceName, "", tx)
+			id, err := h.Database.CreatePendingChangeFullWithStagedKey(
+				sess.ProjectID, sess.UserID, action, sourcePath, sess.RelPath, details, instanceID, sess.InstanceName, "", stagedKey, tx)
 			if err != nil {
 				return err
 			}
@@ -302,8 +389,8 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 		return changeID, err
 	}()
 	if err != nil {
-		// Roll back the rename so the client can retry cleanly.
-		root.Rename(pendingRelPath, blobRelPath)
+		// Best-effort cleanup of staged key; GC will also collect orphans.
+		_ = stageRoot.Remove(keyRelPath)
 		return 0, fmt.Errorf("failed to record change")
 	}
 
@@ -390,7 +477,7 @@ func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) 
 	sess, ok := uploads[id]
 	uploadMu.Unlock()
 	if !ok || sess.UserID != userID {
-		jsonError(w, http.StatusNotFound, "unknown upload")
+		jsonError(w, http.StatusNotFound, "la sesi?n de subida no existe; la reanudaci?n no es posible, inicia la transferencia de nuevo")
 		return
 	}
 	if offset != sess.Received {
@@ -492,7 +579,7 @@ func (h *SyncHandler) handleUploadStatus(w http.ResponseWriter, r *http.Request)
 	sess, ok := uploads[id]
 	uploadMu.Unlock()
 	if !ok || sess.UserID != userID {
-		jsonError(w, http.StatusNotFound, "unknown upload")
+		jsonError(w, http.StatusNotFound, "la sesión de subida no existe; la reanudación no es posible, inicia la transferencia de nuevo")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -522,7 +609,7 @@ func (h *SyncHandler) handleUploadComplete(w http.ResponseWriter, r *http.Reques
 	sess, ok := uploads[req.UploadID]
 	uploadMu.Unlock()
 	if !ok || sess.UserID != userID {
-		jsonError(w, http.StatusNotFound, "unknown upload")
+		jsonError(w, http.StatusNotFound, "la sesi?n de subida no existe; la reanudaci?n no es posible, inicia la transferencia de nuevo")
 		return
 	}
 

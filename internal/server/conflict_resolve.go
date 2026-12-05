@@ -59,7 +59,7 @@ func validConflictResolution(s string) bool {
 // lookup searches both; the primary candidate is returned when neither holds the
 // file so error messages still name the expected location.
 func stagedPendingPath(storageRoot, projectDir, tempDir string, change *db.PendingChange) string {
-	if p, err := stagedFile(change.ProjectID, projectDir, storageRoot, tempDir, change.UserID, change.TargetPath); err == nil {
+	if p, err := stagedFile(change.ProjectID, projectDir, storageRoot, tempDir, change.UserID, change.TargetPath, change.StagedKey); err == nil {
 		return p
 	}
 	dataRoot := filepath.Dir(storageRoot)
@@ -510,7 +510,7 @@ func (h *SyncHandler) resolveMerged(w http.ResponseWriter, _ *http.Request, proj
 // removeStaged deletes the collaborator's staged bytes once a resolution has
 // consumed them. A missing file is success: the decision stands either way.
 func (h *SyncHandler) removeStaged(projectDir string, change *db.PendingChange) error {
-	stagedPath, err := stagedFile(change.ProjectID, projectDir, h.StorageRoot, h.TempDir, change.UserID, change.TargetPath)
+	stagedPath, err := stagedFile(change.ProjectID, projectDir, h.StorageRoot, h.TempDir, change.UserID, change.TargetPath, change.StagedKey)
 	if err != nil {
 		return nil // nothing staged (already applied or never written): success
 	}

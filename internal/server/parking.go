@@ -660,7 +660,7 @@ func (s *Server) removeStagedBridgeShipment(id, projectID, memberUserID int64, p
 		// project-local .espejosync/staging layout used when the storage root
 		// itself is the data root, so a cancel never strands those bytes.
 		candidates := []string{}
-		if stagedPath, err := stagedFile(projectID, projectDir, s.config.Storage.RootPath, s.config.TempDir, memberUserID, rel); err == nil {
+		if stagedPath, err := stagedFile(projectID, projectDir, s.config.Storage.RootPath, s.config.TempDir, memberUserID, rel, ""); err == nil {
 			candidates = append(candidates, stagedPath)
 		}
 		candidates = append(candidates, filepath.Join(projectDir, ".espejosync", "staging",

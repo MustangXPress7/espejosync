@@ -160,8 +160,9 @@ type PendingChange struct {
 	SnapshotPath   string     `json:"snapshot_path,omitempty"`
 	SourceInstance string     `json:"source_instance,omitempty"`
 	InstanceName   string     `json:"instance_name,omitempty"`
-	ContentHash    string     `json:"-"`           // not serialised; key for permanent refusal
-	CanExclude     bool       `json:"can_exclude"` // true when content_hash is non-empty
+	ContentHash    string     `json:"-"`                    // not serialised; key for permanent refusal
+	StagedKey      string     `json:"staged_key,omitempty"` // 24.3-05: unique staging key per change
+	CanExclude     bool       `json:"can_exclude"`          // true when content_hash is non-empty
 	// Conflict is NOT a stored column: it is recomputed on every read against
 	// the owner's current bytes on disk, exactly like Server.hasConflict does
 	// for incoming changes. Storing it would go stale the moment the owner
@@ -1214,6 +1215,12 @@ var migrations = []func(db *Database) error{
 			PRIMARY KEY (nonce, from_did)
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_share_nonce_expires ON share_nonce(expires_at)`,
+	),
+	// v61 — 24.3-05 (C-05/D-24.3-04): staged_key único por cambio. La ruta de staging
+	// depende de esta clave, no solo de usuario+ruta; filas antiguas sin clave se leen
+	// por respaldo de lectura. Append-only: no edita pasos anteriores.
+	mig(
+		`ALTER TABLE parking ADD COLUMN staged_key TEXT NOT NULL DEFAULT ''`,
 	),
 }
 
@@ -3985,6 +3992,30 @@ func (db *Database) GetProject(id int64) (*Project, error) {
 
 	db.conn.QueryRow(`SELECT COUNT(*) FROM project_members WHERE project_id = ?`, id).Scan(&p.MemberCount)
 	return p, nil
+}
+
+func (db *Database) ListAllProjects() ([]Project, error) {
+	rows, err := db.conn.Query(`SELECT id, name, description, owner_id, '', storage_path, quota_bytes, storage_mode, created_at, COALESCE(locked_until_synced, 0), 0, 0 FROM projects ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var projects []Project
+	for rows.Next() {
+		var p Project
+		var quota sql.NullInt64
+		var locked int
+		if err := rows.Scan(&p.ID, &p.Name, &p.Description, &p.OwnerID, &p.OwnerName, &p.StoragePath, &quota, &p.StorageMode, &p.CreatedAt, &locked, &p.MemberCount, &p.PendingCount); err != nil {
+			continue
+		}
+		p.LockedUntilSynced = locked != 0
+		if quota.Valid {
+			q := quota.Int64
+			p.QuotaBytes = &q
+		}
+		projects = append(projects, p)
+	}
+	return projects, nil
 }
 
 func (db *Database) ListProjects(userID int64) ([]Project, error) {
@@ -7553,13 +7584,17 @@ func (db *Database) CreatePendingChange(projectID, userID int64, action, sourceP
 }
 
 func (db *Database) CreatePendingChangeFull(projectID, userID int64, action, sourcePath, targetPath, details, sourceInstance, instanceName, contentHash string, txs ...*sql.Tx) (int64, error) {
+	return db.CreatePendingChangeFullWithStagedKey(projectID, userID, action, sourcePath, targetPath, details, sourceInstance, instanceName, contentHash, "", txs...)
+}
+
+func (db *Database) CreatePendingChangeFullWithStagedKey(projectID, userID int64, action, sourcePath, targetPath, details, sourceInstance, instanceName, contentHash, stagedKey string, txs ...*sql.Tx) (int64, error) {
 	now := time.Now().UTC()
 	return db.execLastID(firstTx(txs),
-		`INSERT INTO parking (project_id, source, direction, kind, state, raw_status, recipient, origin, path, payload, attempts, next_retry_at, expires_at, legacy_source, legacy_id, created_at, updated_at, user_id, action, source_path, target_path, details, reviewed_at, reviewed_by, applied_at, auto_revert_at, snapshot_path, source_instance, instance_name, content_hash)
-		 VALUES (?, 'pending_changes', 'to_authority', ?, 'parked', 'pending', 'authority', ?, ?, '{}', 0, ?, ?, '', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, NULL, 0, NULL, NULL, '', ?, ?, ?)`,
+		`INSERT INTO parking (project_id, source, direction, kind, state, raw_status, recipient, origin, path, payload, attempts, next_retry_at, expires_at, legacy_source, legacy_id, created_at, updated_at, user_id, action, source_path, target_path, details, reviewed_at, reviewed_by, applied_at, auto_revert_at, snapshot_path, source_instance, instance_name, content_hash, staged_key)
+		 VALUES (?, 'pending_changes', 'to_authority', ?, 'parked', 'pending', 'authority', ?, ?, '{}', 0, ?, ?, '', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, NULL, 0, NULL, NULL, '', ?, ?, ?, ?)`,
 		projectID, action, sourceInstance, targetPath,
 		now.Format(time.RFC3339), db.parkingExpiry().Format(time.RFC3339),
-		userID, action, sourcePath, targetPath, details, sourceInstance, instanceName, contentHash,
+		userID, action, sourcePath, targetPath, details, sourceInstance, instanceName, contentHash, stagedKey,
 	)
 }
 
@@ -7668,6 +7703,24 @@ func (db *Database) ParkingExpiry() time.Time {
 // parkingExpiry is the unexported alias kept for idiomatic db-package call sites.
 func (db *Database) parkingExpiry() time.Time {
 	return db.ParkingExpiry()
+}
+
+// ActivePendingChangeStagedKeys returns staged keys still referenced by a
+// pending/applied pending_changes row. Used by staging GC (24.3-05).
+func (db *Database) ActivePendingChangeStagedKeys() (map[string]struct{}, error) {
+	rows, err := db.conn.Query(`SELECT staged_key FROM parking WHERE source = 'pending_changes' AND raw_status IN ('pending','applied') AND COALESCE(staged_key, '') != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]struct{}{}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err == nil && strings.TrimSpace(k) != "" {
+			out[k] = struct{}{}
+		}
+	}
+	return out, rows.Err()
 }
 
 // GetParkingRowRef devuelve project_id para una fila de parking identificada por
@@ -7912,7 +7965,7 @@ func (db *Database) ApproveAppliedChange(id, reviewerID int64, txs ...*sql.Tx) e
 	return err
 }
 
-const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash`
+const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash, COALESCE(pc.staged_key, '')`
 
 func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 	var changes []PendingChange
@@ -7920,7 +7973,7 @@ func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 		var c PendingChange
 		var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 		var reviewedBy sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash); err != nil {
+		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey); err != nil {
 			continue
 		}
 		c.CanExclude = c.ContentHash != ""
@@ -7966,7 +8019,7 @@ func (db *Database) GetPendingChange(id int64) (*PendingChange, error) {
 	var c PendingChange
 	var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 	var reviewedBy sql.NullInt64
-	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash); err != nil {
+	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey); err != nil {
 		return nil, err
 	}
 	c.CanExclude = c.ContentHash != ""

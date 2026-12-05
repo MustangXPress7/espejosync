@@ -462,7 +462,7 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 						break
 					}
 					pendingUserID, _ := strconv.ParseInt(payload.PendingUser, 10, 64)
-					stagedPath, err := stagedFile(item.ProjectID, rp.LocalPath, c.StorageRoot, c.TempDir, pendingUserID, rel)
+					stagedPath, err := stagedFile(item.ProjectID, rp.LocalPath, c.StorageRoot, c.TempDir, pendingUserID, rel, "")
 					if err != nil {
 						slog.Error("bridge: staged file missing for forward", "id", item.ID, "path", rel, "error", err)
 						missing = true
@@ -506,7 +506,7 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 							return nil, fmt.Errorf("unsafe path in queued ops: %s", rel)
 						}
 						pendingUserID, _ := strconv.ParseInt(payload.PendingUser, 10, 64)
-						stagedPath, err := stagedFile(item.ProjectID, rp.LocalPath, c.StorageRoot, c.TempDir, pendingUserID, rel)
+						stagedPath, err := stagedFile(item.ProjectID, rp.LocalPath, c.StorageRoot, c.TempDir, pendingUserID, rel, "")
 						if err != nil {
 							mw.Close()
 							return nil, fmt.Errorf("staged file missing for forward: %s: %w", rel, err)

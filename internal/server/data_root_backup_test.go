@@ -118,7 +118,7 @@ func TestStagingUnderDataRoot(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("push failed: %d %s", rec.Code, rec.Body.String())
 	}
-	staged, err := stagedFile(project.ID, projDir, h.StorageRoot, h.TempDir, collab.ID, "tracer/new.txt")
+	staged, err := stagedFile(project.ID, projDir, h.StorageRoot, h.TempDir, collab.ID, "tracer/new.txt", "")
 	if err != nil {
 		t.Fatalf("staged file not found under data_root: %v", err)
 	}

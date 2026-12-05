@@ -116,15 +116,6 @@ func TestChunkedUploadFlow(t *testing.T) {
 		t.Fatalf("complete: expected 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	staged := filepath.Join(h.StorageRoot, "proj", ".pending", strconv.FormatInt(collabID, 10), "media", "video.mp4")
-	got, err := os.ReadFile(staged)
-	if err != nil {
-		t.Fatalf("staged file missing: %v", err)
-	}
-	if !bytes.Equal(got, content) {
-		t.Fatalf("staged content mismatch (%d bytes vs %d)", len(got), len(content))
-	}
-
 	changes, err := d.GetPendingChanges(project.ID)
 	if err != nil || len(changes) != 1 {
 		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
@@ -134,6 +125,20 @@ func TestChunkedUploadFlow(t *testing.T) {
 	}
 	if changes[0].SourceInstance != "instA" {
 		t.Fatalf("pending source instance = %q", changes[0].SourceInstance)
+	}
+	if changes[0].StagedKey == "" {
+		t.Fatal("expected staged_key to be set")
+	}
+	staged, err := stagedFile(project.ID, filepath.Join(h.StorageRoot, "proj"), h.StorageRoot, "", collabID, "media/video.mp4", changes[0].StagedKey)
+	if err != nil {
+		t.Fatalf("staged file missing: %v", err)
+	}
+	got, err := os.ReadFile(staged)
+	if err != nil {
+		t.Fatalf("staged file missing: %v", err)
+	}
+	if !bytes.Equal(got, content) {
+		t.Fatalf("staged content mismatch (%d bytes vs %d)", len(got), len(content))
 	}
 }
 
@@ -561,6 +566,10 @@ func TestChunkedUploadRejectsBadTotalHash(t *testing.T) {
 	staged := filepath.Join(h.StorageRoot, "proj", ".pending", strconv.FormatInt(collabID, 10), "media", "take.mp4")
 	if _, err := os.Stat(staged); !os.IsNotExist(err) {
 		t.Fatalf("a bad-hash upload must not be staged: %v", err)
+	}
+	changes, _ := h.Database.GetPendingChanges(project.ID)
+	if len(changes) != 0 {
+		t.Fatalf("expected no pending changes after bad hash, got %d", len(changes))
 	}
 }
 

@@ -904,7 +904,7 @@ func TestBridgeStoreForwardE2E(t *testing.T) {
 	// Bytes staged on the bridge mirror + one queued item.
 	// mirrorDir is a direct child of t.TempDir(); storage root is sibling "storage" under same parent.
 	storageRoot := bsrv.bridge.StorageRoot
-	staged, err := stagedFile(mirror.ID, mirrorDir, storageRoot, "", collab.ID, "a.txt")
+	staged, err := stagedFile(mirror.ID, mirrorDir, storageRoot, "", collab.ID, "a.txt", "")
 	if err != nil {
 		t.Fatalf("bridge staging missing: %v", err)
 	}
@@ -1120,8 +1120,11 @@ func TestBridgeForcePush(t *testing.T) {
 		t.Fatalf("unexpected message: %s", resp.Message)
 	}
 
-	// Verify the file was staged under .pending/<target_user_id>/
-	staged := filepath.Join(filepath.Dir(filepath.Dir(project.StoragePath)), "projects", filepath.Base(project.StoragePath), ".espejosync", "staging", strconv.FormatInt(collab.ID, 10), "test.txt")
+	// Verify the file was staged (keyed staging, 24.3-05).
+	staged, err := stagedFile(project.ID, project.StoragePath, s.bridge.StorageRoot, s.bridge.TempDir, collab.ID, "test.txt", "")
+	if err != nil {
+		t.Fatalf("staged file missing: %v", err)
+	}
 	content, err := os.ReadFile(staged)
 	if err != nil {
 		t.Fatalf("staged file missing: %v", err)
