@@ -2373,7 +2373,7 @@ func deliverContactRequest(
 	// share-incoming requires a canonical payload signed with this node's
 	// Ed25519 identity; to_did targets the peer, ts+nonce are fresh. The
 	// requester's own DID is bound by the signature, not a declared field.
-	shareBody, _ := signShareIncoming(database, crypto.SignedPayload{
+	shareBody, signErr := signShareIncoming(database, crypto.SignedPayload{
 		ToDID:       strings.TrimSpace(toDID),
 		Token:       token,
 		ServerURL:   localServerURL,
@@ -2386,6 +2386,10 @@ func deliverContactRequest(
 		TcPort:      localTcPort,
 		FromName:    shareFromName(database),
 	})
+	if signErr != nil {
+		slog.Warn("deliverContactRequest: could not sign share-incoming", "error", signErr)
+		return false
+	}
 
 	// 23.10-02 T3: cuando la pata tailcat se necesita, se usa el puerto que el
 	// peer anuncio en el enlace de contacto (peerTcPort) en lugar de aproximar
