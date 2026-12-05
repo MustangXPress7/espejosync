@@ -1,13 +1,17 @@
 package server
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"espejosync/internal/crypto"
 )
 
 // TestCustodianAddressForProject locks the rule that an invite for a hosted
@@ -83,10 +87,22 @@ func TestHandleShareAddressesInviteToHostedCustodian(t *testing.T) {
 	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var got capturedShare
 		// Boot may send a bodyless probe once the tunnel comes up; only the
-		// JSON share payload is relevant to this assertion.
-		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+		// JSON share payload is relevant to this assertion. 24.3-02: share-incoming
+		// now carries a signed canonical envelope; decode the inner payload.
+		raw, _ := io.ReadAll(r.Body)
+		if len(raw) == 0 {
 			w.WriteHeader(http.StatusOK)
 			return
+		}
+		var env crypto.SignedEnvelope
+		if err := json.Unmarshal(raw, &env); err != nil {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		if payloadBytes, derr := base64.RawURLEncoding.DecodeString(env.Payload); derr == nil {
+			_ = json.Unmarshal(payloadBytes, &got)
+		} else {
+			_ = json.Unmarshal(raw, &got) // legacy flat fallback
 		}
 		// Never block the HTTP handler: a failed assertion below must not
 		// leave peer.Close() waiting on this goroutine at test teardown.

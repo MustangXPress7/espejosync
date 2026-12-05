@@ -273,7 +273,7 @@ func bootHostedTransportRig(t *testing.T) *hostedTransportRig {
 		hostedTransportSyncUser, hostedTransportSyncPass, custodianTransportAddr, custodianTransportPort); err != nil {
 		t.Fatal(err)
 	}
-	seedAcceptedCustodian(t, owner.database, ownerUser.ID, "did:ed25519:hosted_transport_custodian", custSrv.URL)
+	seedAcceptedCustodian(t, owner.database, ownerUser.ID, custIdent.UserID, custSrv.URL)
 	bindHostedProjectOwner(custodian.database, project.ID, ownerIdent.UserID)
 
 	return &hostedTransportRig{

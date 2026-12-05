@@ -8,10 +8,11 @@ package server
 //     status=pending.
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"espejosync/internal/crypto"
 )
 
 // TestHandleShareIncomingContactRequestInServerMode verifies that a
@@ -37,16 +38,29 @@ func TestHandleShareIncomingContactRequestInServerMode(t *testing.T) {
 	handler := newTestNetworkHandler(t, d)
 	handler.port = 9091
 
-	body, _ := json.Marshal(map[string]interface{}{
-		"project_id":   0,
-		"project_name": "Contacto",
-		"token":        "contact-request-server-mode-123",
-		"server_url":   "http://10.0.0.50:9091",
-		"from_name":    "Owner Usuario",
-		"tc_addr":      "tcpOWNER.ts.net",
-		"tc_port":      9091,
+	// 24.3-02: share-incoming requires a canonical payload signed with the
+	// sender's Ed25519 identity; to_did must equal this node's local identity.
+	local, lerr := NewIdentityHandler(d).GetOrCreateIdentity()
+	if lerr != nil || local == nil {
+		t.Fatalf("local identity: %v", lerr)
+	}
+	sender, serr := crypto.GenerateIdentity()
+	if serr != nil {
+		t.Fatal(serr)
+	}
+	signed := signedShareBody(t, sender, crypto.SignedPayload{
+		ToDID:       local.UserID,
+		ProjectID:   0,
+		ProjectName: "Contacto",
+		Token:       "contact-request-server-mode-123",
+		ServerURL:   "http://10.0.0.50:9091",
+		FromName:    "Owner Usuario",
+		TcAddr:      "tcpOWNER.ts.net",
+		TcPort:      9091,
+		FolderPath:  "/",
+		Access:      "rw",
 	})
-	req := reqWithUser("POST", "/api/network/share-incoming", string(body), serverUser.ID, "application/json")
+	req := reqWithUser("POST", "/api/network/share-incoming", string(signed), serverUser.ID, "application/json")
 	rec := httptest.NewRecorder()
 	handler.handleShareIncoming(rec, req)
 	if rec.Code != http.StatusOK {

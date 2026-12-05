@@ -91,7 +91,14 @@ func TestHandleShareProjectInvite(t *testing.T) {
 	// card_invite_second_entry_test.go). This test keeps its original
 	// purpose — the hosting share-incoming POST with tc_addr/tc_port — so it
 	// drives the hosting path with an accepted custodian and no client IP.
-	seedAcceptedCustodian(t, ownerDB, ownerOp.ID, admissionTestDID(31), serverURL)
+	// 24.3-02: the custodian contact's DID is the receiver's real local identity,
+	// because share-incoming now requires to_did == local DID and a verified
+	// Ed25519 signature; the share is signed with the owner's existing key.
+	serverLocal, lerr := NewIdentityHandler(serverDB).GetOrCreateIdentity()
+	if lerr != nil || serverLocal == nil {
+		t.Fatalf("server identity: %v", lerr)
+	}
+	seedAcceptedCustodian(t, ownerDB, ownerOp.ID, serverLocal.UserID, serverURL)
 
 	// Owner sends project invite via handleShare
 	shareReq := map[string]interface{}{
@@ -470,8 +477,12 @@ func TestMultipleServers(t *testing.T) {
 	// 23.18-13: hosting delivery to two distinct custodians. Card invites
 	// are parked by card_invite_second_entry_test.go; these POSTs exercise
 	// the unchanged share-incoming path with accepted custodians.
-	seedAcceptedCustodian(t, ownerDB, ownerOp.ID, admissionTestDID(32), serverSrv1.URL)
-	seedAcceptedCustodian(t, ownerDB, ownerOp.ID, admissionTestDID(33), serverSrv2.URL)
+	// 24.3-02: seed each custodian with its real local DID (share-incoming
+	// requires to_did == local DID and a verified Ed25519 signature).
+	s1Local, _ := NewIdentityHandler(serverDB1).GetOrCreateIdentity()
+	s2Local, _ := NewIdentityHandler(serverDB2).GetOrCreateIdentity()
+	seedAcceptedCustodian(t, ownerDB, ownerOp.ID, s1Local.UserID, serverSrv1.URL)
+	seedAcceptedCustodian(t, ownerDB, ownerOp.ID, s2Local.UserID, serverSrv2.URL)
 
 	// Send to server 1
 	shareReq := map[string]interface{}{

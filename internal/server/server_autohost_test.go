@@ -10,7 +10,6 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"espejosync/internal/crypto"
 	"espejosync/internal/db"
 )
 
@@ -96,21 +96,27 @@ func TestServerAutoHostsProjectFromAcceptedUser(t *testing.T) {
 	bPort, _ := strconv.Atoi(bURL.Port())
 	bHandler.port = bPort
 
+	// 24.3-02: share-incoming requires a canonical payload signed with the
+	// authority's Ed25519 key; to_did targets B; ts+nonce are fresh per POST.
+	bIdent, berr := NewIdentityHandler(bDB).GetOrCreateIdentity()
+	if berr != nil || bIdent == nil {
+		t.Fatalf("B identity: %v", berr)
+	}
 	shareBody := func() []byte {
-		body, _ := json.Marshal(map[string]interface{}{
-			"token":        token,
-			"server_url":   aSrv.URL,
-			"project_id":   project.ID,
-			"project_name": project.Name,
-			"folder_path":  "/",
-			"access":       "rw",
-			"expires_at":   time.Now().Add(time.Hour).Format(time.RFC3339),
-			"from_name":    "Alicia",
-			"from_did":     aIdent.UserID,
-			"tc_addr":      "",
-			"tc_port":      0,
+		// signedShareBody sets FromDID=aIdent.UserID, TS and a fresh nonce.
+		return signedShareBody(t, aIdent, crypto.SignedPayload{
+			ToDID:       bIdent.UserID,
+			Token:       token,
+			ServerURL:   aSrv.URL,
+			ProjectID:   project.ID,
+			ProjectName: project.Name,
+			FolderPath:  "/",
+			Access:      "rw",
+			ExpiresAt:   time.Now().Add(time.Hour).Format(time.RFC3339),
+			FromName:    "Alicia",
+			TcAddr:      "",
+			TcPort:      0,
 		})
-		return body
 	}
 	postShare := func() int {
 		resp, perr := http.Post(bSrv.URL+"/api/network/share-incoming", "application/json", bytes.NewReader(shareBody()))
