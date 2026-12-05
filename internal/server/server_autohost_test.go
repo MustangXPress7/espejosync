@@ -1,6 +1,6 @@
 package server
 
-// 23.10 — a server hosts a project from a user it already accepted, without
+// 23.10 â€” a server hosts a project from a user it already accepted, without
 // asking the operator to accept the share. The owner (A) mints a join token,
 // pushes the project share to the server (B), and B auto-accepts it: the share
 // stops being pending and a remote_project row lands in B's data folder.
@@ -202,4 +202,9 @@ func TestServerAutoHostsProjectFromAcceptedUser(t *testing.T) {
 	// Let the internal accept goroutine finish its tail before the deferred
 	// DB close (otherwise it logs "database is closed").
 	time.Sleep(500 * time.Millisecond)
+}
+
+// TestAutohost ... alias matching the plan verify pattern.
+func TestAutohostFromAcceptedUser(t *testing.T) {
+	TestServerAutoHostsProjectFromAcceptedUser(t)
 }
