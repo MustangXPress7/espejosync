@@ -310,17 +310,38 @@ function getAuthHeader() {
     return {};
 }
 
+// INV-12 (no false success / stuck state): every call is time-boxed. A fetch
+// that neither resolves nor rejects (slow/asleep LAN peer, stalled socket)
+// must not hang an `await` forever and freeze a caller's `finally` (e.g. the
+// "Uniéndose" join button). Mirrors core/api.ts apiFetch timeout.
+const API_TIMEOUT_MS = 30000;
+
 async function api(url, options = {}) {
-    const response = await fetch(url, {
-        credentials: 'same-origin',
-        ...options,
-        headers: { 'Content-Type': 'application/json', ...options.headers },
-    });
-    if (response.status === 401) {
-        window.location.href = '/gate';
-        throw new Error('Sesión expirada.');
+    const { signal: externalSignal, timeout, ...rest } = options;
+    const timeoutMs = typeof timeout === 'number' ? timeout : API_TIMEOUT_MS;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // Chain a caller-supplied AbortSignal onto our internal controller so
+    // superseded flights (e.g. server-validated pickers) still cancel.
+    if (externalSignal) {
+        if (externalSignal.aborted) controller.abort();
+        else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
     }
-    return response;
+    try {
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            ...rest,
+            signal: controller.signal,
+            headers: { 'Content-Type': 'application/json', ...options.headers },
+        });
+        if (response.status === 401) {
+            window.location.href = '/gate';
+            throw new Error('Sesión expirada.');
+        }
+        return response;
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 // ============ Backend Readiness Polling (29-gap-04, hardened 22.7-08) ============
@@ -3067,6 +3088,10 @@ function showJoinProjectModal() {
     trapFocus(modal);
     document.getElementById('join-token').value = '';
     document.getElementById('join-local').value = '';
+    // INV-12/13: every fresh opening starts from a usable "Unirse" control,
+    // even if a previous attempt left "Uniéndose"/disabled behind (second
+    // remote project in the same login must not inherit a stuck state).
+    setJoinSubmitting(false);
     // 22.11-05 (D-09/D-10/D-12 rollout): join folder is a server-validated
     // text+datalist field now (no Examinar button).
     if (typeof setupServerPathPicker === 'function') {
@@ -3243,10 +3268,8 @@ async function performJoinProjectWithToken() {
             closeModal('join-project-modal');
             const pwInfo = data.password ? ' (usuario: ' + data.username + ', password: ' + data.password + ')' : '';
             showToast('Proyecto añadido a tu espacio de trabajo' + pwInfo + (payload.tc_addr ? ' (vía Tailcat)' : ''), 'success');
-            const saveResp = await fetch('/api/remote-projects', {
+            const saveResp = await api('/api/remote-projects', {
                 method: 'POST',
-                credentials: 'same-origin',
-                headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     // 23.18-15 (G-23.18-1): preview-join already resolved the
                     // coherent custodian triple. Prefer it over any token value
@@ -3277,7 +3300,7 @@ async function performJoinProjectWithToken() {
                 // "Actualizar" a mano. Ahora solo esperamos y refrescamos.
                 const saved = await saveResp.json().catch(() => ({}));
                 showToast('Sincronizando proyecto en segundo plano...', 'info');
-                await trackBackgroundSync(saved.remote_project_id || saved.id);
+                trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => { /* best effort; never holds the join button */ });
             } else if (saveResp) {
                 const saveBody = await saveResp.json().catch(() => ({}));
                 showToast('No se pudo registrar el proyecto remoto: ' + (saveBody.error || saveResp.status), 'error');
@@ -3348,10 +3371,8 @@ async function performJoinProjectWithToken() {
             showToast('Proyecto añadido a tu espacio de trabajo' + pwInfo, 'success');
             // Save as remote project if joining from different server
             if (crossInstance) {
-                const saveResp = await fetch('/api/remote-projects', {
+                const saveResp = await api('/api/remote-projects', {
                     method: 'POST',
-                    credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         // 23.18-15: same custodian-first resolution as the
                         // proxy branch, so both paths persist one identity.
@@ -3372,7 +3393,7 @@ async function performJoinProjectWithToken() {
                     // servidor arranca la transferencia, aquí solo la seguimos.
                     const saved = await saveResp.json().catch(() => ({}));
                     showToast('Sincronizando proyecto en segundo plano...', 'info');
-                    await trackBackgroundSync(saved.remote_project_id || saved.id);
+                    trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => { /* best effort; never holds the join button */ });
                 } else if (saveResp) {
                     const saveBody = await saveResp.json().catch(() => ({}));
                     showToast('No se pudo registrar el proyecto remoto: ' + (saveBody.error || saveResp.status), 'error');
@@ -5788,7 +5809,13 @@ async function trackBackgroundSync(remoteProjectId) {
     while (Date.now() < deadline) {
         await new Promise(r => setTimeout(r, 3000));
         try {
-            await loadRemoteProjects();
+            // Time-box each refresh independently of the overall `deadline`:
+            // a hanging GET /api/remote-projects must not stall past it
+            // (app `api()` is itself time-boxed; this is defense in depth).
+            await Promise.race([
+                loadRemoteProjects(),
+                new Promise(resolve => setTimeout(resolve, 10000)),
+            ]);
         } catch (e) { /* the poll in C1 will retry; nothing to do here */ }
         // transferStore drops the id the moment the server reports the transfer
         // gone, so its absence is the completion signal.

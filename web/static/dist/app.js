@@ -3946,17 +3946,31 @@ async function lock() {
 function getAuthHeader() {
   return {};
 }
+var API_TIMEOUT_MS = 3e4;
 async function api2(url, options = {}) {
-  const response = await fetch(url, {
-    credentials: "same-origin",
-    ...options,
-    headers: { "Content-Type": "application/json", ...options.headers }
-  });
-  if (response.status === 401) {
-    window.location.href = "/gate";
-    throw new Error("Sesi\xF3n expirada.");
+  const { signal: externalSignal, timeout, ...rest } = options;
+  const timeoutMs = typeof timeout === "number" ? timeout : API_TIMEOUT_MS;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
   }
-  return response;
+  try {
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...rest,
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json", ...options.headers }
+    });
+    if (response.status === 401) {
+      window.location.href = "/gate";
+      throw new Error("Sesi\xF3n expirada.");
+    }
+    return response;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function waitForBackendReady() {
   const splash = document.getElementById("splash-screen");
@@ -6269,6 +6283,7 @@ function showJoinProjectModal() {
   trapFocus(modal);
   document.getElementById("join-token").value = "";
   document.getElementById("join-local").value = "";
+  setJoinSubmitting(false);
   if (typeof setupServerPathPicker === "function") {
     setupServerPathPicker("join-local", "join-local-list", "join-local-mark");
     markBrowsePath("join-local-mark", null, false);
@@ -6406,10 +6421,8 @@ async function performJoinProjectWithToken() {
       closeModal2("join-project-modal");
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
       showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
-      const saveResp = await fetch("/api/remote-projects", {
+      const saveResp = await api2("/api/remote-projects", {
         method: "POST",
-        credentials: "same-origin",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           // 23.18-15 (G-23.18-1): preview-join already resolved the
           // coherent custodian triple. Prefer it over any token value
@@ -6434,7 +6447,8 @@ async function performJoinProjectWithToken() {
       if (saveResp && saveResp.ok) {
         const saved = await saveResp.json().catch(() => ({}));
         showToast2("Sincronizando proyecto en segundo plano...", "info");
-        await trackBackgroundSync(saved.remote_project_id || saved.id);
+        trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => {
+        });
       } else if (saveResp) {
         const saveBody = await saveResp.json().catch(() => ({}));
         showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
@@ -6497,10 +6511,8 @@ async function performJoinProjectWithToken() {
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
       showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
       if (crossInstance) {
-        const saveResp = await fetch("/api/remote-projects", {
+        const saveResp = await api2("/api/remote-projects", {
           method: "POST",
-          credentials: "same-origin",
-          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             // 23.18-15: same custodian-first resolution as the
             // proxy branch, so both paths persist one identity.
@@ -6519,7 +6531,8 @@ async function performJoinProjectWithToken() {
         if (saveResp && saveResp.ok) {
           const saved = await saveResp.json().catch(() => ({}));
           showToast2("Sincronizando proyecto en segundo plano...", "info");
-          await trackBackgroundSync(saved.remote_project_id || saved.id);
+          trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => {
+          });
         } else if (saveResp) {
           const saveBody = await saveResp.json().catch(() => ({}));
           showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
@@ -8551,7 +8564,10 @@ async function trackBackgroundSync(remoteProjectId) {
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 3e3));
     try {
-      await loadRemoteProjects();
+      await Promise.race([
+        loadRemoteProjects(),
+        new Promise((resolve) => setTimeout(resolve, 1e4))
+      ]);
     } catch (e) {
     }
     if (!transferStore.state[remoteProjectId]) {
