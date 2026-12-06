@@ -3847,6 +3847,13 @@ dialog.mobile-user-menu::backdrop {
 .changes-modal-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    /* 24.3 bug 3 (sentenciador-scroll): a single `auto` row track sizes to
+       content and cannot shrink when max-height clamps the grid, so the panel
+       overflows and overflow:hidden clips it; the inner .sentenciador-table-
+       container (overflow:auto; min-height:0) never gets a constrained height
+       and no scroll appears. A shrinkable minmax(0,1fr) track keeps the panel
+       within the body height so scrolling happens on the table container. */
+    grid-template-rows: minmax(0, 1fr);
     max-height: min(76vh, 640px);
     overflow: hidden;
     flex: 1 1 auto;
