@@ -271,14 +271,16 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if req.Kind == "change_delta" {
-		// change_delta keeps its byte-identical caller binding below.
 		callerDID := GetUsername(r)
+		callerDIDNorm := normalizeInviteDID(callerDID)
+		memberDIDNorm := normalizeInviteDID(req.MemberDID)
 		if req.MemberDID == "" {
-			req.MemberDID = callerDID
-		} else if req.MemberDID != callerDID {
+			memberDIDNorm = callerDIDNorm
+		} else if !strings.EqualFold(memberDIDNorm, callerDIDNorm) {
 			http.Error(w, `{"error":"member_did does not match authenticated caller"}`, http.StatusForbidden)
 			return
 		}
+		req.MemberDID = memberDIDNorm
 	} else {
 		// 23.18-09 (T-23.18-16/WR-01): a first-time invite has no approved
 		// member row yet. Bind the recipient from the authority-signed payload,
