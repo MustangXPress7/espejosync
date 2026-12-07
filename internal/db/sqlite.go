@@ -8657,21 +8657,43 @@ func (db *Database) GetRemoteProjectMembers(projectID int64) ([]RemoteProjectMem
 }
 
 func (db *Database) GetRemoteProjectMember(projectID int64, did string) (*RemoteProjectMember, error) {
-	row := db.conn.QueryRow(
+	wanted := normalizeRemoteMemberDID(did)
+	if wanted == "" {
+		return nil, sql.ErrNoRows
+	}
+	rows, err := db.conn.Query(
 		`SELECT id, project_id, contact_id, did, role, status, COALESCE(verified_at,''), COALESCE(last_seen_at,''), created_at
-		 FROM remote_project_members WHERE project_id = ? AND did = ?`,
-		projectID, did,
+		 FROM remote_project_members WHERE project_id = ?`,
+		projectID,
 	)
-	var m RemoteProjectMember
-	var contactID sql.NullInt64
-	if err := row.Scan(&m.ID, &m.ProjectID, &contactID, &m.DID, &m.Role, &m.Status, &m.VerifiedAt, &m.LastSeenAt, &m.CreatedAt); err != nil {
+	if err != nil {
 		return nil, err
 	}
-	if contactID.Valid {
-		v := contactID.Int64
-		m.ContactID = &v
+	defer rows.Close()
+
+	for rows.Next() {
+		var m RemoteProjectMember
+		var contactID sql.NullInt64
+		if err := rows.Scan(&m.ID, &m.ProjectID, &contactID, &m.DID, &m.Role, &m.Status, &m.VerifiedAt, &m.LastSeenAt, &m.CreatedAt); err != nil {
+			return nil, err
+		}
+		if contactID.Valid {
+			v := contactID.Int64
+			m.ContactID = &v
+		}
+		if strings.EqualFold(normalizeRemoteMemberDID(m.DID), wanted) {
+			return &m, nil
+		}
 	}
-	return &m, nil
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return nil, sql.ErrNoRows
+}
+
+func normalizeRemoteMemberDID(value string) string {
+	value = strings.TrimSpace(value)
+	return strings.Replace(value, "did_ed25519_", "did:ed25519:", 1)
 }
 
 func (db *Database) UpdateRemoteProjectMemberStatus(projectID int64, did, status string) error {

@@ -134,6 +134,46 @@ func TestRemoteProjectMembersAndInboxTablesExist(t *testing.T) {
 	}
 }
 
+func TestGetRemoteProjectMemberNormalizedDID(t *testing.T) {
+	d, err := New(filepath.Join(t.TempDir(), "test.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+
+	const projectID int64 = 7
+	const storedDID = "did:ed25519:X"
+	if err := d.AddRemoteProjectMember(projectID, nil, storedDID, "collaborator", "approved"); err != nil {
+		t.Fatalf("add member: %v", err)
+	}
+
+	for _, queryDID := range []string{
+		storedDID,
+		"did_ed25519_X",
+		"did_ed25519_x",
+		"did:ed25519:x",
+		"DID:ED25519:X",
+		" did_ed25519_X ",
+	} {
+		m, err := d.GetRemoteProjectMember(projectID, queryDID)
+		if err != nil {
+			t.Fatalf("GetRemoteProjectMember(%q): %v", queryDID, err)
+		}
+		if m.ProjectID != projectID || m.DID != storedDID || m.Status != "approved" {
+			t.Fatalf("member=%+v, want keyed projectID=%d did=%q", m, projectID, storedDID)
+		}
+		if _, err := d.GetRemoteProjectMember(projectID+1, queryDID); err != sql.ErrNoRows {
+			t.Fatalf("GetRemoteProjectMember other projectID err=%v, want sql.ErrNoRows", err)
+		}
+		if m.ID == projectID {
+			t.Fatalf("test cannot distinguish member row id from projectID: %+v", m)
+		}
+		if _, err := d.GetRemoteProjectMember(m.ID, queryDID); err != sql.ErrNoRows {
+			t.Fatalf("GetRemoteProjectMember keyed by member row id err=%v, want sql.ErrNoRows", err)
+		}
+	}
+}
+
 // TestParkingBackfillPendingOnly verifies D-20: only in-transit legacy rows
 // migrate to the unified queue, with a fixed project+DID address and actor;
 // resolved rows are archived/discarded.
