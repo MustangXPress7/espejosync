@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -101,7 +100,15 @@ func (h *InboxHandler) verifyInviteToken(projectID int64, recipient, token strin
 // principals back to the canonical DID form before comparing audience claims.
 func normalizeInviteDID(value string) string {
 	value = strings.TrimSpace(value)
-	return strings.Replace(value, "did_ed25519_", "did:ed25519:", 1)
+	const underscorePrefix = "did_ed25519_"
+	const canonicalPrefix = "did:ed25519:"
+	if len(value) >= len(underscorePrefix) && strings.EqualFold(value[:len(underscorePrefix)], underscorePrefix) {
+		return canonicalPrefix + value[len(underscorePrefix):]
+	}
+	if len(value) >= len(canonicalPrefix) && strings.EqualFold(value[:len(canonicalPrefix)], canonicalPrefix) {
+		return canonicalPrefix + value[len(canonicalPrefix):]
+	}
+	return value
 }
 
 // tokenFromParkedPayload reads the single authority-signed grant out of the
@@ -133,7 +140,7 @@ func invitedRecipientFromPayload(payload string) string {
 		// The repo stores DID-only sync principals in the underscore spelling
 		// (colons are rejected by CreateUser), so both canonical forms are
 		// accepted. A local numeric id or "owner" never passes either check.
-		if db.IsDIDShape(value) || strings.HasPrefix(value, "did_ed25519_") {
+		if db.IsDIDShape(normalizeInviteDID(value)) {
 			return value
 		}
 	}
@@ -148,20 +155,27 @@ func existingParkedInvite(database *db.Database, projectID int64, recipient stri
 	if err != nil {
 		return 0, false
 	}
+	recipientNorm := normalizeInviteDID(recipient)
+	sameDID := func(value string) bool {
+		value = normalizeInviteDID(value)
+		return value != "" && recipientNorm != "" && strings.EqualFold(value, recipientNorm)
+	}
 	for _, entry := range entries {
 		if entry.Kind != "project_invite" {
 			continue
 		}
-		if strings.EqualFold(strings.TrimSpace(entry.OriginDID), recipient) {
+		if sameDID(entry.OriginDID) || sameDID(entry.MemberDID) || sameDID(entry.DestDID) {
 			return entry.ID, true
 		}
 		// The legacy received-row writer keeps "owner" as dest, so also check
 		// the signed payload's addressed DID.
 		var parked struct {
-			ToDID string `json:"to_did"`
+			ToDID     string `json:"to_did"`
+			DID       string `json:"did"`
+			Recipient string `json:"recipient"`
 		}
 		if err := json.Unmarshal([]byte(entry.Payload), &parked); err == nil &&
-			strings.EqualFold(strings.TrimSpace(parked.ToDID), recipient) {
+			(sameDID(parked.ToDID) || sameDID(parked.DID) || sameDID(parked.Recipient)) {
 			return entry.ID, true
 		}
 	}
@@ -274,7 +288,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		callerDID := GetUsername(r)
 		callerDIDNorm := normalizeInviteDID(callerDID)
 		memberDIDNorm := normalizeInviteDID(req.MemberDID)
-		if req.MemberDID == "" {
+		if strings.TrimSpace(req.MemberDID) == "" {
 			memberDIDNorm = callerDIDNorm
 		} else if !strings.EqualFold(memberDIDNorm, callerDIDNorm) {
 			http.Error(w, `{"error":"member_did does not match authenticated caller"}`, http.StatusForbidden)
@@ -390,7 +404,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 
 	id, err := h.Database.EnqueueInboxReceived(req.ProjectID, req.MemberDID, req.Kind, payload, expires)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"enqueue failed: %s"}`, err.Error()), http.StatusInternalServerError)
+		jsonError(w, http.StatusInternalServerError, "enqueue failed: "+err.Error())
 		return
 	}
 	if req.Kind == "project_invite" {
@@ -401,7 +415,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		if _, uerr := h.Database.Exec(
 			`UPDATE parking SET recipient = ?, dest_did = ? WHERE id = ? AND source = 'pending_inbox' AND kind = 'project_invite'`,
 			req.MemberDID, req.MemberDID, id); uerr != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"enqueue failed: %s"}`, uerr.Error()), http.StatusInternalServerError)
+			jsonError(w, http.StatusInternalServerError, "enqueue failed: "+uerr.Error())
 			return
 		}
 	}

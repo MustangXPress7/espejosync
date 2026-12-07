@@ -230,6 +230,19 @@ func registerRedeemedTokenMemberKeepCallerMembership(d *db.Database, projectID, 
 	}
 }
 
+func addProjectMemberIfAbsent(d *db.Database, projectID, userID int64, folderPath, access string) error {
+	var existing int
+	if err := d.QueryRow(
+		`SELECT COUNT(*) FROM project_members WHERE project_id=? AND user_id=? AND folder_path=?`,
+		projectID, userID, folderPath).Scan(&existing); err != nil {
+		return err
+	}
+	if existing > 0 {
+		return nil
+	}
+	return d.AddProjectMember(projectID, userID, folderPath, access)
+}
+
 func callerRegistrationDID(r *http.Request) string {
 	if r == nil {
 		return ""
@@ -458,7 +471,7 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			registerRedeemedTokenMemberKeepCallerMembership(h.Database, projectID, userID, callerDID, memberAccess)
 		}
 		if userID > 0 {
-			if aerr := h.Database.AddProjectMember(projectID, userID, memberFolder, memberAccess); aerr != nil {
+			if aerr := addProjectMemberIfAbsent(h.Database, projectID, userID, memberFolder, memberAccess); aerr != nil {
 				slog.Warn("sync/push: failed to grant invited collaborator", "project_id", projectID, "user_id", userID, "error", aerr)
 			}
 		}
@@ -545,7 +558,7 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 
 	if growth, _ := pushDeltaBytes(projectDir, ops, r.MultipartForm); growth > 0 {
 		if err := enforceProjectQuota(project, projectDir, growth); err != nil {
-			http.Error(w, `{"error":"`+err.Error()+`"}`, http.StatusForbidden)
+			jsonError(w, http.StatusForbidden, err.Error())
 			return
 		}
 	}
@@ -634,7 +647,7 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 		case "delete":
 			details = fmt.Sprintf("Eliminar %s", op.Path)
 		default:
-			http.Error(w, `{"error":"unknown op type: `+op.Type+`"}`, http.StatusBadRequest)
+			jsonError(w, http.StatusBadRequest, "unknown op type: "+op.Type)
 			return
 		}
 
@@ -644,7 +657,7 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			stagedKey = newStagingKey()
 			if err := h.stagePendingFile(r, projectID, projectDir, h.StorageRoot, userID, op.Path, stagedKey); err != nil {
 				slog.Warn("sync/push: stagePendingFile failed", "path", op.Path, "error", err)
-				http.Error(w, `{"error":"no se pudo preparar `+op.Path+`: `+err.Error()+`. Revise los permisos de escritura de la ruta indicada."}`, http.StatusBadRequest)
+				jsonError(w, http.StatusBadRequest, "no se pudo preparar "+op.Path+": "+err.Error()+". Revise los permisos de escritura de la ruta indicada.")
 				return
 			}
 		}
@@ -1802,7 +1815,7 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 
 	if req.Decision == "reject" {
 		if err := h.revertChange(projectDir, change); err != nil {
-			http.Error(w, `{"error":"failed to revert: `+err.Error()+`"}`, http.StatusInternalServerError)
+			jsonError(w, http.StatusInternalServerError, "failed to revert: "+err.Error())
 			return
 		}
 		err := h.Database.WithTx(func(tx *sql.Tx) error {

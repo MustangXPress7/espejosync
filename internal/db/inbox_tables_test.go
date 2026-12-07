@@ -172,6 +172,27 @@ func TestGetRemoteProjectMemberNormalizedDID(t *testing.T) {
 			t.Fatalf("GetRemoteProjectMember keyed by member row id err=%v, want sql.ErrNoRows", err)
 		}
 	}
+
+	const storedUnderscoreProjectID int64 = projectID + 2
+	const storedUnderscoreDID = "did_ed25519_X"
+	if err := d.AddRemoteProjectMember(storedUnderscoreProjectID, nil, storedUnderscoreDID, "collaborator", "approved"); err != nil {
+		t.Fatalf("add member with underscore DID: %v", err)
+	}
+	for _, queryDID := range []string{
+		storedDID,
+		"did_ed25519_X",
+		"did_ed25519_x",
+		"did:ed25519:x",
+		"DID:ED25519:X",
+	} {
+		m, err := d.GetRemoteProjectMember(storedUnderscoreProjectID, queryDID)
+		if err != nil {
+			t.Fatalf("GetRemoteProjectMember stored underscore query %q: %v", queryDID, err)
+		}
+		if m.ProjectID != storedUnderscoreProjectID || m.DID != storedDID || m.Status != "approved" {
+			t.Fatalf("member=%+v, want keyed projectID=%d normalized did=%q", m, storedUnderscoreProjectID, storedDID)
+		}
+	}
 }
 
 // TestParkingBackfillPendingOnly verifies D-20: only in-transit legacy rows

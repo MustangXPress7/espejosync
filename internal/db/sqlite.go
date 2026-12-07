@@ -8618,14 +8618,75 @@ type InboxEntry struct {
 }
 
 func (db *Database) AddRemoteProjectMember(projectID int64, contactID *int64, did, role, status string) error {
-	_, err := db.conn.Exec(
-		`INSERT INTO remote_project_members (project_id, contact_id, did, role, status, created_at)
-		 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-		 ON CONFLICT(project_id, did) DO UPDATE SET
-		   contact_id = excluded.contact_id,
-		   role = excluded.role,
-		   status = excluded.status`,
-		projectID, contactID, did, role, status,
+	did = normalizeRemoteMemberDID(did)
+	rows, err := db.conn.Query(
+		`SELECT id, contact_id, did, role, status FROM remote_project_members WHERE project_id=?`,
+		projectID,
+	)
+	if err != nil {
+		return err
+	}
+
+	var existingID int64
+	var existingContact sql.NullInt64
+	var existingRole, existingStatus string
+	found := false
+	for rows.Next() {
+		var rowID int64
+		var rowContact sql.NullInt64
+		var rowDID, rowRole, rowStatus string
+		if scanErr := rows.Scan(&rowID, &rowContact, &rowDID, &rowRole, &rowStatus); scanErr != nil {
+			_ = rows.Close()
+			return scanErr
+		}
+		if strings.EqualFold(normalizeRemoteMemberDID(rowDID), did) {
+			existingID = rowID
+			existingContact = rowContact
+			existingRole = rowRole
+			existingStatus = rowStatus
+			found = true
+			break
+		}
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+
+	if !found {
+		_, err := db.conn.Exec(
+			`INSERT INTO remote_project_members (project_id, contact_id, did, role, status, created_at)
+			 VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+			projectID, contactID, did, role, status,
+		)
+		return err
+	}
+
+	mergedContactID := contactID
+	if mergedContactID == nil && existingContact.Valid {
+		value := existingContact.Int64
+		mergedContactID = &value
+	}
+	mergedRole := role
+	if mergedRole == "" {
+		mergedRole = existingRole
+	}
+	if existingRole == "owner" {
+		mergedRole = "owner"
+	}
+	mergedStatus := status
+	if mergedStatus == "" {
+		mergedStatus = existingStatus
+	}
+	if existingStatus == "approved" && mergedStatus != "approved" {
+		mergedStatus = existingStatus
+	}
+	_, err = db.conn.Exec(
+		`UPDATE remote_project_members SET contact_id=?, role=?, status=? WHERE id=?`,
+		mergedContactID, mergedRole, mergedStatus, existingID,
 	)
 	return err
 }
@@ -8693,7 +8754,15 @@ func (db *Database) GetRemoteProjectMember(projectID int64, did string) (*Remote
 
 func normalizeRemoteMemberDID(value string) string {
 	value = strings.TrimSpace(value)
-	return strings.Replace(value, "did_ed25519_", "did:ed25519:", 1)
+	const underscorePrefix = "did_ed25519_"
+	const canonicalPrefix = "did:ed25519:"
+	if len(value) >= len(underscorePrefix) && strings.EqualFold(value[:len(underscorePrefix)], underscorePrefix) {
+		return canonicalPrefix + value[len(underscorePrefix):]
+	}
+	if len(value) >= len(canonicalPrefix) && strings.EqualFold(value[:len(canonicalPrefix)], canonicalPrefix) {
+		return canonicalPrefix + value[len(canonicalPrefix):]
+	}
+	return value
 }
 
 func (db *Database) UpdateRemoteProjectMemberStatus(projectID int64, did, status string) error {
