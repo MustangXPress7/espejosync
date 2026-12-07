@@ -171,8 +171,8 @@ Plantilla:
 
 ## 5. Escenario grande 24.3 (D-24.3-08, complementario)
 
-Escenario automatizado (Playwright, `e2e/integrity-3nodes.spec.ts`) habilitado
-solo con variable de entorno:
+Escenario automatizado (Playwright, `e2e/integrity-3nodes.spec.ts`) **gated**:
+solo se ejecuta cuando se fija la variable de entorno. No se afirma ejecución ni resultado sin evidencia real (exit code + registro por hito).
 
 ```powershell
 $env:ESPEJOSYNC_E2E_LARGE_MB="11000"   # >= 10240 MB (archivo >= 10 GB, sparse)
@@ -181,16 +181,17 @@ npm --prefix e2e test
 
 Guion (tres nodos, autoridad desconectada):
 
-1. Crear archivo sparse >= 10 GB y calcular huella.
-2. Arrancar custodio (modo servidor), autoridad y colaborador como procesos separados.
-3. Desconectar la autoridad (detener proceso).
-4. **Pull 200**: el colaborador lee salud/lectura del custodio (lectura 24/7) con autoridad desconectada.
-5. **Push parked**: el cambio del colaborador queda en estado `parked` en el custodio.
-6. Volver la autoridad y **decidir** el cambio.
-7. **Decisión aplicada**: el cambio queda aplicado/decidido.
-8. **Copia del colaborador conservada**: el archivo local del colaborador sigue existiendo con el mismo tamaño y hash.
+1. Crear archivo >= 10 GB (sparse) y calcular huella SHA-256 (streaming).
+2. Arrancar custodio (modo servidor), autoridad y colaborador como procesos separados con DB/storage aislados. Sembrar `large.bin` en el árbol canónico del custodio (proyecto del custodio).
+3. Crear en el **workspace real del colaborador** (antes del push) la copia `workspaceCopyPath` y registrar su `baselineWorkspaceHash` (SHA-256 streaming) y tamaño basal. Ese mismo archivo es el origen del push.
+4. Desconectar la autoridad (detener proceso).
+5. **Pull 200 (lectura real del custodio)**: con la autoridad detenida, hacer una lectura de datos del proyecto contra `custodian.baseURL` (p. ej. `/api/files?project_id=...`) y exigir HTTP 200 y cuerpo que exponga el árbol canónico con `large.bin`. `/api/health` solo vale como señal de arranque, no como prueba de lectura 24/7.
+6. **Push parked**: enviar el cambio del colaborador al custodio y comprobar que queda en estado `parked`.
+7. Volver la autoridad y **decidir** el cambio (accept).
+8. **Decisión aplicada**: comprobar estado `applied` (o ausencia de pendiente) en el custodio.
+9. **Copia del colaborador conservada**: comprobar que `workspaceCopyPath` (el mismo archivo real, no una copia creada dentro de la aserción) sigue existiendo con el tamaño basal y que su SHA-256 coincide con `baselineWorkspaceHash`.
 
-Este escenario complementa (no sustituye) los 12 pasos manuales anteriores.
+Este escenario complementa (no sustituye) los 12 pasos manuales anteriores. Si no se ejecuta, el resultado se registra como `not_run` con motivo (nunca `pass`).
 
 ## 6. Notas de la ronda
 
