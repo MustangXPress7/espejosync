@@ -84,6 +84,30 @@ func projectDirFor(project *db.Project, storageRoot string) string {
 	return filepath.Join(storageRoot, "projects", project.Name)
 }
 
+// safeMemberFolderPath reports whether folder can scope a project member.
+// Project member folders are project-relative and normally begin with "/";
+// check the in-root portion with safeRelPath and reject any escaping segment.
+func safeMemberFolderPath(folder string) bool {
+	folder = strings.TrimSpace(folder)
+	if folder == "" || folder == "/" {
+		return true
+	}
+	rel := strings.TrimPrefix(folder, "/")
+	if rel == "" {
+		return true
+	}
+	if !safeRelPath(rel) {
+		return false
+	}
+	normalizedRel := strings.ReplaceAll(rel, "\\", "/")
+	for _, part := range strings.Split(normalizedRel, "/") {
+		if part == ".." {
+			return false
+		}
+	}
+	return true
+}
+
 // safeRelPath reports whether a slash path is usable as a project-relative
 // path: non-empty, not absolute, and still inside the root after normalization
 // (rejects "../" anywhere in the chain, e.g. "a/../../secret").
@@ -140,6 +164,200 @@ func (h *SyncHandler) memberFor(projectID, userID int64) (*db.ProjectMember, err
 		return nil, fmt.Errorf("not a project member")
 	}
 	return member, nil
+}
+
+// requeuePendingServerToOwnerOnReconnect is a server owner's first task when
+// it connects to a project: check what the custodian left pending for transfer
+// (INV-06 one parking; INV-14 one dialer; no new surface). Pending server->
+// owner transfers in `parking` (`source='bridge_queues'`, `direction=
+// 'to_authority'`, `state='parked'`) accumulate exponential retry backoff
+// (`next_retry_at`, capped `parkingBackoff`) while the owner is away; on
+// reconnect they must not wait out a stale `next_retry_at`. Requeue them as
+// immediately due via the existing `RequeueBridgeForProject` (only
+// `next_retry_at` reset; `attempts` kept; `state='parked'` only; no approval
+// or content decision INV-01/02/04) and, when any were requeued, kick the
+// EXISTING `forwardBridgeQueues` drain async (never block the response; same
+// drain `BridgeForwardLoop` uses; serialized with `bridgeForwardMu`). Harmless
+// when nothing is pending. Called on BOTH `/api/sync/pull` (`handlePull`) and
+// `/api/sync/manifest` (`handleManifestGet`) because `PullChanges` issues the
+// manifest ETag check first and on an unchanged-tree 304 it never reaches
+// `handlePull`; `handleManifestGet` is reached on every connect. (Mirrors the
+// existing `HasForcePushIntent` break of the 304 fast path.)
+func (h *SyncHandler) requeuePendingServerToOwnerOnReconnect(projectID int64) {
+	if h == nil || h.Database == nil || projectID <= 0 {
+		return
+	}
+	requeued, err := h.Database.RequeueBridgeForProject(projectID)
+	if err != nil {
+		slog.Warn("sync: requeue pending server->owner on reconnect failed", "project_id", projectID, "error", err)
+		return
+	}
+	if requeued <= 0 {
+		return
+	}
+	slog.Info("sync: requeued pending server->owner transfers on reconnect", "project_id", projectID, "count", requeued)
+	if h.SyncClient != nil {
+		go h.SyncClient.forwardBridgeQueues(10)
+	}
+}
+
+func registerRedeemedTokenMemberKeepCallerMembership(d *db.Database, projectID, userID int64, joinerDID, access string) {
+	if d == nil || projectID <= 0 {
+		return
+	}
+	var opID int64
+	var opMember *db.ProjectMember
+	if id, err := d.GetOperatorUserID(); err == nil && id > 0 && id != userID {
+		opID = id
+		if m, mErr := d.GetProjectMember(projectID, opID); mErr == nil {
+			opMember = m
+		}
+	}
+
+	registerRedeemedTokenMember(d, projectID, joinerDID, access)
+
+	if opID == 0 {
+		return
+	}
+	if opMember != nil {
+		if err := d.AddProjectMember(projectID, opID, opMember.FolderPath, opMember.Access); err != nil {
+			slog.Warn("sync/push: failed to restore operator member", "project_id", projectID, "user_id", opID, "error", err)
+		}
+		return
+	}
+	if err := d.AddProjectMember(projectID, opID, "/", "ro"); err != nil {
+		slog.Warn("sync/push: failed to restore operator member", "project_id", projectID, "user_id", opID, "error", err)
+	}
+}
+
+func callerRegistrationDID(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	if did := strings.TrimSpace(GetTokenUser(r)); did != "" {
+		did = normalizeInviteDID(did)
+		if db.IsDIDShape(did) {
+			return did
+		}
+	}
+	if username := strings.TrimSpace(GetUsername(r)); username != "" {
+		did := normalizeInviteDID(username)
+		if db.IsDIDShape(did) {
+			return did
+		}
+	}
+	return ""
+}
+
+func remoteApprovedMemberForCaller(d *db.Database, projectID, userID int64, r *http.Request) bool {
+	if d == nil || projectID <= 0 {
+		return false
+	}
+	var member *db.ProjectMember
+	if userID > 0 {
+		if m, err := d.GetProjectMember(projectID, userID); err == nil {
+			member = m
+		}
+	}
+	for _, candidate := range callerRemoteMemberDIDs(d, projectID, userID, r, member) {
+		if m, err := d.GetRemoteProjectMember(projectID, candidate); err == nil && m != nil && m.Status == "approved" {
+			return true
+		}
+	}
+	return false
+}
+
+func callerRemoteMemberDIDs(d *db.Database, projectID, userID int64, r *http.Request, member *db.ProjectMember) []string {
+	var candidates []string
+	seen := make(map[string]bool)
+	add := func(value string) {
+		value = strings.TrimSpace(value)
+		if value == "" {
+			return
+		}
+		value = normalizeInviteDID(value)
+		key := strings.ToLower(value)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		candidates = append(candidates, value)
+	}
+
+	callerName := ""
+	if r != nil {
+		add(GetTokenUser(r))
+		callerName = strings.TrimSpace(GetUsername(r))
+		add(callerName)
+	}
+	if member == nil && d != nil && userID > 0 {
+		if m, err := d.GetProjectMember(projectID, userID); err == nil {
+			member = m
+		}
+	}
+	if member != nil {
+		add(member.Username)
+	}
+	for _, did := range contactDIDCandidates(d, userID, member, callerName) {
+		add(did)
+	}
+	return candidates
+}
+
+func contactDIDCandidates(d *db.Database, userID int64, member *db.ProjectMember, callerName string) []string {
+	if d == nil {
+		return nil
+	}
+	var matchUserIDs []int64
+	if userID > 0 {
+		matchUserIDs = append(matchUserIDs, userID)
+	}
+	matchNames := []string{callerName}
+	if member != nil {
+		if member.UserID > 0 {
+			matchUserIDs = append(matchUserIDs, member.UserID)
+		}
+		matchNames = append(matchNames, member.Username)
+	}
+	localUserIDs := []int64{userID}
+	if op, err := d.GetOperatorUserID(); err == nil && op > 0 {
+		localUserIDs = append(localUserIDs, op)
+	}
+
+	var out []string
+	for _, localUserID := range localUserIDs {
+		if localUserID <= 0 {
+			continue
+		}
+		contacts, err := d.GetContacts(localUserID)
+		if err != nil {
+			continue
+		}
+		for _, contact := range contacts {
+			if contact.DID == "" {
+				continue
+			}
+			matched := false
+			for _, id := range matchUserIDs {
+				if id > 0 && contact.RemoteUserID == id {
+					matched = true
+					break
+				}
+			}
+			if !matched {
+				for _, name := range matchNames {
+					if name != "" && strings.EqualFold(name, contact.DID) {
+						matched = true
+						break
+					}
+				}
+			}
+			if matched {
+				out = append(out, contact.DID)
+			}
+		}
+	}
+	return out
 }
 
 // handlePush receives a collaborator delta (multipart):
@@ -207,24 +425,42 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"este token no autoriza escribir en el proyecto"}`, http.StatusForbidden)
 			return
 		}
+
+		memberFolder := strings.TrimSpace(GetTokenFolder(r))
+		if memberFolder == "" {
+			memberFolder = "/"
+		}
+		memberAccess := strings.TrimSpace(GetTokenAccess(r))
+		if memberAccess == "" {
+			memberAccess = "rw"
+		}
+		if memberAccess != "rw" && memberAccess != "ro" {
+			http.Error(w, `{"error":"este token no autoriza escribir en el proyecto"}`, http.StatusForbidden)
+			return
+		}
+		if !safeMemberFolderPath(memberFolder) {
+			http.Error(w, `{"error":"invalid op path"}`, http.StatusBadRequest)
+			return
+		}
+
+		// Register verified token callers as real project members keyed by
+		// projectID. Reuse existing member primitives; registration failures are
+		// logged and never fail an otherwise verified push.
 		if userID == 0 {
-			folder, access := GetTokenFolder(r), GetTokenAccess(r)
-			if strings.TrimSpace(folder) == "" {
-				folder = "/"
-			}
-			if strings.TrimSpace(access) == "" {
-				access = "rw"
-			}
-			creds, cerr := h.Database.EnsureCollaboratorUser(projectID, folder, access)
+			creds, cerr := h.Database.EnsureCollaboratorUser(projectID, memberFolder, memberAccess)
 			if cerr != nil {
-				http.Error(w, `{"error":"failed to register invited collaborator"}`, http.StatusInternalServerError)
-				return
+				slog.Warn("sync/push: failed to register invited collaborator", "project_id", projectID, "error", cerr)
+			} else {
+				userID = creds.UserID
 			}
-			if cerr := h.Database.AddProjectMember(projectID, creds.UserID, folder, access); cerr != nil {
-				http.Error(w, `{"error":"failed to grant invited collaborator"}`, http.StatusInternalServerError)
-				return
+		}
+		if callerDID := callerRegistrationDID(r); callerDID != "" {
+			registerRedeemedTokenMemberKeepCallerMembership(h.Database, projectID, userID, callerDID, memberAccess)
+		}
+		if userID > 0 {
+			if aerr := h.Database.AddProjectMember(projectID, userID, memberFolder, memberAccess); aerr != nil {
+				slog.Warn("sync/push: failed to grant invited collaborator", "project_id", projectID, "user_id", userID, "error", aerr)
 			}
-			userID = creds.UserID
 		}
 	}
 
@@ -247,9 +483,7 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 				memberOK = true
 			}
 			if !memberOK {
-				if m, mErr := h.Database.GetRemoteProjectMember(projectID, GetUsername(r)); mErr == nil && m != nil && m.Status == "approved" {
-					memberOK = true
-				}
+				memberOK = remoteApprovedMemberForCaller(h.Database, projectID, userID, r)
 			}
 			if !memberOK {
 				slog.Info("push pipeline", "stage", "handle_push_db_end", "duration_ms", time.Since(startTotal).Milliseconds(), "error", "hosted-non-member")
