@@ -189,8 +189,8 @@ func TestGetRemoteProjectMemberNormalizedDID(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetRemoteProjectMember stored underscore query %q: %v", queryDID, err)
 		}
-		if m.ProjectID != storedUnderscoreProjectID || m.DID != storedDID || m.Status != "approved" {
-			t.Fatalf("member=%+v, want keyed projectID=%d normalized did=%q", m, storedUnderscoreProjectID, storedDID)
+		if m.ProjectID != storedUnderscoreProjectID || m.DID != storedUnderscoreDID || m.Status != "approved" {
+			t.Fatalf("member=%+v, want keyed projectID=%d stored did=%q", m, storedUnderscoreProjectID, storedUnderscoreDID)
 		}
 	}
 }

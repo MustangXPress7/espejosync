@@ -8618,7 +8618,8 @@ type InboxEntry struct {
 }
 
 func (db *Database) AddRemoteProjectMember(projectID int64, contactID *int64, did, role, status string) error {
-	did = normalizeRemoteMemberDID(did)
+	did = strings.TrimSpace(did)
+	matchDID := normalizeRemoteMemberDID(did)
 	rows, err := db.conn.Query(
 		`SELECT id, contact_id, did, role, status FROM remote_project_members WHERE project_id=?`,
 		projectID,
@@ -8639,7 +8640,7 @@ func (db *Database) AddRemoteProjectMember(projectID int64, contactID *int64, di
 			_ = rows.Close()
 			return scanErr
 		}
-		if strings.EqualFold(normalizeRemoteMemberDID(rowDID), did) {
+		if strings.EqualFold(normalizeRemoteMemberDID(rowDID), matchDID) {
 			existingID = rowID
 			existingContact = rowContact
 			existingRole = rowRole
