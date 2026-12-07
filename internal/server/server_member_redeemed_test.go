@@ -731,6 +731,55 @@ func TestServerHostedTokenPushReachesServer(t *testing.T) {
 	}
 	assertCount(t, cust.database, `SELECT COUNT(*) FROM remote_project_members WHERE project_id=? AND did=?`, 0, projectID, nonmemberDID+"x")
 
+	// `member_did==callerDID` matching is normalized + case-insensitive:
+	// `did_ed25519_X` <-> `did:ed25519:X`, `strings.EqualFold`, keyed
+	// `projectID`, `approved`, no self-heal, no `applied`, no `approved`
+	// change-state, no second `project_invite`. `member_did` spoof remains
+	// `member_did does not match authenticated caller`. This caller only
+	// became `approved` after the no-self-heal checks above, through the
+	// existing verified-token member primitive; push-to-server itself created
+	// nothing earlier. `project_invite` is exempt (checked below).
+	callerDIDNorm := normalizeInviteDID(nonmemberDID)
+	callerDIDRest := strings.TrimPrefix(callerDIDNorm, "did:ed25519:")
+	registerRedeemedTokenMember(cust.database, projectID, nonmemberDID, "rw")
+	matchedMember, err := cust.database.GetRemoteProjectMember(projectID, callerDIDNorm)
+	if err != nil || matchedMember == nil {
+		t.Fatalf("approved member after registration: %+v err=%v", matchedMember, err)
+	}
+	if matchedMember.ProjectID != projectID || matchedMember.DID != callerDIDNorm || matchedMember.Status != "approved" || matchedMember.Role != "collaborator" {
+		t.Fatalf("member=%+v, want keyed projectID=%d did=%q approved collaborator", matchedMember, projectID, callerDIDNorm)
+	}
+	memberDIDVariants := []struct {
+		name     string
+		memberID string
+	}{
+		{"empty_defaults_to_caller", ""},
+		{"caller_underscore", nonmemberDID},
+		{"caller_normalized", callerDIDNorm},
+		{"underscore", "did_ed25519_" + callerDIDRest},
+		{"underscore_equalfold", "did_ed25519_" + strings.ToUpper(callerDIDRest)},
+		{"canonical_equalfold", "did:ed25519:" + strings.ToUpper(callerDIDRest)},
+	}
+	for _, variant := range memberDIDVariants {
+		codeMatch, bodyMatch := postPushToServer(nonmemberDID, "pass123", variant.memberID, "change_delta", `{}`, nonmemberDelegation)
+		if codeMatch != http.StatusAccepted {
+			t.Fatalf("member_did %s %q = %d %s, want accepted parked-only", variant.name, variant.memberID, codeMatch, bodyMatch)
+		}
+		if strings.Contains(bodyMatch, "member_did does not match authenticated caller") || strings.Contains(bodyMatch, "not an approved member") {
+			t.Fatalf("member_did %s rejected despite normalized approved member: %s", variant.name, bodyMatch)
+		}
+		if strings.Contains(bodyMatch, `"applied"`) || strings.Contains(bodyMatch, `"approved"`) || strings.Contains(bodyMatch, "applied") || strings.Contains(bodyMatch, "approved") {
+			t.Fatalf("member_did %s emitted applied/approved instead of parked-only: %s", variant.name, bodyMatch)
+		}
+	}
+	codeSpoofApproved, bodySpoofApproved := postPushToServer(nonmemberDID, "pass123", callerDIDNorm+"x", "change_delta", "{}", nonmemberDelegation)
+	if codeSpoofApproved != http.StatusForbidden || !strings.Contains(bodySpoofApproved, "member_did does not match authenticated caller") {
+		t.Fatalf("approved member_did spoof = %d %s, want member_did mismatch 403", codeSpoofApproved, bodySpoofApproved)
+	}
+	assertCount(t, cust.database, `SELECT COUNT(*) FROM parking WHERE project_id=? AND state='applied'`, 0, projectID)
+	assertCount(t, cust.database, `SELECT COUNT(*) FROM parking WHERE project_id=? AND state='approved'`, 0, projectID)
+	assertCount(t, cust.database, `SELECT COUNT(*) FROM parking WHERE project_id=? AND kind='project_invite'`, 0, projectID)
+
 	// `project_invite` is exempt from `member_did==callerDID`. An invalid
 	// invitation still fails verification; it is NOT rejected for `member_did`.
 	codeInviteExempt, bodyInviteExempt := postPushToServer(nonmemberDID, "pass123", nonmemberDID+"x", "project_invite", "{}", "")
