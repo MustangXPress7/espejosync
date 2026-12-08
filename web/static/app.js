@@ -15,6 +15,7 @@ import { updateNetworkStatusIndicator, getLastUnifiedStatus, formatStatusLastChe
 // esbuild inlines it into this bundle (no second singleton at runtime).
 import { pendingSharesStore } from './features/sync/shares-store.js';
 import { showSyncCompletedToast, setServerMode as setSyncToastServerMode, setSyncToastSilenced } from './features/sync/sync-toast.js';
+import { buildTransferRows, STATUS_LABELS, NEUTRAL_SPEED } from './features/sync/transfer-panel.js';
 import { parseSilencedResponse, buildSilencedBody, mergeSilencedState } from './features/sync/sync-toast-setting.js';
 // 23.19-08 (D-07/D-08): el ámbito del filtro se ajusta en la configuración del
 // Nodo ya existente; módulo puro testado, esbuild lo inlinea en este bundle.
@@ -873,6 +874,47 @@ const DOM_ACTIONS = new Map([
     ["act_135", function invoke_this_135(ev) {
         const _this = ev && ev.target;
         _this.parentElement.remove();
+    }],
+    // 24.5-01: single action for every transfer-panel row/control. `data-op`
+    // selects toggle/retry/dismiss; `data-id` (numeric) identifies the rpId.
+    // toggle flips aria-expanded + detail visibility; retry reuses the existing
+    // per-project sync flows; dismiss only hides visible status (phase 02).
+    // No own POST, no own timer, no progress fetch.
+    ["act_136", function invoke_transferPanel_136(ev) {
+        const _this = ev && ev.target;
+        const btn = _this && _this.closest ? _this.closest('[data-action="act_136"]') : null;
+        if (!btn) return;
+
+        const op = btn.dataset.op || 'toggle';
+        const rawId = btn.dataset.id;
+        const id = rawId != null && rawId !== '' && /^\d+$/.test(String(rawId)) ? Number(rawId) : null;
+
+        if (op === 'toggle') {
+            const panel = document.getElementById('transfer-panel');
+            const detail = document.getElementById('transfer-panel-detail');
+            if (!panel || !detail) return;
+            const expanded = btn.getAttribute('aria-expanded') === 'true';
+            const next = !expanded;
+            btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+            detail.hidden = !next;
+            panel.classList.toggle('expanded', next);
+            return;
+        }
+
+        if (op === 'retry') {
+            if (id === null) return;   // data-id must be numeric before use
+            const direction = btn.dataset.direction || btn.dataset.status || '';
+            if (direction === 'subiendo' || direction === 'push') pushRemoteChanges(id);
+            else pullRemoteChanges(id);
+            return;
+        }
+
+        if (op === 'dismiss') {
+            if (id === null) return;   // data-id must be numeric before use
+            transferDismissed.add(String(id));
+            renderTransferPanelState(transferStore.state);
+            return;
+        }
     }],
 ]);
 document.addEventListener("click", dispatchDomEvent);
@@ -4740,7 +4782,10 @@ async function loadRemoteProjects() {
         // arbol (el fetch solo alimentaba texto a nodos inexistentes) y el
         // aviso de entrantes vive en el store (pendingSharesStore, plan 04
         // tarea 2). Menos un poll por proyecto cada 10s.
+        // 24.5-01: project_name cache feeds the global transfer panel rows.
+        transferProjectsCache = Array.isArray(remoteProjects) ? remoteProjects : [];
         renderConnectionBlocks(remoteProjects);
+        renderTransferPanelState(transferStore.state);
     } catch (e) { console.error('Remote projects error:', e); }
 }
 
@@ -4755,9 +4800,28 @@ const transferStore = {
     timer: null,
     skipTicks: 0,    // error backoff: ticks to skip before retrying
     errorStreak: 0,
+    completionCallbacks: {},   // { [id]: [fn,...] } run once when a transfer goes inactive
 
     subscribe(fn) {
         if (typeof fn === 'function' && !this.subscribers.includes(fn)) this.subscribers.push(fn);
+    },
+
+    // Register a one-shot callback fired when `id` reports `active:false`.
+    // No second timer; piggybacks on the single shared poll.
+    onCompleteOnce(id, fn) {
+        if (typeof fn !== 'function') return;
+        const key = String(id);
+        if (!this.completionCallbacks[key]) this.completionCallbacks[key] = [];
+        this.completionCallbacks[key].push(fn);
+    },
+
+    flushCompletion(id) {
+        const key = String(id);
+        const callbacks = this.completionCallbacks[key] || [];
+        delete this.completionCallbacks[key];
+        for (const fn of callbacks) {
+            try { Promise.resolve(fn()).catch(() => {}); } catch (_) { /* best effort */ }
+        }
     },
 
     startPolling(id, phase) {
@@ -4767,6 +4831,7 @@ const transferStore = {
 
     stopPolling(id) {
         delete this.state[id];
+        delete this.completionCallbacks[String(id)];
         this.maybeStop();
     },
 
@@ -4797,6 +4862,7 @@ const transferStore = {
                 if (!st.active) {
                     // The transfer is gone (finished or cleared), not failed.
                     delete this.state[id];
+                    this.flushCompletion(id);
                     continue;
                 }
                 this.state[id] = st;
@@ -4844,6 +4910,7 @@ function showTransferToast(id, phase) {
     activeToastTransferId = id;
     toast.classList.remove('hidden');
     transferStore.startPolling(id, phase);
+    renderTransferPanelState(transferStore.state);
 }
 
 function hideTransferToast(id) {
@@ -4851,6 +4918,7 @@ function hideTransferToast(id) {
     transferStore.stopPolling(id);
     const toast = document.getElementById('transfer-toast');
     if (toast) toast.classList.add('hidden');
+    renderTransferPanelState(transferStore.state);
 }
 
 function setTransferBar(pct, phase) {
@@ -4956,8 +5024,164 @@ function renderConnectionBlocksState(state) {
     });
 }
 
+// ==== 24.5-01: global transfer panel (third transferStore subscriber) ====
+// Fixed panel mounted on <body>; one row per rpId; renders from shared state.
+// Never fetches, never creates a timer, never uses innerHTML with backend
+// data; every backend string reaches the DOM through textContent. `formatBytes`
+// shapes byte counts; names come from `project_name` on /api/remote-projects.
+
+let transferProjectsCache = [];
+let transferActivityCache = [];
+let transferDismissed = new Set();
+let transferAnnouncedStatuses = new Map();
+
+function panelStatusLabel(status) {
+    return STATUS_LABELS[status] || STATUS_LABELS.neutral;
+}
+
+function panelDirectionLabel(direction) {
+    if (direction === 'subiendo') return 'Subida';
+    if (direction === 'bajando') return 'Bajada';
+    return 'Progreso';
+}
+
+function panelDirectionText(direction) {
+    if (direction === 'subiendo') return 'subiendo';
+    if (direction === 'bajando') return 'bajando';
+    return 'sin dirección';
+}
+
+function formatTransferBytes(value) {
+    const n = Number(value);
+    return formatBytes(Number.isFinite(n) && n > 0 ? n : 0);
+}
+
+function pickRelevantTransfer(rows) {
+    const priority = { fallido: 4, reintentando: 3, subiendo: 2, bajando: 2, completado: 1, neutral: 0 };
+    let best = null;
+    for (const row of rows) {
+        if (!best || (priority[row.status] || 0) > (priority[best.status] || 0)) best = row;
+    }
+    return best;
+}
+
+function makePanelSpan(className, text) {
+    const span = document.createElement('span');
+    span.className = className;
+    span.textContent = text == null ? '' : String(text);
+    return span;
+}
+
+function renderTransferPanelRow(row) {
+    const li = document.createElement('li');
+    li.className = 'transfer-panel-row';
+    li.className += ' transfer-panel-row--' + (row.status || 'neutral');
+    li.setAttribute('data-rp-id', String(row.rpId));
+
+    const head = document.createElement('div');
+    head.className = 'transfer-panel-row-head';
+    head.appendChild(makePanelSpan('transfer-panel-name', row.name));
+    head.appendChild(makePanelSpan('transfer-panel-direction', panelDirectionText(row.direction)));
+    head.appendChild(makePanelSpan('transfer-panel-row-status', panelStatusLabel(row.status)));
+    li.appendChild(head);
+
+    const progress = document.createElement('progress');
+    progress.className = 'transfer-panel-progress';
+    progress.max = 100;
+    progress.setAttribute('max', '100');
+    progress.setAttribute('aria-label', `${panelDirectionLabel(row.direction)} de ${row.name}`);
+    if (row.pct !== null && row.pct !== undefined) {
+        progress.value = row.pct;
+        progress.setAttribute('value', String(row.pct));
+    }
+    li.appendChild(progress);
+
+    const bytesTotal = document.createElement('div');
+    bytesTotal.className = 'transfer-panel-bytes';
+    const totalText = row.total > 0 ? ` / ${formatTransferBytes(row.total)}` : '';
+    bytesTotal.textContent = `${formatTransferBytes(row.bytes)}${totalText}`;
+    li.appendChild(bytesTotal);
+
+    const pctLine = document.createElement('div');
+    pctLine.className = 'transfer-panel-pct';
+    pctLine.textContent = row.pct === null || row.pct === undefined ? NEUTRAL_SPEED : `${row.pct}%`;
+    li.appendChild(pctLine);
+
+    const speed = document.createElement('div');
+    speed.className = 'transfer-panel-speed';
+    speed.textContent = row.speed || NEUTRAL_SPEED;
+    li.appendChild(speed);
+
+    if (row.cause) {
+        const cause = document.createElement('div');
+        cause.className = 'transfer-panel-cause';
+        cause.textContent = String(row.cause);
+        li.appendChild(cause);
+    }
+
+    return li;
+}
+
+function announceTransferPanelChanges(rows, liveRegion) {
+    if (!liveRegion) return;
+    const seen = new Set();
+    for (const row of rows) {
+        const key = String(row.rpId);
+        seen.add(key);
+        const prev = transferAnnouncedStatuses.get(key);
+        if (prev !== row.status) {
+            transferAnnouncedStatuses.set(key, row.status);
+            if (row.status === 'completado' || row.status === 'fallido') {
+                liveRegion.textContent = `${row.name}: ${panelStatusLabel(row.status)}`;
+            }
+        }
+    }
+    for (const key of [...transferAnnouncedStatuses.keys()]) {
+        if (!seen.has(key)) transferAnnouncedStatuses.delete(key);
+    }
+}
+
+function renderTransferPanelState(state) {
+    if (typeof document === 'undefined') return;
+    const panel = document.getElementById('transfer-panel');
+    if (!panel) return;
+
+    const rows = buildTransferRows(state, transferProjectsCache, transferActivityCache, transferDismissed);
+
+    const toggleBtn = document.getElementById('transfer-panel-toggle');
+    const detail = document.getElementById('transfer-panel-detail');
+    const list = document.getElementById('transfer-panel-list');
+    const summary = document.getElementById('transfer-panel-summary');
+    const liveRegion = document.getElementById('transfer-panel-status');
+    const expanded = toggleBtn ? toggleBtn.getAttribute('aria-expanded') === 'true' : false;
+
+    if (rows.length === 0) {
+        panel.classList.add('hidden');
+        panel.classList.remove('expanded');
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
+        if (list) list.replaceChildren();
+        if (summary) summary.textContent = 'Transferencias';
+        if (detail) detail.hidden = true;
+        announceTransferPanelChanges(rows, liveRegion);
+        return;
+    }
+
+    panel.classList.remove('hidden');
+
+    if (summary) {
+        const relevant = pickRelevantTransfer(rows);
+        const pctText = relevant.pct === null || relevant.pct === undefined ? NEUTRAL_SPEED : `${relevant.pct}%`;
+        summary.textContent = [relevant.name, pctText, panelStatusLabel(relevant.status)].join(' · ');
+    }
+
+    if (list) list.replaceChildren(...rows.map(renderTransferPanelRow));
+    if (detail) detail.hidden = !expanded;
+    announceTransferPanelChanges(rows, liveRegion);
+}
+
 transferStore.subscribe(renderTransferToastState);
 transferStore.subscribe(renderConnectionBlocksState);
+transferStore.subscribe(renderTransferPanelState);
 
 // Product value (D-14/D-19): how long after the last real sync exchange a
 // peer still counts as reachable. Presence derives from actual traffic
@@ -9721,62 +9945,35 @@ async function resolveRemoteIdByProject(ownerProjectId, localPath) {
     return (exact || matches[0]).id;
 }
 
-// 22.12-02 (D-02/D-04): background accept-pull progress paints inline in
-// the contact pastilla reusing the renderConnectionBlocks block shape
-// (same slot ids, same text, textContent-only). On completion: toast plus
-// badge Alertas (activity-list single source) plus dashboard repaint via
-// the existing three reloads. Transient errors keep the last-known paint;
-// the poller gives up after 5 consecutive failures.
+// 24.5-01: background accept-pull registers with the shared transferStore.
+// All progress display is rendered by renderTransferPanelState (one row per
+// rpID); no second progress timer, no conn-* painting, no completion toast,
+// no presentation here. Registration/start + cleanup stay; on completion a
+// one-shot hook re-drives the existing reloads (activity badge + panels).
+// `projectName` is kept for callers; the panel resolves `project_name`.
+async function reloadAfterPollAccept() {
+    try {
+        const ar = await api('/api/activity?limit=20');
+        if (ar.ok) {
+            const data = await ar.json().catch(() => ({}));
+            updateActivityBadge((data && data.unread) || 0);
+        }
+    } catch (e) { /* the badge re-drive wins on the next poll */ }
+    try {
+        await loadIncomingShares();
+        await loadRemoteProjects();
+        await loadContacts();
+        if (typeof loadServerDashboard === 'function') {
+            await loadServerDashboard();
+        }
+    } catch (e) { /* repaint is best-effort */ }
+}
+
 function pollAcceptPullProgress(remoteId, projectName) {
     if (!remoteId) return;
-    const name = projectName || 'proyecto';
-    let errors = 0;
-    const paint = (text, pct) => {
-        const line = document.getElementById('conn-progress-remote-' + remoteId);
-        if (line) line.textContent = text;
-        const fill = document.getElementById('conn-bar-remote-' + remoteId);
-        if (fill) {
-            if (pct === null || pct === undefined) { fill.classList.add('indeterminate'); fill.style.width = '30%'; }
-            else { fill.classList.remove('indeterminate'); fill.style.width = pct + '%'; }
-        }
-    };
-    paint('Recibiendo…', null);
-    const iv = setInterval(async () => {
-        let st = null;
-        try {
-            const resp = await api('/api/remote-projects/pull/status?id=' + remoteId);
-            if (!resp.ok) throw new Error('status ' + resp.status);
-            st = await resp.json().catch(() => null);
-            errors = 0;
-        } catch (e) {
-            errors += 1;
-            if (errors > 5) clearInterval(iv);
-            return;
-        }
-        if (!st || !st.active) {
-            clearInterval(iv);
-            showToast('Sincronización en segundo plano terminada: ' + name, 'info');
-            try { showSyncCompletedToast('pull', remoteId); } catch (e) { /* best effort */ }
-            try {
-                const ar = await api('/api/activity?limit=20');
-                if (ar.ok) {
-                    const data = await ar.json().catch(() => ({}));
-                    updateActivityBadge((data && data.unread) || 0);
-                }
-            } catch (e) { /* the badge re-drive wins on the next poll */ }
-            try {
-                await loadIncomingShares();
-                await loadRemoteProjects();
-                await loadContacts();
-                if (typeof loadServerDashboard === 'function') {
-                    await loadServerDashboard();
-                }
-            } catch (e) { /* repaint is best-effort */ }
-            return;
-        }
-        const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
-        paint('Recibiendo' + (pct !== null ? ' · ' + pct + '%' : '') + ' · ' + formatBytes(st.bytes) + (st.total > 0 ? ' / ' + formatBytes(st.total) : ''), pct);
-    }, 1000);
+    void projectName;
+    transferStore.startPolling(remoteId, 'pull');
+    transferStore.onCompleteOnce(remoteId, reloadAfterPollAccept);
 }
 
 async function rejectShare(id) {

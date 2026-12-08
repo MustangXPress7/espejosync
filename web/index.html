@@ -577,6 +577,22 @@
         <div class="transfer-bar"><div class="transfer-bar-fill" id="transfer-bar-fill"></div></div>
     </div>
 
+    <div id="transfer-panel" class="transfer-panel hidden">
+        <button type="button"
+                class="transfer-panel-pill"
+                id="transfer-panel-toggle"
+                data-action="act_136"
+                data-op="toggle"
+                aria-expanded="false"
+                aria-controls="transfer-panel-detail">
+            <span class="transfer-panel-pill-label" id="transfer-panel-summary">Transferencias</span>
+        </button>
+        <div class="transfer-panel-detail" id="transfer-panel-detail" hidden>
+            <ul class="transfer-panel-list" id="transfer-panel-list"></ul>
+            <div class="transfer-panel-status" id="transfer-panel-status" role="status" aria-live="polite"></div>
+        </div>
+    </div>
+
     <!-- Conflict Modal (22.7-A3) -->
     <div class="modal" id="conflict-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="conflict-modal-title">
