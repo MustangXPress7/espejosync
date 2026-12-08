@@ -552,11 +552,11 @@ var EventBus = class {
   off(event2, callback) {
     const set = this.listeners.get(event2);
     if (!set) return false;
-    const result = set.delete(callback);
+    const result2 = set.delete(callback);
     if (set.size === 0) {
       this.listeners.delete(event2);
     }
-    return result;
+    return result2;
   }
   /**
    * Emit an event to all subscribers
@@ -2713,7 +2713,7 @@ function paintSecurityWarnings(data) {
     ["warn-tunnel-cleartext", WARN_TUNNEL_CLEARTEXT, showTunnelCleartextWarning(data)],
     ["warn-derp-limited", WARN_DERP_LIMITED, showDerpLimitedWarning(data)]
   ];
-  const result = {};
+  const result2 = {};
   for (const [id, copy, visible] of pairs) {
     const box = typeof document !== "undefined" ? document.getElementById(id) : null;
     if (box) {
@@ -2723,9 +2723,9 @@ function paintSecurityWarnings(data) {
         label.textContent = copy;
       }
     }
-    result[id] = visible;
+    result2[id] = visible;
   }
-  return result;
+  return result2;
 }
 
 // web/static/features/sync/shares-store.js
@@ -2811,6 +2811,422 @@ function _resetSyncToastForTests() {
   seen.clear();
   silenced = false;
   serverMode = false;
+}
+
+// web/static/features/sync/transfer-panel.js
+var STATUS_LABELS = {
+  subiendo: "subiendo",
+  bajando: "bajando",
+  reintentando: "reintentando",
+  completado: "completado",
+  fallido: "fallido",
+  neutral: "sin estado"
+};
+var NEUTRAL_SPEED = "\u2014";
+var PUSH_PHASE = "push";
+var PULL_PHASE = "pull";
+var FALLBACK_CAUSE = "No se pudo completar la transferencia.";
+var CAUSE_MAX_LENGTH = 120;
+var dismissed = /* @__PURE__ */ new Set();
+function toFiniteNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function safeProjectName(raw, rpId) {
+  let name = typeof raw === "string" ? raw.trim() : "";
+  if (!name) return "Proyecto " + rpId;
+  const hasSeparator = name.includes("/") || name.includes("\\");
+  const hasMarkup = name.includes("<") || name.includes(">");
+  if (hasSeparator && !hasMarkup) {
+    const parts = name.split(/[\\/]/);
+    const last = parts[parts.length - 1] || "";
+    name = last.trim() || "Proyecto " + rpId;
+  }
+  return name;
+}
+function findProject(rpKey, projects2) {
+  const list = Array.isArray(projects2) ? projects2 : [];
+  for (const p of list) {
+    if (!p) continue;
+    if (String(p.id) === rpKey) return p;
+    if (p.project_id != null && String(p.project_id) === rpKey) return p;
+  }
+  return null;
+}
+function projectNameFor(rpKey, projects2) {
+  const p = findProject(rpKey, projects2);
+  if (!p) return "Proyecto " + rpKey;
+  return safeProjectName(p.project_name || p.name, rpKey);
+}
+function idIsDismissed(rpKey, rpId, dismissedSet) {
+  if (!dismissedSet) return false;
+  const has = typeof dismissedSet.has === "function" ? dismissedSet.has.bind(dismissedSet) : null;
+  if (!has) return false;
+  return has(rpKey) || has(rpId) || has(String(rpKey));
+}
+function result(status, cause = "") {
+  return { status, cause: typeof cause === "string" ? cause : String(cause || "") };
+}
+function activityList(activity) {
+  return Array.isArray(activity) ? activity.filter(Boolean) : [];
+}
+function activityType(entry) {
+  const raw = entry?.action ?? entry?.type ?? "";
+  return typeof raw === "string" ? raw : String(raw || "");
+}
+function detailsText(entryOrDetails) {
+  const raw = typeof entryOrDetails === "object" && entryOrDetails !== null ? entryOrDetails.details ?? entryOrDetails.detail ?? entryOrDetails.message ?? "" : entryOrDetails;
+  if (raw == null) return "";
+  if (typeof raw === "string") return raw;
+  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
+  return "";
+}
+function createdAtMs(entry) {
+  const raw = entry?.created_at ?? entry?.createdAt ?? entry?.created ?? entry?.timestamp ?? "";
+  if (raw == null || raw === "") return 0;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  const ms = Date.parse(String(raw));
+  return Number.isFinite(ms) ? ms : 0;
+}
+function latestMatching(activity, types) {
+  let best = null;
+  let bestAt = -1;
+  for (const entry of activityList(activity)) {
+    if (!types.includes(activityType(entry))) continue;
+    const at = createdAtMs(entry);
+    if (!best || at >= bestAt) {
+      best = entry;
+      bestAt = at;
+    }
+  }
+  return best;
+}
+function errorText(value) {
+  if (!value) return "";
+  if (value === true) return "";
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.message || "";
+  if (typeof value === "object") {
+    const raw = value.message ?? value.error ?? value.details ?? value.cause ?? "";
+    if (typeof raw === "string") return raw;
+    if (raw instanceof Error) return raw.message || "";
+    return "";
+  }
+  return String(value);
+}
+function actionResultError(actionResult) {
+  if (!actionResult || typeof actionResult !== "object" || !actionResult.error) return "";
+  if (actionResult.error === true) {
+    return errorText(actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "");
+  }
+  return errorText(actionResult.error);
+}
+function hasPositiveAck(actionResult) {
+  if (actionResult === true) return true;
+  if (!actionResult || typeof actionResult !== "object") return false;
+  if (actionResult.error) return false;
+  if (actionResult.ok === true) return true;
+  if (actionResult.success === true) return true;
+  if (actionResult.ack === true) return true;
+  if (actionResult.acknowledged === true) return true;
+  const httpStatus = Number(
+    actionResult.status ?? actionResult.statusCode ?? actionResult.httpStatus ?? actionResult.responseStatus ?? 0
+  );
+  return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
+}
+function shortCause(raw, fallback = FALLBACK_CAUSE) {
+  let text = typeof raw === "string" ? raw : detailsText(raw);
+  if (!text && raw && typeof raw === "object") text = errorText(raw);
+  if (!text || !text.trim()) return fallback;
+  let phrase = text.replace(/\s+/g, " ").trim();
+  phrase = phrase.replace(
+    /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
+    ""
+  );
+  phrase = phrase.trim();
+  if (!phrase) return fallback;
+  const firstSentence = phrase.match(/^[^.!?]+[.!?]/);
+  if (firstSentence) phrase = firstSentence[0].trim();
+  if (!phrase) return fallback;
+  if (phrase.length > CAUSE_MAX_LENGTH) {
+    let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
+    const lastSpace = clipped.lastIndexOf(" ");
+    if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
+    phrase = clipped.trimEnd() + "\u2026";
+  }
+  return phrase || fallback;
+}
+function phaseNames(phase) {
+  if (phase === PUSH_PHASE) {
+    return {
+      started: "sync_push_started",
+      failed: "sync_push_failed",
+      success: ["sync_push_received", "sync_push_success", "sync_push_completed"]
+    };
+  }
+  if (phase === PULL_PHASE) {
+    return {
+      started: "sync_pull_started",
+      failed: "sync_pull_failed",
+      success: ["sync_pull_received", "sync_pull_success", "sync_pull_completed"]
+    };
+  }
+  return null;
+}
+function hasStartedSuccessEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return false;
+  const started = latestMatching(activity, [names.started]);
+  const success = latestMatching(activity, names.success);
+  if (!started || !success) return false;
+  return createdAtMs(success) > createdAtMs(started);
+}
+function reintentandoEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return null;
+  const started = latestMatching(activity, [names.started]);
+  const failed = latestMatching(activity, [names.failed]);
+  if (!started || !failed) return null;
+  if (!(createdAtMs(started) > createdAtMs(failed))) return null;
+  return { started, failed, cause: shortCause(detailsText(failed)) };
+}
+function failedEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return null;
+  const failed = latestMatching(activity, [names.failed]);
+  if (!failed) return null;
+  const started = latestMatching(activity, [names.started]);
+  const startedAt = started ? createdAtMs(started) : -1;
+  const failedAt = createdAtMs(failed);
+  if (started && startedAt > failedAt) return null;
+  const success = latestMatching(activity, names.success);
+  if (success && createdAtMs(success) > failedAt) return null;
+  return { failed, cause: shortCause(detailsText(failed)) };
+}
+function activityForRp(activity, rpKey, projectName) {
+  if (!activity) return [];
+  const key = String(rpKey);
+  if (Array.isArray(activity)) {
+    const list = activity.filter(Boolean);
+    if (list.length === 0) return [];
+    const explicitlyScoped = list.filter((entry) => hasExplicitRpMatch(entry, key));
+    if (explicitlyScoped.length > 0) return explicitlyScoped;
+    const hasScopeFields = list.some((entry) => hasAnyScopeField(entry));
+    if (!hasScopeFields) return list;
+    if (!projectName) return [];
+    return list.filter((entry) => {
+      if (typeof entry.path === "string" && entry.path.length > 0) return entry.path === projectName;
+      if (typeof entry.project_name === "string" && entry.project_name.length > 0) return entry.project_name === projectName;
+      return false;
+    });
+  }
+  if (typeof activity === "object") {
+    const scoped = activity[key] ?? activity[rpKey];
+    return Array.isArray(scoped) ? scoped.filter(Boolean) : [];
+  }
+  return [];
+}
+function hasExplicitRpMatch(entry, key) {
+  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of fields) {
+    const value = entry?.[field];
+    if (value != null && String(value) === key) return true;
+  }
+  return false;
+}
+function hasAnyScopeField(entry) {
+  if (!entry) return false;
+  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of fields) {
+    if (entry[field] != null) return true;
+  }
+  return Boolean(entry.path || entry.project_name);
+}
+function resolveRowStatus(status, activity, actionResult) {
+  if (status === "subiendo") return result("subiendo");
+  if (status === "bajando") return result("bajando");
+  if (status === "reintentando") {
+    return result("reintentando", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+  }
+  if (status === "completado") return result("completado");
+  if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+  if (status === "neutral") return result("neutral");
+  const st = status && typeof status === "object" ? status : { phase: status };
+  const phase = st.phase;
+  const phaseSupported2 = phase === PUSH_PHASE || phase === PULL_PHASE;
+  const phaseExplicitlyUnsupported = phase != null && phase !== "" && !phaseSupported2;
+  const relevantActivity = activityList(activity);
+  if (phaseExplicitlyUnsupported) return result("neutral");
+  if (actionResult && actionResult.error) {
+    return result("fallido", shortCause(actionResultError(actionResult)));
+  }
+  if (st.active === true) {
+    if (!phaseSupported2) return result("neutral");
+    const retry = reintentandoEvidence(relevantActivity, phase);
+    if (retry) return result("reintentando", retry.cause);
+    const failed = failedEvidence(relevantActivity, phase);
+    if (failed) return result("fallido", failed.cause);
+    return result(phase === PUSH_PHASE ? "subiendo" : "bajando");
+  }
+  if (st.active === false) {
+    const phaseForEvidence = phaseSupported2 ? phase : null;
+    if (hasPositiveAck(actionResult)) return result("completado");
+    if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+      return result("completado");
+    }
+    if (phaseForEvidence) {
+      const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
+      if (retry) return result("reintentando", retry.cause);
+      const failed = failedEvidence(relevantActivity, phaseForEvidence);
+      if (failed) return result("fallido", failed.cause);
+    } else {
+      const failed = latestFailureAnyPhase(relevantActivity);
+      if (failed) return result("fallido", failed.cause);
+    }
+    return result(
+      "fallido",
+      shortCause(actionResult?.message || actionResult?.cause || "", FALLBACK_CAUSE)
+    );
+  }
+  return result("neutral");
+}
+function latestFailureAnyPhase(activity) {
+  const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
+  if (!failed) return null;
+  return { failed, cause: shortCause(detailsText(failed)) };
+}
+function buildTransferRows(state, projects2, activity, dismissedSet) {
+  const source = state && typeof state === "object" ? state : {};
+  const rows = [];
+  const hidden = dismissedSet === void 0 ? dismissed : dismissedSet;
+  for (const [rpKey, st] of Object.entries(source)) {
+    if (!st) continue;
+    if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
+    const rpId = /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey;
+    const phase = st.phase;
+    let direction = "neutral";
+    if (phase === PUSH_PHASE) direction = "subiendo";
+    else if (phase === PULL_PHASE) direction = "bajando";
+    const bytes = toFiniteNumber(st.bytes);
+    const total = toFiniteNumber(st.total);
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
+    const name = projectNameFor(rpKey, projects2);
+    const scopedActivity = activityForRp(activity, rpKey, name);
+    const actionResult = st.actionResult || st.action_result || null;
+    const resolved = resolveRowStatus(st, scopedActivity, actionResult);
+    const renderedStatus = resolved.status;
+    const renderedCause = resolved.cause;
+    rows.push({
+      rpId,
+      name,
+      direction,
+      bytes,
+      total,
+      pct,
+      speed: sampleTransferSpeed(rpKey, st),
+      status: renderedStatus,
+      cause: renderedCause,
+      phase: phaseSupported(phase) ? phase : null
+    });
+  }
+  return rows;
+}
+function phaseSupported(phase) {
+  return phase === PUSH_PHASE || phase === PULL_PHASE;
+}
+function formatSpeed(current, previous, nowMs) {
+  void nowMs;
+  if (!current || !previous || typeof current !== "object" || typeof previous !== "object") {
+    return NEUTRAL_SPEED;
+  }
+  const currentBytes = finiteNumberOrNull(current.bytes);
+  const previousBytes = finiteNumberOrNull(previous.bytes);
+  if (currentBytes === null || previousBytes === null) return NEUTRAL_SPEED;
+  const currentUpdatedMs = sampleUpdatedMs(current);
+  const previousUpdatedMs = sampleUpdatedMs(previous);
+  if (currentUpdatedMs === null || previousUpdatedMs === null) return NEUTRAL_SPEED;
+  const dtMs = currentUpdatedMs - previousUpdatedMs;
+  const deltaBytes = currentBytes - previousBytes;
+  if (!Number.isFinite(dtMs) || !Number.isFinite(deltaBytes)) return NEUTRAL_SPEED;
+  if (dtMs <= 0 || deltaBytes < 0) return NEUTRAL_SPEED;
+  if (samplePhase(current) !== samplePhase(previous)) return NEUTRAL_SPEED;
+  if (sampleStarted(current) !== sampleStarted(previous)) return NEUTRAL_SPEED;
+  const rateBytesPerSecond = deltaBytes / (dtMs / 1e3);
+  if (!Number.isFinite(rateBytesPerSecond) || rateBytesPerSecond < 0) return NEUTRAL_SPEED;
+  return formatSpeedBytes(rateBytesPerSecond) + "/s";
+}
+var speedSamples = /* @__PURE__ */ new Map();
+function sampleTransferSpeed(rpId, currentStatus) {
+  const key = String(rpId);
+  const current = speedSampleFromStatus(currentStatus);
+  if (!current) return NEUTRAL_SPEED;
+  const previous = speedSamples.get(key) || null;
+  if (previous && current.updatedMs === previous.updatedMs && current.bytes === previous.bytes && current.phase === previous.phase && current.started === previous.started) {
+    return previous.speed || NEUTRAL_SPEED;
+  }
+  const speed = formatSpeed(current, previous, void 0);
+  speedSamples.set(key, { ...current, speed });
+  return speed;
+}
+function speedSampleFromStatus(status) {
+  if (!status || typeof status !== "object") return null;
+  const bytes = finiteNumberOrNull(status.bytes);
+  const updatedMs = sampleUpdatedMs(status);
+  if (bytes === null || updatedMs === null) return null;
+  return {
+    bytes,
+    updatedMs,
+    phase: samplePhase(status),
+    started: sampleStarted(status),
+    speed: NEUTRAL_SPEED
+  };
+}
+function finiteNumberOrNull(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+function sampleUpdatedMs(sample) {
+  if (!sample || typeof sample !== "object") return null;
+  const explicit = sample.updatedMs ?? sample.updated_ms ?? sample.updatedAtMs ?? sample.updated_at_ms;
+  if (explicit != null && explicit !== "") {
+    const explicitNumber = Number(explicit);
+    if (Number.isFinite(explicitNumber)) return explicitNumber;
+  }
+  const raw = sample.updatedMs ?? sample.updated ?? sample.updated_at ?? sample.updatedAt;
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const text = String(raw).trim();
+  if (!text) return null;
+  if (/^[+-]?(?:\d+|\d*\.\d+)$/.test(text)) {
+    const numeric = Number(text);
+    return Number.isFinite(numeric) ? numeric : null;
+  }
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function samplePhase(sample) {
+  return sample && sample.phase != null ? String(sample.phase) : "";
+}
+function sampleStarted(sample) {
+  if (!sample || typeof sample !== "object") return "";
+  const raw = sample.started ?? sample.started_at ?? sample.startedAt ?? sample.startedMs ?? "";
+  if (raw == null || raw === "") return "";
+  return String(raw);
+}
+function formatSpeedBytes(bytesPerSecond) {
+  if (bytesPerSecond === 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
+  if (!Number.isFinite(i)) i = 0;
+  i = Math.max(0, Math.min(i, sizes.length - 1));
+  const value = parseFloat((bytesPerSecond / Math.pow(k, i)).toFixed(2));
+  return value + " " + sizes[i];
+}
+function _resetTransferPanelForTests() {
+  dismissed.clear();
+  speedSamples.clear();
 }
 
 // web/static/features/sync/sync-toast-setting.js
@@ -3048,10 +3464,10 @@ function getParkingStateLabel(entry) {
   const effective = state || (acked ? "parked" : "");
   if (!effective) return "";
   const label = CHANGE_STATE_LABELS[effective];
-  let result = label;
-  if (effective === "applied" && isApplyingAck(entry)) result += ` \xB7 ${APPLYING_QUALIFIER}`;
-  if (acked) result += ` \xB7 ${DELIVERY_QUALIFIER}`;
-  return result;
+  let result2 = label;
+  if (effective === "applied" && isApplyingAck(entry)) result2 += ` \xB7 ${APPLYING_QUALIFIER}`;
+  if (acked) result2 += ` \xB7 ${DELIVERY_QUALIFIER}`;
+  return result2;
 }
 var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
 function getCapacityWarningText(info) {
@@ -4479,6 +4895,47 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   ["act_135", function invoke_this_135(ev) {
     const _this = ev && ev.target;
     _this.parentElement.remove();
+  }],
+  // 24.5-01: single action for every transfer-panel row/control. `data-op`
+  // selects toggle/retry/dismiss; `data-id` (numeric) identifies the rpId.
+  // toggle flips aria-expanded + detail visibility; retry reuses the existing
+  // per-project sync flows; dismiss only hides visible status (phase 02).
+  // No own POST, no own timer, no progress fetch.
+  ["act_136", function invoke_transferPanel_136(ev) {
+    const _this = ev && ev.target;
+    const btn = _this && _this.closest ? _this.closest('[data-action="act_136"]') : null;
+    if (!btn) return;
+    const op = btn.dataset.op || "toggle";
+    const rawId = btn.dataset.id;
+    let id = null;
+    if (rawId != null && rawId !== "" && /^\d+$/.test(String(rawId))) {
+      const parsedId = Number.parseInt(String(rawId), 10);
+      if (Number.isInteger(parsedId)) id = parsedId;
+    }
+    if (op === "toggle") {
+      const panel = document.getElementById("transfer-panel");
+      const detail = document.getElementById("transfer-panel-detail");
+      if (!panel || !detail) return;
+      const expanded = btn.getAttribute("aria-expanded") === "true";
+      const next = !expanded;
+      btn.setAttribute("aria-expanded", next ? "true" : "false");
+      detail.hidden = !next;
+      panel.classList.toggle("expanded", next);
+      return;
+    }
+    if (op === "retry") {
+      if (id === null) return;
+      const phase = transferStore.state[id] && transferStore.state[id].phase;
+      if (phase === "pull") pullRemoteChanges(id);
+      else if (phase === "push") pushRemoteChanges(id);
+      return;
+    }
+    if (op === "dismiss") {
+      if (id === null) return;
+      dismissed.add(String(id));
+      renderTransferPanelState(transferStore.state);
+      return;
+    }
   }]
 ]);
 document.addEventListener("click", dispatchDomEvent);
@@ -4690,18 +5147,18 @@ function mountAppExtensionRulesSetting() {
   const ruleSelect = document.getElementById("app-rule-value");
   if (add2) {
     add2.addEventListener("click", async () => {
-      const result = await appExtensionRulesController.add(extInput?.value, ruleSelect?.value);
-      if (result) {
+      const result2 = await appExtensionRulesController.add(extInput?.value, ruleSelect?.value);
+      if (result2) {
         if (extInput) extInput.value = "";
-        renderAppRulesList(result);
+        renderAppRulesList(result2);
       }
     });
   }
   root?.addEventListener("click", async (event2) => {
     const button = event2.target.closest("[data-app-rule-remove]");
     if (!button) return;
-    const result = await appExtensionRulesController.remove(button.dataset.appRuleRemove);
-    if (result) renderAppRulesList(result);
+    const result2 = await appExtensionRulesController.remove(button.dataset.appRuleRemove);
+    if (result2) renderAppRulesList(result2);
   });
   appExtensionRulesController.load();
 }
@@ -4778,7 +5235,7 @@ function toggleClientSurfaces() {
 function renderServerDashboardState(state, errorMessage) {
   const loading = document.getElementById("servidor-loading");
   const errorBox = document.getElementById("servidor-error");
-  const errorText = document.getElementById("servidor-error-text");
+  const errorText2 = document.getElementById("servidor-error-text");
   const uptime = document.getElementById("servidor-uptime");
   const integrity = document.getElementById("servidor-integrity");
   const placeholder = document.getElementById("servidor-placeholder");
@@ -4788,8 +5245,8 @@ function renderServerDashboardState(state, errorMessage) {
   };
   show(loading, state === "loading");
   show(errorBox, state === "error");
-  if (state === "error" && errorText) {
-    errorText.textContent = errorMessage || "No se pudo cargar el estado del servidor.";
+  if (state === "error" && errorText2) {
+    errorText2.textContent = errorMessage || "No se pudo cargar el estado del servidor.";
   }
   if (state !== "ready") {
     show(uptime, false);
@@ -6569,7 +7026,7 @@ async function probeServerHealth(serverUrl) {
   }
 }
 async function startOwnerReachabilityRetry(serverUrl) {
-  const result = await retryOwnerReachability({
+  const result2 = await retryOwnerReachability({
     serverUrl,
     probe: probeServerHealth,
     sleepFn: sleep,
@@ -6584,7 +7041,7 @@ async function startOwnerReachabilityRetry(serverUrl) {
       }
     }
   });
-  if (result.recovered === false && !result.skipped) {
+  if (result2.recovered === false && !result2.skipped) {
     console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
   }
 }
@@ -7535,7 +7992,7 @@ async function addPeerAsContact(btn) {
       await loadDashboard();
       return;
     }
-    const result = await submitDidContact({
+    const result2 = await submitDidContact({
       did,
       displayName: hostname,
       existingContacts: contacts || [],
@@ -7550,13 +8007,13 @@ async function addPeerAsContact(btn) {
         }
       }
     });
-    if (result.outcome === "invalid") {
-      showToast2(result.message, "error");
+    if (result2.outcome === "invalid") {
+      showToast2(result2.message, "error");
       return;
     }
     showToast2(
-      result.outcome === "duplicate-merged" ? result.message : `Contacto agregado: ${hostname || "nuevo contacto"}`,
-      result.outcome === "duplicate-merged" ? "warning" : result.tone || "success"
+      result2.outcome === "duplicate-merged" ? result2.message : `Contacto agregado: ${hostname || "nuevo contacto"}`,
+      result2.outcome === "duplicate-merged" ? "warning" : result2.tone || "success"
     );
     await loadDashboard();
   } catch (e) {
@@ -7652,9 +8109,21 @@ async function loadRemoteProjects() {
     const response = await api2("/api/remote-projects");
     if (!response.ok) return;
     const remoteProjects = await response.json();
+    transferProjectsCache = Array.isArray(remoteProjects) ? remoteProjects : [];
     renderConnectionBlocks(remoteProjects);
+    renderTransferPanelState(transferStore.state);
   } catch (e) {
     console.error("Remote projects error:", e);
+  }
+}
+async function queryTransferStatus(kind, id) {
+  try {
+    const resp = await api2(`/api/remote-projects/${kind}/status?id=${id}`);
+    if (!resp.ok) return { ok: false, active: false, status: {} };
+    const st = await resp.json();
+    return { ok: true, active: st && st.active === true, status: st || {} };
+  } catch (_) {
+    return { ok: false, active: false, status: {} };
   }
 }
 var transferStore = {
@@ -7665,19 +8134,55 @@ var transferStore = {
   skipTicks: 0,
   // error backoff: ticks to skip before retrying
   errorStreak: 0,
+  completionCallbacks: {},
+  // { [id]: [fn,...] } run once when a transfer goes inactive
   subscribe(fn) {
     if (typeof fn === "function" && !this.subscribers.includes(fn)) this.subscribers.push(fn);
   },
+  // Register a one-shot callback fired when `id` reports `active:false`.
+  // No second timer; piggybacks on the single shared poll.
+  onCompleteOnce(id, fn) {
+    if (typeof fn !== "function") return;
+    const key = String(id);
+    if (!this.completionCallbacks[key]) this.completionCallbacks[key] = [];
+    this.completionCallbacks[key].push(fn);
+  },
+  flushCompletion(id) {
+    const key = String(id);
+    const callbacks = this.completionCallbacks[key] || [];
+    delete this.completionCallbacks[key];
+    for (const fn of callbacks) {
+      try {
+        Promise.resolve(fn()).catch(() => {
+        });
+      } catch (_) {
+      }
+    }
+  },
   startPolling(id, phase) {
-    if (!this.state[id]) this.state[id] = { active: true, phase, initial: true };
+    const prev = this.state[id] || {};
+    if (!this.state[id] || prev.active === false) {
+      this.state[id] = {
+        ...prev,
+        active: true,
+        idle: false,
+        phase: phase || (prev.phase === "push" || prev.phase === "pull" ? prev.phase : null),
+        initial: true
+      };
+    } else if (phase && prev.phase !== phase) {
+      this.state[id] = { ...prev, phase };
+    }
     if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
   },
   stopPolling(id) {
-    delete this.state[id];
+    delete this.completionCallbacks[String(id)];
     this.maybeStop();
   },
+  hasPollingWork() {
+    return Object.values(this.state).some((st) => st && st.active !== false);
+  },
   maybeStop() {
-    if (this.timer && Object.keys(this.state).length === 0) {
+    if (this.timer && !this.hasPollingWork()) {
       clearInterval(this.timer);
       this.timer = null;
       this.skipTicks = 0;
@@ -7692,29 +8197,56 @@ var transferStore = {
       this.skipTicks--;
       return;
     }
-    const ids = Object.keys(this.state);
+    const ids = Object.keys(this.state).filter((id) => this.state[id] && this.state[id].active !== false);
     if (ids.length === 0) {
       this.maybeStop();
       return;
     }
     let hadError = false;
     for (const id of ids) {
-      try {
-        const resp = await api2(`/api/remote-projects/push/status?id=${id}`);
-        if (!resp.ok) {
-          hadError = true;
-          continue;
-        }
-        this.errorStreak = 0;
-        const st = await resp.json();
-        if (!st.active) {
-          delete this.state[id];
-          continue;
-        }
-        this.state[id] = st;
-      } catch (_) {
+      const key = String(id);
+      const prev = this.state[id] || {};
+      const [push, pull] = await Promise.all([
+        queryTransferStatus("push", id),
+        queryTransferStatus("pull", id)
+      ]);
+      if (!push.ok || !pull.ok) {
         hadError = true;
+        continue;
       }
+      this.errorStreak = 0;
+      let activeStatus = null;
+      if (push.active) activeStatus = push.status;
+      else if (pull.active) activeStatus = pull.status;
+      if (activeStatus) {
+        this.state[id] = { ...activeStatus, active: true };
+        continue;
+      }
+      this.state[id] = { ...prev, active: false };
+      const activityForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+      const actionResult = transferActionResults[key] || null;
+      let resolved;
+      try {
+        resolved = resolveRowStatus(this.state[id], activityForId, actionResult);
+      } catch (_) {
+        resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
+      }
+      if (resolved.status === "fallido" || resolved.status === "reintentando") {
+        await ensureTransferActivity(id);
+      }
+      const currentPhase = this.state[id] && this.state[id].phase;
+      if (currentPhase !== "push" && currentPhase !== "pull") {
+        const inferredPhase = inferTransferPhaseFromActivity(transferActivityCache[key] || []);
+        if (inferredPhase) this.state[id] = { ...this.state[id], phase: inferredPhase };
+      }
+      const relevantActivity = (transferActivityCache[key] || []).filter(
+        (entry) => entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry))
+      );
+      const hadRealTransfer = prev.phase === "push" || prev.phase === "pull" || Boolean(transferActionResults[key]);
+      if (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === "fallido") {
+        this.state[id] = { ...this.state[id], idle: true };
+      }
+      this.flushCompletion(id);
     }
     if (hadError) {
       this.errorStreak = Math.min(this.errorStreak + 1, 5);
@@ -7744,18 +8276,26 @@ function renderTransferToastState(state) {
   setTransferBar(pct === null ? -1 : pct, st.phase);
 }
 function showTransferToast(id, phase) {
+  const key = String(id);
   const toast = document.getElementById("transfer-toast");
-  if (!toast) return;
   setTransferBar(0, phase);
   activeToastTransferId = id;
-  toast.classList.remove("hidden");
+  if (toast) toast.classList.remove("hidden");
+  transferActionResults[key] = null;
+  transferActivityCache[key] = [];
+  transferActivityLoaded.delete(key);
   transferStore.startPolling(id, phase);
+  renderTransferPanelState(transferStore.state);
 }
-function hideTransferToast(id) {
-  if (activeToastTransferId === id) activeToastTransferId = null;
-  transferStore.stopPolling(id);
+function hideTransferToast(id, transferResult = null, phase = null) {
+  if (activeToastTransferId === id || activeToastTransferId === String(id)) activeToastTransferId = null;
   const toast = document.getElementById("transfer-toast");
   if (toast) toast.classList.add("hidden");
+  if (transferResult !== null) {
+    settleTransfer(id, phase, transferResult);
+    return;
+  }
+  renderTransferPanelState(transferStore.state);
 }
 function setTransferBar(pct, phase) {
   const fill = document.getElementById("transfer-bar-fill");
@@ -7849,8 +8389,315 @@ function renderConnectionBlocksState(state) {
     }
   });
 }
+var transferProjectsCache = [];
+var transferActivityCache = {};
+var transferActionResults = {};
+var transferActivityLoaded = /* @__PURE__ */ new Set();
+var transferAnnouncedStatuses = /* @__PURE__ */ new Map();
+function panelStatusLabel(status) {
+  return STATUS_LABELS[status] || STATUS_LABELS.neutral;
+}
+function panelDirectionLabel(direction) {
+  if (direction === "subiendo") return "Subida";
+  if (direction === "bajando") return "Bajada";
+  return "Progreso";
+}
+function panelDirectionText(direction) {
+  if (direction === "subiendo") return "subiendo";
+  if (direction === "bajando") return "bajando";
+  return "sin direcci\xF3n";
+}
+function formatTransferBytes(value) {
+  const n = Number(value);
+  return formatBytes(Number.isFinite(n) && n > 0 ? n : 0);
+}
+function pickRelevantTransfer(rows) {
+  const priority = { fallido: 4, reintentando: 3, subiendo: 2, bajando: 2, completado: 1, neutral: 0 };
+  let best = null;
+  for (const row of rows) {
+    if (!best || (priority[row.status] || 0) > (priority[best.status] || 0)) best = row;
+  }
+  return best;
+}
+function makePanelSpan(className, text) {
+  const span = document.createElement("span");
+  span.className = className;
+  span.textContent = text == null ? "" : String(text);
+  return span;
+}
+function renderTransferPanelRow(row) {
+  const li = document.createElement("li");
+  li.className = "transfer-panel-row";
+  li.className += " transfer-panel-row--" + (row.status || "neutral");
+  li.setAttribute("data-rp-id", String(row.rpId));
+  const head = document.createElement("div");
+  head.className = "transfer-panel-row-head";
+  head.appendChild(makePanelSpan("transfer-panel-name", row.name));
+  head.appendChild(makePanelSpan("transfer-panel-direction", panelDirectionText(row.direction)));
+  head.appendChild(makePanelSpan("transfer-panel-row-status", panelStatusLabel(row.status)));
+  li.appendChild(head);
+  const progress = document.createElement("progress");
+  progress.className = "transfer-panel-progress";
+  progress.max = 100;
+  progress.setAttribute("max", "100");
+  progress.setAttribute("aria-label", `${panelDirectionLabel(row.direction)} de ${row.name}`);
+  if (row.pct !== null && row.pct !== void 0) {
+    progress.value = row.pct;
+    progress.setAttribute("value", String(row.pct));
+  }
+  li.appendChild(progress);
+  const bytesTotal = document.createElement("div");
+  bytesTotal.className = "transfer-panel-bytes";
+  const totalText = row.total > 0 ? ` / ${formatTransferBytes(row.total)}` : "";
+  bytesTotal.textContent = `${formatTransferBytes(row.bytes)}${totalText}`;
+  li.appendChild(bytesTotal);
+  const pctLine = document.createElement("div");
+  pctLine.className = "transfer-panel-pct";
+  pctLine.textContent = row.pct === null || row.pct === void 0 ? NEUTRAL_SPEED : `${row.pct}%`;
+  li.appendChild(pctLine);
+  const speed = document.createElement("div");
+  speed.className = "transfer-panel-speed";
+  speed.textContent = `Velocidad: ${row.speed || NEUTRAL_SPEED}`;
+  li.appendChild(speed);
+  if (row.cause) {
+    const cause = document.createElement("div");
+    cause.className = "transfer-panel-cause";
+    cause.textContent = String(row.cause);
+    li.appendChild(cause);
+  }
+  const actions = document.createElement("div");
+  actions.className = "transfer-panel-row-actions";
+  const idText = String(row.rpId);
+  const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, "-");
+  const renderRetry = ["subiendo", "bajando", "reintentando", "fallido"].includes(row.status);
+  if (renderRetry) {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "transfer-panel-retry";
+    retry.dataset.action = "act_136";
+    retry.dataset.op = "retry";
+    retry.dataset.id = idText;
+    retry.textContent = "Reintentar";
+    retry.setAttribute("aria-label", `Reintentar transferencia de ${row.name}`);
+    const retryDirectionKnown = row.phase === "push" || row.phase === "pull";
+    const retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? "No se puede reintentar porque no se conoce la direcci\xF3n." : "");
+    retry.disabled = row.status !== "fallido" || !retryDirectionKnown;
+    if (retryDisabledReason) {
+      const reasonId = `transfer-retry-reason-${idKey}`;
+      const reason = document.createElement("span");
+      reason.id = reasonId;
+      reason.className = "transfer-panel-retry-reason";
+      reason.textContent = retryDisabledReason;
+      retry.title = retryDisabledReason;
+      retry.setAttribute("aria-describedby", reasonId);
+      actions.appendChild(retry);
+      actions.appendChild(reason);
+    } else {
+      retry.title = "Reintentar esta transferencia";
+      actions.appendChild(retry);
+    }
+  }
+  if (row.status === "fallido") {
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "transfer-panel-dismiss";
+    dismiss.dataset.action = "act_136";
+    dismiss.dataset.op = "dismiss";
+    dismiss.dataset.id = idText;
+    dismiss.textContent = "Ocultar aviso";
+    dismiss.setAttribute("aria-label", `Ocultar aviso de ${row.name}`);
+    dismiss.title = "Ocultar este aviso; no borra datos.";
+    actions.appendChild(dismiss);
+  }
+  if (actions.childNodes.length > 0) li.appendChild(actions);
+  return li;
+}
+function retryReasonForStatus(status) {
+  if (status === "subiendo") return "No se puede reintentar mientras la transferencia est\xE1 subiendo.";
+  if (status === "bajando") return "No se puede reintentar mientras la transferencia est\xE1 bajando.";
+  if (status === "reintentando") return "La transferencia ya se est\xE1 reintentando; espera a que termine.";
+  return "";
+}
+function announceTransferPanelChanges(rows, liveRegion) {
+  if (!liveRegion) return;
+  const seen2 = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    const key = String(row.rpId);
+    seen2.add(key);
+    const prev = transferAnnouncedStatuses.get(key);
+    if (prev !== row.status) {
+      transferAnnouncedStatuses.set(key, row.status);
+      if (row.status === "completado" || row.status === "fallido") {
+        liveRegion.textContent = `${row.name}: ${panelStatusLabel(row.status)}`;
+      }
+    }
+  }
+  for (const key of [...transferAnnouncedStatuses.keys()]) {
+    if (!seen2.has(key)) transferAnnouncedStatuses.delete(key);
+  }
+}
+var TRANSFER_ACTIVITY_ACTIONS = /* @__PURE__ */ new Set([
+  "sync_push_started",
+  "sync_push_failed",
+  "sync_push_received",
+  "sync_pull_started",
+  "sync_pull_failed",
+  "sync_pull_received"
+]);
+function transferActivityType(entry) {
+  const raw = entry?.action ?? entry?.type ?? "";
+  return typeof raw === "string" ? raw : String(raw || "");
+}
+function inferTransferPhaseFromActivity(activity) {
+  const list = Array.isArray(activity) ? activity.filter(Boolean) : [];
+  let bestType = "";
+  let bestAt = -1;
+  for (const entry of list) {
+    const type = transferActivityType(entry);
+    if (!/^sync_(push|pull)_/.test(type)) continue;
+    const rawCreated = entry?.created_at ?? entry?.createdAt ?? "";
+    const at = Date.parse(String(rawCreated)) || 0;
+    if (at >= bestAt) {
+      bestAt = at;
+      bestType = type;
+    }
+  }
+  if (bestType.startsWith("sync_push_")) return "push";
+  if (bestType.startsWith("sync_pull_")) return "pull";
+  return null;
+}
+function transferProjectName(id) {
+  const key = String(id);
+  for (const project of transferProjectsCache) {
+    if (!project) continue;
+    if (String(project.id) === key || String(project.project_id || "") === key) {
+      return project.project_name || project.name || "";
+    }
+  }
+  return "";
+}
+function activityMatchesRp(entry, id, projectName) {
+  const key = String(id);
+  const idFields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of idFields) {
+    if (entry?.[field] != null && String(entry[field]) === key) return true;
+  }
+  if (projectName && entry?.path === projectName) return true;
+  if (projectName && entry?.project_name === projectName) return true;
+  return false;
+}
+function filterTransferActivity(all, id) {
+  const list = Array.isArray(all) ? all.filter(Boolean) : [];
+  const relevant = list.filter((entry) => TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)));
+  if (relevant.length === 0) return [];
+  const projectName = transferProjectName(id);
+  return relevant.filter((entry) => activityMatchesRp(entry, id, projectName));
+}
+async function ensureTransferActivity(id) {
+  const key = String(id);
+  if (transferActivityLoaded.has(key)) return transferActivityCache[key] || [];
+  transferActivityLoaded.add(key);
+  let scoped = [];
+  try {
+    const resp = await api2("/api/activity?type=sync");
+    if (resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      const all = Array.isArray(data) ? data : Array.isArray(data?.activities) ? data.activities : [];
+      scoped = filterTransferActivity(all, id);
+    }
+  } catch (e) {
+    console.error("Transfer activity error:", e);
+  }
+  transferActivityCache[key] = scoped;
+  renderTransferPanelState(transferStore.state);
+  return scoped;
+}
+function settleTransfer(id, phase, transferResult) {
+  const key = String(id);
+  const prev = transferStore.state[id] || {};
+  const effectivePhase = phase || prev.phase || transferResult?.phase || null;
+  transferStore.state[id] = { ...prev, active: false, phase: effectivePhase };
+  transferActionResults[key] = transferResult || null;
+  renderTransferPanelState(transferStore.state);
+  let resolved;
+  try {
+    resolved = resolveRowStatus(
+      transferStore.state[id],
+      Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [],
+      transferResult
+    );
+  } catch (_) {
+    resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
+  }
+  if (resolved.status === "fallido" || resolved.status === "reintentando") {
+    void ensureTransferActivity(id);
+  }
+  transferStore.maybeStop();
+}
+async function seedTransferPollingFromRemoteProjects() {
+  try {
+    const resp = await api2("/api/remote-projects");
+    if (!resp.ok) return;
+    const remoteProjects = await resp.json();
+    const projects2 = Array.isArray(remoteProjects) ? remoteProjects : [];
+    transferProjectsCache = projects2;
+    for (const project of projects2) {
+      if (!project) continue;
+      const rawId = project.id ?? project.project_id;
+      if (rawId == null || rawId === "") continue;
+      const id = Number(rawId);
+      if (!Number.isInteger(id)) continue;
+      transferStore.startPolling(id, null);
+    }
+    renderTransferPanelState(transferStore.state);
+  } catch (e) {
+    console.error("Remote projects error:", e);
+  }
+}
+function renderTransferPanelState(state) {
+  if (typeof document === "undefined") return;
+  const panel = document.getElementById("transfer-panel");
+  if (!panel) return;
+  const sourceState = state && typeof state === "object" ? state : {};
+  const renderState = {};
+  for (const [key, st] of Object.entries(sourceState)) {
+    if (st && st.idle === true) continue;
+    renderState[key] = {
+      ...st || {},
+      actionResult: transferActionResults[key] || st && st.actionResult || null
+    };
+  }
+  const rows = buildTransferRows(renderState, transferProjectsCache, transferActivityCache, dismissed);
+  const toggleBtn = document.getElementById("transfer-panel-toggle");
+  const detail = document.getElementById("transfer-panel-detail");
+  const list = document.getElementById("transfer-panel-list");
+  const summary = document.getElementById("transfer-panel-summary");
+  const liveRegion = document.getElementById("transfer-panel-status");
+  const expanded = toggleBtn ? toggleBtn.getAttribute("aria-expanded") === "true" : false;
+  if (rows.length === 0) {
+    panel.classList.add("hidden");
+    panel.classList.remove("expanded");
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
+    if (list) list.replaceChildren();
+    if (summary) summary.textContent = "Transferencias";
+    if (detail) detail.hidden = true;
+    announceTransferPanelChanges(rows, liveRegion);
+    return;
+  }
+  panel.classList.remove("hidden");
+  if (summary) {
+    const relevant = pickRelevantTransfer(rows);
+    const pctText = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
+    const speedText = relevant.speed || NEUTRAL_SPEED;
+    summary.textContent = [relevant.name, pctText, panelStatusLabel(relevant.status), speedText].join(" \xB7 ");
+  }
+  if (list) list.replaceChildren(...rows.map(renderTransferPanelRow));
+  if (detail) detail.hidden = !expanded;
+  announceTransferPanelChanges(rows, liveRegion);
+}
 transferStore.subscribe(renderTransferToastState);
 transferStore.subscribe(renderConnectionBlocksState);
+transferStore.subscribe(renderTransferPanelState);
 function renderConnectionPresence(rp) {
   const el = document.getElementById(`conn-presence-remote-${rp.id}`);
   if (!el) return;
@@ -7875,16 +8722,18 @@ function renderConnectionPresence(rp) {
   }
 }
 async function pushRemoteChanges(id) {
+  const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
+  if (!ok) {
+    renderTransferPanelState(transferStore.state);
+    return;
+  }
   showTransferToast(id, "push");
+  let transferResult = null;
   try {
-    const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
-    if (!ok) {
-      hideTransferToast(id);
-      return;
-    }
     const changes = await collectLocalChanges(id);
     const pushResp = await api2(`/api/remote-projects/push?id=${id}`, { method: "POST" });
     if (pushResp.ok) {
+      transferResult = { ok: true, status: pushResp.status, httpStatus: pushResp.status, phase: "push" };
       const data = await pushResp.json().catch(() => ({}));
       const count = data.count != null ? data.count : changes ? changes.length : 0;
       const stateLabel = getParkingStateLabel({ ...data, state: data.state || "parked" });
@@ -7893,19 +8742,28 @@ async function pushRemoteChanges(id) {
       await refreshPendingState();
     } else {
       const err = await pushResp.json().catch(() => ({}));
+      transferResult = {
+        error: err.error || pushResp.statusText || String(pushResp.status || ""),
+        status: pushResp.status,
+        httpStatus: pushResp.status,
+        phase: "push"
+      };
       showToast2("Error al enviar: " + (err.error || pushResp.status), "error");
     }
   } catch (e) {
+    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
     showToast2("Error de conexi\xF3n: " + e.message, "error");
   } finally {
-    hideTransferToast(id);
+    hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
   }
 }
 async function pullRemoteChanges(id) {
   showTransferToast(id, "pull");
+  let transferResult = null;
   try {
     const resp = await api2(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST" });
     if (resp.ok) {
+      transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
       const data = await resp.json();
       showToast2(data.message || "Proyecto actualizado", "success");
       if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
@@ -7919,12 +8777,19 @@ async function pullRemoteChanges(id) {
       emitIncomingChanges(id, []);
     } else {
       const err = await resp.json().catch(() => ({}));
+      transferResult = {
+        error: err.error || resp.statusText || String(resp.status || ""),
+        status: resp.status,
+        httpStatus: resp.status,
+        phase: "pull"
+      };
       showToast2("Error al actualizar: " + (err.error || resp.status), "error");
     }
   } catch (e) {
+    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
     showToast2("Error de conexi\xF3n: " + e.message, "error");
   } finally {
-    hideTransferToast(id);
+    hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
   }
 }
 async function openProjectFolder(id) {
@@ -10324,13 +11189,13 @@ async function filesBulkAction(tabId, action) {
       method: "POST",
       body: JSON.stringify({ project_id: projectId, paths, action })
     });
-    const result = await resp.json();
+    const result2 = await resp.json();
     if (!resp.ok) {
-      showToast2(result.error || "Error en acci\xF3n en lote", "error");
+      showToast2(result2.error || "Error en acci\xF3n en lote", "error");
       return;
     }
-    const succeeded = result.succeeded || [];
-    const failed = result.failed || [];
+    const succeeded = result2.succeeded || [];
+    const failed = result2.failed || [];
     if (succeeded.length > 0) {
       showToast2(`${succeeded.length} elemento${succeeded.length !== 1 ? "s" : ""} ${action === "delete" ? "eliminado" : "actualizado"}${succeeded.length !== 1 ? "s" : ""} correctamente`, "success");
     }
@@ -10436,13 +11301,13 @@ async function submitBulkEdit() {
       method: "POST",
       body: JSON.stringify({ action: "edit", kind, paths: checked })
     });
-    const result = await resp.json();
+    const result2 = await resp.json();
     if (!resp.ok) {
-      showToast2(result.error || "Error al editar los archivos", "error");
+      showToast2(result2.error || "Error al editar los archivos", "error");
       return;
     }
-    const succeeded = result.succeeded || [];
-    const failed = result.failed || [];
+    const succeeded = result2.succeeded || [];
+    const failed = result2.failed || [];
     if (succeeded.length > 0) {
       const n = succeeded.length;
       showToast2(`${n} archivo${n !== 1 ? "s" : ""} marcado${n !== 1 ? "s" : ""} como ${BULK_EDIT_KINDS[kind].label}`, "success");
@@ -10893,13 +11758,13 @@ async function submitAddContactDid() {
     }
   } catch (e) {
   }
-  let result;
+  let result2;
   try {
     const rawDid = didEl ? didEl.value : "";
     const linkData = parseContactLink(rawDid);
     const did = linkData ? linkData.did : rawDid;
     const displayName = linkData ? linkData.name || "" : "";
-    result = await submitDidContact({
+    result2 = await submitDidContact({
       did,
       displayName,
       existingContacts: contacts,
@@ -10933,12 +11798,12 @@ async function submitAddContactDid() {
     fail(msg);
     return;
   }
-  if (result.outcome === "invalid") {
-    fail(result.message);
+  if (result2.outcome === "invalid") {
+    fail(result2.message);
     return;
   }
   closeModal2("add-contact-did-modal");
-  showToast2(result.message, result.tone || "info");
+  showToast2(result2.message, result2.tone || "info");
   try {
     await loadContacts();
   } catch (e) {
@@ -11858,66 +12723,30 @@ async function resolveRemoteIdByProject(ownerProjectId, localPath) {
   const exact = localPath ? matches.find((rp) => rp.local_path === localPath) : null;
   return (exact || matches[0]).id;
 }
+async function reloadAfterPollAccept() {
+  try {
+    const ar = await api2("/api/activity?limit=20");
+    if (ar.ok) {
+      const data = await ar.json().catch(() => ({}));
+      updateActivityBadge(data && data.unread || 0);
+    }
+  } catch (e) {
+  }
+  try {
+    await loadIncomingShares();
+    await loadRemoteProjects();
+    await loadContacts();
+    if (typeof loadServerDashboard === "function") {
+      await loadServerDashboard();
+    }
+  } catch (e) {
+  }
+}
 function pollAcceptPullProgress(remoteId, projectName) {
   if (!remoteId) return;
-  const name = projectName || "proyecto";
-  let errors = 0;
-  const paint = (text, pct) => {
-    const line = document.getElementById("conn-progress-remote-" + remoteId);
-    if (line) line.textContent = text;
-    const fill = document.getElementById("conn-bar-remote-" + remoteId);
-    if (fill) {
-      if (pct === null || pct === void 0) {
-        fill.classList.add("indeterminate");
-        fill.style.width = "30%";
-      } else {
-        fill.classList.remove("indeterminate");
-        fill.style.width = pct + "%";
-      }
-    }
-  };
-  paint("Recibiendo\u2026", null);
-  const iv = setInterval(async () => {
-    let st = null;
-    try {
-      const resp = await api2("/api/remote-projects/pull/status?id=" + remoteId);
-      if (!resp.ok) throw new Error("status " + resp.status);
-      st = await resp.json().catch(() => null);
-      errors = 0;
-    } catch (e) {
-      errors += 1;
-      if (errors > 5) clearInterval(iv);
-      return;
-    }
-    if (!st || !st.active) {
-      clearInterval(iv);
-      showToast2("Sincronizaci\xF3n en segundo plano terminada: " + name, "info");
-      try {
-        showSyncCompletedToast("pull", remoteId);
-      } catch (e) {
-      }
-      try {
-        const ar = await api2("/api/activity?limit=20");
-        if (ar.ok) {
-          const data = await ar.json().catch(() => ({}));
-          updateActivityBadge(data && data.unread || 0);
-        }
-      } catch (e) {
-      }
-      try {
-        await loadIncomingShares();
-        await loadRemoteProjects();
-        await loadContacts();
-        if (typeof loadServerDashboard === "function") {
-          await loadServerDashboard();
-        }
-      } catch (e) {
-      }
-      return;
-    }
-    const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
-    paint("Recibiendo" + (pct !== null ? " \xB7 " + pct + "%" : "") + " \xB7 " + formatBytes(st.bytes) + (st.total > 0 ? " / " + formatBytes(st.total) : ""), pct);
-  }, 1e3);
+  void projectName;
+  transferStore.startPolling(remoteId, "pull");
+  transferStore.onCompleteOnce(remoteId, reloadAfterPollAccept);
 }
 async function rejectShare(id) {
   if (!await ConfirmationModal.show("Rechazar esta invitaci\xF3n?")) return;
@@ -12473,6 +13302,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupFileExplorer();
   await loadViews();
   bindActions(document.getElementById("main-content"));
+  await seedTransferPollingFromRemoteProjects();
   mountAppExtensionRulesSetting();
   const parkingCleanup = document.getElementById("parking-cleanup-btn");
   if (parkingCleanup && !parkingCleanup.dataset.bound) {
@@ -12656,7 +13486,7 @@ var PromptModal = {
       trapFocus(this._overlay);
     });
   },
-  hide(result) {
+  hide(result2) {
     if (this._overlay) {
       releaseFocusTrap(this._overlay);
       this._overlay.classList.remove("active");
@@ -12670,7 +13500,7 @@ var PromptModal = {
       this._triggerId = null;
     }
     if (this._resolve) {
-      this._resolve(result !== void 0 ? result : null);
+      this._resolve(result2 !== void 0 ? result2 : null);
       this._resolve = null;
     }
   }
@@ -12762,7 +13592,7 @@ var FileBrowserModal = {
       if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
     }
   },
-  hide(result) {
+  hide(result2) {
     if (this._overlay) {
       releaseFocusTrap(this._overlay);
       this._overlay.classList.remove("active");
@@ -12776,7 +13606,7 @@ var FileBrowserModal = {
       this._triggerId = null;
     }
     if (this._resolve) {
-      this._resolve(result !== void 0 ? result : null);
+      this._resolve(result2 !== void 0 ? result2 : null);
       this._resolve = null;
     }
   }
@@ -12863,7 +13693,7 @@ var ConfirmationModal = {
       trapFocus(this._overlay);
     });
   },
-  hide(result) {
+  hide(result2) {
     if (this._overlay) {
       if (this._overlay._confirmTimer) {
         clearTimeout(this._overlay._confirmTimer);
@@ -12881,7 +13711,7 @@ var ConfirmationModal = {
       this._triggerId = null;
     }
     if (this._resolve) {
-      this._resolve(!!result);
+      this._resolve(!!result2);
       this._resolve = null;
     }
   }

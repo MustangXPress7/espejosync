@@ -1308,16 +1308,18 @@ function isOpenableChange(change) {
 }
 function openExternalButtonHtml(change) {
   if (!isOpenableChange(change)) return "";
-  return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" title="Abrir con la aplicaci\xF3n del sistema">Abrir</button>`;
+  const source = change.source === "incoming" ? "incoming" : "pending";
+  return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" data-open-external-source="${source}" title="Abrir con la aplicaci\xF3n del sistema">Abrir</button>`;
 }
-async function openChangeExternal(rawId) {
+async function openChangeExternal(rawId, source = "pending") {
   const id = Number(rawId);
   if (!Number.isFinite(id) || id <= 0) {
     publishToast("error", "Cambio no v\xE1lido para abrir");
     return;
   }
+  const src = source === "incoming" ? "incoming" : "pending";
   try {
-    await api.post(`/sync/open-external?change_id=${encodeURIComponent(id)}`, {});
+    await api.post(`/sync/open-external?change_id=${encodeURIComponent(id)}&source=${encodeURIComponent(src)}`, {});
     publishToast("info", "Archivo abierto con la aplicaci\xF3n del sistema");
   } catch (err) {
     publishToast("error", err.data?.error || err.message || "No se pudo abrir el archivo");
@@ -1764,7 +1766,7 @@ function attachEventListeners(container) {
   });
   container.querySelectorAll("[data-open-external]").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      await openChangeExternal(btn.dataset.openExternal);
+      await openChangeExternal(btn.dataset.openExternal, btn.dataset.openExternalSource);
     });
   });
   container.querySelectorAll("[data-bulk-action]").forEach((btn) => {
