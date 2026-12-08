@@ -27,8 +27,8 @@ function toFiniteNumber(value) {
     return Number.isFinite(n) && n > 0 ? n : 0;
 }
 
-// Fila nunca muestra una ruta absoluta: si llega una, se recorta al componente
-// final. `project_name` del backend manda; la ruta nunca se publica.
+// A row never shows an absolute path: if one arrives, only the final component
+// survives. Backend `project_name` wins; no raw path is ever published.
 function safeProjectName(raw, rpId) {
     let name = typeof raw === 'string' ? raw.trim() : '';
     if (!name) return 'Proyecto ' + rpId;
