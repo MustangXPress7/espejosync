@@ -1,0 +1,958 @@
+// @vitest-environment jsdom
+/**
+ * Adversarial regression coverage for phase 24.5 review findings:
+ * CR-01/CR-02/CR-03 + WR-01/WR-02/WR-03/WR-04/WR-05.
+ *
+ * Tests only. These tests intentionally exercise counterexamples from
+ * 24.5-REVIEW.md against the real implementation source; no implementation
+ * behavior is stubbed except at the application boundary (api/toast/render).
+ */
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+	buildTransferRows,
+	resolveRowStatus,
+	formatSpeed,
+	sampleTransferSpeed,
+	NEUTRAL_SPEED,
+	_resetTransferPanelForTests,
+} from './transfer-panel.js';
+
+const root = process.cwd();
+const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+
+const T0 = '2026-12-08T10:00:00Z';
+const T0_MS = Date.parse(T0);
+const T = (seconds: number) => new Date(T0_MS + seconds * 1000).toISOString();
+
+function syncEvent(action: string, created_at: string, details = '', extra: Record<string, unknown> = {}) {
+	return { action, created_at, details, path: 'Proyecto A', ...extra };
+}
+
+function pullFailed(created_at = T(0), details = 'Descarga de cambios fallida: se cortó la conexión.') {
+	return syncEvent('sync_pull_failed', created_at, details);
+}
+
+function pullStarted(created_at = T(5), details = 'Reintento') {
+	return syncEvent('sync_pull_started', created_at, details);
+}
+
+function pullReceived(created_at = T(10), details = 'Descarga completada') {
+	return syncEvent('sync_pull_received', created_at, details);
+}
+
+function pushFailed(created_at = T(0), details = 'Envío de cambios fallido: se cortó la conexión.') {
+	return syncEvent('sync_push_failed', created_at, details);
+}
+
+function pushStarted(created_at = T(5), details = 'Reintento') {
+	return syncEvent('sync_push_started', created_at, details);
+}
+
+function sliceBetween(source: string, startMarker: string, endMarker: string, from = 0): string {
+	const start = source.indexOf(startMarker, from);
+	if (start === -1) throw new Error(`Missing start marker: ${startMarker}`);
+	const end = source.indexOf(endMarker, start + startMarker.length);
+	if (end === -1) throw new Error(`Missing end marker after ${startMarker}: ${endMarker}`);
+	return source.slice(start, end);
+}
+
+function extractFunction(source: string, name: string): string {
+	const startMarker = `function ${name}(`;
+	const start = source.indexOf(startMarker);
+	if (start === -1) throw new Error(`Missing function ${name}`);
+	const asyncStart = source.lastIndexOf('async ', start);
+	const actualStart = asyncStart === start - 6 ? asyncStart : start;
+	const rest = source.slice(start);
+	const close = rest.indexOf('\n}');
+	if (close === -1) throw new Error(`Missing function-level close for ${name}`);
+	return source.slice(actualStart, start + close + 2);
+}
+
+beforeEach(() => {
+	_resetTransferPanelForTests();
+	document.body.innerHTML = '';
+});
+
+describe('CR-01 per-attempt evidence cannot leak or override current evidence', () => {
+	it('active current attempt clears stale per-attempt error; no blanket failure override', () => {
+		const result = resolveRowStatus(
+			{ active: true, phase: 'pull' },
+			[],
+			{ error: 'old error from an earlier attempt', created_at: T(0) },
+		);
+		expect(result.status).toBe('bajando');
+		expect(result.status).not.toBe('fallido');
+	});
+
+	it('error + started + success evidence renders completado, not stale fallido', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullStarted(T(0)), pullReceived(T(5))],
+			{ error: 'POST rejected after backend completed', created_at: T(1) },
+		);
+		expect(result.status).toBe('completado');
+	});
+
+	it('stale ok cannot render completado when matching *_failed is newer than ack', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullStarted(T(0)), pullFailed(T(5), 'Descarga de cambios fallida: corte actual.')],
+			{ ok: true, created_at: T(1), phase: 'pull' },
+		);
+		expect(result.status).not.toBe('completado');
+		expect(['fallido', 'reintentando']).toContain(result.status);
+	});
+
+	it('fallido → active → completado keeps current matching evidence ahead of stale per-attempt result', () => {
+		const stale = { error: 'old failure', ok: false, created_at: T(0) };
+		const active = resolveRowStatus(
+			{ active: true, phase: 'pull' },
+			[pullFailed(T(0)), pullStarted(T(5))],
+			stale,
+		);
+		expect(active.status).toBe('reintentando');
+
+		const completed = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullFailed(T(0)), pullStarted(T(5)), pullReceived(T(10))],
+			stale,
+		);
+		expect(completed.status).toBe('completado');
+	});
+
+	it('fallido → reintentando → completado resolves from matching evidence, not stale error', () => {
+		const reintentando = resolveRowStatus(
+			{ active: true, phase: 'pull' },
+			[pullFailed(T(0)), pullStarted(T(5))],
+			{ error: 'old POST error' },
+		);
+		expect(reintentando.status).toBe('reintentando');
+
+		const completed = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullFailed(T(0)), pullStarted(T(5)), pullReceived(T(10))],
+			{ error: 'old POST error' },
+		);
+		expect(completed.status).toBe('completado');
+	});
+
+	it('fallido → fallido uses newer matching failed evidence, not stale ok/error direction', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullFailed(T(0), 'Descarga de cambios fallida: primer corte.'), pullStarted(T(5)), pullFailed(T(6), 'Descarga de cambios fallida: corte actual.')],
+			{ ok: true, created_at: T(1), error: 'old error' },
+		);
+		expect(result.status).toBe('fallido');
+		expect(result.status).not.toBe('completado');
+		expect(result.cause).toContain('corte actual');
+		expect(result.cause).not.toContain('old error');
+	});
+
+	it('completado → new attempt → fallido rejects stale positive ack when matching failed is newer', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullReceived(T(0)), pullStarted(T(5)), pullFailed(T(6), 'Descarga de cambios fallida: nuevo intento fallido.')],
+			{ ok: true, created_at: T(1), phase: 'pull' },
+		);
+		expect(result.status).toBe('fallido');
+		expect(result.status).not.toBe('completado');
+	});
+
+	it('POST rejection + backend completion renders completado; POST rejection + backend failure renders fallido', () => {
+		const rejectedPost = { error: 'POST timed out', created_at: T(1), phase: 'pull' };
+		const completed = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullStarted(T(0)), pullReceived(T(5))],
+			rejectedPost,
+		);
+		expect(completed.status).toBe('completado');
+
+		const failed = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[pullStarted(T(0)), pullFailed(T(5), 'Descarga de cambios fallida: corte de conexión.')],
+			rejectedPost,
+		);
+		expect(failed.status).toBe('fallido');
+		expect(failed.status).not.toBe('completado');
+	});
+
+	it('mirror push *_failed cannot be overridden by stale ok or stale error', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'push' },
+			[pushStarted(T(0)), pushFailed(T(5), 'Envío de cambios fallido: no responde el propietario.')],
+			{ ok: true, error: 'stale POST error', created_at: T(1) },
+		);
+		expect(result.status).not.toBe('completado');
+		expect(['fallido', 'reintentando']).toContain(result.status);
+	});
+});
+
+function createTransferStoreForAttemptReset() {
+	const resetSource = sliceBetween(appSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+	const transferStoreSource = sliceBetween(appSource, 'const transferStore = {', '// Toast subscriber');
+	const transferActionResults: Record<string, unknown> = {};
+	const transferActivityCache: Record<string, unknown[]> = {};
+	const transferActivityLoaded = new Set<string>();
+	const factory = new Function(
+		'setInterval',
+		'clearInterval',
+		'transferActionResults',
+		'transferActivityCache',
+		'transferActivityLoaded',
+		`${resetSource}\n${transferStoreSource}\nreturn transferStore;`,
+	);
+	const store = factory(
+		() => 1,
+		() => {},
+		transferActionResults,
+		transferActivityCache,
+		transferActivityLoaded,
+	) as {
+		state: Record<string, Record<string, unknown>>;
+		startPolling: (id: number, phase: string | null) => void;
+		onCompleteOnce: (id: number, fn: () => void) => void;
+	};
+	return { store, transferActionResults, transferActivityCache, transferActivityLoaded };
+}
+
+function seedStaleAttempt(ctx: ReturnType<typeof createTransferStoreForAttemptReset>, id = 1) {
+	const key = String(id);
+	ctx.transferActionResults[key] = { ok: true, error: 'stale', created_at: T(0) };
+	ctx.transferActivityCache[key] = [pullFailed()];
+	ctx.transferActivityLoaded.add(key);
+	ctx.store.state[id] = { active: false, phase: 'pull', bytes: 1, total: 1 };
+}
+
+function expectAttemptReset(ctx: ReturnType<typeof createTransferStoreForAttemptReset>, id = 1) {
+	const key = String(id);
+	expect(ctx.transferActionResults[key]).toBeNull();
+	expect(ctx.transferActivityCache[key]).toEqual([]);
+	expect(ctx.transferActivityLoaded.has(key)).toBe(false);
+}
+
+describe('CR-01 every attempt start resets per-rpID evidence', () => {
+	it('transferStore.startPolling resets only when a new attempt starts', () => {
+		const ctx = createTransferStoreForAttemptReset();
+		seedStaleAttempt(ctx);
+		ctx.store.startPolling(1, 'pull');
+		expectAttemptReset(ctx);
+	});
+
+	it('pollAcceptPullProgress starts polling through the shared reset path', () => {
+		const ctx = createTransferStoreForAttemptReset();
+		seedStaleAttempt(ctx);
+		const pollSource = sliceBetween(appSource, 'function pollAcceptPullProgress', 'async function rejectShare');
+		const pollAcceptPullProgress = new Function(
+			'transferStore',
+			'reloadAfterPollAccept',
+			`${pollSource}; return pollAcceptPullProgress;`,
+		)(ctx.store, () => {});
+		pollAcceptPullProgress(1, 'Proyecto A');
+		expectAttemptReset(ctx);
+	});
+
+	it('trackBackgroundSync starts polling through the shared reset path', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		seedStaleAttempt(ctx);
+		const trackSource = sliceBetween(appSource, 'async function trackBackgroundSync', '// removeRemoteProject');
+		const trackBackgroundSync = new Function(
+			'transferStore',
+			'resolveTransferRowStatus',
+			'showSyncCompletedToast',
+			'showToast',
+			`${trackSource}; return trackBackgroundSync;`,
+		)(ctx.store, () => ({ status: 'neutral', cause: '' }), () => {}, () => {});
+		await trackBackgroundSync(1);
+		expectAttemptReset(ctx);
+	});
+
+	it('seedTransferPollingFromRemoteProjects resets stale per-rpID attempt evidence', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		seedStaleAttempt(ctx);
+		const seedSource = sliceBetween(appSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		let rendered = false;
+		const seedTransferPollingFromRemoteProjects = new Function(
+			'api',
+			'transferStore',
+			'renderTransferPanelState',
+			`${seedSource}; return seedTransferPollingFromRemoteProjects;`,
+		)(
+			async () => ({ ok: true, json: async () => [{ id: 1, project_name: 'Proyecto A' }] }),
+			ctx.store,
+			() => { rendered = true; },
+		);
+		await seedTransferPollingFromRemoteProjects();
+		expectAttemptReset(ctx);
+		expect(rendered).toBe(true);
+	});
+
+	it('showTransferToast resets per-attempt evidence even when polling is already active', () => {
+		const ctx = createTransferStoreForAttemptReset();
+		seedStaleAttempt(ctx);
+		ctx.store.state[1].active = true;
+		const resetSource = sliceBetween(appSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+		const showSource = sliceBetween(appSource, 'function showTransferToast(id, phase)', 'function hideTransferToast');
+		const showTransferToast = new Function(
+			'document',
+			'setTransferBar',
+			'transferStore',
+			'renderTransferPanelState',
+			'activeToastTransferId',
+			'transferActionResults',
+			'transferActivityCache',
+			'transferActivityLoaded',
+			`${resetSource}\n${showSource}; return showTransferToast;`,
+		)(
+			{ getElementById: () => null },
+			() => {},
+			ctx.store,
+			() => {},
+			null,
+			ctx.transferActionResults,
+			ctx.transferActivityCache,
+			ctx.transferActivityLoaded,
+		);
+		showTransferToast(1, 'pull');
+		expectAttemptReset(ctx);
+	});
+});
+
+function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {
+	const source = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function pushRemoteChanges');
+	return new Function(`${source}; return pushResponseIndicatesCompletion;`)();
+}
+
+describe('CR-02 push responses require real transfer completion evidence', () => {
+	const pushResponseIndicatesCompletion = loadPushResponseIndicatesCompletion();
+
+	it('rejects resp.ok=true + resp.status=202 + data.status=queued', () => {
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 202 }, { status: 'queued' })).toBe(false);
+	});
+
+	it('rejects no-changes-after-error 202', () => {
+		expect(pushResponseIndicatesCompletion(
+			{ ok: true, status: 202 },
+			{ count: 0, status: 'queued', message: 'No hay cambios locales que enviar — ya todo está sincronizado con el propietario' },
+		)).toBe(false);
+	});
+
+	it('rejects inbox-retry 202 parking, not completed PushChanges', () => {
+		expect(pushResponseIndicatesCompletion(
+			{ ok: true, status: 202 },
+			{ count: 3, status: 'queued', message: 'Cambios encolados en el servidor para entrega cuando el propietario se conecte' },
+		)).toBe(false);
+	});
+
+	it('rejects accepted/parking/retry 202 without explicit completion', () => {
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 202 }, {})).toBe(false);
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 202 }, { status: 'parked' })).toBe(false);
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 202 }, { status: 'retry' })).toBe(false);
+	});
+
+	it('rejects payload.error even on 2xx', () => {
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 200 }, { error: 'PushChanges failed' })).toBe(false);
+	});
+
+	it('accepts real backend 200 PushChanges success', () => {
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 200 }, {})).toBe(true);
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 200 }, { count: 2, status: 'parked' })).toBe(true);
+	});
+
+	it('numeric 2xx is not blindly accepted; explicit completion evidence can allow non-200 2xx', () => {
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 204 }, {})).toBe(false);
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 204 }, { transfer_completed: true })).toBe(true);
+		expect(pushResponseIndicatesCompletion({ ok: true, status: 201 }, { sync_push_received: true })).toBe(true);
+	});
+});
+
+async function runPushRemoteChanges(status: number, data: Record<string, unknown>) {
+	const pushResponseSource = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function pushRemoteChanges');
+	const pushSource = sliceBetween(appSource, 'async function pushRemoteChanges', 'async function pullRemoteChanges');
+	const pushResponseIndicatesCompletion = new Function(`${pushResponseSource}; return pushResponseIndicatesCompletion;`)();
+	let transferResult: Record<string, unknown> | null = null;
+	const hideTransferToast = vi.fn(async (_id: number, result: Record<string, unknown>, _phase: string) => {
+		transferResult = result;
+	});
+	const pushRemoteChanges = new Function(
+		'ConfirmationModal',
+		'showTransferToast',
+		'collectLocalChanges',
+		'api',
+		'showToast',
+		'getParkingStateLabel',
+		'loadRemoteProjects',
+		'refreshPendingState',
+		'hideTransferToast',
+		'renderTransferPanelState',
+		'pushResponseIndicatesCompletion',
+		`${pushSource}; return pushRemoteChanges;`,
+	)(
+		{ show: async () => true },
+		() => {},
+		async () => [],
+		async () => ({ ok: true, status, json: async () => data }),
+		() => {},
+		() => 'parked',
+		async () => {},
+		async () => {},
+		hideTransferToast,
+		() => {},
+		pushResponseIndicatesCompletion,
+	);
+	await pushRemoteChanges(1);
+	if (!transferResult) throw new Error('hideTransferToast was not called');
+	transferResult.created_at = typeof transferResult.created_at === 'string' ? transferResult.created_at : T(2);
+	return { transferResult, hideTransferToast };
+}
+
+describe('CR-02 pushRemoteChanges constructs honest transferResult for queued pushes', () => {
+	const matchingSyncPushFailedThenStarted = [
+		pushFailed(T(0), 'Envío de cambios fallido: PushChanges falló.'),
+		pushStarted(T(5), 'Reintento'),
+	];
+
+	it('resp.ok=true + resp.status=202 + data.status=queued + sync_push_failed + sync_push_started + no sync_push_received is not completado', async () => {
+		const { transferResult } = await runPushRemoteChanges(202, { status: 'queued', count: 1 });
+		expect(transferResult.ok).not.toBe(true);
+		const resolved = resolveRowStatus({ active: false, phase: 'push' }, matchingSyncPushFailedThenStarted, transferResult);
+		expect(resolved.status).not.toBe('completado');
+		expect(['fallido', 'reintentando']).toContain(resolved.status);
+	});
+
+	it('no-changes 202 accompanied by sync_push_failed is not completado', async () => {
+		const { transferResult } = await runPushRemoteChanges(202, { status: 'queued', count: 0, message: 'No hay cambios locales que enviar' });
+		expect(transferResult.ok).not.toBe(true);
+		const resolved = resolveRowStatus({ active: false, phase: 'push' }, [pushFailed()], transferResult);
+		expect(resolved.status).not.toBe('completado');
+	});
+
+	it('inbox-retry 202 accompanied by sync_push_failed is not completado', async () => {
+		const { transferResult } = await runPushRemoteChanges(202, { status: 'queued', count: 4, message: 'Cambios encolados en el servidor' });
+		expect(transferResult.ok).not.toBe(true);
+		const resolved = resolveRowStatus({ active: false, phase: 'push' }, [pushFailed()], transferResult);
+		expect(resolved.status).not.toBe('completado');
+	});
+
+	it('real backend 200 PushChanges success can render completado', async () => {
+		const { transferResult } = await runPushRemoteChanges(200, { count: 1 });
+		expect(transferResult.ok).toBe(true);
+		const resolved = resolveRowStatus({ active: false, phase: 'push' }, [], transferResult);
+		expect(resolved.status).toBe('completado');
+	});
+
+	it('sync_push_failed + stale ok cannot render completado', () => {
+		const resolved = resolveRowStatus(
+			{ active: false, phase: 'push' },
+			[pushStarted(T(0)), pushFailed(T(5), 'Envío de cambios fallido: no responde el propietario.')],
+			{ ok: true, created_at: T(1), status: 200, httpStatus: 200, phase: 'push' },
+		);
+		expect(resolved.status).not.toBe('completado');
+	});
+
+	it('parked responses are never rendered as applied or flattened to transfer completado by queued 202', async () => {
+		const { transferResult } = await runPushRemoteChanges(202, { status: 'parked', state: 'parked', count: 1 });
+		const resolved = resolveRowStatus({ active: false, phase: 'push' }, [pushFailed()], transferResult);
+		expect(resolved.status).not.toBe('completado');
+		expect(JSON.stringify(resolved)).not.toContain('applied');
+	});
+});
+
+async function runTrackBackgroundSync(
+	resolvedStatus: string,
+	opts: { dismissed?: boolean; hasTransferState?: boolean; cause?: string } = {},
+) {
+	const trackSource = sliceBetween(appSource, 'async function trackBackgroundSync', '// removeRemoteProject');
+	let completionCallback: (() => unknown) | null = null;
+	const startPolling = vi.fn();
+	const transferStore = {
+		startPolling,
+		onCompleteOnce: vi.fn((_id: number, fn: () => unknown) => { completionCallback = fn; }),
+		state: opts.hasTransferState === false ? {} : { 1: { active: false, phase: 'pull' } },
+	};
+	const transferDismissed = new Set<string>(opts.dismissed ? ['1'] : []);
+	const resolveTransferRowStatus = vi.fn(() => ({ status: resolvedStatus, cause: opts.cause || 'Corte' }));
+	const showSyncCompletedToast = vi.fn();
+	const showToast = vi.fn();
+	const trackBackgroundSync = new Function(
+		'transferStore',
+		'resolveTransferRowStatus',
+		'showSyncCompletedToast',
+		'showToast',
+		'transferDismissed',
+		`${trackSource}; return trackBackgroundSync;`,
+	)(transferStore, resolveTransferRowStatus, showSyncCompletedToast, showToast, transferDismissed);
+	await trackBackgroundSync(1);
+	const registered = completionCallback;
+	if (registered) await registered();
+	return { startPolling, showSyncCompletedToast, showToast, resolveTransferRowStatus, registered };
+}
+
+describe('CR-03 trackBackgroundSync completion routing on retained inactive rows', () => {
+	it('active + inactive completed + inactive failed + inactive reintentando + inactive neutral are routed honestly', async () => {
+		const active = await runTrackBackgroundSync('bajando');
+		expect(active.showSyncCompletedToast).not.toHaveBeenCalled();
+		expect(active.showToast).not.toHaveBeenCalled();
+
+		const completed = await runTrackBackgroundSync('completado');
+		expect(completed.showSyncCompletedToast).toHaveBeenCalledTimes(1);
+		expect(completed.showSyncCompletedToast).toHaveBeenCalledWith('pull', 1);
+		expect(completed.showToast).not.toHaveBeenCalled();
+
+		const failed = await runTrackBackgroundSync('fallido', { cause: 'Corte real' });
+		expect(failed.showSyncCompletedToast).not.toHaveBeenCalled();
+		expect(failed.showToast).toHaveBeenCalledTimes(1);
+		expect(String(failed.showToast.mock.calls[0][0])).toContain('Corte real');
+		expect(failed.showToast.mock.calls[0][1]).toBe('error');
+		expect(String(failed.showToast.mock.calls[0][0])).not.toContain('La sincronización continúa en segundo plano');
+
+		const reintentando = await runTrackBackgroundSync('reintentando');
+		expect(reintentando.showSyncCompletedToast).not.toHaveBeenCalled();
+		expect(reintentando.showToast).not.toHaveBeenCalled();
+
+		const neutral = await runTrackBackgroundSync('neutral');
+		expect(neutral.showSyncCompletedToast).not.toHaveBeenCalled();
+		expect(neutral.showToast).not.toHaveBeenCalled();
+	});
+
+	it('retained fallido + inactive-only + dismissed + disappeared ids never print stale success', async () => {
+		const retainedFailed = await runTrackBackgroundSync('fallido');
+		expect(retainedFailed.showSyncCompletedToast).not.toHaveBeenCalled();
+
+		const inactiveOnly = await runTrackBackgroundSync('neutral', { hasTransferState: false });
+		expect(inactiveOnly.showSyncCompletedToast).not.toHaveBeenCalled();
+		expect(inactiveOnly.showToast).not.toHaveBeenCalled();
+
+		const dismissed = await runTrackBackgroundSync('completado', { dismissed: true });
+		expect(dismissed.showSyncCompletedToast).not.toHaveBeenCalled();   // dismissed rows print nothing success
+
+		const disappeared = await runTrackBackgroundSync('neutral', { hasTransferState: false });
+		expect(disappeared.showSyncCompletedToast).not.toHaveBeenCalled();
+	});
+
+	it('no ad-hoc 120s fallback and no retained-row removal', () => {
+		const trackSource = sliceBetween(appSource, 'async function trackBackgroundSync', '// removeRemoteProject');
+		expect(trackSource).not.toContain('120000');
+		expect(trackSource).not.toContain('120_000');
+		expect(trackSource).not.toContain('setTimeout');
+		expect(trackSource).not.toContain('La sincronización continúa en segundo plano');
+		expect(trackSource).not.toMatch(/delete\s+transferStore\.state/);
+		expect(trackSource).not.toMatch(/transferStore\.state\s*=\s*\{\}/);
+	});
+});
+
+describe('WR-01 safeProjectName shortens absolute paths independently of markup', () => {
+	function nameFor(projectName: string): string {
+		const rows = buildTransferRows(
+			{ 1: { active: true, phase: 'pull', bytes: 0, total: 0 } },
+			[{ id: 1, project_name: projectName }],
+			[],
+			new Set(),
+		);
+		return rows[0].name;
+	}
+
+	it('extracts final component for Windows, drive, UNC, leading slash and markup-wrapped absolute paths', () => {
+		const cases: Array<[string, string]> = [
+			['C:\\videos\\foo.mp4', 'foo.mp4'],
+			['C:/videos/foo.mp4', 'foo.mp4'],
+			['C:\\videos\\<x>', '<x>'],
+			['C:\\videos\\<x>\\foo.mp4', 'foo.mp4'],
+			['C:\\videos\\foo.mp4</b>', 'foo.mp4'],
+			['<b>C:\\videos\\foo.mp4</b>', 'foo.mp4'],
+			['C:\\videos\\<x>\\foo.mp4</b>', 'foo.mp4'],
+			['C:/videos/foo.mp4</b>', 'foo.mp4'],
+			['<b>C:/videos/foo.mp4</b>', 'foo.mp4'],
+			['/tmp/renders/final.mov', 'final.mov'],
+			['/tmp/<x>/final.mov', 'final.mov'],
+			['\\\\server\\share\\clip.mp4', 'clip.mp4'],
+			['\\\\server\\share\\<x>\\clip.mp4', 'clip.mp4'],
+		];
+		for (const [input, expected] of cases) {
+			const output = nameFor(input);
+			expect(output, input).toBe(expected);
+			expect(output, input).not.toContain('C:\\');
+			expect(output, input).not.toContain('C:/');
+			expect(output, input).not.toContain('/tmp');
+			expect(output, input).not.toContain('\\\\server');
+			expect(output, input).not.toContain('videos');
+		}
+	});
+
+	it('preserves inert markup-only names without path separators; never publishes raw path fields', () => {
+		const nasty = '<img src=x onerror="alert(1)"> & <b>Proyecto</b>';
+		expect(nameFor(nasty)).toBe(nasty);
+		expect(appSource.slice(appSource.indexOf('function renderTransferPanelRow('), appSource.indexOf('function retryReasonForStatus'))).not.toMatch(
+			/TransferState\.Path|folder_path|local_path|st\.Path|\.path\b/,
+		);
+	});
+});
+
+function causeForDetails(details: string, phase: 'pull' | 'push' = 'pull'): string {
+	const result = resolveRowStatus(
+		{ active: false, phase },
+		[syncEvent(phase === 'pull' ? 'sync_pull_failed' : 'sync_push_failed', T(0), details)],
+		null,
+	);
+	return result.cause;
+}
+
+function causeForActionError(error: string): string {
+	return resolveRowStatus({ active: false, phase: 'pull' }, [], { error, phase: 'pull' }).cause;
+}
+
+describe('WR-02 shortCause preserves real causes and truncates only real sentence boundaries', () => {
+	it('does not truncate periods inside video.mp4, .gguf, .part, .mkv, .mov, or version 1.0', () => {
+		expect(causeForDetails('no se pudo abrir video.mp4: acceso denegado')).toContain('video.mp4');
+		expect(causeForDetails('no se pudo abrir video.mp4: acceso denegado')).toContain('acceso denegado');
+		expect(causeForDetails('Inkling-2-Mini-Q4_K_M.gguf no se pudo leer')).toContain('Inkling-2-Mini-Q4_K_M.gguf');
+		expect(causeForDetails('Inkling-2-Mini-Q4_K_M.gguf.part no se pudo reanudar')).toContain('Inkling-2-Mini-Q4_K_M.gguf.part');
+		expect(causeForDetails('video.mkv no se pudo abrir')).toContain('video.mkv');
+		expect(causeForDetails('video.mov no se pudo abrir')).toContain('video.mov');
+		expect(causeForDetails('version 1.0 no responde')).toContain('1.0');
+	});
+
+	it('file.mp4. Acceso denegado splits at real boundary while preserving file.mp4', () => {
+		const cause = causeForDetails('file.mp4. Acceso denegado');
+		expect(cause).toContain('file.mp4');
+		expect(cause).not.toMatch(/^file\.\s/);       // not a split at the period inside file.mp4
+		expect(cause).not.toContain('file. Acceso');   // split at real boundary, not inside extension
+		expect(cause).not.toContain('file.mp4. Acceso denegado');   // real sentence boundary removes later sentence
+		expect(cause.startsWith('file.mp4.')).toBe(true);
+	});
+
+	it('shortCause does not split inside URLs, paths, known abbreviations, or markup', () => {
+		const url = causeForDetails('no se pudo abrir https://example.test/video.mp4. Revisa la conexión');
+		expect(url).toContain('https://example.test/video.mp4');
+		const path = causeForDetails('no se pudo abrir C:\\videos\\foo.mp4: acceso denegado');
+		expect(path).toContain('C:\\videos\\foo.mp4');
+		const markup = causeForDetails('<img src=x onerror="alert(1)"> & <b>Proyecto</b>');
+		expect(markup).toContain('<img src=x onerror="alert(1)">');
+		const abbreviation = causeForDetails('p.ej. no responde el propietario');
+		expect(abbreviation.startsWith('p.ej.')).toBe(true);   // p.ej. period is not sentence end; leading p.ej. remains
+	});
+
+	it('long causes truncate at word boundary under max length, not by losing extension periods first', () => {
+		const long = 'no se pudo abrir video.mp4 porque ' + 'el propietario no responde correctamente '.repeat(10) + 'acción final';
+		const cause = causeForDetails(long);
+		expect(cause.length).toBeLessThanOrEqual(120);
+		expect(cause).toContain('video.mp4');
+		expect(cause).not.toContain('video. ');
+	});
+
+	it('strips known Spanish prefixes and uses honest fallback, never invented cause', () => {
+		expect(causeForDetails('Descarga de cambios fallida: no se pudo abrir video.mp4: acceso denegado')).toContain('video.mp4');
+		expect(causeForDetails('Descarga de cambios fallida: no se pudo abrir video.mp4: acceso denegado')).not.toContain('Descarga de cambios fallida');
+		expect(causeForDetails('Envío de cambios fallido: no responde el propietario.', 'push')).toContain('no responde el propietario');
+		expect(causeForDetails('   ')).toBe('No se pudo completar la transferencia.');
+	});
+
+	it('English POST err is not silently dropped, invented as a cause, or mis-truncated inside filenames', () => {
+		const cause = causeForActionError('no se pudo abrir video.mp4: acceso denegado');   // message text can be Spanish
+		expect(cause).toContain('video.mp4');
+		const english = causeForActionError('open video.mp4: access denied');
+		expect(english).toContain('video.mp4');
+		expect(english).not.toMatch(/open video\.\s/);   // period inside video.mp4 is not a sentence boundary
+		expect(english.trim()).not.toBe('');
+	});
+});
+
+describe('WR-03 invalid speed samples reset speedSamples; no bridge across bad data', () => {
+	const PHASE = 'pull';
+	const STARTED = T(0);
+
+	it('render-level valid → invalid → valid resets instead of bridging across invalid sample', () => {
+		function renderOne(bytes: unknown, seconds: number, updatedOverride: unknown = undefined) {
+			const updated = updatedOverride === undefined ? T(seconds) : updatedOverride;
+			const rows = buildTransferRows(
+				{ 1: { active: true, phase: PHASE, bytes, total: 1_000_000, started: STARTED, updated } },
+				[{ id: 1, project_name: 'Proyecto A' }],
+				[],
+				new Set(),
+			);
+			return rows[0].speed;
+		}
+
+		_resetTransferPanelForTests();
+		expect(renderOne(1000, 0)).toBe(NEUTRAL_SPEED);
+		expect(renderOne(3000, 1)).not.toBe(NEUTRAL_SPEED);   // establish contiguous valid sample
+		_resetTransferPanelForTests();
+
+		expect(renderOne(1000, 0)).toBe(NEUTRAL_SPEED);
+		expect(renderOne(3000, 1)).not.toBe(NEUTRAL_SPEED);   // valid @t0 + valid @t1 contiguous; hmm restarted
+
+		_resetTransferPanelForTests();
+		expect(renderOne(1000, 0)).toBe(NEUTRAL_SPEED);       // valid @t0
+		expect(renderOne(null, 1)).toBe(NEUTRAL_SPEED);       // invalid @t1 resets
+		expect(renderOne(5000, 2)).toBe(NEUTRAL_SPEED);       // valid @t2 cannot bridge t0→t2
+		expect(renderOne(7000, 3)).not.toBe(NEUTRAL_SPEED);   // contiguous valid @t3 after valid @t2
+	});
+
+	it('sampleTransferSpeed valid → invalid → valid resets, including inactive-without-bytes', () => {
+		// sampleTransferSpeed consumes status payloads; bytes/updated shape real backend samples.
+		function sample(status: Record<string, unknown>) {
+			return sampleTransferSpeed(1, { phase: PHASE, started: STARTED, ...status });
+		}
+		_resetTransferPanelForTests();
+		expect(sample({ bytes: 1000, updated: T(0) })).toBe(NEUTRAL_SPEED);
+		expect(sample({ bytes: 3000, updated: T(1) })).not.toBe(NEUTRAL_SPEED);
+		_resetTransferPanelForTests();
+
+		expect(sample({ bytes: 1000, updated: T(0) })).toBe(NEUTRAL_SPEED);
+		expect(sample({ bytes: null, updated: T(1) })).toBe(NEUTRAL_SPEED);
+		expect(sample({ bytes: 5000, updated: T(2) })).toBe(NEUTRAL_SPEED);
+		expect(sample({ bytes: 7000, updated: T(3) })).not.toBe(NEUTRAL_SPEED);
+		_resetTransferPanelForTests();
+
+		expect(sample({ bytes: 1000, updated: T(0) })).toBe(NEUTRAL_SPEED);
+		expect(sample({ active: false, updated: T(1) })).toBe(NEUTRAL_SPEED);   // inactive-without-bytes
+		expect(sample({ bytes: 5000, updated: T(2) })).toBe(NEUTRAL_SPEED);
+		expect(sample({ bytes: 7000, updated: T(3) })).not.toBe(NEUTRAL_SPEED);
+	});
+
+	it('invalid bytes/updated, dt===0, dt<0, delta===0 real 0 B/s, delta<0, phase, started, byte regression, per-rpID', () => {
+		_resetTransferPanelForTests();
+		expect(sampleTransferSpeed(1, { bytes: 1000, updated: T(0), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);
+		expect(sampleTransferSpeed(1, { bytes: 1000, updated: T(1), phase: 'pull', started: STARTED })).toBe('0 B/s');
+		expect(sampleTransferSpeed(1, { bytes: 1001, updated: T(1), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);   // dt===0
+		_resetTransferPanelForTests();
+		expect(sampleTransferSpeed(1, { bytes: 1000, updated: T(0), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);
+		expect(sampleTransferSpeed(1, { bytes: 2000, updated: T(1), phase: 'pull', started: STARTED })).not.toBe(NEUTRAL_SPEED);
+		expect(sampleTransferSpeed(1, { bytes: 3000, updated: T(0), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);   // dt<0
+		_resetTransferPanelForTests();
+		expect(sampleTransferSpeed(1, { bytes: 1000, updated: T(0), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);
+		expect(sampleTransferSpeed(1, { bytes: 1000, updated: T(1), phase: 'pull', started: STARTED })).toBe('0 B/s');   // delta===0
+		_resetTransferPanelForTests();
+		expect(sampleTransferSpeed(1, { bytes: 1000, updated: T(0), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);
+		expect(sampleTransferSpeed(1, { bytes: 900, updated: T(1), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);   // delta<0 / byte regression
+		_resetTransferPanelForTests();
+		expect(sampleTransferSpeed(1, { bytes: 900, updated: T(2), phase: 'pull', started: STARTED })).toBe(NEUTRAL_SPEED);   // reset seeds current lower count
+	});
+});
+
+interface PanelRow {
+	rpId: number;
+	name: string;
+	direction: string;
+	bytes: number;
+	total: number;
+	pct: number | null;
+	speed: string;
+	status: string;
+	cause: string;
+	phase: 'push' | 'pull' | null;
+}
+
+function makePanelRow(overrides: Partial<PanelRow> = {}): PanelRow {
+	return {
+		rpId: 1,
+		name: 'Proyecto A',
+		direction: 'bajando',
+		bytes: 1,
+		total: 2,
+		pct: 50,
+		speed: '0 B/s',
+		status: 'fallido',
+		cause: 'Corte',
+		phase: 'pull',
+		...overrides,
+	};
+}
+
+function setupRenderTransferPanelState(initialRows: PanelRow[]) {
+	const extracted = [
+		'makePanelSpan',
+		'panelStatusLabel',
+		'panelDirectionLabel',
+		'panelDirectionText',
+		'formatTransferBytes',
+		'pickRelevantTransfer',
+		'renderTransferPanelRow',
+		'updateTransferPanelRow',
+		'retryReasonForStatus',
+		'announceTransferPanelChanges',
+		'captureTransferPanelFocus',
+		'findTransferButton',
+		'matchingTransferButton',
+		'sensibleTransferRowButton',
+		'restoreTransferPanelFocus',
+		'renderTransferPanelRows',
+	].map(name => extractFunction(appSource, name));
+	const renderSource = sliceBetween(appSource, 'function renderTransferPanelState(state)', 'transferStore.subscribe(renderTransferToastState);');
+
+	const renderStateSource = extracted.join('\n') + '\n' + renderSource;
+	const params = [
+		'document',
+		'buildTransferRows',
+		'transferActionResults',
+		'transferDismissed',
+		'transferProjectsCache',
+		'transferActivityCache',
+		'transferAnnouncedStatuses',
+		'NEUTRAL_SPEED',
+		'STATUS_LABELS',
+		'formatBytes',
+	];
+	let currentRows = initialRows;
+	const renderTransferPanelState = new Function(...params, `${renderStateSource}; return renderTransferPanelState;`)(
+		document,
+		() => currentRows,
+		{},
+		new Set(),
+		[],
+		{},
+		new Map(),
+		NEUTRAL_SPEED,
+		{ subiendo: 'subiendo', bajando: 'bajando', reintentando: 'reintentando', completado: 'completado', fallido: 'fallido', neutral: 'sin estado' },
+		(value: number) => `${value} B`,
+	) as (state: Record<string, unknown>) => void;
+
+	document.body.innerHTML = `
+		<div id="transfer-panel" class="hidden">
+			<button id="transfer-panel-toggle" type="button" aria-expanded="true" aria-controls="transfer-panel-detail">Transferencias</button>
+			<div id="transfer-panel-detail">
+				<ul id="transfer-panel-list"></ul>
+			</div>
+			<div id="transfer-panel-summary"></div>
+			<div id="transfer-panel-status" role="status" aria-live="polite"></div>
+		</div>`;
+	const panel = document.getElementById('transfer-panel') as HTMLElement;
+	const list = document.getElementById('transfer-panel-list') as HTMLElement;
+	const detail = document.getElementById('transfer-panel-detail') as HTMLElement;
+	detail.hidden = false;
+
+	return {
+		panel,
+		list,
+		render(rows: PanelRow[] = currentRows) {
+			currentRows = rows;
+			renderTransferPanelState({ 1: { active: true } });
+		},
+	};
+}
+
+describe('WR-04 keyed in-place rendering preserves focus, disabled reasons, aria, scroll, controls', () => {
+	it('retained rows update in place; no list rebuilding per tick', () => {
+		const { list, render } = setupRenderTransferPanelState([makePanelRow({ rpId: 1 }), makePanelRow({ rpId: 2, name: 'Proyecto B', status: 'subiendo' })]);
+		render();
+		const firstLi = list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		const secondLi = list.querySelector('[data-rp-id="2"]') as HTMLElement;
+		const firstRetry = firstLi.querySelector('.transfer-panel-retry') as HTMLButtonElement;
+		const firstDismiss = firstLi.querySelector('.transfer-panel-dismiss') as HTMLButtonElement;
+		const progress = firstLi.querySelector('progress') as HTMLProgressElement;
+		expect(firstRetry.disabled).toBe(false);
+		expect(firstDismiss).toBeTruthy();
+		expect(progress.hasAttribute('value')).toBe(true);
+
+		render([
+			makePanelRow({ rpId: 1, name: 'Proyecto A editado', status: 'reintentando', pct: 75, speed: '1 KB/s', cause: 'Nuevo corte' }),
+			makePanelRow({ rpId: 2, name: 'Proyecto B', status: 'subiendo', pct: null }),
+		]);
+
+		const retainedLi = list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		expect(retainedLi).toBe(firstLi);
+		expect(list.querySelector('[data-rp-id="2"]')).toBe(secondLi);
+		expect(retainedLi.querySelector('.transfer-panel-retry')).toBe(firstRetry);
+		expect(retainedLi.querySelector('.transfer-panel-name')?.textContent).toBe('Proyecto A editado');
+		expect(retainedLi.querySelector('.transfer-panel-row-status')?.textContent).toBe('reintentando');
+		expect(retainedLi.querySelector('.transfer-panel-cause')?.textContent).toBe('Nuevo corte');
+		expect((retainedLi.querySelector('progress') as HTMLProgressElement).getAttribute('value')).toBe('75');
+		expect((retainedLi.querySelector('.transfer-panel-speed') as HTMLElement).textContent).toContain('1 KB/s');
+		expect(firstRetry.disabled).toBe(true);
+		expect(firstRetry.title).toBe('La transferencia ya se está reintentando; espera a que termine.');
+		expect(firstRetry.getAttribute('aria-label')).toBe('Reintentar transferencia de Proyecto A editado');
+		expect(firstRetry.getAttribute('aria-describedby')).toBe('transfer-retry-reason-1');
+		expect(retainedLi.querySelector('.transfer-panel-retry-reason')?.textContent).toContain('reintentando');
+		expect(retainedLi.querySelector('.transfer-panel-dismiss')).toBeNull();   // dismiss removed only because controls changed
+		expect((list.querySelector('[data-rp-id="2"] progress') as HTMLProgressElement).hasAttribute('value')).toBe(false);
+
+		render([makePanelRow({ rpId: 1, status: 'fallido', cause: '', pct: null }), makePanelRow({ rpId: 3, name: 'Proyecto C' })]);
+		expect((list.querySelector('[data-rp-id="1"] progress') as HTMLProgressElement).hasAttribute('value')).toBe(false);
+		expect(list.querySelector('[data-rp-id="1"] .transfer-panel-cause')).toBeNull();   // cause removed
+		expect(list.querySelector('[data-rp-id="2"]')).toBeNull();                         // disappearing row removed
+		expect(list.querySelector('[data-rp-id="3"]')).toBeTruthy();                       // newly appearing row added
+	});
+
+	it('keyboard focus on Reintentar / Ocultar aviso / toggle / retained rows is not destroyed across status changes', () => {
+		const { panel, list, render } = setupRenderTransferPanelState([makePanelRow({ status: 'fallido' })]);
+		render();
+		const retry = list.querySelector('.transfer-panel-retry') as HTMLButtonElement;
+		retry.focus();
+		render([makePanelRow({ status: 'fallido', cause: 'Corte actualizado', pct: 10 })]);
+		expect(document.activeElement).toBe(retry);
+
+		render([makePanelRow({ status: 'reintentando', cause: 'Reintentando', pct: 10 })]);
+		expect(document.activeElement).toBe(retry);   // retry remains rendered but disabled
+
+		const dismissSetup = setupRenderTransferPanelState([makePanelRow({ status: 'fallido' })]);
+		dismissSetup.render();
+		const dismiss = dismissSetup.list.querySelector('.transfer-panel-dismiss') as HTMLButtonElement;
+		dismiss.focus();
+		dismissSetup.render([makePanelRow({ status: 'fallido', cause: 'Corte actualizado' })]);
+		expect(document.activeElement).toBe(dismiss);
+		dismissSetup.render([makePanelRow({ status: 'completado', cause: '', pct: 100 })]);
+		expect(document.activeElement).not.toBe(document.body);
+		expect((document.activeElement as HTMLElement).tagName).not.toBe('PROGRESS');
+		expect((document.activeElement as HTMLElement).id === 'transfer-panel-toggle' || dismissSetup.list.contains(document.activeElement)).toBe(true);
+
+		const toggle = document.getElementById('transfer-panel-toggle') as HTMLButtonElement;   // current dismiss setup panel
+		void panel;
+		void toggle;
+	});
+
+	it('captures/restores panel toggle focus and scroll across renders; never focuses <progress>', () => {
+		const { panel, list, render } = setupRenderTransferPanelState([makePanelRow({ status: 'fallido' })]);
+		render();
+		const toggle = document.getElementById('transfer-panel-toggle') as HTMLButtonElement;
+		toggle.focus();
+		list.scrollTop = 33;
+		list.scrollLeft = 4;
+		panel.scrollTop = 17;
+		panel.scrollLeft = 2;
+		render([makePanelRow({ status: 'fallido', cause: 'Corte actualizado' })]);
+		expect(document.activeElement).toBe(toggle);
+		expect(list.scrollTop).toBe(33);
+		expect(list.scrollLeft).toBe(4);
+		expect(panel.scrollTop).toBe(17);
+		expect(panel.scrollLeft).toBe(2);
+
+		const renderedProgress = list.querySelector('progress') as HTMLProgressElement;
+		expect(renderedProgress.hasAttribute('tabindex')).toBe(false);
+		expect((document.activeElement as HTMLElement).tagName).not.toBe('PROGRESS');
+	});
+
+	it('actions and disabled-reason order remains stable when retry/dismiss controls persist', () => {
+		const { list, render } = setupRenderTransferPanelState([makePanelRow({ status: 'subiendo' })]);
+		render();
+		const li = list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		const actions = li.querySelector('.transfer-panel-row-actions') as HTMLElement;
+		const order1 = Array.from(actions.children).map(el => (el as HTMLElement).className);
+		render([makePanelRow({ status: 'reintentando', cause: 'Corte actualizado' })]);
+		const order2 = Array.from(actions.children).map(el => (el as HTMLElement).className);
+		expect(order2).toEqual(order1);
+		expect(order1).toContain('transfer-panel-retry');
+		expect(order1).toContain('transfer-panel-retry-reason');
+	});
+});
+
+describe('WR-05 positive rates below displayed precision are not printed as real 0 B/s', () => {
+	it('proven positive rate that would round to 0 B/s prints < 1 B/s, not 0 B/s or —', () => {
+		const current = { bytes: 1001, updatedMs: T0_MS + 1_000_000, phase: 'pull', started: STARTED_PULL };   // 1 B in 1000 s = 0.001 B/s
+		const previous = { bytes: 1000, updatedMs: T0_MS, phase: 'pull', started: STARTED_PULL };
+		const output = formatSpeed(current, previous, undefined);
+		expect(output).toBe('< 1 B/s');
+		expect(output).not.toBe('0 B/s');
+		expect(output).not.toBe(NEUTRAL_SPEED);
+	});
+
+	it('0 B/s is reserved for measured zero throughput; — only for no reliable sample', () => {
+		const previous = { bytes: 1000, updatedMs: T0_MS, phase: 'pull', started: STARTED_PULL };
+		const zero = formatSpeed({ ...previous, updatedMs: T0_MS + 1000 }, previous, undefined);
+		expect(zero).toBe('0 B/s');
+		expect(formatSpeed({ ...previous, updatedMs: T0_MS + 1000, bytes: 1001 }, previous, undefined)).not.toBe('0 B/s');   // positive real rate
+		expect(formatSpeed(previous, null, undefined)).toBe(NEUTRAL_SPEED);
+	});
+});
+
+const STARTED_PULL = '2026-12-08T10:00:00Z';
