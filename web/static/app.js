@@ -6593,6 +6593,8 @@ async function trackBackgroundSync(remoteProjectId) {
     // old per-refresh timeout are replaced by `transferStore.onCompleteOnce`.
     transferStore.startPolling(remoteProjectId, 'pull');
     transferStore.onCompleteOnce(remoteProjectId, () => {
+        // Dismissed rows are hidden UI-only; never print success/failure for them.
+        if (transferDismissed.has(String(remoteProjectId))) return;
         const resolved = resolveTransferRowStatus(remoteProjectId);
         if (resolved.status === 'completado') {
             // Only real matching success / current ack, not inactive, prints success.
@@ -6603,8 +6605,8 @@ async function trackBackgroundSync(remoteProjectId) {
             const cause = resolved.cause || 'No se pudo completar la transferencia.';
             try { showToast('La sincronización no se pudo completar: ' + cause, 'error'); } catch (e) { /* best effort */ }
         }
-        // `reintentando`, `neutral`, inactive-only, dismissed, and disappeared
-        // ids must not print success or a stale "continues in background" message.
+        // `reintentando`, `neutral`, inactive-only, and disappeared ids must not
+        // print success or a stale "continues in background" message.
     });
 }
 

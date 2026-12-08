@@ -9752,6 +9752,7 @@ async function trackBackgroundSync(remoteProjectId) {
   if (!remoteProjectId) return;
   transferStore.startPolling(remoteProjectId, "pull");
   transferStore.onCompleteOnce(remoteProjectId, () => {
+    if (dismissed.has(String(remoteProjectId))) return;
     const resolved = resolveTransferRowStatus(remoteProjectId);
     if (resolved.status === "completado") {
       try {
