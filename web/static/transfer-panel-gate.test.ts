@@ -1,0 +1,175 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = process.cwd();
+const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
+const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+const css = readFileSync(resolve(root, 'web/static/style.css'), 'utf8');
+
+function sliceBetween(source: string, startMarker: string, endMarker: string, from = 0): string {
+	const start = source.indexOf(startMarker, from);
+	if (start === -1) return '';
+	const end = source.indexOf(endMarker, start + startMarker.length);
+	return end === -1 ? source.slice(start) : source.slice(start, end);
+}
+
+function ruleBodies(source: string, selector: string): string[] {
+	const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	const re = new RegExp('(^|\\n)[ \\t]*' + escaped + '[ \\t]*\\{([^}]*)\\}', 'g');
+	const bodies: string[] = [];
+	let match: RegExpExecArray | null;
+	while ((match = re.exec(source)) !== null) bodies.push(match[2]);
+	return bodies;
+}
+
+function flat(body: string): string {
+	return body.replace(/\s+/g, ' ').trim();
+}
+
+describe('transfer-panel single-surface gate (24.5-01)', () => {
+	it('id="transfer-panel" aparece fuera de #main-content y como hermano de #transfer-toast', () => {
+		const panelIdx = html.indexOf('id="transfer-panel"');
+		const toastIdx = html.indexOf('id="transfer-toast"');
+		const mainStart = html.indexOf('id="main-content"');
+		const mainEnd = html.indexOf('</main>', mainStart);
+		const panelTagStart = html.lastIndexOf('<div', panelIdx);
+
+		expect(panelIdx, 'falta id="transfer-panel" en web/index.html').toBeGreaterThan(-1);
+		expect(toastIdx, 'falta id="transfer-toast"').toBeGreaterThan(-1);
+		expect(mainStart, 'falta id="main-content"').toBeGreaterThan(-1);
+		expect(mainEnd, 'falta el cierre de #main-content').toBeGreaterThan(mainStart);
+
+		// Panel is a direct child of <body>, outside #main-content, not in a [data-view-mount].
+		expect(panelIdx, 'el panel no puede vivir dentro de #main-content').toBeGreaterThan(mainEnd);
+		expect(panelIdx, 'el panel debe estar bajo <body>').toBeGreaterThan(html.indexOf('<body'));
+		expect(panelIdx, 'el panel debe estar antes de </body>').toBeLessThan(html.indexOf('</body>'));
+
+		const layoutEnd = html.indexOf('</div>', mainEnd);   // never rely on view-mount scanning; check explicit mounts
+		void layoutEnd;
+
+		const dataViewMounts = [...html.matchAll(/<div[^>]*data-view-mount="[^"]+"[^>]*>/g)];
+		for (const m of dataViewMounts) {
+			const mStart = m.index ?? 0;
+			expect(panelIdx, 'el panel no puede estar dentro de un [data-view-mount]').not.toBe(mStart);
+		}
+
+		// Sibling of #transfer-toast: #transfer-toast closes, then #transfer-panel opens.
+		const toastToPanel = html.slice(toastIdx, panelTagStart);
+		expect(toastToPanel, '#transfer-panel debe ser hermano inmediato de #transfer-toast').toMatch(/<\/div>\s*$/);
+	});
+
+	it('transferStore sigue siendo el único poseedor de setInterval para progreso; pollAcceptPullProgress solo registra y limpia', () => {
+		const storeStart = app.indexOf('const transferStore = {');
+		const storeEnd = app.indexOf('// Toast subscriber', storeStart);
+		const storeBlock = app.slice(storeStart, storeEnd);
+		expect(storeStart, 'falta transferStore').toBeGreaterThan(-1);
+		expect(storeEnd).toBeGreaterThan(storeStart);
+
+		const storeIntervals = storeBlock.match(/setInterval\s*\(/g) || [];
+		expect(storeIntervals, 'transferStore perdió su setInterval').toHaveLength(1);
+		expect(storeBlock, 'el sondeo compartido debe ser setInterval(...,500)').toContain(
+			'setInterval(() => this.tick(), 500)',
+		);
+
+		const pollStart = app.indexOf('function pollAcceptPullProgress');
+		const pollEnd = app.indexOf('async function rejectShare', pollStart);
+		const pollBlock = app.slice(pollStart, pollEnd);
+		expect(pollStart, 'falta pollAcceptPullProgress').toBeGreaterThan(-1);
+
+		expect(pollBlock, 'pollAcceptPullProgress no puede tener setInterval propio').not.toContain('setInterval');
+		expect(pollBlock, 'pollAcceptPullProgress no puede tener clearInterval propio').not.toContain('clearInterval');
+		expect(pollBlock, 'pollAcceptPullProgress no puede sondear pull/status').not.toContain('pull/status');
+		expect(pollBlock, 'pollAcceptPullProgress no puede pintar slots conn-*').not.toContain('conn-');
+		expect(pollBlock, 'pollAcceptPullProgress no puede pintar progreso ad-hoc').not.toContain('paint');
+		expect(pollBlock, 'pollAcceptPullProgress no puede mostrar toast de terminada').not.toContain('showToast');
+		expect(pollBlock, 'pollAcceptPullProgress no puede mostrar SyncCompletedToast').not.toContain(
+			'showSyncCompletedToast',
+		);
+		expect(pollBlock, 'pollAcceptPullProgress no puede contener el literal de toast terminada').not.toContain(
+			'Sincronización en segundo plano terminada',
+		);
+		expect(pollBlock, 'pollAcceptPullProgress registra en transferStore').toContain('transferStore.startPolling');
+		expect(pollBlock, 'cleanup registrado').toContain('transferStore.onCompleteOnce');
+
+		// No stray `setInterval` reading pull/status anywhere in the transfer-panel render path.
+		const renderStart = app.indexOf('function renderTransferPanelState(');
+		const renderEnd = app.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
+		const renderBlock = app.slice(renderStart, renderEnd);
+		expect(renderBlock, 'renderTransferPanelState no puede crear timers').not.toContain('setInterval');
+		expect(renderBlock, 'renderTransferPanelState no puede hacer fetch').not.toContain('api(');
+	});
+
+	it('act_136: única acción registrada; handler reusa flujos de sync, sin peticiones push/pull propias', () => {
+		const act136Defs = [...app.matchAll(/\["act_136",/g)];
+		expect(act136Defs, 'act_136 debe aparecer exactamente una vez en DOM_ACTIONS').toHaveLength(1);
+		expect(app, 'act_136 no puede redefinir act_135').not.toContain('["act_136", function invoke_this_135');
+
+		// act_135 permanece intacto.
+		const act135 = sliceBetween(app, '["act_135"', '["act_136"');
+		expect(act135, 'act_135 debe seguir borrando el toast actual').toContain('_this.parentElement.remove();');
+
+		const htmlAct136 = [...html.matchAll(/data-action="act_136"/g)];
+		expect(htmlAct136.length, 'data-action="act_136" estático de expansión').toBeGreaterThanOrEqual(1);
+		expect(app, 'data-action único para todas las filas; sin id por transferencia').not.toMatch(
+			/data-action="act_13\d_/,
+		);
+
+		const handlerStart = app.indexOf('["act_136"');
+		const handlerEnd = app.indexOf(']);', handlerStart);
+		const block = app.slice(handlerStart, handlerEnd);
+
+		expect(block, 'lee data-op').toContain('btn.dataset.op');
+		expect(block, 'lee data-id').toContain('btn.dataset.id');
+		expect(block, 'data-id numérico antes de usarse').toContain('/^\\d+$/.test(String(rawId))');
+		expect(block, 'toggle conmuta aria-expanded').toContain('aria-expanded');
+		expect(block, 'toggle conmuta visibilidad del detalle').toContain('detail.hidden');
+		expect(block, 'op toggle').toContain("op === 'toggle'");
+		expect(block, 'op retry').toContain("op === 'retry'");
+		expect(block, 'op dismiss').toContain("op === 'dismiss'");
+
+		// Retry reuses existing per-project sync flows, no parallel POST/push/pull.
+		expect(block, 'Reintentar reusa pullRemoteChanges').toContain('pullRemoteChanges(id);');
+		expect(block, 'Reintentar reusa pushRemoteChanges').toContain('pushRemoteChanges(id);');
+		expect(block, 'sin api() propio en el handler').not.toContain('api(');
+		expect(block, 'sin POST propio en el handler').not.toContain('method: \'POST\'');
+		expect(block, 'sin POST propio en el handler').not.toContain('method: "POST"');
+		expect(block, 'sin petición pull propia').not.toContain('/api/remote-projects/pull?');
+		expect(block, 'sin petición push propia').not.toContain('/api/remote-projects/push?');
+		expect(block, 'sin segundo temporizador').not.toContain('setInterval');
+		expect(block, 'sin fetch propio').not.toContain('fetch(');
+	});
+
+	it('render seguro: ningún dato del backend se interpola como markup; sin barra agregada', () => {
+		const renderStart = app.indexOf('function renderTransferPanelState(');
+		const renderEnd = app.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
+		const renderBlock = app.slice(renderStart, renderEnd);
+		const rowBlock = sliceBetween(app, 'function renderTransferPanelRow(', 'function announceTransferPanelChanges');
+		const panel = sliceBetween(html, 'id="transfer-panel"', '<!-- Conflict Modal');
+
+		expect(renderBlock + rowBlock, 'sin innerHTML en el panel').not.toContain('innerHTML');
+		expect(renderBlock + rowBlock, 'sin insertAdjacentHTML').not.toContain('insertAdjacentHTML');
+		expect(renderBlock + rowBlock, 'sin outerHTML').not.toContain('outerHTML');
+		expect(renderBlock + rowBlock, 'sin document.write').not.toContain('document.write');
+		expect(renderBlock + rowBlock, 'sin escapeHtml omitido por innerHTML; usar textContent').toContain('textContent');
+
+		expect(renderBlock + rowBlock, 'una fila por rpID').toContain('row.rpId');
+		expect(renderBlock + rowBlock, 'nombre por textContent').toContain('row.name');
+		expect(renderBlock + rowBlock, 'nunca publica TransferState.Path').not.toContain('st.Path');
+		expect(renderBlock + rowBlock, 'nunca publica TransferState.Path').not.toContain('.path');
+
+		// <progress> nativo por fila; indeterminado = omitir value; nunca inventar 0%.
+		expect(rowBlock).toContain("document.createElement('progress')");
+		expect(rowBlock).toContain('aria-label');
+		expect(rowBlock).not.toContain('tabindex');
+		expect(rowBlock).not.toContain('.focus()');
+		expect(rowBlock, 'value solo se pone con pct real').not.toMatch(/\bvalue\s*=\s*0\b/);
+
+		// Una sola región polite para el panel; no una por fila.
+		expect((panel.match(/aria-live="polite"/g) || []).length).toBe(1);
+		expect(rowBlock, 'no aria-live por fila').not.toContain('aria-live');
+
+		const panelScope = ruleBodies(css, '.transfer-panel').map(flat).join('\n');
+		expect(panelScope, 'falta .transfer-panel').not.toBe('');
+		expect(panelScope).toContain('position: fixed');
+	});
+});

@@ -15,6 +15,12 @@ describe('delegated data-action registry', () => {
 		expect(orphans, `acciones sin handler: ${orphans.join(', ')}`).toEqual([]);
 	});
 
+	// 24.5-01: the transfer panel's single static expansion action must have a handler.
+	it('act_136 transfer panel action has handler in DOM_ACTIONS', () => {
+		expect(htmlActions.includes('act_136'), 'acciones sin handler: act_136 no aparece en index.html').toBe(true);
+		expect(handlerKeys.has('act_136'), 'acciones sin handler: act_136').toBe(true);
+	});
+
 	it('the settings gear opens the Conexión view where the settings live', () => {
 		expect(html).toMatch(/data-action="act_13"[^>]*aria-label="Configuración"|aria-label="Configuración"[^>]*data-action="act_13"/);
 		const idx = app.indexOf('["act_13"');
