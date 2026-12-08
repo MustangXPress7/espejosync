@@ -816,18 +816,24 @@ func ensureJoinMembership(s *Server, rp *db.RemoteProject, token string) {
 	if err != nil || claims == nil {
 		return
 	}
+	// Membership is keyed by project id (not the local remote-projects row
+	// id) so it matches the sync membership gate on `remote_project_members`.
+	memberProjectID := rp.ProjectID
+	if memberProjectID == 0 {
+		memberProjectID = claims.ProjectID
+	}
 	if ownerDID := strings.TrimSpace(claims.Issuer); ownerDID != "" {
 		var contactID *int64
 		if contact, cerr := s.database.GetContactByDID(0, ownerDID); cerr == nil && contact != nil {
 			id := contact.ID
 			contactID = &id
 		}
-		if err := s.database.AddRemoteProjectMember(int64(rp.ID), contactID, ownerDID, "owner", "approved"); err != nil {
+		if err := s.database.AddRemoteProjectMember(memberProjectID, contactID, ownerDID, "owner", "approved"); err != nil {
 			slog.Warn("remote-projects: failed to record owner membership", "rp_id", rp.ID, "error", err)
 		}
 	}
 	if joinerDID := proxyJoinerDID(s); joinerDID != "" {
-		if err := s.database.AddRemoteProjectMember(int64(rp.ID), nil, joinerDID, "collaborator", "approved"); err != nil {
+		if err := s.database.AddRemoteProjectMember(memberProjectID, nil, joinerDID, "collaborator", "approved"); err != nil {
 			slog.Warn("remote-projects: failed to record collaborator membership", "rp_id", rp.ID, "error", err)
 		}
 	}

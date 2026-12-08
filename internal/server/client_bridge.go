@@ -302,6 +302,11 @@ func (c *SyncClient) BridgeForwardLoop(ctx context.Context, interval time.Durati
 // pendingRoot is opened/closed ONCE per project, not per item. Different
 // projects are processed concurrently with a max of 3 workers.
 func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
+	// forwardBridgeQueues may now be kicked from a reconnecting owner's pull
+	// in addition to the single BridgeForwardLoop goroutine; serialize so two
+	// drains never select the same pending row concurrently (no double forward).
+	c.bridgeForwardMu.Lock()
+	defer c.bridgeForwardMu.Unlock()
 	startTotal := time.Now()
 	slog.Info("push pipeline", "stage", "bridge_forward_start", "max_attempts", maxAttempts)
 	items := c.Database.GetDueBridge()

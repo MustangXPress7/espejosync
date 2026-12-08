@@ -98,6 +98,10 @@ type SyncClient struct {
 	pullMu  stdSync.Mutex
 	pulling map[int64]struct{}
 
+	// bridgeForwardMu serializes forwardBridgeQueues so a kick from a
+	// reconnecting owner cannot run concurrently with BridgeForwardLoop.
+	bridgeForwardMu stdSync.Mutex
+
 	// lastCollaboratorChanges holds the collaborator pending changes delivered
 	// by the custodian in the most recent PullChanges response. Set by
 	// PullChanges, read by handleRemoteProjectPull to surface them in the

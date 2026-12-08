@@ -230,6 +230,10 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 	// first transfer immediately instead of waiting for the auto-sync sweep
 	// (22.6-B1).
 	joinAccept.SyncClient = syncClient
+	// Wired after the client exists so a reconnecting owner can kick the
+	// pending server->owner forward drain immediately (no waiting for the
+	// periodic BridgeForwardLoop tick).
+	syncHandler.SyncClient = syncClient
 
 	discovery := NewDiscoveryManager(config.Server.Port)
 	// The sync client resolves the owner's fresh LAN address by DID after a

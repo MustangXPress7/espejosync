@@ -40,6 +40,9 @@ type SyncHandler struct {
 	StorageRoot string
 	TempDir     string
 	Database    *db.Database
+	// SyncClient is wired by Server so a reconnecting owner can kick the
+	// pending server->owner forward drain immediately. Nil-safe.
+	SyncClient *SyncClient
 }
 
 func (h *SyncHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -1058,6 +1061,9 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// A server owner connecting has, as its first task on this project, to
+	// check what the custodian left pending for transfer.
+	h.requeuePendingServerToOwnerOnReconnect(project.ID)
 	projectDir := projectDirFor(project, h.StorageRoot)
 	if err := os.MkdirAll(projectDir, 0o755); err != nil {
 		http.Error(w, `{"error":"failed to access project"}`, http.StatusInternalServerError)
@@ -1577,6 +1583,14 @@ func (h *SyncHandler) handleManifestGet(w http.ResponseWriter, r *http.Request) 
 	// 23.14: ack owner_push markers — the collaborator pulled, so the
 	// owner's pending shipment for this collaborator is delivered.
 	h.Database.ClearOwnerPush(projectID, userID)
+
+	// A server owner connecting has, as its first task on this project, to
+	// check what the custodian left pending for transfer. `PullChanges` calls
+	// this ETag manifest check first and on an unchanged-tree 304 it never
+	// reaches `handlePull`, so requeue + kick the pending server->owner drain
+	// here too (not reliant on `HasForcePushIntent`, which is a different
+	// pending source).
+	h.requeuePendingServerToOwnerOnReconnect(projectID)
 
 	if pending, perr := h.Database.HasForcePushIntent(projectID, userID); r.Header.Get("If-None-Match") == etag && (perr != nil || !pending) {
 		w.WriteHeader(http.StatusNotModified)
