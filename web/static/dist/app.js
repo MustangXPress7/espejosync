@@ -8530,13 +8530,16 @@ function renderConnectionBlocksState(state) {
     const fill = document.getElementById(slot.barId);
     if (!line) return;
     const st = slot.storeKey !== null ? state[slot.storeKey] : null;
-    if (st && !st.initial) {
+    const isActivePhase = st && (st.phase === "push" || st.phase === "pull") && st.active !== false && !st.idle;
+    if (st && (!st.initial || isActivePhase)) {
       const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
       const via = st.transport === "p2p" ? " (P2P)" : "";
       const isPush = st.phase === "push";
       const isPull = st.phase === "pull";
+      const bytes = Number(st.bytes) || 0;
+      const hasBytes = st.bytes != null || st.total != null;
       line.dataset.direction = isPush ? "push" : isPull ? "pull" : "";
-      line.textContent = `${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + ` \xB7 ${formatBytes(st.bytes)}` + (st.total > 0 ? ` / ${formatBytes(st.total)}` : "");
+      line.textContent = `${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${formatBytes(bytes)}` + (st.total > 0 ? ` / ${formatBytes(st.total)}` : "") : " \xB7 iniciando...");
       if (fill) {
         fill.classList.toggle("is-push", isPush);
         fill.classList.toggle("is-pull", isPull);
@@ -11729,8 +11732,10 @@ function filesHandleUpload(fileList) {
   for (let i = 0; i < fileList.length; i++) formData.append("files", fileList[i]);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `/api/files?action=upload&project_id=${currentProject.id}`);
+  showToast2("Subiendo archivo(s)...", "info", "Transferencia", 3e4);
   xhr.onload = () => {
     if (xhr.status === 200) {
+      showToast2("Archivo(s) subido(s)", "success");
       filesLoadDir();
       return;
     }
