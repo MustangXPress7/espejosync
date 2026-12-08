@@ -15,7 +15,13 @@ import { updateNetworkStatusIndicator, getLastUnifiedStatus, formatStatusLastChe
 // esbuild inlines it into this bundle (no second singleton at runtime).
 import { pendingSharesStore } from './features/sync/shares-store.js';
 import { showSyncCompletedToast, setServerMode as setSyncToastServerMode, setSyncToastSilenced } from './features/sync/sync-toast.js';
-import { buildTransferRows, STATUS_LABELS, NEUTRAL_SPEED } from './features/sync/transfer-panel.js';
+import {
+    buildTransferRows,
+    resolveRowStatus,
+    STATUS_LABELS,
+    NEUTRAL_SPEED,
+    dismissed as transferDismissed,
+} from './features/sync/transfer-panel.js';
 import { parseSilencedResponse, buildSilencedBody, mergeSilencedState } from './features/sync/sync-toast-setting.js';
 // 23.19-08 (D-07/D-08): el ámbito del filtro se ajusta en la configuración del
 // Nodo ya existente; módulo puro testado, esbuild lo inlinea en este bundle.
@@ -887,7 +893,11 @@ const DOM_ACTIONS = new Map([
 
         const op = btn.dataset.op || 'toggle';
         const rawId = btn.dataset.id;
-        const id = rawId != null && rawId !== '' && /^\d+$/.test(String(rawId)) ? Number(rawId) : null;
+        let id = null;
+        if (rawId != null && rawId !== '' && /^\d+$/.test(String(rawId))) {
+            const parsedId = Number.parseInt(String(rawId), 10);
+            if (Number.isInteger(parsedId)) id = parsedId;
+        }
 
         if (op === 'toggle') {
             const panel = document.getElementById('transfer-panel');
@@ -903,9 +913,10 @@ const DOM_ACTIONS = new Map([
 
         if (op === 'retry') {
             if (id === null) return;   // data-id must be numeric before use
-            const direction = btn.dataset.direction || btn.dataset.status || '';
-            if (direction === 'subiendo' || direction === 'push') pushRemoteChanges(id);
-            else pullRemoteChanges(id);
+            const phase = transferStore.state[id] && transferStore.state[id].phase;
+            if (phase === 'pull') pullRemoteChanges(id);
+            else if (phase === 'push') pushRemoteChanges(id);
+            // Unknown direction cannot silently retry the wrong transfer.
             return;
         }
 
@@ -4789,6 +4800,17 @@ async function loadRemoteProjects() {
     } catch (e) { console.error('Remote projects error:', e); }
 }
 
+async function queryTransferStatus(kind, id) {
+    try {
+        const resp = await api(`/api/remote-projects/${kind}/status?id=${id}`);
+        if (!resp.ok) return { ok: false, active: false, status: {} };
+        const st = await resp.json();
+        return { ok: true, active: st && st.active === true, status: st || {} };
+    } catch (_) {
+        return { ok: false, active: false, status: {} };
+    }
+}
+
 // 22-04 (D-13): single source of transfer progress. ONE timer polls the
 // status endpoint for every active transfer; the toast and the per-
 // connection blocks are subscribers that re-render from this shared state
@@ -4825,18 +4847,35 @@ const transferStore = {
     },
 
     startPolling(id, phase) {
-        if (!this.state[id]) this.state[id] = { active: true, phase, initial: true };
+        const prev = this.state[id] || {};
+        if (!this.state[id] || prev.active === false) {
+            this.state[id] = {
+                ...prev,
+                active: true,
+                idle: false,
+                phase: phase || (prev.phase === 'push' || prev.phase === 'pull' ? prev.phase : null),
+                initial: true,
+            };
+        } else if (phase && prev.phase !== phase) {
+            this.state[id] = { ...prev, phase };
+        }
         if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
     },
 
     stopPolling(id) {
-        delete this.state[id];
+        // Keep resolved inactive rows for the global panel. Explicit cleanup
+        // stops callbacks; dismiss/retry are UI-only and do not call this on a
+        // failed transfer. `active:false` is a resolved transfer, not deletion.
         delete this.completionCallbacks[String(id)];
         this.maybeStop();
     },
 
+    hasPollingWork() {
+        return Object.values(this.state).some(st => st && st.active !== false);
+    },
+
     maybeStop() {
-        if (this.timer && Object.keys(this.state).length === 0) {
+        if (this.timer && !this.hasPollingWork()) {
             clearInterval(this.timer);
             this.timer = null;
             this.skipTicks = 0;
@@ -4850,23 +4889,69 @@ const transferStore = {
 
     async tick() {
         if (this.skipTicks > 0) { this.skipTicks--; return; }
-        const ids = Object.keys(this.state);
+        const ids = Object.keys(this.state).filter(id => this.state[id] && this.state[id].active !== false);
         if (ids.length === 0) { this.maybeStop(); return; }
         let hadError = false;
         for (const id of ids) {
+            const key = String(id);
+            const prev = this.state[id] || {};
+            // Both transports are queried for every known rpID. `?id=` is the
+            // server contract; ids come only from role-filtered remote projects
+            // plus transfers started in this session.
+            const [push, pull] = await Promise.all([
+                queryTransferStatus('push', id),
+                queryTransferStatus('pull', id),
+            ]);
+            if (!push.ok || !pull.ok) {
+                // A transient poll error keeps the last known state; it never
+                // blanks progress, marks success, or marks failure by itself.
+                hadError = true;
+                continue;
+            }
+            this.errorStreak = 0;
+
+            let activeStatus = null;
+            if (push.active) activeStatus = push.status;
+            else if (pull.active) activeStatus = pull.status;
+
+            if (activeStatus) {
+                this.state[id] = { ...activeStatus, active: true };
+                continue;
+            }
+
+            // `active:false` means "not in flight", not success. Resolve from
+            // real ack / durable activity; retain the row instead of deleting.
+            this.state[id] = { ...prev, active: false };
+            const activityForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+            const actionResult = transferActionResults[key] || null;
+            let resolved;
             try {
-                const resp = await api(`/api/remote-projects/push/status?id=${id}`);
-                if (!resp.ok) { hadError = true; continue; }
-                this.errorStreak = 0;
-                const st = await resp.json();
-                if (!st.active) {
-                    // The transfer is gone (finished or cleared), not failed.
-                    delete this.state[id];
-                    this.flushCompletion(id);
-                    continue;
-                }
-                this.state[id] = st;
-            } catch (_) { hadError = true; }
+                resolved = resolveRowStatus(this.state[id], activityForId, actionResult);
+            } catch (_) {
+                resolved = { status: 'fallido', cause: 'No se pudo completar la transferencia.' };
+            }
+            if (resolved.status === 'fallido' || resolved.status === 'reintentando') {
+                await ensureTransferActivity(id);   // one durable query per rpID, not per render
+            }
+            const currentPhase = this.state[id] && this.state[id].phase;
+            if (currentPhase !== 'push' && currentPhase !== 'pull') {
+                const inferredPhase = inferTransferPhaseFromActivity(transferActivityCache[key] || []);
+                if (inferredPhase) this.state[id] = { ...this.state[id], phase: inferredPhase };
+            }
+
+            // A boot probe over every remote project must not invent a failed
+            // transfer for an idle project. Known in-session transfers,
+            // matching durable sync events, or real action results are needed.
+            const relevantActivity = (transferActivityCache[key] || []).filter(entry =>
+                entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)),
+            );
+            const hadRealTransfer =
+                prev.phase === 'push' || prev.phase === 'pull' ||
+                Boolean(transferActionResults[key]);
+            if (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === 'fallido') {
+                this.state[id] = { ...this.state[id], idle: true };
+            }
+            this.flushCompletion(id);
         }
         if (hadError) {
             // Back off instead of hammering a failing request, and keep the
@@ -4904,20 +4989,26 @@ function renderTransferToastState(state) {
 }
 
 function showTransferToast(id, phase) {
+    const key = String(id);
     const toast = document.getElementById('transfer-toast');
-    if (!toast) return;
     setTransferBar(0, phase);
     activeToastTransferId = id;
-    toast.classList.remove('hidden');
+    if (toast) toast.classList.remove('hidden');
+    transferActionResults[key] = null;
+    transferActivityCache[key] = [];
+    transferActivityLoaded.delete(key);
     transferStore.startPolling(id, phase);
     renderTransferPanelState(transferStore.state);
 }
 
-function hideTransferToast(id) {
-    if (activeToastTransferId === id) activeToastTransferId = null;
-    transferStore.stopPolling(id);
+function hideTransferToast(id, transferResult = null, phase = null) {
+    if (activeToastTransferId === id || activeToastTransferId === String(id)) activeToastTransferId = null;
     const toast = document.getElementById('transfer-toast');
     if (toast) toast.classList.add('hidden');
+    if (transferResult !== null) {
+        settleTransfer(id, phase, transferResult);
+        return;
+    }
     renderTransferPanelState(transferStore.state);
 }
 
@@ -5031,8 +5122,9 @@ function renderConnectionBlocksState(state) {
 // shapes byte counts; names come from `project_name` on /api/remote-projects.
 
 let transferProjectsCache = [];
-let transferActivityCache = [];
-let transferDismissed = new Set();
+let transferActivityCache = {};      // { [rpId]: sync activity scoped to this transfer }
+let transferActionResults = {};     // { [rpId]: POST ack/error evidence for this session }
+let transferActivityLoaded = new Set();   // one /api/activity query per rpID per attempt
 let transferAnnouncedStatuses = new Map();
 
 function panelStatusLabel(status) {
@@ -5119,7 +5211,63 @@ function renderTransferPanelRow(row) {
         li.appendChild(cause);
     }
 
+    const actions = document.createElement('div');
+    actions.className = 'transfer-panel-row-actions';
+    const idText = String(row.rpId);
+    const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, '-');
+    const renderRetry = ['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status);
+
+    if (renderRetry) {
+        const retry = document.createElement('button');
+        retry.type = 'button';
+        retry.className = 'transfer-panel-retry';
+        retry.dataset.action = 'act_136';
+        retry.dataset.op = 'retry';
+        retry.dataset.id = idText;
+        retry.textContent = 'Reintentar';
+        retry.setAttribute('aria-label', `Reintentar transferencia de ${row.name}`);
+        const retryDirectionKnown = row.phase === 'push' || row.phase === 'pull';
+        const retryDisabledReason = retryReasonForStatus(row.status) ||
+            (!retryDirectionKnown ? 'No se puede reintentar porque no se conoce la dirección.' : '');
+        retry.disabled = row.status !== 'fallido' || !retryDirectionKnown;
+        if (retryDisabledReason) {
+            const reasonId = `transfer-retry-reason-${idKey}`;
+            const reason = document.createElement('span');
+            reason.id = reasonId;
+            reason.className = 'transfer-panel-retry-reason';
+            reason.textContent = retryDisabledReason;
+            retry.title = retryDisabledReason;
+            retry.setAttribute('aria-describedby', reasonId);
+            actions.appendChild(retry);
+            actions.appendChild(reason);
+        } else {
+            retry.title = 'Reintentar esta transferencia';
+            actions.appendChild(retry);
+        }
+    }
+
+    if (row.status === 'fallido') {
+        const dismiss = document.createElement('button');
+        dismiss.type = 'button';
+        dismiss.className = 'transfer-panel-dismiss';
+        dismiss.dataset.action = 'act_136';
+        dismiss.dataset.op = 'dismiss';
+        dismiss.dataset.id = idText;
+        dismiss.textContent = 'Ocultar aviso';
+        dismiss.setAttribute('aria-label', `Ocultar aviso de ${row.name}`);
+        dismiss.title = 'Ocultar este aviso; no borra datos.';
+        actions.appendChild(dismiss);
+    }
+
+    if (actions.childNodes.length > 0) li.appendChild(actions);
     return li;
+}
+
+function retryReasonForStatus(status) {
+    if (status === 'subiendo') return 'No se puede reintentar mientras la transferencia está subiendo.';
+    if (status === 'bajando') return 'No se puede reintentar mientras la transferencia está bajando.';
+    if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';
+    return '';
 }
 
 function announceTransferPanelChanges(rows, liveRegion) {
@@ -5141,12 +5289,146 @@ function announceTransferPanelChanges(rows, liveRegion) {
     }
 }
 
+const TRANSFER_ACTIVITY_ACTIONS = new Set([
+    'sync_push_started', 'sync_push_failed', 'sync_push_received',
+    'sync_pull_started', 'sync_pull_failed', 'sync_pull_received',
+]);
+
+function transferActivityType(entry) {
+    const raw = entry?.action ?? entry?.type ?? '';
+    return typeof raw === 'string' ? raw : String(raw || '');
+}
+
+function inferTransferPhaseFromActivity(activity) {
+    const list = Array.isArray(activity) ? activity.filter(Boolean) : [];
+    let bestType = '';
+    let bestAt = -1;
+    for (const entry of list) {
+        const type = transferActivityType(entry);
+        if (!/^sync_(push|pull)_/.test(type)) continue;
+        const rawCreated = entry?.created_at ?? entry?.createdAt ?? '';
+        const at = Date.parse(String(rawCreated)) || 0;
+        if (at >= bestAt) { bestAt = at; bestType = type; }
+    }
+    if (bestType.startsWith('sync_push_')) return 'push';
+    if (bestType.startsWith('sync_pull_')) return 'pull';
+    return null;
+}
+
+function transferProjectName(id) {
+    const key = String(id);
+    for (const project of transferProjectsCache) {
+        if (!project) continue;
+        if (String(project.id) === key || String(project.project_id || '') === key) {
+            return project.project_name || project.name || '';
+        }
+    }
+    return '';
+}
+
+function activityMatchesRp(entry, id, projectName) {
+    const key = String(id);
+    const idFields = ['rpID', 'rpId', 'rp_id', 'remote_project_id', 'project_id', 'remoteProjectId'];
+    for (const field of idFields) {
+        if (entry?.[field] != null && String(entry[field]) === key) return true;
+    }
+    if (projectName && entry?.path === projectName) return true;
+    if (projectName && entry?.project_name === projectName) return true;
+    return false;
+}
+
+function filterTransferActivity(all, id) {
+    const list = Array.isArray(all) ? all.filter(Boolean) : [];
+    const relevant = list.filter(entry => TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)));
+    if (relevant.length === 0) return [];
+    const projectName = transferProjectName(id);
+    return relevant.filter(entry => activityMatchesRp(entry, id, projectName));
+}
+
+async function ensureTransferActivity(id) {
+    const key = String(id);
+    if (transferActivityLoaded.has(key)) return transferActivityCache[key] || [];
+    transferActivityLoaded.add(key);   // query once per rpID, not once per render/tick
+    let scoped = [];
+    try {
+        const resp = await api('/api/activity?type=sync');
+        if (resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            const all = Array.isArray(data) ? data : (Array.isArray(data?.activities) ? data.activities : []);
+            scoped = filterTransferActivity(all, id);
+        }
+    } catch (e) {
+        console.error('Transfer activity error:', e);
+    }
+    transferActivityCache[key] = scoped;
+    renderTransferPanelState(transferStore.state);
+    return scoped;
+}
+
+function settleTransfer(id, phase, transferResult) {
+    const key = String(id);
+    const prev = transferStore.state[id] || {};
+    const effectivePhase = phase || prev.phase || transferResult?.phase || null;
+    transferStore.state[id] = { ...prev, active: false, phase: effectivePhase };
+    transferActionResults[key] = transferResult || null;
+    renderTransferPanelState(transferStore.state);
+
+    let resolved;
+    try {
+        resolved = resolveRowStatus(
+            transferStore.state[id],
+            Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [],
+            transferResult,
+        );
+    } catch (_) {
+        resolved = { status: 'fallido', cause: 'No se pudo completar la transferencia.' };
+    }
+    if (resolved.status === 'fallido' || resolved.status === 'reintentando') {
+        void ensureTransferActivity(id);
+    }
+    transferStore.maybeStop();
+}
+
+async function seedTransferPollingFromRemoteProjects() {
+    try {
+        const resp = await api('/api/remote-projects');
+        if (!resp.ok) return;
+        const remoteProjects = await resp.json();
+        const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
+        transferProjectsCache = projects;
+
+        for (const project of projects) {
+            if (!project) continue;
+            const rawId = project.id ?? project.project_id;
+            if (rawId == null || rawId === '') continue;
+            const id = Number(rawId);
+            if (!Number.isInteger(id)) continue;
+            // Direction is learned from real push/pull status; no phase or
+            // transfer result is invented for an idle project.
+            transferStore.startPolling(id, null);
+        }
+        renderTransferPanelState(transferStore.state);
+    } catch (e) {
+        console.error('Remote projects error:', e);
+    }
+}
+
 function renderTransferPanelState(state) {
     if (typeof document === 'undefined') return;
     const panel = document.getElementById('transfer-panel');
     if (!panel) return;
 
-    const rows = buildTransferRows(state, transferProjectsCache, transferActivityCache, transferDismissed);
+    const sourceState = state && typeof state === 'object' ? state : {};
+    const renderState = {};
+    for (const [key, st] of Object.entries(sourceState)) {
+        if (st && st.idle === true) continue;   // boot probe with no evidence; not a transfer failure
+        renderState[key] = {
+            ...(st || {}),
+            actionResult: transferActionResults[key] || (st && st.actionResult) || null,
+        };
+    }
+
+    const rows = buildTransferRows(renderState, transferProjectsCache, transferActivityCache, transferDismissed);
 
     const toggleBtn = document.getElementById('transfer-panel-toggle');
     const detail = document.getElementById('transfer-panel-detail');
@@ -5219,46 +5501,50 @@ function renderConnectionPresence(rp) {
 }
 
 async function pushRemoteChanges(id) {
-    showTransferToast(id, 'push');
-    try {
-        const ok = await ConfirmationModal.show('Enviar tus cambios locales al propietario para revisión?');
-        if (!ok) { hideTransferToast(id); return; }
+    const ok = await ConfirmationModal.show('Enviar tus cambios locales al propietario para revisión?');
+    if (!ok) { renderTransferPanelState(transferStore.state); return; }
 
-        // 23.8: push-to-server como camino principal. Recogemos los cambios
-        // locales reales del colaborador y los encolamos en el servidor para
-        // que el propietario los drena cuando se conecte.
-        // Preview/count from the real local delta. The bytes are sent by the
-        // backend's PushChanges; if the peer is unreachable it parks the
-        // change_delta in the inbox for retry.
+    showTransferToast(id, 'push');
+    let transferResult = null;
+    try {
         const changes = await collectLocalChanges(id);
         const pushResp = await api(`/api/remote-projects/push?id=${id}`, { method: 'POST' });
 
         if (pushResp.ok) {
+            transferResult = { ok: true, status: pushResp.status, httpStatus: pushResp.status, phase: 'push' };
             const data = await pushResp.json().catch(() => ({}));
             const count = data.count != null ? data.count : (changes ? changes.length : 0);
-            // 23.17.1-07 (D-3/D-24/INV-12): el estado sale del backend. Un 202
-            // sin estado canónico sigue siendo `parked` hasta que decida la
-            // autoridad; el cliente nunca afirma «enviado» como éxito.
             const stateLabel = getParkingStateLabel({ ...data, state: data.state || 'parked' });
             showToast(`${count} cambios: ${stateLabel}`, 'info');
             await loadRemoteProjects();
-            // EXTRA2: refresco inmediato del toggle Pendientes tras el 2xx.
-            await refreshPendingState();
+            await refreshPendingState();   // EXTRA2 + immediate Pendientes refresh after 2xx.
         } else {
             const err = await pushResp.json().catch(() => ({}));
+            transferResult = {
+                error: err.error || pushResp.statusText || String(pushResp.status || ''),
+                status: pushResp.status,
+                httpStatus: pushResp.status,
+                phase: 'push',
+            };
             showToast('Error al enviar: ' + (err.error || pushResp.status), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-    finally { hideTransferToast(id); }
+    } catch (e) {
+        transferResult = { error: e.message || 'Error de conexión', phase: 'push' };
+        showToast('Error de conexión: ' + e.message, 'error');
+    } finally {
+        hideTransferToast(id, transferResult || { error: 'No se pudo completar la transferencia.', phase: 'push' }, 'push');
+    }
 }
 
 async function pullRemoteChanges(id) {
     showTransferToast(id, 'pull');
+    let transferResult = null;
     try {
         // 23.19-fix: a manual pull must bypass a stale ETag so the full tree
         // can be re-delivered after a failed initial copy to the custodian.
         const resp = await api(`/api/remote-projects/pull?id=${id}&force=1`, { method: 'POST' });
         if (resp.ok) {
+            transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: 'pull' };
             const data = await resp.json();
             showToast(data.message || 'Proyecto actualizado', 'success');
             if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
@@ -5272,10 +5558,20 @@ async function pullRemoteChanges(id) {
             emitIncomingChanges(id, []);
         } else {
             const err = await resp.json().catch(() => ({}));
+            transferResult = {
+                error: err.error || resp.statusText || String(resp.status || ''),
+                status: resp.status,
+                httpStatus: resp.status,
+                phase: 'pull',
+            };
             showToast('Error al actualizar: ' + (err.error || resp.status), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-    finally { hideTransferToast(id); }
+    } catch (e) {
+        transferResult = { error: e.message || 'Error de conexión', phase: 'pull' };
+        showToast('Error de conexión: ' + e.message, 'error');
+    } finally {
+        hideTransferToast(id, transferResult || { error: 'No se pudo completar la transferencia.', phase: 'pull' }, 'pull');
+    }
 }
 
 async function openProjectFolder(id) {
@@ -10710,6 +11006,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     // document-level click/change delegation covers the inserted markup.
     await loadViews();
     bindActions(document.getElementById('main-content'));
+    // 24.5-02 (D-24.5-06): recover active/failed transfers after refresh.
+    // ids come only from the role-filtered remote-project list; status polling
+    // uses the existing per-rpID endpoints. No new endpoint or persistence.
+    await seedTransferPollingFromRemoteProjects();
     // 23.19-08: mount the filter-scope control inside the existing settings
     // section once the Conexión fragment is in the DOM.
     mountAppExtensionRulesSetting();

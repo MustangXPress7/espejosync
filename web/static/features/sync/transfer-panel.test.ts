@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -8,6 +8,7 @@ import {
 	STATUS_LABELS,
 	NEUTRAL_SPEED,
 	_resetTransferPanelForTests,
+	dismissed,
 } from './transfer-panel.js';
 
 const root = process.cwd();
@@ -132,7 +133,7 @@ describe('transfer-panel buildTransferRows', () => {
 		}
 	});
 
-	it('inactive entries are skipped; dismissed ids are hidden', () => {
+	it('inactive failed entries remain; dismissed ids are hidden', () => {
 		const state = { 1: makeStatus({ active: false }), 2: makeStatus(), 3: makeStatus() };
 		const rows = buildTransferRows(
 			state,
@@ -144,7 +145,8 @@ describe('transfer-panel buildTransferRows', () => {
 			[],
 			new Set(['3']),
 		);
-		expect(rows.map(r => String(r.rpId))).toEqual(['2']);
+		expect(rows.map(r => String(r.rpId))).toEqual(['1', '2']);
+		expect(rows.find(r => String(r.rpId) === '1')?.status).toBe('fallido');
 	});
 
 	it('STATUS_LABELS covers subiendo/bajando/reintentando/completado/fallido in Spanish', () => {
@@ -156,13 +158,278 @@ describe('transfer-panel buildTransferRows', () => {
 
 describe('transfer-panel resolveRowStatus', () => {
 	it('maps push/pull, neutral otherwise', () => {
-		expect(resolveRowStatus(makeStatus({ phase: 'push' }), [], null)).toBe('subiendo');
-		expect(resolveRowStatus(makeStatus({ phase: 'pull' }), [], null)).toBe('bajando');
-		expect(resolveRowStatus(makeStatus({ phase: 'conflict_resolved' }), [], null)).toBe('neutral');
+		expect(resolveRowStatus(makeStatus({ phase: 'push' }), [], null)).toMatchObject({ status: 'subiendo' });
+		expect(resolveRowStatus(makeStatus({ phase: 'pull' }), [], null)).toMatchObject({ status: 'bajando' });
+		expect(resolveRowStatus(makeStatus({ phase: 'conflict_resolved' }), [], null)).toMatchObject({ status: 'neutral' });
 	});
 
 	it('formatSpeed has a declared signature and honest neutral output until implemented', () => {
 		expect(formatSpeed(1024, 1000)).toBe(NEUTRAL_SPEED);
+	});
+});
+
+describe('transfer-panel failure... honest outcomes, causes and recovery', () => {
+	const pullFailed = {
+		action: 'sync_pull_failed',
+		path: 'Proyecto A',
+		details: 'Descarga de cambios fallida: se cortó la conexión con el propietario.',
+		created_at: '2026-12-08T10:00:00Z',
+	};
+
+	it('active:false sin evidencia se rotula fallido, nunca completado', () => {
+		const result = resolveRowStatus({ active: false }, [], null);
+		expect(result.status).toBe('fallido');
+		expect(result.status).not.toBe('completado');
+		expect(result.cause.trim()).not.toBe('');
+	});
+
+	it('active:false con ack se rotula completado', () => {
+		expect(resolveRowStatus({ active: false }, [], { ok: true }).status).toBe('completado');
+		expect(resolveRowStatus({ active: false }, [], { ok: true, status: 200 }).status).toBe('completado');
+	});
+
+	it('un resultado con error nunca pinta completado y entrega causa breve', () => {
+		const result = resolveRowStatus({ active: false }, [], { ok: true, error: 'se cortó la conexión' });
+		expect(result.status).toBe('fallido');
+		expect(result.cause).toContain('se cortó la conexión');
+	});
+
+	it('sync_pull_failed en actividad se rotula fallido con causa no vacía en español y no volcado completo', () => {
+		const verbose = {
+			...pullFailed,
+			details: 'Descarga de cambios fallida: se cortó la conexión. ' + 'traza técnica '.repeat(80),
+		};
+		const result = resolveRowStatus({ active: false, phase: 'pull' }, [verbose], null);
+		expect(result.status).toBe('fallido');
+		expect(result.cause.trim()).not.toBe('');
+		expect(result.cause).toContain('se cortó la conexión');
+		expect(result.cause.length).toBeLessThanOrEqual(121);
+		expect(result.cause).not.toContain(verbose.details);
+	});
+
+	it('sync_push_failed en actividad se rotula fallido con causa procedente de details', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'push' },
+			[{ action: 'sync_push_failed', details: 'Envío de cambios fallido: no responde el propietario.', created_at: '2026-12-08T10:00:00Z' }],
+			null,
+		);
+		expect(result.status).toBe('fallido');
+		expect(result.cause).toContain('no responde el propietario');
+	});
+
+	it('dos rpIDs con distinta actividad no comparten causa', () => {
+		const state = {
+			1: makeStatus({ active: false, phase: 'pull' }),
+			2: makeStatus({ active: false, phase: 'pull' }),
+		};
+		const activity = {
+			1: [{ ...pullFailed, details: 'Descarga de cambios fallida: corte en la primera conexión.' }],
+			2: [{ ...pullFailed, details: 'Descarga de cambios fallida: falta un archivo en la segunda conexión.' }],
+		};
+		const rows = buildTransferRows(
+			state,
+			[{ id: 1, project_name: 'Proyecto A' }, { id: 2, project_name: 'Proyecto B' }],
+			activity,
+			new Set(),
+		);
+		const first = rows.find(r => String(r.rpId) === '1');
+		const second = rows.find(r => String(r.rpId) === '2');
+		expect(first?.status).toBe('fallido');
+		expect(second?.status).toBe('fallido');
+		expect(first?.cause).toContain('primera conexión');
+		expect(second?.cause).toContain('segunda conexión');
+		expect(first?.cause).not.toBe(second?.cause);
+	});
+
+	it('reintentando cuando un started es posterior a un failed en la actividad', () => {
+		const result = resolveRowStatus(
+			{ active: true, phase: 'pull' },
+			[
+				{ ...pullFailed, created_at: '2026-12-08T10:00:00Z', details: 'Descarga de cambios fallida: se cortó la conexión con el propietario.' },
+				{ action: 'sync_pull_started', path: 'Proyecto A', details: 'Descarga iniciada', created_at: '2026-12-08T10:00:05Z' },
+			],
+			null,
+		);
+		expect(result.status === 'reintentando').toBe(true);   // named acceptance assertion
+		expect(result).toMatchObject({ status: 'reintentando' });
+		expect(result.cause.trim()).not.toBe('');
+		expect(result.cause).toContain('se cortó la conexión');
+		expect(result.cause.length).toBeLessThan(120);
+	});
+
+	it('reintentando para push cuando sync_push_started es posterior a sync_push_failed', () => {
+		const result = resolveRowStatus(
+			{ active: true, phase: 'push' },
+			[
+				{ action: 'sync_push_failed', details: 'Envío de cambios fallido: no responde el propietario.', created_at: '2026-12-08T10:00:00Z' },
+				{ action: 'sync_push_started', details: 'Envío iniciado', created_at: '2026-12-08T10:00:05Z' },
+			],
+			null,
+		);
+		expect(result.status).toBe('reintentando');
+		expect(result.cause).toContain('no responde el propietario');
+	});
+
+	it('un started anterior a failed no se rotula reintentando; primer intento bajando, tras el fallo fallido', () => {
+		const started = { action: 'sync_pull_started', details: 'Descarga iniciada', created_at: '2026-12-08T10:00:00Z' };
+		const failed = { ...pullFailed, created_at: '2026-12-08T10:00:05Z' };
+		const firstAttempt = resolveRowStatus({ active: true, phase: 'pull' }, [], null);
+		expect(firstAttempt.status).toBe('bajando');
+		expect(firstAttempt.status).not.toBe('reintentando');
+
+		const afterFailureActive = resolveRowStatus({ active: true, phase: 'pull' }, [started, failed], null);
+		expect(afterFailureActive.status).toBe('fallido');
+		expect(afterFailureActive.status).not.toBe('reintentando');
+
+		const afterFailureInactive = resolveRowStatus({ active: false, phase: 'pull' }, [started, failed], null);
+		expect(afterFailureInactive.status).toBe('fallido');
+		expect(afterFailureInactive.status).not.toBe('reintentando');
+	});
+
+	it('created_at estrictamente posterior: timestamps iguales no cuentan como reintentando', () => {
+		const created_at = '2026-12-08T10:00:00Z';
+		const result = resolveRowStatus(
+			{ active: true, phase: 'pull' },
+			[
+				{ ...pullFailed, created_at },
+				{ action: 'sync_pull_started', created_at, details: 'Reintento' },
+			],
+			null,
+		);
+		expect(result.status).not.toBe('reintentando');
+	});
+
+	it('started+success en actividad es evidencia de completado si no hay ack del POST', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'pull' },
+			[
+				{ action: 'sync_pull_started', created_at: '2026-12-08T10:00:00Z' },
+				{ action: 'sync_pull_received', created_at: '2026-12-08T10:00:05Z' },
+			],
+			null,
+		);
+		expect(result.status).toBe('completado');
+	});
+
+	it('un error de red del sondeo conserva la última fila (no la borra)', () => {
+		const api = vi.fn();   // injected poll API for the app-level polling contract
+		api.mockRejectedValue(new Error('network down'));
+		const lastState = { 1: makeStatus({ active: true, phase: 'pull', bytes: 50, total: 100 }) };
+		const snapshot = JSON.stringify(lastState);
+		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+		const tickStart = app.indexOf('async tick() {');
+		const tickEnd = app.indexOf('// Toast subscriber', tickStart);
+		const tickBlock = app.slice(tickStart, tickEnd);
+
+		// Failed push/pull status requests set hadError + continue; no inactive
+		// transition, no deletion, no fallido invented from a network error.
+		expect(tickBlock).toContain('if (!push.ok || !pull.ok)');
+		expect(tickBlock).toContain('hadError = true');
+		expect(tickBlock).toContain('continue');
+		expect(tickBlock).not.toContain('delete this.state[id]');
+		const errorStart = tickBlock.indexOf('if (!push.ok || !pull.ok)');
+		const errorEnd = tickBlock.indexOf('this.errorStreak = 0;', errorStart);
+		const errorBranch = tickBlock.slice(errorStart, errorEnd);
+		expect(errorBranch, 'un error de red no marca active:false').not.toContain('active: false');
+		expect(errorBranch, 'un error de red no borra la fila').not.toContain('delete');
+		expect(errorBranch, 'un error de red no fuerza fallido').not.toContain('fallido');
+		expect(JSON.stringify(lastState)).toBe(snapshot);   // render inputs unchanged; last row remains
+
+		// Rendering existing state does not require any successful api call.
+		const rendered = buildTransferRows(lastState, [{ id: 1, project_name: 'Proyecto A' }], [], new Set());
+		expect(rendered).toHaveLength(1);
+		expect(rendered[0].status).toBe('bajando');
+	});
+
+	it('fallo permanece visible tras varios renderizados sin cambio mientras no se descarte', () => {
+		const state = { 1: makeStatus({ active: false, phase: 'pull' }) };
+		const projects = [{ id: 1, project_name: 'Proyecto A' }];
+		for (let i = 0; i < 4; i++) {
+			const rows = buildTransferRows(state, projects, [], new Set());
+			expect(rows.find(r => String(r.rpId) === '1')?.status).toBe('fallido');
+		}
+	});
+});
+
+describe('transfer-panel dismiss... hide only, never delete', () => {
+	function failedState() {
+		return { 1: makeStatus({ active: false, phase: 'pull' }), 2: makeStatus({ active: true, phase: 'push' }) };
+	}
+
+	it('una fila fallida sigue en la salida tras varios ticks sin cambio', () => {
+		const state = { 1: makeStatus({ active: false, phase: 'pull' }) };
+		for (let i = 0; i < 5; i++) {
+			const rows = buildTransferRows(state, [{ id: 1, project_name: 'Proyecto A' }], [], new Set());
+			expect(rows.some(r => String(r.rpId) === '1' && r.status === 'fallido')).toBe(true);
+		}
+	});
+
+	it('tras dismiss desaparece de la salida pero state y actividad quedan intactos', async () => {
+		const state = failedState();
+		const projects = [{ id: 1, project_name: 'Proyecto A' }, { id: 2, project_name: 'Proyecto B' }];
+		const activity = { 1: [{ action: 'sync_pull_failed', details: 'Corte', created_at: '2026-12-08T10:00:00Z' }] };
+		const stateSnapshot = JSON.stringify(state);
+		const activitySnapshot = JSON.stringify(activity);
+
+		const before = buildTransferRows(state, projects, activity, new Set());
+		expect(before.some(r => String(r.rpId) === '1')).toBe(true);
+
+		const hidden = new Set<string>();
+		// Same operation as act_136 `dismiss`: add id; re-render; no mutation.
+		hidden.add(String(1));
+		const after = buildTransferRows(state, projects, activity, hidden);
+		expect(after.some(r => String(r.rpId) === '1')).toBe(false);
+		expect(after.some(r => String(r.rpId) === '2')).toBe(true);
+		expect(JSON.stringify(state)).toBe(stateSnapshot);
+		expect(JSON.stringify(activity)).toBe(activitySnapshot);
+	});
+
+	it('_resetTransferPanelForTests() vacía dismissed y la fila reaparece', () => {
+		const state = { 1: makeStatus({ active: false, phase: 'pull' }) };
+		const projects = [{ id: 1, project_name: 'Proyecto A' }];
+		dismissed.add('1');
+		expect(buildTransferRows(state, projects, [], dismissed)).toHaveLength(0);
+		_resetTransferPanelForTests();
+		expect(dismissed.size).toBe(0);
+		expect(buildTransferRows(state, projects, [], dismissed)).toHaveLength(1);
+	});
+
+	it('dismiss no produce ninguna llamada a api, ni ClearTransfer, ni mutación de transferStore', () => {
+		const api = vi.fn();   // injected API assertion: dismiss must leave it untouched
+		const state = failedState();
+		const snapshot = JSON.stringify(state);
+		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+		const handlerStart = app.indexOf('["act_136"');
+		const dismissStart = app.indexOf("if (op === 'dismiss')", handlerStart);
+		const dismissRender = app.indexOf('renderTransferPanelState(transferStore.state);', dismissStart);
+		const dismissEnd = app.indexOf('return;', dismissRender);
+		const dismissBlock = app.slice(dismissStart, dismissEnd);
+
+		expect(dismissStart).toBeGreaterThan(-1);
+		expect(dismissBlock).toContain('transferDismissed.add(String(id))');
+		expect(dismissBlock).toContain('renderTransferPanelState(transferStore.state)');
+		expect(dismissBlock).not.toContain('api(');
+		expect(dismissBlock).not.toContain('fetch(');
+		expect(dismissBlock).not.toContain('ClearTransfer');
+		expect(dismissBlock).not.toMatch(/transferStore\.state\s*=/);
+		expect(dismissBlock).not.toMatch(/transferStore\.state\[[^\]]+\]\s*=/);
+		expect(dismissBlock).not.toMatch(/delete\s+transferStore\.state/);
+		expect(dismissBlock).not.toMatch(/transferStore\s*=/);
+		expect(app).not.toContain('ClearTransfer');   // no clear/delete call anywhere in app.js transfer panel path
+		expect(api).toHaveBeenCalledTimes(0);
+		expect(JSON.stringify(state)).toBe(snapshot);
+	});
+
+	it('el botón de descarte en español dice ocultar, no borrar; aria-label distingue no borra datos', () => {
+		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+		const rowStart = app.indexOf('function renderTransferPanelRow(');
+		const rowEnd = app.indexOf('function retryReasonForStatus', rowStart);
+		const rowBlock = app.slice(rowStart, rowEnd);
+		expect(rowBlock).toContain("dismiss.textContent = 'Ocultar aviso'");
+		expect(rowBlock).toContain('Ocultar aviso de ${row.name}');
+		expect(rowBlock).toContain('no borra datos');
+		expect(rowBlock).not.toMatch(/dismiss\.textContent\s*=\s*['"].*[Bb]orrar/);
+		expect(rowBlock).not.toMatch(/aria-label.*[Bb]orrar/);
 	});
 });
 

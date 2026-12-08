@@ -1,5 +1,5 @@
 /**
- * Global transfer panel helpers (24.5-01).
+ * Global transfer panel helpers (24.5-01 + 24.5-02).
  *
  * Pure logic for the fixed per-transfer progress panel. No bundle imports;
  * rendering lives in app.js. esbuild inlines this module into dist/app.js.
@@ -21,6 +21,13 @@ export const NEUTRAL_SPEED = '—';
 
 const PUSH_PHASE = 'push';
 const PULL_PHASE = 'pull';
+
+const FALLBACK_CAUSE = 'No se pudo completar la transferencia.';
+const CAUSE_MAX_LENGTH = 120;
+
+// UI-only dismissals. Nothing here touches transfer state, activity, parking,
+// files, or server data; dismissed rows are simply filtered out of output.
+export const dismissed = new Set();
 
 function toFiniteNumber(value) {
     const n = Number(value);
@@ -58,29 +65,293 @@ function projectNameFor(rpKey, projects) {
     return safeProjectName(p.project_name || p.name, rpKey);
 }
 
-function idIsDismissed(rpKey, rpId, dismissed) {
-    if (!dismissed) return false;
-    const has = typeof dismissed.has === 'function' ? dismissed.has.bind(dismissed) : null;
+function idIsDismissed(rpKey, rpId, dismissedSet) {
+    if (!dismissedSet) return false;
+    const has = typeof dismissedSet.has === 'function' ? dismissedSet.has.bind(dismissedSet) : null;
     if (!has) return false;
     return has(rpKey) || has(rpId) || has(String(rpKey));
+}
+
+function result(status, cause = '') {
+    return { status, cause: typeof cause === 'string' ? cause : String(cause || '') };
+}
+
+function activityList(activity) {
+    return Array.isArray(activity) ? activity.filter(Boolean) : [];
+}
+
+function activityType(entry) {
+    const raw = entry?.action ?? entry?.type ?? '';
+    return typeof raw === 'string' ? raw : String(raw || '');
+}
+
+function detailsText(entryOrDetails) {
+    const raw = typeof entryOrDetails === 'object' && entryOrDetails !== null
+        ? (entryOrDetails.details ?? entryOrDetails.detail ?? entryOrDetails.message ?? '')
+        : entryOrDetails;
+    if (raw == null) return '';
+    if (typeof raw === 'string') return raw;
+    if (typeof raw === 'number' || typeof raw === 'boolean') return String(raw);
+    return '';
+}
+
+function createdAtMs(entry) {
+    const raw = entry?.created_at ?? entry?.createdAt ?? entry?.created ?? entry?.timestamp ?? '';
+    if (raw == null || raw === '') return 0;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+    const ms = Date.parse(String(raw));
+    return Number.isFinite(ms) ? ms : 0;
+}
+
+function latestMatching(activity, types) {
+    let best = null;
+    let bestAt = -1;
+    for (const entry of activityList(activity)) {
+        if (!types.includes(activityType(entry))) continue;
+        const at = createdAtMs(entry);
+        if (!best || at >= bestAt) {
+            best = entry;
+            bestAt = at;
+        }
+    }
+    return best;
+}
+
+function errorText(value) {
+    if (!value) return '';
+    if (value === true) return '';
+    if (typeof value === 'string') return value;
+    if (value instanceof Error) return value.message || '';
+    if (typeof value === 'object') {
+        const raw = value.message ?? value.error ?? value.details ?? value.cause ?? '';
+        if (typeof raw === 'string') return raw;
+        if (raw instanceof Error) return raw.message || '';
+        return '';
+    }
+    return String(value);
+}
+
+function actionResultError(actionResult) {
+    if (!actionResult || typeof actionResult !== 'object' || !actionResult.error) return '';
+    if (actionResult.error === true) {
+        return errorText(actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || '');
+    }
+    return errorText(actionResult.error);
+}
+
+function hasPositiveAck(actionResult) {
+    if (actionResult === true) return true;
+    if (!actionResult || typeof actionResult !== 'object') return false;
+    if (actionResult.error) return false;
+    if (actionResult.ok === true) return true;
+    if (actionResult.success === true) return true;
+    if (actionResult.ack === true) return true;
+    if (actionResult.acknowledged === true) return true;
+    const httpStatus = Number(
+        actionResult.status ??
+        actionResult.statusCode ??
+        actionResult.httpStatus ??
+        actionResult.responseStatus ??
+        0,
+    );
+    return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
+}
+
+function shortCause(raw, fallback = FALLBACK_CAUSE) {
+    let text = typeof raw === 'string' ? raw : detailsText(raw);
+    if (!text && raw && typeof raw === 'object') text = errorText(raw);
+    if (!text || !text.trim()) return fallback;
+
+    let phrase = text.replace(/\s+/g, ' ').trim();
+    phrase = phrase.replace(
+        /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
+        '',
+    );
+    phrase = phrase.trim();
+    if (!phrase) return fallback;
+
+    const firstSentence = phrase.match(/^[^.!?]+[.!?]/);
+    if (firstSentence) phrase = firstSentence[0].trim();
+    if (!phrase) return fallback;
+
+    if (phrase.length > CAUSE_MAX_LENGTH) {
+        let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
+        const lastSpace = clipped.lastIndexOf(' ');
+        if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
+        phrase = clipped.trimEnd() + '…';
+    }
+    return phrase || fallback;
+}
+
+function phaseNames(phase) {
+    if (phase === PUSH_PHASE) {
+        return {
+            started: 'sync_push_started',
+            failed: 'sync_push_failed',
+            success: ['sync_push_received', 'sync_push_success', 'sync_push_completed'],
+        };
+    }
+    if (phase === PULL_PHASE) {
+        return {
+            started: 'sync_pull_started',
+            failed: 'sync_pull_failed',
+            success: ['sync_pull_received', 'sync_pull_success', 'sync_pull_completed'],
+        };
+    }
+    return null;
+}
+
+function hasStartedSuccessEvidence(activity, phase) {
+    const names = phaseNames(phase);
+    if (!names) return false;
+    const started = latestMatching(activity, [names.started]);
+    const success = latestMatching(activity, names.success);
+    if (!started || !success) return false;
+    return createdAtMs(success) > createdAtMs(started);
+}
+
+function reintentandoEvidence(activity, phase) {
+    const names = phaseNames(phase);
+    if (!names) return null;
+    const started = latestMatching(activity, [names.started]);
+    const failed = latestMatching(activity, [names.failed]);
+    if (!started || !failed) return null;
+    if (!(createdAtMs(started) > createdAtMs(failed))) return null;
+    return { started, failed, cause: shortCause(detailsText(failed)) };
+}
+
+function failedEvidence(activity, phase) {
+    const names = phaseNames(phase);
+    if (!names) return null;
+    const failed = latestMatching(activity, [names.failed]);
+    if (!failed) return null;
+    const started = latestMatching(activity, [names.started]);
+    const startedAt = started ? createdAtMs(started) : -1;
+    const failedAt = createdAtMs(failed);
+    if (started && startedAt > failedAt) return null;
+    // A success after the failure is checked separately; this function only
+    // supplies the durable failure cause when no later started/success exists.
+    const success = latestMatching(activity, names.success);
+    if (success && createdAtMs(success) > failedAt) return null;
+    return { failed, cause: shortCause(detailsText(failed)) };
+}
+
+function activityForRp(activity, rpKey, projectName) {
+    if (!activity) return [];
+    const key = String(rpKey);
+    if (Array.isArray(activity)) {
+        const list = activity.filter(Boolean);
+        if (list.length === 0) return [];
+
+        const explicitlyScoped = list.filter(entry => hasExplicitRpMatch(entry, key));
+        if (explicitlyScoped.length > 0) return explicitlyScoped;
+        const hasScopeFields = list.some(entry => hasAnyScopeField(entry));
+        if (!hasScopeFields) return list;   // caller passed an already-scoped slice
+        if (!projectName) return [];
+        return list.filter(entry => {
+            if (typeof entry.path === 'string' && entry.path.length > 0) return entry.path === projectName;
+            if (typeof entry.project_name === 'string' && entry.project_name.length > 0) return entry.project_name === projectName;
+            return false;
+        });
+    }
+    if (typeof activity === 'object') {
+        const scoped = activity[key] ?? activity[rpKey];
+        return Array.isArray(scoped) ? scoped.filter(Boolean) : [];
+    }
+    return [];
+}
+
+function hasExplicitRpMatch(entry, key) {
+    const fields = ['rpID', 'rpId', 'rp_id', 'remote_project_id', 'project_id', 'remoteProjectId'];
+    for (const field of fields) {
+        const value = entry?.[field];
+        if (value != null && String(value) === key) return true;
+    }
+    return false;
+}
+
+function hasAnyScopeField(entry) {
+    if (!entry) return false;
+    const fields = ['rpID', 'rpId', 'rp_id', 'remote_project_id', 'project_id', 'remoteProjectId'];
+    for (const field of fields) {
+        if (entry[field] != null) return true;
+    }
+    return Boolean(entry.path || entry.project_name);
 }
 
 /**
  * Resolve the honest status key for a transfer.
  *
- * `status` is the transfer status payload (or a current status key). `activity`
- * carries durable sync activity (used by later phases); `actionResult` carries
- * the per-row action outcome (used by later phases). Phases outside
- * `push|pull` are neutral — never `subiendo`/`bajando`.
+ * Returns `{ status, cause }`. `cause` is a short Spanish explanation for
+ * `fallido` / `reintentando`, derived from durable `details`, `actionResult`,
+ * or an honest generic fallback; it is never a full technical dump.
+ *
+ * `status.active===true` + `phase==='push'|'pull'` → `subiendo`/`bajando`;
+ * `status.active===false` → `completado` ONLY with ack/2xx or started+success
+ * evidence, `reintentando` when a matching `*_started` is strictly later than
+ * `*_failed`, `fallido` otherwise. `actionResult.error` forces `fallido`.
+ * Phases outside `push|pull` are `neutral`. An `active:false` payload with no
+ * explicit unsupported phase is evaluated honestly instead of assumed success.
  */
 export function resolveRowStatus(status, activity, actionResult) {
-    void activity;
-    void actionResult;
-    const phase = status && typeof status === 'object' ? status.phase : status;
-    if (status && typeof status === 'object' && status.active === false) return 'neutral';
-    if (phase === PUSH_PHASE || status === 'subiendo') return 'subiendo';
-    if (phase === PULL_PHASE || status === 'bajando') return 'bajando';
-    return 'neutral';
+    if (status === 'subiendo') return result('subiendo');
+    if (status === 'bajando') return result('bajando');
+    if (status === 'reintentando') {
+        return result('reintentando', shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+    }
+    if (status === 'completado') return result('completado');
+    if (status === 'fallido') return result('fallido', shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+    if (status === 'neutral') return result('neutral');
+
+    const st = status && typeof status === 'object' ? status : { phase: status };
+    const phase = st.phase;
+    const phaseSupported = phase === PUSH_PHASE || phase === PULL_PHASE;
+    const phaseExplicitlyUnsupported = phase != null && phase !== '' && !phaseSupported;
+    const relevantActivity = activityList(activity);
+
+    if (phaseExplicitlyUnsupported) return result('neutral');
+    if (actionResult && actionResult.error) {
+        return result('fallido', shortCause(actionResultError(actionResult)));
+    }
+
+    if (st.active === true) {
+        if (!phaseSupported) return result('neutral');
+        const retry = reintentandoEvidence(relevantActivity, phase);
+        if (retry) return result('reintentando', retry.cause);
+        const failed = failedEvidence(relevantActivity, phase);
+        if (failed) return result('fallido', failed.cause);
+        return result(phase === PUSH_PHASE ? 'subiendo' : 'bajando');
+    }
+
+    if (st.active === false) {
+        const phaseForEvidence = phaseSupported ? phase : null;
+
+        if (hasPositiveAck(actionResult)) return result('completado');
+        if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+            return result('completado');
+        }
+        if (phaseForEvidence) {
+            const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
+            if (retry) return result('reintentando', retry.cause);
+            const failed = failedEvidence(relevantActivity, phaseForEvidence);
+            if (failed) return result('fallido', failed.cause);
+        } else {
+            const failed = latestFailureAnyPhase(relevantActivity);
+            if (failed) return result('fallido', failed.cause);
+        }
+        return result(
+            'fallido',
+            shortCause(actionResult?.message || actionResult?.cause || '', FALLBACK_CAUSE),
+        );
+    }
+
+    return result('neutral');
+}
+
+function latestFailureAnyPhase(activity) {
+    const failed = latestMatching(activity, ['sync_push_failed', 'sync_pull_failed']);
+    if (!failed) return null;
+    return { failed, cause: shortCause(detailsText(failed)) };
 }
 
 /**
@@ -88,18 +359,20 @@ export function resolveRowStatus(status, activity, actionResult) {
  *
  * `state`: `{ [rpId]: transferStatusPayload }`
  * `projects`: rows from `/api/remote-projects` (`id`, `project_name`)
- * `activity`: durable sync activity entries (failure/cause source; phase 02)
- * `dismissed`: set of `rpId`s whose visible status was dismissed (phase 02)
+ * `activity`: durable sync activity entries (failure/cause source; phase 02);
+ *   either scoped per rpId, or a flat `/api/activity` slice filtered per row.
+ * `dismissedSet`: set of `rpId`s whose visible status was dismissed (phase 02)
  *
  * Returns `{ rpId, name, direction, bytes, total, pct, speed, status, cause }`.
  * `pct` is `null` when `total <= 0` (indeterminate); never invented.
  */
-export function buildTransferRows(state, projects, activity, dismissed) {
+export function buildTransferRows(state, projects, activity, dismissedSet) {
     const source = state && typeof state === 'object' ? state : {};
     const rows = [];
+    const hidden = dismissedSet === undefined ? dismissed : dismissedSet;
     for (const [rpKey, st] of Object.entries(source)) {
-        if (!st || st.active === false) continue;
-        if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, dismissed)) continue;
+        if (!st) continue;
+        if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
 
         const rpId = /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey;
         const phase = st.phase;
@@ -110,20 +383,31 @@ export function buildTransferRows(state, projects, activity, dismissed) {
         const bytes = toFiniteNumber(st.bytes);
         const total = toFiniteNumber(st.total);
         const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
+        const name = projectNameFor(rpKey, projects);
+        const scopedActivity = activityForRp(activity, rpKey, name);
+        const actionResult = st.actionResult || st.action_result || null;
+        const resolved = resolveRowStatus(st, scopedActivity, actionResult);
+        const renderedStatus = resolved.status;
+        const renderedCause = resolved.cause;
 
         rows.push({
             rpId,
-            name: projectNameFor(rpKey, projects),
+            name,
             direction,
             bytes,
             total,
             pct,
             speed: NEUTRAL_SPEED,
-            status: resolveRowStatus(st, activity, null),
-            cause: '',
+            status: renderedStatus,
+            cause: renderedCause,
+            phase: phaseSupported(phase) ? phase : null,
         });
     }
     return rows;
+}
+
+function phaseSupported(phase) {
+    return phase === PUSH_PHASE || phase === PULL_PHASE;
 }
 
 /**
@@ -138,5 +422,5 @@ export function formatSpeed(bytesDelta, msDelta) {
 
 // Test-only reset hook.
 export function _resetTransferPanelForTests() {
-    // No module-level mutable state in phase 01; later phases reset samples.
+    dismissed.clear();
 }
