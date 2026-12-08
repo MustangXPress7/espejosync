@@ -86,8 +86,8 @@ function bulkActionLabel(action) {
 
 // D-05: the review panel opens the change with the OS default app instead of
 // adding a second in-app renderer. Only real file rows with a numeric id are
-// openable, and only for the authority — the endpoint is owner-only, so no
-// collaborator row gets a button that would 403 (INV-13).
+// openable. A new file is openable too: its bytes live in the parked artifact,
+// not (yet) in the canonical project tree (24.3 bug 4).
 export function isOpenableChange(change) {
 	if (!change || change.type === 'transfer_ownership') return false;
 	const id = Number(change.change_id);
@@ -100,19 +100,26 @@ export function isOpenableChange(change) {
 // not in the decision column. The former "Ver" preview button is retired.
 function openExternalButtonHtml(change) {
 	if (!isOpenableChange(change)) return '';
-	return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" title="Abrir con la aplicación del sistema">Abrir</button>`;
+	// 24.3 bug 4: the id spaces are disjunct (pending vs incoming parking);
+	// the backend must know which table this change_id lives in, and open the
+	// PARKED artifact of the change, not the canonical unmodified file.
+	const source = change.source === 'incoming' ? 'incoming' : 'pending';
+	return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" data-open-external-source="${source}" title="Abrir con la aplicación del sistema">Abrir</button>`;
 }
 
 // The toast only acknowledges the launch after the backend confirmed it
 // (INV-12). No absolute path is ever shown or logged here (INV-16).
-export async function openChangeExternal(rawId) {
+export async function openChangeExternal(rawId, source = 'pending') {
 	const id = Number(rawId);
 	if (!Number.isFinite(id) || id <= 0) {
 		emitToast('error', 'Cambio no válido para abrir');
 		return;
 	}
+	// 24.3 bug 4: route by source so the backend opens the parked artifact of
+	// the right change; ids are not unique across pending vs incoming.
+	const src = source === 'incoming' ? 'incoming' : 'pending';
 	try {
-		await api.post(`/sync/open-external?change_id=${encodeURIComponent(id)}`, {});
+		await api.post(`/sync/open-external?change_id=${encodeURIComponent(id)}&source=${encodeURIComponent(src)}`, {});
 		emitToast('info', 'Archivo abierto con la aplicación del sistema');
 	} catch (err) {
 		emitToast('error', err.data?.error || err.message || 'No se pudo abrir el archivo');
@@ -761,7 +768,7 @@ function attachEventListeners(container) {
 	// change (INV-04/12). The retired 'Ver' button has no call site left.
 	container.querySelectorAll('[data-open-external]').forEach(btn => {
 		btn.addEventListener('click', async () => {
-			await openChangeExternal(btn.dataset.openExternal);
+			await openChangeExternal(btn.dataset.openExternal, btn.dataset.openExternalSource);
 		});
 	});
 

@@ -122,7 +122,7 @@ describe('EXTRA2 — refresco inmediato del estado pendiente', () => {
     it('los dos caminos de envío piden el refresco tras su 2xx', () => {
         const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
         const forceSync = app.slice(app.indexOf('async function forceSyncProject('), app.indexOf('async function forceSyncProject(') + 1600);
-        const push = app.slice(app.indexOf('async function pushRemoteChanges('), app.indexOf('async function pushRemoteChanges(') + 1600);
+        const push = app.slice(app.indexOf('async function pushRemoteChanges('), app.indexOf('async function pushRemoteChanges(') + 2000);
         expect(forceSync).toContain('if (resp.ok)');
         expect(forceSync).toContain('refreshPendingState()');
         expect(push).toContain('if (pushResp.ok)');

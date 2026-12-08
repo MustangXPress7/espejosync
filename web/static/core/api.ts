@@ -22,7 +22,8 @@ function isApiError(error: any): error is ApiError {
 
 async function fetchWithTimeout(url: string, options: RequestInit, timeout: number): Promise<Response> {
 	const controller = new AbortController();
-	const id = setTimeout(() => controller.abort(), timeout);
+	const hasTimeout = Number.isFinite(timeout) && timeout > 0;
+	const id = hasTimeout ? setTimeout(() => controller.abort(), timeout) : null;
 	
 	try {
 		const response = await fetch(url, {
@@ -31,7 +32,7 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeout: numb
 		});
 		return response;
 	} finally {
-		clearTimeout(id);
+		if (id !== null) clearTimeout(id);
 	}
 }
 
