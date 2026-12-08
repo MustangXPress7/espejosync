@@ -882,6 +882,12 @@ const DOM_ACTIONS = new Map([
         _this.parentElement.remove();
     }],
     // 24.5-01: single action for every transfer-panel row/control. `data-op`
+    // 24.5 (UX): topbar toggle for transfer panel visibility + notification badge.
+    ["act_137", function invoke_transferPanelTopbar_137() {
+        transferPanelUserHidden = !transferPanelUserHidden;
+        try { localStorage.setItem('transferPanelUserHidden', transferPanelUserHidden ? '1' : '0'); } catch (_) { /* no storage */ }
+        renderTransferPanelState(transferStore.state);
+    }],
     // selects toggle/retry/dismiss; `data-id` (numeric) identifies the rpId.
     // toggle flips aria-expanded + detail visibility; retry reuses the existing
     // per-project sync flows; dismiss only hides visible status (phase 02).
@@ -4875,6 +4881,8 @@ const transferStore = {
                 idle: false,
                 phase: phase || (prev.phase === 'push' || prev.phase === 'pull' ? prev.phase : null),
                 initial: true,
+                sawActive: false,
+                startedAt: Date.now(),
             };
         } else if (phase && prev.phase !== phase) {
             this.state[id] = { ...prev, phase };
@@ -4938,7 +4946,7 @@ const transferStore = {
                 // A currently active attempt invalidates any stale POST
                 // `ok` / `error`; matching sync_* evidence wins over old results.
                 transferActionResults[key] = null;
-                this.state[id] = { ...activeStatus, active: true };
+                this.state[id] = { ...activeStatus, active: true, sawActive: true, initial: false };
                 if (
                     transferActivityLoaded.has(key) &&
                     hasCachedTransferConclusion(transferActivityCache[key] || [])
@@ -4975,12 +4983,34 @@ const transferStore = {
             // A boot probe over every remote project must not invent a failed
             // transfer for an idle project. Known in-session transfers,
             // matching durable sync events, or real action results are needed.
-            const relevantActivity = (transferActivityCache[key] || []).filter(entry =>
+            let relevantActivity = (transferActivityCache[key] || []).filter(entry =>
                 entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)),
             );
             const hadRealTransfer =
                 prev.phase === 'push' || prev.phase === 'pull' ||
                 Boolean(transferActionResults[key]);
+            // Grace window for a just-started tracked transfer (e.g. auto-sync pull):
+            // the server may still be in manifest/delta before the first
+            // ReportTransfer makes /status active. Do not flush a false completion
+            // on the first inactive poll; keep polling until we see it active or a
+            // real conclusion/evidence appears, or the grace expires.
+            const neverSawActive = !prev.sawActive;
+            const withinStartGrace = neverSawActive && (Date.now() - (prev.startedAt || 0) < 60000);
+            if (hadRealTransfer && withinStartGrace && !actionResult && relevantActivity.length === 0) {
+                // Refresh activity so a fast-completing transfer can resolve early.
+                await ensureTransferActivity(id, transferActivityLoaded.has(key));
+                relevantActivity = (transferActivityCache[key] || []).filter(entry =>
+                    entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)),
+                );
+                if (relevantActivity.length === 0) {
+                    this.state[id] = { ...prev, active: true, initial: true, idle: false };
+                    continue;
+                }
+                // Fall through to normal resolution with refreshed evidence.
+                const refreshedForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+                try { resolved = resolveRowStatus(this.state[id], refreshedForId, actionResult); }
+                catch (_) { resolved = { status: 'fallido', cause: 'No se pudo completar la transferencia.' }; }
+            }
             if (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === 'fallido') {
                 this.state[id] = { ...this.state[id], idle: true };
             }
@@ -5122,11 +5152,16 @@ function renderConnectionBlocksState(state) {
         if (st && !st.initial) {
             const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
             const via = st.transport === 'p2p' ? ' (P2P)' : '';
+            const isPush = st.phase === 'push';
+            const isPull = st.phase === 'pull';
+            line.dataset.direction = isPush ? 'push' : (isPull ? 'pull' : '');
             line.textContent =
-                `${st.phase === 'push' ? 'Enviando' : 'Recibiendo'}${via}` +
+                `${isPush ? 'Enviando' : 'Recibiendo'}${via}` +
                 (pct !== null ? ` · ${pct}%` : '') +
                 ` · ${formatBytes(st.bytes)}` + (st.total > 0 ? ` / ${formatBytes(st.total)}` : '');
             if (fill) {
+                fill.classList.toggle('is-push', isPush);
+                fill.classList.toggle('is-pull', isPull);
                 if (fill.classList.contains('progress-ring')) {
                     if (pct === null) { fill.classList.add('indeterminate'); fill.style.setProperty('--progress', '25%'); }
                     else { fill.classList.remove('indeterminate'); fill.style.setProperty('--progress', pct + '%'); }
@@ -5137,8 +5172,9 @@ function renderConnectionBlocksState(state) {
             }
         } else {
             line.textContent = 'Sin actividad';
+            line.dataset.direction = '';
             if (fill) {
-                fill.classList.remove('indeterminate');
+                fill.classList.remove('indeterminate', 'is-push', 'is-pull');
                 if (fill.classList.contains('progress-ring')) { fill.style.setProperty('--progress', '0%'); }
                 else { fill.style.width = '0%'; }
             }
@@ -5237,6 +5273,10 @@ function updateTransferPanelRow(li, row) {
     const status = row.status || 'neutral';
     li.className = 'transfer-panel-row transfer-panel-row--' + status;
     li.setAttribute('data-rp-id', String(row.rpId));
+    const dir = row.phase === 'push' ? 'push' : (row.phase === 'pull' ? 'pull' : '');
+    li.dataset.direction = dir;
+    li.classList.toggle('transfer-panel-row--push', dir === 'push');
+    li.classList.toggle('transfer-panel-row--pull', dir === 'pull');
 
     li.querySelector('.transfer-panel-name').textContent = row.name == null ? '' : String(row.name);
     li.querySelector('.transfer-panel-direction').textContent = panelDirectionText(row.direction);
@@ -5614,6 +5654,27 @@ function renderTransferPanelRows(list, rows) {
     }
 }
 
+let transferPanelUserHidden = false;
+try { transferPanelUserHidden = localStorage.getItem('transferPanelUserHidden') === '1'; } catch (_) { /* no storage */ }
+
+function syncTransferTopbarButton(rows) {
+    const btn = document.getElementById('btn-transferencias');
+    const badge = document.getElementById('transfer-topbar-badge');
+    const count = Array.isArray(rows) ? rows.length : 0;
+    const activeCount = Array.isArray(rows)
+        ? rows.filter(r => r && (r.status === 'subiendo' || r.status === 'bajando' || r.status === 'reintentando')).length
+        : 0;
+    if (badge) {
+        badge.textContent = String(count);
+        badge.classList.toggle('hidden', count === 0);
+    }
+    if (btn) {
+        btn.setAttribute('aria-pressed', transferPanelUserHidden ? 'false' : 'true');
+        btn.title = transferPanelUserHidden ? 'Mostrar transferencias' : 'Ocultar transferencias';
+        btn.classList.toggle('has-active-transfer', activeCount > 0);
+    }
+}
+
 function renderTransferPanelState(state) {
     if (typeof document === 'undefined') return;
     const panel = document.getElementById('transfer-panel');
@@ -5646,6 +5707,8 @@ function renderTransferPanelState(state) {
     const panelScrollLeft = panel.scrollLeft;
     const focusSnapshot = captureTransferPanelFocus(list, panel);
 
+    if (typeof syncTransferTopbarButton === 'function') syncTransferTopbarButton(rows);
+
     if (rows.length === 0) {
         panel.classList.add('hidden');
         panel.classList.remove('expanded');
@@ -5661,7 +5724,11 @@ function renderTransferPanelState(state) {
         return;
     }
 
-    panel.classList.remove('hidden');
+    if (typeof transferPanelUserHidden !== 'undefined' && transferPanelUserHidden) {
+        panel.classList.add('hidden');
+    } else {
+        panel.classList.remove('hidden');
+    }
 
     if (summary) {
         const relevant = pickRelevantTransfer(rows);
@@ -5669,7 +5736,8 @@ function renderTransferPanelState(state) {
         const speedText = relevant.speed || NEUTRAL_SPEED;
         // Compact pill keeps name, honest progress, state, and honest speed;
         // speed is `formatSpeed` output (`—`, real `0 B/s`, `< 1 B/s`, or measured rate).
-        summary.textContent = [relevant.name, pctText, panelStatusLabel(relevant.status), speedText].join(' · ');
+        const dirLabel = relevant.direction === 'subiendo' ? 'Subiendo' : (relevant.direction === 'bajando' ? 'Bajando' : '');
+        summary.textContent = [relevant.name, dirLabel, pctText, panelStatusLabel(relevant.status), speedText].filter(Boolean).join(' · ');
     }
 
     if (list) renderTransferPanelRows(list, rows);   // keyed per rpID, in place
@@ -5754,7 +5822,8 @@ async function pushRemoteChanges(id) {
     let transferResult = null;
     try {
         const changes = await collectLocalChanges(id);
-        const pushResp = await api(`/api/remote-projects/push?id=${id}`, { method: 'POST' });
+        // Large transfers can take hours; never abort the POST with the default 30s API timeout.
+        const pushResp = await api(`/api/remote-projects/push?id=${id}`, { method: 'POST', timeout: 0 });
 
         if (pushResp.ok) {
             const data = await pushResp.json().catch(() => ({}));
@@ -5798,7 +5867,8 @@ async function pullRemoteChanges(id) {
     try {
         // 23.19-fix: a manual pull must bypass a stale ETag so the full tree
         // can be re-delivered after a failed initial copy to the custodian.
-        const resp = await api(`/api/remote-projects/pull?id=${id}&force=1`, { method: 'POST' });
+        // Large transfers can take hours; never abort the POST with the default 30s API timeout.
+        const resp = await api(`/api/remote-projects/pull?id=${id}&force=1`, { method: 'POST', timeout: 0 });
         if (resp.ok) {
             transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: 'pull' };
             const data = await resp.json();
