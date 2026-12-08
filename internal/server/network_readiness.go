@@ -2252,9 +2252,10 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		// autonomous parking flow (handlePushToServer) can accept their
 		// pushes into this hosted project. Without it, every push from the
 		// owner is rejected with 403 "not an approved member" and nothing
-		// ever reaches the parking.
+		// ever reaches the parking. Keyed by the project id (not the local
+		// remote-projects row id) so it matches the sync membership gate.
 		if share.FromDID != "" {
-			if merr := h.database.AddRemoteProjectMember(int64(rp.ID), nil, share.FromDID, "owner", "approved"); merr != nil {
+			if merr := h.database.AddRemoteProjectMember(share.ProjectID, nil, share.FromDID, "owner", "approved"); merr != nil {
 				slog.Warn("network/shares/accept: failed to provision owner member row", "rp_id", rp.ID, "error", merr)
 			}
 		}
@@ -2268,6 +2269,11 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 			trustedOwnerDID = share.FromDID
 		}
 		bindHostedProjectOwner(h.database, share.ProjectID, trustedOwnerDID)
+		// Bug 6 / PRODUCT "entrega diferida" + INV-09/10/16: redeeming an
+		// authority-signed token IS the grant. Register the redeeming
+		// collaborator as an approved member on this node with the signed
+		// scope; no second invitation, no manual trigger, no new credential.
+		registerRedeemedTokenMember(h.database, share.ProjectID, joinerDID, share.Access)
 		// 22.12-01 (D-01): the remaining post-accept tail — initial pull plus
 		// its verify stamp — runs in a goroutine keyed by the remote-project
 		// id (F-UAT-16: accept returns at once). The transfer map marks the
@@ -2307,6 +2313,56 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		"warnings":     joined.Warnings,
 		"owner_did":    joined.OwnerDID,
 	})
+}
+
+// registerRedeemedTokenMember records the redeeming collaborator as an
+// approved member of a project after it presented an authority-signed token
+// (PRODUCT "entrega diferida": the token IS the grant; INV-01/02/09/10/16).
+// It reuses the existing member + person primitives; no second invitation, no
+// manual trigger, no new credential, no parallel queue. The scope comes from
+// the signed token (default rw). Membership is keyed by project id. Best
+// effort: a failure never fails the join; the change still parks (INV-01/04).
+func registerRedeemedTokenMember(d *db.Database, projectID int64, joinerDID, access string) {
+	if d == nil || projectID <= 0 {
+		return
+	}
+	joinerDID = strings.TrimSpace(joinerDID)
+	if joinerDID == "" {
+		return
+	}
+	did := normalizeInviteDID(joinerDID)
+	if !db.IsDIDShape(did) && !strings.HasPrefix(joinerDID, "did_ed25519_") {
+		return
+	}
+	if strings.TrimSpace(access) == "" {
+		access = "rw"
+	}
+	// Person: bind + verify the collaborator DID on the operator's contact
+	// vault (INV-09); no new surface, no new credential.
+	if op, err := d.GetOperatorUserID(); err == nil && op > 0 {
+		if _, cerr := d.UpsertContactByDID(op, did, "", "", ""); cerr == nil {
+			_ = d.MarkContactVerified(op, did)
+		}
+	}
+	var contactID *int64
+	if op, err := d.GetOperatorUserID(); err == nil && op > 0 {
+		if c, cerr := d.GetContactByDID(op, did); cerr == nil && c != nil {
+			id := c.ID
+			contactID = &id
+		}
+	}
+	if err := d.AddRemoteProjectMember(projectID, contactID, did, "collaborator", "approved"); err != nil {
+		slog.Warn("token redemption: failed to register collaborator member", "project_id", projectID, "error", err)
+	}
+	// Sync membership + member list are project_members keyed by local user
+	// id. Add the redeeming operator as a member with the signed scope so the
+	// collaborator appears as a member immediately (INV-11 reads backend
+	// capabilities; no dead button, no second confirmation). Idempotent.
+	if op, err := d.GetOperatorUserID(); err == nil && op > 0 {
+		if aerr := d.AddProjectMember(projectID, op, "/", access); aerr != nil {
+			slog.Warn("token redemption: failed to add project member", "project_id", projectID, "error", aerr)
+		}
+	}
 }
 
 // acceptPullTail carries everything the background post-accept tail needs.
