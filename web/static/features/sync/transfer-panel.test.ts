@@ -163,8 +163,178 @@ describe('transfer-panel resolveRowStatus', () => {
 		expect(resolveRowStatus(makeStatus({ phase: 'conflict_resolved' }), [], null)).toMatchObject({ status: 'neutral' });
 	});
 
-	it('formatSpeed has a declared signature and honest neutral output until implemented', () => {
-		expect(formatSpeed(1024, 1000)).toBe(NEUTRAL_SPEED);
+});
+
+describe('transfer-panel speed... honest short-window rate per rpID', () => {
+	const T0 = Date.parse('2026-12-08T10:00:00Z');
+	const STARTED = '2026-12-08T10:00:00Z';
+
+	function sample(overrides: Record<string, unknown> = {}) {
+		return {
+			bytes: 1000,
+			updatedMs: T0,
+			phase: 'pull',
+			started: STARTED,
+			...overrides,
+		};
+	}
+
+	function renderRows(state: Record<string, unknown>, projects: Array<{ id: number; project_name: string }>) {
+		return buildTransferRows(state, projects, [], new Set());
+	}
+
+	function renderOne(rpId: number, bytes: number, updatedMs: number, overrides: Record<string, unknown> = {}) {
+		const state = {
+			[String(rpId)]: makeStatus({
+				active: true,
+				phase: 'pull',
+				bytes,
+				total: 1_000_000,
+				started: STARTED,
+				updated: new Date(updatedMs).toISOString(),
+				...overrides,
+			}),
+		};
+		const rows = renderRows(state, [{ id: rpId, project_name: `Proyecto ${rpId}` }]);
+		return rows.find(row => String(row.rpId) === String(rpId));
+	}
+
+	it('two valid samples derive positive rate from real byte/time deltas, not nowMs', () => {
+		const current = sample({ bytes: 3000, updatedMs: T0 + 2000 });
+		const previous = sample({ bytes: 1000, updatedMs: T0 });
+		expect(formatSpeed(current, previous, T0 + 999_999)).toBe('1000 B/s');
+		expect(formatSpeed(current, previous, 0)).toBe('1000 B/s');   // nowMs is not the sample clock
+	});
+
+	it('a single sample returns NEUTRAL_SPEED, never invented speed', () => {
+		expect(formatSpeed(sample({ bytes: 3000, updatedMs: T0 + 2000 }), null, T0 + 2000)).toBe(NEUTRAL_SPEED);
+		expect(formatSpeed(sample({ bytes: 3000, updatedMs: T0 + 2000 }), undefined, T0 + 2000)).toBe(NEUTRAL_SPEED);
+	});
+
+	it('dt===0 returns NEUTRAL_SPEED; negative dt never returns a number', () => {
+		const current = sample({ bytes: 3000, updatedMs: T0 + 2000 });
+		const previous = sample({ bytes: 1000, updatedMs: T0 });
+		expect(formatSpeed({ ...current, updatedMs: previous.updatedMs }, previous, T0 + 2000)).toBe(NEUTRAL_SPEED);
+		expect(formatSpeed({ ...current, updatedMs: T0 - 1000 }, previous, T0 + 2000)).toBe(NEUTRAL_SPEED);
+	});
+
+	it('delta<0 (byte regression on resume .part / sent:start) returns NEUTRAL_SPEED and resets window', () => {
+		const started = STARTED;
+		const t0 = T0;
+		const realT0 = Date.parse(started);
+		void realT0;
+
+		const at = (bytes: number, updatedMs: number) => sample({ bytes, updatedMs, started });
+		expect(formatSpeed(at(500, t0 + 1000), at(1000, t0), t0 + 1000)).toBe(NEUTRAL_SPEED);
+
+		_resetTransferPanelForTests();
+		const phase = 'pull';
+		const renderAt = (bytes: number, updatedMs: number) => renderOne(1, bytes, updatedMs, { phase, started })?.speed;
+		expect(renderAt(1024, 1000)).toBe(NEUTRAL_SPEED);
+		expect(renderAt(512, 2000)).toBe(NEUTRAL_SPEED);      // regression output
+		expect(renderAt(1536, 3000)).toBe('1 KB/s');          // measured from reset point, not old byte count
+		expect(renderAt(1536, 3000)).not.toBe('-1 KB/s');
+	});
+
+	it('phase change returns NEUTRAL_SPEED and resets window', () => {
+		expect(formatSpeed(sample({ phase: 'push', bytes: 3000, updatedMs: T0 + 2000 }), sample(), T0 + 2000)).toBe(NEUTRAL_SPEED);
+
+		_resetTransferPanelForTests();
+		expect(renderOne(1, 1024, 1000, { phase: 'pull' })?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 2048, 2000, { phase: 'pull' })?.speed).toBe('1 KB/s');
+		_resetTransferPanelForTests();
+		expect(renderOne(1, 1024, 1000, { phase: 'pull' })?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 2048, 2000, { phase: 'push' })?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 3072, 3000, { phase: 'push' })?.speed).toBe('1 KB/s');
+	});
+
+	it('started change returns NEUTRAL_SPEED and resets window', () => {
+		expect(formatSpeed(sample({ started: 'new-start', bytes: 3000, updatedMs: T0 + 2000 }), sample(), T0 + 2000)).toBe(NEUTRAL_SPEED);
+
+		_resetTransferPanelForTests();
+		expect(renderOne(1, 1024, 1000, { started: 'start-A' })?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 2048, 2000, { started: 'start-A' })?.speed).toBe('1 KB/s');
+		_resetTransferPanelForTests();
+		expect(renderOne(1, 1024, 1000, { started: 'start-A' })?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 2048, 2000, { started: 'start-B' })?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 3072, 3000, { started: 'start-B' })?.speed).toBe('1 KB/s');
+	});
+
+	it('delta===0 with dt>0 is REAL 0 B/s, distinct from NEUTRAL_SPEED', () => {
+		const current = sample({ bytes: 1000, updatedMs: T0 + 2000 });
+		const previous = sample({ bytes: 1000, updatedMs: T0 });
+		const result = formatSpeed(current, previous, T0 + 2000);
+		expect(result).toBe('0 B/s');
+		expect(result).not.toBe(NEUTRAL_SPEED);
+
+		_resetTransferPanelForTests();
+		expect(renderOne(1, 1024, 1000)?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 1024, 2000)?.speed).toBe('0 B/s');
+	});
+
+	it('never returns negative speed', () => {
+		const current = sample({ bytes: 1, updatedMs: T0 + 1000 });
+		const previous = sample({ bytes: 1000, updatedMs: T0 });
+		const result = formatSpeed(current, previous, T0 + 1000);
+		expect(result).toBe(NEUTRAL_SPEED);
+		expect(result).not.toMatch(/-\d/);
+	});
+
+	it('two rpIDs keep independent windows', () => {
+		const firstOnly = renderRows(
+			{ 1: makeStatus({ phase: 'pull', bytes: 1024, started: STARTED, updated: new Date(T0).toISOString() }) },
+			[{ id: 1, project_name: 'Proyecto A' }],
+		);
+		expect(firstOnly[0].speed).toBe(NEUTRAL_SPEED);
+
+		const projects = [{ id: 1, project_name: 'Proyecto A' }, { id: 2, project_name: 'Proyecto B' }];
+		const state = {
+			1: makeStatus({ phase: 'pull', bytes: 1024, started: STARTED, updated: new Date(T0).toISOString() }),
+			2: makeStatus({ phase: 'push', bytes: 2048, started: STARTED, updated: new Date(T0).toISOString() }),
+		};
+		// Separate first samples for id 1 and id 2 must not share a window.
+		_resetTransferPanelForTests();
+		expect(renderRows(state, projects)).toHaveLength(2);   // consume independent first samples
+		const nextState = {
+			1: makeStatus({ phase: 'pull', bytes: 2048, started: STARTED, updated: new Date(T0 + 1000).toISOString() }),
+			2: makeStatus({ phase: 'push', bytes: 3072, started: STARTED, updated: new Date(T0 + 2000).toISOString() }),
+		};
+		const rows = renderRows(nextState, projects);
+		const one = rows.find(row => String(row.rpId) === '1');
+		const two = rows.find(row => String(row.rpId) === '2');
+		expect(one?.speed).toBe('1 KB/s');   // id1: +1 KiB in 1s
+		expect(two?.speed).toBe('512 B/s');  // id2: +1 KiB in 2s; independent started sample/time
+		expect(one?.speed).not.toBe(two?.speed);
+	});
+
+	it('window reset + NEUTRAL_SPEED after regression; _resetTransferPanelForTests clears speed windows', () => {
+		expect(renderOne(1, 1024, 1000)?.speed).toBe(NEUTRAL_SPEED);
+		expect(renderOne(1, 2048, 2000)?.speed).toBe('1 KB/s');
+		expect(renderOne(1, 1024, 3000)?.speed).toBe(NEUTRAL_SPEED);   // regression output + reset
+		expect(renderOne(1, 1536, 4000)?.speed).toBe('512 B/s');       // +512 B in 1s after reset at 1024
+		_resetTransferPanelForTests();
+		expect(renderOne(1, 4096, 5000)?.speed).toBe(NEUTRAL_SPEED);   // reset hook clears last sample
+	});
+
+	it('renderTransferPanelState renders row + pill speed from formatSpeed output; no ETA or invented percentage', () => {
+		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+		const helper = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel.js'), 'utf8');
+		const renderStart = app.indexOf('function renderTransferPanelState(');
+		const renderEnd = app.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
+		const renderBlock = app.slice(renderStart, renderEnd);
+		const rowStart = app.indexOf('function renderTransferPanelRow(');
+		const rowEnd = app.indexOf('function retryReasonForStatus', rowStart);
+		const rowBlock = app.slice(rowStart, rowEnd);
+
+		expect(helper).toContain('export function formatSpeed');
+		expect(helper).toContain('return formatSpeedBytes(rateBytesPerSecond) + \'/s\'');
+		expect(helper).toContain('const speed = formatSpeed(current, previous, undefined);');
+		expect(renderBlock).toContain('buildTransferRows(');
+		expect(renderBlock).toContain('relevant.speed');
+		expect(rowBlock).toContain('row.speed');
+		expect(renderBlock + rowBlock).not.toContain('ETA');
+		expect(renderBlock + rowBlock).not.toMatch(/pct\s*=\s*0/);
+		expect(rowBlock).toContain('row.pct === null');   // honest indeterminate
 	});
 });
 

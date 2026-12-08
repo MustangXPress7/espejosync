@@ -397,7 +397,7 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
             bytes,
             total,
             pct,
-            speed: NEUTRAL_SPEED,
+            speed: sampleTransferSpeed(rpKey, st),
             status: renderedStatus,
             cause: renderedCause,
             phase: phaseSupported(phase) ? phase : null,
@@ -411,16 +411,154 @@ function phaseSupported(phase) {
 }
 
 /**
- * Honest transfer speed. Implemented in phase 24.5-03; neutral `—` until a
- * reliable sample exists. `bytesDelta` / `msDelta` are byte/ms deltas.
+ * Honest transfer speed for one remote project.
+ *
+ * `current` / `previous` are samples shaped like the real transfer status:
+ * `{ bytes, updatedMs, phase, started }`. `updatedMs` is milliseconds derived
+ * from the payload's real `updated` timestamp; `started` and `phase` come from
+ * the payload. `nowMs` is accepted for callers but never read: no `Date.now()`
+ * and no invented clock. Rate = byte delta / elapsed seconds.
+ *
+ * Neutral `—` unless two reliable samples prove a rate:
+ * - a sample is missing;
+ * - `dt <= 0`;
+ * - `bytes` went backwards (`delta < 0`, e.g. resume from a `.part` offset);
+ * - `phase` or `started` changed;
+ * - any input is not finite.
+ *
+ * `delta === 0` with `dt > 0` is REAL 0 B/s, not `—`. Negative speed is never
+ * returned. `delta < 0`, `phase`, and `started` changes reset the window in
+ * `sampleTransferSpeed`; byte regression on resume (`progressWriter.sent:start`)
+ * starts a fresh window at the lower byte count.
  */
-export function formatSpeed(bytesDelta, msDelta) {
-    void bytesDelta;
-    void msDelta;
-    return NEUTRAL_SPEED;
+export function formatSpeed(current, previous, nowMs) {
+    void nowMs;   // pure helper: timestamps come from the real payload samples
+    if (!current || !previous || typeof current !== 'object' || typeof previous !== 'object') {
+        return NEUTRAL_SPEED;
+    }
+
+    const currentBytes = finiteNumberOrNull(current.bytes);
+    const previousBytes = finiteNumberOrNull(previous.bytes);
+    if (currentBytes === null || previousBytes === null) return NEUTRAL_SPEED;
+
+    const currentUpdatedMs = sampleUpdatedMs(current);
+    const previousUpdatedMs = sampleUpdatedMs(previous);
+    if (currentUpdatedMs === null || previousUpdatedMs === null) return NEUTRAL_SPEED;
+
+    const dtMs = currentUpdatedMs - previousUpdatedMs;
+    const deltaBytes = currentBytes - previousBytes;
+    if (!Number.isFinite(dtMs) || !Number.isFinite(deltaBytes)) return NEUTRAL_SPEED;
+    if (dtMs <= 0 || deltaBytes < 0) return NEUTRAL_SPEED;
+    if (samplePhase(current) !== samplePhase(previous)) return NEUTRAL_SPEED;
+    if (sampleStarted(current) !== sampleStarted(previous)) return NEUTRAL_SPEED;
+
+    const rateBytesPerSecond = deltaBytes / (dtMs / 1000);
+    if (!Number.isFinite(rateBytesPerSecond) || rateBytesPerSecond < 0) return NEUTRAL_SPEED;
+    return formatSpeedBytes(rateBytesPerSecond) + '/s';
+}
+
+// Last real sample per rpId. In-memory only; no persistence, no transfer
+// mutation, no server contact. Reset hooks clear it for tests.
+const speedSamples = new Map();
+
+/**
+ * Feed one real status payload for `rpId` through `formatSpeed`, keeping a
+ * short per-transfer window. Returns `NEUTRAL_SPEED` until two valid samples
+ * with `dt > 0`, no byte regression, and unchanged `phase` / `started` exist.
+ */
+export function sampleTransferSpeed(rpId, currentStatus) {
+    const key = String(rpId);
+    const current = speedSampleFromStatus(currentStatus);
+    if (!current) return NEUTRAL_SPEED;
+
+    const previous = speedSamples.get(key) || null;
+
+    if (previous &&
+        current.updatedMs === previous.updatedMs &&
+        current.bytes === previous.bytes &&
+        current.phase === previous.phase &&
+        current.started === previous.started) {
+        // Re-render with no new backend sample: do not invent a `dt===0` drop
+        // or a `0`; keep the last rate that `formatSpeed` actually produced.
+        return previous.speed || NEUTRAL_SPEED;
+    }
+
+    const speed = formatSpeed(current, previous, undefined);
+
+    // On byte regression, phase/started changes, or timestamp reset, the
+    // current real sample becomes the first point of a fresh window. `dt===0`
+    // does not invent a rate; it simply has no second valid sample yet.
+    speedSamples.set(key, { ...current, speed });
+    return speed;
+}
+
+function speedSampleFromStatus(status) {
+    if (!status || typeof status !== 'object') return null;
+    const bytes = finiteNumberOrNull(status.bytes);
+    const updatedMs = sampleUpdatedMs(status);
+    if (bytes === null || updatedMs === null) return null;
+    return {
+        bytes,
+        updatedMs,
+        phase: samplePhase(status),
+        started: sampleStarted(status),
+        speed: NEUTRAL_SPEED,
+    };
+}
+
+function finiteNumberOrNull(value) {
+    if (value == null || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
+function sampleUpdatedMs(sample) {
+    if (!sample || typeof sample !== 'object') return null;
+
+    const explicit = sample.updatedMs ?? sample.updated_ms ?? sample.updatedAtMs ?? sample.updated_at_ms;
+    if (explicit != null && explicit !== '') {
+        const explicitNumber = Number(explicit);
+        if (Number.isFinite(explicitNumber)) return explicitNumber;
+    }
+
+    const raw = sample.updatedMs ?? sample.updated ?? sample.updated_at ?? sample.updatedAt;
+    if (raw == null || raw === '') return null;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null;
+
+    const text = String(raw).trim();
+    if (!text) return null;
+    if (/^[+-]?(?:\d+|\d*\.\d+)$/.test(text)) {
+        const numeric = Number(text);
+        return Number.isFinite(numeric) ? numeric : null;
+    }
+    const parsed = Date.parse(text);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function samplePhase(sample) {
+    return sample && sample.phase != null ? String(sample.phase) : '';
+}
+
+function sampleStarted(sample) {
+    if (!sample || typeof sample !== 'object') return '';
+    const raw = sample.started ?? sample.started_at ?? sample.startedAt ?? sample.startedMs ?? '';
+    if (raw == null || raw === '') return '';
+    return String(raw);
+}
+
+function formatSpeedBytes(bytesPerSecond) {
+    if (bytesPerSecond === 0) return '0 B';
+    const k = 1024;
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
+    if (!Number.isFinite(i)) i = 0;
+    i = Math.max(0, Math.min(i, sizes.length - 1));
+    const value = parseFloat((bytesPerSecond / Math.pow(k, i)).toFixed(2));
+    return value + ' ' + sizes[i];
 }
 
 // Test-only reset hook.
 export function _resetTransferPanelForTests() {
     dismissed.clear();
+    speedSamples.clear();
 }

@@ -5201,7 +5201,9 @@ function renderTransferPanelRow(row) {
 
     const speed = document.createElement('div');
     speed.className = 'transfer-panel-speed';
-    speed.textContent = row.speed || NEUTRAL_SPEED;
+    // `row.speed` is produced by formatSpeed from real byte/time samples;
+    // `—` means no reliable sample, while `0 B/s` means real zero throughput.
+    speed.textContent = `Velocidad: ${row.speed || NEUTRAL_SPEED}`;
     li.appendChild(speed);
 
     if (row.cause) {
@@ -5453,7 +5455,10 @@ function renderTransferPanelState(state) {
     if (summary) {
         const relevant = pickRelevantTransfer(rows);
         const pctText = relevant.pct === null || relevant.pct === undefined ? NEUTRAL_SPEED : `${relevant.pct}%`;
-        summary.textContent = [relevant.name, pctText, panelStatusLabel(relevant.status)].join(' · ');
+        const speedText = relevant.speed || NEUTRAL_SPEED;
+        // Compact pill keeps name, honest progress, state, and honest speed;
+        // speed is `formatSpeed` output (`—`, real `0 B/s`, or measured rate).
+        summary.textContent = [relevant.name, pctText, panelStatusLabel(relevant.status), speedText].join(' · ');
     }
 
     if (list) list.replaceChildren(...rows.map(renderTransferPanelRow));
