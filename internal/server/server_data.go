@@ -746,18 +746,41 @@ type reviewTarget struct {
 }
 
 // stagedReviewTarget returns the staged (incoming) bytes for a pending change,
-// or false when nothing is staged. Both staging roots are searched, in writer
-// order; a staged file whose path escapes its root is rejected by
-// safeExternalOpenPath (fail closed).
+// or false when nothing is staged. Resolution reuses stagedFile, the same
+// pathguard-checked locator apply/diff use, so a change is opened from the
+// PARKED artifact, never from the canonical unmodified tree: keyed staging
+// (24.3-05 staged_key -> by-key/<key>), case-safe sidecar pointers, legacy
+// user+rel layout and the backward-compat .pending root are all honoured, in
+// stagingRoots order. A change whose staged path escapes its root is rejected
+// by safeExternalOpenPath (fail closed). A staged path that no longer names a
+// regular file yields false; a NEW file (nothing canonical yet) still resolves
+// because its bytes live in staging.
 func (s *Server) stagedReviewTarget(change *db.PendingChange, projectDir string) (reviewTarget, bool) {
-	rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(change.TargetPath)))
-	stagedRel := filepath.ToSlash(filepath.Join(strconv.FormatInt(change.UserID, 10), filepath.FromSlash(rel)))
-	for _, root := range stagingRoots(change.ProjectID, projectDir, s.sync.StorageRoot, s.sync.TempDir) {
-		candidate := filepath.Join(root, filepath.FromSlash(stagedRel))
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			if abs, err := safeExternalOpenPath(root, stagedRel); err == nil {
-				return reviewTarget{root: root, rel: stagedRel, abs: abs}, true
-			}
+	staged, err := stagedFile(change.ProjectID, projectDir, s.sync.StorageRoot, s.sync.TempDir, change.UserID, change.TargetPath, change.StagedKey)
+	if err != nil {
+		return reviewTarget{}, false
+	}
+	info, err := os.Stat(staged)
+	if err != nil || info.IsDir() {
+		return reviewTarget{}, false
+	}
+	// Re-anchor under a known trusted root and re-validate with pathguard; the
+	// absolute path from stagedFile is never returned to the browser (INV-16).
+	roots := stagingRoots(change.ProjectID, projectDir, s.sync.StorageRoot, s.sync.TempDir)
+	if projectDir != "" {
+		roots = append(roots, filepath.Join(projectDir, ".pending"))
+	}
+	for _, root := range roots {
+		rel, err := filepath.Rel(root, staged)
+		if err != nil {
+			continue
+		}
+		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		slashRel := filepath.ToSlash(rel)
+		if abs, err := safeExternalOpenPath(root, slashRel); err == nil {
+			return reviewTarget{root: root, rel: slashRel, abs: abs}, true
 		}
 	}
 	return reviewTarget{}, false
@@ -784,6 +807,15 @@ func (s *Server) handleOpenChangeExternal(w http.ResponseWriter, r *http.Request
 	id, err := strconv.ParseInt(r.URL.Query().Get("change_id"), 10, 64)
 	if err != nil || id <= 0 {
 		http.Error(w, `{"error":"invalid change_id"}`, http.StatusBadRequest)
+		return
+	}
+	// 24.3 bug 4: the id spaces are disjunct — pending_changes (authority
+	// queue) and incoming_changes (collaborator parking) are separate rows
+	// under `parking`. Route by the `source` marker exactly like the decision
+	// actions; an incoming id sent without source would resolve against the
+	// wrong table or 404. Default stays "pending" for existing callers.
+	if r.URL.Query().Get("source") == "incoming" {
+		s.openIncomingChangeExternal(w, r, id)
 		return
 	}
 	change, err := s.database.GetPendingChange(id)
@@ -829,6 +861,13 @@ func (s *Server) handleOpenChangeExternal(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	launchExternalTarget(w, target)
+}
+
+// launchExternalTarget hands an already pathguard-validated absolute target to
+// the OS default app. The absolute path is never returned to the browser
+// (INV-16); only a plain acknowledgement is.
+func launchExternalTarget(w http.ResponseWriter, target string) {
 	cmd, err := externalOpenCommand(target)
 	if err != nil {
 		http.Error(w, `{"error":"plataforma no soportada"}`, http.StatusNotImplemented)
@@ -844,6 +883,76 @@ func (s *Server) handleOpenChangeExternal(w http.ResponseWriter, r *http.Request
 		"ok":      true,
 		"message": "archivo abierto con la aplicación del sistema",
 	})
+}
+
+// openIncomingChangeExternal opens a collaborator incoming (parked) change's
+// PARKED artifact, not the unmodified canonical file (24.3 bug 4). The bytes a
+// pull downloaded live in <localPath>/.espejosync/inbox/<path>; opening that
+// artifact lets the collaborator compare before deciding apply/save_copy. A
+// new incoming file has no canonical counterpart and must not 404 because it
+// is "not yet included"; a delete incoming has no parked bytes and falls back
+// to the canonical local file. Same read-not-decision posture as the pending
+// leg: no state is mutated, no absolute path leaks, pathguard confines the
+// target to the inbox or the project root.
+func (s *Server) openIncomingChangeExternal(w http.ResponseWriter, r *http.Request, id int64) {
+	change, err := s.database.GetIncomingChange(id)
+	if err != nil {
+		http.Error(w, `{"error":"change not found"}`, http.StatusNotFound)
+		return
+	}
+	if !safeRelPath(change.Path) {
+		http.Error(w, `{"error":"invalid change path"}`, http.StatusBadRequest)
+		return
+	}
+	rp, err := s.database.GetRemoteProjectByID(change.RemoteProjectID)
+	if err != nil {
+		http.Error(w, `{"error":"remote project not found"}`, http.StatusNotFound)
+		return
+	}
+	if rp.RevokedAt != nil {
+		http.Error(w, `{"error":"sin acceso de lectura a este proyecto"}`, http.StatusForbidden)
+		return
+	}
+	// Inspection is a read, not a decision (INV-01/04/12): any read access to
+	// the share may open it. The incoming row lives on THIS node's parking; the
+	// active remote share is the entitlement (INV-10/16).
+	if !s.database.CheckProjectAccess(GetUserID(r), rp.ProjectID, change.Path, false) {
+		hosted, err := s.database.HasActiveRemoteProject(rp.ProjectID)
+		if err != nil || !hosted {
+			http.Error(w, `{"error":"sin acceso de lectura a este proyecto"}`, http.StatusForbidden)
+			return
+		}
+	}
+	if rp.LocalPath == "" {
+		http.Error(w, `{"error":"no local folder configured for this project"}`, http.StatusBadRequest)
+		return
+	}
+
+	projectDir := rp.LocalPath
+	rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(change.Path)))
+	target := ""
+	// Parked artifact first: the inbox copy is what apply would consume.
+	inboxRoot := filepath.Join(projectDir, ".espejosync", "inbox")
+	if abs, err := safeExternalOpenPath(inboxRoot, rel); err == nil {
+		target = abs
+	}
+	if target == "" {
+		// No parked bytes (e.g. a delete incoming): fall back to the canonical
+		// local file, validated against the project root all the same.
+		canonRel := rel
+		if change.TargetPath != "" && safeRelPath(change.TargetPath) {
+			canonRel = filepath.ToSlash(filepath.Clean(filepath.FromSlash(change.TargetPath)))
+		}
+		if abs, err := safeExternalOpenPath(projectDir, canonRel); err == nil {
+			target = abs
+		}
+	}
+	if target == "" {
+		http.Error(w, `{"error":"archivo no disponible para abrir"}`, http.StatusNotFound)
+		return
+	}
+
+	launchExternalTarget(w, target)
 }
 
 // previewMIMETypes is the explicit renderable-type whitelist for the in-app
