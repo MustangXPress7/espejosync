@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { buildTransferRows, resolveRowStatus } from './features/sync/transfer-panel.js';
 
 const root = process.cwd();
 const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
@@ -172,4 +173,111 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 		expect(panelScope, 'falta .transfer-panel').not.toBe('');
 		expect(panelScope).toContain('position: fixed');
 	});
+});
+
+describe('transfer-panel retry... per-row retry reuses existing sync, never a parallel request', () => {
+	function handlerBlock(): string {
+		const handlerStart = app.indexOf('["act_136"');
+		const handlerEnd = app.indexOf(']);', handlerStart);
+		return app.slice(handlerStart, handlerEnd);
+	}
+
+	function retryBlock(): string {
+		const block = handlerBlock();
+		const retryStart = block.indexOf("if (op === 'retry')");
+		const pushPos = block.indexOf('pushRemoteChanges', retryStart);
+		const end = pushPos === -1 ? -1 : block.indexOf('return;', pushPos);
+		return block.slice(retryStart, end === -1 ? retryStart + 600 : end);
+	}
+
+	function rowBlock(): string {
+		return sliceBetween(app, 'function renderTransferPanelRow(', 'function retryReasonForStatus');
+	}
+
+	it('retry: la rama retry invoca pullRemoteChanges( y pushRemoteChanges( y no construye peticiones propias', () => {
+		const retry = retryBlock();
+		expect(retryStartIsPresent(retry), 'falta rama retry en act_136').toBe(true);
+		expect(retry, 'Reintentar reusa pullRemoteChanges').toContain('pullRemoteChanges(id);');
+		expect(retry, 'Reintentar reusa pushRemoteChanges').toContain('pushRemoteChanges(id);');
+		expect(retry, 'dirección leída de transferStore.state[id].phase').toContain('transferStore.state[id].phase');
+		expect(retry, 'sin api() propio en retry').not.toContain('api(');
+		expect(retry, 'sin fetch() propio en retry').not.toContain('fetch(');
+		expect(retry, 'sin POST propio en retry').not.toMatch(/method\s*:\s*['"]POST['"]/);
+		expect(retry, 'sin petición pull propia').not.toContain('/api/remote-projects/pull?');
+		expect(retry, 'sin petición push propia').not.toContain('/api/remote-projects/push?');
+		expect(retry, 'sin petición pull/push remota propia').not.toMatch(/\/api\/remote-projects\/(?:pull|push)/);
+	});
+
+	it('retry: data-id se valida con Number.parseInt y valores no finitos se descartan', () => {
+		const block = handlerBlock();
+		expect(block).toContain('Number.parseInt(String(rawId), 10)');
+		expect(block).toContain('Number.isInteger(parsedId)');
+		expect(block).toContain('/^\\d+$/.test(String(rawId))');
+		expect(block).toContain('if (id === null) return;');
+	});
+
+	it('retry: renderiza Reintentar por fila; habilitado solo en fallido con dirección conocida', () => {
+		const row = rowBlock();
+		expect(row).toContain("retry.textContent = 'Reintentar'");
+		expect(row).toContain("retry.dataset.action = 'act_136'");
+		expect(row).toContain("retry.dataset.op = 'retry'");
+		expect(row).toContain('retry.dataset.id');
+		expect(row).toContain("retry.disabled = row.status !== 'fallido' || !retryDirectionKnown;");
+		expect(row).toContain('retryDisabledReason');
+		expect(row).toContain('retry.title = retryDisabledReason');
+		expect(row).toContain('reason.textContent = retryDisabledReason');
+		expect(row).toContain("retry.setAttribute('aria-label', `Reintentar transferencia de ${row.name}`)");
+		expect(row).toContain("['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status)");
+	});
+
+	it('retry: botones deshabilitados con motivo para subiendo/bajando/reintentando; habilitado en fallido', () => {
+		const row = rowBlock();
+		expect(row).toContain("['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status)");
+		expect(app).toContain("if (status === 'subiendo') return 'No se puede reintentar mientras la transferencia está subiendo.';");
+		expect(app).toContain("if (status === 'bajando') return 'No se puede reintentar mientras la transferencia está bajando.';");
+		expect(app).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
+	});
+
+	it('retry: el estado reintentando concreto deshabilita reintento; fallido con dirección real lo habilita', () => {
+		const reintentandoActivity = {
+			1: [
+				{
+					action: 'sync_pull_failed',
+					path: 'Proyecto A',
+					details: 'Descarga de cambios fallida: se cortó la conexión.',
+					created_at: '2026-12-08T10:00:00Z',
+				},
+				{
+					action: 'sync_pull_started',
+					path: 'Proyecto A',
+					details: 'Reintento',
+					created_at: '2026-12-08T10:00:05Z',
+				},
+			],
+		};
+		const reintentando = resolveRowStatus({ active: true, phase: 'pull' }, reintentandoActivity[1], null);
+		expect(reintentando.status).toBe('reintentando');
+
+		const rowsReintentando = buildTransferRows(
+			{ 1: { active: true, phase: 'pull' } },
+			[{ id: 1, project_name: 'Proyecto A' }],
+			reintentandoActivity,
+			new Set(),
+		);
+		expect(rowsReintentando[0].status).toBe('reintentando');
+		// Source gate ties the rendered disabled flag to this resolved status.
+		expect(app).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
+
+		const failed = buildTransferRows(
+			{ 1: { active: false, phase: 'pull' } },
+			[{ id: 1, project_name: 'Proyecto A' }],
+			[],
+			new Set(),
+		);
+		expect(failed[0].status).toBe('fallido');
+	});
+
+	function retryStartIsPresent(value: string): boolean {
+		return value.includes("if (op === 'retry')");
+	}
 });
