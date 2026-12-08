@@ -287,9 +287,12 @@ func (h *FilesHandler) handleMkdir(w http.ResponseWriter, r *http.Request, userI
 }
 
 func (h *FilesHandler) handleUpload(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
-	r.Body = http.MaxBytesReader(w, r.Body, 100<<20) // 100 MB max total
+	// 35 GB max: product domain is large video files (tens of GB). Keep a hard
+	// cap to bound abuse, but do not break legitimate uploads with a 100 MB limit.
+	const maxUploadBytes = 35 << 30
+	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
-		http.Error(w, `{"error":"invalid form data or file too large"}`, http.StatusBadRequest)
+		http.Error(w, `{"error":"archivo demasiado grande o formulario inválido (límite 35 GB)"}`, http.StatusBadRequest)
 		return
 	}
 

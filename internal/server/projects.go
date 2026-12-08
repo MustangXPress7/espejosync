@@ -769,16 +769,56 @@ func parkCardInviteInCustodian(h *ProjectMembersHandler, project *db.Project, jo
 	}
 
 	targets := peerPostTargets(h.Port, peerIP, peerPort, peerServerURL, peerTailcatAddr, tcPort)
-	if len(targets) == 0 {
+
+	// The parked payload is identical for the local and remote hops; build it
+	// once. The token IS the grant: it is re-verified at redemption (INV-10).
+	payload, err := json.Marshal(map[string]interface{}{
+		"token":         token,
+		"from_did":      ownerDID,
+		"to_did":        joinerDID,
+		"project_id":    project.ID,
+		"project_name":  project.Name,
+		"folder_path":   folderPath,
+		"access":        access,
+		"server_url":    shareData["server_url"],
+		"custodian_url": claims.CustodianURL,
+		"expires_at":    expiresAt.Format(time.RFC3339),
+	})
+	if err != nil {
 		return false
 	}
+
 	// WR-09-01/02: identity first, never a URL reassembled from peer_ip and
 	// peer_port. The one resolver returns the validated URL next to the
 	// credential pair, so the target and the secret cannot drift apart.
-	username, password, verifiedURL, viaTailcat, ok := custodianSyncCredentials(h.Database, peerServerURL, peerTailcatAddr, project.ID)
+	//
+	// peerServerURL/peerTailcatAddr name the CONTACT's own address, not
+	// necessarily the project's custodian. When the project is hosted on a
+	// distinct custodian, resolve credentials against that custodian
+	// (claims.CustodianURL / hosting remote_project row), not the invited
+	// contact. When no stored owner-to-custodian sync credential matches, a
+	// NON-hosted project means the custodian IS this node (PRODUCT:
+	// authority==custodio by default; INV-09/10): park directly in our own
+	// single queue instead of degrading to a manual token link. A hosted
+	// project still requires the verified remote_projects sync row and
+	// otherwise keeps the honest manual-link fallback. No new credential.
+	credServerURL, credTailcatAddr := peerServerURL, peerTailcatAddr
+	if h.projectHostedElsewhere(project.ID, claims.ServerURL) {
+		credServerURL = strings.TrimSuffix(strings.TrimSpace(claims.CustodianURL), "/")
+		credTailcatAddr = ""
+	}
+	username, password, verifiedURL, viaTailcat, ok := custodianSyncCredentials(h.Database, credServerURL, credTailcatAddr, project.ID)
 	if !ok || strings.TrimSpace(verifiedURL) == "" {
+		// Both hosted-elsewhere and same-node cases: no verified sync
+		// credential means we cannot park on the real custodian. Do NOT
+		// park locally here (U3: that created a spurious local
+		// project_invite/solicitud). Return false so the caller falls
+		// back to the manual-link path.
 		slog.Warn("projects/members: no stored custodian sync credentials",
-			"server_url", peerServerURL, "tailcat", peerTailcatAddr, "project_id", project.ID)
+			"server_url", credServerURL, "tailcat", credTailcatAddr, "project_id", project.ID, "hosted_elsewhere", h.projectHostedElsewhere(project.ID, claims.ServerURL))
+		return false
+	}
+	if len(targets) == 0 {
 		return false
 	}
 	// Only the URL validated against remote_projects may receive Basic Auth
@@ -796,21 +836,6 @@ func parkCardInviteInCustodian(h *ProjectMembersHandler, project *db.Project, jo
 				break
 			}
 		}
-	}
-	payload, err := json.Marshal(map[string]interface{}{
-		"token":         token,
-		"from_did":      ownerDID,
-		"to_did":        joinerDID,
-		"project_id":    project.ID,
-		"project_name":  project.Name,
-		"folder_path":   folderPath,
-		"access":        access,
-		"server_url":    shareData["server_url"],
-		"custodian_url": claims.CustodianURL,
-		"expires_at":    expiresAt.Format(time.RFC3339),
-	})
-	if err != nil {
-		return false
 	}
 	// Legacy top-level keys are kept for older peers that still inspect the
 	// envelope; the authoritative values ride inside payload for the queue.
@@ -834,6 +859,49 @@ func parkCardInviteInCustodian(h *ProjectMembersHandler, project *db.Project, jo
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
+	return true
+}
+
+// projectHostedElsewhere reports whether the project lives on a DISTINCT
+// custodian (a live remote_projects hosting row that does not point back at
+// this node), reusing the single resolution mintInviteForProject uses. When
+// false, this node is its own custodian and can park locally (INV-01/02/10).
+func (h *ProjectMembersHandler) projectHostedElsewhere(projectID int64, ownURL string) bool {
+	hosted, _, _, _, _ := hostedInviteCustodian(h.Database, projectID, ownURL)
+	return hosted
+}
+
+// parkInviteLocally enqueues a kind=project_invite row in THIS node's single
+// parking queue, mirroring handlePushToServer's project_invite branch. Used
+// when the custodian IS this node (non-hosted project): no self syncAuth hop,
+// no new credential, no parallel queue (INV-05/06/10). Admission stays
+// fail-closed at redemption — the parked token is re-verified then; we never
+// manufacture a member row. Idempotent like handlePushToServer (UAT-01).
+func parkInviteLocally(database *db.Database, projectID int64, memberDID, payload string, expiresAt time.Time) bool {
+	if database == nil {
+		return false
+	}
+	memberDID = strings.TrimSpace(memberDID)
+	if memberDID == "" {
+		return false
+	}
+	if existingID, found := existingParkedInvite(database, projectID, memberDID); found {
+		slog.Info("inbox: duplicate project_invite ignored", "id", existingID, "project_id", projectID)
+		return true
+	}
+	expires := expiresAt.Format(time.RFC3339)
+	id, err := database.EnqueueInboxReceived(projectID, memberDID, "project_invite", payload, expires)
+	if err != nil {
+		slog.Warn("projects/members: local parking enqueue failed", "project_id", projectID, "error", err)
+		return false
+	}
+	if _, uerr := database.Exec(
+		`UPDATE parking SET recipient = ?, dest_did = ? WHERE id = ? AND source = 'pending_inbox' AND kind = 'project_invite'`,
+		memberDID, memberDID, id); uerr != nil {
+		slog.Warn("projects/members: local parking recipient update failed", "project_id", projectID, "error", uerr)
+		return false
+	}
+	slog.Info("projects/members: card invite parked in custodian", "project_id", projectID, "recipient", memberDID, "local", true)
 	return true
 }
 

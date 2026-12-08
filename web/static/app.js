@@ -8847,8 +8847,13 @@ function filesHandleUpload(fileList) {
     for (let i = 0; i < fileList.length; i++) formData.append('files', fileList[i]);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/files?action=upload&project_id=${currentProject.id}`);
-    xhr.onload = () => { if (xhr.status === 200) filesLoadDir(); else showToast('Error al subir', 'error'); };
-    xhr.onerror = () => showToast('Error de conexión', 'error');
+    xhr.onload = () => {
+        if (xhr.status === 200) { filesLoadDir(); return; }
+        let msg = 'Error al subir';
+        try { const data = JSON.parse(xhr.responseText || ''); if (data && data.error) msg = String(data.error); } catch (_) { /* keep generic */ }
+        showToast(msg, 'error');
+    };
+    xhr.onerror = () => showToast('Error de conexión al subir', 'error');
     xhr.send(formData);
 }
 

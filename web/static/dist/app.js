@@ -11730,10 +11730,19 @@ function filesHandleUpload(fileList) {
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `/api/files?action=upload&project_id=${currentProject.id}`);
   xhr.onload = () => {
-    if (xhr.status === 200) filesLoadDir();
-    else showToast2("Error al subir", "error");
+    if (xhr.status === 200) {
+      filesLoadDir();
+      return;
+    }
+    let msg = "Error al subir";
+    try {
+      const data = JSON.parse(xhr.responseText || "");
+      if (data && data.error) msg = String(data.error);
+    } catch (_) {
+    }
+    showToast2(msg, "error");
   };
-  xhr.onerror = () => showToast2("Error de conexi\xF3n", "error");
+  xhr.onerror = () => showToast2("Error de conexi\xF3n al subir", "error");
   xhr.send(formData);
 }
 function filesMkdir() {
