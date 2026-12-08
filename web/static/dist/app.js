@@ -2834,15 +2834,35 @@ function toFiniteNumber(value) {
 }
 function safeProjectName(raw, rpId) {
   let name = typeof raw === "string" ? raw.trim() : "";
-  if (!name) return "Proyecto " + rpId;
-  const hasSeparator = name.includes("/") || name.includes("\\");
-  const hasMarkup = name.includes("<") || name.includes(">");
-  if (hasSeparator && !hasMarkup) {
-    const parts = name.split(/[\\/]/);
-    const last = parts[parts.length - 1] || "";
-    name = last.trim() || "Proyecto " + rpId;
+  const fallback = "Proyecto " + rpId;
+  if (!name) return fallback;
+  const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
+  let pathStart = -1;
+  if (driveMatch && typeof driveMatch.index === "number") pathStart = driveMatch.index;
+  const uncIndex = name.indexOf("\\\\");
+  if (pathStart < 0 && uncIndex >= 0) pathStart = uncIndex;
+  if (pathStart < 0 && name.startsWith("/")) pathStart = 0;
+  if (pathStart < 0) return name;
+  let rest = name.slice(pathStart);
+  rest = rest.replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "");
+  let trimmed = rest.trim();
+  if (/^[a-zA-Z]:[\\/]$/.test(trimmed)) return fallback;
+  if (trimmed === "/" || trimmed === "\\") return fallback;
+  if (trimmed === "\\\\") return fallback;
+  let trimmedRest = trimmed.replace(/[\\/]+$/, "");
+  if (!trimmedRest || /^[a-zA-Z]:$/.test(trimmedRest)) return fallback;
+  const lastSeparator = Math.max(trimmedRest.lastIndexOf("/"), trimmedRest.lastIndexOf("\\"));
+  let last = lastSeparator >= 0 ? trimmedRest.slice(lastSeparator + 1) : trimmedRest;
+  last = last.trim().replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "").trim();
+  if (!last) {
+    const withoutTrailing = rest.trim();
+    const sep = Math.max(withoutTrailing.lastIndexOf("/"), withoutTrailing.lastIndexOf("\\"));
+    last = (sep >= 0 ? withoutTrailing.slice(0, sep) : withoutTrailing).trim();
+    const previousSep = Math.max(last.lastIndexOf("/"), last.lastIndexOf("\\"));
+    last = previousSep >= 0 ? last.slice(previousSep + 1) : last;
   }
-  return name;
+  last = last.trim();
+  return last || fallback;
 }
 function findProject(rpKey, projects2) {
   const list = Array.isArray(projects2) ? projects2 : [];
@@ -2921,7 +2941,7 @@ function actionResultError(actionResult) {
   }
   return errorText(actionResult.error);
 }
-function hasPositiveAck(actionResult) {
+function hasPositiveAck(actionResult, numeric2xxMeansCompletion = false) {
   if (actionResult === true) return true;
   if (!actionResult || typeof actionResult !== "object") return false;
   if (actionResult.error) return false;
@@ -2929,10 +2949,100 @@ function hasPositiveAck(actionResult) {
   if (actionResult.success === true) return true;
   if (actionResult.ack === true) return true;
   if (actionResult.acknowledged === true) return true;
+  if (!numeric2xxMeansCompletion) return false;
   const httpStatus = Number(
     actionResult.status ?? actionResult.statusCode ?? actionResult.httpStatus ?? actionResult.responseStatus ?? 0
   );
   return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
+}
+function resultAtMs(actionResult) {
+  if (!actionResult || typeof actionResult !== "object") return null;
+  const at = createdAtMs(actionResult);
+  return at > 0 ? at : null;
+}
+function successTypes(phase) {
+  const names = phaseNames(phase);
+  return names ? names.success : [];
+}
+function latestFailure(activity, phase) {
+  if (phase) {
+    const names = phaseNames(phase);
+    if (!names) return null;
+    return latestMatching(activity, [names.failed]);
+  }
+  return latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
+}
+function latestSuccessAtMs(activity, phase) {
+  let best = null;
+  for (const type of successTypes(phase)) {
+    const entry = latestMatching(activity, [type]);
+    if (!entry) continue;
+    const at = createdAtMs(entry);
+    if (best === null || at > best) best = at;
+  }
+  return best;
+}
+function hasContradictingFailure(activity, phase, evidenceAtMs) {
+  const failed = latestFailure(activity, phase);
+  if (!failed) return false;
+  const failedAt = createdAtMs(failed);
+  const evidenceAt = evidenceAtMs ?? -1;
+  return failedAt > evidenceAt;
+}
+var KNOWN_ABBREVIATIONS = /* @__PURE__ */ new Set([
+  "etc",
+  "ej",
+  "p.ej",
+  "pej",
+  "p",
+  "sr",
+  "sra",
+  "srta",
+  "dr",
+  "dra",
+  "vs",
+  "cf",
+  "i.e",
+  "e.g",
+  "pag",
+  "p\xE1g",
+  "n\xFAm",
+  "num",
+  "art",
+  "vol",
+  "cap",
+  "fig",
+  "tel",
+  "aprox",
+  "no",
+  "sig",
+  "ant",
+  "izq",
+  "der"
+]);
+function tokenBeforePeriod(text, index) {
+  const before = text.slice(0, index);
+  const match = before.match(/([\p{L}\p{N}_.-]+)$/u);
+  return match ? match[1].toLowerCase() : "";
+}
+function canEndSentence(text, index, punctuation) {
+  const next = text[index + 1];
+  if (next !== void 0 && !/\s/.test(next)) return false;
+  if (punctuation !== ".") return true;
+  const token = tokenBeforePeriod(text, index);
+  if (KNOWN_ABBREVIATIONS.has(token)) return false;
+  if (KNOWN_ABBREVIATIONS.has(token.replace(/^\.+/, ""))) return false;
+  if (KNOWN_ABBREVIATIONS.has(token.replace(/\.+$/, ""))) return false;
+  return true;
+}
+function firstSentenceBoundary(text) {
+  for (let i = 0; i < text.length; i++) {
+    const punctuation = text[i];
+    if (punctuation !== "." && punctuation !== "!" && punctuation !== "?") continue;
+    if (!canEndSentence(text, i, punctuation)) continue;
+    return i + 1;
+  }
+  return -1;
 }
 function shortCause(raw, fallback = FALLBACK_CAUSE) {
   let text = typeof raw === "string" ? raw : detailsText(raw);
@@ -2945,8 +3055,8 @@ function shortCause(raw, fallback = FALLBACK_CAUSE) {
   );
   phrase = phrase.trim();
   if (!phrase) return fallback;
-  const firstSentence = phrase.match(/^[^.!?]+[.!?]/);
-  if (firstSentence) phrase = firstSentence[0].trim();
+  const boundary = firstSentenceBoundary(phrase);
+  if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
   if (!phrase) return fallback;
   if (phrase.length > CAUSE_MAX_LENGTH) {
     let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
@@ -3057,9 +3167,6 @@ function resolveRowStatus(status, activity, actionResult) {
   const phaseExplicitlyUnsupported = phase != null && phase !== "" && !phaseSupported2;
   const relevantActivity = activityList(activity);
   if (phaseExplicitlyUnsupported) return result("neutral");
-  if (actionResult && actionResult.error) {
-    return result("fallido", shortCause(actionResultError(actionResult)));
-  }
   if (st.active === true) {
     if (!phaseSupported2) return result("neutral");
     const retry = reintentandoEvidence(relevantActivity, phase);
@@ -3070,9 +3177,19 @@ function resolveRowStatus(status, activity, actionResult) {
   }
   if (st.active === false) {
     const phaseForEvidence = phaseSupported2 ? phase : null;
-    if (hasPositiveAck(actionResult)) return result("completado");
-    if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+    const resultPositiveAck = hasPositiveAck(
+      actionResult,
+      Boolean(actionResult && typeof actionResult === "object" && actionResult.numeric2xxMeansCompletion === true)
+    );
+    const ackAtMs = resultAtMs(actionResult);
+    const successAtMs = phaseForEvidence ? latestSuccessAtMs(relevantActivity, phaseForEvidence) : null;
+    if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
       return result("completado");
+    }
+    if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+      if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
+        return result("completado");
+      }
     }
     if (phaseForEvidence) {
       const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
@@ -3083,12 +3200,17 @@ function resolveRowStatus(status, activity, actionResult) {
       const failed = latestFailureAnyPhase(relevantActivity);
       if (failed) return result("fallido", failed.cause);
     }
-    return result(
-      "fallido",
-      shortCause(actionResult?.message || actionResult?.cause || "", FALLBACK_CAUSE)
-    );
+    return result("fallido", actionResultCause(actionResult));
+  }
+  if (actionResult && actionResult.error && st.active !== false) {
+    return result("fallido", actionResultCause(actionResult));
   }
   return result("neutral");
+}
+function actionResultCause(actionResult) {
+  if (!actionResult || typeof actionResult !== "object") return FALLBACK_CAUSE;
+  const raw = actionResultError(actionResult) || actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "";
+  return shortCause(raw, FALLBACK_CAUSE);
 }
 function latestFailureAnyPhase(activity) {
   const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
@@ -3159,11 +3281,16 @@ var speedSamples = /* @__PURE__ */ new Map();
 function sampleTransferSpeed(rpId, currentStatus) {
   const key = String(rpId);
   const current = speedSampleFromStatus(currentStatus);
-  if (!current) return NEUTRAL_SPEED;
+  if (!current) {
+    speedSamples.delete(key);
+    return NEUTRAL_SPEED;
+  }
   const previous = speedSamples.get(key) || null;
   if (previous && current.updatedMs === previous.updatedMs && current.bytes === previous.bytes && current.phase === previous.phase && current.started === previous.started) {
     return previous.speed || NEUTRAL_SPEED;
   }
+  const resetConditions = Boolean(previous && (current.updatedMs - previous.updatedMs < 0 || current.bytes - previous.bytes < 0 || current.phase !== previous.phase || current.started !== previous.started));
+  if (resetConditions) speedSamples.delete(key);
   const speed = formatSpeed(current, previous, void 0);
   speedSamples.set(key, { ...current, speed });
   return speed;
@@ -3221,7 +3348,9 @@ function formatSpeedBytes(bytesPerSecond) {
   let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
   if (!Number.isFinite(i)) i = 0;
   i = Math.max(0, Math.min(i, sizes.length - 1));
-  const value = parseFloat((bytesPerSecond / Math.pow(k, i)).toFixed(2));
+  const scaled = bytesPerSecond / Math.pow(k, i);
+  const value = parseFloat(scaled.toFixed(2));
+  if (value === 0 && scaled > 0) return "< 1 B";
   return value + " " + sizes[i];
 }
 function _resetTransferPanelForTests() {
@@ -8126,6 +8255,19 @@ async function queryTransferStatus(kind, id) {
     return { ok: false, active: false, status: {} };
   }
 }
+function resetTransferAttempt(id) {
+  const key = String(id);
+  transferActionResults[key] = null;
+  transferActivityCache[key] = [];
+  transferActivityLoaded.delete(key);
+}
+function hasCachedTransferConclusion(list) {
+  const entries = Array.isArray(list) ? list.filter(Boolean) : [];
+  return entries.some((entry) => {
+    const type = transferActivityType(entry);
+    return /^sync_(push|pull)_(failed|received|success|completed)$/.test(type);
+  });
+}
 var transferStore = {
   state: {},
   // { [rpId]: status payload from /api/remote-projects/push/status }
@@ -8160,8 +8302,11 @@ var transferStore = {
     }
   },
   startPolling(id, phase) {
+    const key = String(id);
     const prev = this.state[id] || {};
-    if (!this.state[id] || prev.active === false) {
+    const startingNewAttempt = !this.state[id] || prev.active === false;
+    if (startingNewAttempt) resetTransferAttempt(key);
+    if (startingNewAttempt) {
       this.state[id] = {
         ...prev,
         active: true,
@@ -8219,7 +8364,11 @@ var transferStore = {
       if (push.active) activeStatus = push.status;
       else if (pull.active) activeStatus = pull.status;
       if (activeStatus) {
+        transferActionResults[key] = null;
         this.state[id] = { ...activeStatus, active: true };
+        if (transferActivityLoaded.has(key) && hasCachedTransferConclusion(transferActivityCache[key] || [])) {
+          await ensureTransferActivity(id, true);
+        }
         continue;
       }
       this.state[id] = { ...prev, active: false };
@@ -8231,8 +8380,8 @@ var transferStore = {
       } catch (_) {
         resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
       }
-      if (resolved.status === "fallido" || resolved.status === "reintentando") {
-        await ensureTransferActivity(id);
+      if (resolved.status === "fallido" || resolved.status === "reintentando" || Boolean(transferActionResults[key])) {
+        await ensureTransferActivity(id, transferActivityLoaded.has(key));
       }
       const currentPhase = this.state[id] && this.state[id].phase;
       if (currentPhase !== "push" && currentPhase !== "pull") {
@@ -8281,9 +8430,7 @@ function showTransferToast(id, phase) {
   setTransferBar(0, phase);
   activeToastTransferId = id;
   if (toast) toast.classList.remove("hidden");
-  transferActionResults[key] = null;
-  transferActivityCache[key] = [];
-  transferActivityLoaded.delete(key);
+  resetTransferAttempt(key);
   transferStore.startPolling(id, phase);
   renderTransferPanelState(transferStore.state);
 }
@@ -8292,10 +8439,10 @@ function hideTransferToast(id, transferResult = null, phase = null) {
   const toast = document.getElementById("transfer-toast");
   if (toast) toast.classList.add("hidden");
   if (transferResult !== null) {
-    settleTransfer(id, phase, transferResult);
-    return;
+    return settleTransfer(id, phase, transferResult);
   }
   renderTransferPanelState(transferStore.state);
+  return Promise.resolve();
 }
 function setTransferBar(pct, phase) {
   const fill = document.getElementById("transfer-bar-fill");
@@ -8428,89 +8575,142 @@ function makePanelSpan(className, text) {
 function renderTransferPanelRow(row) {
   const li = document.createElement("li");
   li.className = "transfer-panel-row";
-  li.className += " transfer-panel-row--" + (row.status || "neutral");
   li.setAttribute("data-rp-id", String(row.rpId));
   const head = document.createElement("div");
   head.className = "transfer-panel-row-head";
-  head.appendChild(makePanelSpan("transfer-panel-name", row.name));
-  head.appendChild(makePanelSpan("transfer-panel-direction", panelDirectionText(row.direction)));
-  head.appendChild(makePanelSpan("transfer-panel-row-status", panelStatusLabel(row.status)));
+  head.appendChild(makePanelSpan("transfer-panel-name", ""));
+  head.appendChild(makePanelSpan("transfer-panel-direction", ""));
+  head.appendChild(makePanelSpan("transfer-panel-row-status", ""));
   li.appendChild(head);
   const progress = document.createElement("progress");
   progress.className = "transfer-panel-progress";
   progress.max = 100;
   progress.setAttribute("max", "100");
-  progress.setAttribute("aria-label", `${panelDirectionLabel(row.direction)} de ${row.name}`);
-  if (row.pct !== null && row.pct !== void 0) {
-    progress.value = row.pct;
-    progress.setAttribute("value", String(row.pct));
-  }
+  progress.setAttribute("aria-label", "");
   li.appendChild(progress);
   const bytesTotal = document.createElement("div");
   bytesTotal.className = "transfer-panel-bytes";
-  const totalText = row.total > 0 ? ` / ${formatTransferBytes(row.total)}` : "";
-  bytesTotal.textContent = `${formatTransferBytes(row.bytes)}${totalText}`;
   li.appendChild(bytesTotal);
   const pctLine = document.createElement("div");
   pctLine.className = "transfer-panel-pct";
-  pctLine.textContent = row.pct === null || row.pct === void 0 ? NEUTRAL_SPEED : `${row.pct}%`;
   li.appendChild(pctLine);
   const speed = document.createElement("div");
   speed.className = "transfer-panel-speed";
-  speed.textContent = `Velocidad: ${row.speed || NEUTRAL_SPEED}`;
   li.appendChild(speed);
-  if (row.cause) {
-    const cause = document.createElement("div");
-    cause.className = "transfer-panel-cause";
-    cause.textContent = String(row.cause);
-    li.appendChild(cause);
+  updateTransferPanelRow(li, row);
+  return li;
+}
+function updateTransferPanelRow(li, row) {
+  const status = row.status || "neutral";
+  li.className = "transfer-panel-row transfer-panel-row--" + status;
+  li.setAttribute("data-rp-id", String(row.rpId));
+  li.querySelector(".transfer-panel-name").textContent = row.name == null ? "" : String(row.name);
+  li.querySelector(".transfer-panel-direction").textContent = panelDirectionText(row.direction);
+  li.querySelector(".transfer-panel-row-status").textContent = panelStatusLabel(row.status);
+  const progress = li.querySelector(".transfer-panel-progress");
+  progress.max = 100;
+  progress.setAttribute("max", "100");
+  progress.setAttribute("aria-label", `${panelDirectionLabel(row.direction)} de ${row.name}`);
+  const pctKnown = row.pct !== null && row.pct !== void 0;
+  if (pctKnown) {
+    progress.value = row.pct;
+    progress.setAttribute("value", String(row.pct));
+  } else {
+    progress.removeAttribute("value");
   }
-  const actions = document.createElement("div");
-  actions.className = "transfer-panel-row-actions";
+  const totalText = row.total > 0 ? ` / ${formatTransferBytes(row.total)}` : "";
+  li.querySelector(".transfer-panel-bytes").textContent = `${formatTransferBytes(row.bytes)}${totalText}`;
+  li.querySelector(".transfer-panel-pct").textContent = pctKnown ? `${row.pct}%` : NEUTRAL_SPEED;
+  li.querySelector(".transfer-panel-speed").textContent = `Velocidad: ${row.speed || NEUTRAL_SPEED}`;
+  let cause = li.querySelector(".transfer-panel-cause");
+  if (row.cause) {
+    if (!cause) {
+      cause = document.createElement("div");
+      cause.className = "transfer-panel-cause";
+      const actions2 = li.querySelector(".transfer-panel-row-actions");
+      if (actions2) li.insertBefore(cause, actions2);
+      else li.appendChild(cause);
+    }
+    cause.textContent = String(row.cause);
+  } else if (cause) {
+    cause.remove();
+  }
   const idText = String(row.rpId);
   const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, "-");
   const renderRetry = ["subiendo", "bajando", "reintentando", "fallido"].includes(row.status);
-  if (renderRetry) {
-    const retry = document.createElement("button");
+  const renderDismiss = row.status === "fallido";
+  let actions = li.querySelector(".transfer-panel-row-actions");
+  if ((renderRetry || renderDismiss) && !actions) {
+    actions = document.createElement("div");
+    actions.className = "transfer-panel-row-actions";
+    li.appendChild(actions);
+  }
+  let retry = actions ? actions.querySelector(".transfer-panel-retry") : null;
+  if (renderRetry && !retry) {
+    retry = document.createElement("button");
     retry.type = "button";
     retry.className = "transfer-panel-retry";
+    retry.textContent = "Reintentar";
+    actions.appendChild(retry);
+  } else if (!renderRetry && retry) {
+    retry.remove();
+    retry = null;
+  }
+  let reason = actions ? actions.querySelector(".transfer-panel-retry-reason") : null;
+  let retryDisabledReason = "";
+  if (retry) {
+    retry.type = "button";
     retry.dataset.action = "act_136";
     retry.dataset.op = "retry";
     retry.dataset.id = idText;
     retry.textContent = "Reintentar";
     retry.setAttribute("aria-label", `Reintentar transferencia de ${row.name}`);
     const retryDirectionKnown = row.phase === "push" || row.phase === "pull";
-    const retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? "No se puede reintentar porque no se conoce la direcci\xF3n." : "");
+    retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? "No se puede reintentar porque no se conoce la direcci\xF3n." : "");
     retry.disabled = row.status !== "fallido" || !retryDirectionKnown;
+    retry.title = retryDisabledReason || "Reintentar esta transferencia";
     if (retryDisabledReason) {
       const reasonId = `transfer-retry-reason-${idKey}`;
-      const reason = document.createElement("span");
+      if (!reason) {
+        reason = document.createElement("span");
+        reason.className = "transfer-panel-retry-reason";
+        actions.appendChild(reason);
+      }
       reason.id = reasonId;
-      reason.className = "transfer-panel-retry-reason";
       reason.textContent = retryDisabledReason;
-      retry.title = retryDisabledReason;
       retry.setAttribute("aria-describedby", reasonId);
-      actions.appendChild(retry);
-      actions.appendChild(reason);
     } else {
-      retry.title = "Reintentar esta transferencia";
-      actions.appendChild(retry);
+      retry.removeAttribute("aria-describedby");
+      if (reason) {
+        reason.remove();
+        reason = null;
+      }
     }
+    let dismissForOrder = actions.querySelector(".transfer-panel-dismiss");
+    if (reason && dismissForOrder) actions.insertBefore(reason, dismissForOrder);
+  } else if (reason) {
+    reason.remove();
   }
-  if (row.status === "fallido") {
-    const dismiss = document.createElement("button");
+  let dismiss = actions ? actions.querySelector(".transfer-panel-dismiss") : null;
+  if (renderDismiss && !dismiss) {
+    dismiss = document.createElement("button");
     dismiss.type = "button";
     dismiss.className = "transfer-panel-dismiss";
+    actions.appendChild(dismiss);
+  } else if (!renderDismiss && dismiss) {
+    dismiss.remove();
+    dismiss = null;
+  }
+  if (dismiss) {
+    dismiss.type = "button";
     dismiss.dataset.action = "act_136";
     dismiss.dataset.op = "dismiss";
     dismiss.dataset.id = idText;
     dismiss.textContent = "Ocultar aviso";
     dismiss.setAttribute("aria-label", `Ocultar aviso de ${row.name}`);
     dismiss.title = "Ocultar este aviso; no borra datos.";
-    actions.appendChild(dismiss);
   }
-  if (actions.childNodes.length > 0) li.appendChild(actions);
-  return li;
+  if (actions && actions.childNodes.length === 0) actions.remove();
 }
 function retryReasonForStatus(status) {
   if (status === "subiendo") return "No se puede reintentar mientras la transferencia est\xE1 subiendo.";
@@ -8540,9 +8740,13 @@ var TRANSFER_ACTIVITY_ACTIONS = /* @__PURE__ */ new Set([
   "sync_push_started",
   "sync_push_failed",
   "sync_push_received",
+  "sync_push_success",
+  "sync_push_completed",
   "sync_pull_started",
   "sync_pull_failed",
-  "sync_pull_received"
+  "sync_pull_received",
+  "sync_pull_success",
+  "sync_pull_completed"
 ]);
 function transferActivityType(entry) {
   const raw = entry?.action ?? entry?.type ?? "";
@@ -8593,45 +8797,40 @@ function filterTransferActivity(all, id) {
   const projectName = transferProjectName(id);
   return relevant.filter((entry) => activityMatchesRp(entry, id, projectName));
 }
-async function ensureTransferActivity(id) {
+async function ensureTransferActivity(id, force = false, render = true) {
   const key = String(id);
-  if (transferActivityLoaded.has(key)) return transferActivityCache[key] || [];
+  if (!force && transferActivityLoaded.has(key)) return transferActivityCache[key] || [];
   transferActivityLoaded.add(key);
   let scoped = [];
+  let querySucceeded = false;
   try {
     const resp = await api2("/api/activity?type=sync");
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
       const all = Array.isArray(data) ? data : Array.isArray(data?.activities) ? data.activities : [];
       scoped = filterTransferActivity(all, id);
+      querySucceeded = true;
     }
   } catch (e) {
     console.error("Transfer activity error:", e);
   }
-  transferActivityCache[key] = scoped;
-  renderTransferPanelState(transferStore.state);
-  return scoped;
+  if (querySucceeded) {
+    transferActivityCache[key] = scoped;
+  }
+  if (render) renderTransferPanelState(transferStore.state);
+  return Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
 }
-function settleTransfer(id, phase, transferResult) {
+async function settleTransfer(id, phase, transferResult) {
   const key = String(id);
   const prev = transferStore.state[id] || {};
   const effectivePhase = phase || prev.phase || transferResult?.phase || null;
   transferStore.state[id] = { ...prev, active: false, phase: effectivePhase };
-  transferActionResults[key] = transferResult || null;
-  renderTransferPanelState(transferStore.state);
-  let resolved;
+  transferActionResults[key] = transferResult ? { ...transferResult, created_at: transferResult.created_at || (/* @__PURE__ */ new Date()).toISOString() } : null;
   try {
-    resolved = resolveRowStatus(
-      transferStore.state[id],
-      Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [],
-      transferResult
-    );
+    await ensureTransferActivity(id, true, false);
   } catch (_) {
-    resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
   }
-  if (resolved.status === "fallido" || resolved.status === "reintentando") {
-    void ensureTransferActivity(id);
-  }
+  renderTransferPanelState(transferStore.state);
   transferStore.maybeStop();
 }
 async function seedTransferPollingFromRemoteProjects() {
@@ -8654,6 +8853,83 @@ async function seedTransferPollingFromRemoteProjects() {
     console.error("Remote projects error:", e);
   }
 }
+function captureTransferPanelFocus(list, panel) {
+  const active = document.activeElement || null;
+  if (!active) return null;
+  const dataset = active.dataset || {};
+  const getAttr = typeof active.getAttribute === "function" ? active.getAttribute.bind(active) : () => null;
+  const containingRow = typeof active.closest === "function" ? active.closest(".transfer-panel-row") : null;
+  const rowId = containingRow && typeof containingRow.getAttribute === "function" ? containingRow.getAttribute("data-rp-id") || "" : "";
+  const rowElements = list && typeof list.querySelectorAll === "function" ? Array.from(list.querySelectorAll(".transfer-panel-row")) : [];
+  return {
+    element: active,
+    idValue: active.id || "",
+    action: getAttr("data-action") || dataset.action || "",
+    op: getAttr("data-op") || dataset.op || "",
+    id: getAttr("data-id") || dataset.id || "",
+    rowId,
+    rowIndex: rowId ? rowElements.findIndex((row) => row.getAttribute("data-rp-id") === rowId) : -1,
+    wasInsideList: Boolean(list && typeof list.contains === "function" && list.contains(active)),
+    wasInsidePanel: Boolean(panel && typeof panel.contains === "function" && panel.contains(active))
+  };
+}
+function findTransferButton(root, predicate) {
+  if (!root || typeof root.querySelectorAll !== "function") return null;
+  const buttons = Array.from(root.querySelectorAll("button"));
+  return buttons.find((button) => !button.disabled && predicate(button)) || buttons.find(predicate) || null;
+}
+function matchingTransferButton(list, snapshot) {
+  if (!snapshot || !snapshot.action || !snapshot.op || !snapshot.id) return null;
+  return findTransferButton(list, (button) => {
+    const data = button.dataset || {};
+    const getAttr = typeof button.getAttribute === "function" ? button.getAttribute.bind(button) : () => null;
+    return (getAttr("data-action") || data.action) === snapshot.action && (getAttr("data-op") || data.op) === snapshot.op && (getAttr("data-id") || data.id) === snapshot.id;
+  });
+}
+function sensibleTransferRowButton(row) {
+  if (!row) return null;
+  return findTransferButton(row, (button) => button.classList && button.classList.contains("transfer-panel-retry")) || findTransferButton(row, (button) => button.classList && button.classList.contains("transfer-panel-dismiss")) || findTransferButton(row, () => true);
+}
+function restoreTransferPanelFocus(list, toggleBtn, snapshot) {
+  if (!snapshot || !snapshot.wasInsidePanel) return;
+  if (document.activeElement === snapshot.element) return;
+  let target = matchingTransferButton(list, snapshot);
+  if (!target && snapshot.idValue === "transfer-panel-toggle") target = toggleBtn;
+  if (!target && list && typeof list.querySelectorAll === "function") {
+    const rows = Array.from(list.querySelectorAll(".transfer-panel-row"));
+    const rowIndex = snapshot.rowIndex >= 0 ? snapshot.rowIndex : snapshot.rowId ? rows.findIndex((row) => row.getAttribute("data-rp-id") === snapshot.rowId) : -1;
+    const preferredRow = rowIndex >= 0 ? rows[Math.min(rowIndex, rows.length - 1)] || rows[rowIndex - 1] || rows[0] : rows[0];
+    target = sensibleTransferRowButton(preferredRow || rows[0]);
+  }
+  if (!target) target = toggleBtn;
+  if (target && target.tagName !== "PROGRESS" && typeof target.focus === "function") target.focus();
+}
+function renderTransferPanelRows(list, rows) {
+  const existing = /* @__PURE__ */ new Map();
+  for (const child of Array.from(list.children)) {
+    if (!child || child.nodeType !== 1 || !child.classList || !child.classList.contains("transfer-panel-row")) {
+      if (child && typeof child.remove === "function") child.remove();
+      continue;
+    }
+    const key = child.getAttribute("data-rp-id") || "";
+    if (key && !existing.has(key)) existing.set(key, child);
+    else if (typeof child.remove === "function") child.remove();
+  }
+  const seen2 = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    const key = String(row.rpId);
+    seen2.add(key);
+    const retained = existing.get(key);
+    if (retained) {
+      updateTransferPanelRow(retained, row);
+    } else {
+      list.appendChild(renderTransferPanelRow(row));
+    }
+  }
+  for (const [key, li] of existing) {
+    if (!seen2.has(key) && li && typeof li.remove === "function") li.remove();
+  }
+}
 function renderTransferPanelState(state) {
   if (typeof document === "undefined") return;
   const panel = document.getElementById("transfer-panel");
@@ -8674,6 +8950,11 @@ function renderTransferPanelState(state) {
   const summary = document.getElementById("transfer-panel-summary");
   const liveRegion = document.getElementById("transfer-panel-status");
   const expanded = toggleBtn ? toggleBtn.getAttribute("aria-expanded") === "true" : false;
+  const listScrollTop = list ? list.scrollTop : 0;
+  const listScrollLeft = list ? list.scrollLeft : 0;
+  const panelScrollTop = panel.scrollTop;
+  const panelScrollLeft = panel.scrollLeft;
+  const focusSnapshot = captureTransferPanelFocus(list, panel);
   if (rows.length === 0) {
     panel.classList.add("hidden");
     panel.classList.remove("expanded");
@@ -8681,6 +8962,13 @@ function renderTransferPanelState(state) {
     if (list) list.replaceChildren();
     if (summary) summary.textContent = "Transferencias";
     if (detail) detail.hidden = true;
+    if (list) {
+      list.scrollTop = listScrollTop;
+      list.scrollLeft = listScrollLeft;
+    }
+    panel.scrollTop = panelScrollTop;
+    panel.scrollLeft = panelScrollLeft;
+    restoreTransferPanelFocus(list, toggleBtn, focusSnapshot);
     announceTransferPanelChanges(rows, liveRegion);
     return;
   }
@@ -8691,8 +8979,15 @@ function renderTransferPanelState(state) {
     const speedText = relevant.speed || NEUTRAL_SPEED;
     summary.textContent = [relevant.name, pctText, panelStatusLabel(relevant.status), speedText].join(" \xB7 ");
   }
-  if (list) list.replaceChildren(...rows.map(renderTransferPanelRow));
+  if (list) renderTransferPanelRows(list, rows);
   if (detail) detail.hidden = !expanded;
+  if (list) {
+    list.scrollTop = listScrollTop;
+    list.scrollLeft = listScrollLeft;
+  }
+  panel.scrollTop = panelScrollTop;
+  panel.scrollLeft = panelScrollLeft;
+  restoreTransferPanelFocus(list, toggleBtn, focusSnapshot);
   announceTransferPanelChanges(rows, liveRegion);
 }
 transferStore.subscribe(renderTransferToastState);
@@ -8721,6 +9016,20 @@ function renderConnectionPresence(rp) {
     el.setAttribute("aria-label", `Sin se\xF1al, \xFAltimo intercambio ${rel || "desconocido"}`);
   }
 }
+function pushResponseIndicatesCompletion(pushResp, data) {
+  if (!pushResp || pushResp.ok !== true) return false;
+  const responseStatus = Number(pushResp.status || 0);
+  if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
+  if (responseStatus === 202) return false;
+  const payload = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  if (payload.status === "queued") return false;
+  if (payload.error) return false;
+  if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
+  if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
+  if (payload.push_completed === true || payload.completed === true) return true;
+  if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
+  return responseStatus === 200;
+}
 async function pushRemoteChanges(id) {
   const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
   if (!ok) {
@@ -8733,11 +9042,17 @@ async function pushRemoteChanges(id) {
     const changes = await collectLocalChanges(id);
     const pushResp = await api2(`/api/remote-projects/push?id=${id}`, { method: "POST" });
     if (pushResp.ok) {
-      transferResult = { ok: true, status: pushResp.status, httpStatus: pushResp.status, phase: "push" };
       const data = await pushResp.json().catch(() => ({}));
       const count = data.count != null ? data.count : changes ? changes.length : 0;
       const stateLabel = getParkingStateLabel({ ...data, state: data.state || "parked" });
       showToast2(`${count} cambios: ${stateLabel}`, "info");
+      transferResult = {
+        status: pushResp.status,
+        httpStatus: pushResp.status,
+        phase: "push",
+        responseStatus: typeof data.status === "string" ? data.status : ""
+      };
+      if (pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
       await loadRemoteProjects();
       await refreshPendingState();
     } else {
@@ -8754,7 +9069,7 @@ async function pushRemoteChanges(id) {
     transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
     showToast2("Error de conexi\xF3n: " + e.message, "error");
   } finally {
-    hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
+    await hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
   }
 }
 async function pullRemoteChanges(id) {
@@ -9422,28 +9737,37 @@ async function doRelocate(location2) {
     showToast2("Error de conexi\xF3n", "error");
   }
 }
+function resolveTransferRowStatus(remoteProjectId, statusOverride = null) {
+  const key = String(remoteProjectId);
+  const st = statusOverride || transferStore.state[remoteProjectId] || transferStore.state[key] || { active: false, phase: null };
+  const activity = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+  const actionResult = transferActionResults[key] || st && st.actionResult || null;
+  try {
+    return resolveRowStatus(st, activity, actionResult);
+  } catch (_) {
+    return { status: "fallido", cause: "No se pudo completar la transferencia." };
+  }
+}
 async function trackBackgroundSync(remoteProjectId) {
   if (!remoteProjectId) return;
   transferStore.startPolling(remoteProjectId, "pull");
-  const deadline = Date.now() + 12e4;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 3e3));
-    try {
-      await Promise.race([
-        loadRemoteProjects(),
-        new Promise((resolve) => setTimeout(resolve, 1e4))
-      ]);
-    } catch (e) {
-    }
-    if (!transferStore.state[remoteProjectId]) {
+  transferStore.onCompleteOnce(remoteProjectId, () => {
+    const resolved = resolveTransferRowStatus(remoteProjectId);
+    if (resolved.status === "completado") {
       try {
         showSyncCompletedToast("pull", remoteProjectId);
       } catch (e) {
       }
       return;
     }
-  }
-  showToast2("La sincronizaci\xF3n contin\xFAa en segundo plano", "info");
+    if (resolved.status === "fallido") {
+      const cause = resolved.cause || "No se pudo completar la transferencia.";
+      try {
+        showToast2("La sincronizaci\xF3n no se pudo completar: " + cause, "error");
+      } catch (e) {
+      }
+    }
+  });
 }
 async function removeRemoteProject(id) {
   let preview = null;

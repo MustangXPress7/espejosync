@@ -36,17 +36,48 @@ function toFiniteNumber(value) {
 
 // A row never shows an absolute path: if one arrives, only the final component
 // survives. Backend `project_name` wins; no raw path is ever published.
+// Markup-looking names are data, not HTML; only path shape triggers shortening.
 function safeProjectName(raw, rpId) {
     let name = typeof raw === 'string' ? raw.trim() : '';
-    if (!name) return 'Proyecto ' + rpId;
-    const hasSeparator = name.includes('/') || name.includes('\\');
-    const hasMarkup = name.includes('<') || name.includes('>');
-    if (hasSeparator && !hasMarkup) {
-        const parts = name.split(/[\\/]/);
-        const last = parts[parts.length - 1] || '';
-        name = last.trim() || 'Proyecto ' + rpId;
+    const fallback = 'Proyecto ' + rpId;
+    if (!name) return fallback;
+
+    const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
+    let pathStart = -1;
+    if (driveMatch && typeof driveMatch.index === 'number') pathStart = driveMatch.index;
+
+    const uncIndex = name.indexOf('\\\\');
+    if (pathStart < 0 && uncIndex >= 0) pathStart = uncIndex;
+    if (pathStart < 0 && name.startsWith('/')) pathStart = 0;
+    if (pathStart < 0) return name;   // inert markup-only or ordinary project name
+
+    let rest = name.slice(pathStart);
+    // Tolerate markup wrappers around an absolute path; never treat `</b>` as
+    // a path separator when it only closes inert text.
+    rest = rest.replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, '');
+    let trimmed = rest.trim();
+
+    if (/^[a-zA-Z]:[\\/]$/.test(trimmed)) return fallback;   // drive root: no final component
+    if (trimmed === '/' || trimmed === '\\') return fallback;   // filesystem root
+    if (trimmed === '\\\\') return fallback;   // UNC root
+
+    let trimmedRest = trimmed.replace(/[\\/]+$/, '');
+    if (!trimmedRest || /^[a-zA-Z]:$/.test(trimmedRest)) return fallback;
+
+    const lastSeparator = Math.max(trimmedRest.lastIndexOf('/'), trimmedRest.lastIndexOf('\\'));
+    let last = lastSeparator >= 0 ? trimmedRest.slice(lastSeparator + 1) : trimmedRest;
+    last = last.trim().replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, '').trim();
+    if (!last) {
+        // `\\server\share\` / `C:\folder\` ends at the last component before a
+        // trailing separator; recover it from the untrimmed rest.
+        const withoutTrailing = rest.trim();
+        const sep = Math.max(withoutTrailing.lastIndexOf('/'), withoutTrailing.lastIndexOf('\\'));
+        last = (sep >= 0 ? withoutTrailing.slice(0, sep) : withoutTrailing).trim();
+        const previousSep = Math.max(last.lastIndexOf('/'), last.lastIndexOf('\\'));
+        last = previousSep >= 0 ? last.slice(previousSep + 1) : last;
     }
-    return name;
+    last = last.trim();
+    return last || fallback;
 }
 
 function findProject(rpKey, projects) {
@@ -139,7 +170,7 @@ function actionResultError(actionResult) {
     return errorText(actionResult.error);
 }
 
-function hasPositiveAck(actionResult) {
+function hasPositiveAck(actionResult, numeric2xxMeansCompletion = false) {
     if (actionResult === true) return true;
     if (!actionResult || typeof actionResult !== 'object') return false;
     if (actionResult.error) return false;
@@ -147,6 +178,8 @@ function hasPositiveAck(actionResult) {
     if (actionResult.success === true) return true;
     if (actionResult.ack === true) return true;
     if (actionResult.acknowledged === true) return true;
+    if (!numeric2xxMeansCompletion) return false;
+
     const httpStatus = Number(
         actionResult.status ??
         actionResult.statusCode ??
@@ -155,6 +188,82 @@ function hasPositiveAck(actionResult) {
         0,
     );
     return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
+}
+
+function resultAtMs(actionResult) {
+    if (!actionResult || typeof actionResult !== 'object') return null;
+    const at = createdAtMs(actionResult);
+    return at > 0 ? at : null;
+}
+
+function successTypes(phase) {
+    const names = phaseNames(phase);
+    return names ? names.success : [];
+}
+
+function latestFailure(activity, phase) {
+    if (phase) {
+        const names = phaseNames(phase);
+        if (!names) return null;
+        return latestMatching(activity, [names.failed]);
+    }
+    return latestMatching(activity, ['sync_push_failed', 'sync_pull_failed']);
+}
+
+function latestSuccessAtMs(activity, phase) {
+    let best = null;
+    for (const type of successTypes(phase)) {
+        const entry = latestMatching(activity, [type]);
+        if (!entry) continue;
+        const at = createdAtMs(entry);
+        if (best === null || at > best) best = at;
+    }
+    return best;
+}
+
+function hasContradictingFailure(activity, phase, evidenceAtMs) {
+    const failed = latestFailure(activity, phase);
+    if (!failed) return false;
+    const failedAt = createdAtMs(failed);
+    // With no explicit evidence timestamp, conservatively reject a matching
+    // failure rather than invent a false `completado`. Production results are
+    // stamped at settle time; pure callers can provide `created_at`.
+    const evidenceAt = evidenceAtMs ?? -1;
+    return failedAt > evidenceAt;
+}
+
+const KNOWN_ABBREVIATIONS = new Set([
+    'etc', 'ej', 'p.ej', 'pej', 'p', 'sr', 'sra', 'srta', 'dr', 'dra',
+    'vs', 'cf', 'i.e', 'e.g', 'pag', 'pág', 'núm', 'num', 'art', 'vol',
+    'cap', 'fig', 'tel', 'aprox', 'no', 'sig', 'ant', 'izq', 'der',
+]);
+
+function tokenBeforePeriod(text, index) {
+    const before = text.slice(0, index);
+    const match = before.match(/([\p{L}\p{N}_.-]+)$/u);
+    return match ? match[1].toLowerCase() : '';
+}
+
+function canEndSentence(text, index, punctuation) {
+    const next = text[index + 1];
+    if (next !== undefined && !/\s/.test(next)) return false;   // whitespace or end only
+    if (punctuation !== '.') return true;
+
+    const token = tokenBeforePeriod(text, index);
+    if (KNOWN_ABBREVIATIONS.has(token)) return false;
+    if (KNOWN_ABBREVIATIONS.has(token.replace(/^\.+/, ''))) return false;
+    if (KNOWN_ABBREVIATIONS.has(token.replace(/\.+$/, ''))) return false;
+    return true;
+}
+
+function firstSentenceBoundary(text) {
+    for (let i = 0; i < text.length; i++) {
+        const punctuation = text[i];
+        if (punctuation !== '.' && punctuation !== '!' && punctuation !== '?') continue;
+        if (!canEndSentence(text, i, punctuation)) continue;
+        return i + 1;
+    }
+    return -1;
 }
 
 function shortCause(raw, fallback = FALLBACK_CAUSE) {
@@ -170,8 +279,8 @@ function shortCause(raw, fallback = FALLBACK_CAUSE) {
     phrase = phrase.trim();
     if (!phrase) return fallback;
 
-    const firstSentence = phrase.match(/^[^.!?]+[.!?]/);
-    if (firstSentence) phrase = firstSentence[0].trim();
+    const boundary = firstSentenceBoundary(phrase);
+    if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
     if (!phrase) return fallback;
 
     if (phrase.length > CAUSE_MAX_LENGTH) {
@@ -287,11 +396,14 @@ function hasAnyScopeField(entry) {
  * or an honest generic fallback; it is never a full technical dump.
  *
  * `status.active===true` + `phase==='push'|'pull'` → `subiendo`/`bajando`;
- * `status.active===false` → `completado` ONLY with ack/2xx or started+success
- * evidence, `reintentando` when a matching `*_started` is strictly later than
- * `*_failed`, `fallido` otherwise. `actionResult.error` forces `fallido`.
- * Phases outside `push|pull` are `neutral`. An `active:false` payload with no
- * explicit unsupported phase is evaluated honestly instead of assumed success.
+ * `status.active===false` → `completado` ONLY with currently supplied matching
+ * success evidence not contradicted by newer `*_failed`, `reintentando` when a
+ * matching `*_started` is strictly later than `*_failed`, `fallido` otherwise.
+ * `actionResult` is per-attempt evidence: current matching `sync_*` events can
+ * clear stale `error` / `ok`, and `actionResult.error` renders `fallido` only
+ * when no newer/current matching evidence says otherwise. Phases outside
+ * `push|pull` are `neutral`. An `active:false` payload with no explicit
+ * unsupported phase is evaluated honestly instead of assumed success.
  */
 export function resolveRowStatus(status, activity, actionResult) {
     if (status === 'subiendo') return result('subiendo');
@@ -310,9 +422,6 @@ export function resolveRowStatus(status, activity, actionResult) {
     const relevantActivity = activityList(activity);
 
     if (phaseExplicitlyUnsupported) return result('neutral');
-    if (actionResult && actionResult.error) {
-        return result('fallido', shortCause(actionResultError(actionResult)));
-    }
 
     if (st.active === true) {
         if (!phaseSupported) return result('neutral');
@@ -320,15 +429,28 @@ export function resolveRowStatus(status, activity, actionResult) {
         if (retry) return result('reintentando', retry.cause);
         const failed = failedEvidence(relevantActivity, phase);
         if (failed) return result('fallido', failed.cause);
+        // An `active` current attempt can clear stale per-attempt error/ok.
         return result(phase === PUSH_PHASE ? 'subiendo' : 'bajando');
     }
 
     if (st.active === false) {
         const phaseForEvidence = phaseSupported ? phase : null;
+        const resultPositiveAck = hasPositiveAck(
+            actionResult,
+            Boolean(actionResult && typeof actionResult === 'object' && actionResult.numeric2xxMeansCompletion === true),
+        );
+        const ackAtMs = resultAtMs(actionResult);
+        const successAtMs = phaseForEvidence ? latestSuccessAtMs(relevantActivity, phaseForEvidence) : null;
 
-        if (hasPositiveAck(actionResult)) return result('completado');
-        if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+        // Explicit current success wins over a stale `error` / `ok`, but only
+        // when matching `*_failed` evidence is not newer than success evidence.
+        if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
             return result('completado');
+        }
+        if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+            if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
+                return result('completado');
+            }
         }
         if (phaseForEvidence) {
             const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
@@ -339,13 +461,24 @@ export function resolveRowStatus(status, activity, actionResult) {
             const failed = latestFailureAnyPhase(relevantActivity);
             if (failed) return result('fallido', failed.cause);
         }
-        return result(
-            'fallido',
-            shortCause(actionResult?.message || actionResult?.cause || '', FALLBACK_CAUSE),
-        );
+        return result('fallido', actionResultCause(actionResult));
     }
 
+    if (actionResult && actionResult.error && st.active !== false) {
+        return result('fallido', actionResultCause(actionResult));
+    }
     return result('neutral');
+}
+
+function actionResultCause(actionResult) {
+    if (!actionResult || typeof actionResult !== 'object') return FALLBACK_CAUSE;
+    const raw = actionResultError(actionResult) ||
+        actionResult.message ||
+        actionResult.cause ||
+        actionResult.details ||
+        actionResult.errorMessage ||
+        '';
+    return shortCause(raw, FALLBACK_CAUSE);
 }
 
 function latestFailureAnyPhase(activity) {
@@ -469,7 +602,7 @@ const speedSamples = new Map();
 export function sampleTransferSpeed(rpId, currentStatus) {
     const key = String(rpId);
     const current = speedSampleFromStatus(currentStatus);
-    if (!current) return NEUTRAL_SPEED;
+    if (!current) { speedSamples.delete(key); return NEUTRAL_SPEED; }
 
     const previous = speedSamples.get(key) || null;
 
@@ -483,11 +616,21 @@ export function sampleTransferSpeed(rpId, currentStatus) {
         return previous.speed || NEUTRAL_SPEED;
     }
 
-    const speed = formatSpeed(current, previous, undefined);
-
     // On byte regression, phase/started changes, or timestamp reset, the
     // current real sample becomes the first point of a fresh window. `dt===0`
     // does not invent a rate; it simply has no second valid sample yet.
+    const resetConditions = Boolean(previous && (
+        current.updatedMs - previous.updatedMs < 0 ||
+        current.bytes - previous.bytes < 0 ||
+        current.phase !== previous.phase ||
+        current.started !== previous.started
+    ));
+    if (resetConditions) speedSamples.delete(key);
+
+    const speed = formatSpeed(current, previous, undefined);
+
+    // `dt===0`, `delta===0`, or another invalid short-window sample does not
+    // invent a rate; current real bytes/time can seed a later contiguous window.
     speedSamples.set(key, { ...current, speed });
     return speed;
 }
@@ -553,7 +696,11 @@ function formatSpeedBytes(bytesPerSecond) {
     let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
     if (!Number.isFinite(i)) i = 0;
     i = Math.max(0, Math.min(i, sizes.length - 1));
-    const value = parseFloat((bytesPerSecond / Math.pow(k, i)).toFixed(2));
+    const scaled = bytesPerSecond / Math.pow(k, i);
+    const value = parseFloat(scaled.toFixed(2));
+    // A proven positive rate must never round down to the real `0 B/s`.
+    // `< 1 B/s` is honest here; `0 B/s` is reserved for measured zero throughput.
+    if (value === 0 && scaled > 0) return '< 1 B';
     return value + ' ' + sizes[i];
 }
 

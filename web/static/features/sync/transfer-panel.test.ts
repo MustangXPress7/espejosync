@@ -334,7 +334,7 @@ describe('transfer-panel speed... honest short-window rate per rpID', () => {
 		expect(rowBlock).toContain('row.speed');
 		expect(renderBlock + rowBlock).not.toContain('ETA');
 		expect(renderBlock + rowBlock).not.toMatch(/pct\s*=\s*0/);
-		expect(rowBlock).toContain('row.pct === null');   // honest indeterminate
+		expect(rowBlock).toContain('const pctKnown = row.pct !== null');   // honest indeterminate
 	});
 });
 
@@ -654,7 +654,7 @@ describe('transfer-panel single-source structure', () => {
 		expect(rowBlock).toContain('progress.setAttribute');
 		expect(rowBlock).toContain('aria-label');
 		expect(rowBlock).toContain('progress.max');
-		expect(rowBlock).toMatch(/if\s*\(\s*row\.pct\s*!==\s*null/);
+		expect(rowBlock).toContain('const pctKnown = row.pct !== null');
 		expect(rowBlock, 'nunca poner value cuando pct===null').not.toMatch(/value="\$\{row\.pct\}"/);
 		expect(rowBlock, 'no tabindex en la barra').not.toContain('tabindex');
 		expect(rowBlock, 'no focus() en la barra').not.toContain('.focus()');
