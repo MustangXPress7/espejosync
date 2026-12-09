@@ -802,20 +802,29 @@ func parkCardInviteInCustodian(h *ProjectMembersHandler, project *db.Project, jo
 	// single queue instead of degrading to a manual token link. A hosted
 	// project still requires the verified remote_projects sync row and
 	// otherwise keeps the honest manual-link fallback. No new credential.
+	hostedElsewhere := h.projectHostedElsewhere(project.ID, claims.ServerURL)
 	credServerURL, credTailcatAddr := peerServerURL, peerTailcatAddr
-	if h.projectHostedElsewhere(project.ID, claims.ServerURL) {
+	if hostedElsewhere {
 		credServerURL = strings.TrimSuffix(strings.TrimSpace(claims.CustodianURL), "/")
 		credTailcatAddr = ""
 	}
 	username, password, verifiedURL, viaTailcat, ok := custodianSyncCredentials(h.Database, credServerURL, credTailcatAddr, project.ID)
 	if !ok || strings.TrimSpace(verifiedURL) == "" {
-		// Both hosted-elsewhere and same-node cases: no verified sync
-		// credential means we cannot park on the real custodian. Do NOT
-		// park locally here (U3: that created a spurious local
-		// project_invite/solicitud). Return false so the caller falls
-		// back to the manual-link path.
+		// U3 guard: a project hosted on a DISTINCT custodian must not be
+		// parked here when its verified sync row is missing — that created
+		// a spurious local project_invite/solicitud. A NON-hosted project
+		// has THIS node as its custodian (PRODUCT: authority==custodio by
+		// default, INV-09/10), so park the authority-signed token in our
+		// single queue instead of degrading to a manual link. Reuses
+		// parkInviteLocally: idempotent by token, no member row is
+		// manufactured (INV-01/05/10/12).
+		if !hostedElsewhere && parkInviteLocally(h.Database, project.ID, joinerDID, string(payload), expiresAt) {
+			slog.Info("projects/members: card invite parked in local custodian queue",
+				"project_id", project.ID, "recipient", joinerDID)
+			return true
+		}
 		slog.Warn("projects/members: no stored custodian sync credentials",
-			"server_url", credServerURL, "tailcat", credTailcatAddr, "project_id", project.ID, "hosted_elsewhere", h.projectHostedElsewhere(project.ID, claims.ServerURL))
+			"server_url", credServerURL, "tailcat", credTailcatAddr, "project_id", project.ID, "hosted_elsewhere", hostedElsewhere)
 		return false
 	}
 	if len(targets) == 0 {
