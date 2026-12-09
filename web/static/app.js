@@ -8282,6 +8282,8 @@ async function inviteToProject() {
     // siempre 'rw' (el campo persiste bajo el capó, backend intacto).
     const access = 'rw';
     const knownUserId = document.getElementById('invite-known-user').value;
+    const btn = document.querySelector('#invite-project-modal [data-action="act_97"]');
+    if (btn) { btn.disabled = true; btn.textContent = 'Creando...'; }
 
     // Invitación a un conocido (Conexiones viables): la cuenta ya existe en
     // esta instancia, así que la invitación ES añadirlo como miembro…
@@ -8357,6 +8359,7 @@ async function inviteToProject() {
                 showToast(fb.text, fb.kind);
             }
         } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+        if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
         return;
     }
 
@@ -8374,6 +8377,7 @@ async function inviteToProject() {
             showToast('Error al invitar: ' + (body.error || response.status), 'error');
         }
     } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
 }
 
 function copyInviteLink() {

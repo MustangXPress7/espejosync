@@ -11251,6 +11251,11 @@ async function inviteToProject() {
   const folder = document.getElementById("invite-folder").value || "/";
   const access = "rw";
   const knownUserId = document.getElementById("invite-known-user").value;
+  const btn = document.querySelector('#invite-project-modal [data-action="act_97"]');
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Creando...";
+  }
   if (knownUserId) {
     let peer = _invitePeer;
     try {
@@ -11311,6 +11316,10 @@ async function inviteToProject() {
     } catch (e) {
       showToast2("Error de conexi\xF3n: " + e.message, "error");
     }
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Crear token";
+    }
     return;
   }
   try {
@@ -11328,6 +11337,10 @@ async function inviteToProject() {
     }
   } catch (e) {
     showToast2("Error de conexi\xF3n: " + e.message, "error");
+  }
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = "Crear token";
   }
 }
 function copyInviteLink() {
