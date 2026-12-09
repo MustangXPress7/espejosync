@@ -681,6 +681,17 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	// single parking queue over the existing authenticated sync hop (Basic
 	// Auth server-to-server; the browser keeps only the gate cookie). The
 	// manual link is kept solely as the explicit fallback when that hop fails.
+	// Registrar al colaborador como miembro activo (approved) del proyecto
+	// SIEMPRE, independientemente de si el custodio está disponible o no.
+	// El propietario ha decidido invitarlo; no hace falta que el colaborador
+	// acepte la invitación para ser miembro. El propietario puede revocarlo
+	// después si se arrepiente.
+	if strings.TrimSpace(joinerDID) != "" && db.IsDIDShape(joinerDID) {
+		if err := h.Database.AddRemoteProjectMember(project.ID, nil, joinerDID, "rw", "approved"); err != nil {
+			slog.Warn("projects/members: failed to add remote project member as approved", "project_id", project.ID, "did", joinerDID, "error", err)
+		}
+	}
+
 	if parkCardInviteInCustodian(h, project, joinerDID, token, folderPath, access, expiresAt,
 		shareData, peerIP, peerPort, peerServerURL, peerTailcatAddr, tcAddr, tcPort) {
 		slog.Info("projects/members: card invite parked in custodian", "project", project.Name, "recipient", joinerDID)
@@ -703,15 +714,6 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 			base["tc_addr"] = tcAddr
 			base["tc_port"] = tcPort
 		}
-		// Registrar al colaborador como miembro activo (approved) del proyecto.
-		// El propietario ha decidido invitarlo; no hace falta que el
-		// colaborador acepte la invitación para ser miembro. El propietario
-		// puede revocarlo después si se arrepiente.
-		if strings.TrimSpace(joinerDID) != "" && db.IsDIDShape(joinerDID) {
-			if err := h.Database.AddRemoteProjectMember(project.ID, nil, joinerDID, "rw", "approved"); err != nil {
-				slog.Warn("projects/members: failed to add remote project member as approved", "project_id", project.ID, "did", joinerDID, "error", err)
-			}
-		}
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(base)
 		return
@@ -729,14 +731,6 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	base["server_url"] = serverURL
 	base["tc_addr"] = tcAddr
 	base["tc_port"] = tcPort
-
-	// Registrar al colaborador como miembro activo (approved) aunque el
-	// custodio no esté accesible: el propietario lo quiso invitar.
-	if strings.TrimSpace(joinerDID) != "" && db.IsDIDShape(joinerDID) {
-		if err := h.Database.AddRemoteProjectMember(project.ID, nil, joinerDID, "rw", "approved"); err != nil {
-			slog.Warn("projects/members: failed to add remote project member as approved (fallback)", "project_id", project.ID, "did", joinerDID, "error", err)
-		}
-	}
 	w.WriteHeader(http.StatusCreated)
 	json.NewEncoder(w).Encode(base)
 }
