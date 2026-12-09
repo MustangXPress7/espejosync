@@ -21,7 +21,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"testing"
 
 	"espejosync/internal/db"
@@ -140,17 +139,25 @@ func transportComplete(t *testing.T, f transportUploadFixture, id string) *httpt
 
 func transportAssertStaged(t *testing.T, f transportUploadFixture, content []byte) {
 	t.Helper()
-	staged := filepath.Join(f.root, "proj", ".pending", strconv.FormatInt(f.collabID, 10), "media", "big.bin")
+	changes, err := f.d.GetPendingChanges(f.project.ID)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
+	}
+	stagedKey := changes[0].StagedKey
+	if stagedKey == "" {
+		t.Fatal("pending change has no staged_key")
+	}
+	projDir := filepath.Join(f.root, "proj")
+	staged, err := stagedFile(f.project.ID, projDir, f.root, "", f.collabID, "media/big.bin", stagedKey)
+	if err != nil {
+		t.Fatalf("staged key lookup failed: %v", err)
+	}
 	got, err := os.ReadFile(staged)
 	if err != nil {
 		t.Fatalf("staged file missing: %v", err)
 	}
 	if !bytes.Equal(got, content) {
 		t.Fatalf("staged content mismatch: got %d bytes, want %d", len(got), len(content))
-	}
-	changes, err := f.d.GetPendingChanges(f.project.ID)
-	if err != nil || len(changes) != 1 {
-		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
 	}
 }
 
