@@ -8337,10 +8337,15 @@ async function inviteToProject() {
             // collaborator sees the invite in Pendientes when they wake. It
             // gets the single deferred link, never a "not sent" claim.
             const parked = response.ok && data && data.parked === true;
+            const directDelivered = response.ok && data && data.directDelivered === true;
             if (response.ok) {
                 closeModal('invite-project-modal');
                 resetInviteKnownMember();
-                if (parked) {
+                if (directDelivered) {
+                    // Entregada directamente al colaborador conectado:
+                    // no mostramos el token de invitación manual.
+                    showToast('Invitación entregada al colaborador; aparecerá en sus Pendientes al despertar.', 'success');
+                } else if (parked) {
                     if (data.token) renderInviteLinkModal(data);
                     showToast('Invitación preparada: tu contacto la verá al despertar.', 'success');
                 } else {

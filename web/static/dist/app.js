@@ -11291,10 +11291,13 @@ async function inviteToProject() {
       const sentPeer = !!(peer || _inviteTailcatAddr || _inviteServerUrl);
       const fb = cardInviteFeedback({ sentPeer, ok: response.ok, data, status: response.status });
       const parked = response.ok && data && data.parked === true;
+      const directDelivered = response.ok && data && data.directDelivered === true;
       if (response.ok) {
         closeModal2("invite-project-modal");
         resetInviteKnownMember();
-        if (parked) {
+        if (directDelivered) {
+          showToast2("Invitaci\xF3n entregada al colaborador; aparecer\xE1 en sus Pendientes al despertar.", "success");
+        } else if (parked) {
           if (data.token) renderInviteLinkModal(data);
           showToast2("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
         } else {

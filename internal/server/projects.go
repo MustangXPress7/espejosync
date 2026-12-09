@@ -642,6 +642,7 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	// a su /api/network/share-incoming para que lo vea inmediatamente, sin
 	// necesidad del token de invitación manual. Si falla (peer dormido), la
 	// invitación sigue aparcada para cuando se despierte.
+	directDeliveredOK := false
 	if strings.TrimSpace(peerIP) != "" || peerPort > 0 ||
 		strings.TrimSpace(peerTailcatAddr) != "" || strings.TrimSpace(peerServerURL) != "" {
 		toDID := strings.TrimSpace(joinerDID)
@@ -665,6 +666,7 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 				if _, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err != nil {
 					slog.Warn("projects/members: direct peer delivery failed", "peer", peerLabel, "error", err)
 				} else {
+					directDeliveredOK = true
 					slog.Info("projects/members: direct peer delivery ok", "peer", peerLabel)
 				}
 			}
@@ -682,13 +684,25 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	if parkCardInviteInCustodian(h, project, joinerDID, token, folderPath, access, expiresAt,
 		shareData, peerIP, peerPort, peerServerURL, peerTailcatAddr, tcAddr, tcPort) {
 		slog.Info("projects/members: card invite parked in custodian", "project", project.Name, "recipient", joinerDID)
-		base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
-		base["delivered"] = true
-		base["parked"] = true
-		base["token"] = token
-		base["server_url"] = serverURL
-		base["tc_addr"] = tcAddr
-		base["tc_port"] = tcPort
+		if directDeliveredOK {
+			base["message"] = "Invitación entregada al colaborador; aparecerá en sus Pendientes al despertar."
+			base["delivered"] = true
+			base["parked"] = true
+			base["directDelivered"] = true
+			base["token"] = token
+			base["server_url"] = serverURL
+			base["tc_addr"] = tcAddr
+			base["tc_port"] = tcPort
+		} else {
+			base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
+			base["delivered"] = true
+			base["parked"] = true
+			base["directDelivered"] = false
+			base["token"] = token
+			base["server_url"] = serverURL
+			base["tc_addr"] = tcAddr
+			base["tc_port"] = tcPort
+		}
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(base)
 		return
@@ -701,6 +715,7 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	base["message"] = "No se pudo entregar la invitación al custodio; usa el enlace para invitar manualmente"
 	base["delivered"] = false
 	base["parked"] = false
+	base["directDelivered"] = false
 	base["token"] = token
 	base["server_url"] = serverURL
 	base["tc_addr"] = tcAddr
