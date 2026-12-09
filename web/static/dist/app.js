@@ -3237,6 +3237,7 @@ function buildTransferRows(state, projects2, activity, dismissedSet) {
     const scopedActivity = activityForRp(activity, rpKey, name);
     const actionResult = st.actionResult || st.action_result || null;
     const resolved = resolveRowStatus(st, scopedActivity, actionResult);
+    if (st.active === false && resolved.status === "completado") continue;
     const renderedStatus = resolved.status;
     const renderedCause = resolved.cause;
     rows.push({
