@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/pion/webrtc/v4"
@@ -65,8 +66,20 @@ func (h *SyncHandler) handleTransportOffer(w http.ResponseWriter, r *http.Reques
 		jsonError(w, http.StatusBadRequest, "invalid offer")
 		return
 	}
-	member, err := h.memberFor(req.ProjectID, userID)
-	if err != nil || member.Access != "rw" {
+	memberOK := false
+	if member, err := h.memberFor(req.ProjectID, userID); err == nil && member != nil && member.Access == "rw" {
+		memberOK = true
+	}
+	if !memberOK {
+		memberOK = remoteApprovedMemberForCaller(h.Database, req.ProjectID, userID, r)
+	}
+	if !memberOK && GetTokenProject(r) == req.ProjectID {
+		access := strings.TrimSpace(GetTokenAccess(r))
+		if access == "" || access == "rw" {
+			memberOK = true
+		}
+	}
+	if !memberOK {
 		jsonError(w, http.StatusForbidden, "access denied")
 		return
 	}
@@ -91,7 +104,7 @@ func (h *SyncHandler) handleTransportOffer(w http.ResponseWriter, r *http.Reques
 	defer watchdog.Stop()
 
 	pc.OnDataChannel(func(dc *webrtc.DataChannel) {
-		h.pumpDataChannel(pc, dc, userID, req.ProjectID)
+		h.pumpDataChannel(pc, dc, userID, req.ProjectID, memberOK)
 	})
 
 	if err := pc.SetRemoteDescription(req.SDP); err != nil {
@@ -121,7 +134,7 @@ func (h *SyncHandler) handleTransportOffer(w http.ResponseWriter, r *http.Reques
 }
 
 // pumpDataChannel drives the receive side of the wire protocol above.
-func (h *SyncHandler) pumpDataChannel(pc *webrtc.PeerConnection, dc *webrtc.DataChannel, userID, projectID int64) {
+func (h *SyncHandler) pumpDataChannel(pc *webrtc.PeerConnection, dc *webrtc.DataChannel, userID, projectID int64, memberOK bool) {
 	var sess *uploadSession
 
 	sendJSON := func(v map[string]interface{}) {
@@ -169,7 +182,7 @@ func (h *SyncHandler) pumpDataChannel(pc *webrtc.PeerConnection, dc *webrtc.Data
 			}
 			uploadMu.Unlock()
 
-			project, err := h.Database.GetProjectByID(sess.ProjectID)
+			project, err := h.projectForUpload(sess.ProjectID)
 			if err != nil {
 				fail("project not found")
 				return
@@ -218,7 +231,7 @@ func (h *SyncHandler) pumpDataChannel(pc *webrtc.PeerConnection, dc *webrtc.Data
 				fail("already initialized")
 				return
 			}
-			newSess, err := h.startUploadSession(userID, projectID, ctl.Path, "", ctl.Size, ctl.SHA256, ctl.InstanceID, ctl.InstanceName)
+			newSess, err := h.startUploadSession(userID, projectID, ctl.Path, "", ctl.Size, ctl.SHA256, ctl.InstanceID, ctl.InstanceName, memberOK)
 			if err != nil {
 				fail(err.Error())
 				return

@@ -17,6 +17,7 @@ import (
 	stdsync "sync"
 	"time"
 
+	"espejosync/internal/db"
 	"espejosync/internal/sync"
 )
 
@@ -80,16 +81,36 @@ func jsonError(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]interface{}{"error": msg})
 }
 
+// projectForUpload resolves a local project or a live custodian-hosted
+// `remote_projects` project. Mirrors `handlePush`'s hosted fallback; a
+// remote_projects row alone is NOT a grant.
+func (h *SyncHandler) projectForUpload(projectID int64) (*db.Project, error) {
+	project, err := h.Database.GetProjectByID(projectID)
+	if err == nil && project != nil {
+		return project, nil
+	}
+	rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID)
+	if rpErr != nil || rp == nil || rp.RevokedAt != nil {
+		return nil, fmt.Errorf("project not found")
+	}
+	return &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}, nil
+}
+
 // startUploadSession validates the request and creates a resumable upload
 // session + blob. Shared by the HTTP init endpoint and the WebRTC data
 // channel path. sourcePath is empty for uploads and carries the move's old
 // path for large moves (D-21). Uses pathguard for canonical root boundary.
-func (h *SyncHandler) startUploadSession(userID int64, projectID int64, rel, sourcePath string, size int64, sha256Hex, instanceID, instanceName string) (*uploadSession, error) {
-	if _, err := h.Database.GetProjectByID(projectID); err != nil {
-		return nil, fmt.Errorf("project not found")
+func (h *SyncHandler) startUploadSession(userID int64, projectID int64, rel, sourcePath string, size int64, sha256Hex, instanceID, instanceName string, extraMemberOK ...bool) (*uploadSession, error) {
+	project, err := h.projectForUpload(projectID)
+	if err != nil {
+		return nil, err
 	}
 	member, err := h.memberFor(projectID, userID)
-	if err != nil || member.Access != "rw" {
+	memberOK := err == nil && member != nil && member.Access == "rw"
+	if !memberOK && len(extraMemberOK) > 0 {
+		memberOK = extraMemberOK[0]
+	}
+	if !memberOK {
 		return nil, fmt.Errorf("access denied")
 	}
 	rel = strings.TrimPrefix(filepath.ToSlash(rel), "/")
@@ -108,7 +129,6 @@ func (h *SyncHandler) startUploadSession(userID int64, projectID int64, rel, sou
 		return nil, fmt.Errorf("size and sha256 required")
 	}
 
-	project, _ := h.Database.GetProjectByID(projectID)
 	projectDir := projectDirFor(project, h.StorageRoot)
 	// Enforce project quota before allocating disk space.
 	if growth := size; growth > 0 {
@@ -252,9 +272,9 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 	if sess.Received != sess.Size {
 		return 0, fmt.Errorf("incomplete upload: %d/%d bytes", sess.Received, sess.Size)
 	}
-	project, err := h.Database.GetProjectByID(sess.ProjectID)
+	project, err := h.projectForUpload(sess.ProjectID)
 	if err != nil {
-		return 0, fmt.Errorf("project not found")
+		return 0, err
 	}
 	projectDir := projectDirFor(project, h.StorageRoot)
 
@@ -427,7 +447,24 @@ func (h *SyncHandler) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid request")
 		return
 	}
-	sess, err := h.startUploadSession(userID, req.ProjectID, req.Path, req.SourcePath, req.Size, req.SHA256, req.InstanceID, req.InstanceName)
+	// Membership: local `project_members` rw OR `remote_project_members`
+	// `approved` OR project-scoped verified token, mirroring `handlePush`.
+	// No `remote_projects`-only shortcut; no self-heal (D-04/D-05/INV-16).
+	memberOK := false
+	if member, mErr := h.memberFor(req.ProjectID, userID); mErr == nil && member != nil && member.Access == "rw" {
+		memberOK = true
+	}
+	if !memberOK {
+		memberOK = remoteApprovedMemberForCaller(h.Database, req.ProjectID, userID, r)
+	}
+	if !memberOK && GetTokenProject(r) == req.ProjectID {
+		access := strings.TrimSpace(GetTokenAccess(r))
+		if access == "" || access == "rw" {
+			memberOK = true
+		}
+	}
+
+	sess, err := h.startUploadSession(userID, req.ProjectID, req.Path, req.SourcePath, req.Size, req.SHA256, req.InstanceID, req.InstanceName, memberOK)
 	if err != nil {
 		jsonError(w, statusForUploadErr(err.Error()), err.Error())
 		return
@@ -492,7 +529,7 @@ func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	project, err := h.Database.GetProjectByID(sess.ProjectID)
+	project, err := h.projectForUpload(sess.ProjectID)
 	if err != nil {
 		jsonError(w, http.StatusNotFound, "project not found")
 		return
