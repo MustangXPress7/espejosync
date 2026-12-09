@@ -327,7 +327,14 @@ async function api(url, options = {}) {
     const { signal: externalSignal, timeout, ...rest } = options;
     const timeoutMs = typeof timeout === 'number' ? timeout : API_TIMEOUT_MS;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    // `timeout <= 0` DISABLES the timeout (callers use `timeout: 0` for
+    // hours-long transfers); scheduling `abort()` anyway — with `0`, which
+    // fires immediately — kills every request with `signal is aborted`.
+    // Only arm the timer for a positive bound. `clearTimeout` on cleanup.
+    let timer = null;
+    if (timeoutMs > 0) {
+        timer = setTimeout(() => controller.abort(), timeoutMs);
+    }
     // Chain a caller-supplied AbortSignal onto our internal controller so
     // superseded flights (e.g. server-validated pickers) still cancel.
     if (externalSignal) {
@@ -347,7 +354,7 @@ async function api(url, options = {}) {
         }
         return response;
     } finally {
-        clearTimeout(timer);
+        if (timer !== null) clearTimeout(timer);
     }
 }
 

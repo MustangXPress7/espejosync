@@ -4560,7 +4560,10 @@ async function api2(url, options = {}) {
   const { signal: externalSignal, timeout, ...rest } = options;
   const timeoutMs = typeof timeout === "number" ? timeout : API_TIMEOUT_MS;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let timer = null;
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  }
   if (externalSignal) {
     if (externalSignal.aborted) controller.abort();
     else externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
@@ -4578,7 +4581,7 @@ async function api2(url, options = {}) {
     }
     return response;
   } finally {
-    clearTimeout(timer);
+    if (timer !== null) clearTimeout(timer);
   }
 }
 async function waitForBackendReady() {
