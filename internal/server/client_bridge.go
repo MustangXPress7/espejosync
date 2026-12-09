@@ -58,13 +58,14 @@ func opCarriesFileContent(opType string) bool {
 
 // bridgeChunkedRouteConnected reports whether the bridge target exposes the
 // resumable chunked-upload route that stages bytes under its data_root. It is
-// a read-only GET to /api/sync/upload/status with an unknown id: a real
-// SyncHandler answers a JSON {"error":"unknown upload"}, while a target that
-// does not expose the route answers the mux's plain-text 404. Only a positive
-// probe lifts the 64 MiB multipart guard (D-22 / P2P-TRANSPORT Pitfall 5), so
-// an old bridge without the route keeps the original rejection. The response
-// body is read through sync.BoundedString so a broken peer cannot make the
-// probe buffer an unbounded body.
+// a read-only GET to /api/sync/upload/status with an unknown id. A real
+// SyncHandler answers HTTP 404 + JSON {"error": ...} for an unknown session
+// (current localized message or legacy "unknown upload"); a target without
+// the route answers plain-text 404, and a broken peer must not open the gate.
+// Only a positive probe lifts the 64 MiB multipart guard (D-22 / P2P-TRANSPORT
+// Pitfall 5), so an old bridge without the route keeps the original rejection.
+// The response body is read through sync.BoundedString so it cannot buffer an
+// unbounded body.
 func (c *SyncClient) bridgeChunkedRouteConnected(rp *db.RemoteProject) bool {
 	if rp == nil || rp.ServerURL == "" {
 		return false
@@ -80,8 +81,20 @@ func (c *SyncClient) bridgeChunkedRouteConnected(rp *db.RemoteProject) bool {
 		return false
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		return false
+	}
 	body := sync.BoundedString(resp.Body, 1024)
-	return json.Valid([]byte(body)) && strings.Contains(body, "unknown upload")
+	if !json.Valid([]byte(body)) {
+		return false
+	}
+	var payload struct {
+		Error string `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		return false
+	}
+	return strings.TrimSpace(payload.Error) != ""
 }
 
 // BridgePush pushes changes to a bridge node instead of the owner directly.
