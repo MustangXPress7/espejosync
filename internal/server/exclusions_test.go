@@ -21,13 +21,13 @@ import (
 // exclusionFixture builds the owner side of the exclusion feature: an owner,
 // a collaborator with rw access, a project on disk, and the SyncHandler.
 type exclusionFixture struct {
-	database      *db.Database
-	handler       *SyncHandler
+	database       *db.Database
+	handler        *SyncHandler
 	pendingHandler *PendingHandler
-	project       *db.Project
-	ownerID       int64
-	collabID      int64
-	projDir       string
+	project        *db.Project
+	ownerID        int64
+	collabID       int64
+	projDir        string
 }
 
 func newExclusionFixture(t *testing.T) *exclusionFixture {
@@ -227,14 +227,15 @@ func TestExclusionSkipsPush(t *testing.T) {
 		t.Fatalf("pending change is for %q, want clip/nuevo.mp4", changes[0].TargetPath)
 	}
 
-	// The excluded op stages no file; the accepted one does.
-	dataRoot := filepath.Dir(filepath.Dir(f.projDir))
-	projectName := filepath.Base(f.projDir)
-	stagingBase := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "staging", strconv.FormatInt(f.collabID, 10))
-	if _, err := os.Stat(filepath.Join(stagingBase, "clip", "viejo.mp4")); !os.IsNotExist(err) {
-		t.Fatalf("excluded op must not stage a file, stat err = %v", err)
+	// The excluded op stages no file; the accepted one uses current keyed staging.
+	projectDir := f.projDir
+	storageRoot := f.handler.StorageRoot
+	tempDir := f.handler.TempDir
+	if _, err := stagedFile(f.project.ID, projectDir, storageRoot, tempDir, f.collabID, "clip/viejo.mp4", ""); err == nil {
+		t.Fatal("excluded op must not stage a file")
 	}
-	if _, err := os.Stat(filepath.Join(stagingBase, "clip", "nuevo.mp4")); err != nil {
+	stagedKey := changes[0].StagedKey
+	if _, err := stagedFile(f.project.ID, projectDir, storageRoot, tempDir, f.collabID, "clip/nuevo.mp4", stagedKey); err != nil {
 		t.Fatalf("accepted op must stage its file: %v", err)
 	}
 

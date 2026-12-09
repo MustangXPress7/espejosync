@@ -150,9 +150,13 @@ func TestBridgePushEnqueue(t *testing.T) {
 		t.Fatalf("bridge push: expected 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
-	// The file must be staged under .pending/<userID>/test.txt of the mirror
-	// so the forward loop can rebuild the owner multipart later.
-	staged := filepath.Join(filepath.Dir(filepath.Dir(project.StoragePath)), "projects", filepath.Base(project.StoragePath), ".espejosync", "staging", fmt.Sprintf("%d", collabID), "test.txt")
+	// The file must use current keyed staging so the forward loop can rebuild
+	// the owner multipart later. `stagedFile` checks keyed + sidecar + legacy.
+	projectDir := projectDirFor(project, s.bridge.StorageRoot)
+	staged, err := stagedFile(project.ID, projectDir, s.bridge.StorageRoot, s.bridge.TempDir, collabID, "test.txt", "")
+	if err != nil {
+		t.Fatalf("staged key lookup failed: %v", err)
+	}
 	content, err := os.ReadFile(staged)
 	if err != nil {
 		t.Fatalf("staged file missing: %v", err)
@@ -344,9 +348,9 @@ func TestBridgeStatus(t *testing.T) {
 		t.Fatalf("status: expected 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
 	var status struct {
-		IsBridgeActive bool              `json:"is_bridge_active"`
-		BridgeNodeID   *int64            `json:"bridge_node_id"`
-		QueueStats     map[string]int    `json:"queue_stats"`
+		IsBridgeActive bool           `json:"is_bridge_active"`
+		BridgeNodeID   *int64         `json:"bridge_node_id"`
+		QueueStats     map[string]int `json:"queue_stats"`
 	}
 	json.Unmarshal(rec.Body.Bytes(), &status)
 	if !status.IsBridgeActive {
@@ -366,11 +370,11 @@ func TestBridgePullStale(t *testing.T) {
 
 	// Set stale bridge state (last sync 2 days ago)
 	state := &db.BridgeState{
-		ProjectID:         project.ID,
-		BridgeInstanceID:  "bridge-123",
-		LastOwnerManifest: `{"test.txt":"hash"}`,
+		ProjectID:          project.ID,
+		BridgeInstanceID:   "bridge-123",
+		LastOwnerManifest:  `{"test.txt":"hash"}`,
 		LastBridgeManifest: `{"test.txt":"hash"}`,
-		LastSyncAt:        timePtr(time.Now().Add(-48 * time.Hour)),
+		LastSyncAt:         timePtr(time.Now().Add(-48 * time.Hour)),
 	}
 	d.SetBridgeState(state)
 
@@ -487,7 +491,7 @@ func TestBridgePullLoopSkipsUnchanged(t *testing.T) {
 		t.Fatalf("manifest unexpectedly changed: %s", state.LastOwnerManifest)
 	}
 	// LastSyncAt must NOT be touched on an unchanged pull → still ~48h old.
-	if state.LastSyncAt == nil || !state.LastSyncAt.Before(time.Now().Add(-24 * time.Hour)) {
+	if state.LastSyncAt == nil || !state.LastSyncAt.Before(time.Now().Add(-24*time.Hour)) {
 		t.Fatal("LastSyncAt should stay stale when manifest did not change")
 	}
 }
@@ -701,9 +705,9 @@ func TestBridgeForwardUsesOwnerPush(t *testing.T) {
 			return
 		}
 		fields := map[string]string{
-			"project_id": r.FormValue("project_id"),
-			"manifest":   r.FormValue("manifest"),
-			"ops":        r.FormValue("ops"),
+			"project_id":    r.FormValue("project_id"),
+			"manifest":      r.FormValue("manifest"),
+			"ops":           r.FormValue("ops"),
 			"instance_id":   r.FormValue("instance_id"),
 			"instance_name": r.FormValue("instance_name"),
 		}
@@ -1226,7 +1230,7 @@ func TestBridgePullForcePushPaths(t *testing.T) {
 
 	// First, enqueue a force-push from owner (using bridge credentials)
 	manifest := sync.Manifest{
-		"test.txt": sync.FileMeta{Hash: "abc123", Size: 100},
+		"test.txt":      sync.FileMeta{Hash: "abc123", Size: 100},
 		"dir/file2.txt": sync.FileMeta{Hash: "def456", Size: 200},
 	}
 	ops := []sync.Op{
@@ -1262,8 +1266,8 @@ func TestBridgePullForcePushPaths(t *testing.T) {
 	}
 
 	var resp struct {
-		Manifest       string       `json:"manifest"`
-		ForcePushPaths []string     `json:"force_push_paths"`
+		Manifest       string          `json:"manifest"`
+		ForcePushPaths []string        `json:"force_push_paths"`
 		Ops            json.RawMessage `json:"ops"`
 	}
 	if err := json.Unmarshal(rec2.Body.Bytes(), &resp); err != nil {
@@ -1371,11 +1375,11 @@ func TestBridgePushReturnsBridgeQueueID(t *testing.T) {
 	// Build multipart request as collaborator
 	instanceID := "test-instance"
 	fields := map[string]string{
-		"project_id":     strconv.FormatInt(project.ID, 10),
-		"manifest":       `{"test.txt":{"hash":"abc123","size":5,"mtime":0}}`,
-		"ops":            `[{"type":"upload","path":"test.txt","size":5}]`,
-		"instance_id":    instanceID,
-		"instance_name":  "Test Instance",
+		"project_id":    strconv.FormatInt(project.ID, 10),
+		"manifest":      `{"test.txt":{"hash":"abc123","size":5,"mtime":0}}`,
+		"ops":           `[{"type":"upload","path":"test.txt","size":5}]`,
+		"instance_id":   instanceID,
+		"instance_name": "Test Instance",
 	}
 	files := map[string]string{
 		"test.txt": "hello",
@@ -1430,11 +1434,11 @@ func TestBridgePushCancel(t *testing.T) {
 
 	// First, push to create a bridge queue item
 	fields := map[string]string{
-		"project_id":     strconv.FormatInt(project.ID, 10),
-		"manifest":       `{"test.txt":{"hash":"abc123","size":5,"mtime":0}}`,
-		"ops":            `[{"type":"upload","path":"test.txt","size":5}]`,
-		"instance_id":    "test-instance",
-		"instance_name":  "Test Instance",
+		"project_id":    strconv.FormatInt(project.ID, 10),
+		"manifest":      `{"test.txt":{"hash":"abc123","size":5,"mtime":0}}`,
+		"ops":           `[{"type":"upload","path":"test.txt","size":5}]`,
+		"instance_id":   "test-instance",
+		"instance_name": "Test Instance",
 	}
 	files := map[string]string{
 		"test.txt": "hello",
@@ -1504,7 +1508,7 @@ func TestBridgePullIncludesReviewStatus(t *testing.T) {
 
 	// Insert a bridge_queues/to_authority item with forwarded_change_id
 	now := time.Now().UTC().Format(time.RFC3339)
-	expiry := time.Now().Add(7*24*time.Hour).UTC().Format(time.RFC3339)
+	expiry := time.Now().Add(7 * 24 * time.Hour).UTC().Format(time.RFC3339)
 	payload := `{"paths":["file1.txt"],"manifest":"{}","ops":"[]"}`
 
 	// First insert the pending_changes entry to get its ID
@@ -1578,4 +1582,3 @@ func TestBridgePullIncludesReviewStatus(t *testing.T) {
 		t.Errorf("path = %v, want file1.txt", rs["path"])
 	}
 }
-

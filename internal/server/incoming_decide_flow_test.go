@@ -254,7 +254,7 @@ func TestReviewDecideHappyPath(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(pendingDir, "real.txt"), []byte("contenido real\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	realID, err := d.CreatePendingChangeFull(project.ID, collabID, "upload", "", "real.txt", "Subir real.txt", "instA", "PC-Collab", hashOf("contenido real"))
+	realID, err := d.CreatePendingChangeFull(project.ID, collabID, "upload", "", "real.txt", "Subir real.txt", "instA", "PC-Collab", hashOf("contenido real\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
