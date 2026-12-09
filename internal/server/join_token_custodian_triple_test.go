@@ -24,7 +24,6 @@ const (
 	custodianTriplePort      = 9595
 	custodianTripleUser      = "triple_sync"
 	custodianTriplePass      = "syncpass"
-	custodianTripleDID       = "did:ed25519:triple_custodian"
 	custodianTripleRecipient = "did:ed25519:triple_collab"
 	custodianTripleCollab    = "triple_collab"
 )
@@ -104,7 +103,7 @@ func bootCustodianTripleRig(t *testing.T, tcAddr string, tcPort int) *custodianT
 		t.Fatal(err)
 	}
 	// Hosting entry-point admission guard (D-27/D-29): a verified server contact.
-	seedAcceptedCustodian(t, owner.database, ownerUser.ID, custodianTripleDID, custServer.URL)
+	seedAcceptedCustodian(t, owner.database, ownerUser.ID, custIdent.UserID, custServer.URL)
 
 	return &custodianTripleRig{
 		owner:       owner,
@@ -162,6 +161,8 @@ func TestJoinTokenSignsCustodianTriple(t *testing.T) {
 
 	rec := postMuxJSON(t, rig.ownerMux, "/api/network/share", map[string]interface{}{
 		"project_id":      rig.project.ID,
+		"card_invite":     true,
+		"joiner_did":      rig.custIdent.UserID,
 		"folder_path":     "/",
 		"access":          "rw",
 		"peer_server_url": rig.custURL,
