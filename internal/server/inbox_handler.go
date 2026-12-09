@@ -407,6 +407,15 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		jsonError(w, http.StatusInternalServerError, "enqueue failed: "+err.Error())
 		return
 	}
+	if req.Kind == "change_delta" && req.MemberDID != "" {
+		// 24.6-01 real author: member_did was verified against the
+		// authenticated caller; persist it on the parking row separate from
+		// transport. Failure logs; a valid change is never failed for
+		// attribution bookkeeping.
+		if aerr := h.Database.SetParkingAuthorDID(id, req.MemberDID); aerr != nil {
+			slog.Warn("inbox: failed to set author_did", "id", id, "project_id", req.ProjectID, "error", aerr)
+		}
+	}
 	if req.Kind == "project_invite" {
 		// The shared received-row writer keeps the legacy "owner" marker in
 		// recipient/dest. An invitation is addressed to the signed recipient,

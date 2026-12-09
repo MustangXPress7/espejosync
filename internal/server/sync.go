@@ -246,6 +246,39 @@ func addProjectMemberIfAbsent(d *db.Database, projectID, userID int64, folderPat
 	return d.AddProjectMember(projectID, userID, folderPath, access)
 }
 
+// inviteTokenFingerprint returns a SHA-256 hex fingerprint of the exact raw
+// token string. Traces and logs carry only this fingerprint; the token itself
+// is a secret and is never persisted in the redemption table or logged.
+func inviteTokenFingerprint(raw string) string {
+	sum := sha256.Sum256([]byte(raw))
+	return hex.EncodeToString(sum[:])
+}
+
+// consumeInviteTokenByFingerprint atomically records a single-use redemption.
+// `consumed` reports this call inserted the `consumido` row; `reused` reports
+// a `consumido` row already existed. D-24.6-06/07; never called on passive
+// validation. An empty bearer (e.g. pure Basic Auth pushes) consumes nothing.
+func consumeInviteTokenByFingerprint(d *db.Database, rawToken string, projectID int64, consumerDID string) (consumed bool, reused bool) {
+	if d == nil || rawToken == "" {
+		return false, false
+	}
+	fp := inviteTokenFingerprint(rawToken)
+	inserted, err := d.ConsumeInviteTokenByFingerprint(fp, projectID, consumerDID)
+	if err != nil {
+		slog.Warn("invite_token_redemption: consume failed", "project_id", projectID, "consumer_did", consumerDID, "error", err)
+		return false, false
+	}
+	if inserted {
+		return true, false
+	}
+	already, herr := d.HasInviteTokenOutcome(fp, "consumido")
+	if herr != nil {
+		slog.Warn("invite_token_redemption: lookup failed", "project_id", projectID, "error", herr)
+		return false, false
+	}
+	return false, already
+}
+
 func callerRegistrationDID(r *http.Request) string {
 	if r == nil {
 		return ""
@@ -478,6 +511,22 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 				slog.Warn("sync/push: failed to grant invited collaborator", "project_id", projectID, "user_id", userID, "error", aerr)
 			}
 		}
+		// 24.6-01 token lifecycle: consume the redeemed token for real
+		// membership/access. Additive trace keyed by sha256(token); never in
+		// passive validators. A repeat by an already-materialized member is
+		// traced `rechazado_ya_usado` but not blocked; no change is rejected
+		// here and no `remote_project_members` row is written by this wrapper.
+		if rawToken := readTokenFromRequest(r); rawToken != "" {
+			consumerDID := callerRegistrationDID(r)
+			if inserted, reused := consumeInviteTokenByFingerprint(h.Database, rawToken, projectID, consumerDID); reused {
+				if terr := h.Database.TraceInviteTokenReuse(inviteTokenFingerprint(rawToken), projectID, consumerDID); terr != nil {
+					slog.Warn("invite_token_redemption: reuse trace failed", "project_id", projectID, "error", terr)
+				}
+				slog.Info("invite_token_reuse", "project_id", projectID, "consumer_did", consumerDID, "outcome", "rechazado_ya_usado")
+			} else if inserted {
+				slog.Info("invite_token_consumed", "project_id", projectID, "consumer_did", consumerDID, "outcome", "consumido")
+			}
+		}
 	}
 
 	if hosted {
@@ -534,6 +583,17 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			slog.Info("push pipeline", "stage", "handle_push_db_end", "duration_ms", time.Since(startTotal).Milliseconds(), "error", "locked")
 			http.Error(w, `{"error":"No se pudo enviar: el propietario bloqueó el proyecto hasta sincronizar. Actualiza primero y pide al propietario que lo desbloquee."}`, http.StatusLocked)
 			return
+		}
+	}
+
+	// 24.6-01 real author: separate field, never collapsed into transport
+	// (userID / instance). Token callers are attributed to their verified `aud`;
+	// bridge relays may forward `author_did`; it must at least have DID shape.
+	// Display name is never used to infer identity.
+	authorDID := callerRegistrationDID(r)
+	if authorDID == "" {
+		if formDID := normalizeInviteDID(strings.TrimSpace(r.FormValue("author_did"))); db.IsDIDShape(formDID) {
+			authorDID = formDID
 		}
 	}
 
@@ -670,6 +730,13 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			slog.Error("sync/push: failed to record change", "error", err)
 			continue
 		}
+		if authorDID != "" {
+			if aerr := h.Database.SetParkingAuthorDID(id, authorDID); aerr != nil {
+				// Never fail an otherwise verified change for attribution
+				// bookkeeping; log honestly and keep parked content intact.
+				slog.Warn("sync/push: failed to set author_did", "project_id", projectID, "change_id", id, "error", aerr)
+			}
+		}
 		created++
 		changeIDs = append(changeIDs, id)
 
@@ -723,6 +790,7 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			"instance_id":      instanceID,
 			"instance_name":    instanceName,
 			"pending_user":     fmt.Sprintf("%d", userID),
+			"author_did":       authorDID,
 			"pushed_at":        time.Now().UTC().Format(time.RFC3339),
 			"persistent_marks": r.FormValue("persistent_marks"),
 		})

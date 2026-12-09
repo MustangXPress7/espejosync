@@ -3600,6 +3600,11 @@ function getParkingStateLabel(entry) {
   if (acked) result2 += ` \xB7 ${DELIVERY_QUALIFIER}`;
   return result2;
 }
+function resolveAuthorLabel(change) {
+  if (!change || typeof change !== "object") return "Colaborador";
+  const pick = (v) => typeof v === "string" ? v.trim() : "";
+  return pick(change.author_display_name) || pick(change.author_did) || pick(change.collaborator_display_name) || "Colaborador";
+}
 var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
 function getCapacityWarningText(info) {
   if (!info || typeof info !== "object") return "";

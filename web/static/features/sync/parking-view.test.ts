@@ -470,3 +470,14 @@ describe('review verb + honest parked state (C-13/D-24.3-02)', () => {
 		expect(getParkingStateLabel({ state: 'parked' })).not.toBe(getParkingStateLabel({ state: 'applied' }));
 	});
 });
+
+describe('resolveAuthorLabel (24.6-01 real author)', () => {
+	it('prefers explicit author name, then real DID, then legacy name, then neutral', () => {
+		const { resolveAuthorLabel } = parkingView;
+		expect(resolveAuthorLabel({ author_display_name: 'Ana', author_did: 'did:ed25519:x', collaborator_display_name: 'Servidor' })).toBe('Ana');
+		expect(resolveAuthorLabel({ author_did: 'did:ed25519:x', collaborator_display_name: 'Servidor' })).toBe('did:ed25519:x');
+		expect(resolveAuthorLabel({ collaborator_display_name: 'Colaborador real' })).toBe('Colaborador real');
+		expect(resolveAuthorLabel({ collaborator_display_name: '' })).toBe('Colaborador');
+		expect(resolveAuthorLabel(null)).toBe('Colaborador');
+	});
+});

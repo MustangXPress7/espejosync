@@ -13,7 +13,7 @@ import { signal, computed, effect } from '../../core/store.js';
 import { confirmDangerous } from '../../ui/confirm.js';
 import { openModal } from '../../ui/modal.js';
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
-import { CHANGE_STATE_LABELS, getParkingStateLabel } from './parking-view.js';
+import { CHANGE_STATE_LABELS, getParkingStateLabel, resolveAuthorLabel } from './parking-view.js';
 import { videoInclusionNoteHtml } from './alerts-view.js';
 
 // Compatibility keys for callers outside this plan's scope. They are built
@@ -457,7 +457,7 @@ function createChangeRowHtml(change, isOwner) {
 	let youCol = `<td class="col-you">Tú</td>`;
 	if (isOwner) {
 		ownerCol = `<td class="col-owner">${change.owner_display_name || 'Tú'}</td>`;
-		youCol = `<td class="col-you">${change.collaborator_display_name || 'Colaborador'}</td>`;
+		youCol = `<td class="col-you">${escapeHtml(resolveAuthorLabel(change))}</td>`;
 	}
 	
 	// El estado de seleccion tiene que reflejarse en la fila. `render()` reconstruye

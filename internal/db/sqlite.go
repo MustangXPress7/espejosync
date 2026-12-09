@@ -162,6 +162,7 @@ type PendingChange struct {
 	InstanceName   string     `json:"instance_name,omitempty"`
 	ContentHash    string     `json:"-"`                    // not serialised; key for permanent refusal
 	StagedKey      string     `json:"staged_key,omitempty"` // 24.3-05: unique staging key per change
+	AuthorDID      string     `json:"author_did,omitempty"` // real collaborator DID, separate from transport (24.6)
 	CanExclude     bool       `json:"can_exclude"`          // true when content_hash is non-empty
 	// Conflict is NOT a stored column: it is recomputed on every read against
 	// the owner's current bytes on disk, exactly like Server.hasConflict does
@@ -1221,6 +1222,22 @@ var migrations = []func(db *Database) error{
 	// por respaldo de lectura. Append-only: no edita pasos anteriores.
 	mig(
 		`ALTER TABLE parking ADD COLUMN staged_key TEXT NOT NULL DEFAULT ''`,
+	),
+	// v62 — 24.6: real-author attribution + honest single-use token trace.
+	// `author_did` on parking carries the real collaborator DID, never the
+	// transport credential. `invite_token_redemption` stores only a SHA-256
+	// fingerprint of the token — never the secret — keyed by outcome
+	// ('consumido' / 'rechazado_ya_usado'). Append-only; no old step is edited.
+	mig(
+		`CREATE TABLE IF NOT EXISTS invite_token_redemption (
+			token_fp TEXT NOT NULL,
+			project_id INTEGER NOT NULL,
+			consumer_did TEXT NOT NULL,
+			outcome TEXT NOT NULL CHECK (outcome IN ('consumido','rechazado_ya_usado')),
+			consumed_at DATETIME NOT NULL,
+			PRIMARY KEY (token_fp, outcome)
+		)`,
+		`ALTER TABLE parking ADD COLUMN author_did TEXT NOT NULL DEFAULT ''`,
 	),
 }
 
@@ -4289,7 +4306,7 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 	pendingRows, err := db.conn.Query(
 		`SELECT pc.id, pc.action, pc.target_path, pc.details, pc.raw_status, pc.content_hash,
 		        pc.source_instance, pc.instance_name, u.username, COALESCE(u.display_name, u.username),
-		        pc.user_id
+		        pc.user_id, COALESCE(pc.author_did,'')
 		 FROM parking pc
 		 JOIN users u ON pc.user_id = u.id
 		 WHERE pc.source = 'pending_changes' AND pc.project_id = ? AND pc.raw_status = 'pending'
@@ -4305,8 +4322,9 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 		var change ChangeRow
 		var action, targetPath, details, status, contentHash, sourceInstance, instanceName, username, displayName string
 		var authorID int64
+		var authorDID string
 		if err := pendingRows.Scan(&change.ChangeID, &action, &targetPath, &details, &status, &contentHash,
-			&sourceInstance, &instanceName, &username, &displayName, &authorID); err != nil {
+			&sourceInstance, &instanceName, &username, &displayName, &authorID, &authorDID); err != nil {
 			continue
 		}
 
@@ -4315,6 +4333,22 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 		change.Status = status
 		change.OwnerDisplayName = ownerName
 		change.CollaboratorDisplayName = displayName
+		change.AuthorDID = strings.TrimSpace(authorDID)
+		// 24.6-01: real-author attribution. A change sent through a custodian
+		// must show the real collaborator DID, not the transport credential.
+		// Order: verified contact name for this DID -> DID itself -> old name.
+		if change.AuthorDID != "" {
+			resolvedName := ""
+			if opID, opErr := db.GetOperatorUserID(); opErr == nil && opID > 0 {
+				if c, cerr := db.GetContactByDID(opID, change.AuthorDID); cerr == nil && c != nil {
+					resolvedName = strings.TrimSpace(c.DisplayName)
+				}
+			}
+			if resolvedName == "" {
+				resolvedName = change.AuthorDID
+			}
+			change.CollaboratorDisplayName = resolvedName
+		}
 		// 22.8-04 (R9): el autor de la fila frente al solicitante. La subida del
 		// propio owner tambien cae en pending_changes (y el owner la decide en su
 		// cola), asi que esta marca es la unica forma honesta de partir el modal
@@ -7965,7 +7999,7 @@ func (db *Database) ApproveAppliedChange(id, reviewerID int64, txs ...*sql.Tx) e
 	return err
 }
 
-const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash, COALESCE(pc.staged_key, '')`
+const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash, COALESCE(pc.staged_key, ''), COALESCE(pc.author_did, '')`
 
 func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 	var changes []PendingChange
@@ -7973,7 +8007,7 @@ func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 		var c PendingChange
 		var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 		var reviewedBy sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey); err != nil {
+		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
 			continue
 		}
 		c.CanExclude = c.ContentHash != ""
@@ -8019,7 +8053,7 @@ func (db *Database) GetPendingChange(id int64) (*PendingChange, error) {
 	var c PendingChange
 	var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 	var reviewedBy sql.NullInt64
-	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey); err != nil {
+	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
 		return nil, err
 	}
 	c.CanExclude = c.ContentHash != ""

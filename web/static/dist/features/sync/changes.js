@@ -1117,6 +1117,11 @@ function getParkingStateLabel(entry) {
   if (acked) result += ` \xB7 ${DELIVERY_QUALIFIER}`;
   return result;
 }
+function resolveAuthorLabel(change) {
+  if (!change || typeof change !== "object") return "Colaborador";
+  const pick = (v) => typeof v === "string" ? v.trim() : "";
+  return pick(change.author_display_name) || pick(change.author_did) || pick(change.collaborator_display_name) || "Colaborador";
+}
 var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
 function getCapacityWarningText(info) {
   if (!info || typeof info !== "object") return "";
@@ -1535,7 +1540,7 @@ function createChangeRowHtml(change, isOwner) {
   let youCol = `<td class="col-you">T\xFA</td>`;
   if (isOwner) {
     ownerCol = `<td class="col-owner">${change.owner_display_name || "T\xFA"}</td>`;
-    youCol = `<td class="col-you">${change.collaborator_display_name || "Colaborador"}</td>`;
+    youCol = `<td class="col-you">${escapeHtml3(resolveAuthorLabel(change))}</td>`;
   }
   const isSelected = selectedChanges().has(changeKey(change));
   const detailsOpenClass = isDetailsOpen(change) ? " details-open" : "";

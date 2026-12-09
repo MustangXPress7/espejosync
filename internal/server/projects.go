@@ -1758,6 +1758,41 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			}
 		}
 
+		// 24.6-01 token lifecycle: single-use, consumed at real membership
+		// materialization. Check BEFORE writing membership. Consumed +
+		// already-member retries are traced `rechazado_ya_usado`, not blocked;
+		// consumed + NOT member rejects honestly. Strict reuse rejection
+		// applies here (join/accept), not in `handlePush`. Additive sha256
+		// fingerprint; raw token never persisted or logged; passive validation
+		// never reaches this point. `MarkProjectInviteUsed` stays intact.
+		tokenConsume := !isContactRequest && payload.ProjectID > 0
+		consumerDID := normalizeInviteDID(req.JoinerDID)
+		if !db.IsDIDShape(consumerDID) {
+			consumerDID = normalizeInviteDID(creds.Username)
+			if !db.IsDIDShape(consumerDID) {
+				consumerDID = ""
+			}
+		}
+		alreadyUsedBefore := false
+		alreadyMemberBefore := false
+		if tokenConsume && consumerDID != "" {
+			fp := inviteTokenFingerprint(req.Token)
+			alreadyUsedBefore, _ = h.Database.HasInviteTokenOutcome(fp, "consumido")
+			if m, merr := h.Database.GetRemoteProjectMember(payload.ProjectID, consumerDID); merr == nil && m != nil && m.Status == "approved" {
+				alreadyMemberBefore = true
+			}
+			if alreadyUsedBefore {
+				if terr := h.Database.TraceInviteTokenReuse(fp, payload.ProjectID, consumerDID); terr != nil {
+					slog.Warn("join/accept: reuse trace failed", "error", terr)
+				}
+				slog.Info("invite_token_reuse", "project_id", payload.ProjectID, "consumer_did", consumerDID, "outcome", "rechazado_ya_usado", "already_member", alreadyMemberBefore)
+				if !alreadyMemberBefore {
+					http.Error(w, `{"error":"Invitación ya usada; solicita una nueva"}`, http.StatusForbidden)
+					return
+				}
+			}
+		}
+
 		if err := h.Database.AddProjectMember(payload.ProjectID, creds.UserID, payload.FolderPath, payload.Access); err != nil {
 			http.Error(w, `{"error":"failed to join project"}`, http.StatusInternalServerError)
 			return
@@ -1771,6 +1806,11 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		if err := h.Database.MarkProjectInviteUsed(req.Token, creds.UserID); err != nil {
 			slog.Warn("join/accept: failed to mark invite used", "error", err)
 			warnings = append(warnings, inviteWarning)
+		}
+		if tokenConsume && consumerDID != "" && !alreadyUsedBefore {
+			if inserted, _ := consumeInviteTokenByFingerprint(h.Database, req.Token, payload.ProjectID, consumerDID); inserted {
+				slog.Info("invite_token_consumed", "project_id", payload.ProjectID, "consumer_did", consumerDID, "outcome", "consumido")
+			}
 		}
 		// 23.19-10 (Task 5): a redeemed project_invite is fulfilled for its
 		// sender. Acknowledge the parked row on this node by its exact token;

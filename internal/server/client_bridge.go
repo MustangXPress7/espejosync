@@ -356,6 +356,7 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 			InstanceName    string
 			PendingUser     string
 			PersistentMarks string
+			AuthorDID       string
 		}
 		ops []sync.Op
 	}
@@ -377,6 +378,7 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 			InstanceName string `json:"instance_name"`
 			PendingUser    string `json:"pending_user"`
 			PersistentMarks string `json:"persistent_marks"`
+			AuthorDID      string `json:"author_did"`
 		}
 		if err := json.Unmarshal([]byte(item.Payload), &payload); err != nil {
 			slog.Error("bridge: invalid queue payload", "id", item.ID, "error", err)
@@ -399,6 +401,7 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 				InstanceName string
 				PendingUser     string
 				PersistentMarks string
+				AuthorDID       string
 			}{
 				Manifest:     payload.Manifest,
 				Ops:          payload.Ops,
@@ -406,6 +409,7 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 				InstanceName: payload.InstanceName,
 				PendingUser:    payload.PendingUser,
 				PersistentMarks: payload.PersistentMarks,
+				AuthorDID:      payload.AuthorDID,
 			},
 			ops: ops,
 		}
@@ -498,6 +502,9 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 					mw.WriteField("persistent_marks", payload.PersistentMarks)
 					mw.WriteField("instance_id", instanceID)
 					mw.WriteField("instance_name", instanceName)
+					// 24.6-01 additive: real author DID separate from transport
+					// (`pending_user`, `instance_id`, `instance_name` unchanged).
+					mw.WriteField("author_did", payload.AuthorDID)
 
 					// Use the SAME pendingRoot (already validated above) — no re-open needed.
 					// The defer pendingRoot.Close() at the top level handles cleanup.

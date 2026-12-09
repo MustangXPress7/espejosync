@@ -14,6 +14,7 @@ type ChangeRow struct {
 	BlockedReason          string    `json:"blocked_reason,omitempty"`
 	OwnerDisplayName       string    `json:"owner_display_name,omitempty"`
 	CollaboratorDisplayName string   `json:"collaborator_display_name,omitempty"`
+	AuthorDID              string    `json:"author_did,omitempty"`         // real author DID, separate from transport identity (24.6)
 	NewOwnerUserID         string    `json:"new_owner_user_id,omitempty"`        // Global User ID
 	NewOwnerDisplayName    string    `json:"new_owner_display_name,omitempty"`
 
