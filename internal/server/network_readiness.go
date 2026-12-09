@@ -1339,6 +1339,16 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// A node must never sign an invitation addressed to itself. Without this
+	// guard a self-addressed contact request creates an unnamed contact that
+	// resolves to this same node (the server "registers itself as owner").
+	// Keep it before nonce/state so a rejected self-share leaves no row.
+	if strings.EqualFold(strings.TrimSpace(fromDID), strings.TrimSpace(localDID)) {
+		slog.Warn("network/share-incoming: rejected; self-addressed share")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "from_did no puede ser este nodo"})
+		return
+	}
+
 	// Timestamp window.
 	ts, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(req.TS))
 	if err != nil {
@@ -1394,10 +1404,20 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 		expiresAt = t
 	}
 
-	// server_url corroboration: the sender cannot choose where this node
-	// downloads. A mismatch never blocks storing a pending row, but produces no
-	// outgoing download and no auto-host.
-	serverURLCorroborated := h.serverURLCorroborated(fromDID, req.ServerURL)
+	// D-0.2.0: an accepted (verified) connection is the authority to host, so
+	// a declared URL we do not know can no longer turn its project into a
+	// pending request. The signed token is untouched, but the TRANSPORT uses
+	// the contact's known address: never POST the grant or download bytes to
+	// an address chosen solely by the sender (24.3 SSRF guard stays intact).
+	// Unknown senders get no override and still land as pending.
+	if trustedURL, trustedTc := h.trustedContactAddress(fromDID); trustedURL != "" || trustedTc != "" {
+		if trustedURL != "" {
+			req.ServerURL = trustedURL
+		}
+		if trustedTc != "" {
+			req.TcAddr = trustedTc
+		}
+	}
 
 	// Contact requests collapse repeats from the same DID into one pending row:
 	// a retry (or a second click) must never paint two cards or leave two
@@ -1419,13 +1439,12 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 			})
 			return
 		}
-		// A server hosts projects from users it already accepted: the share is
-		// accepted on the spot (data folder + owner handshake) instead of
-		// waiting for the operator. Unknown senders still land as pending, and
-		// nothing is hosted or downloaded when server_url is not corroborated.
-		if serverURLCorroborated {
-			h.maybeAutoHostProject(share, fromDID)
-		}
+		// A server hosts projects from connections it already accepted: the
+		// share is accepted on the spot (data folder + owner handshake) even
+		// when the sender declared a URL we have never seen. maybeAutoHostProject
+		// re-checks server mode and the verified contact via autoHostOperator,
+		// so unknown senders still land as pending and are never hosted.
+		h.maybeAutoHostProject(share, fromDID)
 	}
 	slog.Info("network/share-incoming: invite stored", "project", req.ProjectName, "from", req.FromName, "from_did", fromDID, "tc_addr", req.TcAddr, "tc_port", req.TcPort)
 	writeNetworkJSON(w, http.StatusOK, map[string]string{
@@ -1494,47 +1513,25 @@ func signShareIncoming(database *db.Database, p crypto.SignedPayload) ([]byte, e
 	return json.Marshal(env)
 }
 
-// normalizeAddr canonicalizes a server address for comparison: trim space,
-// lowercase, drop a single trailing slash.
-func normalizeAddr(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	s = strings.TrimSuffix(s, "/")
-	return s
-}
-
-// serverURLCorroborated reports whether server_url coincides with a known
-// address (ServerURL or TailcatAddr) of the verified contact identified by
-// from_did. An unverified or unknown sender, or any mismatch, is not
-// corroborated. It never trusts a URL chosen solely by the sender.
-func (h *NetworkHandler) serverURLCorroborated(fromDID, serverURL string) bool {
-	if h == nil || h.database == nil {
-		return false
-	}
-	serverURL = strings.TrimSpace(serverURL)
-	if serverURL == "" || strings.TrimSpace(fromDID) == "" {
-		return false
+// trustedContactAddress returns the known transport address of an accepted
+// connection. D-0.2.0 uses it to host a verified contact's project even when
+// the share declares a URL we have never seen: the grant is still the
+// authority-signed token, but the callback and the download go to an address
+// already on file, never to one chosen solely by the sender. An unknown or
+// unverified sender has no known address and keeps the pending path.
+func (h *NetworkHandler) trustedContactAddress(fromDID string) (string, string) {
+	if h == nil || h.database == nil || strings.TrimSpace(fromDID) == "" {
+		return "", ""
 	}
 	operatorID := resolveLocalOperator(h.database)
 	if operatorID <= 0 {
-		return false
+		return "", ""
 	}
 	contact, err := h.database.GetContactByDID(operatorID, fromDID)
 	if err != nil || contact == nil || contact.VerifiedAt == "" {
-		return false
+		return "", ""
 	}
-	target := normalizeAddr(serverURL)
-	if target == "" {
-		return false
-	}
-	for _, known := range []string{contact.ServerURL, contact.TailcatAddr} {
-		if known == "" {
-			continue
-		}
-		if normalizeAddr(known) == target {
-			return true
-		}
-	}
-	return false
+	return strings.TrimSpace(contact.ServerURL), strings.TrimSpace(contact.TailcatAddr)
 }
 
 func (h *NetworkHandler) handleListShares(w http.ResponseWriter, r *http.Request) {

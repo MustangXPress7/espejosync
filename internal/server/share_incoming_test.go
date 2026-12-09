@@ -8,7 +8,9 @@ package server
 //   - no signature / foreign key / one byte altered / old ts / repeated nonce -> 401, zero rows;
 //   - from_did is derived from the verified signature, never a declared field;
 //   - to_did must equal the local identity;
-//   - server_url not matching a known address of the verified contact -> pending, no outgoing download, no auto-host;
+//   - D-0.2.0: an accepted (verified) connection hosts its projects even when
+//     the declared server_url is unknown; unknown senders still land pending;
+//   - a self-addressed share is rejected before any row is written;
 //   - no auto-host without a verified contact;
 //   - no new credential; no unsigned compatibility path.
 //
@@ -111,6 +113,38 @@ func projectSharePayload(toDID string) crypto.SignedPayload {
 		Access:      "rw",
 		ExpiresAt:   time.Now().Add(time.Hour).UTC().Format(time.RFC3339),
 		FromName:    "Alicia",
+	}
+}
+
+// Bug 3: a node must not accept a share signed by itself and addressed to
+// itself. Before the guard this created an unnamed contact that resolved to
+// this same node ("the server registers itself as owner"). The rejection is
+// before nonce persistence, so no share, contact or nonce row is left behind.
+func TestShareIncomingRejectsSelfAddressedShare(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	_, srv, localDID := shareIncomingRig(t, d)
+	ident, err := NewIdentityHandler(d).GetOrCreateIdentity()
+	if err != nil || ident == nil {
+		t.Fatalf("local identity: %v", err)
+	}
+	if !strings.EqualFold(ident.UserID, localDID) {
+		t.Fatalf("rig DID %q != identity DID %q", localDID, ident.UserID)
+	}
+	p := projectSharePayload(localDID)
+	p.FromName = "" // the self-contact appeared unnamed in Conexiones
+	if code := postShareIncoming(t, srv, signedShareBody(t, ident, p)); code != http.StatusUnauthorized {
+		t.Fatalf("self-addressed share = %d, want 401", code)
+	}
+	if n := countIncomingShares(t, d); n != 0 {
+		t.Fatalf("self-addressed share stored %d share rows, want 0", n)
+	}
+	var contacts int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM contacts`).Scan(&contacts); err != nil {
+		t.Fatal(err)
+	}
+	if contacts != 0 {
+		t.Fatalf("self-addressed share created %d contact rows, want 0", contacts)
 	}
 }
 
@@ -298,8 +332,11 @@ func TestShareIncomingFromDIDDerivedFromSignature(t *testing.T) {
 	t.Fatal("row not found")
 }
 
-// server_url ajeno: pending, cero descargas salientes (servidor trampa), sin auto-host.
-func TestShareIncomingServerURLUnknownNoDownload(t *testing.T) {
+// D-0.2.0: a verified contact may declare any server_url and still get its
+// project hosted, but the transport is pinned to the address on file. The
+// trap must receive zero requests: no signed token and no download go to a
+// sender-chosen URL (24.3 SSRF guard preserved).
+func TestShareIncomingVerifiedContactUsesKnownAddress(t *testing.T) {
 	d := newTestDB(t)
 	defer d.Close()
 	op, _ := d.CreateUser("op", "pass", "admin", 0)
@@ -334,13 +371,12 @@ func TestShareIncomingServerURLUnknownNoDownload(t *testing.T) {
 	if code := postShareIncoming(t, srv, signedShareBody(t, sender, p)); code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (pending stored)", code)
 	}
-	// allow any (erroneous) background download to fire
+	// allow any background hosting hop to fire
 	time.Sleep(700 * time.Millisecond)
 
 	if got := atomic.LoadInt32(&trapHits); got != 0 {
-		t.Fatalf("trap server received %d requests, want 0 (no outgoing download)", got)
+		t.Fatalf("trap server received %d requests, want 0 (transport must use the known address)", got)
 	}
-	// row pending
 	var share *db.IncomingShare
 	shares, _ := d.ListIncomingShares()
 	for i := range shares {
@@ -349,14 +385,10 @@ func TestShareIncomingServerURLUnknownNoDownload(t *testing.T) {
 		}
 	}
 	if share == nil {
-		t.Fatal("pending row not stored")
+		t.Fatal("row not stored")
 	}
-	if share.Status != "pending" {
-		t.Fatalf("status = %q, want pending", share.Status)
-	}
-	// no auto-host
-	if rows, _ := d.ListRemoteProjects(); len(rows) != 0 {
-		t.Fatalf("auto-host must not happen with uncorroborated server_url; remote_projects=%d", len(rows))
+	if share.FromURL != known {
+		t.Fatalf("stored from_url = %q, want verified contact address %q", share.FromURL, known)
 	}
 }
 

@@ -103,11 +103,14 @@ func TestServerAutoHostsProjectFromAcceptedUser(t *testing.T) {
 		t.Fatalf("B identity: %v", berr)
 	}
 	shareBody := func() []byte {
+		// D-0.2.0: the accepted connection is the authority to host. The
+		// sender declares an unknown URL; the server must still auto-host,
+		// using the address it already has on file for this DID.
 		// signedShareBody sets FromDID=aIdent.UserID, TS and a fresh nonce.
 		return signedShareBody(t, aIdent, crypto.SignedPayload{
 			ToDID:       bIdent.UserID,
 			Token:       token,
-			ServerURL:   aSrv.URL,
+			ServerURL:   "http://unknown.example:1234",
 			ProjectID:   project.ID,
 			ProjectName: project.Name,
 			FolderPath:  "/",
