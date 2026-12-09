@@ -3870,26 +3870,30 @@ function sendToServerFromProjectTab() {
     if (pid) sendToServer(pid);
 }
 
-async function revokeFromServer(projectId) {
-    const confirmed = await ConfirmationModal.show('¿Quitar este proyecto del servidor? Se eliminarán los datos del servidor.', {
-        title: 'Quitar del servidor',
-        confirmText: 'Quitar',
-        variant: 'danger',
-    });
-    if (!confirmed) return;
+async function revokeFromServer(projectId, opts = {}) {
+    if (!opts.skipConfirmation) {
+        const confirmed = await ConfirmationModal.show('¿Quitar este proyecto del servidor? Se eliminarán los datos del servidor.', {
+            title: 'Quitar del servidor',
+            confirmText: 'Quitar',
+            variant: 'danger',
+        });
+        if (!confirmed) return;
+    }
 
     // Local revoke first (local-first).
     let serverUrls = [];
+    let revokeLocalOK = false;
     try {
         const r = await api('/api/remote-projects/revoke-local', {
             method: 'POST',
             body: JSON.stringify({ project_id: projectId }),
         });
+        revokeLocalOK = !!r.ok;
         if (r.ok) {
             const d = await r.json().catch(() => ({}));
             serverUrls = d.server_urls || [];
         }
-    } catch (e) { console.warn('revoke-local failed', e); }
+    } catch (e) { console.warn('revoke-local failed', e); revokeLocalOK = false; }
 
     // Best-effort notify each server to delete its copy.
     let ownerUrl = '';
@@ -3905,37 +3909,39 @@ async function revokeFromServer(projectId) {
     } catch (e) { ownerUrl = window.location.origin; }
     if (!ownerUrl) ownerUrl = window.location.origin;
 
+    let serverRevocationOK = true;
     for (const su of serverUrls) {
         try {
-            let peerIp = '';
-            let peerPort = 9091;
-            try {
-                const u = new URL(su);
-                peerIp = u.hostname;
-                if (u.port) peerPort = parseInt(u.port, 10) || 9091;
-            } catch (e) { peerIp = su; }
-            await api(su.replace(/\/$/, '') + '/api/remote-projects/revoke', {
+            const serverRevoke = await api(su.replace(/\/$/, '') + '/api/remote-projects/revoke', {
                 method: 'POST',
                 body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl }),
             });
-        } catch (e) { console.warn('server revoke notify failed', su, e); }
+            if (!serverRevoke.ok) serverRevocationOK = false;
+        } catch (e) { console.warn('server revoke notify failed', su, e); serverRevocationOK = false; }
     }
 
     // D-09/D-19: fusionamos el borrado de la copia alojada en esta misma accion.
     // El propietario emite delete_hosted_copy por /api/projects (sin endpoint
     // ni modal nuevos, INV-18); el hub purga BD+archivos bajo data_root y
     // cancela los cambios en vuelo con pathguard (INV-16).
+    let hostedDeleteOK = true;
     try {
-        await api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: 'DELETE' });
-    } catch (e) { console.warn('hosted-copy delete command failed', e); }
+        const hostedDelete = await api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: 'DELETE' });
+        hostedDeleteOK = !!hostedDelete.ok;
+    } catch (e) { console.warn('hosted-copy delete command failed', e); hostedDeleteOK = false; }
 
-    showToast('Proyecto quitado del servidor', 'success');
+    const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
+    if (!opts.silent) {
+        if (revocationOK) showToast('Proyecto quitado del servidor', 'success');
+        else showToast('No se pudo quitar el proyecto del servidor', 'error');
+    }
     try { await loadDashboard(); } catch (e) {}
     try { await loadContacts(); } catch (e) {}
     try {
         const tab = openTabs.find(t => t.type === 'project' && t.projectId === projectId);
         if (tab) updateProjectServerToggle(tab.id, projectId);
     } catch (e) {}
+    return revocationOK;
 }
 
 function refreshOpenProjectServerToggles() {
@@ -7316,16 +7322,14 @@ async function deleteProject() {
         } catch (e) { hosted = false; }
 
         if (hosted) {
-            let cmd;
+            let revocationOK = false;
             try {
-                cmd = await api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(currentProject.id)}`, { method: 'DELETE' });
+                revocationOK = !!(await revokeFromServer(currentProject.id, { skipConfirmation: true, silent: true }));
             } catch (e) {
-                showToast('No se pudo solicitar el borrado en el servidor; el proyecto local se conserva', 'error');
-                return;
+                revocationOK = false;
             }
-            if (!cmd.ok) {
-                const err = await cmd.json().catch(() => ({}));
-                showToast(err.error || 'No se pudo solicitar el borrado en el servidor', 'error');
+            if (!revocationOK) {
+                showToast('No se pudo quitar el proyecto del servidor; el proyecto local se conserva', 'error');
                 return;
             }
         }
@@ -7333,7 +7337,7 @@ async function deleteProject() {
         const response = await api(`/api/projects?id=${currentProject.id}`, { method: 'DELETE' });
         if (response.ok) {
             closeTab(activeTabId);
-            // INV-12: the command is parked, not yet executed by the custodian.
+            // `revoke` removes server-side copy; no stronger ack than server returned.
             showToast(hosted ? 'Proyecto eliminado; borrado en servidor solicitado' : 'Proyecto eliminado', 'success');
         } else {
             const err = await response.json();

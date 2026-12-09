@@ -19,13 +19,18 @@ function extractFunction(source: string, name: string): string {
 
 interface Call {
 	path: string;
-	options?: { method?: string };
+	options?: { method?: string; body?: string };
 }
 
-function makeDeleteProject(remoteRows: unknown[]) {
+function makeDeleteProject(remoteRows: unknown[], revokeFn?: (...args: unknown[]) => Promise<unknown>) {
 	const calls: Call[] = [];
 	const toasts: string[] = [];
+	const revokeCalls: Array<{ projectId: number; opts?: Record<string, unknown> }> = [];
 	let closed = false;
+	let revokeOrder = -1;
+	let localDeleteOrder = -1;
+	let eventOrder = 0;
+
 	const deleteProject = new Function(
 		'api',
 		'currentProject',
@@ -33,10 +38,13 @@ function makeDeleteProject(remoteRows: unknown[]) {
 		'showToast',
 		'closeTab',
 		'activeTabId',
+		'revokeFromServer',
 		`${extractFunction(appSource, 'deleteProject')}; return deleteProject;`,
 	)(
 		async (path: string, options?: { method?: string }) => {
 			calls.push({ path, options });
+			eventOrder++;
+			if (path === '/api/projects?id=7' && options?.method === 'DELETE') localDeleteOrder = eventOrder;
 			if (path === '/api/remote-projects') return { ok: true, json: async () => remoteRows };
 			return { ok: true, json: async () => ({}) };
 		},
@@ -45,52 +53,106 @@ function makeDeleteProject(remoteRows: unknown[]) {
 		(message: string) => { toasts.push(message); },
 		() => { closed = true; },
 		'tab-7',
+		revokeFn || (async (projectId: number, opts?: Record<string, unknown>) => {
+			eventOrder++;
+			revokeOrder = eventOrder;
+			revokeCalls.push({ projectId, opts });
+			return true;
+		}),
 	) as () => Promise<void>;
-	return { deleteProject, calls, toasts, isClosed: () => closed };
+	return { deleteProject, calls, toasts, revokeCalls, isClosed: () => closed, revokeOrder: () => revokeOrder, localDeleteOrder: () => localDeleteOrder };
 }
 
 describe('deleteProject purges the hosted copy (Bug 6)', () => {
-	it('enqueues delete_hosted_copy before deleting a hosted project', async () => {
+	it('revokes a hosted project on server before deleting the local project', async () => {
 		const ctx = makeDeleteProject([{ project_id: 7, server_url: 'http://server:9091', revoked_at: null }]);
 		await ctx.deleteProject();
 
-		const hosted = ctx.calls.findIndex(c => c.path.includes('action=delete_hosted_copy'));
-		const local = ctx.calls.findIndex(c => c.path === '/api/projects?id=7');
-		expect(hosted).toBeGreaterThanOrEqual(0);
-		expect(local).toBeGreaterThan(hosted);
+		expect(ctx.revokeCalls.length).toBe(1);
+		expect(ctx.revokeCalls[0].projectId).toBe(7);
+		expect(ctx.revokeCalls[0].opts).toMatchObject({ skipConfirmation: true, silent: true });
+		expect(ctx.revokeOrder()).toBeGreaterThanOrEqual(0);
+		expect(ctx.localDeleteOrder()).toBeGreaterThan(ctx.revokeOrder());
 		expect(ctx.toasts.join(' ')).toContain('borrado en servidor solicitado');
 		expect(ctx.isClosed()).toBe(true);
 	});
 
-	it('does not enqueue a hosted delete for a local-only project', async () => {
+	it('does not call revokeFromServer for a local-only project', async () => {
 		const ctx = makeDeleteProject([{ project_id: 8, server_url: 'http://server:9091' }]);
 		await ctx.deleteProject();
 
-		expect(ctx.calls.some(c => c.path.includes('delete_hosted_copy'))).toBe(false);
+		expect(ctx.revokeCalls.length).toBe(0);
 		expect(ctx.calls.some(c => c.path === '/api/projects?id=7')).toBe(true);
 		expect(ctx.toasts).toEqual(['Proyecto eliminado']);
 	});
 
-	it('does not delete locally when the hosted command cannot be parked', async () => {
-		const ctx = makeDeleteProject([{ project_id: 7, server_url: 'http://server:9091' }]);
-		// Same real function body, but the hosted command is refused.
-		const failing = new Function(
-			'api', 'currentProject', 'ConfirmationModal', 'showToast', 'closeTab', 'activeTabId',
-			`${extractFunction(appSource, 'deleteProject')}; return deleteProject;`,
+	it('does not delete locally when server revocation cannot run', async () => {
+		const ctx = makeDeleteProject(
+			[{ project_id: 7, server_url: 'http://server:9091' }],
+			async () => { throw new Error('sin custodio'); },
+		);
+		await ctx.deleteProject();
+
+		expect(ctx.toasts.join(' ')).toContain('No se pudo quitar el proyecto del servidor');
+		expect(ctx.toasts.join(' ')).not.toContain('Proyecto eliminado');
+		expect(ctx.calls.some(c => c.path === '/api/projects?id=7' && c.options?.method === 'DELETE')).toBe(false);
+	});
+
+	it('does not delete locally when server revocation returns false', async () => {
+		const ctx = makeDeleteProject(
+			[{ project_id: 7, server_url: 'http://server:9091' }],
+			async () => false,
+		);
+		await ctx.deleteProject();
+
+		expect(ctx.toasts.join(' ')).toContain('No se pudo quitar el proyecto del servidor; el proyecto local se conserva');
+		expect(ctx.calls.some(c => c.path === '/api/projects?id=7' && c.options?.method === 'DELETE')).toBe(false);
+	});
+});
+
+describe('revokeFromServer existing server purge wiring (Bug 6)', () => {
+	it('notifies every server `revoke` + existing `delete_hosted_copy`, preserving project scope + owner URL', async () => {
+		const calls: Call[] = [];
+		const revokeFromServer = new Function(
+			'api',
+			'ConfirmationModal',
+			'showToast',
+			'window',
+			'loadDashboard',
+			'loadContacts',
+			'openTabs',
+			'updateProjectServerToggle',
+			`${extractFunction(appSource, 'revokeFromServer')}; return revokeFromServer;`,
 		)(
-			async (path: string) => {
-				if (path === '/api/remote-projects') return { ok: true, json: async () => [{ project_id: 7, server_url: 'http://server:9091' }] };
-				if (path.includes('delete_hosted_copy')) return { ok: false, json: async () => ({ error: 'sin custodio' }) };
+			async (path: string, options?: { method?: string; body?: string }) => {
+				calls.push({ path, options });
+				if (path === '/api/remote-projects/revoke-local') {
+					return { ok: true, json: async () => ({ server_urls: ['http://server:9091/'] }) };
+				}
+				if (path === '/api/network/status') return { ok: true, json: async () => ({}) };
 				return { ok: true, json: async () => ({}) };
 			},
-			{ id: 7, name: 'Doc' },
-			{ show: async () => true },
-			(m: string) => ctx.toasts.push(m),
+			{ show: async () => { throw new Error('must not re-confirm'); } },
+			() => { throw new Error('must stay silent'); },
+			{ location: { origin: 'http://owner:9091', protocol: 'http:', port: '9091' } },
+			async () => {},
+			async () => {},
+			[],
 			() => {},
-			'tab-7',
-		) as () => Promise<void>;
-		await failing();
-		expect(ctx.toasts.join(' ')).toContain('sin custodio');
-		expect(ctx.toasts.join(' ')).not.toContain('Proyecto eliminado');
+		) as (projectId: number, opts?: Record<string, unknown>) => Promise<void>;
+
+		await revokeFromServer(7, { skipConfirmation: true, silent: true });
+
+		const revokeLocal = calls.find(c => c.path === '/api/remote-projects/revoke-local');
+		expect(revokeLocal?.options?.method).toBe('POST');
+		expect(JSON.parse(revokeLocal?.options?.body || '{}')).toEqual({ project_id: 7 });
+
+		const serverRevoke = calls.find(c => c.path === 'http://server:9091/api/remote-projects/revoke');
+		expect(serverRevoke?.options?.method).toBe('POST');
+		expect(JSON.parse(serverRevoke?.options?.body || '{}')).toEqual({ project_id: 7, owner_url: 'http://owner:9091' });
+
+		const hosted = calls.find(c => c.path.includes('action=delete_hosted_copy'));
+		expect(hosted?.path).toContain('id=7');
+		expect(hosted?.options?.method).toBe('DELETE');
 	});
 });

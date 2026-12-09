@@ -7576,25 +7576,30 @@ function sendToServerFromProjectTab() {
   }
   if (pid) sendToServer(pid);
 }
-async function revokeFromServer(projectId) {
-  const confirmed = await ConfirmationModal.show("\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.", {
-    title: "Quitar del servidor",
-    confirmText: "Quitar",
-    variant: "danger"
-  });
-  if (!confirmed) return;
+async function revokeFromServer(projectId, opts = {}) {
+  if (!opts.skipConfirmation) {
+    const confirmed = await ConfirmationModal.show("\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.", {
+      title: "Quitar del servidor",
+      confirmText: "Quitar",
+      variant: "danger"
+    });
+    if (!confirmed) return;
+  }
   let serverUrls = [];
+  let revokeLocalOK = false;
   try {
     const r = await api2("/api/remote-projects/revoke-local", {
       method: "POST",
       body: JSON.stringify({ project_id: projectId })
     });
+    revokeLocalOK = !!r.ok;
     if (r.ok) {
       const d = await r.json().catch(() => ({}));
       serverUrls = d.server_urls || [];
     }
   } catch (e) {
     console.warn("revoke-local failed", e);
+    revokeLocalOK = false;
   }
   let ownerUrl = "";
   try {
@@ -7610,31 +7615,32 @@ async function revokeFromServer(projectId) {
     ownerUrl = window.location.origin;
   }
   if (!ownerUrl) ownerUrl = window.location.origin;
+  let serverRevocationOK = true;
   for (const su of serverUrls) {
     try {
-      let peerIp = "";
-      let peerPort = 9091;
-      try {
-        const u = new URL(su);
-        peerIp = u.hostname;
-        if (u.port) peerPort = parseInt(u.port, 10) || 9091;
-      } catch (e) {
-        peerIp = su;
-      }
-      await api2(su.replace(/\/$/, "") + "/api/remote-projects/revoke", {
+      const serverRevoke = await api2(su.replace(/\/$/, "") + "/api/remote-projects/revoke", {
         method: "POST",
         body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl })
       });
+      if (!serverRevoke.ok) serverRevocationOK = false;
     } catch (e) {
       console.warn("server revoke notify failed", su, e);
+      serverRevocationOK = false;
     }
   }
+  let hostedDeleteOK = true;
   try {
-    await api2(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: "DELETE" });
+    const hostedDelete = await api2(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: "DELETE" });
+    hostedDeleteOK = !!hostedDelete.ok;
   } catch (e) {
     console.warn("hosted-copy delete command failed", e);
+    hostedDeleteOK = false;
   }
-  showToast2("Proyecto quitado del servidor", "success");
+  const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
+  if (!opts.silent) {
+    if (revocationOK) showToast2("Proyecto quitado del servidor", "success");
+    else showToast2("No se pudo quitar el proyecto del servidor", "error");
+  }
   try {
     await loadDashboard();
   } catch (e) {
@@ -7648,6 +7654,7 @@ async function revokeFromServer(projectId) {
     if (tab) updateProjectServerToggle(tab.id, projectId);
   } catch (e) {
   }
+  return revocationOK;
 }
 function refreshOpenProjectServerToggles() {
   try {
@@ -10443,16 +10450,14 @@ async function deleteProject() {
       hosted = false;
     }
     if (hosted) {
-      let cmd;
+      let revocationOK = false;
       try {
-        cmd = await api2(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(currentProject.id)}`, { method: "DELETE" });
+        revocationOK = !!await revokeFromServer(currentProject.id, { skipConfirmation: true, silent: true });
       } catch (e) {
-        showToast2("No se pudo solicitar el borrado en el servidor; el proyecto local se conserva", "error");
-        return;
+        revocationOK = false;
       }
-      if (!cmd.ok) {
-        const err = await cmd.json().catch(() => ({}));
-        showToast2(err.error || "No se pudo solicitar el borrado en el servidor", "error");
+      if (!revocationOK) {
+        showToast2("No se pudo quitar el proyecto del servidor; el proyecto local se conserva", "error");
         return;
       }
     }
