@@ -3237,7 +3237,8 @@ function buildTransferRows(state, projects2, activity, dismissedSet) {
     const scopedActivity = activityForRp(activity, rpKey, name);
     const actionResult = st.actionResult || st.action_result || null;
     const resolved = resolveRowStatus(st, scopedActivity, actionResult);
-    if (st.active === false && resolved.status === "completado") continue;
+    if (st.active === false && resolved.status === "completado") {
+    }
     const renderedStatus = resolved.status;
     const renderedCause = resolved.cause;
     rows.push({
@@ -8795,7 +8796,7 @@ function updateTransferPanelRow(li, row) {
   const idText = String(row.rpId);
   const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, "-");
   const renderRetry = ["subiendo", "bajando", "reintentando", "fallido"].includes(row.status);
-  const renderDismiss = row.status === "fallido";
+  const renderDismiss = row.status === "fallido" || row.status === "completado";
   let actions = li.querySelector(".transfer-panel-row-actions");
   if ((renderRetry || renderDismiss) && !actions) {
     actions = document.createElement("div");

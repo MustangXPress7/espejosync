@@ -520,13 +520,13 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
         const scopedActivity = activityForRp(activity, rpKey, name);
         const actionResult = st.actionResult || st.action_result || null;
         const resolved = resolveRowStatus(st, scopedActivity, actionResult);
-        // A transfer with real completion evidence is over: the toast and the
-        // durable sync event already announced it. Keeping the row with
-        // active:false makes the panel look stuck and lets every later
-        // download accumulate another stale row. Only completed rows are
-        // terminal here — failures and retries stay visible until dismissed
-        // (INV-12: never hide a failure or invent a success).
-        if (st.active === false && resolved.status === 'completado') continue;
+        // Completed rows stay visible so the user can dismiss them. Failures
+        // and retries stay visible until dismissed too (INV-12: never hide a
+        // failure or invent a success).
+        if (st.active === false && resolved.status === 'completado') {
+            // Row is terminal completed; keep it in the list with a dismiss
+            // button so the user can clear it when ready.
+        }
         const renderedStatus = resolved.status;
         const renderedCause = resolved.cause;
 

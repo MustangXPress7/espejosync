@@ -162,17 +162,21 @@ describe('transfer-panel completed rows are terminal in the panel', () => {
 		{ id: 2, project_name: 'Proyecto B' },
 	];
 
-	it('una descarga completada con ack real deja de mostrarse', () => {
+	it('una descarga completada con ack real sigue visible para dismiss', () => {
 		const state = { 1: makeStatus({ active: false, phase: 'pull', actionResult: { ok: true } }) };
-		expect(buildTransferRows(state, projects, [], new Set())).toHaveLength(0);
+		const rows = buildTransferRows(state, projects, [], new Set());
+		expect(rows).toHaveLength(1);
+		expect(rows[0].status).toBe('completado');
 	});
 
-	it('varias transferencias completadas no dejan filas acumuladas', () => {
+	it('varias transferencias completadas se quedan visibles para dismiss', () => {
 		const state = {
 			1: makeStatus({ active: false, phase: 'pull', actionResult: { ok: true } }),
 			2: makeStatus({ active: false, phase: 'push', actionResult: { ok: true } }),
 		};
-		expect(buildTransferRows(state, projects, [], new Set())).toHaveLength(0);
+		const rows = buildTransferRows(state, projects, [], new Set());
+		expect(rows).toHaveLength(2);
+		expect(rows.every(r => r.status === 'completado')).toBe(true);
 	});
 
 	it('un fallo sigue visible hasta dismiss; no se confunde con completado', () => {

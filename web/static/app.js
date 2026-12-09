@@ -5370,7 +5370,7 @@ function updateTransferPanelRow(li, row) {
     const idText = String(row.rpId);
     const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, '-');
     const renderRetry = ['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status);
-    const renderDismiss = row.status === 'fallido';
+    const renderDismiss = row.status === 'fallido' || row.status === 'completado';
     let actions = li.querySelector('.transfer-panel-row-actions');
 
     if ((renderRetry || renderDismiss) && !actions) {
