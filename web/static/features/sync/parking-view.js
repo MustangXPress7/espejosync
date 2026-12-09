@@ -236,6 +236,65 @@ export function resolveAuthorLabel(change) {
         || 'Colaborador';
 }
 
+// 24.6-02 (D-24.6-04/10/11): pending-membership linked decisions. Reuses
+// existing parking + member surfaces; no new renderer. `pendingMemberships`
+// comes from the additive backend field; `parkingRows` (optional) lets a pure
+// caller recompute counts keyed by normalized DID. `approvedDIDs` (optional
+// array of already-approved normalized DIDs) filters resolved entries.
+export function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs) {
+    const list = Array.isArray(pendingMemberships) ? pendingMemberships : [];
+    const approved = new Set((Array.isArray(approvedDIDs) ? approvedDIDs : []).map(d => normalizeDidKey(String(d))));
+    const norm = (v) => normalizeDidKey(typeof v === 'string' ? v : '');
+    const recompute = Array.isArray(parkingRows);
+    const parked = recompute ? parkingRows.filter(Boolean) : [];
+
+    const result = [];
+    for (const entry of list) {
+        if (!entry || typeof entry !== 'object') continue;
+        const did = typeof entry.did === 'string' ? entry.did : '';
+        const key = norm(did);
+        if (!key || approved.has(key)) continue;
+        let count = Number(entry.pending_count);
+        let changeIds = Array.isArray(entry.change_ids) ? entry.change_ids : [];
+        if (recompute) {
+            const ids = parked
+                .filter(p => norm(p.author_did || p.authorDID || '') === key)
+                .map(p => p.change_id ?? p.id ?? p.ChangeID)
+                .filter(v => v != null);
+            count = ids.length;
+            changeIds = ids;
+        }
+        if (!Number.isFinite(count) || count <= 0) {
+            // Backend-only input: trust the provided count when recompute
+            // isn't possible.
+            count = Number(entry.pending_count) || 0;
+        }
+        if (count <= 0 && changeIds.length === 0) continue;
+        result.push({
+            did,
+            count: count || changeIds.length,
+            changeIds,
+            label: `${count || changeIds.length} cambios pendientes`.replace(/^1 cambios/, '1 cambio'),
+        });
+    }
+    return result;
+}
+
+function normalizeDidKey(s) {
+    const t = (s || '').trim();
+    const m = t.match(/^did_ed25519_(.*)$/i);
+    return (m ? 'did:ed25519:' + m[1] : t).toLowerCase();
+}
+
+export function membershipPendingLinkHtml(summary, escapeHtmlFn) {
+    const esc = escapeHtmlFn || ((s) => String(s));
+    if (!summary || typeof summary !== 'object' || !(summary.count > 0)) return '';
+    const label = `${summary.count} cambio${summary.count === 1 ? '' : 's'} pendiente${summary.count === 1 ? '' : 's'}`;
+    const did = typeof summary.did === 'string' ? summary.did : '';
+    const title = did ? `Ver membresía pendiente para ${did}` : 'Ver membresía pendiente';
+    return `<a href="#" class="membership-pending-link" data-did="${esc(did)}" title="${esc(title)}">${esc(label)}</a>`;
+}
+
 // --- Aviso de capacidad persistente (D-18 / INV-12) -------------------------
 
 /**

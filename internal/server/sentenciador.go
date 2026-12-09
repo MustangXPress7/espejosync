@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"espejosync/internal/db"
 )
@@ -13,6 +14,77 @@ import (
 // project-level capability: a change can only be permanently excluded when the
 // backend actually tracked its content hash. No permission is inferred on the
 // client (D-22/INV-11).
+// computePendingMemberships (24.6 D-24.6-04/10/11) derives, in read time,
+// parked changes whose real author DID has no `approved` membership, grouped
+// by normalized DID. It scans the EXISTING parking rows; it writes nothing,
+// adds no kind, no queue, no `remote_project_members.status='pending'`. The
+// authority resolves each entry with `resolve_membership` include/exclude.
+func computePendingMemberships(database *db.Database, projectID int64) []map[string]interface{} {
+	out := []map[string]interface{}{}
+	if database == nil || projectID <= 0 {
+		return out
+	}
+	normKey := func(s string) string {
+		return strings.ToLower(strings.TrimSpace(normalizeInviteDID(s)))
+	}
+	approved := map[string]bool{}
+	if members, err := database.GetRemoteProjectMembers(projectID); err == nil {
+		for _, m := range members {
+			if m.Status == "approved" && strings.TrimSpace(m.DID) != "" {
+				approved[normKey(m.DID)] = true
+			}
+		}
+	}
+	type acc struct {
+		did string
+		ids []int64
+	}
+	byDID := map[string]*acc{}
+	order := []string{}
+	rows, err := database.Query(
+		`SELECT id, COALESCE(author_did,'') FROM parking
+		 WHERE project_id = ? AND source = 'pending_changes' AND raw_status = 'pending' AND COALESCE(author_did,'') != ''
+		 ORDER BY created_at ASC`, projectID,
+	)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			var did string
+			if err := rows.Scan(&id, &did); err != nil {
+				continue
+			}
+			k := normKey(did)
+			if k == "" {
+				continue
+			}
+			a, ok := byDID[k]
+			if !ok {
+				a = &acc{did: strings.TrimSpace(did)}
+				byDID[k] = a
+				order = append(order, k)
+			}
+			a.ids = append(a.ids, id)
+		}
+	}
+	for _, k := range order {
+		if approved[k] {
+			continue
+		}
+		a := byDID[k]
+		ids := a.ids
+		if ids == nil {
+			ids = []int64{}
+		}
+		out = append(out, map[string]interface{}{
+			"did":           a.did,
+			"change_ids":    ids,
+			"pending_count": len(ids),
+		})
+	}
+	return out
+}
+
 func projectCanExclude(database *db.Database, projectID int64) bool {
 	pending, err := database.GetPendingChanges(projectID)
 	if err != nil {
@@ -112,11 +184,12 @@ func (h *SyncHandler) handleDecisionMatrix(w http.ResponseWriter, r *http.Reques
 
 	// Build response (additive: role, user_id and changes are untouched)
 	response := map[string]any{
-		"project_id":   projectID,
-		"role":         role,
-		"user_id":      requesterUserID,
-		"changes":      matrix,
-		"capabilities": capabilities,
+		"project_id":         projectID,
+		"role":               role,
+		"user_id":            requesterUserID,
+		"changes":            matrix,
+		"capabilities":       capabilities,
+		"pending_memberships": computePendingMemberships(h.Database, projectID),
 	}
 
 	w.Header().Set("Content-Type", "application/json")

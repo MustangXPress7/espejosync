@@ -1122,6 +1122,51 @@ function resolveAuthorLabel(change) {
   const pick = (v) => typeof v === "string" ? v.trim() : "";
   return pick(change.author_display_name) || pick(change.author_did) || pick(change.collaborator_display_name) || "Colaborador";
 }
+function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs) {
+  const list = Array.isArray(pendingMemberships) ? pendingMemberships : [];
+  const approved = new Set((Array.isArray(approvedDIDs) ? approvedDIDs : []).map((d) => normalizeDidKey(String(d))));
+  const norm = (v) => normalizeDidKey(typeof v === "string" ? v : "");
+  const recompute = Array.isArray(parkingRows);
+  const parked = recompute ? parkingRows.filter(Boolean) : [];
+  const result = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object") continue;
+    const did = typeof entry.did === "string" ? entry.did : "";
+    const key = norm(did);
+    if (!key || approved.has(key)) continue;
+    let count = Number(entry.pending_count);
+    let changeIds = Array.isArray(entry.change_ids) ? entry.change_ids : [];
+    if (recompute) {
+      const ids = parked.filter((p) => norm(p.author_did || p.authorDID || "") === key).map((p) => p.change_id ?? p.id ?? p.ChangeID).filter((v) => v != null);
+      count = ids.length;
+      changeIds = ids;
+    }
+    if (!Number.isFinite(count) || count <= 0) {
+      count = Number(entry.pending_count) || 0;
+    }
+    if (count <= 0 && changeIds.length === 0) continue;
+    result.push({
+      did,
+      count: count || changeIds.length,
+      changeIds,
+      label: `${count || changeIds.length} cambios pendientes`.replace(/^1 cambios/, "1 cambio")
+    });
+  }
+  return result;
+}
+function normalizeDidKey(s) {
+  const t = (s || "").trim();
+  const m = t.match(/^did_ed25519_(.*)$/i);
+  return (m ? "did:ed25519:" + m[1] : t).toLowerCase();
+}
+function membershipPendingLinkHtml(summary, escapeHtmlFn) {
+  const esc = escapeHtmlFn || ((s) => String(s));
+  if (!summary || typeof summary !== "object" || !(summary.count > 0)) return "";
+  const label = `${summary.count} cambio${summary.count === 1 ? "" : "s"} pendiente${summary.count === 1 ? "" : "s"}`;
+  const did = typeof summary.did === "string" ? summary.did : "";
+  const title = did ? `Ver membres\xEDa pendiente para ${did}` : "Ver membres\xEDa pendiente";
+  return `<a href="#" class="membership-pending-link" data-did="${esc(did)}" title="${esc(title)}">${esc(label)}</a>`;
+}
 var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
 function getCapacityWarningText(info) {
   if (!info || typeof info !== "object") return "";
@@ -1201,7 +1246,10 @@ function activityActionLabel(action) {
     exclusion_reverted: "reintegr\xF3 en",
     permanent_refusal: "rechaz\xF3 definitivamente en revisi\xF3n",
     accepted: "acept\xF3 un cambio en",
-    rejected: "rechaz\xF3 un cambio en"
+    rejected: "rechaz\xF3 un cambio en",
+    // 24.6-02 membership resolution trace
+    membership_included: "incluy\xF3 a un miembro en",
+    membership_excluded: "no incluy\xF3 a un miembro en"
   };
   return labels[action] || String(action || "actividad");
 }
@@ -1222,6 +1270,15 @@ function activityAlertHtml(activity) {
   const when = escapeText(activityTime(a.created_at));
   const cls = a.is_new ? "activity-item activity-item-new" : "activity-item";
   return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}"><div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div><div class="activity-meta">${when}</div></div></div>`;
+}
+function membershipNoticeHtml(summary) {
+  const s = summary || {};
+  const did = typeof s.did === "string" ? s.did : "";
+  const count = Number(s.count ?? s.pending_count) || 0;
+  if (count <= 0) return "";
+  const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
+  const who = did ? " para " + did : "";
+  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label + who)}</div></div></div>`;
 }
 function alertsPageInfoLabel(visible, total) {
   const v = Number(visible) || 0;

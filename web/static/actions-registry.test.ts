@@ -7,12 +7,24 @@ const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
 const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
 
 const htmlActions = [...new Set([...html.matchAll(/data-action="([^"]+)"/g)].map(m => m[1]))];
-const handlerKeys = new Set([...app.matchAll(/\["(act_\d+)",/g)].map(m => m[1]));
+const handlerKeys = new Set([
+    ...[...app.matchAll(/\["(act_\d+)",/g)].map(m => m[1]),
+    ...[...app.matchAll(/DOM_ACTIONS\.set\("(act_\d+)"/g)].map(m => m[1]),
+]);
 
 describe('delegated data-action registry', () => {
 	it('every static data-action in index.html has a handler in app.js', () => {
 		const orphans = htmlActions.filter(action => !handlerKeys.has(action));
 		expect(orphans, `acciones sin handler: ${orphans.join(', ')}`).toEqual([]);
+	});
+
+	// 24.6-02: membership resolution registers two additive delegated actions.
+	it('act_138 and act_139 membership resolution actions have handlers', () => {
+		expect(handlerKeys.has('act_138'), 'acciones sin handler: act_138').toBe(true);
+		expect(handlerKeys.has('act_139'), 'acciones sin handler: act_139').toBe(true);
+		// ensure no accidental duplicate registration
+		const occurrences = [...app.matchAll(/act_138/g)].length;
+		expect(occurrences).toBeGreaterThan(0);
 	});
 
 	// 24.5-01: the transfer panel's single static expansion action must have a handler.

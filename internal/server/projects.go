@@ -354,6 +354,12 @@ func (h *ProjectMembersHandler) handleAdd(w http.ResponseWriter, r *http.Request
 		// direct-add may carry joiner_did for DID-first contact correlation
 		// but must never be treated as the degraded card-invite shape.
 		CardInvite bool `json:"card_invite"`
+		// 24.6 membership resolution (additive on this existing endpoint):
+		// `action:"resolve_membership"` with did + change_id + include/exclude.
+		Action   string `json:"action"`
+		DID      string `json:"did"`
+		ChangeID int64  `json:"change_id"`
+		Decision string `json:"decision"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -363,6 +369,17 @@ func (h *ProjectMembersHandler) handleAdd(w http.ResponseWriter, r *http.Request
 
 	if !h.Database.IsProjectOwner(req.ProjectID, userID) {
 		http.Error(w, `{"error":"only the owner can add members"}`, http.StatusForbidden)
+		return
+	}
+
+	// 24.6-02 (D-24.6-04/09/10/11): resolve a parked change whose real author
+	// has no `approved` membership. Connection, membership and change are three
+	// separate decisions; this only touches membership + change state, never
+	// the contact row. Authority-gated (owner check above); no new route, no
+	// new change state, no `approved` change; `include` leaves `parked`;
+	// `exclude` rejects canonically with a logged reason. No cascade.
+	if strings.TrimSpace(req.Action) == "resolve_membership" {
+		h.handleResolveMembership(w, userID, req.ProjectID, req.DID, req.ChangeID, req.Decision)
 		return
 	}
 
@@ -1044,6 +1061,76 @@ func (h *ProjectMembersHandler) refuseDegradedCardInvite(w http.ResponseWriter, 
 		"tc_addr":    tcAddr,
 		"tc_port":    tcPort,
 	})
+}
+
+// handleResolveMembership resolves a pending membership detected in read
+// time (24.6). `include` grants `approved` membership (change stays parked for
+// normal review); `exclude` denies membership and canonically rejects this
+// change with a logged reason. It never touches contacts, never approves a
+// change, never cascades, never writes `approved` as a change state.
+func (h *ProjectMembersHandler) handleResolveMembership(w http.ResponseWriter, userID, projectID int64, didRaw string, changeID int64, decision string) {
+	if projectID <= 0 || changeID <= 0 {
+		http.Error(w, `{"error":"project_id y change_id son obligatorios"}`, http.StatusBadRequest)
+		return
+	}
+	did := normalizeInviteDID(strings.TrimSpace(didRaw))
+	if !db.IsDIDShape(did) {
+		http.Error(w, `{"error":"did inválido"}`, http.StatusBadRequest)
+		return
+	}
+	if decision != "include" && decision != "exclude" {
+		http.Error(w, `{"error":"decision debe ser include o exclude"}`, http.StatusBadRequest)
+		return
+	}
+
+	change, err := h.Database.GetPendingChange(changeID)
+	if err != nil || change == nil {
+		http.Error(w, `{"error":"change not found"}`, http.StatusNotFound)
+		return
+	}
+	if change.ProjectID != projectID {
+		http.Error(w, `{"error":"change not found"}`, http.StatusNotFound)
+		return
+	}
+
+	m, merr := h.Database.GetRemoteProjectMember(projectID, did)
+	memberExists := merr == nil && m != nil
+	memberWriteDID := did
+	if memberExists {
+		memberWriteDID = m.DID
+	}
+
+	if decision == "include" {
+		if err := h.Database.AddRemoteProjectMember(projectID, nil, did, "collaborator", "approved"); err != nil {
+			http.Error(w, `{"error":"no se pudo otorgar membresía"}`, http.StatusInternalServerError)
+			return
+		}
+		if err := addProjectMemberIfAbsent(h.Database, projectID, change.UserID, "/", "rw"); err != nil {
+			slog.Warn("projects/members: failed to grant local member on include", "project_id", projectID, "change_id", changeID, "error", err)
+		}
+		_ = h.Database.LogActivity(userID, "membership_included", change.TargetPath, "Miembro incluido en el proyecto; el cambio sigue pendiente de decisión")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": "approved", "change_status": "parked"})
+		return
+	}
+
+	// exclude
+	if memberExists && m.Status != "approved" {
+		if err := h.Database.UpdateRemoteProjectMemberStatus(projectID, memberWriteDID, "revoked"); err != nil {
+			slog.Warn("projects/members: failed to revoke pending member", "project_id", projectID, "error", err)
+		}
+	}
+	if err := h.Database.WithTx(func(tx *sql.Tx) error {
+		if err := h.Database.RejectPendingChange(changeID, userID, tx); err != nil {
+			return err
+		}
+		return h.Database.LogActivity(change.UserID, "membership_excluded", change.TargetPath, "Miembro no incluido en el proyecto; cambio rechazado por la autoridad", tx)
+	}); err != nil {
+		http.Error(w, `{"error":"no se pudo rechazar el cambio"}`, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"status": "revoked", "change_status": "rejected"})
 }
 
 func (h *ProjectMembersHandler) handleRemove(w http.ResponseWriter, r *http.Request) {

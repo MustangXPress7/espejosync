@@ -3605,6 +3605,51 @@ function resolveAuthorLabel(change) {
   const pick = (v) => typeof v === "string" ? v.trim() : "";
   return pick(change.author_display_name) || pick(change.author_did) || pick(change.collaborator_display_name) || "Colaborador";
 }
+function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs) {
+  const list = Array.isArray(pendingMemberships) ? pendingMemberships : [];
+  const approved = new Set((Array.isArray(approvedDIDs) ? approvedDIDs : []).map((d) => normalizeDidKey(String(d))));
+  const norm = (v) => normalizeDidKey(typeof v === "string" ? v : "");
+  const recompute = Array.isArray(parkingRows);
+  const parked = recompute ? parkingRows.filter(Boolean) : [];
+  const result2 = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object") continue;
+    const did = typeof entry.did === "string" ? entry.did : "";
+    const key = norm(did);
+    if (!key || approved.has(key)) continue;
+    let count = Number(entry.pending_count);
+    let changeIds = Array.isArray(entry.change_ids) ? entry.change_ids : [];
+    if (recompute) {
+      const ids = parked.filter((p) => norm(p.author_did || p.authorDID || "") === key).map((p) => p.change_id ?? p.id ?? p.ChangeID).filter((v) => v != null);
+      count = ids.length;
+      changeIds = ids;
+    }
+    if (!Number.isFinite(count) || count <= 0) {
+      count = Number(entry.pending_count) || 0;
+    }
+    if (count <= 0 && changeIds.length === 0) continue;
+    result2.push({
+      did,
+      count: count || changeIds.length,
+      changeIds,
+      label: `${count || changeIds.length} cambios pendientes`.replace(/^1 cambios/, "1 cambio")
+    });
+  }
+  return result2;
+}
+function normalizeDidKey(s) {
+  const t = (s || "").trim();
+  const m = t.match(/^did_ed25519_(.*)$/i);
+  return (m ? "did:ed25519:" + m[1] : t).toLowerCase();
+}
+function membershipPendingLinkHtml(summary, escapeHtmlFn) {
+  const esc = escapeHtmlFn || ((s) => String(s));
+  if (!summary || typeof summary !== "object" || !(summary.count > 0)) return "";
+  const label = `${summary.count} cambio${summary.count === 1 ? "" : "s"} pendiente${summary.count === 1 ? "" : "s"}`;
+  const did = typeof summary.did === "string" ? summary.did : "";
+  const title = did ? `Ver membres\xEDa pendiente para ${did}` : "Ver membres\xEDa pendiente";
+  return `<a href="#" class="membership-pending-link" data-did="${esc(did)}" title="${esc(title)}">${esc(label)}</a>`;
+}
 var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
 function getCapacityWarningText(info) {
   if (!info || typeof info !== "object") return "";
@@ -4200,7 +4245,10 @@ function activityActionLabel(action) {
     exclusion_reverted: "reintegr\xF3 en",
     permanent_refusal: "rechaz\xF3 definitivamente en revisi\xF3n",
     accepted: "acept\xF3 un cambio en",
-    rejected: "rechaz\xF3 un cambio en"
+    rejected: "rechaz\xF3 un cambio en",
+    // 24.6-02 membership resolution trace
+    membership_included: "incluy\xF3 a un miembro en",
+    membership_excluded: "no incluy\xF3 a un miembro en"
   };
   return labels[action] || String(action || "actividad");
 }
@@ -4221,6 +4269,15 @@ function activityAlertHtml(activity) {
   const when = escapeText(activityTime(a.created_at));
   const cls = a.is_new ? "activity-item activity-item-new" : "activity-item";
   return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}"><div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div><div class="activity-meta">${when}</div></div></div>`;
+}
+function membershipNoticeHtml(summary) {
+  const s = summary || {};
+  const did = typeof s.did === "string" ? s.did : "";
+  const count = Number(s.count ?? s.pending_count) || 0;
+  if (count <= 0) return "";
+  const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
+  const who = did ? " para " + did : "";
+  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label + who)}</div></div></div>`;
 }
 function alertsPageInfoLabel(visible, total) {
   const v = Number(visible) || 0;
@@ -5083,6 +5140,47 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     }
   }]
 ]);
+async function resolveMembershipFromButton(ev, decision) {
+  const _this = ev && ev.target;
+  const btn = _this && _this.closest ? _this.closest('[data-action="act_138"],[data-action="act_139"]') : null;
+  if (!btn) return;
+  const did = btn.dataset.did || "";
+  const changeId = Number.parseInt(btn.dataset.changeId || "", 10);
+  const projectId = Number.parseInt(btn.dataset.projectId || "", 10);
+  if (!did || !Number.isInteger(changeId) || changeId <= 0 || !Number.isInteger(projectId) || projectId <= 0) return;
+  let resp;
+  try {
+    resp = await api2("/api/projects/members", {
+      method: "POST",
+      body: JSON.stringify({ project_id: projectId, did, change_id: changeId, action: "resolve_membership", decision })
+    });
+  } catch (e) {
+    showToast2(e && e.message || "Error al resolver la membres\xEDa", "error");
+    return;
+  }
+  if (!resp.ok) {
+    const err = await resp.json().catch(() => ({}));
+    showToast2(err.error || "No se pudo resolver la membres\xEDa", "error");
+    return;
+  }
+  showToast2(decision === "include" ? "Miembro incluido; el cambio sigue pendiente" : "Miembro no incluido; cambio rechazado", "success");
+  const container = btn.closest ? btn.closest('[id^="pd-members-"]') : null;
+  const tabId = container && container.id ? container.id.slice("pd-members-".length) : activeTabId;
+  try {
+    await loadMembersSidebar(tabId);
+  } catch (e) {
+  }
+  try {
+    if (typeof window !== "undefined" && typeof window.openChangesModal === "function") window.openChangesModal(projectId);
+  } catch (e) {
+  }
+}
+DOM_ACTIONS.set("act_138", async function invokeMembershipInclude_138(ev) {
+  await resolveMembershipFromButton(ev, "include");
+});
+DOM_ACTIONS.set("act_139", async function invokeMembershipExclude_139(ev) {
+  await resolveMembershipFromButton(ev, "exclude");
+});
 document.addEventListener("click", dispatchDomEvent);
 document.addEventListener("change", dispatchDomEvent);
 function switchTab(tabId) {
@@ -10481,6 +10579,38 @@ async function loadMembersSidebar(tabId) {
                     `;
       }).join("");
     }
+    let pendingMemberships = [];
+    try {
+      const dmResp = await api2(`/api/sync/decision-matrix?project_id=${project.id}&role=owner`);
+      if (dmResp.ok) {
+        const dm = await dmResp.json().catch(() => ({}));
+        pendingMemberships = Array.isArray(dm.pending_memberships) ? dm.pending_memberships : [];
+      }
+    } catch (e) {
+    }
+    const pendingSummaries = membershipPendingSummary(pendingMemberships, null);
+    if (authorityMembers && pendingSummaries.length > 0) {
+      html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Pendientes de inclusi\xF3n</h4>';
+      for (const s of pendingSummaries) {
+        const firstChangeId = s.changeIds && s.changeIds[0] || 0;
+        const numericChangeId = Number(firstChangeId);
+        const validChangeId = Number.isInteger(numericChangeId) && numericChangeId > 0 ? numericChangeId : 0;
+        const label = membershipPendingLinkHtml(s, escapeHtml5);
+        const displayName = escapeHtml5(shortContactDID(s.did) || s.did);
+        html += `
+                <div class="member-row membership-pending-row" data-change-id="${validChangeId}">
+                    <div class="member-info">
+                        <div class="member-name">${displayName}</div>
+                        <div class="member-folder">${label}</div>
+                    </div>
+                    <div class="invite-actions">
+                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml5(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
+                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml5(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
+                    </div>
+                </div>
+                `;
+      }
+    }
     if (authorityMembers && known && known.length > 0) {
       html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Conexiones viables</h4>';
       html += known.map((m) => {
@@ -10500,6 +10630,15 @@ async function loadMembersSidebar(tabId) {
       }).join("");
     }
     container.innerHTML = html;
+    container.querySelectorAll(".membership-pending-link").forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        try {
+          if (typeof window !== "undefined" && typeof window.openChangesModal === "function") window.openChangesModal(project.id);
+        } catch (err) {
+        }
+      });
+    });
     container.querySelectorAll('[data-action="revoke-member"]').forEach((btn) => {
       btn.addEventListener("click", (e) => {
         const userId = parseInt(e.currentTarget.dataset.userId, 10);

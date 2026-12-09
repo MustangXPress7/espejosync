@@ -33,6 +33,9 @@ export function activityActionLabel(action) {
         permanent_refusal: 'rechazó definitivamente en revisión',
         accepted: 'aceptó un cambio en',
         rejected: 'rechazó un cambio en',
+        // 24.6-02 membership resolution trace
+        membership_included: 'incluyó a un miembro en',
+        membership_excluded: 'no incluyó a un miembro en',
     };
     return labels[action] || String(action || 'actividad');
 }
@@ -63,6 +66,19 @@ export function activityAlertHtml(activity) {
     return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}">`
         + `<div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div>`
         + `<div class="activity-meta">${when}</div></div></div>`;
+}
+
+// 24.6-02 pure helper: pending-membership notice reusing `activityAlertHtml`
+// + `escapeText`; no new container, modal or panel. `summary` carries did +
+// count + optional link target.
+export function membershipNoticeHtml(summary) {
+    const s = summary || {};
+    const did = typeof s.did === 'string' ? s.did : '';
+    const count = Number(s.count ?? s.pending_count) || 0;
+    if (count <= 0) return '';
+    const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
+    const who = did ? ' para ' + did : '';
+    return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label + who)}</div></div></div>`;
 }
 
 /** Texto del pie del panel: recuento de lo que realmente se está mostrando. */

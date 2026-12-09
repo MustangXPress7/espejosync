@@ -26,7 +26,7 @@ import { parseSilencedResponse, buildSilencedBody, mergeSilencedState } from './
 // 23.19-08 (D-07/D-08): el ámbito del filtro se ajusta en la configuración del
 // Nodo ya existente; módulo puro testado, esbuild lo inlinea en este bundle.
 import { extensionRulesControlHtml, createExtensionRulesController } from './features/projects/extension-rules-settings.js';
-import { isCancellableParkingEntry, renderCancelButton, getParkingSourceLabel, getParkingSourceBadge, getParkingStateLabel, renderCapacityWarning, CAPACITY_WARNING_TEXT, getWorkspaceCopyLabel, renderWorkspaceCopiaRow } from './features/sync/parking-view.js';
+import { isCancellableParkingEntry, renderCancelButton, getParkingSourceLabel, getParkingSourceBadge, getParkingStateLabel, renderCapacityWarning, CAPACITY_WARNING_TEXT, getWorkspaceCopyLabel, renderWorkspaceCopiaRow, membershipPendingSummary, membershipPendingLinkHtml } from './features/sync/parking-view.js';
 import { decideJoinMode } from './features/server/join-mode-check.js';
 // 22.12-review (BL-02/BL-03): pure DOM-free escapers for sinks covered by
 // vitest; esbuild inlines this module into the bundle like shares-store.
@@ -934,6 +934,44 @@ const DOM_ACTIONS = new Map([
         }
     }],
 ]);
+
+// 24.6-02 membership resolution: two additive delegated actions reusing
+// `/api/projects/members`; no new route/screen. `include` = incluir membresía
+// (el cambio sigue pendiente); `exclude` = no incluir + rechazar con motivo.
+async function resolveMembershipFromButton(ev, decision) {
+    const _this = ev && ev.target;
+    const btn = _this && _this.closest ? _this.closest('[data-action="act_138"],[data-action="act_139"]') : null;
+    if (!btn) return;
+    const did = btn.dataset.did || '';
+    const changeId = Number.parseInt(btn.dataset.changeId || '', 10);
+    const projectId = Number.parseInt(btn.dataset.projectId || '', 10);
+    if (!did || !Number.isInteger(changeId) || changeId <= 0 || !Number.isInteger(projectId) || projectId <= 0) return;
+
+    let resp;
+    try {
+        resp = await api('/api/projects/members', {
+            method: 'POST',
+            body: JSON.stringify({ project_id: projectId, did, change_id: changeId, action: 'resolve_membership', decision }),
+        });
+    } catch (e) { showToast((e && e.message) || 'Error al resolver la membresía', 'error'); return; }
+    if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showToast(err.error || 'No se pudo resolver la membresía', 'error');
+        return;
+    }
+    showToast(decision === 'include'
+        ? 'Miembro incluido; el cambio sigue pendiente'
+        : 'Miembro no incluido; cambio rechazado', 'success');
+    // Sidebar + changes reload only after a real 2xx ack (INV-12).
+    const container = btn.closest ? btn.closest('[id^="pd-members-"]') : null;
+    const tabId = container && container.id ? container.id.slice('pd-members-'.length) : activeTabId;
+    try { await loadMembersSidebar(tabId); } catch (e) { /* render reload best effort */ }
+    try { if (typeof window !== 'undefined' && typeof window.openChangesModal === 'function') window.openChangesModal(projectId); } catch (e) { /* matrix reload best effort */ }
+}
+
+DOM_ACTIONS.set("act_138", async function invokeMembershipInclude_138(ev) { await resolveMembershipFromButton(ev, 'include'); });
+DOM_ACTIONS.set("act_139", async function invokeMembershipExclude_139(ev) { await resolveMembershipFromButton(ev, 'exclude'); });
+
 document.addEventListener("click", dispatchDomEvent);
 document.addEventListener("change", dispatchDomEvent);
 // ===== end delegated data-action registry =====
@@ -7473,6 +7511,42 @@ async function loadMembersSidebar(tabId) {
         // mismo owner que aún no son miembros de este — invitación rápida con
         // preselección del usuario. Solo visible para el owner, que es quien
         // puede añadir miembros.
+        // 24.6-02 pending memberships: parked changes with a real author
+        // without `approved`, grouped by DID; resolve include/exclude in this
+        // same member surface, linked to the parked change. Authority-only.
+        let pendingMemberships = [];
+        try {
+            const dmResp = await api(`/api/sync/decision-matrix?project_id=${project.id}&role=owner`);
+            if (dmResp.ok) {
+                const dm = await dmResp.json().catch(() => ({}));
+                pendingMemberships = Array.isArray(dm.pending_memberships) ? dm.pending_memberships : [];
+            }
+        } catch (e) { /* render best effort */ }
+
+        const pendingSummaries = membershipPendingSummary(pendingMemberships, null);
+        if (authorityMembers && pendingSummaries.length > 0) {
+            html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Pendientes de inclusión</h4>';
+            for (const s of pendingSummaries) {
+                const firstChangeId = (s.changeIds && s.changeIds[0]) || 0;
+                const numericChangeId = Number(firstChangeId);
+                const validChangeId = Number.isInteger(numericChangeId) && numericChangeId > 0 ? numericChangeId : 0;
+                const label = membershipPendingLinkHtml(s, escapeHtml);
+                const displayName = escapeHtml(shortContactDID(s.did) || s.did);
+                html += `
+                <div class="member-row membership-pending-row" data-change-id="${validChangeId}">
+                    <div class="member-info">
+                        <div class="member-name">${displayName}</div>
+                        <div class="member-folder">${label}</div>
+                    </div>
+                    <div class="invite-actions">
+                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
+                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
+                    </div>
+                </div>
+                `;
+            }
+        }
+
         if (authorityMembers && known && known.length > 0) {
             html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Conexiones viables</h4>';
             html += known.map(m => {
@@ -7493,6 +7567,15 @@ async function loadMembersSidebar(tabId) {
         }
 
         container.innerHTML = html;
+
+        // 24.6-02: the pending-membership link opens the change in the
+        // existing project/parking surface; no new screen.
+        container.querySelectorAll('.membership-pending-link').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                try { if (typeof window !== 'undefined' && typeof window.openChangesModal === 'function') window.openChangesModal(project.id); } catch (err) { /* best effort */ }
+            });
+        });
 
         // Event delegation for member actions
         container.querySelectorAll('[data-action="revoke-member"]').forEach(btn => {
