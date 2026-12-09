@@ -7255,10 +7255,41 @@ async function deleteProject() {
     if (!currentProject) return;
     if (!await ConfirmationModal.show(`Eliminar el proyecto "${currentProject.name}"? Esta acción no se puede deshacer.`)) return;
     try {
+        // Bug 6: a hosted project must also be purged on its custodian.
+        // Enqueue the existing delete_hosted_copy command BEFORE deleting the
+        // local row: handleDeleteHostedCopy needs the project to still exist.
+        // No new endpoint or modal (INV-18); the hub drains the command from
+        // the single parking queue (INV-05/06/16).
+        let hosted = false;
+        try {
+            const rpResp = await api('/api/remote-projects');
+            if (rpResp.ok) {
+                const rows = await rpResp.json().catch(() => []);
+                hosted = (Array.isArray(rows) ? rows : []).some(rp =>
+                    rp && rp.project_id === currentProject.id && !rp.revoked_at);
+            }
+        } catch (e) { hosted = false; }
+
+        if (hosted) {
+            let cmd;
+            try {
+                cmd = await api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(currentProject.id)}`, { method: 'DELETE' });
+            } catch (e) {
+                showToast('No se pudo solicitar el borrado en el servidor; el proyecto local se conserva', 'error');
+                return;
+            }
+            if (!cmd.ok) {
+                const err = await cmd.json().catch(() => ({}));
+                showToast(err.error || 'No se pudo solicitar el borrado en el servidor', 'error');
+                return;
+            }
+        }
+
         const response = await api(`/api/projects?id=${currentProject.id}`, { method: 'DELETE' });
         if (response.ok) {
             closeTab(activeTabId);
-            showToast('Proyecto eliminado', 'success');
+            // INV-12: the command is parked, not yet executed by the custodian.
+            showToast(hosted ? 'Proyecto eliminado; borrado en servidor solicitado' : 'Proyecto eliminado', 'success');
         } else {
             const err = await response.json();
             showToast(err.error || 'Error al eliminar proyecto', 'error');

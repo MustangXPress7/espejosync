@@ -10326,10 +10326,34 @@ async function deleteProject() {
   if (!currentProject) return;
   if (!await ConfirmationModal.show(`Eliminar el proyecto "${currentProject.name}"? Esta acci\xF3n no se puede deshacer.`)) return;
   try {
+    let hosted = false;
+    try {
+      const rpResp = await api2("/api/remote-projects");
+      if (rpResp.ok) {
+        const rows = await rpResp.json().catch(() => []);
+        hosted = (Array.isArray(rows) ? rows : []).some((rp) => rp && rp.project_id === currentProject.id && !rp.revoked_at);
+      }
+    } catch (e) {
+      hosted = false;
+    }
+    if (hosted) {
+      let cmd;
+      try {
+        cmd = await api2(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(currentProject.id)}`, { method: "DELETE" });
+      } catch (e) {
+        showToast2("No se pudo solicitar el borrado en el servidor; el proyecto local se conserva", "error");
+        return;
+      }
+      if (!cmd.ok) {
+        const err = await cmd.json().catch(() => ({}));
+        showToast2(err.error || "No se pudo solicitar el borrado en el servidor", "error");
+        return;
+      }
+    }
     const response = await api2(`/api/projects?id=${currentProject.id}`, { method: "DELETE" });
     if (response.ok) {
       closeTab(activeTabId);
-      showToast2("Proyecto eliminado", "success");
+      showToast2(hosted ? "Proyecto eliminado; borrado en servidor solicitado" : "Proyecto eliminado", "success");
     } else {
       const err = await response.json();
       showToast2(err.error || "Error al eliminar proyecto", "error");
