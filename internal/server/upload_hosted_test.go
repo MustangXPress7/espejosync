@@ -143,8 +143,9 @@ func TestHostedRemoteProjectChunkedUploadReachesParkedChange(t *testing.T) {
 	}
 }
 
-// A `remote_projects` row alone is not a grant, and a read-only/approved
-// member cannot upload unless `remote_project_members` says `approved`.
+// A `remote_projects` row alone is not a grant; upload requires matching
+// `remote_project_members` `approved`, a project-scoped verified token, or
+// local `project_members` rw.
 func TestHostedRemoteProjectChunkedUploadRequiresApprovedMember(t *testing.T) {
 	d := newTestDB(t)
 	defer d.Close()
