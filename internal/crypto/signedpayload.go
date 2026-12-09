@@ -26,6 +26,13 @@ type SignedPayload struct {
 	Nonce       string `json:"nonce"`
 	Token       string `json:"token"`
 	ServerURL   string `json:"server_url"`
+	// FromServerURL is the authority/owner's own URL, used as the return
+	// address for the accept handshake (POST /api/project/join/accept). It is
+	// kept separate from ServerURL, which for hosted projects names the
+	// custodian's URL for dial-back and downloads. FromServerURL guarantees
+	// the accept callback always reaches the authority that signed the token,
+	// never the custodian.
+	FromServerURL string `json:"from_server_url"`
 	ProjectID   int64  `json:"project_id"`
 	ProjectName string `json:"project_name"`
 	FolderPath  string `json:"folder_path"`
@@ -56,6 +63,7 @@ func CanonicalSignedPayload(p SignedPayload) ([]byte, error) {
 	p.Nonce = strings.TrimSpace(p.Nonce)
 	p.Token = strings.TrimSpace(p.Token)
 	p.ServerURL = strings.TrimSpace(p.ServerURL)
+	p.FromServerURL = strings.TrimSpace(p.FromServerURL)
 	p.ProjectName = strings.TrimSpace(p.ProjectName)
 	p.FolderPath = strings.TrimSpace(p.FolderPath)
 	p.Access = strings.TrimSpace(p.Access)

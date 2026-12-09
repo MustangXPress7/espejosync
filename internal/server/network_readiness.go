@@ -1200,17 +1200,18 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 		toDID = strings.TrimSpace(req.JoinerDID)
 	}
 	shareBody, signErr := signShareIncoming(h.database, crypto.SignedPayload{
-		ToDID:       toDID,
-		Token:       token,
-		ServerURL:   serverURL,
-		ProjectID:   shareProjectID,
-		ProjectName: projectName,
-		FolderPath:  req.FolderPath,
-		Access:      req.Access,
-		ExpiresAt:   expiresAt.Format(time.RFC3339),
-		TcAddr:      tcAddr,
-		TcPort:      tcPort,
-		FromName:    shareFromName(h.database),
+		ToDID:         toDID,
+		Token:         token,
+		ServerURL:     serverURL,
+		FromServerURL: authorityURL,
+		ProjectID:     shareProjectID,
+		ProjectName:   projectName,
+		FolderPath:    req.FolderPath,
+		Access:        req.Access,
+		ExpiresAt:     expiresAt.Format(time.RFC3339),
+		TcAddr:        tcAddr,
+		TcPort:        tcPort,
+		FromName:      shareFromName(h.database),
 	})
 	if signErr != nil {
 		slog.Warn("network/share: could not sign share-incoming", "error", signErr)
@@ -1431,7 +1432,16 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	} else {
-		share, err := h.database.CreateIncomingShare(req.Token, req.FromName, req.ServerURL, req.ProjectID, req.ProjectName, folderPath, access, expiresAt, req.TcAddr, req.TcPort, fromDID)
+		// FromServerURL is the authority/owner's own URL (return address for
+		// the accept handshake). ServerURL may be the custodian's URL for
+		// hosted projects; use FromServerURL when present so accept reaches
+		// the authority that signed the token, never the custodian. Fall back
+		// to ServerURL for shares signed before this field existed.
+		fromURL := req.ServerURL
+		if req.FromServerURL != "" {
+			fromURL = req.FromServerURL
+		}
+		share, err := h.database.CreateIncomingShare(req.Token, req.FromName, fromURL, req.ProjectID, req.ProjectName, folderPath, access, expiresAt, req.TcAddr, req.TcPort, fromDID)
 		if err != nil {
 			slog.Error("network/share-incoming: failed to store share", "error", err)
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
