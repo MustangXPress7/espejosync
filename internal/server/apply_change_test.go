@@ -3,9 +3,7 @@ package server
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -524,61 +522,4 @@ func TestApplyChangeCacheFalseNegative(t *testing.T) {
 		t.Fatalf("hash format changed: %s", contentHash)
 	}
 }
-// TestReviewHashMismatchThroughMux: end-to-end through the real mux + real gate
-// cookie, no direct handler call: a tampered staged byte -> hash mismatch ->
-// change not applied, canonical tree unchanged, change stays pending.
-func TestReviewHashMismatchThroughMux(t *testing.T) {
-	srv, mux, cookie, ownerID := reviewTestServer(t)
 
-	projDir := t.TempDir()
-	project, err := srv.database.CreateProject("ApplyMux", "", projDir, ownerID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	collab, err := srv.database.CreateUser("apply_collab", "pass", "user", 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	// canonical original
-	original := []byte("canonical original content")
-	if err := os.WriteFile(filepath.Join(projDir, "real.txt"), original, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	// staged but TAMPERED bytes; declared hash matches untampered content
-	stagedDir := filepath.Join(projDir, ".pending", strconv.FormatInt(collab.ID, 10))
-	if err := os.MkdirAll(stagedDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	declaredHash := hashOf("contenido real") // hash of the untampered intended bytes
-	if err := os.WriteFile(filepath.Join(stagedDir, "real.txt"), []byte("tampered staged bytes"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	changeID, err := srv.database.CreatePendingChangeFull(project.ID, collab.ID, "upload", "", "real.txt", "Subir real.txt", "instA", "PC-Collab", declaredHash)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	body, _ := json.Marshal(map[string]interface{}{"project_id": project.ID, "change_ids": []int64{changeID}})
-	rec := authed(t, mux, cookie, http.MethodPost, "/api/sync/review", body)
-
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("tampered staged byte should not apply; got %d (%s)", rec.Code, rec.Body.String())
-	}
-
-	// canonical tree unchanged byte-for-byte
-	if got, _ := os.ReadFile(filepath.Join(projDir, "real.txt")); string(got) != string(original) {
-		t.Fatalf("canonical tree modified after hash mismatch: %q", got)
-	}
-
-	// change not applied; still pending
-	ch, err := srv.database.GetPendingChange(changeID)
-	if err != nil {
-		t.Fatalf("change missing: %v", err)
-	}
-	if ch.Status != "pending" {
-		t.Fatalf("change not pending after mismatch: %s", ch.Status)
-	}
-}

@@ -276,8 +276,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/cert/ca", gateMW(http.HandlerFunc(s.network.handleCertCA)))
 	mux.Handle("/api/network/tls/regenerate", gateMW(http.HandlerFunc(s.network.handleTLSRegenerate)))
 	mux.Handle("/api/network/tls/custom", gateMW(http.HandlerFunc(s.network.handleTLSCustom)))
-	// Revisión del propietario (gate)
-	mux.Handle("/api/sync/review", gateMW(http.HandlerFunc(s.sync.handleReview)))
 	mux.Handle("/api/sync/decide", gateMW(http.HandlerFunc(s.sync.handleDecide)))
 	mux.Handle("/api/sync/decision-matrix", gateMW(http.HandlerFunc(s.sync.handleDecisionMatrix)))
 	mux.Handle("/api/sync/force-push", gateMW(http.HandlerFunc(s.sync.handleForcePush)))
