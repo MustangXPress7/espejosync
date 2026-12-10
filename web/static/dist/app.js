@@ -9252,7 +9252,9 @@ function renderTransferPanelState(state) {
     if (st && st.idle === true) {
       const hasProgress = (Number(st.bytes) || 0) > 0 || (Number(st.total) || 0) > 0;
       const hasPhase = st.phase === "push" || st.phase === "pull";
-      if (!hasProgress && !hasPhase) continue;
+      const isActive = st.active === true;
+      const hasAnyPhase = st.phase != null && st.phase !== "";
+      if (!hasProgress && !hasPhase && !isActive && !hasAnyPhase) continue;
     }
     renderState[key] = {
       ...st || {},
