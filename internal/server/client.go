@@ -283,15 +283,14 @@ func (c *SyncClient) streamClient() *http.Client {
 	return &http.Client{Transport: transport}
 }
 
-// clientFor returns the HTTP client to talk to a remote project. When the
-// project carries a tailcat address (0.10.3) and the ServerURL host is a
-// name (public/internet URL), requests are dialed through the embedded
-// tunnel; the owner's ServerURL is used only to build paths. With an
-// IP-literal ServerURL the dial tries direct first and falls back to the
-// tunnel (survives network changes). Without a tailcat address it behaves
-// exactly like httpClient/streamClient.
-func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
-	if rp == nil || rp.TailcatAddr == "" {
+// Dial returns the HTTP client to talk to a remote project. It is the single
+// dialer for all sync traffic: Tailcat first when the project carries a
+// Tailcat address or public hostname, LAN (direct) as the provider otherwise.
+// The stream flag selects a client without a global request deadline for bulk
+// transfers. All transport-route selection lives here (INV-14 — un solo
+// Dial(node), sin selector de modos).
+func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
+	if node == nil || node.TailcatAddr == "" {
 		if stream {
 			return c.streamClient()
 		}
@@ -305,15 +304,15 @@ func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
 	// without a re-invite. Building the transport must not create the tailcat
 	// client: it is created lazily, only when the fallback actually fires, so
 	// co-located LAN syncs never pay the relay round-trip wave.
-	if u, err := url.Parse(rp.ServerURL); err == nil && net.ParseIP(u.Hostname()) != nil {
-		dialPort := tailcatDialPort(rp)
+	if u, err := url.Parse(node.ServerURL); err == nil && net.ParseIP(u.Hostname()) != nil {
+		dialPort := tailcatDialPort(node)
 		// DID resolution is a DB read plus an in-memory peer lookup: do it
 		// once, before the first dial, so a healed LAN address is known without
 		// waiting out the stale direct probe first.
 		var didOnce stdSync.Once
 		var altAddr string
 		dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-			didOnce.Do(func() { altAddr = c.didResolvedAddr(rp, addr) })
+			didOnce.Do(func() { altAddr = c.didResolvedAddr(node, addr) })
 			start := time.Now()
 			if altAddr != "" {
 				// Race the stale stored address against the fresh DID-resolved
@@ -324,27 +323,27 @@ func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
 				elapsed := time.Since(start).Milliseconds()
 				if probeErr == nil {
 					if via == altAddr {
-						slog.Info("clientFor: LAN healed via DID-resolved address",
+						slog.Info("Dial: LAN healed via DID-resolved address",
 							"from", addr, "to", altAddr, "elapsed_ms", elapsed)
 					} else {
-						slog.Info("clientFor: direct LAN dial succeeded", "addr", addr, "elapsed_ms", elapsed)
+						slog.Info("Dial: direct LAN dial succeeded", "addr", addr, "elapsed_ms", elapsed)
 					}
 					return conn, nil
 				}
-				slog.Info("clientFor: LAN unavailable, tunnel fallback needed",
+				slog.Info("Dial: LAN unavailable, tunnel fallback needed",
 					"addr", addr, "did_addr", altAddr, "elapsed_ms", elapsed, "error", probeErr)
 			} else {
 				conn, probeErr := c.probeDirect(ctx, network, addr)
 				if probeErr == nil {
-					slog.Info("clientFor: direct LAN dial succeeded",
+					slog.Info("Dial: direct LAN dial succeeded",
 						"addr", addr, "elapsed_ms", time.Since(start).Milliseconds())
 					return conn, nil
 				}
 				// No fresh DID address: the tunnel is genuinely needed.
-				slog.Info("clientFor: LAN unavailable, tunnel fallback needed",
+				slog.Info("Dial: LAN unavailable, tunnel fallback needed",
 					"addr", addr, "elapsed_ms", time.Since(start).Milliseconds(), "error", probeErr)
 			}
-			return c.dialTailcat(ctx, rp, dialPort)
+			return c.dialTailcat(ctx, node, dialPort)
 		}
 		return c.hybridClient(dial, stream)
 	}
@@ -355,13 +354,20 @@ func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
 	// todo dial cae con 502. El puerto correcto viaja firmado en la invitación
 	// (→ remote_projects.tailcat_port).
 	// With a public hostname the tunnel is authoritative: keep the client
-	// cached from the first clientFor call (existing behavior).
-	c.tailcatClientFor(rp.TailcatAddr)
-	dialPort := tailcatDialPort(rp)
+	// cached from the first Dial call (existing behavior).
+	c.tailcatClientFor(node.TailcatAddr)
+	dialPort := tailcatDialPort(node)
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return c.dialTailcat(ctx, rp, dialPort)
+		return c.dialTailcat(ctx, node, dialPort)
 	}
 	return c.hybridClient(dial, stream)
+}
+
+// clientFor returns the HTTP client to talk to a remote project. It is a thin
+// wrapper around Dial(node) kept for callers that still reference it by name.
+// All routing logic lives in Dial.
+func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
+	return c.Dial(rp, stream)
 }
 
 // lanDialResult is the outcome of one LAN probe. addr is the dial target that
