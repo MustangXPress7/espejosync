@@ -9150,6 +9150,36 @@ function filesUpload() {
     if (input) input.click();
 }
 
+// 24.5-GAP: registro de transferencias iniciadas desde el explorador de archivos
+// para que aparezcan en el panel global de transferencias con progreso honesto.
+function registerManualTransfer(id, phase, name) {
+    const key = String(id);
+    if (transferStore.state[key] && transferStore.state[key].active === true) return;   // ya hay una en curso
+    transferStore.state[key] = {
+        active: true,
+        idle: false,
+        phase: phase || null,
+        initial: true,
+        sawActive: false,
+        startedAt: Date.now(),
+        bytes: 0,
+        total: 0,
+        manual: true,
+        sourceName: name,
+    };
+    if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
+    renderTransferPanelState(transferStore.state);
+}
+
+function updateManualTransferProgress(id, bytes, total) {
+    const key = String(id);
+    const st = transferStore.state[key];
+    if (!st || !st.manual) return;
+    st.bytes = bytes;
+    st.total = total;
+    renderTransferPanelState(transferStore.state);
+}
+
 function filesHandleUpload(fileList) {
     if (!currentProject) return;
     const formData = new FormData();
@@ -9158,17 +9188,44 @@ function filesHandleUpload(fileList) {
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/files?action=upload&project_id=${currentProject.id}`);
     showToast('Subiendo archivo(s)...', 'info', 'Transferencia', 30000);
+    registerManualTransfer(currentProject.id, 'push', currentProject.name || 'Proyecto ' + currentProject.id);
+    xhr.upload.onprogress = (ev) => {
+        if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
+    };
     xhr.onload = () => {
         if (xhr.status === 200) {
             showToast('Archivo(s) subido(s)', 'success');
+            const st = transferStore.state[String(currentProject.id)];
+            if (st && st.manual) {
+                st.active = false;
+                st.idle = true;
+                st.resolvedStatus = 'completado';
+            }
             filesLoadDir();
+            renderTransferPanelState(transferStore.state);
             return;
         }
         let msg = 'Error al subir';
         try { const data = JSON.parse(xhr.responseText || ''); if (data && data.error) msg = String(data.error); } catch (_) { /* keep generic */ }
         showToast(msg, 'error');
+        const st = transferStore.state[String(currentProject.id)];
+        if (st && st.manual) {
+            st.active = false;
+            st.idle = true;
+            st.resolvedStatus = 'fallido';
+        }
+        renderTransferPanelState(transferStore.state);
     };
-    xhr.onerror = () => showToast('Error de conexión al subir', 'error');
+    xhr.onerror = () => {
+        showToast('Error de conexión al subir', 'error');
+        const st = transferStore.state[String(currentProject.id)];
+        if (st && st.manual) {
+            st.active = false;
+            st.idle = true;
+            st.resolvedStatus = 'fallido';
+        }
+        renderTransferPanelState(transferStore.state);
+    };
     xhr.send(formData);
 }
 
