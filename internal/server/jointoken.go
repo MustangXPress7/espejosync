@@ -18,6 +18,10 @@ type JoinTokenPayload struct {
 	ServerURL   string `json:"server_url"`
 	ProjectID   int64  `json:"project_id"`
 	ProjectName string `json:"project_name"`
+	// FolderPath se conserva en el payload por compatibilidad con tokens
+	// ya emitidos, pero NO es un ambito de lectura: el grant se valida solo
+	// por project_id + access (D-24.7-06, opcion B). pull/manifest/file no
+	// filtran por carpeta.
 	FolderPath  string `json:"folder_path"`
 	Access      string `json:"access"`
 	ExpiresAt   string `json:"expires_at"`
