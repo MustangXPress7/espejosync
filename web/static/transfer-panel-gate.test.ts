@@ -6,6 +6,7 @@ const root = process.cwd();
 const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
 const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
 const css = readFileSync(resolve(root, 'web/static/style.css'), 'utf8');
+const panelSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel.js'), 'utf8');
 
 function sliceBetween(source: string, startMarker: string, endMarker: string, from = 0): string {
 	const start = source.indexOf(startMarker, from);
@@ -123,7 +124,9 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 		expect(block, 'lee data-id').toContain('btn.dataset.id');
 		expect(block, 'data-id numérico antes de usarse').toContain('/^\\d+$/.test(String(rawId))');
 		expect(block, 'toggle conmuta aria-expanded').toContain('aria-expanded');
-		expect(block, 'toggle conmuta visibilidad del detalle').toContain('detail.hidden');
+		expect(block, 'toggle delega en el único helper de expansión').toContain('setTransferPanelExpanded(!expanded)');
+		expect(app, 'el helper conmuta la visibilidad del detalle').toContain('detail.hidden = !expanded');
+		expect(app, 'el helper sincroniza aria-expanded de la pastilla').toContain("btn.setAttribute('aria-expanded', expanded ? 'true' : 'false')");
 		expect(block, 'op toggle').toContain("op === 'toggle'");
 		expect(block, 'op retry').toContain("op === 'retry'");
 		expect(block, 'op dismiss').toContain("op === 'dismiss'");
@@ -280,6 +283,31 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 	function retryStartIsPresent(value: string): boolean {
 		return value.includes("if (op === 'retry')");
 	}
+});
+
+describe('24.5-GAP: compact topbar pill, clear completed, honest cause', () => {
+	it('the only pill is the topbar button; the floating box is a compact dropdown', () => {
+		expect(html, 'falta la etiqueta compacta en la topbar').toContain('id="transfer-topbar-label"');
+		expect(html, 'la pastilla debe ser el botón de la topbar').toContain('id="btn-transferencias"');
+		expect(css, 'el panel debe anclarse bajo la topbar').toContain('top: 52px');
+		expect(ruleBodies(css, '.transfer-panel').map(flat).join('\n'), 'no puede quedar la caja flotante inferior').not.toContain('bottom: 20px');
+		expect(css, 'la pastilla interna queda oculta').toContain('.transfer-panel > .transfer-panel-pill { display: none; }');
+	});
+
+	it('completed transfers can be removed: row + state, no files, no endpoint', () => {
+		const handler = sliceBetween(app, '["act_136"', ']);');
+		expect(handler).toContain("op === 'clear'");
+		expect(handler).toContain('transferClearCompleted(id);');
+		expect(app).toContain('transferStore.clear(id);');
+		expect(app).toContain("clearBtn.dataset.op = 'clear'");
+		expect(handler).not.toContain('fetch(');
+		expect(handler).not.toContain('api(');
+	});
+
+	it('failure cause comes from the real payload before the generic fallback', () => {
+		expect(app).toContain('transferFailureCause(this.state[id], actionResult)');
+		expect(panelSource).toContain('statusPayloadCause(status) || actionResultCause(actionResult)');
+	});
 });
 
 describe('transfer-panel direction is explicit, not colour-only (GAP UI-SPEC)', () => {

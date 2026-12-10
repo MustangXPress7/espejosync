@@ -4904,22 +4904,41 @@ body[data-server-mode="pending"] .dash-columns {
 }
 
 /* ============ 24.5-01: panel global de progreso de transferencias ============ */
+/* 24.5-GAP: compact dropdown anchored under the topbar pill. The old
+   bottom-left 380px floating box is gone; the only pill is #btn-transferencias. */
 .transfer-panel {
     position: fixed;
-    bottom: 20px;
-    left: 20px;
-    right: auto;
+    top: 52px;
+    right: 12px;
+    bottom: auto;
+    left: auto;
     z-index: 3000;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px;
-    width: min(380px, calc(100vw - 32px));
-    max-width: calc(100vw - 32px);
-    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    border-radius: 8px;
+    padding: 6px;
+    width: min(300px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: min(50vh, 320px);
+    overflow-y: auto;
+    box-shadow: 0 6px 18px rgba(0,0,0,.4);
     color: var(--text);
 }
 .transfer-panel.hidden { display: none; }
+.transfer-panel > .transfer-panel-pill { display: none; }   /* topbar is the pill */
+.transfer-pill {
+    white-space: nowrap;
+    gap: 4px;
+}
+.transfer-pill-label {
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 96px;
+}
+.transfer-pill.has-active-transfer {
+    border-color: var(--accent);
+}
 .transfer-panel-pill {
     display: flex;
     align-items: center;
@@ -4963,19 +4982,39 @@ body[data-server-mode="pending"] .dash-columns {
 }
 .transfer-panel-row {
     border-top: 1px solid var(--border);
-    padding: 10px 4px;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    padding: 6px 4px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 8px;
     min-width: 0;
 }
 .transfer-panel-row-head {
+    grid-column: 1 / -1;
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: 6px;
     flex-wrap: wrap;
     min-width: 0;
 }
+.transfer-panel-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+}
+.transfer-panel-row-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.transfer-panel-row-actions button {
+    padding: 2px 6px;
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+}
+.transfer-panel-cause { grid-column: 1 / -1; }
 .transfer-panel-name {
     color: var(--text);
     font-weight: 600;
@@ -4998,8 +5037,9 @@ body[data-server-mode="pending"] .dash-columns {
 .transfer-panel-row[data-direction="push"] { background: var(--accent-soft); }
 .transfer-panel-row[data-direction="pull"] { background: var(--warning-soft); }
 .transfer-panel progress {
+    grid-column: 1 / -1;
     width: 100%;
-    height: 6px;
+    height: 4px;
     accent-color: var(--accent);
 }
 .transfer-panel-bytes,
@@ -5020,11 +5060,12 @@ body[data-server-mode="pending"] .dash-columns {
 
 @media (max-width: 768px) {
     .transfer-panel {
-        left: 12px;
-        right: 12px;
-        bottom: 12px;
-        width: auto;
-        max-width: none;
+        left: auto;
+        right: 8px;
+        top: 52px;
+        bottom: auto;
+        width: min(300px, calc(100vw - 16px));
+        max-width: calc(100vw - 16px);
     }
     .transfer-panel-list { max-height: 50vh; }
     .transfer-panel-pill {

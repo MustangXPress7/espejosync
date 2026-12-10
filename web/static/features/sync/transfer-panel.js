@@ -461,11 +461,11 @@ export function resolveRowStatus(status, activity, actionResult) {
             const failed = latestFailureAnyPhase(relevantActivity);
             if (failed) return result('fallido', failed.cause);
         }
-        return result('fallido', actionResultCause(actionResult));
+        return result('fallido', transferFailureCause(st, actionResult));
     }
 
     if (actionResult && actionResult.error && st.active !== false) {
-        return result('fallido', actionResultCause(actionResult));
+        return result('fallido', transferFailureCause(st, actionResult));
     }
     return result('neutral');
 }
@@ -479,6 +479,21 @@ function actionResultCause(actionResult) {
         actionResult.errorMessage ||
         '';
     return shortCause(raw, FALLBACK_CAUSE);
+}
+
+// The real status payload is the first source of an honest cause. Rendering
+// that payload must not collapse to the generic fallback just because an
+// action result was absent or stale (the "no se pudo completar" symptom).
+function statusPayloadCause(status) {
+    if (!status || typeof status !== 'object') return '';
+    const raw = status.cause ?? status.error ?? status.message ?? status.reason ??
+        status.detail ?? status.details ?? '';
+    if (typeof raw === 'boolean' || typeof raw === 'number') return '';
+    return shortCause(raw, '');
+}
+
+export function transferFailureCause(status, actionResult) {
+    return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
 }
 
 function latestFailureAnyPhase(activity) {

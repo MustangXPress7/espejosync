@@ -3201,10 +3201,10 @@ function resolveRowStatus(status, activity, actionResult) {
       const failed = latestFailureAnyPhase(relevantActivity);
       if (failed) return result("fallido", failed.cause);
     }
-    return result("fallido", actionResultCause(actionResult));
+    return result("fallido", transferFailureCause(st, actionResult));
   }
   if (actionResult && actionResult.error && st.active !== false) {
-    return result("fallido", actionResultCause(actionResult));
+    return result("fallido", transferFailureCause(st, actionResult));
   }
   return result("neutral");
 }
@@ -3212,6 +3212,15 @@ function actionResultCause(actionResult) {
   if (!actionResult || typeof actionResult !== "object") return FALLBACK_CAUSE;
   const raw = actionResultError(actionResult) || actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "";
   return shortCause(raw, FALLBACK_CAUSE);
+}
+function statusPayloadCause(status) {
+  if (!status || typeof status !== "object") return "";
+  const raw = status.cause ?? status.error ?? status.message ?? status.reason ?? status.detail ?? status.details ?? "";
+  if (typeof raw === "boolean" || typeof raw === "number") return "";
+  return shortCause(raw, "");
+}
+function transferFailureCause(status, actionResult) {
+  return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
 }
 function latestFailureAnyPhase(activity) {
   const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
@@ -5093,20 +5102,16 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     const _this = ev && ev.target;
     _this.parentElement.remove();
   }],
-  // 24.5-01: single action for every transfer-panel row/control. `data-op`
-  // 24.5 (UX): topbar toggle for transfer panel visibility + notification badge.
+  // 24.5-GAP: the topbar button IS the compact pill. It expands the detail
+  // dropdown; the old bottom-left floating box is gone. No second poller.
   ["act_137", function invoke_transferPanelTopbar_137() {
-    transferPanelUserHidden = !transferPanelUserHidden;
-    try {
-      localStorage.setItem("transferPanelUserHidden", transferPanelUserHidden ? "1" : "0");
-    } catch (_) {
-    }
-    renderTransferPanelState(transferStore.state);
+    setTransferPanelExpanded(!getTransferPanelExpanded());
   }],
-  // selects toggle/retry/dismiss; `data-id` (numeric) identifies the rpId.
-  // toggle flips aria-expanded + detail visibility; retry reuses the existing
-  // per-project sync flows; dismiss only hides visible status (phase 02).
-  // No own POST, no own timer, no progress fetch.
+  // 24.5-01: single action for every transfer-panel row/control. `data-op`
+  // selects toggle/retry/clear/dismiss; `data-id` (numeric) identifies the
+  // rpId. toggle flips aria-expanded + detail visibility; retry reuses the
+  // existing sync flows; clear removes a finished row and its state; dismiss
+  // only hides a failure notice. No own POST, no own timer, no progress fetch.
   ["act_136", function invoke_transferPanel_136(ev) {
     const _this = ev && ev.target;
     const btn = _this && _this.closest ? _this.closest('[data-action="act_136"]') : null;
@@ -5119,14 +5124,8 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
       if (Number.isInteger(parsedId)) id = parsedId;
     }
     if (op === "toggle") {
-      const panel = document.getElementById("transfer-panel");
-      const detail = document.getElementById("transfer-panel-detail");
-      if (!panel || !detail) return;
       const expanded = btn.getAttribute("aria-expanded") === "true";
-      const next = !expanded;
-      btn.setAttribute("aria-expanded", next ? "true" : "false");
-      detail.hidden = !next;
-      panel.classList.toggle("expanded", next);
+      setTransferPanelExpanded(!expanded);
       return;
     }
     if (op === "retry") {
@@ -5134,6 +5133,11 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
       const phase = transferStore.state[id] && transferStore.state[id].phase;
       if (phase === "pull") pullRemoteChanges(id);
       else if (phase === "push") pushRemoteChanges(id);
+      return;
+    }
+    if (op === "clear") {
+      if (id === null) return;
+      transferClearCompleted(id);
       return;
     }
     if (op === "dismiss") {
@@ -8450,6 +8454,19 @@ var transferStore = {
     delete this.completionCallbacks[String(id)];
     this.maybeStop();
   },
+  // 24.5-GAP: "eliminar descargas completadas" removes the row AND its
+  // in-memory status so no later poll can resurrect it. No file is touched
+  // and no endpoint is called; this is UI/state hygiene only (INV-18).
+  clear(id) {
+    const key = String(id);
+    delete this.state[id];
+    delete this.completionCallbacks[key];
+    if (typeof resetTransferAttempt === "function") resetTransferAttempt(key);
+    if (typeof transferActionResults === "object" && transferActionResults) delete transferActionResults[key];
+    if (typeof transferActivityCache === "object" && transferActivityCache) delete transferActivityCache[key];
+    if (typeof transferActivityLoaded === "object" && transferActivityLoaded) transferActivityLoaded.delete(key);
+    this.maybeStop();
+  },
   hasPollingWork() {
     return Object.values(this.state).some((st) => st && st.active !== false);
   },
@@ -8505,7 +8522,7 @@ var transferStore = {
       try {
         resolved = resolveRowStatus(this.state[id], activityForId, actionResult);
       } catch (_) {
-        resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
+        resolved = { status: "fallido", cause: transferFailureCause(this.state[id], actionResult) };
       }
       if (resolved.status === "fallido" || resolved.status === "reintentando" || Boolean(transferActionResults[key])) {
         await ensureTransferActivity(id, transferActivityLoaded.has(key));
@@ -8743,15 +8760,18 @@ function renderTransferPanelRow(row) {
   progress.setAttribute("max", "100");
   progress.setAttribute("aria-label", "");
   li.appendChild(progress);
+  const meta = document.createElement("div");
+  meta.className = "transfer-panel-meta";
   const bytesTotal = document.createElement("div");
   bytesTotal.className = "transfer-panel-bytes";
-  li.appendChild(bytesTotal);
+  meta.appendChild(bytesTotal);
   const pctLine = document.createElement("div");
   pctLine.className = "transfer-panel-pct";
-  li.appendChild(pctLine);
+  meta.appendChild(pctLine);
   const speed = document.createElement("div");
   speed.className = "transfer-panel-speed";
-  li.appendChild(speed);
+  meta.appendChild(speed);
+  li.appendChild(meta);
   updateTransferPanelRow(li, row);
   return li;
 }
@@ -8868,6 +8888,25 @@ function updateTransferPanelRow(li, row) {
     dismiss.textContent = "Ocultar aviso";
     dismiss.setAttribute("aria-label", `Ocultar aviso de ${row.name}`);
     dismiss.title = "Ocultar este aviso; no borra datos.";
+  }
+  let clearBtn = actions ? actions.querySelector(".transfer-panel-clear") : null;
+  const renderClear = row.status === "completado";
+  if (renderClear && !clearBtn) {
+    clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "transfer-panel-clear";
+    actions.appendChild(clearBtn);
+  } else if (!renderClear && clearBtn) {
+    clearBtn.remove();
+    clearBtn = null;
+  }
+  if (clearBtn) {
+    clearBtn.dataset.action = "act_136";
+    clearBtn.dataset.op = "clear";
+    clearBtn.dataset.id = idText;
+    clearBtn.textContent = "Eliminar";
+    clearBtn.setAttribute("aria-label", `Eliminar transferencia completada de ${row.name}`);
+    clearBtn.title = "Quitar la fila y limpiar su estado; no borra archivos.";
   }
   if (actions && actions.childNodes.length === 0) actions.remove();
 }
@@ -9089,23 +9128,78 @@ function renderTransferPanelRows(list, rows) {
     if (!seen2.has(key) && li && typeof li.remove === "function") li.remove();
   }
 }
-var transferPanelUserHidden = false;
+var transferPanelUserHidden = true;
 try {
-  transferPanelUserHidden = localStorage.getItem("transferPanelUserHidden") === "1";
+  transferPanelUserHidden = localStorage.getItem("transferPanelUserHidden") !== "0";
 } catch (_) {
+}
+var transferCleared = /* @__PURE__ */ new Set();
+try {
+  const stored = JSON.parse(localStorage.getItem("transferClearedIds") || "[]");
+  if (Array.isArray(stored)) stored.forEach((id) => {
+    const key = String(id);
+    transferCleared.add(key);
+    dismissed.add(key);
+  });
+} catch (_) {
+}
+function persistTransferCleared() {
+  try {
+    localStorage.setItem("transferClearedIds", JSON.stringify([...transferCleared]));
+  } catch (_) {
+  }
+}
+function transferClearCompleted(id) {
+  const key = String(id);
+  transferCleared.add(key);
+  dismissed.add(key);
+  persistTransferCleared();
+  transferStore.clear(id);
+  renderTransferPanelState(transferStore.state);
+}
+function getTransferPanelExpanded() {
+  return transferPanelUserHidden !== true;
+}
+function setTransferPanelExpanded(next) {
+  const toggle = document.getElementById("transfer-panel-toggle");
+  const topbar = document.getElementById("btn-transferencias");
+  if (toggle) toggle.setAttribute("aria-expanded", next ? "true" : "false");
+  if (topbar) topbar.setAttribute("aria-expanded", next ? "true" : "false");
+  transferPanelUserHidden = !next;
+  try {
+    localStorage.setItem("transferPanelUserHidden", next ? "1" : "0");
+  } catch (_) {
+  }
+  renderTransferPanelState(transferStore.state);
 }
 function syncTransferTopbarButton(rows) {
   const btn = document.getElementById("btn-transferencias");
   const badge = document.getElementById("transfer-topbar-badge");
+  const label = document.getElementById("transfer-topbar-label");
   const count = Array.isArray(rows) ? rows.length : 0;
   const activeCount = Array.isArray(rows) ? rows.filter((r) => r && (r.status === "subiendo" || r.status === "bajando" || r.status === "reintentando")).length : 0;
   if (badge) {
     badge.textContent = String(count);
     badge.classList.toggle("hidden", count === 0);
   }
+  if (label) {
+    const relevant = pickRelevantTransfer(rows || []);
+    if (relevant && count === 1) {
+      const pct = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
+      const arrow = relevant.direction === "subiendo" ? "\u2191" : relevant.direction === "bajando" ? "\u2193" : "\u21C5";
+      label.textContent = `${arrow} ${pct}`;
+    } else if (count > 1) {
+      label.textContent = `\u21C5 ${count}`;
+    } else {
+      label.textContent = "";
+    }
+  }
   if (btn) {
-    btn.setAttribute("aria-pressed", transferPanelUserHidden ? "false" : "true");
-    btn.title = transferPanelUserHidden ? "Mostrar transferencias" : "Ocultar transferencias";
+    const expanded = getTransferPanelExpanded();
+    btn.setAttribute("aria-pressed", expanded ? "true" : "false");
+    btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+    btn.setAttribute("aria-controls", "transfer-panel-detail");
+    btn.title = expanded ? "Ocultar detalle de transferencias" : "Mostrar detalle de transferencias";
     btn.classList.toggle("has-active-transfer", activeCount > 0);
   }
 }
@@ -9152,11 +9246,7 @@ function renderTransferPanelState(state) {
     announceTransferPanelChanges(rows, liveRegion);
     return;
   }
-  if (typeof transferPanelUserHidden !== "undefined" && transferPanelUserHidden) {
-    panel.classList.add("hidden");
-  } else {
-    panel.classList.remove("hidden");
-  }
+  panel.classList.toggle("hidden", !expanded);
   if (summary) {
     const relevant = pickRelevantTransfer(rows);
     const pctText = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
