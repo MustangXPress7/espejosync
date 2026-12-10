@@ -5076,8 +5076,14 @@ const transferStore = {
                 try { resolved = resolveRowStatus(this.state[id], refreshedForId, actionResult); }
                 catch (_) { resolved = { status: 'fallido', cause: 'No se pudo completar la transferencia.' }; }
             }
-            if (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === 'fallido') {
-                this.state[id] = { ...this.state[id], idle: true };
+            const realFailure = Boolean(actionResult && actionResult.error) ||
+                (transferActivityCache[key] || []).some(entry => isCurrentAttemptFailure(entry, prev.startedAt));
+            // Inactive + no current failure evidence is NOT a failure. Retire it
+            // as idle so it never renders as "fallido" or "en curso" (INV-12).
+            const cleanTerminal = resolved.status === 'completado' ||
+                (resolved.status === 'fallido' && !realFailure);
+            if (cleanTerminal || (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === 'fallido')) {
+                this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolved.status };
             }
             this.flushCompletion(id);
         }
@@ -5214,8 +5220,11 @@ function renderConnectionBlocksState(state) {
         const fill = document.getElementById(slot.barId);
         if (!line) return;
         const st = slot.storeKey !== null ? state[slot.storeKey] : null;
-        const isActivePhase = st && (st.phase === 'push' || st.phase === 'pull') && st.active !== false && !st.idle;
-        if (st && (!st.initial || isActivePhase)) {
+        const isActivePhase = Boolean(st && (st.phase === 'push' || st.phase === 'pull') && st.active !== false && !st.idle);
+        // Only a genuinely in-flight attempt may show "Enviando/Recibiendo".
+        // A settled transfer used to keep this line lit forever because
+        // `st.initial` stayed false after the first active poll.
+        if (isActivePhase) {
             const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
             const via = st.transport === 'p2p' ? ' (P2P)' : '';
             const isPush = st.phase === 'push';
@@ -5532,6 +5541,30 @@ function transferActivityType(entry) {
     return typeof raw === 'string' ? raw : String(raw || '');
 }
 
+function transferEntryAt(entry) {
+    const raw = entry?.created_at ?? entry?.createdAt ?? '';
+    if (raw == null || raw === '') return 0;
+    if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+    if (typeof raw === 'object' && typeof raw.getTime === 'function') {
+        const value = raw.getTime();
+        return Number.isFinite(value) ? value : 0;
+    }
+    const at = Date.parse(String(raw));
+    return Number.isFinite(at) ? at : 0;
+}
+
+// A failure event only justifies a live "fallido" row when it belongs to the
+// current attempt. Old durable `sync_*_failed` rows (or undated legacy ones)
+// must not keep an idle project looking broken forever.
+function isCurrentAttemptFailure(entry, startedAt) {
+    if (!entry) return false;
+    const type = transferActivityType(entry);
+    if (type !== 'sync_push_failed' && type !== 'sync_pull_failed') return false;
+    const at = transferEntryAt(entry);
+    if (!at) return false;
+    return !startedAt || at + 1000 >= startedAt;
+}
+
 function inferTransferPhaseFromActivity(activity) {
     const list = Array.isArray(activity) ? activity.filter(Boolean) : [];
     let bestType = '';
@@ -5618,6 +5651,16 @@ async function settleTransfer(id, phase, transferResult) {
     try {
         await ensureTransferActivity(id, true, false);
     } catch (_) { /* cached evidence only; resolveRowStatus stays honest */ }
+
+    // A settled attempt with no current failure evidence is finished, not
+    // "fallido". Retire it so the panel/connection line stop claiming work.
+    const activity = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+    const realFailure = Boolean(transferActionResults[key] && transferActionResults[key].error) ||
+        activity.some(entry => isCurrentAttemptFailure(entry, prev.startedAt));
+    transferStore.flushCompletion(key);
+    if (!realFailure) {
+        transferStore.state[id] = { ...transferStore.state[id], idle: true, resolvedStatus: 'completado' };
+    }
 
     renderTransferPanelState(transferStore.state);
     transferStore.maybeStop();
@@ -6795,12 +6838,14 @@ async function doRelocate(location) {
 function resolveTransferRowStatus(remoteProjectId, statusOverride = null) {
     const key = String(remoteProjectId);
     const st = statusOverride || transferStore.state[remoteProjectId] || transferStore.state[key] || { active: false, phase: null };
+    // A retired/terminal row must never produce a failure toast.
+    if (st && st.idle === true) return { status: 'neutral', cause: '' };
     const activity = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
     const actionResult = transferActionResults[key] || (st && st.actionResult) || null;
     try {
         return resolveRowStatus(st, activity, actionResult);
     } catch (_) {
-        return { status: 'fallido', cause: 'No se pudo completar la transferencia.' };
+        return { status: 'fallido', cause: transferFailureCause(st, actionResult) };
     }
 }
 

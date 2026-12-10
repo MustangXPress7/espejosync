@@ -285,6 +285,31 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 	}
 });
 
+describe('24.5-GAP: no fake in-progress or failed transfers', () => {
+	it('the per-project line only shows progress for a genuinely active attempt', () => {
+		const blockStart = app.indexOf('function renderConnectionBlocksState(');
+		const blockEnd = app.indexOf('// ==== 24.5-01: global transfer panel', blockStart);
+		const block = app.slice(blockStart, blockEnd);
+		expect(block).toContain('if (isActivePhase) {');
+		expect(block).not.toContain('if (st && (!st.initial || isActivePhase))');
+	});
+
+	it('inactive without current failure evidence is retired, never rendered as fallido', () => {
+		expect(app).toContain('function isCurrentAttemptFailure(entry, startedAt)');
+		expect(app).toContain("(resolved.status === 'fallido' && !realFailure)");
+		expect(app).toContain('idle: true, resolvedStatus: resolved.status');
+		expect(app).toContain("if (st && st.idle === true) return { status: 'neutral', cause: '' };");
+	});
+
+	it('settling a clean attempt flushes completion callbacks before retiring it', () => {
+		const start = app.indexOf('async function settleTransfer(');
+		const end = app.indexOf('async function seedTransferPollingFromRemoteProjects', start);
+		const block = app.slice(start, end);
+		expect(block).toContain('transferStore.flushCompletion(key)');
+		expect(block).toContain("idle: true, resolvedStatus: 'completado'");
+	});
+});
+
 describe('24.5-GAP: compact topbar pill, clear completed, honest cause', () => {
 	it('the only pill is the topbar button; the floating box is a compact dropdown', () => {
 		expect(html, 'falta la etiqueta compacta en la topbar').toContain('id="transfer-topbar-label"');
