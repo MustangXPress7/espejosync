@@ -10,6 +10,7 @@ import {
     activityAlertHtml,
     alertsPageInfoLabel,
     alertsEmptyHtml,
+    membershipNoticeHtml,
 } from './alerts-view.js';
 
 describe('alerts-view (bug 3: contador y panel coinciden)', () => {
@@ -53,5 +54,26 @@ describe('alerts-view (bug 3: contador y panel coinciden)', () => {
         expect(alertsEmptyHtml(false, true)).toContain('No hay alertas');
         expect(alertsEmptyHtml(false, false)).toContain('No hay más alertas');
         expect(alertsEmptyHtml(true, true)).toContain('Sin actividad de este contacto');
+    });
+});
+
+describe('membershipNoticeHtml (24.7-01: nombre de contacto resuelto, nunca DID crudo)', () => {
+    it('muestra el nombre del contacto resuelto sin exponer el DID', () => {
+        const h = membershipNoticeHtml({ did: 'did:ed25519:xyz', nombre: 'Ana', count: 1 });
+        expect(h).toContain('1 cambio pendiente');
+        expect(h).toContain('Ana');
+        expect(h).not.toContain('did:ed25519');
+    });
+
+    it('muestra Contacto desconocido cuando solo se tiene el DID del contacto', () => {
+        const h = membershipNoticeHtml({ did: 'did_ed25519_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', count: 2 });
+        expect(h).toContain('2 cambios pendientes');
+        expect(h).toContain('Contacto desconocido');
+        expect(h).not.toContain('did_ed25519');
+    });
+
+    it('esta vacia cuando no hay cambios pendientes', () => {
+        expect(membershipNoticeHtml({ did: 'did:ed25519:xyz', count: 0 })).toBe('');
+        expect(membershipNoticeHtml({})).toBe('');
     });
 });

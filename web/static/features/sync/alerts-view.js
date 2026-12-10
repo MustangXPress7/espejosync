@@ -73,12 +73,15 @@ export function activityAlertHtml(activity) {
 // count + optional link target.
 export function membershipNoticeHtml(summary) {
     const s = summary || {};
-    const did = typeof s.did === 'string' ? s.did : '';
     const count = Number(s.count ?? s.pending_count) || 0;
     if (count <= 0) return '';
     const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
-    const who = did ? ' para ' + did : '';
-    return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label + who)}</div></div></div>`;
+    // 24.7-01: nombre de contacto resuelto si el backend lo provee; solo DID ->
+    // 'Contacto desconocido'; nunca el DID crudo como texto visible.
+    const nombre = typeof s.nombre === 'string' ? s.nombre.trim() : '';
+    const did = typeof s.did === 'string' ? s.did : '';
+    const who = nombre ? ` para ${escapeText(nombre)}` : did ? ' para Contacto desconocido' : '';
+    return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label)}${who}</div></div></div>`;
 }
 
 /** Texto del pie del panel: recuento de lo que realmente se está mostrando. */

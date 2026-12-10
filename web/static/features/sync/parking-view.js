@@ -223,16 +223,15 @@ export function getParkingStateLabel(entry) {
     return result;
 }
 
-// 24.6-01 real author: the parked change's real collaborator DID/name, never
-// collapsed into the custodian/transport. Pure; rendering escapes at the
-// callsite. Order: explicit author display name -> real author DID ->
-// legacy collaborator name -> neutral fallback.
+// 24.7-01 real author: author_display_name resuelto por el backend es la
+// primera opcion; author_did solo como fallback de ultimo recurso, nunca como
+// etiqueta visible principal; sin nombre ni DID -> 'Colaborador'.
+// Pure; rendering escapes at the callsite.
 export function resolveAuthorLabel(change) {
     if (!change || typeof change !== 'object') return 'Colaborador';
     const pick = (v) => (typeof v === 'string' ? v.trim() : '');
     return pick(change.author_display_name)
         || pick(change.author_did)
-        || pick(change.collaborator_display_name)
         || 'Colaborador';
 }
 

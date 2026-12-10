@@ -58,5 +58,13 @@ describe('membership-pending (24.6-02)', () => {
 		const h = membershipNoticeHtml({ did: 'a<b', count: 2 });
 		expect(h).toContain('2 cambios pendientes');
 		expect(h).not.toContain('a<b');   // escaped
+		expect(h).toContain('Contacto desconocido'); // nunca el DID crudo
+	});
+
+	it('membershipNoticeHtml usa el nombre de contacto resuelto cuando lo hay', () => {
+		const h = membershipNoticeHtml({ did: didA, nombre: 'Ana', count: 1 });
+		expect(h).toContain('1 cambio pendiente');
+		expect(h).toContain('Ana');
+		expect(h).not.toContain(didA);
 	});
 });
