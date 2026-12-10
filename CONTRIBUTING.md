@@ -10,7 +10,7 @@ Gracias por el interés en EspejoSync.
 
 
 
-El proyecto está en **beta** (`beta 0.1.0`). La prioridad actual es estabilizar el modelo de custodia y el flujo real de sincronización.
+El proyecto está en **beta** (`beta 0.2.0`). La prioridad actual es estabilizar el modelo de custodia y el flujo real de sincronización.
 
 
 

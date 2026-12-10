@@ -16,7 +16,7 @@ permissions:
   packages: write
 
 env:
-  VERSION: beta 0.1.0
+  VERSION: beta 0.2.0
   GO_VERSION: '1.27.4'
 
 jobs:
@@ -57,9 +57,9 @@ jobs:
         run: |
           set -euo pipefail
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          out="espejosync-beta-0.1.0-windows-amd64.exe"
+          out="espejosync-beta-0.2.0-windows-amd64.exe"
           go build \
-            -ldflags="-H=windowsgui -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
+            -ldflags="-H=windowsgui -X 'espejosync/internal/server.Version=beta 0.2.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
             -o "${out}" .
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
 
@@ -136,9 +136,9 @@ jobs:
         run: |
           set -euo pipefail
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          out="espejosync-beta-0.1.0-darwin-${{ matrix.goarch }}"
+          out="espejosync-beta-0.2.0-darwin-${{ matrix.goarch }}"
           go build -buildvcs=false \
-            -ldflags="-extldflags=-Wl,-ld_classic -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
+            -ldflags="-extldflags=-Wl,-ld_classic -X 'espejosync/internal/server.Version=beta 0.2.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
             -o "${out}" .
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
 
@@ -220,20 +220,20 @@ jobs:
         run: |
           set -euo pipefail
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          out="espejosync-beta-0.1.0-linux-${{ matrix.goarch }}"
+          out="espejosync-beta-0.2.0-linux-${{ matrix.goarch }}"
           export TMPDIR="$PWD/.tmpbuild"
           mkdir -p "$TMPDIR"
           echo "== gcc/ld versions =="
           gcc --version | head -1 || true
           ld --version | head -1 || true
           echo "== try internal link mode =="
-          if go build -buildvcs=false -ldflags="-linkmode=internal -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" -o "${out}" .; then
+          if go build -buildvcs=false -ldflags="-linkmode=internal -X 'espejosync/internal/server.Version=beta 0.2.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" -o "${out}" .; then
             echo "internal link mode OK"
           else
             echo "== internal link mode failed, fallback to external =="
             rm -f "${out}"
             go build -buildvcs=false -work \
-              -ldflags="-X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
+              -ldflags="-X 'espejosync/internal/server.Version=beta 0.2.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
               -o "${out}" .
           fi
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
@@ -278,15 +278,15 @@ jobs:
           python3 - <<'PY'
           import hashlib, json, os, glob
 
-          version = "beta 0.1.0"
+          version = "beta 0.2.0"
           assets = []
           sums_lines = []
 
-          for path in sorted(glob.glob("espejosync-beta-0.1.0-*")):
+          for path in sorted(glob.glob("espejosync-beta-0.2.0-*")):
               if path.endswith(".sha256"):
                   continue
               name = os.path.basename(path)
-              stem = name[len("espejosync-beta-0.1.0-"):]
+              stem = name[len("espejosync-beta-0.2.0-"):]
               if stem.endswith(".exe"):
                   stem = stem[:-4]
               parts = stem.split("-")
@@ -322,11 +322,11 @@ jobs:
               manifest = json.load(f)
 
           by_key = {(a["os"], a["arch"]): a for a in manifest["assets"]}
-          for path in sorted(glob.glob("espejosync-beta-0.1.0-*")):
+          for path in sorted(glob.glob("espejosync-beta-0.2.0-*")):
               if path.endswith(".sha256") or path.endswith(".json") or path.endswith("SHA256SUMS"):
                   continue
               name = os.path.basename(path)
-              stem = name[len("espejosync-beta-0.1.0-"):]
+              stem = name[len("espejosync-beta-0.2.0-"):]
               if stem.endswith(".exe"):
                   stem = stem[:-4]
               parts = stem.split("-")
@@ -346,7 +346,7 @@ jobs:
                   raise SystemExit(f"hash mismatch for {name}: manifest={entry['sha256']} computed={digest}")
 
           for a in manifest["assets"]:
-              expected = "espejosync-beta-0.1.0-{}-{}{}".format(
+              expected = "espejosync-beta-0.2.0-{}-{}{}".format(
                   a["os"], a["arch"], ".exe" if a["os"] == "windows" else "")
               if not os.path.exists(expected):
                   raise SystemExit(f"missing artifact for manifest entry {a['os']}/{a['arch']}: {expected}")
@@ -373,7 +373,7 @@ jobs:
           gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" \
             --title "EspejoSync ${{ env.VERSION }}" \
             --notes "$(cat <<'EOF'
-          Beta 0.1.0 de EspejoSync (red de custodia para equipos audiovisuales).
+          Beta 0.2.0 de EspejoSync (red de custodia para equipos audiovisuales).
 
           ## Qué incluye
           - **Windows (amd64):** binario con bandeja del sistema.
@@ -397,7 +397,7 @@ jobs:
           set -euo pipefail
           cd dist
           gh release upload "${{ github.ref_name }}" --repo "${{ github.repository }}" \
-            espejosync-beta-0.1.0-* \
+            espejosync-beta-0.2.0-* \
             manifest.json \
             SHA256SUMS \
             --clobber
@@ -455,7 +455,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ env.IMAGE_NAME }}:beta-0.1.0
+            ${{ env.IMAGE_NAME }}:beta-0.2.0
             ${{ env.IMAGE_NAME }}:latest
           build-args: |
             BUILD_COMMIT=${{ github.sha }}

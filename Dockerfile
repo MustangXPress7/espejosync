@@ -17,7 +17,7 @@ ARG TARGETOS TARGETARCH
 ARG BUILD_COMMIT=docker
 ARG BUILD_DATE=unknown
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags headless \
-    -ldflags="-s -w -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=$BUILD_COMMIT -X espejosync/internal/server.BuildDate=$BUILD_DATE" \
+    -ldflags="-s -w -X 'espejosync/internal/server.Version=beta 0.2.0' -X espejosync/internal/server.Commit=$BUILD_COMMIT -X espejosync/internal/server.BuildDate=$BUILD_DATE" \
     -o espejosync .
 
 # Runtime stage

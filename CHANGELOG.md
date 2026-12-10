@@ -1,5 +1,14 @@
 ﻿# Changelog
 
+## beta 0.2.0 - 2026-12-10
+
+### Transferencias (fase 24.5)
+- Pastilla compacta en la topbar con detalle desplegable y estado vacio explicado.
+- `Eliminar` quita la fila y limpia su estado (transferencias completadas y fallidas); no borra archivos.
+- Causas reales en lugar del mensaje generico.
+- Las transferencias inactivas no aparecen como en curso ni fallidas; las fallas antiguas o huerfanas se limpian.
+- Estado honesto (INV-12); sin endpoints ni colas nuevas.
+
 ## beta 0.1.0 - 2026-06-04
 
 Primera beta pública de EspejoSync.
