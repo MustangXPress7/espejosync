@@ -167,7 +167,9 @@ que es posible.
 
 **Por qué:** los botones muertos son un bug de modelo, no de CSS.
 
-**Comprobación:** los campos `can_*` vienen del servidor; no hay `onclick` a un
+**Comprobación:** `can_*` (publicado en /api/sync/decision-matrix) es la unica
+fuente de verdad para permisos; `allowed_actions` se deriva por fila a partir
+de esos permisos y no es un segundo origen de verdad. No hay `onclick` a un
 handler que pueda devolver 403 por diseño.
 
 ## UI, eventos y transporte
@@ -214,8 +216,9 @@ flags de rollout visibles al usuario.
 **Por qué:** el menú refleja el modelo; si hay treinta opciones, hay treinta
 subsistemas.
 
-**Comprobación:** el router de settings solo admite esas tres superficies; un
-flag nuevo sin superficie es un error de revisión.
+**Comprobación:** el router de settings solo admite esas tres superficies; no
+hay flags de rollout ni surface de feature flags visible al usuario; un flag
+nuevo sin superficie es un error de revisión.
 
 ### INV-16 — Aislamiento por proyecto
 
