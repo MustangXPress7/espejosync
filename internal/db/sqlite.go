@@ -1779,27 +1779,6 @@ func (db *Database) SetInstanceName(name string) error {
 	return db.SetSetting("instance_name", name)
 }
 
-// GetReviewRevertHours returns how long a reviewed change stays revertible
-// before being auto-reverted (default 24h).
-func (db *Database) GetReviewRevertHours() int {
-	v, err := db.GetSetting("review_revert_hours")
-	if err != nil {
-		return 24
-	}
-	n, perr := strconv.Atoi(strings.TrimSpace(v))
-	if perr != nil || n <= 0 {
-		return 24
-	}
-	return n
-}
-
-func (db *Database) SetReviewRevertHours(h int) error {
-	if h <= 0 {
-		h = 24
-	}
-	return db.SetSetting("review_revert_hours", strconv.Itoa(h))
-}
-
 // DefaultFingerprintCategory returns the default category for unknown extensions.
 func (db *Database) GetDefaultFingerprintCategory() string {
 	v, err := db.GetSetting("default_fingerprint_category")
@@ -7642,52 +7621,16 @@ func (db *Database) CreatePendingChangeFullWithStagedKey(projectID, userID int64
 	)
 }
 
-// SetPendingChangeApplied marks a change as applied to the canonical tree with a
-// reversible snapshot and an auto-revert deadline.
-func (db *Database) SetPendingChangeApplied(id int64, snapshotPath string, autoRevertAt time.Time, txs ...*sql.Tx) error {
-	_, err := db.exec(firstTx(txs),
-		`UPDATE parking SET state = 'applied', raw_status = 'applied', snapshot_path = ?, applied_at = CURRENT_TIMESTAMP, auto_revert_at = ?, updated_at = CURRENT_TIMESTAMP
-		 WHERE id = ? AND source = 'pending_changes'`,
-		snapshotPath, autoRevertAt.Format(time.RFC3339), id,
-	)
-	return err
-}
-
-// SetPendingChangeAppliedNoAutoRevert marks a pending change applied without an
-// automatic-revert deadline (auto_revert_at stays NULL). Used by /api/sync/review
-// where no auto-revert window exists; only an explicit decision reverts.
-func (db *Database) SetPendingChangeAppliedNoAutoRevert(id int64, snapshotPath string, txs ...*sql.Tx) error {
+// MarkPendingChangeApplied marks a parking change as applied with a snapshot
+// and no automatic-revert deadline. Replaced SetPendingChangeApplied /
+// SetPendingChangeAppliedNoAutoRevert after the temporal review path
+// (/api/sync/review + auto-revert) was retired in favor of /api/sync/decide
+// (24.7-10).
+func (db *Database) MarkPendingChangeApplied(id int64, snapshotPath string, txs ...*sql.Tx) error {
 	_, err := db.exec(firstTx(txs),
 		`UPDATE parking SET state = 'applied', raw_status = 'applied', snapshot_path = ?, applied_at = CURRENT_TIMESTAMP, auto_revert_at = NULL, updated_at = CURRENT_TIMESTAMP
 		 WHERE id = ? AND source = 'pending_changes'`,
 		snapshotPath, id,
-	)
-	return err
-}
-
-// ListAppliedPendingChanges returns applied changes whose auto-revert deadline
-// has already passed (candidates for automatic revert).
-func (db *Database) ListAppliedPendingChanges(now time.Time) ([]PendingChange, error) {
-	rows, err := db.conn.Query(
-		`SELECT `+pendingChangeColumns+`
-		 FROM parking pc JOIN users u ON pc.user_id = u.id
-		 WHERE pc.source = 'pending_changes' AND pc.state = 'applied'
-		   AND pc.auto_revert_at IS NOT NULL AND datetime(pc.auto_revert_at) <= datetime(?)
-		 ORDER BY datetime(pc.auto_revert_at) ASC`,
-		now.Format(time.RFC3339),
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	return scanPendingChanges(rows)
-}
-
-func (db *Database) MarkPendingChangeReverted(id int64) error {
-	_, err := db.conn.Exec(
-		`UPDATE parking SET state = 'expired', raw_status = 'reverted', reviewed_at = CURRENT_TIMESTAMP, reviewed_by = 0, updated_at = CURRENT_TIMESTAMP
-		 WHERE id = ? AND source = 'pending_changes'`,
-		id,
 	)
 	return err
 }
@@ -8135,7 +8078,7 @@ func (db *Database) GetPendingChange(id int64) (*PendingChange, error) {
 	var c PendingChange
 	var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 	var reviewedBy sql.NullInt64
-	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
+	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.State, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
 		return nil, err
 	}
 	c.CanExclude = c.ContentHash != ""

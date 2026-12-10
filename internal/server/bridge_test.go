@@ -929,13 +929,15 @@ func TestBridgeStoreForwardE2E(t *testing.T) {
 		t.Fatalf("unexpected pending change: %+v", pend[0])
 	}
 
-	// Owner reviews + approves in-process (gate-decide semantics).
+	// Owner acepta la versión del colaborador (resolve/theirs, equivalente al
+    // antiguo flujo review->decide tras la retirada de /api/sync/review) y luego
+    // aprueba en decide.
 	rec := httptest.NewRecorder()
-	osrv.sync.handleReview(rec, reqWithUser("POST", "/api/sync/review",
-		fmt.Sprintf(`{"project_id":%d,"change_ids":[%d],"hours":24}`, proj.ID, pend[0].ID),
+	osrv.sync.handleResolve(rec, reqWithUser("POST", "/api/sync/resolve",
+		fmt.Sprintf(`{"project_id":%d,"change_id":%d,"resolution":"theirs"}`, proj.ID, pend[0].ID),
 		owner.ID, "application/json"))
 	if rec.Code != http.StatusOK {
-		t.Fatalf("review failed: %d (%s)", rec.Code, rec.Body.String())
+		t.Fatalf("resolve theirs failed: %d (%s)", rec.Code, rec.Body.String())
 	}
 	rec = httptest.NewRecorder()
 	osrv.sync.handleDecide(rec, reqWithUser("POST", "/api/sync/decide",

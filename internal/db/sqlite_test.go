@@ -328,8 +328,8 @@ func TestApproveAppliedChangeDeletesRow(t *testing.T) {
 		t.Fatalf("CreatePendingChangeFull failed: %v", err)
 	}
 
-	if err := d.SetPendingChangeApplied(changeID, "", time.Time{}); err != nil {
-		t.Fatalf("SetPendingChangeApplied failed: %v", err)
+	if err := d.MarkPendingChangeApplied(changeID, ""); err != nil {
+		t.Fatalf("MarkPendingChangeApplied failed: %v", err)
 	}
 
 	if err := d.ApproveAppliedChange(changeID, user.ID); err != nil {
@@ -409,8 +409,8 @@ func TestRejectPendingChangeDeletesRow(t *testing.T) {
 		t.Fatalf("CreatePendingChangeFull failed: %v", err)
 	}
 
-	if err := d.SetPendingChangeApplied(changeID, "", time.Time{}); err != nil {
-		t.Fatalf("SetPendingChangeApplied failed: %v", err)
+	if err := d.MarkPendingChangeApplied(changeID, ""); err != nil {
+		t.Fatalf("MarkPendingChangeApplied failed: %v", err)
 	}
 
 	if err := d.RejectPendingChange(changeID, user.ID); err != nil {
@@ -453,8 +453,8 @@ func TestAcceptPendingChangeDeletesRow(t *testing.T) {
 		t.Fatalf("CreatePendingChangeFull failed: %v", err)
 	}
 
-	if err := d.SetPendingChangeApplied(changeID, "", time.Time{}); err != nil {
-		t.Fatalf("SetPendingChangeApplied failed: %v", err)
+	if err := d.MarkPendingChangeApplied(changeID, ""); err != nil {
+		t.Fatalf("MarkPendingChangeApplied failed: %v", err)
 	}
 
 	if err := d.AcceptPendingChange(changeID, user.ID); err != nil {

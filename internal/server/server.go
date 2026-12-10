@@ -539,9 +539,6 @@ func (s *Server) Start() error {
 	// Start UDP discovery for LAN peer finding
 	go s.discovery.Start()
 
-	// Auto-revert scheduler for reviewed changes
-	go s.sync.RevertExpiredLoop()
-
 	// Trash sweep: an owner delete parks the collaborator's file for 7 days,
 	// then the bytes go away from both the database and the disk.
 	go TrashPurgeLoop(s.database)

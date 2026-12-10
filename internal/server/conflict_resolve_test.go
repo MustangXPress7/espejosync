@@ -369,7 +369,7 @@ func TestResolveRefusesAppliedChange(t *testing.T) {
 	projectID, ownerID, collabID, projDir := setupProject(t, d)
 
 	changeID := stageCollaboratorPush(t, d, projectID, collabID, projDir, "notas.txt", "hola\n")
-	if err := d.SetPendingChangeApplied(changeID, ".espejosync/review/1", nowPlus24h()); err != nil {
+	if err := d.MarkPendingChangeApplied(changeID, ".espejosync/review/1"); err != nil {
 		t.Fatal(err)
 	}
 

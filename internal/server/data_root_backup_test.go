@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"espejosync/internal/db"
 	"espejosync/internal/sync"
@@ -69,7 +68,7 @@ func TestReviewSnapshotUnderDataRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", "1")
-	if err := d.SetPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "1")), time.Now().Add(time.Hour)); err != nil {
+	if err := d.MarkPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "1"))); err != nil {
 		t.Fatal(err)
 	}
 	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
@@ -150,7 +149,7 @@ func TestRevertReadsFromDataRoot(t *testing.T) {
 	os.MkdirAll(userPendingDir, 0o755)
 	os.WriteFile(filepath.Join(userPendingDir, "doc.txt"), []byte("nuevo"), 0o644)
 	snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", "3")
-	d.SetPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3")), time.Now().Add(time.Hour))
+	d.MarkPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3")))
 	change, _ := d.GetPendingChange(changeID)
 	change.SnapshotPath = filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3"))
 	if err := h.applyChange(projDir, change, snapshotDir, projectID, ownerID); err != nil {

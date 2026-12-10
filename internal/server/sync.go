@@ -30,10 +30,9 @@ import (
 //
 // Endpoints mounted under GateMiddleware (owner-side actions):
 //
-//	POST /api/sync/review      — owner applies pending changes (snapshot + auto-revert)
 //	POST /api/sync/decide      — owner approves (keep) or rejects (restore) an applied change
 //	POST /api/sync/resolve     — owner resolves a conflict on an unapplied change
-//	                            (theirs | mine | merged) without entering the review window
+//	                            (theirs | mine | merged)
 //	GET  /api/sync/pending-diff — owner-side diff of a pending change against local bytes
 //	POST /api/sync/force-push  — owner enqueues a forced delivery of non-persistent files
 type SyncHandler struct {
@@ -63,8 +62,6 @@ func (h *SyncHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.handleUploadStatus(w, r)
 	case r.Method == "POST" && r.URL.Path == "/api/sync/upload/complete":
 		h.handleUploadComplete(w, r)
-	case r.Method == "POST" && r.URL.Path == "/api/sync/review":
-		h.handleReview(w, r)
 	case r.Method == "POST" && r.URL.Path == "/api/sync/decide":
 		h.handleDecide(w, r)
 	case r.Method == "POST" && r.URL.Path == "/api/sync/resolve":
@@ -1861,90 +1858,6 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
-// handleReview applies pending changes to the canonical tree with a snapshot
-// under .espejosync/review/<changeID>/ and an auto-revert deadline.
-func (h *SyncHandler) handleReview(w http.ResponseWriter, r *http.Request) {
-	// C-13/D-24.3-02: state-changing routes must not accept GET; no auto-revert.
-	if r.Method != http.MethodPost {
-		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)
-		return
-	}
-	userID := GetUserID(r)
-	var req struct {
-		ProjectID int64   `json:"project_id"`
-		ChangeIDs []int64 `json:"change_ids"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
-		return
-	}
-	if req.ProjectID == 0 || len(req.ChangeIDs) == 0 {
-		http.Error(w, `{"error":"project_id and change_ids required"}`, http.StatusBadRequest)
-		return
-	}
-	project, err := h.Database.GetProjectByID(req.ProjectID)
-	if err != nil {
-		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
-		return
-	}
-	if project.OwnerID != userID {
-		http.Error(w, `{"error":"only owner can review changes"}`, http.StatusForbidden)
-		return
-	}
-
-	projectDir := projectDirFor(project, h.StorageRoot)
-	dataRoot := filepath.Dir(h.StorageRoot)
-	if dataRoot == "" || dataRoot == "." {
-		dataRoot = filepath.Dir(projectDir)
-	}
-	projectName := filepath.Base(projectDir)
-	if projectName == "" || projectName == "." || projectName == string(filepath.Separator) {
-		projectName = project.Name
-	}
-	applied := 0
-	for _, id := range req.ChangeIDs {
-		change, err := h.Database.GetPendingChange(id)
-		if err != nil || change.ProjectID != req.ProjectID {
-			continue
-		}
-		if change.Status != "pending" {
-			continue
-		}
-		snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", fmt.Sprintf("%d", id))
-		if err := h.applyChange(projectDir, change, snapshotDir, req.ProjectID, userID); err != nil {
-			slog.Error("sync/review: apply failed", "change_id", id, "error", err)
-			continue
-		}
-		relSnapshot := filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", fmt.Sprintf("%d", id)))
-		if err := h.Database.SetPendingChangeAppliedNoAutoRevert(id, relSnapshot); err != nil {
-			slog.Error("sync/review: failed to mark change applied", "change_id", id, "error", err)
-			continue
-		}
-		applied++
-	}
-	// Hardening (G-22.12-2-4 / T-22.12-11-02): never return a silent 200
-	// applied=0 when zero requested change_ids resolve, and never apply a
-	// partial batch when some resolve and some do not. Under id collision a
-	// partially-applied batch could apply the WRONG local change.
-	if applied == 0 {
-		http.Error(w, `{"error":"no pending changes found for review"}`, http.StatusBadRequest)
-		return
-	}
-	if applied != len(req.ChangeIDs) {
-		http.Error(w, `{"error":"some requested changes could not be reviewed; none applied"}`, http.StatusBadRequest)
-		return
-	}
-	// Stamp last_ping_at so collaborators see there are new changes
-	if applied > 0 {
-		h.Database.UpdateProjectLastPingAt(req.ProjectID)
-	}
-
-	json.NewEncoder(w).Encode(map[string]interface{}{
-		"message": fmt.Sprintf("%d cambios aplicados", applied),
-		"applied": applied,
-	})
-}
-
 // handleDecide finalizes an applied change: approve keeps it, reject restores
 // the pre-review snapshot. On reject with permanent_refusal=true, creates a
 // standing exclusion anchored to the change's content hash.
@@ -2100,7 +2013,7 @@ func (h *SyncHandler) applyChange(projectDir string, change *db.PendingChange, s
 	targetRel = filepath.Clean(targetRel)
 	if err := h.createSafetyBackupIfNeeded(projectDir, projectID, targetRel, change.ContentHash); err != nil {
 		// Log but don't fail the apply — backup is best-effort safety net.
-		slog.Warn("sync/review: safety backup creation failed", "path", targetRel, "error", err)
+		slog.Warn("sync/apply: safety backup creation failed", "path", targetRel, "error", err)
 	}
 
 	switch change.Action {
@@ -2479,39 +2392,6 @@ func (h *SyncHandler) revertChange(projectDir string, change *db.PendingChange) 
 		return restore(snapPath, targetRel)
 	}
 	return nil
-}
-
-// RevertExpired reverts applied changes whose auto-revert deadline passed.
-func (h *SyncHandler) RevertExpired() {
-	changes, err := h.Database.ListAppliedPendingChanges(time.Now())
-	if err != nil {
-		return
-	}
-	for _, change := range changes {
-		project, err := h.Database.GetProjectByID(change.ProjectID)
-		if err != nil {
-			continue
-		}
-		projectDir := projectDirFor(project, h.StorageRoot)
-		if err := h.revertChange(projectDir, &change); err != nil {
-			slog.Error("sync/reaper: failed to revert change", "change_id", change.ID, "error", err)
-			continue
-		}
-		if err := h.Database.MarkPendingChangeReverted(change.ID); err != nil {
-			slog.Error("sync/reaper: failed to mark reverted", "change_id", change.ID, "error", err)
-		}
-		h.Database.LogActivity(change.UserID, "reverted", change.TargetPath,
-			fmt.Sprintf("Auto-revert: %s (sin aprobación en %dh)", change.TargetPath, h.Database.GetReviewRevertHours()))
-	}
-	slog.Info("sync/reaper: expired changes reverted", "count", len(changes))
-}
-
-// RevertExpiredLoop runs the auto-revert scheduler in a goroutine.
-func (h *SyncHandler) RevertExpiredLoop() {
-	for {
-		time.Sleep(5 * time.Minute)
-		h.RevertExpired()
-	}
 }
 
 // CopyFile copies a file from src to dst, creating parent directories as needed.
