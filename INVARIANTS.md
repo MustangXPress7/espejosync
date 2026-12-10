@@ -195,14 +195,16 @@ humo que pulsa cada botón visible y no recibe 403 ni 404.
 
 ### INV-14 — Un solo dialer
 
-Todo el transporte pasa por la misma interfaz: Tailcat primero, LAN como
-proveedor, y un motivo claro cuando no hay ruta. No hay una matriz de modos en
-la UI.
+Todo el transporte pasa por un único `Dial(node)` que decide la ruta
+(Tailcat primero, LAN como proveedor). No hay un selector de modos
+`auto|lan|tailcat` visible al usuario ni WebRTC como modo expuesto: hay una
+sola forma de conectar y un motivo claro cuando no hay ruta.
 
 **Por qué:** LAN no es un modo; es una ruta. La matriz multiplica los casos.
 
-**Comprobación:** un solo `Dial(node)`; los tests de LAN y Tailcat usan el mismo
-camino; la UI muestra "conectado por X", no un selector de transporte.
+**Comprobación:** un solo `Dial(node)` en `internal/server/client.go`; los tests
+de LAN y Tailcat usan el mismo camino; la UI muestra "conectado por X", no un
+selector de transporte.
 
 ### INV-15 — Tres superficies de opciones
 
