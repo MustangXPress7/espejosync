@@ -157,13 +157,14 @@ func (c *SyncClient) endPull(rpID int64) {
 }
 
 // IsDeferredInboxKind reports whether kind is a row the custodian parks for
-// the recipient to pull (23.18: project_invite, contact_request and the
-// hosted_copy_revoked notice). These rows travel through the existing
-// /api/sync/inbox fetch and the single renderParkingEntry projection — there
-// is no second renderer, endpoint or pull loop for them (INV-05/06/18).
+// the recipient to pull (23.18: project_invite, contact_request,
+// hosted_copy_revoked and the member_added notice). These rows travel through
+// the existing /api/sync/inbox fetch and the single renderParkingEntry
+// projection — there is no second renderer, endpoint or pull loop for them
+// (INV-05/06/18).
 func IsDeferredInboxKind(kind string) bool {
 	switch kind {
-	case "contact_request", "project_invite", "hosted_copy_revoked":
+	case "contact_request", "project_invite", "hosted_copy_revoked", "member_added":
 		return true
 	default:
 		return false
