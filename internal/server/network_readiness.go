@@ -757,42 +757,6 @@ func (h *NetworkHandler) handleDiscoveryStatus(w http.ResponseWriter, r *http.Re
 	writeNetworkJSON(w, http.StatusOK, status)
 }
 
-// handleTransport reads (GET) or updates (PUT) the large-file transport mode.
-// "auto": try WebRTC first and fall back to HTTP chunks on handshake failure.
-// "http": always use the HTTP chunk protocol. Stored per instance in settings.
-func (h *NetworkHandler) handleTransport(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case "GET":
-		mode, err := h.database.GetSetting("transport_mode")
-		if err != nil || mode == "" {
-			mode = "auto"
-		}
-		writeNetworkJSON(w, http.StatusOK, map[string]interface{}{"mode": mode})
-	case "PUT":
-		var body struct {
-			Mode string `json:"mode"`
-		}
-		if json.NewDecoder(r.Body).Decode(&body) != nil {
-			writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{"error": "cuerpo inválido"})
-			return
-		}
-		if body.Mode != "auto" && body.Mode != "http" {
-			writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
-				"error": "modo inválido: usa auto o http",
-			})
-			return
-		}
-		if err := h.database.SetSetting("transport_mode", body.Mode); err != nil {
-			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": "no se pudo guardar"})
-			return
-		}
-		slog.Info("network: transport mode set", "mode", body.Mode)
-		writeNetworkJSON(w, http.StatusOK, map[string]interface{}{"mode": body.Mode})
-	default:
-		writeNetworkJSON(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": "method not allowed"})
-	}
-}
-
 func (h *NetworkHandler) handlePair(w http.ResponseWriter, r *http.Request) {
 	writeNetworkJSON(w, http.StatusGone, map[string]interface{}{
 		"error": "pair flow replaced by share-request/share-incoming",

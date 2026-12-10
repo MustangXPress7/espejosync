@@ -271,8 +271,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/sync/upload/complete", syncAuth(http.HandlerFunc(s.sync.handleUploadComplete)))
 	// WebRTC señalización (RP-03): mismo nivel de confianza que /api/sync/*
 	mux.Handle("/api/transport/offer", syncAuth(http.HandlerFunc(s.sync.handleTransportOffer)))
-	// Modo de transporte para archivos grandes: auto (P2P con fallback) | http
-	mux.Handle("/api/network/transport", gateMW(http.HandlerFunc(s.network.handleTransport)))
 
 	// TLS: CA download + certificate management (endpoints expected by the Red tab UI)
 	mux.Handle("/api/cert/ca", gateMW(http.HandlerFunc(s.network.handleCertCA)))
