@@ -5209,8 +5209,9 @@ function renderConnectionBlocksState(state) {
             const bytes = Number(st.bytes) || 0;
             const hasBytes = st.bytes != null || st.total != null;
             line.dataset.direction = isPush ? 'push' : (isPull ? 'pull' : '');
+            const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');
             line.textContent =
-                `${isPush ? 'Enviando' : 'Recibiendo'}${via}` +
+                `${dirIcon}${isPush ? 'Enviando' : 'Recibiendo'}${via}` +
                 (pct !== null ? ` · ${pct}%` : '') +
                 (hasBytes ? ` · ${formatBytes(bytes)}` + (st.total > 0 ? ` / ${formatBytes(st.total)}` : '') : ' · iniciando...');
             if (fill) {
@@ -5259,8 +5260,9 @@ function panelDirectionLabel(direction) {
 }
 
 function panelDirectionText(direction) {
-    if (direction === 'subiendo') return 'subiendo';
-    if (direction === 'bajando') return 'bajando';
+    // Direction is carried by the arrow glyph + Spanish label, never by colour alone (GAP UI-SPEC).
+    if (direction === 'subiendo') return '↑ subiendo';
+    if (direction === 'bajando') return '↓ bajando';
     return 'sin dirección';
 }
 
@@ -5790,7 +5792,7 @@ function renderTransferPanelState(state) {
         const speedText = relevant.speed || NEUTRAL_SPEED;
         // Compact pill keeps name, honest progress, state, and honest speed;
         // speed is `formatSpeed` output (`—`, real `0 B/s`, `< 1 B/s`, or measured rate).
-        const dirLabel = relevant.direction === 'subiendo' ? 'Subiendo' : (relevant.direction === 'bajando' ? 'Bajando' : '');
+        const dirLabel = relevant.direction === 'subiendo' ? '↑ Subiendo' : (relevant.direction === 'bajando' ? '↓ Bajando' : '');
         summary.textContent = [relevant.name, dirLabel, pctText, panelStatusLabel(relevant.status), speedText].filter(Boolean).join(' · ');
     }
 

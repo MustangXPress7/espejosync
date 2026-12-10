@@ -2043,8 +2043,8 @@ dialog.alerts-panel::backdrop {
     background: conic-gradient(var(--accent) 25%, var(--border) 0);
     animation: progress-ring-spin 1s linear infinite;
 }
-.progress-ring.is-push { background: conic-gradient(#3b82f6 var(--progress), var(--border) 0); }
-.progress-ring.is-push.indeterminate { background: conic-gradient(#3b82f6 25%, var(--border) 0); }
+/* Direction is explicit via the ↑/↓ glyph and the Spanish label, not colour.
+   Push and pull share the existing accent ring; no blue upload colour. */
 @keyframes progress-ring-spin {
     to { transform: rotate(360deg); }
 }
@@ -4043,7 +4043,6 @@ dialog.mobile-user-menu::backdrop {
     margin-bottom: 8px;
     min-height: 1.2em;
 }
-.conn-progress[data-direction="push"] { color: #3b82f6; }
 
 .conn-presence {
     display: inline-flex;
@@ -4994,9 +4993,10 @@ body[data-server-mode="pending"] .dash-columns {
 .transfer-panel-row--fallido .transfer-panel-row-status { color: var(--error); }
 .transfer-panel-row--reintentando .transfer-panel-row-status { color: var(--warning); }
 .transfer-panel-row--completado .transfer-panel-row-status { color: var(--success); }
-.transfer-panel-row--subiendo .transfer-panel-row-status { color: #3b82f6; }
-.transfer-panel-row--subiendo .transfer-panel-direction { color: #3b82f6; }
-.transfer-panel-row--push .transfer-panel-direction { color: #3b82f6; }
+/* Secondary directional hint only: existing soft tokens, never colour-only
+   signalling (lilac/yellow keep their dashboard meaning in EXTRA3). */
+.transfer-panel-row[data-direction="push"] { background: var(--accent-soft); }
+.transfer-panel-row[data-direction="pull"] { background: var(--warning-soft); }
 .transfer-panel progress {
     width: 100%;
     height: 6px;

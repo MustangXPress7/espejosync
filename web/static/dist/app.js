@@ -8654,7 +8654,8 @@ function renderConnectionBlocksState(state) {
       const bytes = Number(st.bytes) || 0;
       const hasBytes = st.bytes != null || st.total != null;
       line.dataset.direction = isPush ? "push" : isPull ? "pull" : "";
-      line.textContent = `${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${formatBytes(bytes)}` + (st.total > 0 ? ` / ${formatBytes(st.total)}` : "") : " \xB7 iniciando...");
+      const dirIcon = isPush ? "\u2191 " : isPull ? "\u2193 " : "";
+      line.textContent = `${dirIcon}${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${formatBytes(bytes)}` + (st.total > 0 ? ` / ${formatBytes(st.total)}` : "") : " \xB7 iniciando...");
       if (fill) {
         fill.classList.toggle("is-push", isPush);
         fill.classList.toggle("is-pull", isPull);
@@ -8704,8 +8705,8 @@ function panelDirectionLabel(direction) {
   return "Progreso";
 }
 function panelDirectionText(direction) {
-  if (direction === "subiendo") return "subiendo";
-  if (direction === "bajando") return "bajando";
+  if (direction === "subiendo") return "\u2191 subiendo";
+  if (direction === "bajando") return "\u2193 bajando";
   return "sin direcci\xF3n";
 }
 function formatTransferBytes(value) {
@@ -9160,7 +9161,7 @@ function renderTransferPanelState(state) {
     const relevant = pickRelevantTransfer(rows);
     const pctText = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
     const speedText = relevant.speed || NEUTRAL_SPEED;
-    const dirLabel = relevant.direction === "subiendo" ? "Subiendo" : relevant.direction === "bajando" ? "Bajando" : "";
+    const dirLabel = relevant.direction === "subiendo" ? "\u2191 Subiendo" : relevant.direction === "bajando" ? "\u2193 Bajando" : "";
     summary.textContent = [relevant.name, dirLabel, pctText, panelStatusLabel(relevant.status), speedText].filter(Boolean).join(" \xB7 ");
   }
   if (list) renderTransferPanelRows(list, rows);

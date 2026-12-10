@@ -281,3 +281,32 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 		return value.includes("if (op === 'retry')");
 	}
 });
+
+describe('transfer-panel direction is explicit, not colour-only (GAP UI-SPEC)', () => {
+	it('no literal blue upload colour survives in the transfer UI', () => {
+		// Plan 04 coloured uploads #3b82f6; the later, authoritative UI-SPEC
+		// forbids blue because lilac/yellow already mean other things in EXTRA3.
+		expect(css).not.toMatch(/#3b82f6/i);
+		expect(app).not.toMatch(/#3b82f6/i);
+		expect(ruleBodies(css, '.progress-ring.is-push').map(flat).join('\n')).toBe('');
+		expect(ruleBodies(css, '.conn-progress[data-direction="push"]').map(flat).join('\n')).toBe('');
+		expect(ruleBodies(css, '.transfer-panel-row--subiendo').map(flat).join('\n')).toBe('');
+		expect(ruleBodies(css, '.transfer-panel-row--push').map(flat).join('\n')).toBe('');
+	});
+
+	it('direction is carried by an arrow glyph plus the Spanish label', () => {
+		expect(app).toContain("if (direction === 'subiendo') return '↑ subiendo';");
+		expect(app).toContain("if (direction === 'bajando') return '↓ bajando';");
+		expect(app).toContain("const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');");
+		expect(app).toContain("relevant.direction === 'subiendo' ? '↑ Subiendo'");
+		expect(app).toContain("relevant.direction === 'bajando' ? '↓ Bajando'");
+	});
+
+	it('soft directional hints reuse existing tokens; no new colour tokens', () => {
+		const pushHint = ruleBodies(css, '.transfer-panel-row[data-direction="push"]').map(flat).join('\n');
+		const pullHint = ruleBodies(css, '.transfer-panel-row[data-direction="pull"]').map(flat).join('\n');
+		expect(pushHint).toContain('background: var(--accent-soft)');
+		expect(pullHint).toContain('background: var(--warning-soft)');
+		expect(css).not.toMatch(/--(?:upload|push|pull|transfer)[-a-z]*color/i);
+	});
+});
