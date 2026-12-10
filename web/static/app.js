@@ -5085,11 +5085,13 @@ const transferStore = {
             // conclusion (completado with ack, or fallido with current failure).
             const sawActive = Boolean(prev.sawActive);
             const cleanTerminal = resolved.status === 'completado' ||
-                (resolved.status === 'fallido' && !realFailure);
-            const shouldRetire = cleanTerminal ||
-                (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === 'fallido') ||
-                (!sawActive && !hadRealTransfer && relevantActivity.length === 0);
-            if (shouldRetire && !sawActive) {
+                (resolved.status === 'fallido' && realFailure);
+            // Una fila con fase push/pull solo se retira como idle cuando hay
+            // conclusión clara: completado con acento real, o fallido con
+            // evidencia actual. Sin conclusión, se mantiene visible aunque el
+            // servidor no reporte active:true (común en subidas push).
+            const shouldRetire = cleanTerminal;
+            if (shouldRetire) {
                 this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolved.status };
             }
             this.flushCompletion(id);

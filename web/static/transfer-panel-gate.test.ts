@@ -317,7 +317,7 @@ describe('24.5-GAP: no fake in-progress or failed transfers', () => {
 
 	it('inactive without current failure evidence is retired, never rendered as fallido', () => {
 		expect(app).toContain('function isCurrentAttemptFailure(entry, startedAt)');
-		expect(app).toContain("(resolved.status === 'fallido' && !realFailure)");
+		expect(app).toContain("(resolved.status === 'fallido' && realFailure)");
 		expect(app).toContain('idle: true, resolvedStatus: resolved.status');
 		expect(app).toContain("if (st && st.idle === true) return { status: 'neutral', cause: '' };");
 	});

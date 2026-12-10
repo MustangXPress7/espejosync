@@ -8555,8 +8555,10 @@ var transferStore = {
         }
       }
       const realFailure = Boolean(actionResult && actionResult.error) || (transferActivityCache[key] || []).some((entry) => isCurrentAttemptFailure(entry, prev.startedAt));
-      const cleanTerminal = resolved.status === "completado" || resolved.status === "fallido" && !realFailure;
-      if (cleanTerminal || !hadRealTransfer && relevantActivity.length === 0 && resolved.status === "fallido") {
+      const sawActive = Boolean(prev.sawActive);
+      const cleanTerminal = resolved.status === "completado" || resolved.status === "fallido" && realFailure;
+      const shouldRetire = cleanTerminal;
+      if (shouldRetire) {
         this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolved.status };
       }
       this.flushCompletion(id);
@@ -9189,7 +9191,6 @@ function persistTransferCleared() {
 function transferClearCompleted(id) {
   const key = String(id);
   transferCleared.add(key);
-  dismissed.add(key);
   persistTransferCleared();
   transferStore.clear(id);
   renderTransferPanelState(transferStore.state);
@@ -9247,7 +9248,11 @@ function renderTransferPanelState(state) {
   const sourceState = state && typeof state === "object" ? state : {};
   const renderState = {};
   for (const [key, st] of Object.entries(sourceState)) {
-    if (st && st.idle === true) continue;
+    if (st && st.idle === true) {
+      const hasProgress = (Number(st.bytes) || 0) > 0 || (Number(st.total) || 0) > 0;
+      const hasPhase = st.phase === "push" || st.phase === "pull";
+      if (!hasProgress && !hasPhase) continue;
+    }
     renderState[key] = {
       ...st || {},
       actionResult: transferActionResults[key] || st && st.actionResult || null
@@ -9281,6 +9286,7 @@ function renderTransferPanelState(state) {
       list.replaceChildren(empty);
     }
     if (summary) summary.textContent = "Transferencias";
+    if (liveRegion) liveRegion.textContent = "";
     if (detail) detail.hidden = !expanded;
     if (list) {
       list.scrollTop = listScrollTop;
@@ -12057,6 +12063,32 @@ function filesUpload() {
   const input = getTabEl("file-input");
   if (input) input.click();
 }
+function registerManualTransfer(id, phase, name) {
+  const key = String(id);
+  if (transferStore.state[key] && transferStore.state[key].active === true) return;
+  transferStore.state[key] = {
+    active: true,
+    idle: false,
+    phase: phase || null,
+    initial: true,
+    sawActive: false,
+    startedAt: Date.now(),
+    bytes: 0,
+    total: 0,
+    manual: true,
+    sourceName: name
+  };
+  if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
+  renderTransferPanelState(transferStore.state);
+}
+function updateManualTransferProgress(id, bytes, total) {
+  const key = String(id);
+  const st = transferStore.state[key];
+  if (!st || !st.manual) return;
+  st.bytes = bytes;
+  st.total = total;
+  renderTransferPanelState(transferStore.state);
+}
 function filesHandleUpload(fileList) {
   if (!currentProject) return;
   const formData = new FormData();
@@ -12065,10 +12097,21 @@ function filesHandleUpload(fileList) {
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `/api/files?action=upload&project_id=${currentProject.id}`);
   showToast2("Subiendo archivo(s)...", "info", "Transferencia", 3e4);
+  registerManualTransfer(currentProject.id, "push", currentProject.name || "Proyecto " + currentProject.id);
+  xhr.upload.onprogress = (ev) => {
+    if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
+  };
   xhr.onload = () => {
     if (xhr.status === 200) {
       showToast2("Archivo(s) subido(s)", "success");
+      const st2 = transferStore.state[String(currentProject.id)];
+      if (st2 && st2.manual) {
+        st2.active = false;
+        st2.idle = true;
+        st2.resolvedStatus = "completado";
+      }
       filesLoadDir();
+      renderTransferPanelState(transferStore.state);
       return;
     }
     let msg = "Error al subir";
@@ -12078,8 +12121,24 @@ function filesHandleUpload(fileList) {
     } catch (_) {
     }
     showToast2(msg, "error");
+    const st = transferStore.state[String(currentProject.id)];
+    if (st && st.manual) {
+      st.active = false;
+      st.idle = true;
+      st.resolvedStatus = "fallido";
+    }
+    renderTransferPanelState(transferStore.state);
   };
-  xhr.onerror = () => showToast2("Error de conexi\xF3n al subir", "error");
+  xhr.onerror = () => {
+    showToast2("Error de conexi\xF3n al subir", "error");
+    const st = transferStore.state[String(currentProject.id)];
+    if (st && st.manual) {
+      st.active = false;
+      st.idle = true;
+      st.resolvedStatus = "fallido";
+    }
+    renderTransferPanelState(transferStore.state);
+  };
   xhr.send(formData);
 }
 function filesMkdir() {
