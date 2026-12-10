@@ -204,8 +204,7 @@ describe('getParkingSourceBadge', () => {
         expect(getParkingSourceBadge({ source: 'bridge_queues', state: 'parked' })).toBe('badge-warning');
         expect(getParkingSourceBadge({ state: 'applied' })).toBe('badge-success');
     });
-    it('approved ya no es un estado canónico: sin badge-primary (D-01)', () => {
-        expect(getParkingSourceBadge({ source: 'incoming_changes', state: 'approved' })).not.toBe('badge-primary');
+    it('approved es estado intermedio: badge-warning (no badge-primary)', () => {
         expect(getParkingSourceBadge({ source: 'incoming_changes', state: 'approved' })).toBe('badge-warning');
     });
     it('entradas vacías o sin estado caen en badge-secondary', () => {
@@ -348,10 +347,10 @@ describe('vista «Copias» del workspace (D-06 / INV-07 / INV-08)', () => {
     });
 });
 
-describe('mapa único de cinco estados canónicos (D-23 / INV-12 / D-01)', () => {
+describe('mapa único de seis estados canónicos (D-23 / INV-12 / D-24.7-05)', () => {
     it('draft vive en el espacio de trabajo', () => {
         expect(Object.keys(CHANGE_STATE_LABELS)).toEqual([
-            'draft', 'parked', 'applied', 'rejected', 'expired',
+            'draft', 'parked', 'approved', 'applied', 'rejected', 'expired',
         ]);
         expect(getParkingStateLabel({ state: 'draft' })).toBe(CHANGE_STATE_LABELS.draft);
         expect(CHANGE_STATE_LABELS.draft.toLowerCase()).toContain('espacio de trabajo');
@@ -363,11 +362,11 @@ describe('mapa único de cinco estados canónicos (D-23 / INV-12 / D-01)', () =>
         expect(getParkingStateLabel({ state: 'parked' })).not.toContain('enviado');
     });
 
-    it('approved ya no es un estado canónico (D-01); reservado a estado de miembro', () => {
-        expect(Object.keys(CHANGE_STATE_LABELS)).not.toContain('approved');
-        expect(Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, 'approved')).toBe(false);
-        expect(getParkingStateLabel({ state: 'approved' })).toBe('');
-        expect(CHANGE_STATE_LABELS.approved).toBeUndefined();
+    it('approved es un estado canónico del ciclo de cambio (24.7-05, D-24.7-05)', () => {
+        expect(Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, 'approved')).toBe(true);
+        expect(getParkingStateLabel({ state: 'approved' })).toBe(CHANGE_STATE_LABELS.approved);
+        expect(CHANGE_STATE_LABELS.approved).toContain('árbol canónico');
+        expect(CHANGE_STATE_LABELS.approved).not.toBeUndefined();
     });
 
     it('applied está en el árbol canónico y no es aprobación del colaborador', () => {

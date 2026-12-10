@@ -162,15 +162,17 @@ export function escapeHtml(text) {
 // --- Estado honesto del cambio (D-23 / INV-12) ------------------------------
 
 /**
- * Único mapa del ciclo normativo (PRODUCT.md:73-90). Cinco estados, un texto
+ * Único mapa del ciclo normativo (PRODUCT.md:76-90). Seis estados, un texto
  * cada uno, sin sinónimos: `parked` no se rotula como envío y `applied` no se
- * atribuye a la aprobación del colaborador. `approved` está reservado como
- * estado de miembro (`remote_project_members.status`); no es un estado de
- * cambio. D-01.
+ * atribuye a la aprobación del colaborador. `approved` es ahora un estado real
+ * de cambio: fase intermedia observable entre `parked` y `applied`, escrita por
+ * el backend tras la decisión de la autoridad (24.7-05, D-24.7-05). Dejó de
+ * ser solo un estado de miembro (`remote_project_members.status`).
  */
 export const CHANGE_STATE_LABELS = Object.freeze({
     draft: 'Borrador en el espacio de trabajo',
     parked: 'En la cola del custodio, pendiente de decisión',
+    approved: 'Aprobado por la autoridad; esperando aplicación al árbol canónico',
     applied: 'En el árbol canónico del custodio',
     rejected: 'Rechazado por la autoridad; el workspace conserva la copia',
     expired: 'Retirado por la política de retención sin decisión',

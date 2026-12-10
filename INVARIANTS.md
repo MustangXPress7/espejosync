@@ -17,7 +17,8 @@ custodio, operador, admin de servidor ni colaborador puede aprobar en su nombre.
 
 **Comprobación:** un colaborador autenticado recibe 403 al llamar a los
 endpoints de decisión; el custodio no tiene handler de aprobación; el test E2E
-demuestra que el cambio sigue `parked` hasta que la autoridad decide.
+demuestra que el cambio sigue `parked` hasta que la autoridad decide y, tras
+aprobar, pasa por `approved` antes de `applied` (INV-01/04).
 
 ### INV-02 — El custodio no aprueba contenido
 
@@ -174,8 +175,8 @@ handler que pueda devolver 403 por diseño.
 ### INV-12 — Ningún toast afirma éxito sin ack
 
 Un toast solo dice "guardado" cuando el custodio confirmó la escritura durable;
-solo dice "aplicado" cuando el árbol canónico cambió. Los estados intermedios se
-muestran como tales.
+solo dice "aplicado" cuando el árbol canónico cambió. Los estados intermedios
+(`approved`, entre otros) se muestran como tales.
 
 **Por qué:** en 23.8 un 202 se pintó como éxito y el cambio nunca llegó.
 

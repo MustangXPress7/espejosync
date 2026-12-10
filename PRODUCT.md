@@ -148,7 +148,7 @@ del proyecto en el nodo del colaborador.
 
 ```
 
-draft ──▶ parked ──▶ applied
+draft ──▶ parked ──▶ approved ──▶ applied
 
              │
 
@@ -164,6 +164,8 @@ draft ──▶ parked ──▶ applied
 
 - `parked`: el custodio lo guardó y lo puso en la cola de la autoridad.
 
+- `approved`: la autoridad aprobó el cambio; espera aplicación al árbol canónico. Es un estado real de cambio, persistido en `parking.state` tras la decisión de la autoridad (24.7-05, D-24.7-05).
+
 - `applied`: está en el árbol canónico del custodio.
 
 - `rejected`: la autoridad dijo no; el workspace conserva la copia.
@@ -172,27 +174,26 @@ draft ──▶ parked ──▶ applied
 
 
 
-`approved` está reservado como **estado de miembro** (`remote_project_members.status`);
-
-**no es un estado de cambio**. La aprobación de la autoridad es una fase lógica
-
-dentro de `apply`, no un estado observable del cambio: `applied` es canónico y
-
-está en el árbol canónico, `applied` ≠ `approved_by_custodian`, `applied` no es
-
-«aprobado por el colaborador», `parked` no es "enviado". Ningún cambio persiste
-
-`approved`. **Sin migración de BD.**
+`approved` es ahora un **estado real de cambio** (fase intermedia observable
+entre `parked` y `applied`), no solo una fase lógica de `apply`. El backend lo
+persiste en `parking.state` tras decidir `approve` y antes de aplicar al árbol
+canónico, de modo que la UI puede mostrarlo honestamente (24.7-05, D-24.7-05).
+No requiere migración de BD: `state` es TEXT y ya aceptaba cualquier valor.
 
 
 
-Estados honestos: `parked` no es "enviado"; `applied` no es "aprobado por el
+`applied` ≠ `approved_by_custodian` (INV-02): `approved` es un estado de cambio
+de la columna `parking.state`, mientras que `approved_by_custodian` no existe.
+`applied` no es «aprobado por el colaborador», `parked` no es "enviado". Ningún
+cambio persiste sin una decisión real de la autoridad.
 
-colaborador". La UI y los toasts usan estos nombres, no sinónimos. Durante la
 
-aplicación se puede mostrar el calificador transitorio «en aplicación» derivado
 
-del ack real (D-02); **no es un estado canónico**.
+Estados honestos: `parked` no es "enviado"; `approved` es "aprobado, pendiente
+de aplicar"; `applied` no es "aprobado por el colaborador". La UI y los toasts
+usan estos nombres, no sinónimos. Durante la aplicación se puede mostrar el
+calificador transitorio «en aplicación» derivado del ack real (D-02); **no es
+un estado canónico**.
 
 
 
