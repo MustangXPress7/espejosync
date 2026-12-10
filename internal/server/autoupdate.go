@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -72,6 +74,27 @@ var exePathFn = func() string {
 // platform, it returns a zero UpdateInfo (no update) without error.
 // It uses DoWithRetry so a 429 with Retry-After is retried with a bounded wait.
 func Check(ctx context.Context, client *http.Client, manifestURL string) (UpdateInfo, error) {
+	manifest, err := fetchReleaseManifest(ctx, client, manifestURL)
+	if err != nil {
+		return UpdateInfo{}, err
+	}
+	return selectPlatformAsset(manifest, ""), nil
+}
+
+// CheckForUpdate is Check plus a version gate: an asset for this platform is
+// returned only when manifest.version is strictly newer than currentVersion.
+// Same, older, or unparseable versions are reported as "no update available";
+// a malformed/unreadable manifest remains an error. currentVersion=="" disables
+// the version gate (equivalent to Check).
+func CheckForUpdate(ctx context.Context, client *http.Client, manifestURL, currentVersion string) (UpdateInfo, error) {
+	manifest, err := fetchReleaseManifest(ctx, client, manifestURL)
+	if err != nil {
+		return UpdateInfo{}, err
+	}
+	return selectPlatformAsset(manifest, currentVersion), nil
+}
+
+func fetchReleaseManifest(ctx context.Context, client *http.Client, manifestURL string) (ReleaseManifest, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
@@ -84,32 +107,85 @@ func Check(ctx context.Context, client *http.Client, manifestURL string) (Update
 		return req, nil
 	}, DefaultRetryConfig())
 	if err != nil {
-		return UpdateInfo{}, err
+		return ReleaseManifest{}, err
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return UpdateInfo{}, fmt.Errorf("manifest request failed: %s", resp.Status)
+		return ReleaseManifest{}, fmt.Errorf("manifest request failed: %s", resp.Status)
 	}
 
 	var manifest ReleaseManifest
 	if err := json.NewDecoder(resp.Body).Decode(&manifest); err != nil {
-		return UpdateInfo{}, fmt.Errorf("invalid manifest: %w", err)
+		return ReleaseManifest{}, fmt.Errorf("invalid manifest: %w", err)
 	}
+	return manifest, nil
+}
 
+func selectPlatformAsset(manifest ReleaseManifest, currentVersion string) UpdateInfo {
 	for _, a := range manifest.Assets {
-		if a.OS == runtime.GOOS && a.Arch == runtime.GOARCH {
-			return UpdateInfo{
-				Version: manifest.Version,
-				URL:     a.URL,
-				SHA256:  a.SHA256,
-				OS:      a.OS,
-				Arch:    a.Arch,
-			}, nil
+		if a.OS != runtime.GOOS || a.Arch != runtime.GOARCH {
+			continue
+		}
+		if currentVersion != "" && !IsNewerVersion(manifest.Version, currentVersion) {
+			return UpdateInfo{}
+		}
+		return UpdateInfo{
+			Version: manifest.Version,
+			URL:     a.URL,
+			SHA256:  a.SHA256,
+			OS:      a.OS,
+			Arch:    a.Arch,
 		}
 	}
 	// No asset for this platform: no update available.
-	return UpdateInfo{}, nil
+	return UpdateInfo{}
+}
+
+// versionNumberRe extracts the first numeric X.Y(.Z) triple from a version
+// string. Release versions in this project look like "beta 0.2.0" or "v1.2.3".
+var versionNumberRe = regexp.MustCompile(`\d+\.\d+(?:\.\d+)?`)
+
+func numericVersionParts(version string) ([3]int, bool) {
+	var out [3]int
+	match := versionNumberRe.FindString(strings.TrimSpace(version))
+	if match == "" {
+		return out, false
+	}
+	raw := strings.Split(match, ".")
+	for i, s := range raw {
+		if i > 2 {
+			break
+		}
+		n, err := strconv.Atoi(s)
+		if err != nil {
+			return out, false
+		}
+		out[i] = n
+	}
+	return out, true
+}
+
+// IsNewerVersion reports whether candidate names a strictly newer version than
+// current. Both accept a project prefix/suffix ("beta 0.2.0", "v1.2.3",
+// "1.0.0-rc1") around a numeric X.Y(.Z). Unparseable or empty input returns
+// false: we never offer an update we cannot prove is newer, and never invent a
+// downgrade. Version comparison is numeric per segment, never lexicographic.
+func IsNewerVersion(candidate, current string) bool {
+	cand, okCandidate := numericVersionParts(candidate)
+	if !okCandidate {
+		return false
+	}
+	cur, okCurrent := numericVersionParts(current)
+	if !okCurrent {
+		return false
+	}
+	for i := 0; i < 3; i++ {
+		if cand[i] != cur[i] {
+			return cand[i] > cur[i]
+		}
+	}
+	return false
 }
 
 // Verify computes the SHA-256 of the file at path and compares it in constant

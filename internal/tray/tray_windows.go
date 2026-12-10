@@ -500,7 +500,7 @@ func Run(srv *server.Server, dashboardURL string, minimized bool, webFS embed.FS
 			if strings.TrimSpace(manifestURL) == "" {
 				return server.UpdateInfo{}, fmt.Errorf("URL de manifiesto no configurada")
 			}
-			return server.Check(ctx, http.DefaultClient, manifestURL)
+			return server.CheckForUpdate(ctx, http.DefaultClient, manifestURL, server.Version)
 		},
 		applyUpdate: func(ctx context.Context, info server.UpdateInfo) error {
 			return server.Apply(ctx, info, true)

@@ -131,6 +131,112 @@ func TestCheckRetryOn429(t *testing.T) {
 	}
 }
 
+func TestIsNewerVersion(t *testing.T) {
+	cases := []struct {
+		candidate string
+		current   string
+		want      bool
+	}{
+		{"beta 0.2.0", "beta 0.1.0", true},
+		{"beta 0.2.1", "beta 0.2.0", true},
+		{"beta 0.2.0", "beta 0.2.0", false},   // same version is not an update
+		{"beta 0.2.0", "beta 0.2.1", false},   // no downgrade
+		{"beta 0.1.0", "beta 0.2.0", false},   // no downgrade
+		{"beta 0.2.0", "beta 0.2.0", false},   // repeated check does not re-offer
+		{"beta 0.10.0", "beta 0.9.0", true},   // numeric, not lexicographic
+		{"v1.2.3", "1.2.2", true},
+		{"1.2.3", "1.2.3", false},
+		{"1.2", "1.1.0", true},
+		{"1.2", "1.2.0", false},
+		{"1.0.0-rc1", "0.9.9", true},
+		{"beta", "0.1.0", false},              // unparseable candidate
+		{"beta 0.2.0", "", false},             // unparseable current
+		{"", "", false},
+		{"beta 0.2.0", "beta 0.2.0-extra", false}, // numeric part equal
+	}
+	for _, tc := range cases {
+		if got := IsNewerVersion(tc.candidate, tc.current); got != tc.want {
+			t.Errorf("IsNewerVersion(%q, %q) = %v, want %v", tc.candidate, tc.current, got, tc.want)
+		}
+	}
+}
+
+func checkForUpdateServer(t *testing.T, version string) *httptest.Server {
+	t.Helper()
+	manifest := fmt.Sprintf(`{"version":%q,"assets":[{"os":%q,"arch":%q,"url":"http://example.com/dl","sha256":"abc"}]}`,
+		version, runtime.GOOS, runtime.GOARCH)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(manifest))
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestCheckForUpdateOnlyOffersStrictlyNewerVersion(t *testing.T) {
+	for _, version := range []string{"beta 0.2.1", "beta 0.3.0", "beta 1.0.0", "beta 0.2.0", "beta 0.1.9", "garbage"} {
+		srv := checkForUpdateServer(t, version)
+		info, err := CheckForUpdate(context.Background(), http.DefaultClient, srv.URL, "beta 0.2.0")
+		if err != nil {
+			t.Fatalf("version %q: unexpected error: %v", version, err)
+		}
+		wantUpdate := IsNewerVersion(version, "beta 0.2.0")
+		if wantUpdate {
+			if info.URL == "" || info.Version != version {
+				t.Fatalf("version %q: expected update offered, got %+v", version, info)
+			}
+		} else if info.URL != "" || info.Version != "" {
+			t.Fatalf("version %q: expected no update, got %+v", version, info)
+		}
+	}
+}
+
+func TestCheckForUpdateSameVersionNotReoffered(t *testing.T) {
+	srv := checkForUpdateServer(t, "beta 0.2.0")
+	info, err := CheckForUpdate(context.Background(), http.DefaultClient, srv.URL, "beta 0.2.0")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if info.URL != "" {
+		t.Fatalf("same version must not re-offer; got %+v", info)
+	}
+}
+
+func TestCheckForUpdateUnparseableVersionNotOffered(t *testing.T) {
+	srv := checkForUpdateServer(t, "nope")
+	info, err := CheckForUpdate(context.Background(), http.DefaultClient, srv.URL, "beta 0.2.0")
+	if err != nil {
+		t.Fatalf("unparseable version must not error; got error %v", err)
+	}
+	if info.URL != "" {
+		t.Fatalf("unparseable version must not be offered; got %+v", info)
+	}
+}
+
+func TestCheckForUpdateMalformedManifestStillErrors(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{not json`))
+	}))
+	defer srv.Close()
+	if _, err := CheckForUpdate(context.Background(), http.DefaultClient, srv.URL, "beta 0.2.0"); err == nil {
+		t.Fatal("malformed manifest must return an error, not 'no update'")
+	}
+}
+
+func TestCheckLegacyDoesNotFilterVersion(t *testing.T) {
+	// Backwards-compatible Check returns the platform asset regardless of version;
+	// the per-OS update checks route through CheckForUpdate for the version gate.
+	srv := checkForUpdateServer(t, "beta 0.1.0")
+	info, err := Check(context.Background(), http.DefaultClient, srv.URL)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if info.Version != "beta 0.1.0" {
+		t.Fatalf("Check should remain platform-only; got %+v", info)
+	}
+}
+
 func TestNoAutoUpdateOnStartup(t *testing.T) {
 	_, thisFile, _, _ := runtime.Caller(0)
 	mainPath := filepath.Join(filepath.Dir(thisFile), "..", "..", "main.go")
