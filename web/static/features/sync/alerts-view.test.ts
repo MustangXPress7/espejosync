@@ -11,6 +11,7 @@ import {
     alertsPageInfoLabel,
     alertsEmptyHtml,
     membershipNoticeHtml,
+    memberAddedHtml,
 } from './alerts-view.js';
 
 describe('alerts-view (bug 3: contador y panel coinciden)', () => {
@@ -75,5 +76,25 @@ describe('membershipNoticeHtml (24.7-01: nombre de contacto resuelto, nunca DID 
     it('esta vacia cuando no hay cambios pendientes', () => {
         expect(membershipNoticeHtml({ did: 'did:ed25519:xyz', count: 0 })).toBe('');
         expect(membershipNoticeHtml({})).toBe('');
+    });
+});
+
+describe('memberAddedHtml (24.7-02: notificación de miembro añadido para el propietario)', () => {
+    it('renderiza "Nombre se ha unido a tu proyecto" en español', () => {
+        const h = memberAddedHtml('María');
+        expect(h).toContain('María se ha unido a tu proyecto');
+    });
+
+    it('escapa el nombre del miembro (sin HTML crudo)', () => {
+        const h = memberAddedHtml('<script>x</script>');
+        expect(h).not.toContain('<script>');
+        expect(h).toContain('&lt;script&gt;');
+        expect(h).toContain('se ha unido a tu proyecto');
+    });
+
+    it('devuelve vacía sin nombre', () => {
+        expect(memberAddedHtml('')).toBe('');
+        expect(memberAddedHtml(null as unknown as string)).toBe('');
+        expect(memberAddedHtml(undefined as unknown as string)).toBe('');
     });
 });

@@ -23,6 +23,8 @@ import {
     CAPACITY_WARNING_TEXT,
     getCapacityWarningText,
     renderCapacityWarning,
+    MEMBER_ADDED_LABEL,
+    memberAddedLabel,
 } from './parking-view.js';
 
 describe('isCancellableParkingEntry', () => {
@@ -482,4 +484,24 @@ describe('resolveAuthorLabel (24.7-01: author_display_name primero, DID nunca vi
 		expect(resolveAuthorLabel(null)).toBe('Colaborador');
 		expect(resolveAuthorLabel({})).toBe('Colaborador');
 	});
+});
+
+describe('memberAddedLabel (24.7-02: entrada de miembro añadido en el panel de parking)', () => {
+    it('tiene una etiqueta canónica de miembro añadido', () => {
+        expect(MEMBER_ADDED_LABEL).toBe('Se ha unido un miembro');
+    });
+
+    it('renderiza "Nombre se ha unido a tu proyecto" con el nombre resuelto', () => {
+        expect(memberAddedLabel('María')).toBe('María se ha unido a tu proyecto');
+    });
+
+    it('escapa el nombre del miembro', () => {
+        expect(memberAddedLabel('<script>x</script>')).toContain('&lt;script&gt;');
+        expect(memberAddedLabel('<script>x</script>')).not.toContain('<script>');
+    });
+
+    it('usa la etiqueta genérica sin nombre', () => {
+        expect(memberAddedLabel('')).toBe(MEMBER_ADDED_LABEL);
+        expect(memberAddedLabel(null as unknown as string)).toBe(MEMBER_ADDED_LABEL);
+    });
 });
