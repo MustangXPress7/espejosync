@@ -1165,8 +1165,26 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	// carried by the signed read token or by the custodian's sync credentials.
 	// Requiring memberFor here emptied auto_sync_paths for every offline pull
 	// (INV-03). Non-hosted projects keep the exact membership check.
-	if tokenProject == 0 && !hosted {
-		if _, err := h.memberFor(req.ProjectID, userID); err != nil {
+	if tokenProject == 0 {
+		if hosted {
+			// Camino hosted: Basic Auth valida el usuario local, no la
+			// pertenencia al proyecto remoto (F-03/IDOR, reproducido en
+			// 24.7-07). Exigir memberFor local o remote_project_members
+			// aprobada para este caller, igual que el push hosted (24.2,
+			// D-04/D-05, INV-16). Fail closed: 403, sin self-heal ni Bearer
+			// obligatorio.
+			memberOK := false
+			if member, mErr := h.memberFor(req.ProjectID, userID); mErr == nil && member != nil {
+				memberOK = true
+			}
+			if !memberOK {
+				memberOK = remoteApprovedMemberForCaller(h.Database, req.ProjectID, userID, r)
+			}
+			if !memberOK {
+				http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+				return
+			}
+		} else if _, err := h.memberFor(req.ProjectID, userID); err != nil {
 			http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
 			return
 		}
@@ -1639,15 +1657,33 @@ func (h *SyncHandler) handleManifestGet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	project, err := h.Database.GetProjectByID(projectID)
+	hosted := false
 	if err != nil {
 		if rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID); rpErr == nil && rp != nil && rp.RevokedAt == nil {
+			hosted = true
 			project = &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}
 		} else {
 			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
 			return
 		}
-	} else if tokenProject == 0 {
-		if _, err := h.memberFor(projectID, userID); err != nil {
+	}
+	if tokenProject == 0 {
+		if hosted {
+			// Camino hosted: exigir memberFor local o remote_project_members
+			// aprobada para este caller (F-03/IDOR; gate igual que push
+			// hosted, 24.2 D-04/D-05, INV-16). Fail closed: 403.
+			memberOK := false
+			if member, mErr := h.memberFor(projectID, userID); mErr == nil && member != nil {
+				memberOK = true
+			}
+			if !memberOK {
+				memberOK = remoteApprovedMemberForCaller(h.Database, projectID, userID, r)
+			}
+			if !memberOK {
+				http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+				return
+			}
+		} else if _, err := h.memberFor(projectID, userID); err != nil {
 			http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
 			return
 		}
@@ -1755,15 +1791,33 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project, err := h.Database.GetProjectByID(projectID)
+	hosted := false
 	if err != nil {
 		if rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID); rpErr == nil && rp != nil && rp.RevokedAt == nil {
+			hosted = true
 			project = &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}
 		} else {
 			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
 			return
 		}
-	} else if tokenProject == 0 {
-		if _, err := h.memberFor(projectID, userID); err != nil {
+	}
+	if tokenProject == 0 {
+		if hosted {
+			// Camino hosted: exigir memberFor local o remote_project_members
+			// aprobada para este caller (F-03/IDOR; gate igual que push
+			// hosted, 24.2 D-04/D-05, INV-16). Fail closed: 403.
+			memberOK := false
+			if member, mErr := h.memberFor(projectID, userID); mErr == nil && member != nil {
+				memberOK = true
+			}
+			if !memberOK {
+				memberOK = remoteApprovedMemberForCaller(h.Database, projectID, userID, r)
+			}
+			if !memberOK {
+				http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+				return
+			}
+		} else if _, err := h.memberFor(projectID, userID); err != nil {
 			http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
 			return
 		}
