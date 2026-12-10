@@ -5078,21 +5078,21 @@ const transferStore = {
             }
             const realFailure = Boolean(actionResult && actionResult.error) ||
                 (transferActivityCache[key] || []).some(entry => isCurrentAttemptFailure(entry, prev.startedAt));
-            // Inactive + no current failure evidence is NOT a failure. Retire it
-            // as idle so it never renders as "fallido" or "en curso" (INV-12).
-            // A transfer we actually saw active must not be retired as idle on the
-            // first inactive poll: keep it visible until there is clear evidence of
-            // conclusion (completado with ack, or fallido with current failure).
+            // Inactive + no current failure evidence is NOT a failure. Never render
+            // a row as "fallido" unless there is real failure evidence (INV-12):
+            // an honest successful transfer must not announce "No se pudo completar
+            // la transferencia."
+            const resolvedStatus = resolved.status === 'fallido' && !realFailure ? 'neutral' : resolved.status;
             const sawActive = Boolean(prev.sawActive);
-            const cleanTerminal = resolved.status === 'completado' ||
-                (resolved.status === 'fallido' && realFailure);
+            const cleanTerminal = resolvedStatus === 'completado' ||
+                (resolvedStatus === 'fallido' && realFailure);
             // Una fila con fase push/pull solo se retira como idle cuando hay
             // conclusión clara: completado con acento real, o fallido con
             // evidencia actual. Sin conclusión, se mantiene visible aunque el
             // servidor no reporte active:true (común en subidas push).
             const shouldRetire = cleanTerminal;
             if (shouldRetire) {
-                this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolved.status };
+                this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolvedStatus };
             }
             this.flushCompletion(id);
         }

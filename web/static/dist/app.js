@@ -8555,11 +8555,12 @@ var transferStore = {
         }
       }
       const realFailure = Boolean(actionResult && actionResult.error) || (transferActivityCache[key] || []).some((entry) => isCurrentAttemptFailure(entry, prev.startedAt));
+      const resolvedStatus = resolved.status === "fallido" && !realFailure ? "neutral" : resolved.status;
       const sawActive = Boolean(prev.sawActive);
-      const cleanTerminal = resolved.status === "completado" || resolved.status === "fallido" && realFailure;
+      const cleanTerminal = resolvedStatus === "completado" || resolvedStatus === "fallido" && realFailure;
       const shouldRetire = cleanTerminal;
       if (shouldRetire) {
-        this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolved.status };
+        this.state[id] = { ...this.state[id], idle: true, resolvedStatus };
       }
       this.flushCompletion(id);
     }
