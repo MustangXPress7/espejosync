@@ -152,6 +152,7 @@ type PendingChange struct {
 	TargetPath        string     `json:"target_path"`
 	Details           string     `json:"details"`
 	Status            string     `json:"status"`
+	State             string     `json:"state,omitempty"` // parking state (24.7-05): parked/delivered/applied/rejected/expired/approved
 	CreatedAt         time.Time  `json:"created_at"`
 	ReviewedAt        *time.Time `json:"reviewed_at,omitempty"`
 	ReviewedBy        int64      `json:"reviewed_by,omitempty"`
@@ -4305,9 +4306,9 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 
 	// Get pending changes (from collaborator to owner)
 	pendingRows, err := db.conn.Query(
-		`SELECT pc.id, pc.action, pc.target_path, pc.details, pc.raw_status, pc.content_hash,
-		        pc.source_instance, pc.instance_name, u.username, COALESCE(u.display_name, u.username),
-		        pc.user_id, COALESCE(pc.author_did,'')
+		`SELECT pc.id, pc.action, pc.target_path, pc.details, pc.raw_status, pc.state, pc.content_hash,
+			pc.source_instance, pc.instance_name, u.username, COALESCE(u.display_name, u.username),
+			pc.user_id, COALESCE(pc.author_did,'')
 		 FROM parking pc
 		 JOIN users u ON pc.user_id = u.id
 		 WHERE pc.source = 'pending_changes' AND pc.project_id = ? AND pc.raw_status = 'pending'
@@ -4321,10 +4322,10 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 
 	for pendingRows.Next() {
 		var change ChangeRow
-		var action, targetPath, details, status, contentHash, sourceInstance, instanceName, username, displayName string
+		var action, targetPath, details, status, state, contentHash, sourceInstance, instanceName, username, displayName string
 		var authorID int64
 		var authorDID string
-		if err := pendingRows.Scan(&change.ChangeID, &action, &targetPath, &details, &status, &contentHash,
+		if err := pendingRows.Scan(&change.ChangeID, &action, &targetPath, &details, &status, &state, &contentHash,
 			&sourceInstance, &instanceName, &username, &displayName, &authorID, &authorDID); err != nil {
 			continue
 		}
@@ -4332,6 +4333,7 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 		change.Type = action // upload, delete, modify
 		change.Path = targetPath
 		change.Status = status
+		change.State = state
 		change.OwnerDisplayName = ownerName
 		change.CollaboratorDisplayName = displayName
 		change.AuthorDID = strings.TrimSpace(authorDID)
@@ -8042,7 +8044,21 @@ func (db *Database) ApproveAppliedChange(id, reviewerID int64, txs ...*sql.Tx) e
 	return err
 }
 
-const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash, COALESCE(pc.staged_key, ''), COALESCE(pc.author_did, '')`
+// SetParkingStateApproved marca la fila de parking como `approved` (estado
+// real de cambio, fase intermedia observable entre `parked` y `applied`).
+// Es llamado por handleDecide tras la decisión de la autoridad, antes de
+// pasar a `applied` (24.7-05, D-24.7-05).
+func (db *Database) SetParkingStateApproved(id int64, txs ...*sql.Tx) error {
+	tx := firstTx(txs)
+	_, err := db.exec(tx,
+		`UPDATE parking SET state = 'approved', reviewed_at = datetime('now'), updated_at = CURRENT_TIMESTAMP
+		 WHERE id = ?`,
+		id,
+	)
+	return err
+}
+
+const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.state, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash, COALESCE(pc.staged_key, ''), COALESCE(pc.author_did, '')`
 
 func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 	var changes []PendingChange
@@ -8050,7 +8066,7 @@ func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 		var c PendingChange
 		var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 		var reviewedBy sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
+		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.State, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
 			continue
 		}
 		c.CanExclude = c.ContentHash != ""

@@ -349,6 +349,43 @@ func TestApproveAppliedChangeDeletesRow(t *testing.T) {
 	}
 }
 
+func TestSetParkingStateApproved(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "parking-approved.db")
+	d, err := New(path)
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	defer d.Close()
+
+	user, err := d.CreateUser("testuser", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("CreateUser failed: %v", err)
+	}
+
+	proj, err := d.CreateProject("test", "", "", user.ID)
+	if err != nil {
+		t.Fatalf("CreateProject failed: %v", err)
+	}
+
+	changeID, err := d.CreatePendingChangeFull(proj.ID, user.ID, "update", "/path/file", "/path/file", "details", "", "", "")
+	if err != nil {
+		t.Fatalf("CreatePendingChangeFull failed: %v", err)
+	}
+
+	if err := d.SetParkingStateApproved(changeID); err != nil {
+		t.Fatalf("SetParkingStateApproved failed: %v", err)
+	}
+
+	// state debe persistirse como 'approved' y ser legible de vuelta.
+	var state string
+	if err := d.conn.QueryRow(`SELECT state FROM parking WHERE id = ?`, changeID).Scan(&state); err != nil {
+		t.Fatalf("query state failed: %v", err)
+	}
+	if state != "approved" {
+		t.Fatalf("expected state=approved, got %q", state)
+	}
+}
+
 func TestRejectPendingChangeDeletesRow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "reject-delete.db")
 	d, err := New(path)

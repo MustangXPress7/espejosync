@@ -7,6 +7,7 @@ type ChangeRow struct {
 	Path                    string   `json:"path"`
 	Size                    int64    `json:"size,omitempty"`
 	Status                  string   `json:"status"` // pending, downloading, accepted, rejected, applied, offered
+	State                   string   `json:"state,omitempty"` // parking state (24.7-05): parked/delivered/applied/rejected/expired/approved
 	Conflict                bool     `json:"conflict"`
 	OwnerAction             string   `json:"owner_action,omitempty"` // forced, deleted, accepted, offered
 	AllowedActions          []string `json:"allowed_actions"`
