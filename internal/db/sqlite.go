@@ -7932,6 +7932,41 @@ func (db *Database) AcknowledgeAllDeliveredParking() (int, error) {
 	return acked, nil
 }
 
+// GetParkingContactRequestByToken localiza una fila de parking de tipo
+// contact_request, aún aparcada, cuyo payload lleva el token del canje de
+// invitación. Devuelve el member_did (holder) a quien va dirigida la solicitud
+// de contacto, o "" si no existe. Usado por handleContactRequestAnswer para
+// resolver contact_requests generados por canje de token que no tienen una
+// fila incoming_share asociada (24.7-04).
+func (db *Database) GetParkingContactRequestByToken(token string) (string, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return "", nil
+	}
+	rows, err := db.conn.Query(
+		`SELECT origin_did, payload FROM parking
+		 WHERE source = 'pending_inbox' AND state = 'parked' AND kind = 'contact_request'`,
+	)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var originDID, payload string
+		if err := rows.Scan(&originDID, &payload); err != nil {
+			continue
+		}
+		var fields map[string]interface{}
+		if err := json.Unmarshal([]byte(payload), &fields); err != nil {
+			continue
+		}
+		if redeemed, _ := fields["token"].(string); strings.EqualFold(redeemed, token) {
+			return strings.TrimSpace(originDID), nil
+		}
+	}
+	return "", rows.Err()
+}
+
 // AcknowledgeDeferredParkingByToken stamps ack_at and removes ONLY parked
 // deferred rows whose payload carries the exact token just redeemed by a real
 // acceptance (23.19-10 Task 5). The worker and the pull ack never touch these

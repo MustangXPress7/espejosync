@@ -3106,31 +3106,48 @@ func (h *ContactsHandler) handleContactRequestAnswer(w http.ResponseWriter, r *h
 		return
 	}
 	share, err := h.Database.GetIncomingShareByToken(token)
-	if err != nil || share == nil || share.Direction != db.ShareDirectionOut || !share.IsContactRequest() {
-		http.Error(w, `{"error":"solicitud no encontrada"}`, http.StatusNotFound)
-		return
-	}
-	if share.Status != "pending" {
-		http.Error(w, `{"error":"solicitud ya resuelta"}`, http.StatusConflict)
-		return
-	}
-	if share.ToDID != "" && share.ToDID != did {
-		http.Error(w, `{"error":"la solicitud no estaba dirigida a esa identidad"}`, http.StatusForbidden)
-		return
-	}
-	userID := share.LocalUserID
-	if userID <= 0 {
+	var userID int64
+	var isParking bool
+	if err == nil && share != nil && share.Direction == db.ShareDirectionOut && share.IsContactRequest() {
+		if share.Status != "pending" {
+			http.Error(w, `{"error":"solicitud ya resuelta"}`, http.StatusConflict)
+			return
+		}
+		if share.ToDID != "" && share.ToDID != did {
+			http.Error(w, `{"error":"la solicitud no estaba dirigida a esa identidad"}`, http.StatusForbidden)
+			return
+		}
+		userID = share.LocalUserID
+		if userID <= 0 {
+			userID = resolveLocalOperator(h.Database)
+		}
+	} else {
+		// Fallback: contact_request aparcado por canje de token (fila de
+		// parking, sin incoming_share). Localiza la fila por token, toma el
+		// holder DID como destinatario y al operador local como quien decide
+		// (24.7-04).
+		memberDID, perr := h.Database.GetParkingContactRequestByToken(token)
+		if perr != nil || memberDID == "" {
+			http.Error(w, `{"error":"solicitud no encontrada"}`, http.StatusNotFound)
+			return
+		}
+		did = memberDID
+		isParking = true
 		userID = resolveLocalOperator(h.Database)
 	}
 	if userID <= 0 {
 		http.Error(w, `{"error":"no hay usuario local para el contacto"}`, http.StatusInternalServerError)
 		return
 	}
+	_ = isParking
+	_ = err
 
 	if !req.Accepted {
-		if err := h.Database.UpdateIncomingShare(share.ID, "rejected", ""); err != nil {
-			http.Error(w, `{"error":"no se pudo registrar el rechazo"}`, http.StatusInternalServerError)
-			return
+		if share != nil {
+			if err := h.Database.UpdateIncomingShare(share.ID, "rejected", ""); err != nil {
+				http.Error(w, `{"error":"no se pudo registrar el rechazo"}`, http.StatusInternalServerError)
+				return
+			}
 		}
 		_ = h.Database.LogActivity(userID, "contact_request_rejected", did, "Solicitud de contacto rechazada")
 		// 23.19-10 (Task 5): a rejected request is also consumed by the sender.
@@ -3154,8 +3171,10 @@ func (h *ContactsHandler) handleContactRequestAnswer(w http.ResponseWriter, r *h
 	if err := h.Database.MarkContactVerified(userID, did); err != nil {
 		slog.Warn("contact answer: failed to mark contact verified", "did", did, "error", err)
 	}
-	if err := h.Database.UpdateIncomingShare(share.ID, "accepted", ""); err != nil {
-		slog.Warn("contact answer: failed to mark request accepted", "share_id", share.ID, "error", err)
+	if share != nil {
+		if err := h.Database.UpdateIncomingShare(share.ID, "accepted", ""); err != nil {
+			slog.Warn("contact answer: failed to mark request accepted", "share_id", share.ID, "error", err)
+		}
 	}
 	_ = h.Database.LogActivity(userID, "contact_request_accepted", did,
 		"Solicitud de contacto aceptada: "+firstNonEmpty(req.DisplayName, did))

@@ -332,3 +332,78 @@ func TestJoinAcceptParksContactRequestWhenHolderNotVerifiedContact(t *testing.T)
 		t.Fatalf("miembros del proyecto tras aceptación = %d, want 1", members)
 	}
 }
+
+// 24.7-04 (Task 2, TDD RED): un contact_request aparcado por canje de token
+// (fila de parking con kind contact_request, SIN incoming_share) debe poder
+// ser aprobado/rechazado por el owner vía handleContactRequestAnswer. El
+// handler hoy exige una fila incoming_share, así que este test cae en RED
+// hasta que se añada el fallback por fila de parking.
+func TestContactRequestTokenRedemptionAnswer(t *testing.T) {
+	stubContactRequestAnswer(t)
+	d := newTestDB(t)
+	defer d.Close()
+
+	owner, err := d.CreateUser("owner", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("operator_user_id", strconv.FormatInt(owner.ID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	holderDID := validTestDID(9)
+
+	park := func(token string) {
+		expires := time.Now().AddDate(0, 0, 30).Format(time.RFC3339)
+		payload := `{"token":"` + token + `","did":"` + holderDID + `","display_name":"Holder Name","project_id":0,"project_name":"Contacto"}`
+		if _, err := d.EnqueueInbox(0, holderDID, "contact_request", payload, expires); err != nil {
+			t.Fatal(err)
+		}
+	}
+	postAnswer := func(token string, accepted bool) int {
+		raw, _ := json.Marshal(map[string]interface{}{
+			"token":       token,
+			"accepted":    accepted,
+			"did":         holderDID,
+			"display_name": "Holder Name",
+		})
+		req := httptest.NewRequest(http.MethodPost, contactRequestAnswerPath, bytes.NewReader(raw))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h := &ContactsHandler{Database: d}
+		h.handleContactRequestAnswer(rec, req)
+		return rec.Code
+	}
+
+	// Approve un contact_request de parking.
+	const approveTok = "contact-request-approve-1"
+	park(approveTok)
+	if code := postAnswer(approveTok, true); code != http.StatusOK {
+		t.Fatalf("aprobar contact_request de parking = %d, want 200", code)
+	}
+	if c := contactRowForDID(t, d, owner.ID, holderDID); c == nil {
+		t.Fatal("contacto no creado tras aprobar contact_request de parking")
+	} else if c.VerifiedAt == "" {
+		t.Errorf("contacto no verificado tras aprobar: verified_at=%q", c.VerifiedAt)
+	}
+	var parked int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM parking WHERE kind='contact_request' AND state='parked'`).Scan(&parked); err != nil {
+		t.Fatal(err)
+	}
+	if parked != 0 {
+		t.Fatalf("parking contact_request no acked tras aprobar: %d filas", parked)
+	}
+
+	// Rechaza otro contact_request de parking.
+	const rejectTok = "contact-request-reject-1"
+	park(rejectTok)
+	if code := postAnswer(rejectTok, false); code != http.StatusOK {
+		t.Fatalf("rechazar contact_request de parking = %d, want 200", code)
+	}
+	var stillParked int
+	if err := d.QueryRow(`SELECT COUNT(*) FROM parking WHERE kind='contact_request'`).Scan(&stillParked); err != nil {
+		t.Fatal(err)
+	}
+	if stillParked != 0 {
+		t.Fatalf("parking contact_request no acked tras rechazar: %d filas", stillParked)
+	}
+}
