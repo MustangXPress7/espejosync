@@ -65,6 +65,16 @@ func TestJoinAcceptConsumesInviteFingerprint(t *testing.T) {
 		collabIdent, _ := crypto.GenerateIdentity()
 		token := mkJoinToken(t, joinSecret, projectName, projectID)
 
+		// 24.7-04: el holder debe ser contacto verificado del propietario;
+		// de lo contrario el canje queda bloqueado tras un contact_request.
+		operatorID, _ := srv.database.GetOperatorUserID()
+		if _, err := srv.database.UpsertContactByDID(operatorID, collabIdent.UserID, "Collab", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.database.MarkContactVerified(operatorID, collabIdent.UserID); err != nil {
+			t.Fatal(err)
+		}
+
 		code, body := postJoinAccept(t, joinMux, map[string]interface{}{"token": token, "joiner_did": collabIdent.UserID})
 		if code != http.StatusOK {
 			t.Fatalf("first accept = %d body=%s", code, body)
@@ -96,6 +106,15 @@ func TestJoinAcceptConsumesInviteFingerprint(t *testing.T) {
 		srv, joinMux, projectID, projectName := joinAcceptFreshServer(t, "j24_case2", joinSecret)
 		collabIdent, _ := crypto.GenerateIdentity()
 		token := mkJoinToken(t, joinSecret, projectName, projectID)
+
+		// 24.7-04: el holder debe ser contacto verificado del propietario.
+		operatorID, _ := srv.database.GetOperatorUserID()
+		if _, err := srv.database.UpsertContactByDID(operatorID, collabIdent.UserID, "Collab", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.database.MarkContactVerified(operatorID, collabIdent.UserID); err != nil {
+			t.Fatal(err)
+		}
 
 		if code, body := postJoinAccept(t, joinMux, map[string]interface{}{"token": token, "joiner_did": collabIdent.UserID}); code != http.StatusOK {
 			t.Fatalf("first accept = %d body=%s", code, body)
@@ -131,6 +150,14 @@ func TestJoinAcceptConsumesInviteFingerprint(t *testing.T) {
 	t.Run("consumed + not member rejected honestly", func(t *testing.T) {
 		srv, joinMux, projectID, projectName := joinAcceptFreshServer(t, "j24_case3", joinSecret)
 		otherIdent, _ := crypto.GenerateIdentity()
+		// 24.7-04: el holder debe ser contacto verificado del propietario.
+		operatorID, _ := srv.database.GetOperatorUserID()
+		if _, err := srv.database.UpsertContactByDID(operatorID, otherIdent.UserID, "Other", "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := srv.database.MarkContactVerified(operatorID, otherIdent.UserID); err != nil {
+			t.Fatal(err)
+		}
 		orphanToken := mkJoinToken(t, joinSecret, projectName, projectID)
 		if _, err := srv.database.ConsumeInviteTokenByFingerprint(inviteTokenFingerprint(orphanToken), projectID, "did:ed25519:BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"); err != nil {
 			t.Fatal(err)
@@ -221,6 +248,13 @@ func TestJoinAcceptRejectsHolderNotDestinatario(t *testing.T) {
 	}
 
 	// holder == destinatario: acepta y consume el mismo token.
+	// 24.7-04: el holder debe ser contacto verificado del propietario.
+	if _, err := srv.database.UpsertContactByDID(owner.ID, recipientDID, "Destinatario", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.database.MarkContactVerified(owner.ID, recipientDID); err != nil {
+		t.Fatal(err)
+	}
 	code, body = postJoinAccept(t, joinMux, map[string]interface{}{
 		"token":       tok,
 		"joiner_did":  recipientDID,
@@ -228,5 +262,73 @@ func TestJoinAcceptRejectsHolderNotDestinatario(t *testing.T) {
 	})
 	if code != http.StatusOK {
 		t.Fatalf("holder == destinatario = %d body=%s, want 200", code, body)
+	}
+}
+
+// 24.7-04 (D-24.7-04): el canje de token por un holder que NO es un contacto
+// verificado del propietario dispara un contact_request dirigido al
+// propietario y NO completa el canje (fail-closed: sin membresía). Tras
+// aprobar el contacto, el mismo token puede canjearse.
+func TestJoinAcceptParksContactRequestWhenHolderNotVerifiedContact(t *testing.T) {
+	const joinSecret = "24-7-04-contact-gate"
+	srv := bootReadinessServer(t)
+	owner, err := srv.database.CreateUser("cg_owner", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.database.SetSetting("operator_user_id", strconv.FormatInt(owner.ID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	project, err := srv.database.CreateProject("cg-project", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holderIdent, _ := crypto.GenerateIdentity()
+	holderDID := holderIdent.UserID
+	token, err := GenerateJoinToken([]byte(joinSecret), "http://127.0.0.1:1", project.Name, project.ID, "/", "rw", time.Now().Add(time.Hour), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinMux := http.NewServeMux()
+	joinMux.Handle("/api/project/join/accept", &ProjectJoinAcceptHandler{Database: srv.database, JoinSecret: []byte(joinSecret)})
+
+	// 1er canje: holder no es contacto verificado → 403, contact_request aparcado, sin membresía.
+	code, body := postJoinAccept(t, joinMux, map[string]interface{}{"token": token, "joiner_did": holderDID})
+	if code != http.StatusForbidden {
+		t.Fatalf("primer canje sin contacto verificado = %d body=%s, want 403", code, body)
+	}
+	var parked int
+	if err := srv.database.QueryRow(`SELECT COUNT(*) FROM parking WHERE kind='contact_request' AND project_id=0`).Scan(&parked); err != nil {
+		t.Fatal(err)
+	}
+	if parked != 1 {
+		t.Fatalf("contact_request rows parked = %d, want 1", parked)
+	}
+	var members int
+	if err := srv.database.QueryRow(`SELECT COUNT(*) FROM remote_project_members WHERE project_id=? AND did=?`, project.ID, holderDID).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	if members != 0 {
+		t.Fatalf("miembro creado antes de la aprobación: %d", members)
+	}
+
+	// El propietario aprueba el contacto: lo crea y lo marca verificado.
+	if _, err := srv.database.UpsertContactByDID(owner.ID, holderDID, "Holder", "", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.database.MarkContactVerified(owner.ID, holderDID); err != nil {
+		t.Fatal(err)
+	}
+
+	// 2do canje: holder es contacto verificado → 200, membresía creada.
+	code, body = postJoinAccept(t, joinMux, map[string]interface{}{"token": token, "joiner_did": holderDID})
+	if code != http.StatusOK {
+		t.Fatalf("segundo canje tras aprobar contacto = %d body=%s, want 200", code, body)
+	}
+	if err := srv.database.QueryRow(`SELECT COUNT(*) FROM project_members WHERE project_id=?`, project.ID).Scan(&members); err != nil {
+		t.Fatal(err)
+	}
+	if members != 1 {
+		t.Fatalf("miembros del proyecto tras aceptación = %d, want 1", members)
 	}
 }

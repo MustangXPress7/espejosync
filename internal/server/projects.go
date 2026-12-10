@@ -1933,6 +1933,58 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			http.Error(w, `{"error":"Invitación no válida para este destinatario"}`, http.StatusForbidden)
 			return
 		}
+
+		// 24.7-04 (D-24.7-04): si el holder del token no es un contacto
+		// verificado del propietario, se dispara un contact_request dirigido
+		// al propietario y el canje NO se completa hasta que el propietario
+		// apruebe (fail-closed: sin push/pull/member para ese usuario). El
+		// token no se consume, así el titular puede canjear de nuevo una vez
+		// el propietario apruebe el contacto.
+		if consumerDID != "" {
+			ownerID := int64(0)
+			if project, gErr := h.Database.GetProjectByID(payload.ProjectID); gErr == nil && project != nil {
+				ownerID = project.OwnerID
+			}
+			isVerifiedContact := false
+			if ownerID > 0 {
+				if contact, gErr2 := h.Database.GetContactByDID(ownerID, consumerDID); gErr2 == nil && contact != nil && contact.VerifiedAt != "" {
+					isVerifiedContact = true
+				}
+			}
+			isMember := false
+			if m, mErr := h.Database.GetRemoteProjectMember(payload.ProjectID, consumerDID); mErr == nil && m != nil && m.Status == "approved" {
+				isMember = true
+			}
+			if !isVerifiedContact && !isMember {
+				ownerDID := ""
+				if ident, identErr := NewIdentityHandler(h.Database).GetOrCreateIdentity(); identErr == nil && ident != nil {
+					ownerDID = ident.UserID
+				}
+				if ownerDID != "" {
+					expires := h.Database.ParkingExpiry().Format(time.RFC3339)
+					reqMap := map[string]interface{}{
+						"holder_did":    consumerDID,
+						"project_id":    payload.ProjectID,
+						"project_name":  payload.ProjectName,
+						"from_name":     req.DisplayName,
+						"server_url":    req.ServerURL,
+						"tailcat_addr":  req.TailcatAddr,
+						"expires_at":    expires,
+					}
+					if b, merr := json.Marshal(reqMap); merr == nil {
+						if _, qerr := h.Database.EnqueueInbox(0, ownerDID, "contact_request", string(b), expires); qerr != nil {
+							slog.Warn("join/accept: failed to park contact_request", "holder_did", consumerDID, "error", qerr)
+						} else {
+							slog.Info("join/accept: contact_request parked for owner",
+								"holder_did", consumerDID, "project_id", payload.ProjectID)
+						}
+					}
+				}
+				http.Error(w, `{"error":"El titular no es un contacto verificado del propietario; se ha enviado una solicitud de contacto al propietario. Espere su aprobación antes de unirse al proyecto."}`, http.StatusForbidden)
+				return
+			}
+		}
+
 		alreadyUsedBefore := false
 		alreadyMemberBefore := false
 		if tokenConsume && consumerDID != "" {
