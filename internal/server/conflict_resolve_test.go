@@ -226,10 +226,12 @@ func TestResolveMinePreservesCollaboratorVersion(t *testing.T) {
 	}
 }
 
-// TestResolveTheirsAppliesAndStaysRevertible: taking the collaborator's
-// version must go through the ordinary apply path, safety backup included, and
-// keep the auto-revert window.
-func TestResolveTheirsAppliesAndStaysRevertible(t *testing.T) {
+// TestResolveTheirsAppliesAndStaysFinal: taking the collaborator's version
+// goes through the apply path (safety backup included) and marks the change
+// applied with NO auto-revert window — resolve/theirs is now final because
+// /api/sync/review and its auto-revert were retired (24.7-10); decide is the
+// single owner decision point.
+func TestResolveTheirsAppliesAndStaysFinal(t *testing.T) {
 	d := newTestDB(t)
 	defer d.Close()
 	projectID, ownerID, collabID, projDir := setupProject(t, d)
@@ -253,8 +255,8 @@ func TestResolveTheirsAppliesAndStaysRevertible(t *testing.T) {
 	if ch.Status != "applied" {
 		t.Fatalf("expected status=applied, got %s", ch.Status)
 	}
-	if ch.AutoRevertAt == nil {
-		t.Fatal("applying the collaborator version must stay inside the auto-revert window")
+	if ch.AutoRevertAt != nil {
+		t.Fatal("resolve/theirs must NOT open an auto-revert window; it is final")
 	}
 
 	// 22-24-gap safety net: the owner's pre-apply bytes are recoverable.
