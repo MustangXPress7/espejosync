@@ -5829,7 +5829,6 @@ function persistTransferCleared() {
 function transferClearCompleted(id) {
     const key = String(id);
     transferCleared.add(key);
-    transferDismissed.add(key);
     persistTransferCleared();
     transferStore.clear(id);
     renderTransferPanelState(transferStore.state);
@@ -5944,6 +5943,7 @@ function renderTransferPanelState(state) {
             list.replaceChildren(empty);
         }
         if (summary) summary.textContent = 'Transferencias';
+        if (liveRegion) liveRegion.textContent = '';   // sin filas: sin anuncio residuo
         if (detail) detail.hidden = !expanded;
         if (list) { list.scrollTop = listScrollTop; list.scrollLeft = listScrollLeft; }
         panel.scrollTop = panelScrollTop;
