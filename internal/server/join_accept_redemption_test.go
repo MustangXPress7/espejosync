@@ -165,3 +165,68 @@ func TestJoinAcceptConsumesInviteFingerprint(t *testing.T) {
 		}
 	})
 }
+
+// 24.7-03 (task 3, TDD): el canje de token rechaza cuando el holder
+// (joiner_did) no es el destinatario (aud) del token. Antes del parche
+// aceptaba cualquier poseedor; ahora devuelve 403 honesto.
+func TestJoinAcceptRejectsHolderNotDestinatario(t *testing.T) {
+	const joinSecret = "24-7-holder-binding"
+	srv := bootReadinessServer(t)
+	owner, err := srv.database.CreateUser("hb_owner", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	project, err := srv.database.CreateProject("hb-project", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := crypto.GenerateIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recipientDID := identity.UserID
+	otherDID := "did:ed25519:holder-jeno"
+	mint := func(aud string) string {
+		tok, err := GenerateAuthorityJoinTokenForCustodian(
+			[]byte(joinSecret), identity, "http://local", "http://local", "", 0,
+			"hb-project", project.ID, "/", "rw", aud,
+			time.Now().Add(time.Hour), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tok
+	}
+	joinMux := http.NewServeMux()
+	joinMux.Handle("/api/project/join/accept", &ProjectJoinAcceptHandler{Database: srv.database, JoinSecret: []byte(joinSecret)})
+
+	tok := mint(recipientDID) // token fresco, aun no consumido
+
+	// holder != destinatario: rechaza con 403 honesto (antes de cualquier consumo).
+	code, body := postJoinAccept(t, joinMux, map[string]interface{}{
+		"token":    tok,
+		"joiner_did": otherDID,
+	})
+	if code != http.StatusForbidden {
+		t.Fatalf("holder != destinatario = %d body=%s, want 403", code, body)
+	}
+	if !strings.Contains(body, "Invitaci\u00f3n no v\u00e1lida para este destinatario") {
+		t.Errorf("cuerpo 403 inesperado: %s", body)
+	}
+	var redemptions int
+	if err := srv.database.QueryRow(`SELECT COUNT(*) FROM invite_token_redemption WHERE token_fp = ?`, inviteTokenFingerprint(tok)).Scan(&redemptions); err != nil {
+		t.Fatal(err)
+	}
+	if redemptions != 0 {
+		t.Fatalf("el rechazo por holder != aud consumo el token: %d redemptions", redemptions)
+	}
+
+	// holder == destinatario: acepta y consume el mismo token.
+	code, body = postJoinAccept(t, joinMux, map[string]interface{}{
+		"token":       tok,
+		"joiner_did":  recipientDID,
+		"display_name": "Destinatario",
+	})
+	if code != http.StatusOK {
+		t.Fatalf("holder == destinatario = %d body=%s, want 200", code, body)
+	}
+}

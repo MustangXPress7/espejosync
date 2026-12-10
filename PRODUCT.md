@@ -288,7 +288,11 @@ aprobación en el custodio.
 
 La invitación parqueada es el propio token firmado por la autoridad con
 
-Ed25519: quien lo posee puede verificarlo por sí mismo y lee en él el DID del
+Ed25519: el token está ligado al DID del destinatario (`aud`), así que solo
+
+quien es el destinatario puede canjearlo; si otro lo intenta, el canje falla.
+
+Quien lo posee puede verificarlo por sí mismo y lee en él el DID del
 
 destinatario, el proyecto, el alcance y la dirección del custodio. El custodio
 

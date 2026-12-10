@@ -1922,6 +1922,17 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 				consumerDID = ""
 			}
 		}
+		// 24.7-03: el token de invitación está ligado al DID del destinatario
+		// (aud). El holder (joiner_did) debe coincidir con aud; si no, el
+		// canje falla antes de consumir el token o materializar la membresía.
+		// Los tokens sin holder identificado (joiner_did vacío) y los tokens
+		// legacy sin destinatario (aud vacío) no se ven afectados: la
+		// vinculación estricta se aplica solo cuando ambos se conocen.
+		if consumerDID != "" && strings.TrimSpace(payload.Audience) != "" &&
+			!strings.EqualFold(normalizeInviteDID(payload.Audience), consumerDID) {
+			http.Error(w, `{"error":"Invitación no válida para este destinatario"}`, http.StatusForbidden)
+			return
+		}
 		alreadyUsedBefore := false
 		alreadyMemberBefore := false
 		if tokenConsume && consumerDID != "" {
