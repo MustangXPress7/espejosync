@@ -219,8 +219,12 @@ flag nuevo sin superficie es un error de revisión.
 
 Un custodio sirve únicamente los proyectos para los que existe un grant válido.
 Ninguna ruta puede leer o escribir fuera de la raíz del proyecto. El token de
-invitación firmado es ese grant: con él se pueden listar, descargar **y enviar
-cambios**, sólo en el proyecto único nombrado en el token y con su alcance. El
+invitación firmado es ese grant: con él se pueden listar, descargar **y enviar cambios**, sólo en el proyecto único nombrado en el
+token. El grant es de **proyecto completo**: `folder_path` no restringe el
+acceso de lectura (solo se registra al invitar al invitado en el primer
+push); el propietario puede organizar el proyecto en carpetas internamente,
+pero el token da acceso al proyecto entero. `access` sigue comprobándose en
+push. El
 token está ligado al DID del destinatario (`aud`): solo el destinatario puede
 canjearlo; si otro lo intenta, el canje falla. Un envío con token queda
 `parked` hasta la decisión de la autoridad (INV-01/04):
