@@ -5080,9 +5080,16 @@ const transferStore = {
                 (transferActivityCache[key] || []).some(entry => isCurrentAttemptFailure(entry, prev.startedAt));
             // Inactive + no current failure evidence is NOT a failure. Retire it
             // as idle so it never renders as "fallido" or "en curso" (INV-12).
+            // A transfer we actually saw active must not be retired as idle on the
+            // first inactive poll: keep it visible until there is clear evidence of
+            // conclusion (completado with ack, or fallido with current failure).
+            const sawActive = Boolean(prev.sawActive);
             const cleanTerminal = resolved.status === 'completado' ||
                 (resolved.status === 'fallido' && !realFailure);
-            if (cleanTerminal || (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === 'fallido')) {
+            const shouldRetire = cleanTerminal ||
+                (!hadRealTransfer && relevantActivity.length === 0 && resolved.status === 'fallido') ||
+                (!sawActive && !hadRealTransfer && relevantActivity.length === 0);
+            if (shouldRetire && !sawActive) {
                 this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolved.status };
             }
             this.flushCompletion(id);
