@@ -285,6 +285,27 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 	}
 });
 
+describe('24.5-GAP: the pill opens even with no transfers', () => {
+	it('zero rows is an explained empty state, not a forced hidden panel', () => {
+		const start = app.indexOf('function renderTransferPanelState(');
+		const end = app.indexOf('transferStore.subscribe(renderTransferToastState);', start);
+		const block = app.slice(start, end);
+		expect(block).toContain("empty.textContent = 'Sin transferencias en curso ni pendientes.'");
+		expect(block).toContain("hint.textContent = 'Aquí aparecerán las subidas y bajadas cuando sincronices un proyecto.'");
+		const emptyBranch = sliceBetween(block, 'if (rows.length === 0)', 'return;');
+		expect(emptyBranch).toContain("panel.classList.toggle('hidden', !expanded)");
+		expect(emptyBranch).not.toContain("panel.classList.add('hidden')");
+		expect(emptyBranch).toContain('detail.hidden = !expanded');
+	});
+
+	it('the topbar control always has an accessible name', () => {
+		const start = app.indexOf('function syncTransferTopbarButton(');
+		const end = app.indexOf('function renderTransferPanelState(', start);
+		const block = app.slice(start, end);
+		expect(block).toContain("label.textContent = 'Transferencias';");
+	});
+});
+
 describe('24.5-GAP: no fake in-progress or failed transfers', () => {
 	it('the per-project line only shows progress for a genuinely active attempt', () => {
 		const blockStart = app.indexOf('function renderConnectionBlocksState(');

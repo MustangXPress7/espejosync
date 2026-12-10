@@ -5057,6 +5057,17 @@ body[data-server-mode="pending"] .dash-columns {
     overflow-wrap: anywhere;
 }
 .transfer-panel-status[role="status"] { margin-top: 4px; }
+.transfer-panel-empty {
+    padding: 8px 4px;
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    line-height: 1.45;
+}
+.transfer-panel-empty-hint {
+    display: block;
+    margin-top: 4px;
+    opacity: 0.8;
+}
 
 @media (max-width: 768px) {
     .transfer-panel {

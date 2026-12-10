@@ -9218,7 +9218,7 @@ function syncTransferTopbarButton(rows) {
     } else if (count > 1) {
       label.textContent = `\u21C5 ${count}`;
     } else {
-      label.textContent = "";
+      label.textContent = "Transferencias";
     }
   }
   if (btn) {
@@ -9257,12 +9257,21 @@ function renderTransferPanelState(state) {
   const focusSnapshot = captureTransferPanelFocus(list, panel);
   if (typeof syncTransferTopbarButton === "function") syncTransferTopbarButton(rows);
   if (rows.length === 0) {
-    panel.classList.add("hidden");
-    panel.classList.remove("expanded");
-    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false");
-    if (list) list.replaceChildren();
+    panel.classList.toggle("hidden", !expanded);
+    panel.classList.toggle("expanded", expanded);
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+    if (list) {
+      const empty = document.createElement("li");
+      empty.className = "transfer-panel-empty";
+      empty.textContent = "Sin transferencias en curso ni pendientes.";
+      const hint = document.createElement("small");
+      hint.className = "transfer-panel-empty-hint";
+      hint.textContent = "Aqu\xED aparecer\xE1n las subidas y bajadas cuando sincronices un proyecto.";
+      empty.appendChild(hint);
+      list.replaceChildren(empty);
+    }
     if (summary) summary.textContent = "Transferencias";
-    if (detail) detail.hidden = true;
+    if (detail) detail.hidden = !expanded;
     if (list) {
       list.scrollTop = listScrollTop;
       list.scrollLeft = listScrollLeft;

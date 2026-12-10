@@ -5858,7 +5858,8 @@ function syncTransferTopbarButton(rows) {
         } else if (count > 1) {
             label.textContent = `⇅ ${count}`;
         } else {
-            label.textContent = '';
+            // A dead-looking empty button is a bug: always name the control.
+            label.textContent = 'Transferencias';
         }
     }
     if (btn) {
@@ -5906,12 +5907,23 @@ function renderTransferPanelState(state) {
     if (typeof syncTransferTopbarButton === 'function') syncTransferTopbarButton(rows);
 
     if (rows.length === 0) {
-        panel.classList.add('hidden');
-        panel.classList.remove('expanded');
-        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
-        if (list) list.replaceChildren();
+        // Empty is a state, not a reason to ignore the user's toggle. Without
+        // this, clicking the pill does nothing and the control looks broken.
+        panel.classList.toggle('hidden', !expanded);
+        panel.classList.toggle('expanded', expanded);
+        if (toggleBtn) toggleBtn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+        if (list) {
+            const empty = document.createElement('li');
+            empty.className = 'transfer-panel-empty';
+            empty.textContent = 'Sin transferencias en curso ni pendientes.';
+            const hint = document.createElement('small');
+            hint.className = 'transfer-panel-empty-hint';
+            hint.textContent = 'Aquí aparecerán las subidas y bajadas cuando sincronices un proyecto.';
+            empty.appendChild(hint);
+            list.replaceChildren(empty);
+        }
         if (summary) summary.textContent = 'Transferencias';
-        if (detail) detail.hidden = true;
+        if (detail) detail.hidden = !expanded;
         if (list) { list.scrollTop = listScrollTop; list.scrollLeft = listScrollLeft; }
         panel.scrollTop = panelScrollTop;
         panel.scrollLeft = panelScrollLeft;
