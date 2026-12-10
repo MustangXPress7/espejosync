@@ -187,15 +187,15 @@ func TestExcludeRejectsCanonically(t *testing.T) {
 	if code < 200 || code >= 300 {
 		t.Fatalf("exclude = %d %s", code, body)
 	}
-	// RejectPendingChange writes `rejected` canonically and removes the
-	// resolved parking row (23.13); the observable outcome is: no longer
-	// `parked`, not retained `rejected`, rejection recorded in activity.
-	var still int
-	if err := srv.database.QueryRow(`SELECT COUNT(*) FROM parking WHERE id=?`, changeID).Scan(&still); err != nil {
+	// 24.7-12: el rechazo se registra con motivo y la fila se conserva con
+	// state='rejected' para que el colaborador pueda leer el motivo, sin crear
+	// un cambio nuevo observable. Ya no se borra la fila.
+	var state string
+	if err := srv.database.QueryRow(`SELECT state FROM parking WHERE id=?`, changeID).Scan(&state); err != nil {
 		t.Fatal(err)
 	}
-	if still != 0 {
-		t.Fatalf("rejected change still in parking (status %s)", parkingRawStatus(t, srv, changeID))
+	if state != "rejected" {
+		t.Fatalf("expected state=rejected after exclude, got %q", state)
 	}
 	if remoteMemberStatus(t, srv, projectID, collabDID) == "approved" {
 		t.Fatalf("exclude created approved")

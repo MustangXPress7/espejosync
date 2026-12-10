@@ -16,6 +16,7 @@ type ChangeRow struct {
 	CollaboratorDisplayName string   `json:"collaborator_display_name,omitempty"`
 	AuthorDID               string   `json:"author_did,omitempty"`          // real author DID, separate from transport identity (24.6)
 	AuthorDisplayName       string   `json:"author_display_name,omitempty"` // resolved contact/account name for the author DID (24.7-01): empty => "Colaborador"
+	RejectionReason         string   `json:"rejection_reason,omitempty"`    // motivo del rechazo persistido por la autoridad (24.7-12)
 	NewOwnerUserID          string   `json:"new_owner_user_id,omitempty"`   // Global User ID
 	NewOwnerDisplayName     string   `json:"new_owner_display_name,omitempty"`
 

@@ -126,9 +126,10 @@ func (h *PendingHandler) handleAction(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserID(r)
 
 	var req struct {
-		Action     string `json:"action"` // "accept" or "reject"
-		ChangeID   int64  `json:"change_id"`
-		ProjectID  int64  `json:"project_id"`
+		Action         string `json:"action"` // "accept" or "reject"
+		ChangeID       int64  `json:"change_id"`
+		ProjectID      int64  `json:"project_id"`
+		RejectionReason string `json:"rejection_reason"` // motivo del rechazo, persistido para el colaborador (24.7-12)
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -208,13 +209,17 @@ func (h *PendingHandler) handleAction(w http.ResponseWriter, r *http.Request) {
 		// Clean up empty dirs
 		h.cleanEmptyDirs(root, projectDir, filepath.Dir(pendingRelPath), filepath.ToSlash(filepath.Join(".pending", fmt.Sprintf("%d", change.UserID))))
 
-		if err := h.Database.RejectPendingChange(req.ChangeID, userID); err != nil {
+		if err := h.Database.RejectPendingChange(req.ChangeID, userID, req.RejectionReason); err != nil {
 			http.Error(w, `{"error":"failed to update status"}`, http.StatusInternalServerError)
 			return
 		}
 
 		// Notify user
-		h.Database.LogActivity(change.UserID, "rejected", change.TargetPath, fmt.Sprintf("Tu cambio fue rechazado: %s", change.TargetPath))
+		details := fmt.Sprintf("Tu cambio fue rechazado: %s", change.TargetPath)
+		if req.RejectionReason != "" {
+			details += fmt.Sprintf(" Motivo: %s", req.RejectionReason)
+		}
+		h.Database.LogActivity(change.UserID, "rejected", change.TargetPath, details)
 
 		json.NewEncoder(w).Encode(map[string]string{"message": "change rejected"})
 	}

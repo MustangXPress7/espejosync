@@ -1183,7 +1183,7 @@ func (h *ProjectMembersHandler) handleResolveMembership(w http.ResponseWriter, u
 		}
 	}
 	if err := h.Database.WithTx(func(tx *sql.Tx) error {
-		if err := h.Database.RejectPendingChange(changeID, userID, tx); err != nil {
+		if err := h.Database.RejectPendingChange(changeID, userID, "", tx); err != nil {
 			return err
 		}
 		return h.Database.LogActivity(change.UserID, "membership_excluded", change.TargetPath, "Miembro no incluido en el proyecto; cambio rechazado por la autoridad", tx)

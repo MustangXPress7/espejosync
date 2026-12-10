@@ -1874,6 +1874,7 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 		Decision               string `json:"decision"`                 // approve | reject
 		PermanentRefusal       bool   `json:"permanent_refusal"`        // opt-in: make this content permanently refused
 		PermanentRefusalReason string `json:"permanent_refusal_reason"` // optional reason for the permanent refusal
+		RejectionReason        string `json:"rejection_reason"`         // motivo del rechazo, persistido para el colaborador (24.7-12)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
@@ -1921,7 +1922,7 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err := h.Database.WithTx(func(tx *sql.Tx) error {
-			if err := h.Database.RejectPendingChange(req.ChangeID, userID, tx); err != nil {
+			if err := h.Database.RejectPendingChange(req.ChangeID, userID, req.RejectionReason, tx); err != nil {
 				return err
 			}
 			// If the owner asked for permanent refusal, create the exclusion.
@@ -1953,8 +1954,11 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			return h.Database.LogActivity(change.UserID, "rejected", change.TargetPath,
-				fmt.Sprintf("Tu cambio fue rechazado: %s", change.TargetPath), tx)
+			details := fmt.Sprintf("Tu cambio fue rechazado: %s", change.TargetPath)
+			if req.RejectionReason != "" {
+				details += fmt.Sprintf(" Motivo: %s", req.RejectionReason)
+			}
+			return h.Database.LogActivity(change.UserID, "rejected", change.TargetPath, details, tx)
 		})
 		if err != nil {
 			http.Error(w, `{"error":"failed to update status"}`, http.StatusInternalServerError)

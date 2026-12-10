@@ -165,6 +165,7 @@ type PendingChange struct {
 	StagedKey         string     `json:"staged_key,omitempty"`          // 24.3-05: unique staging key per change
 	AuthorDID         string     `json:"author_did,omitempty"`          // real collaborator DID, separate from transport (24.6)
 	AuthorDisplayName string     `json:"author_display_name,omitempty"` // resolved contact/account name for author_did (24.7-01)
+	RejectionReason   string     `json:"rejection_reason,omitempty"`    // motivo del rechazo, persistido cuando la autoridad rechaza (24.7-12)
 	CanExclude        bool       `json:"can_exclude"`                   // true when content_hash is non-empty
 	// Conflict is NOT a stored column: it is recomputed on every read against
 	// the owner's current bytes on disk, exactly like Server.hasConflict does
@@ -1241,6 +1242,10 @@ var migrations = []func(db *Database) error{
 		)`,
 		`ALTER TABLE parking ADD COLUMN author_did TEXT NOT NULL DEFAULT ''`,
 	),
+	// v63 — 24.7-12: motivo de rechazo persistente. Cuando la autoridad rechaza
+	// un cambio, el motivo se guarda en la fila de parking para que el
+	// colaborador pueda leerlo sin que se cree un cambio nuevo observable.
+	mig(`ALTER TABLE parking ADD COLUMN rejection_reason TEXT NOT NULL DEFAULT ''`),
 }
 
 // mig converts a list of SQL statements into a versioned migration step.
@@ -4287,10 +4292,10 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 	pendingRows, err := db.conn.Query(
 		`SELECT pc.id, pc.action, pc.target_path, pc.details, pc.raw_status, pc.state, pc.content_hash,
 			pc.source_instance, pc.instance_name, u.username, COALESCE(u.display_name, u.username),
-			pc.user_id, COALESCE(pc.author_did,'')
+			pc.user_id, COALESCE(pc.author_did,''), COALESCE(pc.rejection_reason,'')
 		 FROM parking pc
 		 JOIN users u ON pc.user_id = u.id
-		 WHERE pc.source = 'pending_changes' AND pc.project_id = ? AND pc.raw_status = 'pending'
+		 WHERE pc.source = 'pending_changes' AND pc.project_id = ? AND pc.raw_status IN ('pending','rejected')
 		 ORDER BY pc.created_at ASC`,
 		projectID,
 	)
@@ -4301,11 +4306,11 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 
 	for pendingRows.Next() {
 		var change ChangeRow
-		var action, targetPath, details, status, state, contentHash, sourceInstance, instanceName, username, displayName string
+		var action, targetPath, details, status, state, contentHash, sourceInstance, instanceName, username, displayName, rejectionReason string
 		var authorID int64
 		var authorDID string
 		if err := pendingRows.Scan(&change.ChangeID, &action, &targetPath, &details, &status, &state, &contentHash,
-			&sourceInstance, &instanceName, &username, &displayName, &authorID, &authorDID); err != nil {
+			&sourceInstance, &instanceName, &username, &displayName, &authorID, &authorDID, &rejectionReason); err != nil {
 			continue
 		}
 
@@ -4313,6 +4318,7 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 		change.Path = targetPath
 		change.Status = status
 		change.State = state
+		change.RejectionReason = rejectionReason
 		change.OwnerDisplayName = ownerName
 		change.CollaboratorDisplayName = displayName
 		change.AuthorDID = strings.TrimSpace(authorDID)
@@ -4385,8 +4391,13 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 			// colaborador como backup). Sin conflicto: accept/reject van a
 			// /sync/review + /sync/decide (applyChange crea safety backup si
 			// el contenido local difiere).
-			change.AllowedActions = []string{"accept", "reject"}
-			change.DefaultAction = "accept"
+			if status == "rejected" {
+				change.AllowedActions = []string{}
+				change.DefaultAction = ""
+			} else {
+				change.AllowedActions = []string{"accept", "reject"}
+				change.DefaultAction = "accept"
+			}
 			change.OwnerAction = action
 		} else {
 			// Collaborator view - solo ve sus propias filas (pending) o
@@ -4404,7 +4415,10 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 				}
 			} else {
 				// pending_changes propias: solo puede cancelar (retirar).
-				if change.Conflict {
+				if status == "rejected" {
+					change.AllowedActions = []string{}
+					change.DefaultAction = ""
+				} else if change.Conflict {
 					change.AllowedActions = []string{"cancel"}
 					change.DefaultAction = "cancel"
 				} else {
@@ -8001,7 +8015,7 @@ func (db *Database) SetParkingStateApproved(id int64, txs ...*sql.Tx) error {
 	return err
 }
 
-const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.state, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash, COALESCE(pc.staged_key, ''), COALESCE(pc.author_did, '')`
+const pendingChangeColumns = `pc.id, pc.project_id, pc.user_id, u.username, pc.action, pc.source_path, pc.target_path, pc.details, pc.raw_status, pc.state, pc.created_at, pc.reviewed_at, pc.reviewed_by, pc.applied_at, pc.auto_revert_at, pc.snapshot_path, pc.source_instance, pc.instance_name, pc.content_hash, COALESCE(pc.staged_key, ''), COALESCE(pc.author_did, ''), COALESCE(pc.rejection_reason, '')`
 
 func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 	var changes []PendingChange
@@ -8009,7 +8023,7 @@ func scanPendingChanges(rows *sql.Rows) ([]PendingChange, error) {
 		var c PendingChange
 		var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 		var reviewedBy sql.NullInt64
-		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.State, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
+		if err := rows.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.State, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID, &c.RejectionReason); err != nil {
 			continue
 		}
 		c.CanExclude = c.ContentHash != ""
@@ -8078,7 +8092,7 @@ func (db *Database) GetPendingChange(id int64) (*PendingChange, error) {
 	var c PendingChange
 	var reviewedAt, appliedAt, autoRevertAt sql.NullTime
 	var reviewedBy sql.NullInt64
-	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.State, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID); err != nil {
+	if err := row.Scan(&c.ID, &c.ProjectID, &c.UserID, &c.Username, &c.Action, &c.SourcePath, &c.TargetPath, &c.Details, &c.Status, &c.State, &c.CreatedAt, &reviewedAt, &reviewedBy, &appliedAt, &autoRevertAt, &c.SnapshotPath, &c.SourceInstance, &c.InstanceName, &c.ContentHash, &c.StagedKey, &c.AuthorDID, &c.RejectionReason); err != nil {
 		return nil, err
 	}
 	c.CanExclude = c.ContentHash != ""
@@ -8114,19 +8128,17 @@ func (db *Database) AcceptPendingChange(id, reviewerID int64, txs ...*sql.Tx) er
 	return err
 }
 
-func (db *Database) RejectPendingChange(id, reviewerID int64, txs ...*sql.Tx) error {
+// RejectPendingChange registra el rechazo de un cambio pendiente de forma
+// persistente: la fila se conserva con state='rejected' y el motivo del
+// rechazo (rejection_reason) para que el colaborador pueda leerlo, sin crear
+// un cambio nuevo observable (24.7-12, Opción C). Antes de esta fase la fila se
+// borraba tras el rechazo y el motivo se perdía.
+func (db *Database) RejectPendingChange(id, reviewerID int64, rejectionReason string, txs ...*sql.Tx) error {
 	tx := firstTx(txs)
 	_, err := db.exec(tx,
-		`UPDATE parking SET state = 'rejected', raw_status = 'rejected', reviewed_at = CURRENT_TIMESTAMP, reviewed_by = ?, updated_at = CURRENT_TIMESTAMP
+		`UPDATE parking SET state = 'rejected', raw_status = 'rejected', rejection_reason = ?, reviewed_at = CURRENT_TIMESTAMP, reviewed_by = ?, updated_at = CURRENT_TIMESTAMP
 		 WHERE id = ? AND source = 'pending_changes'`,
-		reviewerID, id,
-	)
-	if err != nil {
-		return err
-	}
-	_, err = db.exec(tx,
-		`DELETE FROM parking WHERE id = ? AND source = 'pending_changes'`,
-		id,
+		rejectionReason, reviewerID, id,
 	)
 	return err
 }

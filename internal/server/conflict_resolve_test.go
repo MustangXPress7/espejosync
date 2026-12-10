@@ -97,10 +97,14 @@ func TestOwnerConflictDetectedOnLocalEdit(t *testing.T) {
 	if string(got) != local {
 		t.Fatalf("owner bytes changed: got %q want %q", got, local)
 	}
-	// And the change is closed (row deleted), not left dangling for the 24h window.
-	_, err = d.GetPendingChange(changeID)
-	if err != sql.ErrNoRows {
-		t.Fatalf("expected pending_change row deleted after resolve-to-mine, got %v", err)
+	// 24.7-12: el rechazo se registra con motivo y la fila se conserva con
+	// state='rejected' en vez de borrarse.
+	ch, err := d.GetPendingChange(changeID)
+	if err != nil {
+		t.Fatalf("expected row to persist after resolve-to-mine, got %v", err)
+	}
+	if ch.State != "rejected" {
+		t.Fatalf("expected state=rejected after resolve-to-mine, got %q", ch.State)
 	}
 }
 
@@ -140,9 +144,46 @@ func TestResolveMineNoReviewWindow(t *testing.T) {
 		t.Fatalf("resolve mine: %d %s", rec.Code, rec.Body.String())
 	}
 
-	_, err := d.GetPendingChange(changeID)
-	if err != sql.ErrNoRows {
-		t.Fatalf("expected pending_change row deleted after resolve-to-mine, got %v", err)
+	// 24.7-12: el rechazo se registra con motivo y la fila se conserva con
+	// state='rejected' en vez de borrarse.
+	ch, err := d.GetPendingChange(changeID)
+	if err != nil {
+		t.Fatalf("expected row to persist after resolve-to-mine, got %v", err)
+	}
+	if ch.State != "rejected" {
+		t.Fatalf("expected state=rejected after resolve-to-mine, got %q", ch.State)
+	}
+}
+
+// TestResolveMineRecordsRejectionReason records the rejection reason when the
+// owner keeps their own version (resolve/mine), so the collaborator can read
+// why their change was not approved (24.7-12).
+func TestResolveMineRecordsRejectionReason(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	projectID, ownerID, collabID, projDir := setupProject(t, d)
+
+	if err := os.WriteFile(filepath.Join(projDir, "scene.prproj"), []byte("mio\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	changeID := stageCollaboratorPush(t, d, projectID, collabID, projDir, "scene.prproj", "suyo\n")
+
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+	const reason = "ya existe una versión más reciente del propietario"
+	rec := postResolve(t, h, ownerID, projectID, changeID, map[string]interface{}{
+		"resolution":        "mine",
+		"rejection_reason":  reason,
+	})
+	if rec.Code != 200 {
+		t.Fatalf("resolve mine: %d %s", rec.Code, rec.Body.String())
+	}
+
+	ch := mustGetPendingChange(t, d, changeID)
+	if ch.State != "rejected" {
+		t.Fatalf("expected state=rejected after resolve-to-mine, got %q", ch.State)
+	}
+	if ch.RejectionReason != reason {
+		t.Fatalf("expected rejection_reason=%q, got %q", reason, ch.RejectionReason)
 	}
 }
 
@@ -189,9 +230,13 @@ func TestResolveMinePreservesCollaboratorVersion(t *testing.T) {
 	if _, err := os.Stat(staged); !os.IsNotExist(err) {
 		t.Fatal("staged file should be removed after resolution")
 	}
-	// The pending_change row is physically deleted by AcceptPendingChange.
-	if _, err = d.GetPendingChange(changeID); err != sql.ErrNoRows {
-		t.Fatalf("expected pending_change row deleted after resolve-to-mine, got %v", err)
+	// 24.7-12: the row persists with state='rejected' and the rejection reason.
+	if _, err = d.GetPendingChange(changeID); err != nil {
+		t.Fatalf("expected pending_change row to persist after resolve-to-mine, got %v", err)
+	}
+	ch2 := mustGetPendingChange(t, d, changeID)
+	if ch2.State != "rejected" {
+		t.Fatalf("expected state=rejected after resolve-to-mine, got %q", ch2.State)
 	}
 
 	// D-06 / INV-07 / INV-08: the rejected collaborator version survives in the

@@ -272,10 +272,11 @@ func (h *SyncHandler) handleResolve(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := GetUserID(r)
 	var req struct {
-		ProjectID     int64  `json:"project_id"`
-		ChangeID      int64  `json:"change_id"`
-		Resolution    string `json:"resolution"`     // theirs | mine | merged
-		MergedContent string `json:"merged_content"` // required when resolution=merged
+		ProjectID       int64  `json:"project_id"`
+		ChangeID        int64  `json:"change_id"`
+		Resolution      string `json:"resolution"`     // theirs | mine | merged
+		MergedContent   string `json:"merged_content"` // required when resolution=merged
+		RejectionReason string `json:"rejection_reason"` // motivo del rechazo, persistido para el colaborador (24.7-12)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
@@ -321,7 +322,7 @@ func (h *SyncHandler) handleResolve(w http.ResponseWriter, r *http.Request) {
 	case "theirs":
 		h.resolveTheirs(w, project, change, projectDir, targetRel, userID)
 	case "mine":
-		h.resolveMine(w, project, change, projectDir, targetRel, userID)
+		h.resolveMine(w, project, change, projectDir, targetRel, userID, req.RejectionReason)
 	case "merged":
 		h.resolveMerged(w, r, project, change, projectDir, targetRel, userID, req.MergedContent)
 	}
@@ -378,7 +379,7 @@ func (h *SyncHandler) resolveTheirs(w http.ResponseWriter, project *db.Project, 
 // The staged collaborator version is NOT discarded. It is copied into the same
 // .espejosync/backups/<timestamp>/ tree createSafetyBackupIfNeeded uses, so
 // "keep mine" costs the owner nothing they cannot undo.
-func (h *SyncHandler) resolveMine(w http.ResponseWriter, project *db.Project, change *db.PendingChange, projectDir, targetRel string, userID int64) {
+func (h *SyncHandler) resolveMine(w http.ResponseWriter, project *db.Project, change *db.PendingChange, projectDir, targetRel string, userID int64, rejectionReason string) {
 	staged := stagedPendingPath(h.StorageRoot, projectDir, h.TempDir, change)
 	backupRel := ""
 	if _, err := os.Stat(staged); err == nil {
@@ -403,12 +404,18 @@ func (h *SyncHandler) resolveMine(w http.ResponseWriter, project *db.Project, ch
 	if err := h.removeStaged(projectDir, change); err != nil {
 		slog.Warn("sync/resolve: staged file cleanup failed", "change_id", change.ID, "error", err)
 	}
-	if err := h.Database.AcceptPendingChange(change.ID, userID); err != nil {
-		slog.Error("sync/resolve: failed to close change", "change_id", change.ID, "error", err)
+	// "mine" rechaza la versión del colaborador: se registra el motivo de
+	// rechazo en la fila de parking y se conserva (no se crea un cambio nuevo
+	// observable) en vez de borrarla como antes (24.7-12, Opción C).
+	if err := h.Database.RejectPendingChange(change.ID, userID, rejectionReason); err != nil {
+		slog.Error("sync/resolve: failed to record rejection", "change_id", change.ID, "error", err)
 	}
 	details := fmt.Sprintf("Conflicto resuelto a favor del propietario: %s", change.TargetPath)
 	if backupRel != "" {
 		details += fmt.Sprintf(" (versión del colaborador conservada en %s)", backupRel)
+	}
+	if rejectionReason != "" {
+		details += fmt.Sprintf(" Motivo: %s", rejectionReason)
 	}
 	if err := h.Database.LogActivity(userID, "conflict_resolved_mine", change.TargetPath, details); err != nil {
 		slog.Warn("sync/resolve: failed to audit mine resolution", "change_id", change.ID, "error", err)
