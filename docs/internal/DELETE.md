@@ -31,6 +31,7 @@ merge. Un PR que solo añade no se acepta.
 | enlace LAN y dirección Tailcat separados en el modal de invitación | Dos caminos para lo mismo; el token firmado ya lleva la dirección del custodio y evita una credencial paralela | un solo enlace firmado |
 | Aprobación de contenido por admin del servidor | El servidor no decide contenido | Solo rechazo por capacidad o política |
 | `applied` temporal + auto-revert de review | Rompe "nada entra sin aprobación" | El cambio espera en parking |
+| Ruta `/api/sync/review`, `SetPendingChangeApplied` y `RevertExpiredLoop` (24.7-10) | Superficie duplicada con `decide`; el camino temporal de revisión se retiró | `/api/sync/decide` (approve/reject definitivo, sin ventana de auto-revert) |
 | Snapshots automáticos del review | Solo existen para el auto-revert | Backup interno, fuera del workflow |
 | Matriz del sentenciador | Es una UI para un modelo de permisos confuso | Capacidades calculadas por rol |
 | Force-push y lock como features | Son políticas del cambio | Estados y política del proyecto |
