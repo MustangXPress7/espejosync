@@ -205,9 +205,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	// Unified network health status (27c-gap)
 	mux.Handle("/api/network/status", gateMW(http.HandlerFunc(s.network.handleUnifiedStatus)))
 
-	// Feature flags (22.7): runtime feature toggles for gradual rollout
-	mux.Handle("/api/settings/feature-flags", gateMW(http.HandlerFunc(s.handleFeatureFlags)))
-
 	// Modo preferido al arrancar (27d-gap): GET devuelve el valor actual y el
 	// último modo correcto; POST {"mode":"auto|lan|tailcat"} lo cambia. El mismo
 	// POST también cuelga de /api/network?action=set_preferred_mode para poder
