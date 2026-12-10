@@ -254,7 +254,7 @@ decidir admisión, capacidad ni contenido (INV-01/02/10 siguen intactos).
 
 
 
-Entran en esta entrega diferida cuatro acciones, todas en la misma cola
+Entran en esta entrega diferida cinco acciones, todas en la misma cola
 
 `parking` y con el mismo renderizador del panel «Pendientes»:
 
@@ -267,6 +267,10 @@ Entran en esta entrega diferida cuatro acciones, todas en la misma cola
 3. **Aviso de `revoke` / borrado de copia alojada** ya ejecutado por el custodio.
 
 4. **Alerta de expiración** al despertar, en el panel de alertas existente.
+
+5. **Notificación de miembro añadido** (`member_added`): el custodio la genera
+   cuando un colaborador se registra por primera vez en un proyecto y la dirige
+   al propietario.
 
 
 

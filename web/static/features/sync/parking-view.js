@@ -48,6 +48,16 @@ export const COLLAB_PIPELINE_BADGES = {
     'incoming_changes:done': 'badge-success',
 };
 
+// 24.7-02: entrada de miembro añadido en el panel de parking.
+export const MEMBER_ADDED_LABEL = 'Se ha unido un miembro';
+
+/** Devuelve "Nombre se ha unido a tu proyecto" o la etiqueta genérica. */
+export function memberAddedLabel(memberName) {
+    const nombre = typeof memberName === 'string' ? memberName.trim() : '';
+    if (!nombre) return MEMBER_ADDED_LABEL;
+    return `${escapeHtml(nombre)} se ha unido a tu proyecto`;
+}
+
 /**
  * Devuelve true solo cuando la entrada del pipeline colaborador está en
  * una etapa cancelable (etapas 1-2).

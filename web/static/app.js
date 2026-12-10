@@ -2087,6 +2087,7 @@ const DEFERRED_PARKING_KIND_LABELS = {
     project_invite: 'Invitación de proyecto',
     contact_request: 'Solicitud de contacto',
     hosted_copy_revoked: 'Copia alojada revocada',
+    member_added: 'Se ha unido un miembro',
 };
 
 function normalizeParkingKind(kind) {

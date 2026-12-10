@@ -84,6 +84,15 @@ export function membershipNoticeHtml(summary) {
     return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label)}${who}</div></div></div>`;
 }
 
+/** 24.7-02: notificación de miembro añadido para el propietario.
+ * Texto en español: "Nombre se ha unido a tu proyecto". El nombre se escapa
+ * antes de inyectarse (XSS). Devuelve '' sin nombre. */
+export function memberAddedHtml(memberName) {
+    const nombre = typeof memberName === 'string' ? memberName.trim() : '';
+    if (!nombre) return '';
+    return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(nombre)} se ha unido a tu proyecto</div></div></div>`;
+}
+
 /** Texto del pie del panel: recuento de lo que realmente se está mostrando. */
 export function alertsPageInfoLabel(visible, total) {
     const v = Number(visible) || 0;

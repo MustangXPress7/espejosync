@@ -32,8 +32,9 @@ no existe un estado `approved_by_custodian`.
 
 **Entrega diferida en el custodio (aclaración de INV-01/02/10):** el custodio
 puede parkar y servir decisiones **ya firmadas por la autoridad**
-(`project_invite`, `contact_request`, aviso de `delete_hosted_copy` ya ejecutado
-y alertas de expiración) sin convertirse en aprobador. Guardar y entregar no es
+(`project_invite`, `contact_request`, aviso de `delete_hosted_copy` ya ejecutado,
+alertas de expiración y la notificación `member_added`) sin convertirse en
+aprobador. Guardar y entregar no es
 decidir: el custodio no resuelve admisión, capacidad, contenido ni credenciales.
 `parked` es almacenamiento en tránsito en la cola `parking` y `applied` sigue
 exigiendo la aceptación del destinatario con el token firmado por la autoridad:
