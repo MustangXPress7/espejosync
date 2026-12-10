@@ -8892,7 +8892,7 @@ function updateTransferPanelRow(li, row) {
     dismiss.title = "Ocultar este aviso; no borra datos.";
   }
   let clearBtn = actions ? actions.querySelector(".transfer-panel-clear") : null;
-  const renderClear = row.status === "completado";
+  const renderClear = row.status === "completado" || row.status === "fallido";
   if (renderClear && !clearBtn) {
     clearBtn = document.createElement("button");
     clearBtn.type = "button";
@@ -8907,7 +8907,10 @@ function updateTransferPanelRow(li, row) {
     clearBtn.dataset.op = "clear";
     clearBtn.dataset.id = idText;
     clearBtn.textContent = "Eliminar";
-    clearBtn.setAttribute("aria-label", `Eliminar transferencia completada de ${row.name}`);
+    clearBtn.setAttribute(
+      "aria-label",
+      row.status === "fallido" ? `Eliminar transferencia fallida de ${row.name}` : `Eliminar transferencia completada de ${row.name}`
+    );
     clearBtn.title = "Quitar la fila y limpiar su estado; no borra archivos.";
   }
   if (actions && actions.childNodes.length === 0) actions.remove();
@@ -9065,13 +9068,20 @@ async function seedTransferPollingFromRemoteProjects() {
     const remoteProjects = await resp.json();
     const projects2 = Array.isArray(remoteProjects) ? remoteProjects : [];
     transferProjectsCache = projects2;
+    const knownIds = /* @__PURE__ */ new Set();
     for (const project of projects2) {
       if (!project) continue;
       const rawId = project.id ?? project.project_id;
       if (rawId == null || rawId === "") continue;
       const id = Number(rawId);
       if (!Number.isInteger(id)) continue;
+      knownIds.add(String(id));
       transferStore.startPolling(id, null);
+    }
+    for (const key of Object.keys(transferStore.state)) {
+      if (knownIds.has(String(key))) continue;
+      if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+      transferStore.clear(key);
     }
     renderTransferPanelState(transferStore.state);
   } catch (e) {

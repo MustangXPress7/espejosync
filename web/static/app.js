@@ -5481,7 +5481,7 @@ function updateTransferPanelRow(li, row) {
     // 24.5-GAP: a finished transfer can be removed for real (row + status),
     // without touching files. Reuses the single act_136 registry.
     let clearBtn = actions ? actions.querySelector('.transfer-panel-clear') : null;
-    const renderClear = row.status === 'completado';
+    const renderClear = row.status === 'completado' || row.status === 'fallido';
     if (renderClear && !clearBtn) {
         clearBtn = document.createElement('button');
         clearBtn.type = 'button';
@@ -5496,7 +5496,10 @@ function updateTransferPanelRow(li, row) {
         clearBtn.dataset.op = 'clear';
         clearBtn.dataset.id = idText;
         clearBtn.textContent = 'Eliminar';
-        clearBtn.setAttribute('aria-label', `Eliminar transferencia completada de ${row.name}`);
+        clearBtn.setAttribute('aria-label',
+            row.status === 'fallido'
+                ? `Eliminar transferencia fallida de ${row.name}`
+                : `Eliminar transferencia completada de ${row.name}`);
         clearBtn.title = 'Quitar la fila y limpiar su estado; no borra archivos.';
     }
 
@@ -5674,15 +5677,25 @@ async function seedTransferPollingFromRemoteProjects() {
         const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
         transferProjectsCache = projects;
 
+        const knownIds = new Set();
         for (const project of projects) {
             if (!project) continue;
             const rawId = project.id ?? project.project_id;
             if (rawId == null || rawId === '') continue;
             const id = Number(rawId);
             if (!Number.isInteger(id)) continue;
+            knownIds.add(String(id));
             // Direction is learned from real push/pull status; no phase or
             // transfer result is invented for an idle project.
             transferStore.startPolling(id, null);
+        }
+
+        // Reconcile orphans: a settled/failed row can only claim a project
+        // that still exists. In-flight attempts are never dropped.
+        for (const key of Object.keys(transferStore.state)) {
+            if (knownIds.has(String(key))) continue;
+            if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+            transferStore.clear(key);
         }
         renderTransferPanelState(transferStore.state);
     } catch (e) {

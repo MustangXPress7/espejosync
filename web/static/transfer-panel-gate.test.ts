@@ -346,6 +346,7 @@ describe('24.5-GAP: compact topbar pill, clear completed, honest cause', () => {
 		expect(handler).toContain('transferClearCompleted(id);');
 		expect(app).toContain('transferStore.clear(id);');
 		expect(app).toContain("clearBtn.dataset.op = 'clear'");
+		expect(app).toContain("const renderClear = row.status === 'completado' || row.status === 'fallido';");
 		expect(handler).not.toContain('fetch(');
 		expect(handler).not.toContain('api(');
 	});
