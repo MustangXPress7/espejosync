@@ -1250,10 +1250,11 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 
 	autoSyncPaths := make([]string, 0, len(autoSyncCandidates))
 	for p := range autoSyncCandidates {
-		// A token principal has no member row and no sections: the token is
-		// the entitlement, scoped to this project by the guard above. Basic
-		// Auth callers keep the exact per-section check they had before.
-		if p == "" || projectFilePaths[p] || (tokenProject == 0 && !hosted && !h.Database.CheckProjectAccess(userID, project.ID, p, false)) {
+		// D-24.7-06: el grant de invitación es de proyecto completo. folder_path
+		// solo se usa al registrar al invitado en el primer push (handlePush);
+		// pull/manifest/file no filtran por carpeta. Cualquier miembro con acceso
+		// válido ve todo el proyecto, por lo que no se acota por sección aquí.
+		if p == "" || projectFilePaths[p] {
 			continue
 		}
 		autoSyncPaths = append(autoSyncPaths, p)
@@ -1297,7 +1298,8 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 			existing[op.Path] = true
 		}
 		for _, p := range forced {
-			if p == "" || !h.Database.CheckProjectAccess(userID, project.ID, p, false) {
+			// D-24.7-06: entrega completa del proyecto; sin acotar por sección del miembro.
+			if p == "" {
 				continue
 			}
 			meta, ok := manifest[p]
