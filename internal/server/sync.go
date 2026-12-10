@@ -1986,6 +1986,13 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 		// Approve: ignore any permanent_refusal fields — approving and refusing
 		// are opposite intents; a request carrying both is a client bug.
 		err := h.Database.WithTx(func(tx *sql.Tx) error {
+			// Escribir el estado intermedio observable `approved` en la fila
+			// de parking ANTES de pasar a `applied` (estado real de cambio,
+			// fase intermedia honesta entre parked y applied) (24.7-05,
+			// D-24.7-05).
+			if err := h.Database.SetParkingStateApproved(req.ChangeID, tx); err != nil {
+				return err
+			}
 			if err := h.Database.ApproveAppliedChange(req.ChangeID, userID, tx); err != nil {
 				return err
 			}
