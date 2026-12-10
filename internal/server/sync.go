@@ -246,6 +246,36 @@ func addProjectMemberIfAbsent(d *db.Database, projectID, userID int64, folderPat
 	return d.AddProjectMember(projectID, userID, folderPath, access)
 }
 
+// enqueueMemberAdded parks a member_added notification for the project owner
+// when a collaborator registers for the first time (first token redemption or
+// first push that materialises membership). It is idempotent: re-notifying the
+// same member in the same project never duplicates the row.
+func enqueueMemberAdded(database *db.Database, projectID int64, memberDID, memberName string) {
+	if database == nil || projectID <= 0 || memberDID == "" {
+		return
+	}
+	var existing string
+	if err := database.QueryRow(
+		`SELECT id FROM parking WHERE project_id = ? AND kind = 'member_added' AND origin_did = ? LIMIT 1`,
+		projectID, memberDID,
+	).Scan(&existing); err == nil && existing != "" {
+		return
+	}
+	payload, err := json.Marshal(map[string]interface{}{
+		"project_id": projectID,
+		"member_did": memberDID,
+		"member_name": memberName,
+	})
+	if err != nil {
+		slog.Warn("member_added: failed to marshal payload", "project_id", projectID, "member_did", memberDID, "error", err)
+		return
+	}
+	expires := database.ParkingExpiry().Format(time.RFC3339)
+	if _, err := database.EnqueueInboxReceived(projectID, memberDID, "member_added", string(payload), expires); err != nil {
+		slog.Warn("member_added: failed to enqueue notification", "project_id", projectID, "member_did", memberDID, "error", err)
+	}
+}
+
 // inviteTokenFingerprint returns a SHA-256 hex fingerprint of the exact raw
 // token string. Traces and logs carry only this fingerprint; the token itself
 // is a secret and is never persisted in the redemption table or logged.
@@ -510,6 +540,18 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			if aerr := addProjectMemberIfAbsent(h.Database, projectID, userID, memberFolder, memberAccess); aerr != nil {
 				slog.Warn("sync/push: failed to grant invited collaborator", "project_id", projectID, "user_id", userID, "error", aerr)
 			}
+		}
+		// 24.7-02: notify the owner when a collaborator registers for the first
+		// time (member_added deferred kind, idempotent per member per project).
+		if memberDID := callerRegistrationDID(r); memberDID != "" {
+			var memberName string
+			if userID > 0 {
+				_ = h.Database.QueryRow(`SELECT username FROM users WHERE id = ?`, userID).Scan(&memberName)
+			}
+			if memberName == "" {
+				memberName = memberDID
+			}
+			enqueueMemberAdded(h.Database, projectID, memberDID, memberName)
 		}
 		// 24.6-01 token lifecycle: consume the redeemed token for real
 		// membership/access. Additive trace keyed by sha256(token); never in

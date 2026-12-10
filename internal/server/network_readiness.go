@@ -2370,6 +2370,9 @@ func registerRedeemedTokenMember(d *db.Database, projectID int64, joinerDID, acc
 			slog.Warn("token redemption: failed to add project member", "project_id", projectID, "error", aerr)
 		}
 	}
+	// 24.7-02: notify the owner when a collaborator registers via token
+	// (member_added deferred kind, idempotent per member per project).
+	enqueueMemberAdded(d, projectID, did, did)
 }
 
 // acceptPullTail carries everything the background post-accept tail needs.
