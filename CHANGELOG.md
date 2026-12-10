@@ -2,12 +2,37 @@
 
 ## beta 0.2.0 - 2026-12-10
 
-### Transferencias (fase 24.5)
-- Pastilla compacta en la topbar con detalle desplegable y estado vacio explicado.
-- `Eliminar` quita la fila y limpia su estado (transferencias completadas y fallidas); no borra archivos.
-- Causas reales en lugar del mensaje generico.
-- Las transferencias inactivas no aparecen como en curso ni fallidas; las fallas antiguas o huerfanas se limpian.
-- Estado honesto (INV-12); sin endpoints ni colas nuevas.
+### Novedades principales
+- **Transferencias (fase 24.5):** pastilla compacta en la topbar con detalle desplegable y estado vacío explicado; subida y bajada con la misma claridad; dirección explícita ↑/↓ (sin color exclusivo); progreso por proyecto; **honestidad de estado** — nada muestra `completado`, `fallido` o `reintentando` sin evidencia real; `parked` nunca se anuncia como `applied`.
+- **Transferencias: eliminar.** `Eliminar` quita la fila y limpia su estado (completadas y fallidas); no borra archivos; las transferencias inactivas no aparecen como en curso ni fallidas; las fallas antiguas o huérfanas se limpian.
+- **Transferencias: causas reales** en lugar del mensaje genérico; velocidad honesta (`—`, `0 B/s`, `< 1 B/s`, tasa real); `Reintentar` solo en fallo real; `Ocultar aviso` solo oculta; accesibilidad (teclado, `aria-live` único, `prefers-reduced-motion`, móvil/contraste).
+- **Membresía y atribución (24.4/24.6):** registrar miembros reales con token; redemption de token de un solo uso; verificar token de miembro; `registerRedeemedTokenMember`; matching de miembros por DID normalizado; reparación de entrega parking; resolución de membresía pendiente (incluir/excluir); autoría real en cambios; estado de invitación pendiente.
+- **Invitaciones y custodio:** payload canónico firmado Ed25519 para `share-incoming` y `contact_request`; `from_did` derivado de la firma; verificación obligatoria — no se envía ni se acepta si no se puede firmar; entrega de invitación de contacto al custodio correcto; accept `handshake` al propietario; proyectos alojados desde contactos aceptados; rechazo de proyectos auto-dirigidos; rechazo de auto-invitación; `parkCardInviteInCustodian`; entrega directa + re-envío; cola de parking reparada; `direct peer delivery`.
+- **Custodio y entrega:** re-encolar transferencias servidor→propietario tras reconexión; `pending server-to-owner transfers`; `bridge` chunked route probe; chunked uploads en proyectos remotos alojados; `staged_key`; `applyChange`; parked incoming change artifacts abiertos para revisión; `/api/sync/review` POST; `setReadAuth`.
+- **Borrado y limpieza:** al borrar un proyecto se eliminan copia local, servidor y alojada (hosted); purge hosted copy; sin cascada espuria; no se regenera contenido que no procede.
+- **Fase 24.3 (endurecimiento de integridad y confianza):** ver sección Seguridad.
+
+### Seguridad
+- **Firma e identidad:** payloads canónicos firmados con Ed25519; verificación antes de persistir; rechazos criptográficos; `cert_fp` (SHA-1 DER, formato CA) ligado a la invitación firmada; no se confía con huella discordante; `server_url` solo se corrobora contra direcciones conocidas del contacto verificado; `to_did` local; `from_did` no puede falsificarse.
+- **Replay / nonce:** nonce de un solo uso con TTL y purga; `ts` en ventana ±5 min; PK `(nonce, from_did)`; reenvío con mismo nonce rechazado; inicialización con token local de un solo uso; `single-use token redemption`.
+- **Autorización:** validación central de grants (`ValidateGrant`); `iss`/`aud`/`exp`/scope; `aud` igual al DID del llamador; separación de permisos; `IDOR`; matching `2x2`; no elevación vía GET; HMAC legacy confinado a join/accept local; legacy HMAC links retirados; `approved` es estado de miembro, no de cambio; ningún `approved_by_custodian`; `applied` solo por la autoridad.
+- **Rutas y métodos:** rutas mutantes rechazan GET con `405`; POST en `/api/sync/review`; no auto-revert; `review` protegido; sin alias GET; sin mutaciones sin auth; setup remoto sin token `403`.
+- **Setup:** contraseña mínima reforzada; rate limiting; un solo inicio administrativo; transacción atómica; sin dos altas concurrentes; mensaje en español.
+- **Integridad de archivos:** `applyChange` copia streaming con SHA-256 acumulado + `ContentHash`; `fsync`; rename atómico; temporal limpiado; destino anterior intacto ante fallo; `pathguard.ResolvePath` / `isUnderRoot`; `pathguard.VerifyHandleIdentity` tras abrir; TOCTOU; colisión de mayúsculas Windows; symlink/path traversal; `staged_key`; staging por clave; multipart exacto; sweep de temporales; revert idempotente; hash con `Content-Hash` cuando aplica; cache `mtime+size` con revalidación.
+- **Staging / upload:** subidas chunked reanudables; sesiones; restart honesto; `404` cuando no hay sesión; rechazo `400` sin escritura; sesiones vivas no barridas; `staged_key` output; ficheros sparse seguros; rename atómico mismo volumen.
+- **Parking:** staging no crea `.pending` dentro de proyecto; `data_root/storage/staging/` + `data_root/temp/`; no `.espejosync`; parking `parked→applied→rejected→expired`; no cola paralela; `approved` separado.
+- **Segretos y logs:** sin tokens, contraseñas, cookies ni enlaces completos en logs; `log_guard`; URLs completas solo donde está acotado; no secretos en notas/releases.
+- **Base de datos:** SQLite WAL + `busy_timeout`; `PRAGMA`; integridad; migraciones; `WithTx`; sin CGO; `pathguard`; `harden membership matching and error encoding`.
+- **Auto-host / share:** auto-alojar solo con firma válida + contacto verificado + `to_did` local; DID desconocido queda `pending` sin crear carpeta/proyecto; `hostedCopyRevoked`; `hosted-copy revocation`; revoke `delete_hosted_copy`; no auto-alojar sin contacto verificado; no postear share-incoming si no se puede firmar; no enviar contact request si no se puede firmar.
+
+### Riesgos aceptados conocidos
+- Cifrado en reposo diferido (fase posterior); riesgo `low` aceptado con decisión explícita del owner (24.3 D-24.3-07); documentado en `docs/internal/ADR-ENCRYPTION-DEFERRED.md`.
+- Fase 24.4 registra `1` riesgo `medium` aceptado: ruido de conectividad (Tailcat/LAN/dial/502/backoff/403) separado de la correctness de membresía; no se afirma que la conectividad quede arreglada.
+- Sin hallazgos altos/críticos abiertos en la re-auditoría de seguridad de fase 24.3; verificación 24.4 `verified-with-accepted-risk`; fase 24.5 verificación automática; UAT humana de la fase 24.5 sigue pendiente.
+- **No incluido:** Android; cuotas; modos almacén/alojado/pasarela; plugins; túneles alternativos a Tailcat; sin superficie nueva (INV-18); sin endpoint nuevo; sin modelo de cambio nuevo.
+
+### Verificación
+- `npm test` 65 files / 634 tests; `npm run build`; `go build`; `go test ./internal/server` (pull progress / pull status); gates de fase; build multi-plataforma en CI (`release.yml`, tag `beta-0.2.0`); suite completa `go test ./...`: fallos pre-existentes/foreign documentados, no atribuidos a esta release.
 
 ## beta 0.1.0 - 2026-06-04
 
