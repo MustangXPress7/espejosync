@@ -143,27 +143,28 @@ type KnownMember struct {
 }
 
 type PendingChange struct {
-	ID             int64      `json:"id"`
-	ProjectID      int64      `json:"project_id"`
-	UserID         int64      `json:"user_id"`
-	Username       string     `json:"username,omitempty"`
-	Action         string     `json:"action"`
-	SourcePath     string     `json:"source_path"`
-	TargetPath     string     `json:"target_path"`
-	Details        string     `json:"details"`
-	Status         string     `json:"status"`
-	CreatedAt      time.Time  `json:"created_at"`
-	ReviewedAt     *time.Time `json:"reviewed_at,omitempty"`
-	ReviewedBy     int64      `json:"reviewed_by,omitempty"`
-	AppliedAt      *time.Time `json:"applied_at,omitempty"`
-	AutoRevertAt   *time.Time `json:"auto_revert_at,omitempty"`
-	SnapshotPath   string     `json:"snapshot_path,omitempty"`
-	SourceInstance string     `json:"source_instance,omitempty"`
-	InstanceName   string     `json:"instance_name,omitempty"`
-	ContentHash    string     `json:"-"`                    // not serialised; key for permanent refusal
-	StagedKey      string     `json:"staged_key,omitempty"` // 24.3-05: unique staging key per change
-	AuthorDID      string     `json:"author_did,omitempty"` // real collaborator DID, separate from transport (24.6)
-	CanExclude     bool       `json:"can_exclude"`          // true when content_hash is non-empty
+	ID                int64      `json:"id"`
+	ProjectID         int64      `json:"project_id"`
+	UserID            int64      `json:"user_id"`
+	Username          string     `json:"username,omitempty"`
+	Action            string     `json:"action"`
+	SourcePath        string     `json:"source_path"`
+	TargetPath        string     `json:"target_path"`
+	Details           string     `json:"details"`
+	Status            string     `json:"status"`
+	CreatedAt         time.Time  `json:"created_at"`
+	ReviewedAt        *time.Time `json:"reviewed_at,omitempty"`
+	ReviewedBy        int64      `json:"reviewed_by,omitempty"`
+	AppliedAt         *time.Time `json:"applied_at,omitempty"`
+	AutoRevertAt      *time.Time `json:"auto_revert_at,omitempty"`
+	SnapshotPath      string     `json:"snapshot_path,omitempty"`
+	SourceInstance    string     `json:"source_instance,omitempty"`
+	InstanceName      string     `json:"instance_name,omitempty"`
+	ContentHash       string     `json:"-"`                             // not serialised; key for permanent refusal
+	StagedKey         string     `json:"staged_key,omitempty"`          // 24.3-05: unique staging key per change
+	AuthorDID         string     `json:"author_did,omitempty"`          // real collaborator DID, separate from transport (24.6)
+	AuthorDisplayName string     `json:"author_display_name,omitempty"` // resolved contact/account name for author_did (24.7-01)
+	CanExclude        bool       `json:"can_exclude"`                   // true when content_hash is non-empty
 	// Conflict is NOT a stored column: it is recomputed on every read against
 	// the owner's current bytes on disk, exactly like Server.hasConflict does
 	// for incoming changes. Storing it would go stale the moment the owner
@@ -4336,7 +4337,10 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 		change.AuthorDID = strings.TrimSpace(authorDID)
 		// 24.6-01: real-author attribution. A change sent through a custodian
 		// must show the real collaborator DID, not the transport credential.
-		// Order: verified contact name for this DID -> DID itself -> old name.
+		// 24.7-01: also publish author_display_name — contact name for this DID,
+		// falling back to the collaborator's own account name
+		// (COALESCE(display_name, username) from users). Never the raw DID:
+		// an unknown author resolves to "" so the frontend shows "Colaborador".
 		if change.AuthorDID != "" {
 			resolvedName := ""
 			if opID, opErr := db.GetOperatorUserID(); opErr == nil && opID > 0 {
@@ -4345,9 +4349,13 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 				}
 			}
 			if resolvedName == "" {
-				resolvedName = change.AuthorDID
+				resolvedName = strings.TrimSpace(displayName) // users table: COALESCE(display_name, username)
 			}
+			change.AuthorDisplayName = resolvedName
 			change.CollaboratorDisplayName = resolvedName
+			if change.CollaboratorDisplayName == "" {
+				change.CollaboratorDisplayName = change.AuthorDID
+			}
 		}
 		// 22.8-04 (R9): el autor de la fila frente al solicitante. La subida del
 		// propio owner tambien cae en pending_changes (y el owner la decide en su
@@ -8040,7 +8048,30 @@ func (db *Database) GetPendingChanges(projectID int64) ([]PendingChange, error) 
 		return nil, err
 	}
 	defer rows.Close()
-	return scanPendingChanges(rows)
+	changes, err := scanPendingChanges(rows)
+	if err != nil {
+		return nil, err
+	}
+	// 24.7-01: resolve author_display_name per row — contact by normalized DID,
+	// then the collaborator's account name; empty when unknown so the
+	// frontend shows "Colaborador" instead of the raw DID.
+	if opID, opErr := db.GetOperatorUserID(); opErr == nil && opID > 0 {
+		for i := range changes {
+			if changes[i].AuthorDID == "" {
+				continue
+			}
+			if c, cerr := db.GetContactByDID(opID, changes[i].AuthorDID); cerr == nil && c != nil {
+				if name := strings.TrimSpace(c.DisplayName); name != "" {
+					changes[i].AuthorDisplayName = name
+					continue
+				}
+			}
+			if changes[i].Username != "" {
+				changes[i].AuthorDisplayName = changes[i].Username
+			}
+		}
+	}
+	return changes, nil
 }
 
 func (db *Database) GetPendingChange(id int64) (*PendingChange, error) {

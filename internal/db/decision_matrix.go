@@ -2,21 +2,22 @@ package db
 
 // ChangeRow represents a single change in the decision matrix.
 type ChangeRow struct {
-	ChangeID               int64     `json:"change_id"`
-	Type                   string    `json:"type"`                     // upload, delete, modify, transfer_ownership
-	Path                   string    `json:"path"`
-	Size                   int64     `json:"size,omitempty"`
-	Status                 string    `json:"status"`                   // pending, downloading, accepted, rejected, applied, offered
-	Conflict               bool      `json:"conflict"`
-	OwnerAction            string    `json:"owner_action,omitempty"`   // forced, deleted, accepted, offered
-	AllowedActions         []string  `json:"allowed_actions"`
-	DefaultAction          string    `json:"default_action"`
-	BlockedReason          string    `json:"blocked_reason,omitempty"`
-	OwnerDisplayName       string    `json:"owner_display_name,omitempty"`
+	ChangeID                int64    `json:"change_id"`
+	Type                    string   `json:"type"` // upload, delete, modify, transfer_ownership
+	Path                    string   `json:"path"`
+	Size                    int64    `json:"size,omitempty"`
+	Status                  string   `json:"status"` // pending, downloading, accepted, rejected, applied, offered
+	Conflict                bool     `json:"conflict"`
+	OwnerAction             string   `json:"owner_action,omitempty"` // forced, deleted, accepted, offered
+	AllowedActions          []string `json:"allowed_actions"`
+	DefaultAction           string   `json:"default_action"`
+	BlockedReason           string   `json:"blocked_reason,omitempty"`
+	OwnerDisplayName        string   `json:"owner_display_name,omitempty"`
 	CollaboratorDisplayName string   `json:"collaborator_display_name,omitempty"`
-	AuthorDID              string    `json:"author_did,omitempty"`         // real author DID, separate from transport identity (24.6)
-	NewOwnerUserID         string    `json:"new_owner_user_id,omitempty"`        // Global User ID
-	NewOwnerDisplayName    string    `json:"new_owner_display_name,omitempty"`
+	AuthorDID               string   `json:"author_did,omitempty"`          // real author DID, separate from transport identity (24.6)
+	AuthorDisplayName       string   `json:"author_display_name,omitempty"` // resolved contact/account name for the author DID (24.7-01): empty => "Colaborador"
+	NewOwnerUserID          string   `json:"new_owner_user_id,omitempty"`   // Global User ID
+	NewOwnerDisplayName     string   `json:"new_owner_display_name,omitempty"`
 
 	// IsMine marca si la fila la propuso el propio solicitante de la matriz.
 	// 22.8-04 (R9): el modal separa "Cambios entrantes" (lo que te proponen) de
