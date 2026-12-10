@@ -10,7 +10,6 @@ type ChangeRow struct {
 	State                   string   `json:"state,omitempty"` // parking state (24.7-05): parked/delivered/applied/rejected/expired/approved
 	Conflict                bool     `json:"conflict"`
 	OwnerAction             string   `json:"owner_action,omitempty"` // forced, deleted, accepted, offered
-	AllowedActions          []string `json:"allowed_actions"`
 	DefaultAction           string   `json:"default_action"`
 	BlockedReason           string   `json:"blocked_reason,omitempty"`
 	OwnerDisplayName        string   `json:"owner_display_name,omitempty"`
@@ -26,6 +25,14 @@ type ChangeRow struct {
 	// heuristica de nombres: el backend conoce al autor de cada fila (pc.user_id)
 	// y lo compara con el userID que pidio la matriz.
 	IsMine bool `json:"is_mine"`
+
+	// AllowedActions es la lista de acciones ejecutables para esta fila
+	// (accept, reject, apply, save_copy, cancel). Se deriva de los permisos
+	// del backend y nunca se infere en el frontend a partir del rol o la
+	// propiedad (INV-11). can_* (ProjectCapabilities) es la unica fuente de
+	// verdad para permisos/capacidades de matriz; AllowedActions es la lista
+	// derivada por fila de acciones ejecutables, no un segundo origen de verdad.
+	AllowedActions          []string `json:"allowed_actions"`
 
 	// Source marca de que espacio de ids sale la fila: "pending" para las filas
 	// locales (pending_changes: el owner decide en su cola / el colaborador ve
