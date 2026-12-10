@@ -137,11 +137,22 @@ un contacto ya verificado.
 solicitante, la aceptación escribe el contacto en ambos y solo entonces
 `verified_at` deja de estar vacío; reintentar no duplica filas.
 
+Un `contact_request` también se dispara cuando el holder de un token de
+invitación no es un contacto verificado del propietario del proyecto: hasta que
+el propietario apruebe o rechace la solicitud, se aplica fail-closed (sin
+push/pull/member para ese usuario). Esto no rompe la mutualidad de INV-09: el
+contacto queda verificado solo cuando el propietario acepta la solicitud.
+
 ### INV-10 — Un grant, no dos invitaciones
 
 La pertenencia a un servidor es una conexión con ese nodo. El acceso a un
 proyecto es un grant de la autoridad a una conexión. No hay una segunda
 invitación del servidor por proyecto.
+
+El canje de un token de invitación valida que el holder es el destinatario
+previsto (`aud`); si no lo es, se dispara un `contact_request` en lugar de
+conceder la membresía directamente. El token sigue siendo el único grant del
+servidor para el proyecto (no se crea una segunda invitación).
 
 **Por qué:** el servidor no es un portero; es un custodio.
 
