@@ -1970,6 +1970,15 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"decision must be approve or reject"}`, http.StatusBadRequest)
 		return
 	}
+	// 24.7-08: la fila virtual transfer_ownership (ChangeID: -1) no es un
+	// cambio real de pending_changes y nunca llega a /api/sync/decide desde
+	// la UI (solo accept, gestionado por /api/projects/transfer-ownership).
+	// Si alguien intenta reject en -1, devolvemos un error honesto en español
+	// en vez del 404 de "change not found" (INV-13: no botón muerto).
+	if req.ChangeID == -1 && req.Decision == "reject" {
+		http.Error(w, `{"error":"No se puede rechazar esta acción"}`, http.StatusBadRequest)
+		return
+	}
 	// Hardening (G-22.12-2-4 / T-22.12-11-01): ownership/entitlement guard
 	// runs BEFORE any change lookup. An incoming-shaped or foreign id is
 	// rejected before pending_changes is ever read, so no wrong-apply is

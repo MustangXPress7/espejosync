@@ -222,6 +222,37 @@ func TestSyncPushReviewDecidePullHTTP(t *testing.T) {
 	}
 }
 
+// 24.7-08: la fila virtual transfer_ownership (ChangeID: -1) no es un cambio
+// real de pending_changes. Un POST a /api/sync/decide con change_id=-1 y
+// decision=reject nunca debe devolver 404 ("change not found"); debe devolver
+// un error honesto en español (400 o 403).
+func TestDecideTransferOwnershipRejectVirtualRow(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	owner, _ := d.CreateUser("owner", "pass", "admin", 0)
+	projDir := filepath.Join(t.TempDir(), "proj")
+	os.MkdirAll(projDir, 0o755)
+	project, _ := d.CreateProject("test", "", projDir, owner.ID)
+
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"project_id": project.ID,
+		"change_id":  int64(-1),
+		"decision":   "reject",
+	})
+	req := reqWithUser("POST", "/api/sync/decide", string(body), owner.ID, "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for reject on virtual transfer_ownership row, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "No se puede rechazar esta acción") {
+		t.Fatalf("expected honest Spanish message, got: %s", rec.Body.String())
+	}
+}
+
 func TestSyncHandlerInvalidPath(t *testing.T) {
 	d := newTestDB(t)
 	defer d.Close()
