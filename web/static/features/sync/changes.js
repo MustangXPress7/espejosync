@@ -68,6 +68,18 @@ export function statusLabel(change) {
 	return getParkingStateLabel(change) || UNCONFIRMED_STATE_TEXT;
 }
 
+// 24.7-12: cuando un cambio está rechazado, muestra el motivo de rechazo al
+// colaborador para que sepa que su cambio no fue aprobado y pueda volver a
+// plantearlo. No se crea un cambio nuevo observable a partir de la copia
+// rechazada. Puro: sin DOM, mismo input => mismo output.
+export function rejectionReasonLabel(change) {
+	if (!change || typeof change !== 'object') return '';
+	if (typeof change.status !== 'string' || change.status !== 'rejected') return '';
+	const reason = typeof change.rejection_reason === 'string' ? change.rejection_reason.trim() : '';
+	if (!reason) return '';
+	return `Motivo del rechazo: ${escapeHtml(reason)}`;
+}
+
 export function allowedRowActions(change) {
 	const cap = capabilities() || {};
 	const raw = change && change.allowed_actions ? change.allowed_actions : [];
@@ -488,7 +500,10 @@ function createChangeRowHtml(change, isOwner) {
 			</td>
 			${ownerCol}
 			${youCol}
-			<td><span class="owner-action ${statusClass}">${escapeHtml(statusLabel(change))}</span></td>
+			<td>
+				<span class="owner-action ${statusClass}">${escapeHtml(statusLabel(change))}</span>
+				${change.status === 'rejected' ? `<div class="rejection-reason">${rejectionReasonLabel(change)}</div>` : ''}
+			</td>
 			<td class="action-cell">${actionButtons}</td>
 		</tr>
 	`;

@@ -168,7 +168,7 @@ draft ──▶ parked ──▶ approved ──▶ applied
 
 - `applied`: está en el árbol canónico del custodio.
 
-- `rejected`: la autoridad dijo no; el workspace conserva la copia.
+- `rejected`: la autoridad dijo no; el workspace conserva la copia. El motivo del rechazo se registra de forma honesta y persistida para que el colaborador sepa por qué su cambio no fue aprobado y pueda volver a plantearlo; el rechazo no crea un cambio nuevo observable a partir de la copia conservada.
 
 - `expired`: la política de retención lo retiró sin decidir.
 

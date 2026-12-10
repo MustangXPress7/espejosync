@@ -61,12 +61,28 @@ vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() })
 Object.defineProperty(globalThis, 'document', {
 	value: {
 		getElementById: () => null,
+		createElement: () => {
+			let html = '';
+			return {
+				set textContent(v) {
+					html = String(v ?? '')
+						.replace(/&/g, '&amp;')
+						.replace(/</g, '&lt;')
+						.replace(/>/g, '&gt;')
+						.replace(/"/g, '&quot;')
+						.replace(/'/g, '&#39;');
+				},
+				get innerHTML() {
+					return html;
+				},
+			};
+		},
 	},
 	writable: true,
 });
 
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
-import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions } from './changes.js';
+import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions, rejectionReasonLabel } from './changes.js';
 
 const incomingChange = {
 	change_id: 42,
@@ -325,5 +341,34 @@ describe('review verb + honest state (C-13/D-24.3-02)', () => {
 
 		expect(mocks.apiPost).toHaveBeenCalledWith('/sync/review', { project_id: 1, change_ids: [7] });
 		expect(mocks.apiGet).not.toHaveBeenCalledWith(expect.stringContaining('/sync/review'));
+	});
+});
+
+// 24.7-12: la UI muestra al colaborador el motivo del rechazo cuando su
+// cambio es rechazado, para que sepa que no fue aprobado y pueda volver a
+// plantearlo (sin crear un cambio nuevo observable).
+describe('rejectionReasonLabel (24.7-12)', () => {
+	it('devuelve el motivo de rechazo cuando el cambio está rechazado y tiene motivo', () => {
+		const rejected = {
+			...pendingChange,
+			status: 'rejected',
+			rejection_reason: 'no encaja en el alcance del proyecto',
+		};
+		expect(rejectionReasonLabel(rejected)).toContain('no encaja en el alcance del proyecto');
+	});
+
+	it('devuelve cadena vacía cuando el cambio no está rechazado aunque tenga motivo', () => {
+		const pending = { ...pendingChange, rejection_reason: 'algún motivo' };
+		expect(rejectionReasonLabel(pending)).toBe('');
+	});
+
+	it('devuelve cadena vacía cuando el cambio está rechazado sin motivo', () => {
+		const rejected = { ...pendingChange, status: 'rejected', rejection_reason: '' };
+		expect(rejectionReasonLabel(rejected)).toBe('');
+	});
+
+	it('devuelve cadena vacía para entrada vacía', () => {
+		expect(rejectionReasonLabel(null)).toBe('');
+		expect(rejectionReasonLabel(undefined)).toBe('');
 	});
 });

@@ -94,13 +94,16 @@ exponen el mismo estado; no hay un tercer endpoint de "estado de bandeja".
 ### INV-07 — El espacio de trabajo es del colaborador
 
 Un rechazo de la autoridad no borra la copia del colaborador. Su versión sigue
-en su espacio, restaurable y reenviable.
+en su espacio, restaurable y reenviable. El motivo del rechazo se registra de
+forma honesta y persistida para que el colaborador sepa por qué su cambio no
+fue aprobado y pueda volver a plantearlo.
 
 **Por qué:** el trabajo local es del que lo hizo; el proyecto decide si entra,
-no si existe.
+no si existe. Sin motivo registrado, el rechazo es opaco para el colaborador.
 
 **Comprobación:** E2E rechaza un cambio y verifica que el archivo sigue en el
-workspace y que se puede reenviar.
+workspace, que se puede reenviar y que el motivo del rechazo está persistido y
+legible para el colaborador.
 
 ### INV-08 — El rechazo local no es un veto del proyecto
 
@@ -109,9 +112,10 @@ documentada. Si la autoridad rechazó su cambio propio, el colaborador puede
 conservar esa versión como una **«Copia»** en su espacio de trabajo (INV-07),
 visible en la vista «Copias», sin borrarla ni sobrescribirla. Esa copia nunca se
 reenvía como tal: el colaborador crea un **cambio nuevo** que ha aprendido de la
-copia rechazada y lo encola de nuevo. La UI lo muestra como divergencia local,
-no como un estado del proyecto, y jamás rotula una «Copia» como «aplicado» ni
-como «enviado» (INV-12).
+copia rechazada y lo encola de nuevo. El rechazo en sí **no crea un cambio nuevo
+observable en el proyecto**: solo se registra su motivo para el colaborador. La
+UI lo muestra como divergencia local, no como un estado del proyecto, y jamás
+rotula una «Copia» como «aplicado» ni como «enviado» (INV-12).
 
 **Por qué:** la autoridad del owner no se negocia con un inbox local; el rechazo
 no destruye el trabajo local pero el proyecto conserva la decisión aprobada.

@@ -411,6 +411,14 @@
 	color: var(--accent-text);
 }
 
+/* 24.7-12: motivo de rechazo mostrado al colaborador bajo el estado de la
+   fila. Color de error, texto pequeño, no es un botón ni una acción nueva. */
+.rejection-reason {
+	margin-top: var(--space-1);
+	font-size: var(--fs-xs);
+	color: var(--error-text);
+}
+
 /* ============================================================================
    Crown Row Special Styling
    ============================================================================ */
