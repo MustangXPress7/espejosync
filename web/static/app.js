@@ -5893,7 +5893,15 @@ function renderTransferPanelState(state) {
     const sourceState = state && typeof state === 'object' ? state : {};
     const renderState = {};
     for (const [key, st] of Object.entries(sourceState)) {
-        if (st && st.idle === true) continue;   // boot probe with no evidence; not a transfer failure
+        if (st && st.idle === true) {
+            // No ocultar filas que lleven datos de progreso reales o una fase
+            // de transferencia conocida: el servidor puede marcar inactiva una
+            // transferencia antes de que el usuario abra el panel, y no queremos
+            // que parezca que no hubo ninguna.
+            const hasProgress = (Number(st.bytes) || 0) > 0 || (Number(st.total) || 0) > 0;
+            const hasPhase = st.phase === 'push' || st.phase === 'pull';
+            if (!hasProgress && !hasPhase) continue;   // boot probe sin evidencia: no es una transferencia
+        }
         renderState[key] = {
             ...(st || {}),
             actionResult: transferActionResults[key] || (st && st.actionResult) || null,
