@@ -6721,13 +6721,13 @@ async function downloadIncoming(changeId, projectId) {
         });
         if (resp.ok) {
             const data = await resp.json();
-            // INV-12: solo afirmamos "Descarga completada" cuando hay confirmacion
-            // real de que la descarga concluyo (ack de bytes recibidos), no ante
-            // cualquier 2xx. Sin confirmacion, toast honesto de pendiente.
+            // INV-12: solo afirmamos "Descarga completada" cuando hay confirmación
+            // real de que la descarga concluyó (ack de bytes recibidos), no ante
+            // cualquier 2xx. Sin confirmación, toast honesto de pendiente.
             if (data && data.downloaded === true) {
                 showToast(data.message || 'Descarga completada', 'success');
             } else {
-                showToast(data.message || 'Descarga recibida (pendiente de confirmacion)', 'info');
+                showToast(data.message || 'Descarga recibida (pendiente de confirmación)', 'info');
             }
             await loadRemoteProjects();
         } else {
