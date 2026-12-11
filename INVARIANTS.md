@@ -189,6 +189,20 @@ solo dice "aplicado" cuando el árbol canónico cambió. Los estados intermedios
 **Comprobación:** no hay texto de éxito antes de un 2xx o ack; los tests cubren
 `parked`, `delivered` y `applied` con textos distintos.
 
+**Implementación D-24.7-13 (seed 24.x):** los toasts "Cambio aceptado" y
+"Descarga completada" solo se disparan tras ack real del árbol canónico.
+
+- `decideIncoming` (web/static/app.js): el toast "Cambio aceptado" solo aparece
+  cuando el cambio se aplicó al árbol canónico (`data.count > 0`). Si el
+  cambio sigue `parked` (sin aplicar), se muestra un toast informativo de
+  pendiente en vez de afirmar éxito.
+- `downloadIncoming` (web/static/app.js): el toast "Descarga completada" solo
+  aparece tras la confirmación real del endpoint
+  `/api/remote-projects/incoming/download` (`data.downloaded === true`). Sin
+  esa confirmación, se muestra un toast honesto de pendiente.
+- Sin ack real del árbol canónico, ningún toast afirma éxito (cumple INV-12,
+  cierra U-04). Un 2xx por sí solo no basta.
+
 ### INV-13 — Un botón o funciona o no existe
 
 Si una acción no es posible, el botón no se renderiza. Si se renderiza, funciona
