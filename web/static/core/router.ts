@@ -313,7 +313,7 @@ export const Guards = {
 		if (!access) return true;
 		
 		try {
-			const response = await fetch(`/api/projects/${projectId}/members`, { credentials: 'same-origin' });
+			const response = await fetch(`/api/projects/members?project_id=${projectId}`, { credentials: 'same-origin' });
 			const members = await response.json();
 			// Check if current user has access (simplified)
 			return true; // Backend enforces this

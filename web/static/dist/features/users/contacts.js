@@ -111,7 +111,6 @@ var contactsApi = {
   }),
   update: (contactId, displayName) => api.put(`/contacts/${contactId}/name`, { display_name: displayName }),
   delete: (contactId) => api.delete(`/contacts/?id=${contactId}`),
-  sync: (since) => api.get(`/users/sync${since ? `?since=${since}` : ""}`),
   getSharedProjects: (contactId) => api.get(`/contacts/${contactId}/shared-projects`)
 };
 var projectsApi = {
@@ -121,15 +120,10 @@ var projectsApi = {
   update: (id, data) => api.put(`/projects/${id}`, data),
   delete: (id) => api.delete(`/projects/${id}`),
   members: {
-    // OJO con la forma de la ruta: el servidor registra
-    // `/api/projects/members` y lee el proyecto del query string
-    // (`project_id`), no `/api/projects/{id}/members`, que no esta en el mux y
-    // responds 404. Este endpoint estaba mal formado y lo usaban tanto
-    // sentenciador.js como features/projects/detail.js.
-    list: (projectId) => api.get(`/projects/members?project_id=${projectId}`),
-    add: (projectId, data) => api.post(`/projects/${projectId}/members`, data),
-    update: (projectId, userId, data) => api.put(`/projects/${projectId}/members/${userId}`, data),
-    remove: (projectId, userId) => api.delete(`/projects/${projectId}/members/${userId}`)
+    // El servidor registra `/api/projects/members` y lee el proyecto del
+    // query string (`project_id`). No se registran rutas con path param
+    // (`/api/projects/{id}/members`); usar siempre query string.
+    list: (projectId) => api.get(`/projects/members?project_id=${projectId}`)
   },
   invites: {
     list: (projectId) => api.get(`/projects/${projectId}/invites`),
@@ -156,7 +150,6 @@ var syncApi = {
   pull: (projectId, data) => api.post("/sync/pull", { project_id: projectId, ...data }),
   file: (projectId, path) => api.get(`/sync/file?project_id=${projectId}&path=${encodeURIComponent(path)}`),
   manifest: (projectId) => api.get(`/sync/manifest?project_id=${projectId}`),
-  review: (projectId, changeIds) => api.post("/sync/review", { project_id: projectId, change_ids: changeIds }),
   decide: (projectId, data) => api.post("/sync/decide", { project_id: projectId, ...data }),
   forcePush: (projectId) => api.post("/sync/force-push", { project_id: projectId }),
   pushToServer: (data) => api.post("/sync/push-to-server", data),
@@ -184,31 +177,9 @@ var networkApi = {
     custom: (cert, key) => api.post("/network/tls/custom", { cert, key }),
     ca: () => api.get("/cert/ca")
   },
-  transport: (mode) => mode ? api.post("/network/transport", { mode }) : api.get("/network/transport"),
   firewall: {
     status: () => api.get("/network/firewall-status"),
     setup: () => api.post("/gate/setup", { action: "firewall" })
-  },
-  tunnel: {
-    toggle: (enable) => api.post("/gate/toggle-internet", { enable }),
-    cloudflared: {
-      save: (data) => api.post("/network/save-named-tunnel", data),
-      clear: () => api.post("/network/clear-named-tunnel", {}),
-      assist: () => api.post("/network/cf-assist", {})
-    },
-    frp: {
-      save: (data) => api.post("/network/save-tunnel-config", { provider: "frp", ...data })
-    }
-  },
-  relay: {
-    start: (data) => api.post("/network/relay/start", data),
-    stop: () => api.post("/network/relay/stop", {}),
-    status: () => api.get("/network/relay/status")
-  },
-  hostname: {
-    validate: (data) => api.post("/network/validate_hostname", data),
-    clear: () => api.post("/network/clear_hostname", {}),
-    apply: (data) => api.post("/network/apply_hostname", data)
   }
 };
 var remoteProjectsApi = {
@@ -230,11 +201,6 @@ var remoteProjectsApi = {
   },
   lock: (remoteProjectId) => api.post("/remote-projects/lock", { remote_project_id: remoteProjectId }),
   forceSync: (remoteProjectId) => api.post("/remote-projects/force-sync", { remote_project_id: remoteProjectId })
-};
-var invitesApi = {
-  pending: () => api.get("/invites/pending"),
-  accept: (token) => api.post("/invites/accept", { token }),
-  reject: (token) => api.post("/invites/reject", { token })
 };
 var joinApi = {
   join: (token) => api.post("/project/join", { token }, { skipAuth: true }),

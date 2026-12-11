@@ -157,7 +157,6 @@ export const contactsApi = {
 	update: (contactId: number, displayName: string) => 
 		api.put(`/contacts/${contactId}/name`, { display_name: displayName }),
 	delete: (contactId: number) => api.delete(`/contacts/?id=${contactId}`),
-	sync: (since?: number) => api.get(`/users/sync${since ? `?since=${since}` : ''}`),
 	getSharedProjects: (contactId: number) => api.get(`/contacts/${contactId}/shared-projects`),
 };
 
@@ -169,15 +168,10 @@ export const projectsApi = {
 	delete: (id: number) => api.delete(`/projects/${id}`),
 	
 	members: {
-		// OJO con la forma de la ruta: el servidor registra
-		// `/api/projects/members` y lee el proyecto del query string
-		// (`project_id`), no `/api/projects/{id}/members`, que no esta en el mux y
-		// responds 404. Este endpoint estaba mal formado y lo usaban tanto
-		// sentenciador.js como features/projects/detail.js.
+		// El servidor registra `/api/projects/members` y lee el proyecto del
+		// query string (`project_id`). No se registran rutas con path param
+		// (`/api/projects/{id}/members`); usar siempre query string.
 		list: (projectId: number) => api.get(`/projects/members?project_id=${projectId}`),
-		add: (projectId: number, data: any) => api.post(`/projects/${projectId}/members`, data),
-		update: (projectId: number, userId: number, data: any) => api.put(`/projects/${projectId}/members/${userId}`, data),
-		remove: (projectId: number, userId: number) => api.delete(`/projects/${projectId}/members/${userId}`),
 	},
 	
 	invites: {
@@ -213,7 +207,6 @@ export const syncApi = {
 	pull: (projectId: number, data: any) => api.post('/sync/pull', { project_id: projectId, ...data }),
 	file: (projectId: number, path: string) => api.get(`/sync/file?project_id=${projectId}&path=${encodeURIComponent(path)}`),
 	manifest: (projectId: number) => api.get(`/sync/manifest?project_id=${projectId}`),
-	review: (projectId: number, changeIds: number[]) => api.post('/sync/review', { project_id: projectId, change_ids: changeIds }),
 	decide: (projectId: number, data: any) => api.post('/sync/decide', { project_id: projectId, ...data }),
 	forcePush: (projectId: number) => api.post('/sync/force-push', { project_id: projectId }),
 	pushToServer: (data: any) => api.post('/sync/push-to-server', data),
@@ -249,37 +242,9 @@ export const networkApi = {
 		ca: () => api.get('/cert/ca'),
 	},
 	
-	transport: (mode?: string) => mode
-		? api.post('/network/transport', { mode })
-		: api.get('/network/transport'),
-	
 	firewall: {
 		status: () => api.get('/network/firewall-status'),
 		setup: () => api.post('/gate/setup', { action: 'firewall' }),
-	},
-	
-	tunnel: {
-		toggle: (enable: boolean) => api.post('/gate/toggle-internet', { enable }),
-		cloudflared: {
-			save: (data: any) => api.post('/network/save-named-tunnel', data),
-			clear: () => api.post('/network/clear-named-tunnel', {}),
-			assist: () => api.post('/network/cf-assist', {}),
-		},
-		frp: {
-			save: (data: any) => api.post('/network/save-tunnel-config', { provider: 'frp', ...data }),
-		},
-	},
-	
-	relay: {
-		start: (data: any) => api.post('/network/relay/start', data),
-		stop: () => api.post('/network/relay/stop', {}),
-		status: () => api.get('/network/relay/status'),
-	},
-	
-	hostname: {
-		validate: (data: any) => api.post('/network/validate_hostname', data),
-		clear: () => api.post('/network/clear_hostname', {}),
-		apply: (data: any) => api.post('/network/apply_hostname', data),
 	},
 };
 
@@ -304,12 +269,6 @@ export const remoteProjectsApi = {
 	
 	lock: (remoteProjectId: number) => api.post('/remote-projects/lock', { remote_project_id: remoteProjectId }),
 	forceSync: (remoteProjectId: number) => api.post('/remote-projects/force-sync', { remote_project_id: remoteProjectId }),
-};
-
-export const invitesApi = {
-	pending: () => api.get('/invites/pending'),
-	accept: (token: string) => api.post('/invites/accept', { token }),
-	reject: (token: string) => api.post('/invites/reject', { token }),
 };
 
 export const joinApi = {
