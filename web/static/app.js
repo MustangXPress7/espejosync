@@ -3,6 +3,7 @@
 import { confirmDangerous } from './ui/confirm.js';
 import { captureDashboardDetails, restoreDashboardDetails, hasActiveInlineEdit } from './ui/dashboard-state.js';
 import { contactsApi, syncApi } from './core/api.js';
+import { decodeJoinToken, extractJoinToken } from './core/join-utils.js';
 import { emitIncomingChanges } from './core/events.js';
 // 23.17.1 Nyquist GAP-01 (INV-12): the single clipboard copier now lives in a
 // shared module so feature bundles cannot grow a second, dishonest one.
@@ -3308,32 +3309,6 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
 // 22.11-05 (D-12): the native folder pickers are gone — every location
 // field is a server-validated text+datalist field (setupServerPathPicker).
 // The text rules and the server re-checks it fail-closed on save.
-
-function decodeJoinToken(token) {
-    try {
-        const parts = token.split('.');
-        // HMAC-only links have 2 segments; authority-signed invitations add a
-        // third Ed25519 signature segment. The preview only needs the payload.
-        if (parts.length < 2) return null;
-        const payloadB64 = parts[0];
-        // Add padding if needed for base64
-        const padded = payloadB64 + '='.repeat((4 - payloadB64.length % 4) % 4);
-        const json = atob(padded.replace(/-/g, '+').replace(/_/g, '/'));
-        return JSON.parse(json);
-    } catch (e) {
-        console.error('Failed to decode token:', e);
-        return null;
-    }
-}
-
-function extractJoinToken(input) {
-    const raw = (input || '').trim();
-    if (!raw) return '';
-    // Acepta tanto el token crudo (payload.sig) como el enlace completo
-    // https://host:port/join?join_token=<token> enviado por el propietario.
-    const m = raw.match(/[?&]join_token=([^&]+)/);
-    return m ? decodeURIComponent(m[1]) : raw;
-}
 
 // owner 2026-11-29: el alta con propietario dormido tarda decenas de segundos
 // (probe de salud, proxy, reintentos de túnel). El botón muestra el estado real

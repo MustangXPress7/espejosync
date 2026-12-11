@@ -495,6 +495,27 @@ var gateApi = {
   lock: () => api.post("/gate/lock", {})
 };
 
+// web/static/core/join-utils.js
+function decodeJoinToken(token) {
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const payloadB64 = parts[0];
+    const padded = payloadB64 + "=".repeat((4 - payloadB64.length % 4) % 4);
+    const json = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+    return JSON.parse(json);
+  } catch (e) {
+    console.error("Failed to decode token:", e);
+    return null;
+  }
+}
+function extractJoinToken(input) {
+  const raw = (input || "").trim();
+  if (!raw) return "";
+  const m = raw.match(/[?&]join_token=([^&]+)/);
+  return m ? decodeURIComponent(m[1]) : raw;
+}
+
 // web/static/core/events.ts
 var EventBus = class {
   listeners = /* @__PURE__ */ new Map();
@@ -7281,25 +7302,6 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
     if (e && e.name === "AbortError") return;
     markBrowsePath(markId, false, st.allowMissing);
   }
-}
-function decodeJoinToken(token) {
-  try {
-    const parts = token.split(".");
-    if (parts.length < 2) return null;
-    const payloadB64 = parts[0];
-    const padded = payloadB64 + "=".repeat((4 - payloadB64.length % 4) % 4);
-    const json = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
-    return JSON.parse(json);
-  } catch (e) {
-    console.error("Failed to decode token:", e);
-    return null;
-  }
-}
-function extractJoinToken(input) {
-  const raw = (input || "").trim();
-  if (!raw) return "";
-  const m = raw.match(/[?&]join_token=([^&]+)/);
-  return m ? decodeURIComponent(m[1]) : raw;
 }
 function setJoinSubmitting(active) {
   const button = document.getElementById("join-submit");
