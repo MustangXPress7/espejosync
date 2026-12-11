@@ -1142,16 +1142,6 @@ func GetMigrationsForTest() []func(*Database) error {
 	return migrations
 }
 
-// ValidateUsernameForTest exposes validateUsername for testing.
-func ValidateUsernameForTest(username string) error {
-	return validateUsername(username)
-}
-
-// ValidateDisplayNameForTest exposes validateDisplayName for testing.
-func ValidateDisplayNameForTest(name string) error {
-	return validateDisplayName(name)
-}
-
 // --- Incoming LAN shares ---
 
 type RemoteProject struct {
@@ -4164,6 +4154,7 @@ func (db *Database) GetInboxForProject(projectID int64) ([]InboxEntry, error) {
 	}
 	return out, rows.Err()
 }
+
 
 
 
