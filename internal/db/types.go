@@ -276,3 +276,22 @@ type CollaboratorCredentials struct {
 	Username string `json:"username"`
 	Password string `json:"password"`
 }
+
+type ContactSharedProjects struct {
+	TheirProjectsWhereICollaborate []Project `json:"their_projects_where_i_collaborate"`
+	MyProjectsWhereTheyCollaborate []Project `json:"my_projects_where_they_collaborate"`
+}
+
+type ProjectRef struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+type KnownConnection struct {
+	UserID         int64        `json:"user_id"`
+	Username       string       `json:"username"`
+	DisplayName    string       `json:"display_name"`
+	LastActivity   *time.Time   `json:"last_activity,omitempty"`
+	OriginProjects []ProjectRef `json:"origin_projects"`
+	Targets        []ProjectRef `json:"targets"`
+}
