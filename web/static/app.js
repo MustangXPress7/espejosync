@@ -23,6 +23,36 @@ import {
     dismissed as transferDismissed,
     transferFailureCause,
 } from './features/sync/transfer-panel.js';
+// D-24.8-02 (wave 4): transfer actions extracted to their own module.
+// The imported pure actions receive their app.js dependencies via `transferDeps`
+// so there is no import cycle (esbuild inlines both into the same bundle).
+import {
+    pushRemoteChanges as _pushRemoteChanges,
+    pullRemoteChanges as _pullRemoteChanges,
+    restoreBackup as _restoreBackup,
+    downloadBackup as _downloadBackup,
+    deleteBackup as _deleteBackup,
+    cancelParkingEntry as _cancelParkingEntry,
+} from './features/sync/transfer-actions.js';
+
+// Dependency bag built at call time (after all declarations are initialized).
+function transferActionDeps() {
+    return {
+        ConfirmationModal, api, showToast, renderTransferPanelState,
+        collectLocalChanges, showTransferToast, hideTransferToast,
+        pushResponseIndicatesCompletion, getParkingStateLabel,
+        loadRemoteProjects, refreshPendingState, transferStore,
+        showSyncCompletedToast, emitIncomingChanges, loadBackupList,
+        loadPendingShipments,
+    };
+}
+// Wrappers keep the original (id) / (id, projectId) signatures used by both
+// inline onclick handlers and JS call sites; the extracted modules get deps.
+function pushRemoteChanges(id) { return _pushRemoteChanges(id, transferActionDeps()); }
+function pullRemoteChanges(id) { return _pullRemoteChanges(id, transferActionDeps()); }
+function restoreBackup(id, projectId) { return _restoreBackup(id, projectId, transferActionDeps()); }
+function downloadBackup(id) { return _downloadBackup(id, transferActionDeps()); }
+function deleteBackup(id, projectId) { return _deleteBackup(id, projectId, transferActionDeps()); }
 import { parseSilencedResponse, buildSilencedBody, mergeSilencedState } from './features/sync/sync-toast-setting.js';
 // 23.19-08 (D-07/D-08): el ámbito del filtro se ajusta en la configuración del
 // Nodo ya existente; módulo puro testado, esbuild lo inlinea en este bundle.
@@ -6053,91 +6083,7 @@ function pushResponseIndicatesCompletion(pushResp, data) {
     return responseStatus === 200;
 }
 
-async function pushRemoteChanges(id) {
-    const ok = await ConfirmationModal.show('Enviar tus cambios locales al propietario para revisión?');
-    if (!ok) { renderTransferPanelState(transferStore.state); return; }
 
-    showTransferToast(id, 'push');
-    let transferResult = null;
-    try {
-        const changes = await collectLocalChanges(id);
-        // Large transfers can take hours; never abort the POST with the default 30s API timeout.
-        const pushResp = await api(`/api/remote-projects/push?id=${id}`, { method: 'POST', timeout: 0 });
-
-        if (pushResp.ok) {
-            const data = await pushResp.json().catch(() => ({}));
-            const count = data.count != null ? data.count : (changes ? changes.length : 0);
-            const stateLabel = getParkingStateLabel({ ...data, state: data.state || 'parked' });
-            showToast(`${count} cambios: ${stateLabel}`, 'info');
-            transferResult = {
-                status: pushResp.status,
-                httpStatus: pushResp.status,
-                phase: 'push',
-                responseStatus: typeof data.status === 'string' ? data.status : '',
-            };
-            // `resp.ok` includes 202. Only explicit completed `PushChanges`,
-            // matching `sync_push_received`, or backend completion evidence
-            // sets `ok`; `202 + queued`, inbox retry, no-changes-after-error,
-            // and responses accompanied by newer `sync_push_failed` cannot.
-            if (pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
-            await loadRemoteProjects();
-            await refreshPendingState();   // EXTRA2 + immediate Pendientes refresh after 2xx.
-        } else {
-            const err = await pushResp.json().catch(() => ({}));
-            transferResult = {
-                error: err.error || pushResp.statusText || String(pushResp.status || ''),
-                status: pushResp.status,
-                httpStatus: pushResp.status,
-                phase: 'push',
-            };
-            showToast('Error al enviar: ' + (err.error || pushResp.status), 'error');
-        }
-    } catch (e) {
-        transferResult = { error: e.message || 'Error de conexión', phase: 'push' };
-        showToast('Error de conexión: ' + e.message, 'error');
-    } finally {
-        await hideTransferToast(id, transferResult || { error: 'No se pudo completar la transferencia.', phase: 'push' }, 'push');
-    }
-}
-
-async function pullRemoteChanges(id) {
-    showTransferToast(id, 'pull');
-    let transferResult = null;
-    try {
-        // 23.19-fix: a manual pull must bypass a stale ETag so the full tree
-        // can be re-delivered after a failed initial copy to the custodian.
-        // Large transfers can take hours; never abort the POST with the default 30s API timeout.
-        const resp = await api(`/api/remote-projects/pull?id=${id}&force=1`, { method: 'POST', timeout: 0 });
-        if (resp.ok) {
-            transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: 'pull' };
-            const data = await resp.json();
-            showToast(data.message || 'Proyecto actualizado', 'success');
-            if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
-                showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, 'info');
-            }
-            try { showSyncCompletedToast('pull', id); } catch (e) { /* best effort */ }
-            await loadRemoteProjects();
-            // 22.12-11 (task 3): a pull can publish new incoming rows — fire
-            // SYNC_INCOMING_CHANGES so any open sentenciador refreshes its
-            // matrix off the real event instead of a dead subscription.
-            emitIncomingChanges(id, []);
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            transferResult = {
-                error: err.error || resp.statusText || String(resp.status || ''),
-                status: resp.status,
-                httpStatus: resp.status,
-                phase: 'pull',
-            };
-            showToast('Error al actualizar: ' + (err.error || resp.status), 'error');
-        }
-    } catch (e) {
-        transferResult = { error: e.message || 'Error de conexión', phase: 'pull' };
-        showToast('Error de conexión: ' + e.message, 'error');
-    } finally {
-        hideTransferToast(id, transferResult || { error: 'No se pudo completar la transferencia.', phase: 'pull' }, 'pull');
-    }
-}
 
 async function openProjectFolder(id) {
     try {
@@ -6263,64 +6209,8 @@ async function loadBackupList(id) {
     } catch (e) { console.error('Copies render error:', e); }
 }
 
-async function restoreBackup(id, projectId) {
-    if (!await ConfirmationModal.show('Restaurar esta copia sobre el archivo actual?')) return;
-    try {
-        const resp = await api('/api/remote-projects/backups/restore', {
-            method: 'POST',
-            body: JSON.stringify({ id }),
-        });
-        if (resp.ok) {
-            const data = await resp.json();
-            showToast(data.message || 'Copia restaurada', 'success');
-            await loadBackupList(projectId);
-            await loadRemoteProjects();
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            showToast('Error al restaurar: ' + (err.error || resp.status), 'error');
-        }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
 
-async function downloadBackup(id) {
-    try {
-        const resp = await api(`/api/remote-projects/backups/download?id=${id}`);
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast('Error al descargar: ' + (err.error || resp.status), 'error');
-            return;
-        }
-        const blob = await resp.blob();
-        const disposition = resp.headers.get('Content-Disposition') || '';
-        const match = disposition.match(/filename="?([^";]+)"?/);
-        const filename = match ? match[1] : `backup-${id}`;
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
 
-async function deleteBackup(id, projectId) {
-    if (!await ConfirmationModal.show('Borrar esta copia de seguridad?')) return;
-    try {
-        const resp = await api('/api/remote-projects/backups/delete', {
-            method: 'POST',
-            body: JSON.stringify({ id }),
-        });
-        if (resp.ok) {
-            showToast('Copia borrada', 'success');
-            await loadBackupList(projectId);
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            showToast('Error al borrar: ' + (err.error || resp.status), 'error');
-        }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
 
 // 22.12-03 (D-11): renderIncoming retirado con el panel Entrantes legacy.
 // La revision remota vive en el sentenciador (rol colaborador). El flujo de

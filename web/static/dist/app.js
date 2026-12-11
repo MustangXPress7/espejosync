@@ -3370,6 +3370,169 @@ function _resetTransferPanelForTests() {
   speedSamples.clear();
 }
 
+// web/static/features/sync/transfer-actions.js
+async function pushRemoteChanges(id, deps) {
+  const ok = await deps.ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
+  if (!ok) {
+    deps.renderTransferPanelState(deps.transferStore.state);
+    return;
+  }
+  deps.showTransferToast(id, "push");
+  let transferResult = null;
+  try {
+    const changes = await deps.collectLocalChanges(id);
+    const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0 });
+    if (pushResp.ok) {
+      const data = await pushResp.json().catch(() => ({}));
+      const count = data.count != null ? data.count : changes ? changes.length : 0;
+      const stateLabel = deps.getParkingStateLabel({ ...data, state: data.state || "parked" });
+      deps.showToast(`${count} cambios: ${stateLabel}`, "info");
+      transferResult = {
+        status: pushResp.status,
+        httpStatus: pushResp.status,
+        phase: "push",
+        responseStatus: typeof data.status === "string" ? data.status : ""
+      };
+      if (deps.pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
+      await deps.loadRemoteProjects();
+      await deps.refreshPendingState();
+    } else {
+      const err = await pushResp.json().catch(() => ({}));
+      transferResult = {
+        error: err.error || pushResp.statusText || String(pushResp.status || ""),
+        status: pushResp.status,
+        httpStatus: pushResp.status,
+        phase: "push"
+      };
+      deps.showToast("Error al enviar: " + (err.error || pushResp.status), "error");
+    }
+  } catch (e) {
+    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  } finally {
+    await deps.hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
+  }
+}
+async function pullRemoteChanges(id, deps) {
+  deps.showTransferToast(id, "pull");
+  let transferResult = null;
+  try {
+    const resp = await deps.api(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0 });
+    if (resp.ok) {
+      transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
+      const data = await resp.json();
+      deps.showToast(data.message || "Proyecto actualizado", "success");
+      if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
+        deps.showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
+      }
+      try {
+        deps.showSyncCompletedToast("pull", id);
+      } catch (e) {
+      }
+      await deps.loadRemoteProjects();
+      deps.emitIncomingChanges(id, []);
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      transferResult = {
+        error: err.error || resp.statusText || String(resp.status || ""),
+        status: resp.status,
+        httpStatus: resp.status,
+        phase: "pull"
+      };
+      deps.showToast("Error al actualizar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  } finally {
+    deps.hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
+  }
+}
+async function restoreBackup(id, projectId, deps) {
+  if (!await deps.ConfirmationModal.show("Restaurar esta copia sobre el archivo actual?")) return;
+  try {
+    const resp = await deps.api("/api/remote-projects/backups/restore", {
+      method: "POST",
+      body: JSON.stringify({ id })
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      deps.showToast(data.message || "Copia restaurada", "success");
+      await deps.loadBackupList(projectId);
+      await deps.loadRemoteProjects();
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      deps.showToast("Error al restaurar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function downloadBackup(id, deps) {
+  try {
+    const resp = await deps.api(`/api/remote-projects/backups/download?id=${id}`);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      deps.showToast("Error al descargar: " + (err.error || resp.status), "error");
+      return;
+    }
+    const blob = await resp.blob();
+    const disposition = resp.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^";]+)"?/);
+    const filename = match ? match[1] : `backup-${id}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function cancelParkingEntry(id, source, deps) {
+  const numericId = typeof id === "number" ? id : parseInt(id, 10);
+  if (!Number.isFinite(numericId) || numericId <= 0) {
+    deps.showToast("No se pudo cancelar el env\xEDo", "error");
+    return;
+  }
+  try {
+    const resp = await deps.api("/api/parking/cancel", {
+      method: "POST",
+      body: JSON.stringify({ id: numericId, source })
+    });
+    if (!resp || !resp.ok) {
+      const err = resp ? await resp.json().catch(() => ({})) : {};
+      deps.showToast(err.error || "No se pudo cancelar el env\xEDo", "error");
+      return;
+    }
+    deps.showToast("Env\xEDo cancelado", "success");
+    deps.loadPendingShipments();
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n al cancelar", "error");
+  }
+}
+async function deleteBackup(id, projectId, deps) {
+  if (!await deps.ConfirmationModal.show("Borrar esta copia de seguridad?")) return;
+  try {
+    const resp = await deps.api("/api/remote-projects/backups/delete", {
+      method: "POST",
+      body: JSON.stringify({ id })
+    });
+    if (resp.ok) {
+      deps.showToast("Copia borrada", "success");
+      await deps.loadBackupList(projectId);
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      deps.showToast("Error al borrar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+
 // web/static/features/sync/sync-toast-setting.js
 function parseSilencedResponse(data) {
   if (!data) return false;
@@ -4380,6 +4543,41 @@ async function loadViews() {
 }
 
 // web/static/app.js
+function transferActionDeps() {
+  return {
+    ConfirmationModal,
+    api: api2,
+    showToast: showToast2,
+    renderTransferPanelState,
+    collectLocalChanges,
+    showTransferToast,
+    hideTransferToast,
+    pushResponseIndicatesCompletion,
+    getParkingStateLabel,
+    loadRemoteProjects,
+    refreshPendingState,
+    transferStore,
+    showSyncCompletedToast,
+    emitIncomingChanges,
+    loadBackupList,
+    loadPendingShipments
+  };
+}
+function pushRemoteChanges2(id) {
+  return pushRemoteChanges(id, transferActionDeps());
+}
+function pullRemoteChanges2(id) {
+  return pullRemoteChanges(id, transferActionDeps());
+}
+function restoreBackup2(id, projectId) {
+  return restoreBackup(id, projectId, transferActionDeps());
+}
+function downloadBackup2(id) {
+  return downloadBackup(id, transferActionDeps());
+}
+function deleteBackup2(id, projectId) {
+  return deleteBackup(id, projectId, transferActionDeps());
+}
 var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking";
 var currentUser = null;
 var users = [];
@@ -5144,8 +5342,8 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     if (op === "retry") {
       if (id === null) return;
       const phase = transferStore.state[id] && transferStore.state[id].phase;
-      if (phase === "pull") pullRemoteChanges(id);
-      else if (phase === "push") pushRemoteChanges(id);
+      if (phase === "pull") pullRemoteChanges2(id);
+      else if (phase === "push") pushRemoteChanges2(id);
       return;
     }
     if (op === "clear") {
@@ -6253,7 +6451,7 @@ async function loadPendingShipments() {
     if (!serverMode3) {
       list.querySelectorAll(".parking-cancel-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          cancelParkingEntry(btn.dataset.id, btn.dataset.source);
+          cancelParkingEntry2(btn.dataset.id, btn.dataset.source);
         });
       });
     }
@@ -6276,7 +6474,7 @@ async function refreshPendingState() {
   } catch (e) {
   }
 }
-async function cancelParkingEntry(id, source) {
+async function cancelParkingEntry2(id, source) {
   const numericId = typeof id === "number" ? id : parseInt(id, 10);
   if (!Number.isFinite(numericId) || numericId <= 0) {
     showToast2("No se pudo cancelar el env\xEDo", "error");
@@ -9374,83 +9572,6 @@ function pushResponseIndicatesCompletion(pushResp, data) {
   if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
   return responseStatus === 200;
 }
-async function pushRemoteChanges(id) {
-  const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
-  if (!ok) {
-    renderTransferPanelState(transferStore.state);
-    return;
-  }
-  showTransferToast(id, "push");
-  let transferResult = null;
-  try {
-    const changes = await collectLocalChanges(id);
-    const pushResp = await api2(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0 });
-    if (pushResp.ok) {
-      const data = await pushResp.json().catch(() => ({}));
-      const count = data.count != null ? data.count : changes ? changes.length : 0;
-      const stateLabel = getParkingStateLabel({ ...data, state: data.state || "parked" });
-      showToast2(`${count} cambios: ${stateLabel}`, "info");
-      transferResult = {
-        status: pushResp.status,
-        httpStatus: pushResp.status,
-        phase: "push",
-        responseStatus: typeof data.status === "string" ? data.status : ""
-      };
-      if (pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
-      await loadRemoteProjects();
-      await refreshPendingState();
-    } else {
-      const err = await pushResp.json().catch(() => ({}));
-      transferResult = {
-        error: err.error || pushResp.statusText || String(pushResp.status || ""),
-        status: pushResp.status,
-        httpStatus: pushResp.status,
-        phase: "push"
-      };
-      showToast2("Error al enviar: " + (err.error || pushResp.status), "error");
-    }
-  } catch (e) {
-    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  } finally {
-    await hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
-  }
-}
-async function pullRemoteChanges(id) {
-  showTransferToast(id, "pull");
-  let transferResult = null;
-  try {
-    const resp = await api2(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0 });
-    if (resp.ok) {
-      transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
-      const data = await resp.json();
-      showToast2(data.message || "Proyecto actualizado", "success");
-      if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
-        showToast2(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
-      }
-      try {
-        showSyncCompletedToast("pull", id);
-      } catch (e) {
-      }
-      await loadRemoteProjects();
-      emitIncomingChanges(id, []);
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      transferResult = {
-        error: err.error || resp.statusText || String(resp.status || ""),
-        status: resp.status,
-        httpStatus: resp.status,
-        phase: "pull"
-      };
-      showToast2("Error al actualizar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  } finally {
-    hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
-  }
-}
 async function openProjectFolder(id) {
   try {
     const resp = await api2(`/api/projects/open-folder?project_id=${id}`, { method: "POST" });
@@ -9550,68 +9671,6 @@ async function loadBackupList(id) {
     }).join("");
   } catch (e) {
     console.error("Copies render error:", e);
-  }
-}
-async function restoreBackup(id, projectId) {
-  if (!await ConfirmationModal.show("Restaurar esta copia sobre el archivo actual?")) return;
-  try {
-    const resp = await api2("/api/remote-projects/backups/restore", {
-      method: "POST",
-      body: JSON.stringify({ id })
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      showToast2(data.message || "Copia restaurada", "success");
-      await loadBackupList(projectId);
-      await loadRemoteProjects();
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      showToast2("Error al restaurar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function downloadBackup(id) {
-  try {
-    const resp = await api2(`/api/remote-projects/backups/download?id=${id}`);
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      showToast2("Error al descargar: " + (err.error || resp.status), "error");
-      return;
-    }
-    const blob = await resp.blob();
-    const disposition = resp.headers.get("Content-Disposition") || "";
-    const match = disposition.match(/filename="?([^";]+)"?/);
-    const filename = match ? match[1] : `backup-${id}`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function deleteBackup(id, projectId) {
-  if (!await ConfirmationModal.show("Borrar esta copia de seguridad?")) return;
-  try {
-    const resp = await api2("/api/remote-projects/backups/delete", {
-      method: "POST",
-      body: JSON.stringify({ id })
-    });
-    if (resp.ok) {
-      showToast2("Copia borrada", "success");
-      await loadBackupList(projectId);
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      showToast2("Error al borrar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 function showConflictModal(changeId, projectId, path, size, hash2) {
@@ -9951,7 +10010,7 @@ async function downloadIncoming(changeId, projectId) {
       if (data && data.downloaded === true) {
         showToast2(data.message || "Descarga completada", "success");
       } else {
-        showToast2(data.message || "Descarga recibida (pendiente de confirmacion)", "info");
+        showToast2(data.message || "Descarga recibida (pendiente de confirmaci\xF3n)", "info");
       }
       await loadRemoteProjects();
     } else {
@@ -14679,7 +14738,7 @@ window.loadPendingShipments = loadPendingShipments;
 window.openPendingPanel = openPendingPanel;
 window.closePendingPanel = closePendingPanel;
 window.openParkingPanel = openParkingPanel;
-window.cancelParkingEntry = cancelParkingEntry;
+window.cancelParkingEntry = cancelParkingEntry2;
 window.lock = lock;
 window.networkAction = networkAction;
 window.onCancel = onCancel;
@@ -14743,24 +14802,24 @@ window.changeRemoteLocation = changeRemoteLocation;
 window.closeTab = closeTab;
 window.decideAllIncoming = decideAllIncoming;
 window.decideIncoming = decideIncoming;
-window.deleteBackup = deleteBackup;
+window.deleteBackup = deleteBackup2;
 window.deleteUser = deleteUser;
-window.downloadBackup = downloadBackup;
+window.downloadBackup = downloadBackup2;
 window.downloadIncoming = downloadIncoming;
 window.filesDelete = filesDelete;
 window.filesDownload = filesDownload;
 window.filesNavigateTo = filesNavigateTo;
 window.openProjectFolder = openProjectFolder;
-window.pullRemoteChanges = pullRemoteChanges;
+window.pullRemoteChanges = pullRemoteChanges2;
 window.purgeTrashItem = purgeTrashItem;
-window.pushRemoteChanges = pushRemoteChanges;
+window.pushRemoteChanges = pushRemoteChanges2;
 window.refreshProject = refreshProject;
 window.rejectShare = rejectShare;
 window.releaseFocusTrap = releaseFocusTrap;
 window.restoreFocus = restoreFocus;
 window.trapFocus = trapFocus;
 window.removeRemoteProject = removeRemoteProject;
-window.restoreBackup = restoreBackup;
+window.restoreBackup = restoreBackup2;
 window.restoreTrashItem = restoreTrashItem;
 window.revertProjectExclusion = revertProjectExclusion;
 window.showAcceptShareModal = showAcceptShareModal;

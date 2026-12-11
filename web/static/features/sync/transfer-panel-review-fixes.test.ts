@@ -21,6 +21,7 @@ import {
 
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+const actionsSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-actions.js'), 'utf8');
 
 const T0 = '2026-12-08T10:00:00Z';
 const T0_MS = Date.parse(T0);
@@ -320,7 +321,7 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 });
 
 function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {
-	const source = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function pushRemoteChanges');
+	const source = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function openProjectFolder');
 	return new Function(`${source}; return pushResponseIndicatesCompletion;`)();
 }
 
@@ -368,40 +369,30 @@ describe('CR-02 push responses require real transfer completion evidence', () =>
 });
 
 async function runPushRemoteChanges(status: number, data: Record<string, unknown>) {
-	const pushResponseSource = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function pushRemoteChanges');
-	const pushSource = sliceBetween(appSource, 'async function pushRemoteChanges', 'async function pullRemoteChanges');
+	const pushResponseSource = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function openProjectFolder');
+	const pushSource = sliceBetween(actionsSource, 'export async function pushRemoteChanges', 'export async function pullRemoteChanges')
+		.replace(/^export\s+/m, '');
 	const pushResponseIndicatesCompletion = new Function(`${pushResponseSource}; return pushResponseIndicatesCompletion;`)();
 	let transferResult: Record<string, unknown> | null = null;
 	const hideTransferToast = vi.fn(async (_id: number, result: Record<string, unknown>, _phase: string) => {
 		transferResult = result;
 	});
-	const pushRemoteChanges = new Function(
-		'ConfirmationModal',
-		'showTransferToast',
-		'collectLocalChanges',
-		'api',
-		'showToast',
-		'getParkingStateLabel',
-		'loadRemoteProjects',
-		'refreshPendingState',
-		'hideTransferToast',
-		'renderTransferPanelState',
-		'pushResponseIndicatesCompletion',
-		`${pushSource}; return pushRemoteChanges;`,
-	)(
-		{ show: async () => true },
-		() => {},
-		async () => [],
-		async () => ({ ok: true, status, json: async () => data }),
-		() => {},
-		() => 'parked',
-		async () => {},
-		async () => {},
+	const deps = {
+		ConfirmationModal: { show: async () => true },
+		showTransferToast: () => {},
+		collectLocalChanges: async () => [],
+		api: async () => ({ ok: true, status, json: async () => data }),
+		showToast: () => {},
+		getParkingStateLabel: () => 'parked',
+		loadRemoteProjects: async () => {},
+		refreshPendingState: async () => {},
 		hideTransferToast,
-		() => {},
+		renderTransferPanelState: () => {},
 		pushResponseIndicatesCompletion,
-	);
-	await pushRemoteChanges(1);
+		transferStore: { state: {} },
+	};
+	const pushRemoteChanges = new Function(`${pushSource}; return pushRemoteChanges;`)();
+	await pushRemoteChanges(1, deps);
 	if (!transferResult) throw new Error('hideTransferToast was not called');
 	transferResult.created_at = typeof transferResult.created_at === 'string' ? transferResult.created_at : T(2);
 	return { transferResult, hideTransferToast };
