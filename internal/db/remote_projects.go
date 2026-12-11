@@ -591,3 +591,41 @@ func (db *Database) MarkRemoteProjectRevoked(id int64, txs ...*sql.Tx) error {
 	_, err := db.exec(firstTx(txs), `UPDATE remote_projects SET revoked_at = CURRENT_TIMESTAMP WHERE id = ?`, id)
 	return err
 }
+
+
+// RevokeRemoteProjectsByServerURL revokes all active remote_projects rows
+// matching the given server_url. This is used for mutual
+// contact deletion (D-6.1): when a contact with a server_url is deleted, all
+// remote projects associated with that server_url are revoked.
+// Returns the count of revoked rows.
+// RevokeRemoteProject marks a single remote_projects row as revoked.
+func (db *Database) RevokeRemoteProject(id int64) error {
+	_, err := db.conn.Exec(`UPDATE remote_projects SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND revoked_at IS NULL`, id)
+	return err
+}
+
+// RevokeRemoteProjectsByProjectID marks all non-revoked remote_projects rows for
+// a given owner project_id as revoked. Returns the number of rows affected.
+func (db *Database) RevokeRemoteProjectsByProjectID(projectID int64) (int, error) {
+	res, err := db.conn.Exec(`UPDATE remote_projects SET revoked_at = CURRENT_TIMESTAMP WHERE project_id = ? AND revoked_at IS NULL`, projectID)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
+func (db *Database) RevokeRemoteProjectsByServerURL(userID int64, serverURL string, txs ...*sql.Tx) (int, error) {
+	if serverURL == "" {
+		return 0, nil
+	}
+	res, err := db.exec(firstTx(txs),
+		`UPDATE remote_projects SET revoked_at = CURRENT_TIMESTAMP WHERE server_url = ? AND revoked_at IS NULL`,
+		serverURL,
+	)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}

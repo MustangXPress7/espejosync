@@ -2,6 +2,10 @@ package db
 
 import (
 	"database/sql"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -153,4 +157,157 @@ func (db *Database) ExpiredTrashItems(maxAgeDays int) ([]TrashItem, error) {
 	}
 	defer rows.Close()
 	return scanTrashItems(rows), nil
+}
+
+
+// CreateLocalBackup records a backup of a file that would be overwritten during
+// conflict resolution. category is used to decide fingerprinting comparison.
+func (db *Database) CreateLocalBackup(projectID int64, originalPath, backupPath, category string, decision string, size int64, incomingChangeID *int64) (int64, error) {
+	if decision == "" {
+		decision = "overwrite"
+	}
+	result, err := db.conn.Exec(
+		`INSERT INTO local_backups (project_id, original_path, backup_path, category, size, decision, incoming_change_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		projectID, originalPath, backupPath, category, size, decision, incomingChangeID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.LastInsertId()
+}
+
+// ListLocalBackups returns all backups for a project, ordered by creation time.
+func (db *Database) ListLocalBackups(projectID int64) ([]LocalBackup, error) {
+	rows, err := db.conn.Query(
+		`SELECT id, project_id, original_path, backup_path, category, size, decision, incoming_change_id, created_at, restored_at
+		 FROM local_backups WHERE project_id = ? ORDER BY created_at DESC`,
+		projectID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var backups []LocalBackup
+	for rows.Next() {
+		var b LocalBackup
+		if err := rows.Scan(&b.ID, &b.ProjectID, &b.OriginalPath, &b.BackupPath, &b.Category, &b.Size, &b.Decision, &b.IncomingChangeID, &b.CreatedAt, &b.RestoredAt); err != nil {
+			continue
+		}
+		backups = append(backups, b)
+	}
+	if backups == nil {
+		backups = []LocalBackup{}
+	}
+	return backups, nil
+}
+
+// GetLocalBackup retrieves a backup by ID.
+func (db *Database) GetLocalBackup(id int64) (*LocalBackup, error) {
+	row := db.conn.QueryRow(
+		`SELECT id, project_id, original_path, backup_path, category, size, decision, incoming_change_id, created_at, restored_at
+		 FROM local_backups WHERE id = ?`,
+		id,
+	)
+	var b LocalBackup
+	if err := row.Scan(&b.ID, &b.ProjectID, &b.OriginalPath, &b.BackupPath, &b.Category, &b.Size, &b.Decision, &b.IncomingChangeID, &b.CreatedAt, &b.RestoredAt); err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// MarkLocalBackupRestored marks a backup as restored (moves from backup location to final destination).
+func (db *Database) MarkLocalBackupRestored(id int64) error {
+	_, err := db.conn.Exec(
+		`UPDATE local_backups SET decision = 'restored', restored_at = CURRENT_TIMESTAMP WHERE id = ?`,
+		id,
+	)
+	return err
+}
+
+// DeleteLocalBackup removes a backup record (called after file is moved back or discarded).
+func (db *Database) DeleteLocalBackup(id int64) error {
+	_, err := db.conn.Exec(`DELETE FROM local_backups WHERE id = ?`, id)
+	return err
+}
+
+// DeleteLocalBackupsByPath removes all local backup records (and their files on
+// disk) for a given project and original path. Used to ensure only the most
+// recent keep_both backup is kept when the user re-applies save_copy.
+func (db *Database) DeleteLocalBackupsByPath(projectID int64, originalPath string, storageRoot string) error {
+	rows, err := db.conn.Query(
+		`SELECT id, backup_path FROM local_backups WHERE project_id = ? AND original_path = ?`,
+		projectID, originalPath,
+	)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []int64
+	var paths []string
+	for rows.Next() {
+		var id int64
+		var bp string
+		if err := rows.Scan(&id, &bp); err != nil {
+			continue
+		}
+		ids = append(ids, id)
+		paths = append(paths, bp)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	// Delete files from disk
+	for _, bp := range paths {
+		if bp != "" {
+			fullPath := filepath.Join(storageRoot, bp)
+			os.Remove(fullPath)
+		}
+	}
+	// Delete DB records
+	for _, id := range ids {
+		db.conn.Exec(`DELETE FROM local_backups WHERE id = ?`, id)
+	}
+	return nil
+}
+
+// PruneLocalBackups removes old backups based on the configured retention policy.
+// It deletes backups where created_at is older than maxAgeDays from now.
+func (db *Database) PruneLocalBackups(maxAgeDays int) error {
+	cutoff := time.Now().AddDate(0, 0, -maxAgeDays)
+	_, err := db.conn.Exec(`DELETE FROM local_backups WHERE created_at < ?`, cutoff)
+	return err
+}
+
+// trashPathGuard rejects any stored path that does not live inside a project
+// trash. The purge job unlinks whatever a row points at, so a corrupted or
+// tampered row must not be able to turn it into an arbitrary-file deleter.
+func trashPathGuard(absPath string) bool {
+	return strings.Contains(filepath.ToSlash(absPath), "/.espejosync/trash/")
+}
+
+// PurgeExpiredTrash drops the files whose retention window closed more than
+// maxAgeDays ago and closes their rows. A file that is already gone is still a
+// successful purge: the row must not survive a missing file, or the job would
+// retry it forever. Returns the number of entries purged.
+func (db *Database) PurgeExpiredTrash(maxAgeDays int) (int, error) {
+	items, err := db.ExpiredTrashItems(maxAgeDays)
+	if err != nil {
+		return 0, err
+	}
+	purged := 0
+	for _, it := range items {
+		if it.TrashPath != "" && trashPathGuard(it.TrashPath) {
+			if err := os.Remove(it.TrashPath); err != nil && !os.IsNotExist(err) {
+				slog.Warn("trash/purge: could not remove file", "id", it.ID, "path", it.TrashPath, "error", err)
+				continue
+			}
+		}
+		if err := db.MarkTrashItemPurged(it.ID); err != nil {
+			return purged, err
+		}
+		purged++
+	}
+	return purged, nil
 }
