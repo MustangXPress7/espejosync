@@ -6691,7 +6691,18 @@ async function decideIncoming(id, decision = 'accept') {
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || (decision === 'accept' ? 'Cambio aceptado' : 'Cambio rechazado'), 'success');
+            // INV-12: solo afirmamos "aplicado" cuando el cambio realmente se
+            // aplico en el arbol canonico (count > 0), no ante cualquier 2xx.
+            // Si el backend indica que el cambio sigue parked (sin aplicar),
+            // el toast refleja ese estado honesto en vez de "aplicado".
+            const applied = decision === 'accept' && data && data.count > 0;
+            if (applied) {
+                showToast(data.message || 'Cambio aceptado', 'success');
+            } else if (decision === 'accept') {
+                showToast(data.message || 'Cambio aceptado (pendiente en el arbol)', 'info');
+            } else {
+                showToast(data.message || 'Cambio rechazado', 'success');
+            }
             await loadRemoteProjects();
             // EXTRA2: el cambio deja de estar pendiente en cuanto se decide.
             await refreshPendingState();
