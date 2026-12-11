@@ -6721,7 +6721,14 @@ async function downloadIncoming(changeId, projectId) {
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || 'Descarga completada', 'success');
+            // INV-12: solo afirmamos "Descarga completada" cuando hay confirmacion
+            // real de que la descarga concluyo (ack de bytes recibidos), no ante
+            // cualquier 2xx. Sin confirmacion, toast honesto de pendiente.
+            if (data && data.downloaded === true) {
+                showToast(data.message || 'Descarga completada', 'success');
+            } else {
+                showToast(data.message || 'Descarga recibida (pendiente de confirmacion)', 'info');
+            }
             await loadRemoteProjects();
         } else {
             const err = await resp.json().catch(() => ({}));
