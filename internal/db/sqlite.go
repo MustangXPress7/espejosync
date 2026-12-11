@@ -1341,11 +1341,6 @@ func (db *Database) DeleteAllRemoteProjects() error {
 	return nil
 }
 
-// ClearBridgeState removes all rows from bridge_state.
-func (db *Database) ClearBridgeState() error {
-	_, err := db.conn.Exec(`DELETE FROM bridge_state`)
-	return err
-}
 
 // DeleteHostedProjects removes projects (and their members/invites) owned by
 // operatorID. Used by instance reset to drop hosted projects.
@@ -1498,10 +1493,6 @@ func (db *Database) UpdateProjectQuota(projectID int64, quotaBytes *int64, stora
 	return err
 }
 
-// GetBridgeState returns the OWNER-side bridge state for a project: the row
-// with no remote scope (remote_project_id IS NULL). Client sync paths must
-// use GetBridgeStateByRemote instead — the owner-keyed row is shared by every
-// remote row of the project and reading it from a sync loop is the F-04 leak.
 // MarkPersistentWithKind upserts a persistent mark with the owner-chosen kind.
 // auto_sync is always on: persisting a resource implies auto-syncing it to the
 // collaborators (D-07/R22-04), so the boolean parameter is accepted for caller
@@ -2070,6 +2061,7 @@ func (db *Database) GetInboxForProject(projectID int64) ([]InboxEntry, error) {
 	}
 	return out, rows.Err()
 }
+
 
 
 
