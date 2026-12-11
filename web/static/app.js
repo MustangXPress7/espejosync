@@ -62,6 +62,9 @@ import { decideJoinMode } from './features/server/join-mode-check.js';
 // 22.12-review (BL-02/BL-03): pure DOM-free escapers for sinks covered by
 // vitest; esbuild inlines this module into the bundle like shares-store.
 import { escapeText, escapeAttr } from './lib/escape.js';
+// D-24.8-03 (wave 5): toast logic lives in ui/toast.js. esbuild inlines it
+// into this bundle; window.showToast below repoints to the imported function.
+import { showToast } from './ui/toast.js';
 // 22.12-review BL-03: the pending-share card renderer lives in its own
 // pure module (no inline handlers from untrusted data); esbuild inlines it.
 import { pendingShareCardHtml, bindShareCardActions } from './features/network/share-card.js';
@@ -11751,62 +11754,6 @@ function initConflictModalDelegation() {
             target.disabled = false;
         }
     });
-}
-
-// F-UAT-07 (owner 2026-10-12): the project-detail "Mas" dropdown is GONE —
-// Persistentes and Cambiar ubicación are direct toolbar buttons next to
-// Exclusiones/Papelera (everything visible; the owner decides the final
-// placement later). toggleMoreActions/closeMoreActions and their
-// click-outside/ESC listeners died with the menu and were removed.
-
-// Toast notification system
-// BL-02: message and title are escaped AT THE SINK (parity-twin escapeText,
-// node-testable). Callers pass raw strings — peer-controlled project_name /
-// err.detail can no longer execute (stored XSS via a malicious owner's link
-// or error body). No caller may pre-escape (double-escaping audit below).
-function showToast(message, type = 'info', title = '', duration = 4000) {
-    const container = document.getElementById('toast-container');
-    if (!container) return;
-
-    const icons = {
-        success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
-        error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
-        warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-        info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
-    };
-
-    const titles = {
-        success: title || 'Éxito',
-        error: title || 'Error',
-        warning: title || 'Advertencia',
-        info: title || 'Información'
-    };
-
-    const toast = document.createElement('div');
-    toast.className = `toast toast-${type}`;
-    if (type === 'error') {
-        toast.setAttribute('role', 'alert');
-        toast.setAttribute('aria-live', 'assertive');
-    } else {
-        toast.setAttribute('aria-live', 'polite');
-    }
-    toast.innerHTML = `
-        <span class="toast-icon" aria-hidden="true">${icons[type]}</span>
-        <div class="toast-content">
-            <div class="toast-title">${escapeText(titles[type])}</div>
-            <div class="toast-message">${escapeText(message)}</div>
-        </div>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">×</button>
-    `;
-
-    container.appendChild(toast);
-
-    if (duration > 0) {
-        setTimeout(() => {
-            toast.style.animation = 'toast-out 0.3s ease forwards';
-            setTimeout(() => toast.remove(), 300);
-        }, duration);
-    }
 }
 
 // 23.17.1-07 (E-3) / Nyquist GAP-01: copyToClipboard is now imported from

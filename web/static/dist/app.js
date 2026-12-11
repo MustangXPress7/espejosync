@@ -3905,6 +3905,57 @@ function escapeAttr(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
+// web/static/ui/toast.js
+var ICONS = {
+  success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
+  error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+};
+var TITLES = {
+  success: "\xC9xito",
+  error: "Error",
+  warning: "Advertencia",
+  info: "Informaci\xF3n"
+};
+function showToast2(message, type = "info", title = "", duration = 4e3) {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  const resolvedType = ICONS[type] ? type : "info";
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${resolvedType}`;
+  if (resolvedType === "error") {
+    toast.setAttribute("role", "alert");
+    toast.setAttribute("aria-live", "assertive");
+  } else {
+    toast.setAttribute("aria-live", "polite");
+  }
+  toast.innerHTML = `
+        <span class="toast-icon" aria-hidden="true">${ICONS[resolvedType]}</span>
+        <div class="toast-content">
+            <div class="toast-title">${escapeText(title || TITLES[resolvedType])}</div>
+            <div class="toast-message">${escapeText(message)}</div>
+        </div>
+        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
+    `;
+  container.appendChild(toast);
+  if (duration > 0) {
+    setTimeout(() => {
+      toast.style.animation = "toast-out 0.3s ease forwards";
+      setTimeout(() => toast.remove(), 300);
+    }, duration);
+  }
+}
+var showSuccess = (message, title = "", duration = 4e3) => showToast2(message, "success", title, duration);
+var showError = (message, title = "", duration = 4e3) => showToast2(message, "error", title, duration);
+var showWarning = (message, title = "", duration = 4e3) => showToast2(message, "warning", title, duration);
+var showInfo = (message, title = "", duration = 4e3) => showToast2(message, "info", title, duration);
+function dismissToasts() {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  container.querySelectorAll(".toast").forEach((t) => t.remove());
+}
+
 // web/static/features/network/share-card.js
 function pendingShareCardHtml(s, _legacyUnknownSender) {
   const id = Number(s && s.id || 0) || 0;
@@ -14267,45 +14318,6 @@ function initConflictModalDelegation() {
       target.disabled = false;
     }
   });
-}
-function showToast2(message, type = "info", title = "", duration = 4e3) {
-  const container = document.getElementById("toast-container");
-  if (!container) return;
-  const icons = {
-    success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
-    error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
-    warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-    info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
-  };
-  const titles = {
-    success: title || "\xC9xito",
-    error: title || "Error",
-    warning: title || "Advertencia",
-    info: title || "Informaci\xF3n"
-  };
-  const toast = document.createElement("div");
-  toast.className = `toast toast-${type}`;
-  if (type === "error") {
-    toast.setAttribute("role", "alert");
-    toast.setAttribute("aria-live", "assertive");
-  } else {
-    toast.setAttribute("aria-live", "polite");
-  }
-  toast.innerHTML = `
-        <span class="toast-icon" aria-hidden="true">${icons[type]}</span>
-        <div class="toast-content">
-            <div class="toast-title">${escapeText(titles[type])}</div>
-            <div class="toast-message">${escapeText(message)}</div>
-        </div>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
-    `;
-  container.appendChild(toast);
-  if (duration > 0) {
-    setTimeout(() => {
-      toast.style.animation = "toast-out 0.3s ease forwards";
-      setTimeout(() => toast.remove(), 300);
-    }, duration);
-  }
 }
 function onCancel() {
   const overlay = document.querySelector(".conflict-modal-overlay");
