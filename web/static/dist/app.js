@@ -3531,6 +3531,12 @@ var COLLAB_PIPELINE_BADGES = {
   "incoming_changes:pending": "badge-primary",
   "incoming_changes:done": "badge-success"
 };
+var MEMBER_ADDED_LABEL = "Se ha unido un miembro";
+function memberAddedLabel(memberName) {
+  const nombre = typeof memberName === "string" ? memberName.trim() : "";
+  if (!nombre) return MEMBER_ADDED_LABEL;
+  return `${escapeHtml4(nombre)} se ha unido a tu proyecto`;
+}
 function isCancellableCollabStage(entry) {
   if (!entry || !entry.source) return false;
   const source = entry.source;
@@ -3578,6 +3584,7 @@ function escapeHtml4(text) {
 var CHANGE_STATE_LABELS = Object.freeze({
   draft: "Borrador en el espacio de trabajo",
   parked: "En la cola del custodio, pendiente de decisi\xF3n",
+  approved: "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
   applied: "En el \xE1rbol can\xF3nico del custodio",
   rejected: "Rechazado por la autoridad; el workspace conserva la copia",
   expired: "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n"
@@ -3613,7 +3620,7 @@ function getParkingStateLabel(entry) {
 function resolveAuthorLabel(change) {
   if (!change || typeof change !== "object") return "Colaborador";
   const pick = (v) => typeof v === "string" ? v.trim() : "";
-  return pick(change.author_display_name) || pick(change.author_did) || pick(change.collaborator_display_name) || "Colaborador";
+  return pick(change.author_display_name) || pick(change.author_did) || "Colaborador";
 }
 function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs) {
   const list = Array.isArray(pendingMemberships) ? pendingMemberships : [];
@@ -4282,12 +4289,18 @@ function activityAlertHtml(activity) {
 }
 function membershipNoticeHtml(summary) {
   const s = summary || {};
-  const did = typeof s.did === "string" ? s.did : "";
   const count = Number(s.count ?? s.pending_count) || 0;
   if (count <= 0) return "";
   const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
-  const who = did ? " para " + did : "";
-  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label + who)}</div></div></div>`;
+  const nombre = typeof s.nombre === "string" ? s.nombre.trim() : "";
+  const did = typeof s.did === "string" ? s.did : "";
+  const who = nombre ? ` para ${escapeText(nombre)}` : did ? " para Contacto desconocido" : "";
+  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label)}${who}</div></div></div>`;
+}
+function memberAddedHtml(memberName) {
+  const nombre = typeof memberName === "string" ? memberName.trim() : "";
+  if (!nombre) return "";
+  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(nombre)} se ha unido a tu proyecto</div></div></div>`;
 }
 function alertsPageInfoLabel(visible, total) {
   const v = Number(visible) || 0;
@@ -6107,7 +6120,8 @@ function formatParkingTime(value) {
 var DEFERRED_PARKING_KIND_LABELS = {
   project_invite: "Invitaci\xF3n de proyecto",
   contact_request: "Solicitud de contacto",
-  hosted_copy_revoked: "Copia alojada revocada"
+  hosted_copy_revoked: "Copia alojada revocada",
+  member_added: "Se ha unido un miembro"
 };
 function normalizeParkingKind(kind) {
   if (!kind) return "cambio";
@@ -9908,7 +9922,14 @@ async function decideIncoming(id, decision = "accept") {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast2(data.message || (decision === "accept" ? "Cambio aceptado" : "Cambio rechazado"), "success");
+      const applied = decision === "accept" && data && data.count > 0;
+      if (applied) {
+        showToast2(data.message || "Cambio aceptado", "success");
+      } else if (decision === "accept") {
+        showToast2(data.message || "Cambio aceptado (pendiente en el arbol)", "info");
+      } else {
+        showToast2(data.message || "Cambio rechazado", "success");
+      }
       await loadRemoteProjects();
       await refreshPendingState();
     } else {
@@ -9927,7 +9948,11 @@ async function downloadIncoming(changeId, projectId) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast2(data.message || "Descarga completada", "success");
+      if (data && data.downloaded === true) {
+        showToast2(data.message || "Descarga completada", "success");
+      } else {
+        showToast2(data.message || "Descarga recibida (pendiente de confirmacion)", "info");
+      }
       await loadRemoteProjects();
     } else {
       const err = await resp.json().catch(() => ({}));
