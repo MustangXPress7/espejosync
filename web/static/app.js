@@ -66,6 +66,29 @@ import { escapeText, escapeAttr } from './lib/escape.js';
 // D-24.8-03 (wave 5): toast logic lives in ui/toast.js. esbuild inlines it
 // into this bundle; window.showToast below repoints to the imported function.
 import { showToast } from './ui/toast.js';
+// D-24.8-06 (wave 1): modal/dropdown/FAB block extracted to modal-dropdown.js.
+// Imported functions are re-exposed on window.* so HTML onclick handlers keep
+// working (esbuild inlines both into the same bundle).
+import {
+	trapFocus,
+	releaseFocusTrap,
+	restoreFocus,
+	closeModalFromElement,
+	closeModal,
+	toggleDropdown,
+	setupDropdowns,
+	syncMenuConnectionState,
+	closeDropdown,
+} from './ui/modal-dropdown.js';
+window.trapFocus = trapFocus;
+window.releaseFocusTrap = releaseFocusTrap;
+window.restoreFocus = restoreFocus;
+window.closeModalFromElement = closeModalFromElement;
+window.closeModal = closeModal;
+window.toggleDropdown = toggleDropdown;
+window.setupDropdowns = setupDropdowns;
+window.syncMenuConnectionState = syncMenuConnectionState;
+window.closeDropdown = closeDropdown;
 // 22.12-review BL-03: the pending-share card renderer lives in its own
 // pure module (no inline handlers from untrusted data); esbuild inlines it.
 import { pendingShareCardHtml, bindShareCardActions } from './features/network/share-card.js';
@@ -3008,65 +3031,6 @@ function loadPageData(page) {
     loadTabData(page);
 }
 
-// Focus management utilities for modals
-let previousActiveElement = null;
-
-function trapFocus(element) {
-    previousActiveElement = document.activeElement;
-    const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-    const focusable = Array.from(element.querySelectorAll(focusableSelectors));
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    function handler(e) {
-        if (e.key === 'Tab') {
-            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-        }
-        if (e.key === 'Escape') {
-            closeModalFromElement(element);
-        }
-    }
-    element._trapHandler = handler;
-    element.addEventListener('keydown', handler);
-    // Foco inicial: si el caller no enfoca manualmente, enfocar el primer
-    // elemento interactivo del modal.
-    if (!element.contains(document.activeElement)) {
-        try { first.focus(); } catch (e) {}
-    }
-}
-
-function releaseFocusTrap(element) {
-    if (element && element._trapHandler) {
-        element.removeEventListener('keydown', element._trapHandler);
-        element._trapHandler = null;
-    }
-}
-
-function restoreFocus() {
-    if (previousActiveElement && typeof previousActiveElement.focus === 'function') {
-        try { previousActiveElement.focus(); } catch (e) {}
-    }
-    previousActiveElement = null;
-}
-
-function closeModalFromElement(modal) {
-    releaseFocusTrap(modal);
-    modal.classList.remove('active');
-    const content = modal.querySelector ? modal.querySelector('.modal-content') : modal;
-    const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
-    if (triggerId) {
-        const trigger = document.getElementById(triggerId);
-        if (trigger) { trigger.focus(); return; }
-    }
-    restoreFocus();
-}
-
-function closeModal(id) {
-    const modal = document.getElementById(id);
-    if (!modal) return;
-    closeModalFromElement(modal);
-}
 function showCreateUserModal() {
     const modal = document.getElementById('create-user-modal');
     const trigger = document.activeElement;
@@ -3075,79 +3039,6 @@ function showCreateUserModal() {
     trapFocus(modal);
     document.getElementById('new-username').focus();
 }
-
-// ============ Dropdown & FAB ============
-
-function toggleDropdown(id) {
-    const container = document.getElementById(id);
-    if (!container) return;
-    // 23.17-05: the dropdown is a non-modal popover; the browser owns showing
-    // and light-dismissing it. aria-expanded is synced by the toggle listener
-    // in setupDropdowns() so Escape/outside-click cannot leave a stale state.
-    const menu = container.querySelector('.dropdown-menu[popover]') || container.querySelector('.dropdown-menu');
-    if (!menu || typeof menu.showPopover !== 'function') return;
-    const trigger = container.querySelector('[aria-controls="' + menu.id + '"]');
-    const opening = !menu.matches(':popover-open');
-    document.querySelectorAll('.dropdown-menu[popover]:popover-open').forEach(m => {
-        if (m !== menu) m.hidePopover();
-    });
-    if (opening) {
-        // Passing the trigger as `source` creates the implicit anchor used by
-        // the CSS anchor-positioning rule for .dropdown-menu[popover].
-        if (trigger) menu.showPopover({ source: trigger });
-        else menu.showPopover();
-        if (trigger) trigger.setAttribute('aria-expanded', 'true');
-        // 22.11-04 (D-04): el estado conectado vive en el menú tras la salida del
-        // banner — al abrir +Nuevo se refleja el texto del indicador del topbar.
-        if (id === 'new-project-dropdown') syncMenuConnectionState();
-    } else {
-        menu.hidePopover();
-        if (trigger) trigger.setAttribute('aria-expanded', 'false');
-    }
-}
-
-// 23.17-05: keep aria-expanded correct for browser-initiated closes (Escape,
-// outside click) and return focus to the trigger that opened the menu.
-function setupDropdowns() {
-    document.querySelectorAll('.dropdown-menu[popover]').forEach(menu => {
-        const trigger = document.querySelector('[aria-controls="' + menu.id + '"]');
-        if (!trigger) return;
-        menu.addEventListener('beforetoggle', (e) => {
-            if (e.newState === 'open') trigger.setAttribute('aria-expanded', 'true');
-        });
-        menu.addEventListener('toggle', (e) => {
-            if (e.newState === 'closed') {
-                trigger.setAttribute('aria-expanded', 'false');
-                trigger.focus();
-            }
-        });
-    });
-}
-
-// 22.11-04 (D-04): la línea de estado del menú +Nuevo refleja el indicador de
-// conexión del topbar (la misma fuente que pinta el módulo de estado de red).
-// Sin fetch ni timers nuevos: copia puntual al abrir el menú.
-function syncMenuConnectionState() {
-    const menuState = document.getElementById('menu-connection-state');
-    const topText = document.getElementById('topbar-net-status-text');
-    if (!menuState || !topText) return;
-    menuState.textContent = topText.textContent;
-}
-
-function closeDropdown(id) {
-    const container = document.getElementById(id);
-    if (!container) return;
-    const menu = container.querySelector('.dropdown-menu[popover]') || container.querySelector('.dropdown-menu');
-    if (menu && typeof menu.hidePopover === 'function' && menu.matches(':popover-open')) {
-        menu.hidePopover();
-    }
-}
-
-document.addEventListener('click', (e) => {
-    if (!e.target.closest('.dropdown')) {
-        document.querySelectorAll('.dropdown-menu[popover]:popover-open').forEach(m => m.hidePopover());
-    }
-});
 
 function showCreateProjectModal() {
     const modal = document.getElementById('create-project-modal');

@@ -3943,6 +3943,127 @@ function dismissToasts() {
   container.querySelectorAll(".toast").forEach((t) => t.remove());
 }
 
+// web/static/ui/modal-dropdown.js
+var previousActiveElement = null;
+function trapFocus(element) {
+  previousActiveElement = document.activeElement;
+  const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+  const focusable = Array.from(element.querySelectorAll(focusableSelectors));
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  function handler(e) {
+    if (e.key === "Tab") {
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    if (e.key === "Escape") {
+      closeModalFromElement(element);
+    }
+  }
+  element._trapHandler = handler;
+  element.addEventListener("keydown", handler);
+  if (!element.contains(document.activeElement)) {
+    try {
+      first.focus();
+    } catch (e) {
+    }
+  }
+}
+function releaseFocusTrap(element) {
+  if (element && element._trapHandler) {
+    element.removeEventListener("keydown", element._trapHandler);
+    element._trapHandler = null;
+  }
+}
+function restoreFocus() {
+  if (previousActiveElement && typeof previousActiveElement.focus === "function") {
+    try {
+      previousActiveElement.focus();
+    } catch (e) {
+    }
+  }
+  previousActiveElement = null;
+}
+function closeModalFromElement(modal) {
+  releaseFocusTrap(modal);
+  modal.classList.remove("active");
+  const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
+  const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
+  if (triggerId) {
+    const trigger = document.getElementById(triggerId);
+    if (trigger) {
+      trigger.focus();
+      return;
+    }
+  }
+  restoreFocus();
+}
+function closeModal2(id) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  closeModalFromElement(modal);
+}
+function toggleDropdown(id) {
+  const container = document.getElementById(id);
+  if (!container) return;
+  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
+  if (!menu || typeof menu.showPopover !== "function") return;
+  const trigger = container.querySelector('[aria-controls="' + menu.id + '"]');
+  const opening = !menu.matches(":popover-open");
+  document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => {
+    if (m !== menu) m.hidePopover();
+  });
+  if (opening) {
+    if (trigger) menu.showPopover({ source: trigger });
+    else menu.showPopover();
+    if (trigger) trigger.setAttribute("aria-expanded", "true");
+    if (id === "new-project-dropdown") syncMenuConnectionState();
+  } else {
+    menu.hidePopover();
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
+  }
+}
+function setupDropdowns() {
+  document.querySelectorAll(".dropdown-menu[popover]").forEach((menu) => {
+    const trigger = document.querySelector('[aria-controls="' + menu.id + '"]');
+    if (!trigger) return;
+    menu.addEventListener("beforetoggle", (e) => {
+      if (e.newState === "open") trigger.setAttribute("aria-expanded", "true");
+    });
+    menu.addEventListener("toggle", (e) => {
+      if (e.newState === "closed") {
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.focus();
+      }
+    });
+  });
+}
+function syncMenuConnectionState() {
+  const menuState = document.getElementById("menu-connection-state");
+  const topText = document.getElementById("topbar-net-status-text");
+  if (!menuState || !topText) return;
+  menuState.textContent = topText.textContent;
+}
+function closeDropdown(id) {
+  const container = document.getElementById(id);
+  if (!container) return;
+  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
+  if (menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
+    menu.hidePopover();
+  }
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".dropdown")) {
+    document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => m.hidePopover());
+  }
+});
+
 // web/static/features/network/share-card.js
 function pendingShareCardHtml(s, _legacyUnknownSender) {
   const id = Number(s && s.id || 0) || 0;
@@ -4616,6 +4737,15 @@ function downloadBackup2(id) {
 function deleteBackup2(id, projectId) {
   return deleteBackup(id, projectId, transferActionDeps());
 }
+window.trapFocus = trapFocus;
+window.releaseFocusTrap = releaseFocusTrap;
+window.restoreFocus = restoreFocus;
+window.closeModalFromElement = closeModalFromElement;
+window.closeModal = closeModal2;
+window.toggleDropdown = toggleDropdown;
+window.setupDropdowns = setupDropdowns;
+window.syncMenuConnectionState = syncMenuConnectionState;
+window.closeDropdown = closeDropdown;
 var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking";
 var currentUser = null;
 var users = [];
@@ -7048,71 +7178,6 @@ function navigateTo(page) {
 function loadPageData(page) {
   loadTabData(page);
 }
-var previousActiveElement = null;
-function trapFocus(element) {
-  previousActiveElement = document.activeElement;
-  const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-  const focusable = Array.from(element.querySelectorAll(focusableSelectors));
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  function handler(e) {
-    if (e.key === "Tab") {
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-    if (e.key === "Escape") {
-      closeModalFromElement(element);
-    }
-  }
-  element._trapHandler = handler;
-  element.addEventListener("keydown", handler);
-  if (!element.contains(document.activeElement)) {
-    try {
-      first.focus();
-    } catch (e) {
-    }
-  }
-}
-function releaseFocusTrap(element) {
-  if (element && element._trapHandler) {
-    element.removeEventListener("keydown", element._trapHandler);
-    element._trapHandler = null;
-  }
-}
-function restoreFocus() {
-  if (previousActiveElement && typeof previousActiveElement.focus === "function") {
-    try {
-      previousActiveElement.focus();
-    } catch (e) {
-    }
-  }
-  previousActiveElement = null;
-}
-function closeModalFromElement(modal) {
-  releaseFocusTrap(modal);
-  modal.classList.remove("active");
-  const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
-  const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
-  if (triggerId) {
-    const trigger = document.getElementById(triggerId);
-    if (trigger) {
-      trigger.focus();
-      return;
-    }
-  }
-  restoreFocus();
-}
-function closeModal2(id) {
-  const modal = document.getElementById(id);
-  if (!modal) return;
-  closeModalFromElement(modal);
-}
 function showCreateUserModal() {
   const modal = document.getElementById("create-user-modal");
   const trigger = document.activeElement;
@@ -7121,60 +7186,6 @@ function showCreateUserModal() {
   trapFocus(modal);
   document.getElementById("new-username").focus();
 }
-function toggleDropdown(id) {
-  const container = document.getElementById(id);
-  if (!container) return;
-  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
-  if (!menu || typeof menu.showPopover !== "function") return;
-  const trigger = container.querySelector('[aria-controls="' + menu.id + '"]');
-  const opening = !menu.matches(":popover-open");
-  document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => {
-    if (m !== menu) m.hidePopover();
-  });
-  if (opening) {
-    if (trigger) menu.showPopover({ source: trigger });
-    else menu.showPopover();
-    if (trigger) trigger.setAttribute("aria-expanded", "true");
-    if (id === "new-project-dropdown") syncMenuConnectionState();
-  } else {
-    menu.hidePopover();
-    if (trigger) trigger.setAttribute("aria-expanded", "false");
-  }
-}
-function setupDropdowns() {
-  document.querySelectorAll(".dropdown-menu[popover]").forEach((menu) => {
-    const trigger = document.querySelector('[aria-controls="' + menu.id + '"]');
-    if (!trigger) return;
-    menu.addEventListener("beforetoggle", (e) => {
-      if (e.newState === "open") trigger.setAttribute("aria-expanded", "true");
-    });
-    menu.addEventListener("toggle", (e) => {
-      if (e.newState === "closed") {
-        trigger.setAttribute("aria-expanded", "false");
-        trigger.focus();
-      }
-    });
-  });
-}
-function syncMenuConnectionState() {
-  const menuState = document.getElementById("menu-connection-state");
-  const topText = document.getElementById("topbar-net-status-text");
-  if (!menuState || !topText) return;
-  menuState.textContent = topText.textContent;
-}
-function closeDropdown(id) {
-  const container = document.getElementById(id);
-  if (!container) return;
-  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
-  if (menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
-    menu.hidePopover();
-  }
-}
-document.addEventListener("click", (e) => {
-  if (!e.target.closest(".dropdown")) {
-    document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => m.hidePopover());
-  }
-});
 function showCreateProjectModal() {
   const modal = document.getElementById("create-project-modal");
   const trigger = document.activeElement;
