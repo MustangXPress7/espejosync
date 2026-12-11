@@ -164,6 +164,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/remote-projects/incoming/decide", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDecide)))
 	mux.Handle("/api/remote-projects/incoming/decide-all", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDecideAll)))
 	mux.Handle("/api/remote-projects/incoming/diff", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDiff)))
+	// INV-12 / D-24.7-13: download ack real — confirma que el archivo del cambio
+	// entrante está disponible en el árbol local antes de afirmar la descarga.
+	mux.Handle("/api/remote-projects/incoming/download", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDownload)))
 	mux.Handle("/api/remote-projects/bridge-register", gateMW(http.HandlerFunc(s.handleRemoteProjectRegisterBridge)))
 
 	// Backup policy endpoints (FASE 8): list/restore/download/delete backups

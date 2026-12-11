@@ -424,6 +424,60 @@ func (s *Server) handleRemoteProjectIncomingDecide(w http.ResponseWriter, r *htt
 	})
 }
 
+// handleRemoteProjectIncomingDownload confirma que el archivo de un cambio
+// entrante está realmente disponible en el árbol local del proyecto y devuelve
+// { downloaded: true } como ack de descarga real (INV-12 / D-24.7-13). Fail
+// closed: cualquier problema de ruta o archivo ausente devuelve error, nunca un
+// falso positivo de descarga.
+func (s *Server) handleRemoteProjectIncomingDownload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		ID       int64  `json:"id"`
+		ProjectID int64 `json:"project_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+		return
+	}
+
+	change, err := s.database.GetIncomingChange(req.ID)
+	if err != nil {
+		http.Error(w, `{"error":"incoming change not found"}`, http.StatusNotFound)
+		return
+	}
+	rp, err := s.database.GetRemoteProjectByID(change.RemoteProjectID)
+	if err != nil {
+		http.Error(w, `{"error":"remote project not found"}`, http.StatusNotFound)
+		return
+	}
+	if rp.LocalPath == "" {
+		http.Error(w, `{"error":"no local folder configured for this project"}`, http.StatusBadRequest)
+		return
+	}
+	// pathguard: fail-closed — el archivo resuelto debe quedar bajo LocalPath.
+	absTarget, _, err := ResolvePath(rp.LocalPath, change.Path)
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
+	if _, err := os.Stat(absTarget); err != nil {
+		if os.IsNotExist(err) {
+			http.Error(w, `{"error":"file not available in local tree"}`, http.StatusNotFound)
+			return
+		}
+		http.Error(w, `{"error":"storage error"}`, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"downloaded": true,
+		"message":    "Descarga confirmada",
+	})
+}
+
 // handleRemoteProjectIncomingDecideAll accepts or rejects every pending
 // incoming change of one remote project in a single call — the first-sync and
 // flood-cleanup convenience. Conflicts default to keep_both so no local

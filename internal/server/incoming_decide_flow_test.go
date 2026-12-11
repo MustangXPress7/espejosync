@@ -348,3 +348,87 @@ func TestRejectedOwnChangeBecomesCopiaAndNewChange(t *testing.T) {
 		t.Fatalf("new change must carry the learned copy hash to the authority, got dest=%q payload=%q", destDID, payload)
 	}
 }
+
+// TestRemoteProjectIncomingDownload ejerce POST /api/remote-projects/incoming/download:
+// devuelve 200 { downloaded: true } solo cuando el archivo existe en el árbol local,
+// 404 cuando el cambio o el archivo no existen, y 405 para métodos no POST.
+func TestRemoteProjectIncomingDownload(t *testing.T) {
+	d := newTestDB(t)
+	t.Cleanup(func() { d.Close() })
+
+	projDir := filepath.Join(t.TempDir(), "proj")
+	os.MkdirAll(projDir, 0o755)
+	owner, _ := d.CreateUser("owner", "pass", "admin", 0)
+	project, _ := d.CreateProject("Mi Proyecto", "", projDir, owner.ID)
+	if err := d.AddRemoteProject("http://owner:8080", "Mi Proyecto", project.ID, "/", "rw", "syncuser", "syncpass", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateRemoteProjectLocalPath(1, projDir); err != nil {
+		t.Fatal(err)
+	}
+	rp, err := d.GetRemoteProject("http://owner:8080", project.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Archivo presente en el árbol local del proyecto.
+	rel := "scene.prproj"
+	if err := os.WriteFile(filepath.Join(projDir, filepath.FromSlash(rel)), []byte("contenido real\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	chID, err := d.CreateIncomingChange(int64(rp.ID), "upload", rel, "", 0, 0, "hash-abc")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{database: d, syncClient: &SyncClient{Database: d}}
+
+	// --- Happy path: archivo presente -> 200 { downloaded: true } ---
+	body, _ := json.Marshal(map[string]interface{}{"id": chID, "project_id": project.ID})
+	req := httptest.NewRequest("POST", "/api/remote-projects/incoming/download", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjectIncomingDownload(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("download presente: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("download presente body: %v", err)
+	}
+	if resp["downloaded"] != true {
+		t.Fatalf("esperado downloaded=true, obtenido %v", resp["downloaded"])
+	}
+
+	// --- 405 para método no POST ---
+	reqGet := httptest.NewRequest("GET", "/api/remote-projects/incoming/download", nil)
+	recGet := httptest.NewRecorder()
+	s.handleRemoteProjectIncomingDownload(recGet, reqGet)
+	if recGet.Code != 405 {
+		t.Fatalf("esperado 405 para GET, obtenido %d", recGet.Code)
+	}
+
+	// --- 404 cuando el cambio no existe ---
+	bodyFK, _ := json.Marshal(map[string]interface{}{"id": int64(999999), "project_id": project.ID})
+	reqFK := httptest.NewRequest("POST", "/api/remote-projects/incoming/download", bytes.NewReader(bodyFK))
+	reqFK.Header.Set("Content-Type", "application/json")
+	recFK := httptest.NewRecorder()
+	s.handleRemoteProjectIncomingDownload(recFK, reqFK)
+	if recFK.Code != 404 {
+		t.Fatalf("esperado 404 para cambio desconocido, obtenido %d", recFK.Code)
+	}
+
+	// --- 404 cuando el archivo no está en el árbol local ---
+	chID2, err := d.CreateIncomingChange(int64(rp.ID), "upload", "missing.prproj", "", 0, 0, "hash-def")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body2, _ := json.Marshal(map[string]interface{}{"id": chID2, "project_id": project.ID})
+	req2 := httptest.NewRequest("POST", "/api/remote-projects/incoming/download", bytes.NewReader(body2))
+	req2.Header.Set("Content-Type", "application/json")
+	rec2 := httptest.NewRecorder()
+	s.handleRemoteProjectIncomingDownload(rec2, req2)
+	if rec2.Code != 404 {
+		t.Fatalf("esperado 404 para archivo ausente, obtenido %d", rec2.Code)
+	}
+}
