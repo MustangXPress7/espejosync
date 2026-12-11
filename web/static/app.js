@@ -4672,7 +4672,7 @@ function renderMyUsers(contacts) {
     }
     grid.innerHTML = contacts.map(c =>
         `<div class="dash-card">
-            <div class="dash-card-title">${c.username}</div>
+            <div class="dash-card-title">${escapeHtml(String(c.display_name || c.username || ''))}</div>
             <div class="dash-card-meta">Contacto directo</div>
         </div>`
     ).join('');
@@ -4687,7 +4687,7 @@ function renderAllUsers() {
     }
     grid.innerHTML = users.map(u =>
         `<div class="dash-card">
-            <div class="dash-card-title">${u.username}</div>
+            <div class="dash-card-title">${escapeHtml(String(u.username || ''))}</div>
             <div class="dash-card-meta"><span class="badge ${u.confirmed ? 'badge-success' : 'badge-warning'}">${u.confirmed ? 'Activo' : 'Pendiente'}</span></div>
             <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
                 <button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id})">Eliminar</button>
