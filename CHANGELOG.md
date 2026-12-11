@@ -2,30 +2,64 @@
 
 ## beta 0.2.1 - 2026-12-11
 
-### Novedades principales
-- **Corrección de toasts con ack real (INV-12, cierra U-04):** "Cambio aceptado" y "Descarga completada" solo se disparan tras confirmación real del árbol canónico (`data.count > 0` / `data.downloaded === true`), no ante cualquier 2xx. Endpoint `POST /api/remote-projects/incoming/download` añadido con handler que verifica existencia real del archivo vía `pathguard.ResolvePath`.
-- **Persistencia del estado `approved` (D-24.7-05):** `state='approved'` se guarda como estado intermedio real entre `parked` y `applied` en la tabla `parking`, proyectado en `GetDecisionMatrix`/`GetPendingChanges`.
-- **Token de invitación ligado al DID del destinatario (D-24.7-03):** el canje rechaza 403 si `holder` ≠ `aud` (destinatario), sin consumir el token. `ReadTokenAuth` verifica holder==destinatario pasivamente.
-- **Contact request por canje de token (D-24.7-04):** si el holder no es contacto verificado del owner, se dispara `contact_request` y se rechaza el canje 403 sin consumir el token (fail-closed).
-- **Cierre de honesto de rechazo (D-24.7-08, INV-13):** fila virtual `transfer_ownership` (ChangeID -1) solo ofrece `accept`; `reject` devuelve 400 honesto en lugar de 404.
-- **Puerta de membresía en hosted (D-24.7-07, IDOR F-03):** gate `memberFor` en rutas de lectura hosted (pull/manifest/file); 403 fail-closed para no-miembros del proyecto remoto. IDOR confirmado por test E2E con mux real.
-- **Dial único de transporte (D-24.7-09, INV-14):** un único `Dial(node)` decide la ruta (Tailcat primero, LAN fallback); retirado selector de modos y WebRTC como modo expuesto.
-- **Retirada del camino temporal de revisión (D-24.7-10):** `/api/sync/review`, `SetPendingChangeApplied` y `RevertExpiredLoop` retirados; `/api/sync/decide` es el único punto de decisión.
-- **Única fuente de verdad de permisos (D-24.7-11):** `can_*` (ProjectCapabilities) declarada como fuente única; endpoint de feature flags retirado de superficie de usuario.
-- **Motivo de rechazo persistido (D-24.7-12):** `rejection_reason` guardado en la fila de parking; la fila se conserva como `rejected`; la UI muestra el motivo al colaborador.
-- **Nombre real del autor (D-24.7-01):** `author_display_name` resuelto desde contactos/miembros por DID normalizado en backend; frontend prefiere nombre real, "Colaborador" fallback.
-- **Notificación `member_added` (D-24.7-02):** el owner recibe notificación cuando un colaborador se registra por primera vez en su proyecto.
-- **Grant de proyecto completo (D-24.7-06):** `folder_path` ya no filtra lectura (pull/manifest/file); `access` sigue comprobándose en push.
+**Resumen:** Release de estabilización y corrección de errores semilla (fase 24.7 "bugs-seed-24"). 15 planes ejecutados (13 originales + 2 de cierre de brechas), verificación completa 17/17 must-haves (`passed`). No se añaden nuevas rutas de usuario ni superficie de cambio; solo correcciones de comportamiento y seguridad.
+
+### Cambios destacados
+
+**Toasts honestos con confirmación real (INV-12, cierra U-04)**
+- "Cambio aceptado" y "Descarga completada" solo se muestran cuando el custodio confirma que el cambio se aplicó o el archivo se descargó realmente en el árbol canónico, no ante cualquier respuesta HTTP 2xx.
+- Endpoint `POST /api/remote-projects/incoming/download` añadido con handler que verifica existencia real del archivo antes de devolver `{downloaded: true}`.
+
+**Estado de cambio `approved` como intermedio real (D-24.7-05)**
+- `state='approved'` se persiste como estado intermedio observable entre `parked` y `applied`, proyectado en `GetDecisionMatrix` y `GetPendingChanges`.
+
+**Token de invitación vinculado al DID del destinatario (D-24.7-03)**
+- El canje de invitación rechaza con 403 si el `holder` no coincide con el destinatario (`aud`), sin consumir el token. `ReadTokenAuth` verifica holder==destinatario de forma pasiva.
+
+**Contact request por canje de token (D-24.7-04)**
+- Si el holder no es contacto verificado del propietario, se dispara un `contact_request` y se rechaza el canje 403 sin consumir el token (fail-closed: sin push/pull/member hasta aprobación del owner).
+
+**Rechazo honesto de `transfer_ownership` (D-24.7-08, INV-13)**
+- La fila virtual `transfer_ownership` (ChangeID -1) solo ofrece `accept`; `reject` devuelve 400 honesto en lugar de 404 "change not found".
+
+**Puerta de membresía en rutas hosted (D-24.7-07, IDOR F-03)**
+- Gate `memberFor` añadido a rutas de lectura hosted (pull/manifest/file): 403 fail-closed para usuarios que no son miembros del proyecto remoto. IDOR confirmado empíricamente mediante test E2E con mux real y Basic Auth real.
+
+**Dial único de transporte (D-24.7-09, INV-14)**
+- Un único `Dial(node)` decide la ruta de transporte (Tailcat primero, LAN como proveedor fallback). Retirado selector de modos visible al usuario y WebRTC como modo de transporte expuesto.
+
+**Retirada del camino temporal de revisión (D-24.7-10)**
+- Eliminada la ruta duplicada `/api/sync/review`, junto con `SetPendingChangeApplied`, `RevertExpiredLoop` y sus funciones asociadas. `/api/sync/decide` queda como único punto de decisión del propietario.
+
+**Única fuente de verdad de permisos (D-24.7-11)**
+- `can_*` (ProjectCapabilities) declarada como fuente única de verdad para permisos. Endpoint de feature flags retirado de la superficie de usuario.
+
+**Motivo de rechazo persistido (D-24.7-12)**
+- El motivo del rechazo se persiste en `rejection_reason` en la fila de parking; la fila se conserva como `rejected` en lugar de borrarse; la UI muestra el motivo al colaborador.
+
+**Nombre real del autor (D-24.7-01)**
+- `author_display_name` resuelto desde contactos/miembros por DID normalizado en `GetDecisionMatrix` y `GetPendingChanges`. El frontend prefiere el nombre real, con "Colaborador" como fallback cuando no se encuentra; nunca se muestra el DID crudo como texto principal.
+
+**Notificación `member_added` (D-24.7-02)**
+- El propietario recibe una notificación `member_added` cuando un colaborador se registra por primera vez en su proyecto, renderizada en alertas y parking.
+
+**Grant de invitación de proyecto completo (D-24.7-06)**
+- `folder_path` deja de filtrar lectura en las rutas pull/manifest/file; el grant da acceso al proyecto completo. `access` sigue comprobándose en push.
 
 ### Seguridad
-- IDOR en rutas hosted cerrado con gate `memberFor` (403 fail-closed).
-- Token de invitación vinculado a DID del destinatario; canje rechazado si holder ≠ destinatario.
-- `approved` es estado de miembro, no de cambio; `applied` solo por la autoridad.
+- **IDOR en rutas hosted cerrado:** gate `memberFor` devuelve 403 fail-closed para no-miembros del proyecto remoto en rutas de lectura (pull/manifest/file).
+- **Token de invitación vinculado a DID:** el canje rechaza si holder ≠ destinatario; no se consumen tokens de canje no autorizados.
+- **`approved` es estado de miembro, no de cambio:** `applied` solo puede ser escrito por la autoridad.
 
 ### Verificación
-- Fase 24.7 verificada: 17/17 must-haves (status `passed`).
+- Fase 24.7 verificada: **17/17 must-haves** (status `passed`).
 - `go test ./internal/db` verde; `npm test` verde; `go build` verde.
 - Fallos pre-existentes/foreign en `internal/server` (custodian-auth, card-invite, author-attribution) documentados, no atribuidos a esta release.
+
+### Alcance y notas
+- **No se añaden** nuevas rutas de usuario, nuevas colas, nuevos estados de cambio ni nueva superficie de cambio.
+- **No se añaden** cuotas, modos almacén/alojado/pasarela, plugins ni túneles alternativos a Tailcat (INV-18).
+- **No incluido:** Android (diferido a post-beta).
 
 ## beta 0.2.0 - 2026-12-10
 
