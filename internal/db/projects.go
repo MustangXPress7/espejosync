@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -184,4 +185,135 @@ func (db *Database) EnsureUserExists(projectID int64, folderPath, access string)
 		return 0, err
 	}
 	return user.ID, nil
+}
+
+func (db *Database) RemoveProjectMember(projectID, userID int64, opts *RevokeCleanupOptions, txs ...*sql.Tx) error {
+	// Default to no cleanup if options not provided (backward compatible)
+	if opts == nil {
+		opts = &RevokeCleanupOptions{}
+	}
+	tx := firstTx(txs)
+
+	// Perform cleanup actions BEFORE removing the membership
+	// This ensures we can still query by user_id for the cleanup
+
+	// 1. Cleanup pending_changes (owner's side): changes submitted by the member
+	if opts.PendingChanges {
+		if _, err := db.exec(tx,
+			`DELETE FROM parking WHERE source = 'pending_changes' AND project_id = ? AND user_id = ?`,
+			projectID, userID,
+		); err != nil {
+			return err
+		}
+	}
+
+	// 2. Cleanup incoming_changes (collaborator's side): changes received by the member
+	if opts.IncomingChanges {
+		// Find the remote_project_id for this member in this project.
+		// The remote_projects row for a collaborator has username = the
+		// collaborator's username.
+		subquery := `SELECT id FROM remote_projects
+			WHERE project_id = ? AND username = (SELECT username FROM users WHERE id = ?)`
+		if _, err := db.exec(tx,
+			`DELETE FROM parking WHERE source = 'incoming_changes' AND remote_project_id IN (`+subquery+`)`,
+			projectID, userID,
+		); err != nil {
+			return err
+		}
+	}
+
+	// 3. Revoke exclusions created by this user
+	if opts.Exclusions {
+		_, err := db.exec(tx,
+			`UPDATE project_exclusions SET reverted_at = CURRENT_TIMESTAMP WHERE project_id = ? AND created_by = ?`,
+			projectID, userID,
+		)
+		if err != nil {
+			return err
+		}
+	}
+
+	// Finally, remove the project membership
+	_, err := db.exec(tx,
+		`DELETE FROM project_members WHERE project_id = ? AND user_id = ?`,
+		projectID, userID,
+	)
+	return err
+}
+
+// TransferProjectOwnership atomically transfers project ownership from current owner to a collaborator.
+// This runs in a transaction to ensure atomicity.
+// It updates the projects.owner_id and the project_members access levels,
+// and logs the transfer in activity_log.
+func (db *Database) TransferProjectOwnership(projectID, currentOwnerID, newOwnerID int64) error {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+
+	// Verify current owner
+	var ownerID int64
+	err = tx.QueryRow(`SELECT owner_id FROM projects WHERE id = ?`, projectID).Scan(&ownerID)
+	if err != nil {
+		return err
+	}
+	if ownerID != currentOwnerID {
+		return ErrNotProjectOwner
+	}
+
+	// Verify new owner is a collaborator with rw access
+	var access string
+	err = tx.QueryRow(
+		`SELECT access FROM project_members WHERE project_id = ? AND user_id = ?`,
+		projectID, newOwnerID,
+	).Scan(&access)
+	if err != nil {
+		return err
+	}
+	if access != "rw" {
+		return ErrNotCollaborator
+	}
+
+	// Atomic swap:
+	// 1. Demote current owner to rw (add to project_members if not exists, or update)
+	_, err = tx.Exec(
+		`INSERT INTO project_members (project_id, user_id, folder_path, access)
+		 VALUES (?, ?, '/', 'rw')
+		 ON CONFLICT(project_id, user_id, folder_path) DO UPDATE SET access = 'rw'`,
+		projectID, currentOwnerID,
+	)
+	if err != nil {
+		return err
+	}
+
+	// 2. Promote new owner to owner in projects table
+	_, err = tx.Exec(
+		`UPDATE projects SET owner_id = ? WHERE id = ?`,
+		newOwnerID, projectID,
+	)
+	if err != nil {
+		return err
+	}
+
+	// 3. Update new owner's access to 'owner' in project_members
+	_, err = tx.Exec(
+		`UPDATE project_members SET access = 'owner' WHERE project_id = ? AND user_id = ? AND folder_path = '/'`,
+		projectID, newOwnerID,
+	)
+	if err != nil {
+		return err
+	}
+
+	// 4. Log activity
+	_, err = tx.Exec(
+		`INSERT INTO activity_log (user_id, action, path, details) VALUES (?, 'ownership_transferred', ?, ?)`,
+		currentOwnerID, strconv.FormatInt(projectID, 10),
+		"Propiedad transferida a usuario ID "+strconv.FormatInt(newOwnerID, 10),
+	)
+	if err != nil {
+		return err
+	}
+
+	return tx.Commit()
 }
