@@ -162,6 +162,12 @@ func (h *ProjectsHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(project)
 }
 
+// computeManifestFn is the single seam for the project-tree hash pass. Tests
+// swap it to simulate a slow or failing scan; production always calls the real
+// ComputeManifestCached. handleCreate is deliberately left byte-identical: it
+// keeps calling scanProjectTree, which fails soft (D-24.9-26/27).
+var computeManifestFn = sync.ComputeManifestCached
+
 // scanProjectTree walks the project tree once and records its hashes in the
 // manifest cache, using the same hashing function a later delta would compute
 // so the stored hashes are byte-identical. A pre-existing cache entry is
@@ -178,7 +184,7 @@ func scanProjectTree(database *db.Database, projectID int64, projectDir string) 
 		baseStr = ""
 	}
 	baseline, _ := sync.LoadManifest(baseStr)
-	manifest, err := sync.ComputeManifestCached(projectDir, baseline)
+	manifest, err := computeManifestFn(projectDir, baseline)
 	if err != nil {
 		return err
 	}
@@ -1963,13 +1969,13 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 				if ownerDID != "" {
 					expires := h.Database.ParkingExpiry().Format(time.RFC3339)
 					reqMap := map[string]interface{}{
-						"holder_did":    consumerDID,
-						"project_id":    payload.ProjectID,
-						"project_name":  payload.ProjectName,
-						"from_name":     req.DisplayName,
-						"server_url":    req.ServerURL,
-						"tailcat_addr":  req.TailcatAddr,
-						"expires_at":    expires,
+						"holder_did":   consumerDID,
+						"project_id":   payload.ProjectID,
+						"project_name": payload.ProjectName,
+						"from_name":    req.DisplayName,
+						"server_url":   req.ServerURL,
+						"tailcat_addr": req.TailcatAddr,
+						"expires_at":   expires,
 					}
 					if b, merr := json.Marshal(reqMap); merr == nil {
 						if _, qerr := h.Database.EnqueueInbox(0, ownerDID, "contact_request", string(b), expires); qerr != nil {
