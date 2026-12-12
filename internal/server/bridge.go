@@ -174,6 +174,27 @@ func (h *BridgeHandler) handleBridgePush(w http.ResponseWriter, r *http.Request)
 
 	slog.Info("push pipeline", "stage", "bridge_push_end", "project_id", projectID, "user_id", userID, "instance_id", instanceID, "ops", len(ops), "duration_ms", time.Since(startTotal).Milliseconds())
 	slog.Info("bridge: push enqueued", "project", projectID, "from_instance", instanceID, "ops", len(ops), "bridge_queue_id", bridgeQueueID)
+
+	// Report transfer at the real byte boundary: staged bytes crossed into
+	// the bridge staging area. real_ack=false (staged, not yet applied by
+	// the authority).
+	var bridgeBytes int64
+	for _, op := range ops {
+		if op.Type == "upload" || op.Type == "move" {
+			if parts := r.MultipartForm.File[op.Path]; len(parts) > 0 {
+				bridgeBytes += parts[0].Size
+			}
+		}
+	}
+	if bridgeBytes > 0 {
+		ReportTransferDetailed(
+			int64(projectID), "push", "http", bridgeBytes, bridgeBytes,
+			"bridge", "push", project.Name, "", "", "",
+			strconv.FormatInt(projectID, 10), "transfer", instanceID,
+			false, false, false,
+		)
+	}
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"message":        "push enqueued for forwarding",
 		"status":         "queued",
@@ -714,6 +735,29 @@ func (h *BridgeHandler) handleBridgeForcePush(w http.ResponseWriter, r *http.Req
 	}
 
 	slog.Info("bridge: force-push enqueued", "project", projectID, "target_user", targetUserID, "paths", len(paths), "bridge_queue_id", bridgeQueueID)
+
+	// Report transfer at the real byte boundary: force-push bytes staged for
+	// collaborator delivery. real_ack=false (staged, not yet pulled/applied).
+	var forcePushBytes int64
+	var man sync.Manifest
+	if err := json.Unmarshal([]byte(manifest), &man); err == nil {
+		for _, op := range ops {
+			if op.Type == "upload" || op.Type == "move" {
+				if fi, ok := man[op.Path]; ok {
+					forcePushBytes += fi.Size
+				}
+			}
+		}
+	}
+	if forcePushBytes > 0 {
+		ReportTransferDetailed(
+			int64(projectID), "push", "http", forcePushBytes, forcePushBytes,
+			"bridge", "push", project.Name, "", "", "",
+			strconv.FormatInt(projectID, 10), "transfer", "",
+			false, false, false,
+		)
+	}
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"bridge_queue_id": bridgeQueueID,
 		"message":         "force-push enqueued for collaborator",

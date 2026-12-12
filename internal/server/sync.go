@@ -842,6 +842,28 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 
 	slog.Info("push pipeline", "stage", "handle_push_end", "project_id", projectID, "user_id", userID, "created", created, "skipped", skipped, "duration_ms", time.Since(startTotal).Milliseconds())
 
+	// Report transfer at the real byte boundary: real bytes were received
+	// and staged as pending changes. real_ack=false (parked; authority applies
+	// at review).
+	var pushBytes int64
+	if r.MultipartForm != nil && r.MultipartForm.File != nil {
+		for _, op := range ops {
+			if op.Type == "upload" || op.Type == "move" {
+				if parts := r.MultipartForm.File[op.Path]; len(parts) > 0 {
+					pushBytes += parts[0].Size
+				}
+			}
+		}
+	}
+	if pushBytes > 0 {
+		ReportTransferDetailed(
+			int64(projectID), "push", "http", pushBytes, pushBytes,
+			"sync", "push", project.Name, "", "", "",
+			strconv.FormatInt(projectID, 10), "transfer", instanceID,
+			false, false, false,
+		)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"message":    fmt.Sprintf("%d cambios enviados para revisión", created),
@@ -1433,6 +1455,27 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	// 22.6-B3: the owner names itself here too, so a client whose remote
 	// project row was created without a name (the "card with just an IP")
 	// recovers the real name from its first successful pull.
+
+	// Report transfer at the real byte boundary: pull served real ops (and
+	// thus real bytes) to the collaborator. real_ack=false: pull serves
+	// content; canonical apply happens client-side.
+	var pullBytes int64
+	for _, op := range ops {
+		if op.Type == "upload" || op.Type == "move" {
+			if meta, ok := manifest[op.Path]; ok {
+				pullBytes += meta.Size
+			}
+		}
+	}
+	if pullBytes > 0 {
+		ReportTransferDetailed(
+			int64(project.ID), "pull", "http", pullBytes, pullBytes,
+			"sync", "pull", project.Name, "", "", "",
+			strconv.FormatInt(project.ID, 10), "transfer", "",
+			false, false, false,
+		)
+	}
+
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"project_name":        project.Name,
 		"manifest":            manifest.Marshal(),
@@ -1855,6 +1898,14 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, info.Name()))
+	// Report real download bytes streamed from the canonical tree.
+	// real_ack=false: this serves an already-applied file, not a new apply.
+	ReportTransferDetailed(
+		int64(projectID), "download", "http", info.Size(), info.Size(),
+		"sync", "download", project.Name, "", "", "",
+		strconv.FormatInt(projectID, 10), "transfer", "",
+		false, false, false,
+	)
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 

@@ -407,6 +407,20 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		jsonError(w, http.StatusInternalServerError, "enqueue failed: "+err.Error())
 		return
 	}
+	// Report real bytes received via push-to-server (inbox push).
+	// real_ack=false (parked in inbox; authority applies at review).
+	if count > 0 {
+		var projectName string
+		if p, perr := h.Database.GetProjectByID(req.ProjectID); perr == nil && p != nil {
+			projectName = p.Name
+		}
+		ReportTransferDetailed(
+			req.ProjectID, "push", "http", int64(count), int64(count),
+			"inbox", "push", projectName, "", "", "",
+			strconv.FormatInt(req.ProjectID, 10), "transfer", "",
+			false, false, false,
+		)
+	}
 	if req.Kind == "change_delta" && req.MemberDID != "" {
 		// 24.6-01 real author: member_did was verified against the
 		// authenticated caller; persist it on the parking row separate from
