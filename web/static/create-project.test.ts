@@ -212,6 +212,21 @@ describe('createProject reconciliation (GREEN)', () => {
 		expect(ctx.closed).toBe(false);
 	});
 
+	it('server answers non-2xx during reconcile -> `No se pudo confirmar; revisa si se creó` (WR-05)', async () => {
+		const ctx = makeCreateProject({
+			'/api/projects': async (_path, opts) => {
+				const method = (opts as { method?: string })?.method;
+				if (method === 'POST') throw new Error('aborted'); // POST fails -> reconcile
+				// GET answers with a non-2xx: server IS reachable
+				return jsonResponse({ error: 'internal' }, { ok: false, status: 500 });
+			},
+		});
+		await ctx.createProject();
+		expect(ctx.toasts.some(t => t.msg === 'No se pudo confirmar; revisa si se creó')).toBe(true);
+		expect(ctx.toasts.some(t => t.msg === 'Error de conexión')).toBe(false);
+		expect(ctx.closed).toBe(false);
+	});
+
 	[400, 403, 409, 500].forEach((status) => {
 		it(`real ${status} keeps modal open with server error, no false success`, async () => {
 			const ctx = makeCreateProject({
