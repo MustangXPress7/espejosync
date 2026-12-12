@@ -21,6 +21,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -32,6 +33,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"espejosync/internal/db"
 
 	"github.com/tailscale/tailcat"
 )
@@ -238,5 +241,95 @@ func TestTailcatDirectModeTwoNodeRepro(t *testing.T) {
 		if d != want {
 			t.Errorf("dialed identity = %q, want the signed custodian %q", d, want)
 		}
+	}
+}
+
+// TestTailcatDialPortSignedInviteWinsOverServerURL pins port selection: the
+// signed tc_port (RemoteProject.TailcatPort) is used when > 0, the embedded
+// Tailcat server's HTTP port (9091) is the default when unset, and the
+// server_url vhost port is NEVER used (it differs from the owner's HTTP port).
+func TestTailcatDialPortSignedInviteWinsOverServerURL(t *testing.T) {
+	tests := []struct {
+		name string
+		rp   *db.RemoteProject
+		want uint16
+	}{
+		{"signed tc_port wins", &db.RemoteProject{TailcatPort: 9595, ServerURL: "http://192.0.2.10:8080"}, 9595},
+		{"unset falls back to 9091, not server_url port", &db.RemoteProject{TailcatPort: 0, ServerURL: "http://192.0.2.10:8080"}, 9091},
+		{"nil remote project defaults to 9091", nil, 9091},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tailcatDialPort(tt.rp); got != tt.want {
+				t.Fatalf("tailcatDialPort = %d, want %d", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestIsUnreachableIdentityTimeoutVsOther pins the narrow discriminator: a
+// deadline/timeout means the single Tailcat identity is unreachable (retry
+// once fresh, then errTunnelExhausted); any other dial error keeps the
+// legitimate fresh-client retry path.
+func TestIsUnreachableIdentityTimeoutVsOther(t *testing.T) {
+	if !isUnreachableIdentity(context.DeadlineExceeded) {
+		t.Error("context.DeadlineExceeded should be unreachable-identity")
+	}
+	if !isUnreachableIdentity(&net.OpError{Op: "dial", Err: context.DeadlineExceeded}) {
+		t.Error("net.Error wrapping DeadlineExceeded should be unreachable-identity")
+	}
+	if isUnreachableIdentity(errors.New("stale tunnel peer")) {
+		t.Error("a plain dial error is not an unreachable identity")
+	}
+	if isUnreachableIdentity(nil) {
+		t.Error("nil is not an unreachable identity")
+	}
+}
+
+// TestReplaceTailcatClientEvictsCached pins that eviction installs a fresh
+// client so later requests reuse the recovered tunnel instead of the dead peer.
+func TestReplaceTailcatClientEvictsCached(t *testing.T) {
+	c := &SyncClient{}
+	addr := "tc://evict-me?wire=signed"
+	cached := c.tailcatClientFor(addr)
+	fresh := c.replaceTailcatClient(addr)
+	if fresh == cached {
+		t.Fatal("replaceTailcatClient returned the same cached client")
+	}
+	c.tailcatMu.Lock()
+	current := c.tailcatClients[addr]
+	c.tailcatMu.Unlock()
+	if current != fresh {
+		t.Fatal("replaceTailcatClient did not install the fresh client in the cache")
+	}
+}
+
+// TestDialFallsBackToTailcatWhenDirectProbeFails pins that an IP-literal
+// ServerURL whose direct probe fails takes the tunnel fallback: dialTailcat
+// is invoked with the signed port, and a genuine tailcat failure surfaces as
+// errTunnelExhausted.
+func TestDialFallsBackToTailcatWhenDirectProbeFails(t *testing.T) {
+	c := &SyncClient{}
+	rp := &db.RemoteProject{
+		ServerURL:   fmt.Sprintf("http://%s:%d", reproLANHost, reproOwnerPort),
+		TailcatAddr: reproOwnerTcAddr,
+		TailcatPort: reproOwnerPort,
+	}
+	c.directDial = func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("LAN dead: " + reproLANHost)
+	}
+	var tailcatCalled bool
+	c.tailcatDial = func(context.Context, *tailcat.Client, uint16) (net.Conn, error) {
+		tailcatCalled = true
+		return nil, context.DeadlineExceeded
+	}
+
+	transport := c.Dial(rp, false).Transport.(*http.Transport)
+	_, err := transport.DialContext(context.Background(), "tcp", reproLANHost+":"+strconv.Itoa(reproOwnerPort))
+	if !tailcatCalled {
+		t.Fatal("dialTailcat was not invoked after the direct probe failed")
+	}
+	if !errors.Is(err, errTunnelExhausted) {
+		t.Fatalf("dial error = %v, want errTunnelExhausted (genuine tunnel failure)", err)
 	}
 }
