@@ -21,9 +21,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { checkAuth, logout, getAuthHeader, updateUserDisplay } from './auth-session.js';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = resolve(process.cwd());
+// IN-01 (24.13 review): resolve the repo root from this file's own
+// location (web/static/features/auth/ up four levels), not the launch
+// cwd, so the gate runs standalone from any directory.
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
