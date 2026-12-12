@@ -723,3 +723,102 @@ describe('transfer-panel single-source structure', () => {
 		expect(css).toContain('@media (max-width: 768px)');
 	});
 });
+
+describe('transfer-panel 24.9-06: una fila por transferencia con metadatos de origen/dirección', () => {
+	const projects = [
+		{ id: 1, project_name: 'Proyecto A' },
+		{ id: 2, project_name: 'Proyecto B' },
+	];
+
+	it('clave compuesta produce una fila con source/direction/session_id/project_name', () => {
+		const state = {
+			'1|server_push|upload|s1': makeStatus({
+				phase: 'push', source: 'server_push', direction: 'upload', session_id: 's1',
+				bytes: 50, total: 100, project_name: 'Proyecto A',
+			}),
+			'2|bridge|pull|s2': makeStatus({
+				phase: 'pull', source: 'bridge', direction: 'download', session_id: 's2',
+				bytes: 10, total: 40,
+			}),
+		};
+		const rows = buildTransferRows(state, projects, [], new Set());
+		expect(rows).toHaveLength(2);   // dos claves compuestas = dos filas
+	});
+
+	it('una fila por transferencia: push y pull del mismo proyecto coexisten', () => {
+		const state = {
+			'7|server_push|push|s1': makeStatus({ phase: 'push', source: 'server_push', direction: 'push', session_id: 's1', bytes: 100, total: 200 }),
+			'7|remote_pull|pull|s2': makeStatus({ phase: 'pull', source: 'remote_pull', direction: 'pull', session_id: 's2', bytes: 30, total: 120 }),
+		};
+		const rows = buildTransferRows(state, [{ id: 7, project_name: 'Proyecto M' }], [], new Set());
+		expect(rows).toHaveLength(2);
+		const bySession = Object.fromEntries(rows.map(r => [r.session_id, r]));
+		expect(bySession.s1.source).toBe('server_push');
+		expect(bySession.s1.direction).toBe('subiendo');
+		expect(bySession.s1.pct).toBe(50);
+		expect(bySession.s2.source).toBe('remote_pull');
+		expect(bySession.s2.direction).toBe('bajando');
+		expect(bySession.s2.pct).toBe(25);
+		expect(bySession.s1.rpId).toBe(7);
+		expect(bySession.s2.rpId).toBe(7);
+		// Mismo proyecto, dos transferencias distintas: no se suman bytes.
+		expect(rows.map(r => r.bytes).sort((a, b) => a - b)).toEqual([30, 100]);
+	});
+
+	it('clave legacy String(rpId) sigue funcionando sin campos detallados', () => {
+		const state = { '2': makeStatus({ phase: 'pull', bytes: 5, total: 20 }) };
+		const rows = buildTransferRows(state, projects, [], new Set());
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).toBe('2');
+		expect(rows[0].rpId).toBe(2);
+		expect(rows[0].source).toBe('');
+		expect(rows[0].session_id).toBe('');
+		expect(rows[0].direction).toBe('bajando');
+		expect(rows[0].speed).toBe(NEUTRAL_SPEED);
+	});
+
+	it('parked y applied nunca se renderizan como transferencia activa de bytes', () => {
+		const parked = buildTransferRows(
+			{ '1': makeStatus({ status: 'parked', active: true }) },
+			projects, [], new Set(),
+		);
+		expect(parked[0].status).toBe('parked');
+		expect(parked[0].speed).toBe(NEUTRAL_SPEED);
+
+		const applied = buildTransferRows(
+			{ '2': makeStatus({ status: 'applied', active: true }) },
+			projects, [], new Set(),
+		);
+		expect(applied[0].status).toBe('applied');
+		expect(applied[0].speed).toBe(NEUTRAL_SPEED);
+	});
+
+	it('rejected/expired/dismissed/idle pasan por resolución y nunca son activo', () => {
+		for (const status of ['rejected', 'expired', 'dismissed', 'idle']) {
+			const rows = buildTransferRows(
+				{ '1': makeStatus({ status }) },
+				projects, [], new Set(),
+			);
+			expect(rows[0].status).toBe(status);
+			expect(rows[0].speed).toBe(NEUTRAL_SPEED);
+		}
+	});
+
+	it('pct es null cuando total <= 0, nunca inventado (incluye filas detalladas)', () => {
+		for (const total of [0, -5, null, undefined]) {
+			const rows = buildTransferRows(
+				{ '1|x|y|z': makeStatus({ total, source: 'sync', direction: 'push', session_id: 'z' }) },
+				projects, [], new Set(),
+			);
+			expect(rows[0].pct).toBeNull();
+		}
+	});
+
+	it('resolveRowStatus pasa por alto los estados no-bytes sin colapsar a subiendo/bajando', () => {
+		expect(resolveRowStatus('iniciando', [], null).status).toBe('iniciando');
+		expect(resolveRowStatus('parked', [], null).status).toBe('parked');
+		expect(resolveRowStatus('applied', [], null).status).toBe('applied');
+		expect(resolveRowStatus('completado', [], null).status).toBe('completado');
+		expect(resolveRowStatus('fallido', [], null).status).toBe('fallido');
+	});
+});

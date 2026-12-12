@@ -23,6 +23,7 @@ import {
     NEUTRAL_SPEED,
     dismissed as transferDismissed,
     transferFailureCause,
+    sourceDisplayLabel,
 } from './features/sync/transfer-panel.js';
 // D-24.8-02 (wave 4): transfer actions extracted to their own module.
 // The imported pure actions receive their app.js dependencies via `transferDeps`
@@ -49,8 +50,24 @@ function transferActionDeps() {
 }
 // Wrappers keep the original (id) / (id, projectId) signatures used by both
 // inline onclick handlers and JS call sites; the extracted modules get deps.
-function pushRemoteChanges(id) { return _pushRemoteChanges(id, transferActionDeps()); }
-function pullRemoteChanges(id) { return _pullRemoteChanges(id, transferActionDeps()); }
+function pushRemoteChanges(id) {
+    const ctl = new AbortController();
+    transferAborts.set(String(id), ctl);
+    const deps = transferActionDeps();
+    deps.abortSignal = ctl.signal;
+    return _pushRemoteChanges(id, deps).finally(() => {
+        if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+    });
+}
+function pullRemoteChanges(id) {
+    const ctl = new AbortController();
+    transferAborts.set(String(id), ctl);
+    const deps = transferActionDeps();
+    deps.abortSignal = ctl.signal;
+    return _pullRemoteChanges(id, deps).finally(() => {
+        if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+    });
+}
 function restoreBackup(id, projectId) { return _restoreBackup(id, projectId, transferActionDeps()); }
 function downloadBackup(id) { return _downloadBackup(id, transferActionDeps()); }
 function deleteBackup(id, projectId) { return _deleteBackup(id, projectId, transferActionDeps()); }
@@ -994,6 +1011,14 @@ const DOM_ACTIONS = new Map([
         if (rawId != null && rawId !== '' && /^\d+$/.test(String(rawId))) {
             const parsedId = Number.parseInt(String(rawId), 10);
             if (Number.isInteger(parsedId)) id = parsedId;
+        }
+
+        if (op === 'cancel') {
+            // `data-id` puede ser una clave compuesta (id|source|direction|session_id);
+            // cancelTransfer la resuelve contra transferStore.state.
+            if (rawId == null || rawId === '') return;
+            cancelTransfer(rawId, transferActionDeps());
+            return;
         }
 
         if (op === 'toggle') {
@@ -4681,6 +4706,10 @@ const transferStore = {
 
 // Toast subscriber: renders from the shared state. It never fetches.
 let activeToastTransferId = null;
+// Abort controllers for in-flight push/pull/upload transfers, keyed by
+// transferStore key (rpId or compound id|source|direction|session_id).
+// Lets close-guard and per-row cancel interrupt real requests.
+const transferAborts = new Map();
 
 function renderTransferToastState(state) {
     const toast = document.getElementById('transfer-toast');
@@ -4721,6 +4750,37 @@ function hideTransferToast(id, transferResult = null, phase = null) {
     }
     renderTransferPanelState(transferStore.state);
     return Promise.resolve();
+}
+
+// Interrumpe una transferencia en curso de forma honesta:
+// 1. Petición en vuelo (push/pull/upload): aborta el AbortController local.
+// 2. Entrada aparcada (parked): cancelación real vía POST /api/parking/cancel.
+// 3. Sin medio de interrupción: avisa honestamente que el servidor sigue
+//    ejecutando la transferencia (sin inventar éxito). No hay toast de éxito.
+function cancelTransfer(key, deps) {
+    const k = String(key);
+    const st = transferStore.state[k];
+    if (!st) {
+        if (deps.showToast) deps.showToast('No se encontró la transferencia', 'error');
+        return;
+    }
+    const ctl = transferAborts.get(k);
+    if (ctl && !ctl.signal.aborted) {
+        ctl.abort();
+        transferAborts.delete(k);
+        if (deps.showToast) deps.showToast('Transferencia interrumpida', 'info');
+        renderTransferPanelState(transferStore.state);
+        return;
+    }
+    if (st.parked) {
+        const parkingId = /^\d+$/.test(k) ? Number(k) : (st.rpId != null ? Number(st.rpId) : null);
+        if (Number.isFinite(parkingId) && parkingId > 0) {
+            cancelParkingEntry(parkingId, st.source || '');
+            renderTransferPanelState(transferStore.state);
+            return;
+        }
+    }
+    if (deps.showToast) deps.showToast('No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.', 'warning');
 }
 
 function setTransferBar(pct, phase) {
@@ -4944,6 +5004,25 @@ function updateTransferPanelRow(li, row) {
     li.querySelector('.transfer-panel-direction').textContent = panelDirectionText(row.direction);
     li.querySelector('.transfer-panel-row-status').textContent = panelStatusLabel(row.status);
 
+    // Origen de la transferencia (servidor / bridge / sync / bandeja / carga / descarga)
+    // cuando el backend lo reporta; nunca una ruta absoluta ni dato inventado.
+    const sourceEl = li.querySelector('.transfer-panel-source');
+    if (row.source) {
+        if (!sourceEl) {
+            const s = document.createElement('span');
+            s.className = 'transfer-panel-source';
+            const head = li.querySelector('.transfer-panel-row-head');
+            if (head) head.appendChild(s);
+        }
+        li.querySelector('.transfer-panel-source').textContent = sourceDisplayLabel(row.source);
+    } else if (sourceEl) {
+        sourceEl.remove();
+    }
+    if (row.session_id) {
+        li.setAttribute('title', `Transferencia ${row.id} · sesión ${row.session_id}`);
+        li.setAttribute('aria-label', `${row.name} · ${panelDirectionText(row.direction)} · ${panelStatusLabel(row.status)}`);
+    }
+
     const progress = li.querySelector('.transfer-panel-progress');
     progress.max = 100;
     progress.setAttribute('max', '100');
@@ -5055,6 +5134,51 @@ function updateTransferPanelRow(li, row) {
         dismiss.textContent = 'Ocultar aviso';
         dismiss.setAttribute('aria-label', `Ocultar aviso de ${row.name}`);
         dismiss.title = 'Ocultar este aviso; no borra datos.';
+    }
+
+    // Interrumpir: sólo para transferencias activas con bytes en vuelo y un
+    // medio real de interrupción (petición en vuelo o entrada aparcada).
+    // INV-13: cuando no hay medio, el botón se renderiza deshabilitado con
+    // motivo, nunca se oculta silenciosamente ni se promete lo que no se cumple.
+    let cancelBtn = actions ? actions.querySelector('.transfer-panel-cancel') : null;
+    const byteStatuses = ['subiendo', 'bajando', 'reintentando', 'iniciando'];
+    const renderCancel = row.active === true && byteStatuses.includes(row.status);
+    const cancellable = renderCancel && (transferAborts.has(String(row.id)) || row.parked);
+    if (renderCancel && !cancelBtn) {
+        cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'transfer-panel-cancel';
+        actions.appendChild(cancelBtn);
+    } else if (!renderCancel && cancelBtn) {
+        cancelBtn.remove();
+        cancelBtn = null;
+    }
+    if (cancelBtn) {
+        cancelBtn.dataset.action = 'act_136';
+        cancelBtn.dataset.op = 'cancel';
+        cancelBtn.dataset.id = idText;
+        cancelBtn.textContent = 'Interrumpir';
+        cancelBtn.setAttribute('aria-label', `Interrumpir transferencia de ${row.name}`);
+        cancelBtn.disabled = !cancellable;
+        cancelBtn.title = cancellable
+            ? 'Interrumpir esta transferencia'
+            : 'No se puede interrumpir esta transferencia desde aquí.';
+        if (!cancellable) {
+            const reasonId = `transfer-cancel-reason-${idKey}`;
+            let reason = actions.querySelector('.transfer-panel-cancel-reason');
+            if (!reason) {
+                reason = document.createElement('span');
+                reason.className = 'transfer-panel-cancel-reason';
+                actions.appendChild(reason);
+            }
+            reason.id = reasonId;
+            reason.textContent = cancelBtn.title;
+            cancelBtn.setAttribute('aria-describedby', reasonId);
+        } else {
+            const reason = actions.querySelector('.transfer-panel-cancel-reason');
+            if (reason) reason.remove();
+            cancelBtn.removeAttribute('aria-describedby');
+        }
     }
 
     // 24.5-GAP: a finished transfer can be removed for real (row + status),

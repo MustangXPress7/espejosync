@@ -12,8 +12,18 @@ export const STATUS_LABELS = {
     subiendo: 'subiendo',
     bajando: 'bajando',
     reintentando: 'reintentando',
+    iniciando: 'iniciando',
     completado: 'completado',
     fallido: 'fallido',
+    // Estados terminales o sin bytes en vuelo: nunca se renderizan como
+    // transferencia activa (subiendo/bajando). `parked`/`applied` no son
+    // `completado`/`fallido` y no se confunden con ellos (INV-12).
+    parked: 'parked',
+    applied: 'applied',
+    rejected: 'rejected',
+    expired: 'expired',
+    dismissed: 'dismissed',
+    idle: 'idle',
     neutral: 'sin estado',
 };
 
@@ -414,12 +424,28 @@ export function resolveRowStatus(status, activity, actionResult) {
     if (status === 'completado') return result('completado');
     if (status === 'fallido') return result('fallido', shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
     if (status === 'neutral') return result('neutral');
+    // Estados terminales o sin bytes en vuelo: se devuelven tal cual, nunca
+    // colapsan a `subiendo`/`bajando` ni se inventan como activo (INV-12).
+    if (status === 'iniciando') return result('iniciando');
+    if (status === 'parked') return result('parked');
+    if (status === 'applied') return result('applied');
+    if (status === 'rejected') return result('rejected');
+    if (status === 'expired') return result('expired');
+    if (status === 'dismissed') return result('dismissed');
+    if (status === 'idle') return result('idle');
 
     const st = status && typeof status === 'object' ? status : { phase: status };
     const phase = st.phase;
     const phaseSupported = phase === PUSH_PHASE || phase === PULL_PHASE;
     const phaseExplicitlyUnsupported = phase != null && phase !== '' && !phaseSupported;
     const relevantActivity = activityList(activity);
+
+    // Un estado explícito en el payload (iniciando/parked/applied/rejected/expired/dismissed/idle)
+    // se respeta tal cual: nunca se reinterpreta como subiendo/bajando ni se cuenta como bytes en vuelo (INV-12).
+    const TERMINAL_STATUSES = new Set([
+        'iniciando', 'parked', 'applied', 'rejected', 'expired', 'dismissed', 'idle',
+    ]);
+    if (typeof st.status === 'string' && TERMINAL_STATUSES.has(st.status)) return result(st.status);
 
     if (phaseExplicitlyUnsupported) return result('neutral');
 
@@ -522,17 +548,26 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
         if (!st) continue;
         if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
 
-        const rpId = /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey;
-        const phase = st.phase;
+        const parsed = parseTransferStoreKey(rpKey);
+        const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
+        const src = parsed.source || st.source || '';
+        const dirRaw = parsed.direction || st.direction || '';
+        const sessionID = parsed.session_id || st.session_id || '';
+
+        // Fase o dirección explícita. `subiendo`/`bajando` son las únicas
+        // fases con bytes en vuelo; `iniciando` no es aún una barra activa.
+        let phase = st.phase;
+        if (!phase && dirRaw === 'upload') phase = PUSH_PHASE;
+        else if (!phase && dirRaw === 'download') phase = PULL_PHASE;
         let direction = 'neutral';
-        if (phase === PUSH_PHASE) direction = 'subiendo';
-        else if (phase === PULL_PHASE) direction = 'bajando';
+        if (phase === PUSH_PHASE || dirRaw === 'push' || dirRaw === 'upload') direction = 'subiendo';
+        else if (phase === PULL_PHASE || dirRaw === 'pull' || dirRaw === 'download') direction = 'bajando';
 
         const bytes = toFiniteNumber(st.bytes);
         const total = toFiniteNumber(st.total);
         const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
-        const name = projectNameFor(rpKey, projects);
-        const scopedActivity = activityForRp(activity, rpKey, name);
+        const name = st.project_name || projectNameFor(parsed.rpId, projects) || '';
+        const scopedActivity = activityForRp(activity, parsed.rpId, name);
         const actionResult = st.actionResult || st.action_result || null;
         const resolved = resolveRowStatus(st, scopedActivity, actionResult);
         // Completed rows stay visible so the user can dismiss them. Failures
@@ -544,18 +579,41 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
         }
         const renderedStatus = resolved.status;
         const renderedCause = resolved.cause;
+        const isActive = st.active === true;
+
+        // Estados que nunca implican bytes en vuelo, aunque `active` sea true:
+        // parked/applied/rejected/expired/completado/fallido/dismissed/idle.
+        const NON_BYTE_STATUSES = new Set([
+            'parked', 'applied', 'rejected', 'expired', 'completado', 'fallido', 'dismissed', 'idle',
+        ]);
+        // Una fila con estado terminal o sin bytes no es una transferencia
+        // activa de bytes aunque `active` sea true.
+        const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
 
         rows.push({
+            id: rpKey,
             rpId,
             name,
-            direction,
+            source: src,
+            direction,   // 'subiendo' | 'bajando' | 'neutral'; dirección cruda en session metadata no se inventa
+            session_id: sessionID,
+            transport: st.transport || '',
+            project_name: name,
+            origin: st.origin || '',
+            destination: st.destination || '',
+            server: st.server || '',
+            kind: st.kind || '',
+            staged: Boolean(st.staged),
+            parked: Boolean(st.parked),
+            real_ack: Boolean(st.real_ack),
             bytes,
             total,
             pct,
-            speed: sampleTransferSpeed(rpKey, st),
+            speed: activeByteTransfer ? sampleTransferSpeed(rpKey, st) : NEUTRAL_SPEED,
             status: renderedStatus,
             cause: renderedCause,
             phase: phaseSupported(phase) ? phase : null,
+            active: isActive,
         });
     }
     return rows;
@@ -563,6 +621,35 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
 
 function phaseSupported(phase) {
     return phase === PUSH_PHASE || phase === PULL_PHASE;
+}
+
+/**
+ * Parse a transferStore key into its components.
+ *
+ * Legacy keys are a plain `rpId` (String). Compound keys (24.9-03) are
+ * `rpId|source|direction|session_id` so one row per transfer coexists with
+ * the legacy rpId row; bytes are never summed across rows.
+ */
+function parseTransferStoreKey(key) {
+    const parts = String(key).split('|');
+    return {
+        rpId: parts[0],
+        source: parts[1] || '',
+        direction: parts[2] || '',
+        session_id: parts[3] || '',
+    };
+}
+
+export function sourceDisplayLabel(source) {
+    const labels = {
+        server_push: 'servidor',
+        bridge: 'bridge',
+        sync: 'sync',
+        inbox: 'bandeja',
+        upload: 'carga',
+        download: 'descarga',
+    };
+    return labels[source] || source;
 }
 
 /**
