@@ -130,21 +130,22 @@ describe('G-23.18-1: la triple del custodio se propaga sin salto al propietario'
         expect(save).toContain('tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0');
     });
 
-    it('renderInviteLinkModal prefiere la URL del custodio (jsdom)', () => {
-        const renderSource = slice(appSource(), 'function renderInviteLinkModal(', 'async function inviteToProject(');
+    it('renderInviteLinkModal prefiere la URL del custodio (jsdom)', async () => {
+        // 24.10-05: the renderer lives in app-modals.js (deps bag); import
+        // the real module instead of extracting its source from app.js.
+        const { renderInviteLinkModal } = await import('./features/ui/app-modals.js');
         document.body.innerHTML = `
             <span id="invite-link-title"></span>
             <span id="invite-link-msg"></span>
             <input id="invite-link-url" />
             <div class="modal" id="invite-link-modal"><div class="modal-content"></div></div>
         `;
-        const factory = new Function('document', 'trapFocus', `${renderSource}\nreturn renderInviteLinkModal;`);
-        const render = factory(document, () => {}) as (invite: Record<string, unknown>) => void;
-        render({ token: 'abc', server_url: 'http://propietario:9091', custodian_url: 'http://custodio:9091' });
+        const deps = { trapFocus: () => {} };
+        renderInviteLinkModal({ token: 'abc', server_url: 'http://propietario:9091', custodian_url: 'http://custodio:9091' }, deps);
         const input = document.getElementById('invite-link-url') as HTMLInputElement;
         expect(input.value).toBe('http://custodio:9091/join?join_token=abc');
         // sin custodio conocido se mantiene el enlace del propietario
-        render({ token: 'abc', server_url: 'http://propietario:9091' });
+        renderInviteLinkModal({ token: 'abc', server_url: 'http://propietario:9091' }, deps);
         expect(input.value).toBe('http://propietario:9091/join?join_token=abc');
     });
 });

@@ -13,6 +13,23 @@
 // Note (24.10-04): updateUserDisplay was relocated to
 // features/auth/auth-session.js, its single auth home. The profile modal
 // and the remaining helpers stay here (7 exported functions).
+//
+// Note (24.10-05, gap G-01): the project/remote modals moved here too —
+// showCreateProjectModal, setupProjectStoragePicker,
+// markProjectStorageExists, showInviteToProjectModal,
+// showServerShareModal, renderInviteLinkModal and the RemotePurgeModal
+// object. They cross app.js-owned state/services (currentProject,
+// resetInviteKnownMember, refreshProjectStorageSuggestions, escapeHtml,
+// trapFocus/releaseFocusTrap) through the same call-time deps bag
+// (modalsDeps() in app.js); required members fail fast with TypeError
+// before any mutation (WR-03 review-fix contract). Bodies are verbatim:
+// same Spanish UI strings, endpoints and guards — only the dependency
+// seams changed. setupProjectStoragePicker has no app.js wrapper: its
+// only caller (showCreateProjectModal) moved with it, so it lives only
+// here (INV-18, toggleClientSurfaces precedent in server-dashboard.js).
+// RemotePurgeModal is an object, not a function declaration: it moved
+// as-is, with show() taking the bag as a last argument and stashing it
+// (_deps) for _dismiss(), which needs releaseFocusTrap after the click.
 
 // 23.17-02: native <dialog> panels share the close contract of ui/modal.js.
 // `cancel` (Escape) and `close` (Escape / backdrop / .close()) both route to
@@ -106,3 +123,276 @@ export function getCurrentUserName(deps = {}) {
     const currentUser = deps.getCurrentUser ? deps.getCurrentUser() : null;
     return currentUser ? (currentUser.display_name || currentUser.username) : '';
 }
+
+/**
+ * Open the create-project modal: remember the invoker, trap focus, clear
+ * the storage field, wire the server-validated path picker and focus the
+ * name field. The picker wiring needs refreshProjectStorageSuggestions
+ * (stays in app.js next to its AbortController state) via the bag.
+ * @param {{trapFocus: (el: Element) => void,
+ *          refreshProjectStorageSuggestions: () => Promise<void>}} deps
+ */
+export function showCreateProjectModal(deps = {}) {
+    // WR-03 deps contract: fail fast BEFORE touching the DOM.
+    if (typeof deps.trapFocus !== 'function' || typeof deps.refreshProjectStorageSuggestions !== 'function') {
+        throw new TypeError('showCreateProjectModal requires a complete modals deps bag (trapFocus, refreshProjectStorageSuggestions)');
+    }
+    const modal = document.getElementById('create-project-modal');
+    const trigger = document.activeElement;
+    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
+    modal.classList.add('active');
+    deps.trapFocus(modal);
+    document.getElementById('project-storage').value = '';
+    setupProjectStoragePicker(deps);
+    document.getElementById('project-name').focus();
+}
+
+// ============ Server-validated path picker (22.11-01, D-09/D-10/D-12) ============
+// Syncthing-style text field for the create-project modal ONLY (full rollout
+// to the other location fields belongs to plan 05): plain input + native
+// datalist fed by GET /api/browse?current=, 180ms debounce with
+// AbortController aborting the previous flight, live existe/no-existe mark
+// beside the field. The server re-checks exists+isdir fail-closed on save —
+// the field value is never trusted.
+// 24.10-05: the debounce timer and the wiring live here; the AbortController
+// (projectStorageBrowseCtl) stays in app.js beside
+// refreshProjectStorageSuggestions, which consumes it and crosses via the bag.
+let projectStorageBrowseT = null;
+
+/**
+ * Wire the create-project storage input once: 180ms-debounced suggestion
+ * refresh on input, plus the initial (empty) existence mark.
+ * @param {{refreshProjectStorageSuggestions: () => Promise<void>}} deps
+ */
+export function setupProjectStoragePicker(deps = {}) {
+    // WR-03 deps contract: fail fast BEFORE wiring/marking anything.
+    if (typeof deps.refreshProjectStorageSuggestions !== 'function') {
+        throw new TypeError('setupProjectStoragePicker requires a complete modals deps bag (refreshProjectStorageSuggestions)');
+    }
+    const input = document.getElementById('project-storage');
+    if (!input || input.dataset.pickerWired) return;
+    input.dataset.pickerWired = '1';
+    input.addEventListener('input', () => {
+        clearTimeout(projectStorageBrowseT);
+        projectStorageBrowseT = setTimeout(deps.refreshProjectStorageSuggestions, 180);
+    });
+    // Paint the initial (empty) state without a flight.
+    markProjectStorageExists(null);
+}
+
+/**
+ * Paint the existe/no-existe mark beside the create-project storage field.
+ * Pure DOM: null clears, truthy marks exists, falsy marks missing.
+ * @param {boolean|null} state
+ */
+export function markProjectStorageExists(state) {
+    const mark = document.getElementById('project-storage-mark');
+    if (!mark) return;
+    if (state === null) {
+        mark.textContent = '';
+        return;
+    }
+    if (state) {
+        mark.textContent = '✓ existe';
+        mark.style.color = 'var(--success,#059669)';
+    } else {
+        // UI-SPEC copywriting contract, verbatim.
+        mark.textContent = 'Esa ruta no existe en este equipo. Elige una sugerencia de la lista.';
+        mark.style.color = 'var(--error,#ef4444)';
+    }
+}
+
+/**
+ * Open the server-share modal in its pristine state (opt-in unchecked,
+ * generate disabled, output/copy hidden, link cleared), then trap focus.
+ * @param {{trapFocus: (el: Element) => void}} deps
+ */
+export function showServerShareModal(deps = {}) {
+    // WR-03 deps contract: fail fast BEFORE touching the DOM.
+    if (typeof deps.trapFocus !== 'function') {
+        throw new TypeError('showServerShareModal requires a complete modals deps bag (trapFocus)');
+    }
+    const modal = document.getElementById('server-share-modal');
+    if (!modal) return;
+    const trigger = document.activeElement;
+    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
+    const optIn = document.getElementById('server-share-optin');
+    const cta = document.getElementById('server-share-generate');
+    const output = document.getElementById('server-share-output');
+    const copyBtn = document.getElementById('server-share-copy');
+    const link = document.getElementById('server-share-link');
+    if (optIn) optIn.checked = false;
+    if (cta) cta.disabled = true;
+    if (output) output.style.display = 'none';
+    if (copyBtn) copyBtn.style.display = 'none';
+    if (link) link.value = '';
+    modal.classList.add('active');
+    deps.trapFocus(modal);
+}
+
+/**
+ * Open the invite-to-project modal for the current project: reset any
+ * known-member preselection, start the folder at '/', trap focus.
+ * @param {{getCurrentProject: () => ({id?: number}|null),
+ *          resetInviteKnownMember: () => void,
+ *          trapFocus: (el: Element) => void}} deps
+ */
+export async function showInviteToProjectModal(deps = {}) {
+    // WR-03 deps contract: fail fast BEFORE any DOM/state mutation. This
+    // is an async function, so the TypeError surfaces as a rejection.
+    if (typeof deps.getCurrentProject !== 'function' || typeof deps.resetInviteKnownMember !== 'function' || typeof deps.trapFocus !== 'function') {
+        throw new TypeError('showInviteToProjectModal requires a complete modals deps bag (getCurrentProject, resetInviteKnownMember, trapFocus)');
+    }
+    if (!deps.getCurrentProject()) return;
+    deps.resetInviteKnownMember();
+    document.getElementById('invite-folder').value = '/';
+    const modal = document.getElementById('invite-project-modal');
+    const trigger = document.activeElement;
+    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
+    modal.classList.add('active');
+    deps.trapFocus(modal);
+}
+
+// 23.18: one planned deferred-delivery link. The custodio parks the
+// authority-signed invite and serves it when the contact wakes up; there is
+// no second address to copy and no failure claim to make here (INV-12).
+/**
+ * Render the created-invite modal with its single deferred-delivery link:
+ * the custodian URL when the invite names it, else the server URL, else
+ * the historical bare token.
+ * @param {{token?: string, custodian_url?: string, server_url?: string}} invite
+ * @param {{trapFocus: (el: Element) => void}} deps
+ */
+export function renderInviteLinkModal(invite, deps = {}) {
+    // WR-03 deps contract: fail fast BEFORE touching the DOM.
+    if (typeof deps.trapFocus !== 'function') {
+        throw new TypeError('renderInviteLinkModal requires a complete modals deps bag (trapFocus)');
+    }
+    document.getElementById('invite-link-title').textContent = 'Invitación Creada';
+    document.getElementById('invite-link-msg').textContent = 'Tu contacto no está despierto, pero podrá acceder a tu proyecto cuando se despierte con este enlace.';
+    const inviteLinkEl = document.getElementById('invite-link-url');
+    const token = invite.token;
+    // 23.18-15 (G-23.18-1): point at the custodian when the invite names it;
+    // the owner's server_url may be the asleep authority.
+    const url = invite.custodian_url || invite.server_url;
+    // D-03: full join link when a URL is known; the token goes URL-encoded
+    // in the query string (base64 may contain +/=/&). Without a URL, keep
+    // the historical bare-token fallback (CA-01).
+    inviteLinkEl.value = url
+        ? `${url}/join?join_token=${encodeURIComponent(token)}`
+        : token;
+    const inviteModal = document.getElementById('invite-link-modal');
+    const inviteTrigger = document.activeElement;
+    if (inviteTrigger && inviteTrigger.id && inviteModal) {
+        const c = inviteModal.querySelector('.modal-content');
+        if (c) c.dataset.triggerId = inviteTrigger.id;
+    }
+    if (inviteModal) {
+        inviteModal.classList.add('active');
+        deps.trapFocus(inviteModal);
+    }
+}
+
+// RemotePurgeModal — the "quitar proyecto remoto" dialog (22.6-B2).
+//
+// Two options on purpose. Removing the remote project always drops the state
+// that only existed for it (entrantes, descargas a medias, copias de
+// seguridad). What happens to the user's own files is a separate, separately
+// labelled decision, because a wrong click there costs hours of work.
+//
+// The destructive option quarantines rather than deletes: the folder is renamed
+// next to itself and the new name is shown, so it is one rename away from
+// being back.
+//
+// 24.10-05: moved as-is (object, not a function declaration). show() takes
+// the deps bag as a last argument and stashes it in _deps so the click /
+// Escape handlers and _dismiss() can release the focus trap — trapFocus,
+// releaseFocusTrap and escapeHtml cross through the bag (WR-03: validated
+// before the promise/overlay exists, so a partial bag throws TypeError
+// synchronously and nothing is rendered or resolved).
+export const RemotePurgeModal = {
+    _resolve: null,
+    _overlay: null,
+    _deps: null,
+
+    show(projectName, localPath, rows, deps = {}) {
+        // WR-03 deps contract: fail fast BEFORE creating the promise,
+        // dismissing a previous overlay, or touching the DOM.
+        if (typeof deps.trapFocus !== 'function' || typeof deps.releaseFocusTrap !== 'function' || typeof deps.escapeHtml !== 'function') {
+            throw new TypeError('RemotePurgeModal.show requires a complete modals deps bag (trapFocus, releaseFocusTrap, escapeHtml)');
+        }
+        this._deps = deps;
+        return new Promise((resolve) => {
+            if (this._overlay) this._dismiss(null);
+
+            this._resolve = resolve;
+            this._overlay = document.createElement('div');
+            this._overlay.className = 'modal';
+            this._overlay.style.zIndex = '200';
+            this._overlay.setAttribute('role', 'dialog');
+            this._overlay.setAttribute('aria-modal', 'true');
+            this._overlay.setAttribute('aria-labelledby', 'purge-title');
+
+            const details = [];
+            if (rows) {
+                if (rows.incoming_changes) details.push(rows.incoming_changes + ' cambio(s) entrante(s)');
+                if (rows.local_backups) details.push(rows.local_backups + ' copia(s) de seguridad');
+                if (rows.trash_items) details.push(rows.trash_items + ' elemento(s) en la papelera');
+                if (rows.pending_changes) details.push(rows.pending_changes + ' cambio(s) pendiente(s) de enviar');
+            }
+
+            const content = document.createElement('div');
+            content.className = 'modal-content';
+            content.innerHTML = `
+                <h3 id="purge-title">Quitar "${deps.escapeHtml(projectName || 'proyecto remoto')}"</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">
+                    Se eliminará todo el estado interno del proyecto${details.length ? ': ' + deps.escapeHtml(details.join(', ')) : ''}.
+                    También se borrarán las carpetas internas .espejosync y .pending.
+                </p>
+                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">Carpeta local:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ''}
+                <div class="modal-actions" style="flex-direction:column;gap:var(--space-2);align-items:stretch;">
+                    <button class="btn btn-secondary" data-scope="workspace">Quitar y conservar mis archivos</button>
+                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">Quitar y apartar también la carpeta</button>` : ''}
+                    <button class="btn btn-secondary" data-scope="">Cancelar</button>
+                </div>
+                ${localPath ? '<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">La carpeta no se borra: se renombra junto a sí misma para que puedas recuperarla si te has equivocado.</p>' : ''}
+            `;
+            this._overlay.appendChild(content);
+
+            this._overlay.addEventListener('click', (e) => {
+                const btn = e.target.closest('[data-scope]');
+                if (btn) { this._dismiss(btn.dataset.scope || null); return; }
+                if (e.target === this._overlay) this._dismiss(null);
+            });
+            this._overlay.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') this._dismiss(null);
+            });
+
+            document.body.appendChild(this._overlay);
+            requestAnimationFrame(() => { if (this._overlay) this._overlay.classList.add('active'); });
+            const first = this._overlay.querySelector('[data-scope]');
+            if (first) first.focus();
+            deps.trapFocus(this._overlay);
+        });
+    },
+
+    _dismiss(scope) {
+        // WR-03 deps contract: fail fast BEFORE removing the overlay or
+        // resolving. _deps is stashed by show(), so this is unreachable
+        // with a complete bag.
+        const releaseFocusTrap = this._deps && this._deps.releaseFocusTrap;
+        if (typeof releaseFocusTrap !== 'function') {
+            throw new TypeError('RemotePurgeModal._dismiss requires a complete modals deps bag (releaseFocusTrap)');
+        }
+        const resolve = this._resolve;
+        if (this._overlay) {
+            releaseFocusTrap(this._overlay);
+            this._overlay.classList.remove('active');
+            const overlay = this._overlay;
+            setTimeout(() => overlay.remove(), 150);
+            this._overlay = null;
+        }
+        this._resolve = null;
+        if (resolve) resolve(scope);
+    }
+};

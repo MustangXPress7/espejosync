@@ -5100,6 +5100,182 @@ function getCurrentUserName(deps = {}) {
   const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
   return currentUser2 ? currentUser2.display_name || currentUser2.username : "";
 }
+function showCreateProjectModal(deps = {}) {
+  if (typeof deps.trapFocus !== "function" || typeof deps.refreshProjectStorageSuggestions !== "function") {
+    throw new TypeError("showCreateProjectModal requires a complete modals deps bag (trapFocus, refreshProjectStorageSuggestions)");
+  }
+  const modal = document.getElementById("create-project-modal");
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+  document.getElementById("project-storage").value = "";
+  setupProjectStoragePicker(deps);
+  document.getElementById("project-name").focus();
+}
+var projectStorageBrowseT = null;
+function setupProjectStoragePicker(deps = {}) {
+  if (typeof deps.refreshProjectStorageSuggestions !== "function") {
+    throw new TypeError("setupProjectStoragePicker requires a complete modals deps bag (refreshProjectStorageSuggestions)");
+  }
+  const input = document.getElementById("project-storage");
+  if (!input || input.dataset.pickerWired) return;
+  input.dataset.pickerWired = "1";
+  input.addEventListener("input", () => {
+    clearTimeout(projectStorageBrowseT);
+    projectStorageBrowseT = setTimeout(deps.refreshProjectStorageSuggestions, 180);
+  });
+  markProjectStorageExists(null);
+}
+function markProjectStorageExists(state) {
+  const mark = document.getElementById("project-storage-mark");
+  if (!mark) return;
+  if (state === null) {
+    mark.textContent = "";
+    return;
+  }
+  if (state) {
+    mark.textContent = "\u2713 existe";
+    mark.style.color = "var(--success,#059669)";
+  } else {
+    mark.textContent = "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.";
+    mark.style.color = "var(--error,#ef4444)";
+  }
+}
+function showServerShareModal(deps = {}) {
+  if (typeof deps.trapFocus !== "function") {
+    throw new TypeError("showServerShareModal requires a complete modals deps bag (trapFocus)");
+  }
+  const modal = document.getElementById("server-share-modal");
+  if (!modal) return;
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  const optIn = document.getElementById("server-share-optin");
+  const cta = document.getElementById("server-share-generate");
+  const output = document.getElementById("server-share-output");
+  const copyBtn = document.getElementById("server-share-copy");
+  const link = document.getElementById("server-share-link");
+  if (optIn) optIn.checked = false;
+  if (cta) cta.disabled = true;
+  if (output) output.style.display = "none";
+  if (copyBtn) copyBtn.style.display = "none";
+  if (link) link.value = "";
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+}
+async function showInviteToProjectModal(deps = {}) {
+  if (typeof deps.getCurrentProject !== "function" || typeof deps.resetInviteKnownMember !== "function" || typeof deps.trapFocus !== "function") {
+    throw new TypeError("showInviteToProjectModal requires a complete modals deps bag (getCurrentProject, resetInviteKnownMember, trapFocus)");
+  }
+  if (!deps.getCurrentProject()) return;
+  deps.resetInviteKnownMember();
+  document.getElementById("invite-folder").value = "/";
+  const modal = document.getElementById("invite-project-modal");
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+}
+function renderInviteLinkModal(invite, deps = {}) {
+  if (typeof deps.trapFocus !== "function") {
+    throw new TypeError("renderInviteLinkModal requires a complete modals deps bag (trapFocus)");
+  }
+  document.getElementById("invite-link-title").textContent = "Invitaci\xF3n Creada";
+  document.getElementById("invite-link-msg").textContent = "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.";
+  const inviteLinkEl = document.getElementById("invite-link-url");
+  const token = invite.token;
+  const url = invite.custodian_url || invite.server_url;
+  inviteLinkEl.value = url ? `${url}/join?join_token=${encodeURIComponent(token)}` : token;
+  const inviteModal = document.getElementById("invite-link-modal");
+  const inviteTrigger = document.activeElement;
+  if (inviteTrigger && inviteTrigger.id && inviteModal) {
+    const c = inviteModal.querySelector(".modal-content");
+    if (c) c.dataset.triggerId = inviteTrigger.id;
+  }
+  if (inviteModal) {
+    inviteModal.classList.add("active");
+    deps.trapFocus(inviteModal);
+  }
+}
+var RemotePurgeModal = {
+  _resolve: null,
+  _overlay: null,
+  _deps: null,
+  show(projectName, localPath, rows, deps = {}) {
+    if (typeof deps.trapFocus !== "function" || typeof deps.releaseFocusTrap !== "function" || typeof deps.escapeHtml !== "function") {
+      throw new TypeError("RemotePurgeModal.show requires a complete modals deps bag (trapFocus, releaseFocusTrap, escapeHtml)");
+    }
+    this._deps = deps;
+    return new Promise((resolve) => {
+      if (this._overlay) this._dismiss(null);
+      this._resolve = resolve;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal";
+      this._overlay.style.zIndex = "200";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "purge-title");
+      const details = [];
+      if (rows) {
+        if (rows.incoming_changes) details.push(rows.incoming_changes + " cambio(s) entrante(s)");
+        if (rows.local_backups) details.push(rows.local_backups + " copia(s) de seguridad");
+        if (rows.trash_items) details.push(rows.trash_items + " elemento(s) en la papelera");
+        if (rows.pending_changes) details.push(rows.pending_changes + " cambio(s) pendiente(s) de enviar");
+      }
+      const content = document.createElement("div");
+      content.className = "modal-content";
+      content.innerHTML = `
+                <h3 id="purge-title">Quitar "${deps.escapeHtml(projectName || "proyecto remoto")}"</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">
+                    Se eliminar\xE1 todo el estado interno del proyecto${details.length ? ": " + deps.escapeHtml(details.join(", ")) : ""}.
+                    Tambi\xE9n se borrar\xE1n las carpetas internas .espejosync y .pending.
+                </p>
+                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">Carpeta local:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ""}
+                <div class="modal-actions" style="flex-direction:column;gap:var(--space-2);align-items:stretch;">
+                    <button class="btn btn-secondary" data-scope="workspace">Quitar y conservar mis archivos</button>
+                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">Quitar y apartar tambi\xE9n la carpeta</button>` : ""}
+                    <button class="btn btn-secondary" data-scope="">Cancelar</button>
+                </div>
+                ${localPath ? '<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">La carpeta no se borra: se renombra junto a s\xED misma para que puedas recuperarla si te has equivocado.</p>' : ""}
+            `;
+      this._overlay.appendChild(content);
+      this._overlay.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-scope]");
+        if (btn) {
+          this._dismiss(btn.dataset.scope || null);
+          return;
+        }
+        if (e.target === this._overlay) this._dismiss(null);
+      });
+      this._overlay.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") this._dismiss(null);
+      });
+      document.body.appendChild(this._overlay);
+      requestAnimationFrame(() => {
+        if (this._overlay) this._overlay.classList.add("active");
+      });
+      const first = this._overlay.querySelector("[data-scope]");
+      if (first) first.focus();
+      deps.trapFocus(this._overlay);
+    });
+  },
+  _dismiss(scope) {
+    const releaseFocusTrap2 = this._deps && this._deps.releaseFocusTrap;
+    if (typeof releaseFocusTrap2 !== "function") {
+      throw new TypeError("RemotePurgeModal._dismiss requires a complete modals deps bag (releaseFocusTrap)");
+    }
+    const resolve = this._resolve;
+    if (this._overlay) {
+      releaseFocusTrap2(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    this._resolve = null;
+    if (resolve) resolve(scope);
+  }
+};
 
 // web/static/features/auth/auth-session.js
 function checkAuth(deps = {}) {
@@ -5821,12 +5997,35 @@ function modalsDeps() {
   return {
     getCurrentUser: () => currentUser,
     trapFocus,
-    fetchIdentity
+    fetchIdentity,
+    // D-24.10-05: project/remote modal seams (same bag, same module).
+    // getCurrentProject stays a live getter so currentProject writes
+    // after bag construction are visible, like getCurrentUser above.
+    getCurrentProject: () => currentProject,
+    resetInviteKnownMember,
+    refreshProjectStorageSuggestions,
+    escapeHtml: escapeHtml5,
+    releaseFocusTrap
   };
 }
 function showProfileModal2() {
   return showProfileModal(modalsDeps());
 }
+function showCreateProjectModal2() {
+  return showCreateProjectModal(modalsDeps());
+}
+function showServerShareModal2() {
+  return showServerShareModal(modalsDeps());
+}
+async function showInviteToProjectModal2() {
+  return showInviteToProjectModal(modalsDeps());
+}
+function renderInviteLinkModal2(invite) {
+  return renderInviteLinkModal(invite, modalsDeps());
+}
+var RemotePurgeModal2 = {
+  show: (projectName, localPath, rows) => RemotePurgeModal.show(projectName, localPath, rows, modalsDeps())
+};
 async function updateProfile() {
   const name = document.getElementById("profile-name").value.trim();
   if (!name) return;
@@ -6092,7 +6291,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   ["act_7", function invoke_closeDropdown_7(ev) {
     const _this = ev && ev.target;
     closeDropdown("new-project-dropdown");
-    showCreateProjectModal();
+    showCreateProjectModal2();
   }],
   ["act_8", function invoke_closeDropdown_8(ev) {
     const _this = ev && ev.target;
@@ -6153,7 +6352,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_20", function invoke_showServerShareModal_20(ev) {
     const _this = ev && ev.target;
-    showServerShareModal();
+    showServerShareModal2();
   }],
   ["act_22", function invoke_setSyncToastSilencedTogg_22(ev) {
     const _this = ev && ev.target;
@@ -7613,43 +7812,7 @@ async function openCrownTransfer(projectId) {
 }
 function setupNavigation() {
 }
-function showCreateProjectModal() {
-  const modal = document.getElementById("create-project-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
-  document.getElementById("project-storage").value = "";
-  setupProjectStoragePicker();
-  document.getElementById("project-name").focus();
-}
 var projectStorageBrowseCtl = null;
-var projectStorageBrowseT = null;
-function setupProjectStoragePicker() {
-  const input = document.getElementById("project-storage");
-  if (!input || input.dataset.pickerWired) return;
-  input.dataset.pickerWired = "1";
-  input.addEventListener("input", () => {
-    clearTimeout(projectStorageBrowseT);
-    projectStorageBrowseT = setTimeout(refreshProjectStorageSuggestions, 180);
-  });
-  markProjectStorageExists(null);
-}
-function markProjectStorageExists(state) {
-  const mark = document.getElementById("project-storage-mark");
-  if (!mark) return;
-  if (state === null) {
-    mark.textContent = "";
-    return;
-  }
-  if (state) {
-    mark.textContent = "\u2713 existe";
-    mark.style.color = "var(--success,#059669)";
-  } else {
-    mark.textContent = "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.";
-    mark.style.color = "var(--error,#ef4444)";
-  }
-}
 async function refreshProjectStorageSuggestions() {
   const input = document.getElementById("project-storage");
   const list = document.getElementById("project-storage-list");
@@ -8337,24 +8500,6 @@ function refreshOpenProjectServerToggles() {
     });
   } catch (e) {
   }
-}
-function showServerShareModal() {
-  const modal = document.getElementById("server-share-modal");
-  if (!modal) return;
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  const optIn = document.getElementById("server-share-optin");
-  const cta = document.getElementById("server-share-generate");
-  const output = document.getElementById("server-share-output");
-  const copyBtn = document.getElementById("server-share-copy");
-  const link = document.getElementById("server-share-link");
-  if (optIn) optIn.checked = false;
-  if (cta) cta.disabled = true;
-  if (output) output.style.display = "none";
-  if (copyBtn) copyBtn.style.display = "none";
-  if (link) link.value = "";
-  modal.classList.add("active");
-  trapFocus(modal);
 }
 function toggleServerShareOptIn(checked) {
   const cta = document.getElementById("server-share-generate");
@@ -10898,7 +11043,7 @@ async function removeRemoteProject(id) {
     if (resp.ok) preview = await resp.json();
   } catch (e) {
   }
-  const scope = await RemotePurgeModal.show(
+  const scope = await RemotePurgeModal2.show(
     preview?.project_name,
     preview?.local_path,
     preview?.rows
@@ -11919,16 +12064,6 @@ async function purgeTrashItem(trashId) {
     showToast2("Error de conexi\xF3n", "error");
   }
 }
-async function showInviteToProjectModal() {
-  if (!currentProject) return;
-  resetInviteKnownMember();
-  document.getElementById("invite-folder").value = "/";
-  const modal = document.getElementById("invite-project-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
-}
 var _inviteKnownDid = "";
 var _invitePeer = null;
 var _inviteServerUrl = "";
@@ -12113,10 +12248,10 @@ async function inviteContact(contactId) {
     const delivered = response.ok && data && data.delivered === true;
     const parked = response.ok && data && data.parked === true;
     if (parked) {
-      if (data.token) renderInviteLinkModal(data);
+      if (data.token) renderInviteLinkModal2(data);
       showToast2("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
     } else {
-      if (response.ok && fb.showLink && data && data.token) renderInviteLinkModal(data);
+      if (response.ok && fb.showLink && data && data.token) renderInviteLinkModal2(data);
       showToast2(fb.text, fb.kind);
     }
     if (delivered) {
@@ -12214,24 +12349,6 @@ async function showCollaboratorLogs(userId) {
     showToast2("Error de conexi\xF3n: " + e.message, "error");
   }
 }
-function renderInviteLinkModal(invite) {
-  document.getElementById("invite-link-title").textContent = "Invitaci\xF3n Creada";
-  document.getElementById("invite-link-msg").textContent = "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.";
-  const inviteLinkEl = document.getElementById("invite-link-url");
-  const token = invite.token;
-  const url = invite.custodian_url || invite.server_url;
-  inviteLinkEl.value = url ? `${url}/join?join_token=${encodeURIComponent(token)}` : token;
-  const inviteModal = document.getElementById("invite-link-modal");
-  const inviteTrigger = document.activeElement;
-  if (inviteTrigger && inviteTrigger.id && inviteModal) {
-    const c = inviteModal.querySelector(".modal-content");
-    if (c) c.dataset.triggerId = inviteTrigger.id;
-  }
-  if (inviteModal) {
-    inviteModal.classList.add("active");
-    trapFocus(inviteModal);
-  }
-}
 async function inviteToProject() {
   if (!currentProject) return;
   const folder = document.getElementById("invite-folder").value || "/";
@@ -12289,10 +12406,10 @@ async function inviteToProject() {
         if (directDelivered) {
           showToast2("Invitaci\xF3n entregada al colaborador; aparecer\xE1 en sus Pendientes al despertar.", "success");
         } else if (parked) {
-          if (data.token) renderInviteLinkModal(data);
+          if (data.token) renderInviteLinkModal2(data);
           showToast2("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
         } else {
-          if (fb.showLink && data && data.token) renderInviteLinkModal(data);
+          if (fb.showLink && data && data.token) renderInviteLinkModal2(data);
           showToast2(fb.text, fb.kind);
         }
         await loadMembersSidebar(activeTabId);
@@ -12316,7 +12433,7 @@ async function inviteToProject() {
     if (response.ok) {
       const invite = await response.json();
       closeModal2("invite-project-modal");
-      renderInviteLinkModal(invite);
+      renderInviteLinkModal2(invite);
     } else {
       const body = await response.json().catch(() => ({}));
       showToast2("Error al invitar: " + (body.error || response.status), "error");
@@ -13961,7 +14078,7 @@ async function confirmShare() {
       const data = await response.json();
       closeModal2("share-modal");
       if (data && data.server_url && data.token) {
-        renderInviteLinkModal(data);
+        renderInviteLinkModal2(data);
       } else {
         showToast2(data.message || "Invitaci\xF3n enviada correctamente", "success");
       }
@@ -13969,7 +14086,7 @@ async function confirmShare() {
     } else {
       const err = await response.json().catch(() => ({}));
       showToast2("Error al compartir: " + (err.error || response.status) + (err.detail ? " \u2014 " + err.detail : ""), "error");
-      if (err && err.server_url && err.token) renderInviteLinkModal(err);
+      if (err && err.server_url && err.token) renderInviteLinkModal2(err);
     }
   } catch (e) {
     showToast2("Error de conexi\xF3n: " + e.message, "error");
@@ -15186,76 +15303,6 @@ var ConfirmationModal = {
     }
   }
 };
-var RemotePurgeModal = {
-  _resolve: null,
-  _overlay: null,
-  show(projectName, localPath, rows) {
-    return new Promise((resolve) => {
-      if (this._overlay) this._dismiss(null);
-      this._resolve = resolve;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal";
-      this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "purge-title");
-      const details = [];
-      if (rows) {
-        if (rows.incoming_changes) details.push(rows.incoming_changes + " cambio(s) entrante(s)");
-        if (rows.local_backups) details.push(rows.local_backups + " copia(s) de seguridad");
-        if (rows.trash_items) details.push(rows.trash_items + " elemento(s) en la papelera");
-        if (rows.pending_changes) details.push(rows.pending_changes + " cambio(s) pendiente(s) de enviar");
-      }
-      const content = document.createElement("div");
-      content.className = "modal-content";
-      content.innerHTML = `
-                <h3 id="purge-title">Quitar "${escapeHtml5(projectName || "proyecto remoto")}"</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">
-                    Se eliminar\xE1 todo el estado interno del proyecto${details.length ? ": " + escapeHtml5(details.join(", ")) : ""}.
-                    Tambi\xE9n se borrar\xE1n las carpetas internas .espejosync y .pending.
-                </p>
-                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">Carpeta local:<br><code>${escapeHtml5(localPath)}</code></p>` : ""}
-                <div class="modal-actions" style="flex-direction:column;gap:var(--space-2);align-items:stretch;">
-                    <button class="btn btn-secondary" data-scope="workspace">Quitar y conservar mis archivos</button>
-                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">Quitar y apartar tambi\xE9n la carpeta</button>` : ""}
-                    <button class="btn btn-secondary" data-scope="">Cancelar</button>
-                </div>
-                ${localPath ? '<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">La carpeta no se borra: se renombra junto a s\xED misma para que puedas recuperarla si te has equivocado.</p>' : ""}
-            `;
-      this._overlay.appendChild(content);
-      this._overlay.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-scope]");
-        if (btn) {
-          this._dismiss(btn.dataset.scope || null);
-          return;
-        }
-        if (e.target === this._overlay) this._dismiss(null);
-      });
-      this._overlay.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") this._dismiss(null);
-      });
-      document.body.appendChild(this._overlay);
-      requestAnimationFrame(() => {
-        if (this._overlay) this._overlay.classList.add("active");
-      });
-      const first = this._overlay.querySelector("[data-scope]");
-      if (first) first.focus();
-      trapFocus(this._overlay);
-    });
-  },
-  _dismiss(scope) {
-    const resolve = this._resolve;
-    if (this._overlay) {
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    this._resolve = null;
-    if (resolve) resolve(scope);
-  }
-};
 window.isServerContact = isServerContact;
 window.copyInviteLink = copyInviteLink;
 window.networkAction = networkAction;
@@ -15265,7 +15312,7 @@ window.toggleDropdown = toggleDropdown;
 window.showToast = showToast2;
 window.__espejoToastRenderer = (message, type) => showToast2(message, type);
 window.closeModal = closeModal2;
-window.showCreateProjectModal = showCreateProjectModal;
+window.showCreateProjectModal = showCreateProjectModal2;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal2;
 window.updateProfile = updateProfile;
@@ -15301,7 +15348,7 @@ window.showAddContactDidModal = showAddContactDidModal;
 window.submitAddContactDid = submitAddContactDid;
 window.showAddServerModal = showAddServerModal;
 window.addServerFromLink = addServerFromLink;
-window.showServerShareModal = showServerShareModal;
+window.showServerShareModal = showServerShareModal2;
 window.toggleServerShareOptIn = toggleServerShareOptIn;
 window.generateServerShareLink = generateServerShareLink;
 window.copyServerShareLink = copyServerShareLink;
@@ -15338,7 +15385,7 @@ window.regenerateTLSCert = regenerateTLSCert;
 window.saveContactName = saveContactName;
 window.saveCustomTLSCerts = saveCustomTLSCerts;
 window.saveLanInviteHost = saveLanInviteHost;
-window.showCreateProjectModal = showCreateProjectModal;
+window.showCreateProjectModal = showCreateProjectModal2;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showNetworkStatusModal = showNetworkStatusModal;
 window.showProfileModal = showProfileModal2;
@@ -15367,7 +15414,7 @@ window.confirmRelocate = confirmRelocate;
 window.refreshShareFolderSuggestions = refreshShareFolderSuggestions;
 window.addPeerAsContact = addPeerAsContact;
 window.loadMembersSidebar = loadMembersSidebar;
-window.showInviteToProjectModal = showInviteToProjectModal;
+window.showInviteToProjectModal = showInviteToProjectModal2;
 window.openGeneralInvite = openGeneralInvite;
 window.confirmGeneralInvite = confirmGeneralInvite;
 window.cancelGeneralInvite = cancelGeneralInvite;

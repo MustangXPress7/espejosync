@@ -230,10 +230,12 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
         expect(modal).toContain('data-action="act_99">Copiar enlace');
         expect(modal).toContain('data-action="act_98">Cerrar');
 
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+        // 24.10-05: renderInviteLinkModal lives in app-modals.js now
+        // (exported); app.js only keeps its delegating wrapper.
+        const app = readFileSync(resolve(process.cwd(), 'web/static/features/ui/app-modals.js'), 'utf8');
         const renderStart = app.indexOf('function renderInviteLinkModal(');
         expect(renderStart).toBeGreaterThan(-1);
-        const renderEnd = app.indexOf('async function inviteToProject(', renderStart);
+        const renderEnd = app.indexOf('export const RemotePurgeModal', renderStart);
         expect(renderEnd).toBeGreaterThan(renderStart);
         const render = app.slice(renderStart, renderEnd);
         expect(render).not.toContain('invite-link-server');
