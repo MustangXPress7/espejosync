@@ -7,7 +7,7 @@
  * state save/restore + ARIA panel sync. app.js only forwards via tabsDeps(),
  * so a fresh module instance with an explicit deps bag is the real surface.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, beforeAll, afterEach } from 'vitest';
 
 type TabsModule = typeof import('./app-tabs.js');
 
@@ -281,6 +281,117 @@ describe('switchTab', () => {
     });
 });
 
+describe('real button clicks through the captured bag (WR-02)', () => {
+    it('clicking a rendered tab button switches to it (btn.onclick captured at creation)', () => {
+        const { deps } = makeDeps();
+        tabs.openProjectTab(7, 'Uno', deps);
+        tabs.openProjectTab(8, 'Dos', deps);
+        expect(tabs.activeTabId).toBe('project-8');
+        vi.clearAllMocks();
+
+        const btn = document.querySelector('.tab[data-tab="project-7"]') as HTMLElement;
+        btn.click();
+
+        expect(tabs.activeTabId).toBe('project-7');
+        expect(deps.loadProjectTabData).toHaveBeenCalledTimes(1);
+        expect(deps.loadProjectTabData).toHaveBeenCalledWith('project-7');
+    });
+
+    it('clicking × on a non-active tab removes it without switching away from dashboard', () => {
+        const { deps } = makeDeps();
+        tabs.openProjectTab(7, 'Uno', deps);
+        tabs.openProjectTab(8, 'Dos', deps);
+        tabs.switchTab('dashboard', deps);
+        vi.clearAllMocks();
+
+        const close = document.querySelector('.tab[data-tab="project-7"] .tab-close') as HTMLElement;
+        expect(close, 'falta el botón × de la pestaña').not.toBeNull();
+        close.click();
+
+        expect(tabs.openTabs.map(t => t.id)).toEqual(['project-8']);
+        expect(document.querySelector('.tab[data-tab="project-7"]')).toBeNull();
+        expect(tabs.activeTabId).toBe('dashboard');
+        expect(deps.loadProjectTabData).not.toHaveBeenCalled();
+        expect(deps.loadRemoteProjectTabData).not.toHaveBeenCalled();
+    });
+});
+
+describe('renderRemoteProjectTab (direct coverage, WR-02)', () => {
+    const btnDisplay = (k: string) =>
+        (document.getElementById(`rp-btn-${k}-project-remote-3`) as HTMLElement).style.display;
+
+    it('paints title/server/local and shows sync buttons for a healthy remote project', () => {
+        tabs.createRemoteProjectTabContent('project-remote-3');
+        tabs.renderRemoteProjectTab('project-remote-3', {
+            project_id: 42, project_name: '  Remoto  ', server_url: 'http://srv:9595',
+            local_path: '/home/user/remoto', revoked_at: null,
+        });
+
+        expect(document.getElementById('rp-name-project-remote-3')!.textContent).toBe('Remoto');
+        expect(document.getElementById('rp-server-project-remote-3')!.textContent).toBe('http://srv:9595');
+        expect(document.getElementById('rp-local-project-remote-3')!.textContent).toBe('Carpeta local: /home/user/remoto');
+        for (const k of ['push', 'pull', 'review', 'backup']) expect(btnDisplay(k)).toBe('');
+    });
+
+    it('falls back to "Proyecto remoto #<id>" when the remote has no name', () => {
+        tabs.createRemoteProjectTabContent('project-remote-3');
+        tabs.renderRemoteProjectTab('project-remote-3', {
+            project_id: 42, project_name: '   ', server_url: '', local_path: null, revoked_at: null,
+        });
+
+        expect(document.getElementById('rp-name-project-remote-3')!.textContent).toBe('Proyecto remoto #42');
+        expect(document.getElementById('rp-local-project-remote-3')!.textContent).toBe('Sin ubicación asignada');
+        // No local folder: nothing can sync yet.
+        for (const k of ['push', 'pull', 'review', 'backup']) expect(btnDisplay(k)).toBe('none');
+    });
+
+    it('revoked remote: marks the server line and hides every sync button', () => {
+        tabs.createRemoteProjectTabContent('project-remote-3');
+        tabs.renderRemoteProjectTab('project-remote-3', {
+            project_id: 42, project_name: 'Remoto', server_url: 'http://srv:9595',
+            local_path: '/home/user/remoto', revoked_at: '2026-12-01T00:00:00Z',
+        });
+
+        expect(document.getElementById('rp-server-project-remote-3')!.textContent).toBe('http://srv:9595 · Revocado');
+        for (const k of ['push', 'pull', 'review', 'backup']) expect(btnDisplay(k)).toBe('none');
+    });
+});
+
+describe('loadProjectExtensionRules (direct coverage, WR-02)', () => {
+    afterEach(() => {
+        delete (window as unknown as Record<string, unknown>).initProjectDetailRules;
+    });
+
+    beforeEach(() => {
+        document.body.insertAdjacentHTML('beforeend', '<div id="rules-extension-content"></div>');
+    });
+
+    it('invokes the window bridge with the parsed numeric project id and the shared container', () => {
+        const bridge = vi.fn();
+        (window as unknown as Record<string, unknown>).initProjectDetailRules = bridge;
+
+        tabs.loadProjectExtensionRules('project-12');
+
+        expect(bridge).toHaveBeenCalledTimes(1);
+        expect(bridge.mock.calls[0][0]).toBe(12);
+        expect(bridge.mock.calls[0][1]).toBe(document.getElementById('rules-extension-content'));
+    });
+
+    it('never calls the bridge for a non-finite project id', () => {
+        const bridge = vi.fn();
+        (window as unknown as Record<string, unknown>).initProjectDetailRules = bridge;
+
+        tabs.loadProjectExtensionRules('project-abc');
+        tabs.loadProjectExtensionRules('dashboard');
+
+        expect(bridge).not.toHaveBeenCalled();
+    });
+
+    it('is a no-op without the bridge loaded (separate bundle not present)', () => {
+        expect(() => tabs.loadProjectExtensionRules('project-12')).not.toThrow();
+    });
+});
+
 describe('navigateTo / loadPageData delegations', () => {
     it('navigateTo switches panels; loadPageData only reloads data', () => {
         const { deps } = makeDeps();
@@ -292,5 +403,70 @@ describe('navigateTo / loadPageData delegations', () => {
         tabs.loadPageData('dashboard', deps);
         expect(tabs.activeTabId).toBe('conexion');
         expect(deps.loadDashboard).toHaveBeenCalled();
+    });
+});
+
+// WR-02 seam coverage: the module tests above use hand-built bags that mirror
+// app.js tabsDeps(). This test instead drives the REAL app.js bundle (dist/,
+// rebuilt by `npm test`) through its window.* surface — openProjectTab under
+// server mode, a runtime setServerMode(false) toggle, then a click on the
+// rendered × button. The fallback to dashboard must use the NEW mode: in
+// client mode loadTabData must NOT fetch the server inbox panel
+// (/api/sync/inbox?all=1 is loadPendingInboxPanel; the badge uses ?count=1
+// and runs in both modes). With the pre-WR-01 by-value snapshot the stale
+// bag would fetch ?all=1 here. Polling intervals are stubbed out so no
+// 30s timers leak into the worker.
+describe('app.js tabsDeps() seam via the dist bundle (WR-02)', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+    beforeAll(async () => {
+        await import('../../dist/app.js');
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        vi.restoreAllMocks();
+    });
+
+    it('close-button click after a setServerMode toggle falls back with the new mode', async () => {
+        document.body.insertAdjacentHTML('beforeend', `
+            <div id="toast-container"></div>
+            <div id="pending-inbox-list"></div>
+            <span id="inbox-pending-badge"></span>
+            <div id="parking-badge"></div>
+            <span id="stat-server-projects"></span>
+            <span id="stat-server-contacts"></span>
+            <div id="pending-shipments-list"></div>`);
+        const fetchMock = vi.fn(async () => ({
+            ok: true,
+            status: 200,
+            headers: { get: () => 'application/json' },
+            json: async () => ({}),
+            text: async () => '{}',
+        }));
+        vi.stubGlobal('fetch', fetchMock);
+        vi.stubGlobal('setInterval', () => 0);
+        vi.spyOn(window, 'confirm').mockReturnValue(true);
+
+        const w = window as unknown as Record<string, ((...args: never[]) => unknown)>;
+        await w.setServerMode(true as never);
+        w.openProjectTab(7 as never, 'Uno' as never);
+        await flush();
+
+        const created = document.querySelector('.tab[data-tab="project-7"] .tab-close');
+        expect(created, 'app.js debió crear la pestaña con su botón ×').not.toBeNull();
+
+        await w.setServerMode(false as never);
+        fetchMock.mockClear();
+
+        (created as HTMLElement).click();
+        await flush();
+        await flush();
+
+        expect(document.querySelector('.tab[data-tab="project-7"]')).toBeNull();
+        expect(document.querySelector('[data-tab-content="dashboard"]')!.classList.contains('active')).toBe(true);
+        const inboxPanelFetches = fetchMock.mock.calls.filter(c => String(c[0]).includes('/api/sync/inbox?all=1'));
+        expect(inboxPanelFetches, 'el fallback usó el serverMode viejo (snapshot) si pide el panel del inbox')
+            .toHaveLength(0);
     });
 });
