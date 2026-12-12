@@ -14,6 +14,41 @@ export let activeTabId = null;  // 'dashboard' | 'conexion' | projectId | projec
 export const tabStates = {};    // { [tabId]: { currentProject, filesCurrentPath, ... } }
 
 
+// WR-03 (24.10 review) deps contract, applied uniformly in this module:
+// required accessors/loaders FAIL FAST (TypeError) before any DOM or tab-state
+// mutation; the only optional member is stopPingStatusPolling (guarded at its
+// call sites). Production bags (app.js tabsDeps()) are always complete, so
+// complete-bag behavior is unchanged.
+function requireDeps(deps, names, owner) {
+    for (const name of names) {
+        if (typeof deps[name] !== 'function') {
+            throw new TypeError(`${owner} requires a complete deps bag (missing ${name})`);
+        }
+    }
+}
+
+function isServerMode(deps) {
+    return deps.getServerMode ? deps.getServerMode() : deps.serverMode;
+}
+
+function requiredLoadersFor(tabId, deps) {
+    if (tabId === 'dashboard') {
+        const loaders = ['loadDashboard', 'refreshInboxBadge', 'loadParkingInTransitPanel', 'startParkingInTransitPolling'];
+        if (isServerMode(deps)) loaders.push('loadPendingInboxPanel', 'startInboxPolling');
+        return loaders;
+    }
+    if (tabId === 'conexion') return ['loadNetwork', 'loadAcercaDe', 'loadIdentityCard', 'loadContacts', 'loadIncomingShares'];
+    if (tabId === 'actividad') return [];
+    if (tabId.startsWith('project-remote-')) return ['loadRemoteProjectTabData'];
+    return ['loadProjectTabData'];
+}
+
+function requireServerModeSource(deps, owner) {
+    if (typeof deps.getServerMode !== 'function' && !('serverMode' in deps)) {
+        throw new TypeError(`${owner} requires a complete deps bag (missing getServerMode/serverMode)`);
+    }
+}
+
 // 23.17-05 (ARIA tabs decision, in English per repo convention): switchTab only
 // swaps the `active` class between [data-tab-content] panels of this same
 // document — it never changes a route. The view bar is therefore a tablist
@@ -21,6 +56,11 @@ export const tabStates = {};    // { [tabId]: { currentProject, filesCurrentPath
 // The discarded alternative was the navigation pattern, rejected because this
 // is an in-place panel switch, no route change.
 export function switchTab(tabId, deps = {}) {
+    // Validate BEFORE touching tab state or the DOM (WR-03): a partial bag
+    // must never leave the UI half-switched.
+    requireDeps(deps, ['getCurrentProject', 'setCurrentProject', 'getFilesCurrentPath', 'setFilesCurrentPath', ...requiredLoadersFor(tabId, deps)], 'switchTab');
+    if (tabId === 'dashboard') requireServerModeSource(deps, 'switchTab');
+
     const prevTabId = activeTabId;
 
     if (prevTabId && tabStates[prevTabId] && prevTabId !== 'dashboard' && prevTabId !== 'conexion') {
@@ -78,6 +118,11 @@ export function switchTab(tabId, deps = {}) {
 }
 
 export function loadTabData(tabId, deps = {}) {
+    // Fail fast before invoking any loader (WR-03), so a partial bag cannot
+    // run half the branch's loaders and then throw.
+    requireDeps(deps, requiredLoadersFor(tabId, deps), 'loadTabData');
+    if (tabId === 'dashboard') requireServerModeSource(deps, 'loadTabData');
+
     if (tabId === 'dashboard') {
         // 23.1-02: loadDashboard dispara loadServerDashboard cuando serverMode,
         // evitando la carga doble de antes (aquí + dentro de loadDashboard).
@@ -87,7 +132,7 @@ export function loadTabData(tabId, deps = {}) {
         deps.startParkingInTransitPolling();
         // 23.8-05: en modo servidor el panel del inbox se refresca al entrar al
         // dashboard (el polling vive detrás de inboxPollingStarted, sin duplicar).
-        if (deps.getServerMode ? deps.getServerMode() : deps.serverMode) {
+        if (isServerMode(deps)) {
             deps.loadPendingInboxPanel();
             deps.startInboxPolling();
         }

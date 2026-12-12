@@ -152,6 +152,19 @@ describe('checkAuth', () => {
         expect(paint).toHaveBeenCalledTimes(1);
     });
 
+    it('WR-03: a partial bag fails fast before seeding, painting or fetching', () => {
+        const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
+        vi.stubGlobal('fetch', fetchMock);
+        const setCurrentUser = vi.fn();
+
+        expect(() => checkAuth({ setCurrentUser })).toThrow(TypeError);
+        expect(() => checkAuth({ updateUserDisplay: vi.fn() })).toThrow(TypeError);
+        expect(() => checkAuth()).toThrow(TypeError);
+
+        expect(setCurrentUser).not.toHaveBeenCalled();
+        expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('a rejected profile fetch is swallowed (optimistic user kept, no unhandled rejection)', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down'); }));
         const { deps, setCurrentUser, paint } = makeCheckAuthDeps();

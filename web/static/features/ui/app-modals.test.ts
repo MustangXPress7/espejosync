@@ -97,6 +97,20 @@ describe('showProfileModal', () => {
         expect((document.getElementById('profile-identity-token') as HTMLInputElement).value).toBe('did:ed25519:TOKEN');
     });
 
+    it('WR-03: a partial bag fails fast before touching the modal (no silent skips)', () => {
+        const deps = makeDeps();
+        (document.getElementById('profile-name') as HTMLInputElement).value = 'previous';
+        const modal = document.getElementById('profile-modal') as HTMLElement;
+
+        expect(() => modals.showProfileModal({ getCurrentUser: deps.getCurrentUser })).toThrow(TypeError);
+        expect(() => modals.showProfileModal()).toThrow(TypeError);
+
+        expect((document.getElementById('profile-name') as HTMLInputElement).value).toBe('previous');
+        expect(modal.classList.contains('active')).toBe(false);
+        expect(deps.trapFocus).not.toHaveBeenCalled();
+        expect(deps.fetchIdentity).not.toHaveBeenCalled();
+    });
+
     it('closes through closeModal and returns focus to the invoker', async () => {
         const trigger = document.getElementById('btn-perfil') as HTMLElement;
         trigger.focus();

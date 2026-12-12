@@ -70,27 +70,32 @@ export function handleMobileUserMenuClose() {
  * Open the profile modal: prefill the visible name, remember the invoker
  * for focus return (consumed by closeModal in ui/modal-dropdown.js), trap
  * focus and show the device identity token beside the name.
- * @param {{getCurrentUser?: () => ({username?: string, display_name?: string}|null),
- *          trapFocus?: (el: Element) => void,
- *          fetchIdentity?: () => Promise<{user_id?: string}|null>}} deps
+ * @param {{getCurrentUser: () => ({username?: string, display_name?: string}|null),
+ *          trapFocus: (el: Element) => void,
+ *          fetchIdentity: () => Promise<{user_id?: string}|null>}} deps
  */
 export function showProfileModal(deps = {}) {
-    const currentUser = deps.getCurrentUser ? deps.getCurrentUser() : null;
+    // WR-03 (24.10 review) deps contract: a partial bag fails fast BEFORE
+    // touching the DOM — no silent skips of trapFocus/fetchIdentity and no
+    // half-open modal. The production modalsDeps() bag is always complete;
+    // semantics for complete bags are unchanged.
+    if (typeof deps.getCurrentUser !== 'function' || typeof deps.trapFocus !== 'function' || typeof deps.fetchIdentity !== 'function') {
+        throw new TypeError('showProfileModal requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)');
+    }
+    const currentUser = deps.getCurrentUser();
     document.getElementById('profile-name').value = currentUser ? (currentUser.display_name || currentUser.username) : '';
     const modal = document.getElementById('profile-modal');
     const trigger = document.activeElement;
     if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
     modal.classList.add('active');
-    if (deps.trapFocus) deps.trapFocus(modal);
+    deps.trapFocus(modal);
     document.getElementById('profile-name').focus();
     // 22.8-05 R11: show the device token beside the visible name so the user
     // learns that renaming does not rotate their identity.
-    if (deps.fetchIdentity) {
-        deps.fetchIdentity().then((identity) => {
-            const tokenEl = document.getElementById('profile-identity-token');
-            if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : '';
-        });
-    }
+    deps.fetchIdentity().then((identity) => {
+        const tokenEl = document.getElementById('profile-identity-token');
+        if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : '';
+    });
 }
 
 /**

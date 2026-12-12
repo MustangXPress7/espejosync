@@ -4698,7 +4698,35 @@ function renderPendingProjectShares(pending, deps = {}) {
 var openTabs = [];
 var activeTabId = null;
 var tabStates = {};
+function requireDeps(deps, names, owner) {
+  for (const name of names) {
+    if (typeof deps[name] !== "function") {
+      throw new TypeError(`${owner} requires a complete deps bag (missing ${name})`);
+    }
+  }
+}
+function isServerMode(deps) {
+  return deps.getServerMode ? deps.getServerMode() : deps.serverMode;
+}
+function requiredLoadersFor(tabId, deps) {
+  if (tabId === "dashboard") {
+    const loaders = ["loadDashboard", "refreshInboxBadge", "loadParkingInTransitPanel", "startParkingInTransitPolling"];
+    if (isServerMode(deps)) loaders.push("loadPendingInboxPanel", "startInboxPolling");
+    return loaders;
+  }
+  if (tabId === "conexion") return ["loadNetwork", "loadAcercaDe", "loadIdentityCard", "loadContacts", "loadIncomingShares"];
+  if (tabId === "actividad") return [];
+  if (tabId.startsWith("project-remote-")) return ["loadRemoteProjectTabData"];
+  return ["loadProjectTabData"];
+}
+function requireServerModeSource(deps, owner) {
+  if (typeof deps.getServerMode !== "function" && !("serverMode" in deps)) {
+    throw new TypeError(`${owner} requires a complete deps bag (missing getServerMode/serverMode)`);
+  }
+}
 function switchTab(tabId, deps = {}) {
+  requireDeps(deps, ["getCurrentProject", "setCurrentProject", "getFilesCurrentPath", "setFilesCurrentPath", ...requiredLoadersFor(tabId, deps)], "switchTab");
+  if (tabId === "dashboard") requireServerModeSource(deps, "switchTab");
   const prevTabId = activeTabId;
   if (prevTabId && tabStates[prevTabId] && prevTabId !== "dashboard" && prevTabId !== "conexion") {
     tabStates[prevTabId].currentProject = deps.getCurrentProject();
@@ -4740,12 +4768,14 @@ function switchTab(tabId, deps = {}) {
   saveTabs();
 }
 function loadTabData(tabId, deps = {}) {
+  requireDeps(deps, requiredLoadersFor(tabId, deps), "loadTabData");
+  if (tabId === "dashboard") requireServerModeSource(deps, "loadTabData");
   if (tabId === "dashboard") {
     deps.loadDashboard();
     deps.refreshInboxBadge();
     deps.loadParkingInTransitPanel();
     deps.startParkingInTransitPolling();
-    if (deps.getServerMode ? deps.getServerMode() : deps.serverMode) {
+    if (isServerMode(deps)) {
       deps.loadPendingInboxPanel();
       deps.startInboxPolling();
     }
@@ -5050,20 +5080,21 @@ function handleMobileUserMenuClose() {
   if (overlay) overlay.classList.add("hidden");
 }
 function showProfileModal(deps = {}) {
-  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
+  if (typeof deps.getCurrentUser !== "function" || typeof deps.trapFocus !== "function" || typeof deps.fetchIdentity !== "function") {
+    throw new TypeError("showProfileModal requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)");
+  }
+  const currentUser2 = deps.getCurrentUser();
   document.getElementById("profile-name").value = currentUser2 ? currentUser2.display_name || currentUser2.username : "";
   const modal = document.getElementById("profile-modal");
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  if (deps.trapFocus) deps.trapFocus(modal);
+  deps.trapFocus(modal);
   document.getElementById("profile-name").focus();
-  if (deps.fetchIdentity) {
-    deps.fetchIdentity().then((identity) => {
-      const tokenEl = document.getElementById("profile-identity-token");
-      if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
-    });
-  }
+  deps.fetchIdentity().then((identity) => {
+    const tokenEl = document.getElementById("profile-identity-token");
+    if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
+  });
 }
 function getCurrentUserName(deps = {}) {
   const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
@@ -5072,6 +5103,9 @@ function getCurrentUserName(deps = {}) {
 
 // web/static/features/auth/auth-session.js
 function checkAuth(deps = {}) {
+  if (typeof deps.setCurrentUser !== "function" || typeof deps.updateUserDisplay !== "function") {
+    throw new TypeError("checkAuth requires a complete auth deps bag (setCurrentUser, updateUserDisplay)");
+  }
   deps.setCurrentUser({ id: 1, username: "Operador" });
   fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
     if (data && data.id) {

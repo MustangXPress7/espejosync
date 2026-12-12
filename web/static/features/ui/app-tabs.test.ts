@@ -281,6 +281,34 @@ describe('switchTab', () => {
     });
 });
 
+describe('WR-03 partial-bag contract (fail fast before mutation)', () => {
+    it('switchTab with a partial bag throws TypeError and leaves DOM/tab state untouched', () => {
+        const { deps } = makeDeps();
+        tabs.openProjectTab(7, 'Uno', deps);
+        const panel = document.querySelector('[data-tab-content="project-7"]') as HTMLElement;
+        expect(tabs.activeTabId).toBe('project-7');
+
+        // Missing a dashboard loader…
+        expect(() => tabs.switchTab('dashboard', { ...deps, loadDashboard: undefined })).toThrow(TypeError);
+        // …or missing the core accessors entirely.
+        expect(() => tabs.switchTab('dashboard', { getCurrentProject: deps.getCurrentProject })).toThrow(TypeError);
+        expect(() => tabs.switchTab('dashboard')).toThrow(TypeError);
+
+        // Nothing mutated: still on the project tab, panel still active/visible.
+        expect(tabs.activeTabId).toBe('project-7');
+        expect(panel.classList.contains('active')).toBe(true);
+        expect(panel.hidden).toBe(false);
+    });
+
+    it('loadTabData validates before invoking any loader, not just the first missing one', () => {
+        const { deps } = makeDeps();
+        const partial = { ...deps, refreshInboxBadge: undefined };
+
+        expect(() => tabs.loadTabData('dashboard', partial)).toThrow(TypeError);
+        expect(deps.loadDashboard).not.toHaveBeenCalled();
+    });
+});
+
 describe('real button clicks through the captured bag (WR-02)', () => {
     it('clicking a rendered tab button switches to it (btn.onclick captured at creation)', () => {
         const { deps } = makeDeps();

@@ -28,10 +28,17 @@
  * Seed the optimistic user, repaint it, then adopt the real profile when
  * the cookie-backed GET resolves. `currentUser` is app.js-owned, so writes
  * cross via setCurrentUser and repaints via updateUserDisplay.
- * @param {{setCurrentUser?: (user: {id: number, username: string, display_name?: string}) => void,
- *          updateUserDisplay?: () => void}} deps
+ * @param {{setCurrentUser: (user: {id: number, username: string, display_name?: string}) => void,
+ *          updateUserDisplay: () => void}} deps
  */
 export function checkAuth(deps = {}) {
+    // WR-03 (24.10 review) deps contract: a partial bag fails fast BEFORE
+    // seeding the optimistic user, fetching the profile or painting, so the
+    // boot line `if (!checkAuth()) return;` never dies mid-mutation. The
+    // production authDeps() bag is always complete; semantics unchanged.
+    if (typeof deps.setCurrentUser !== 'function' || typeof deps.updateUserDisplay !== 'function') {
+        throw new TypeError('checkAuth requires a complete auth deps bag (setCurrentUser, updateUserDisplay)');
+    }
     deps.setCurrentUser({ id: 1, username: 'Operador' });
     fetch('/api/user/profile', { credentials: 'same-origin' })
         .then(r => r.ok ? r.json() : null)
