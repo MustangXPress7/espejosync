@@ -463,6 +463,26 @@ describe('showInviteToProjectModal', () => {
         expect(deps.trapFocus).not.toHaveBeenCalled();
     });
 
+    it('consults getCurrentProject at show time (live getter behind one bag)', async () => {
+        const { modal, folder } = seedInviteDom();
+        let proj: { id: number } | null = null;
+        const deps = makeProjectDeps({ getCurrentProject: () => proj });
+
+        await modals.showInviteToProjectModal(deps);
+        expect(modal.classList.contains('active')).toBe(false);
+        expect(deps.resetInviteKnownMember).not.toHaveBeenCalled();
+
+        // Same bag, flipped backing state — the getter is read at show
+        // time, mirroring modalsDeps()' live getter in app.js.
+        proj = { id: 7 };
+        await modals.showInviteToProjectModal(deps);
+
+        expect(deps.resetInviteKnownMember).toHaveBeenCalledTimes(1);
+        expect(folder.value).toBe('/');
+        expect(modal.classList.contains('active')).toBe(true);
+        expect(deps.trapFocus).toHaveBeenCalledWith(modal);
+    });
+
     it('WR-03: a partial bag rejects with TypeError before any reset or DOM change', async () => {
         const { modal, folder } = seedInviteDom();
         const deps = makeProjectDeps({ trapFocus: undefined });
@@ -577,6 +597,28 @@ describe('RemotePurgeModal', () => {
         // The overlay removes itself after the dismiss fade (150ms).
         await new Promise((resolve) => setTimeout(resolve, 200));
         expect(document.body.contains(overlay)).toBe(false);
+    });
+
+    it('resolves "everything" only on the destructive button, with HTML-special input escaped', async () => {
+        ensureRaf();
+        const deps = makeProjectDeps();
+        const projectName = '<img src=x onerror="alert(1)">&"\'';
+        const localPath = 'C:\\<b>x</b>&"\'';
+
+        const promise = modals.RemotePurgeModal.show(projectName, localPath, { incoming_changes: 1 }, deps);
+        const overlay = purgeOverlay();
+
+        // Escaping is asserted, not just exercised: no element is
+        // injected and the title/path render the literals as text.
+        expect(overlay.querySelector('img')).toBeNull();
+        expect(overlay.querySelector('b')).toBeNull();
+        expect(document.getElementById('purge-title')!.textContent).toBe(`Quitar "${projectName}"`);
+        expect(overlay.querySelector('code')!.textContent).toBe(localPath);
+        expect(overlay.textContent).toContain('1 cambio(s) entrante(s)');
+
+        (overlay.querySelector('[data-scope="everything"]') as HTMLElement).click();
+        await expect(promise).resolves.toBe('everything');
+        expect(deps.releaseFocusTrap).toHaveBeenCalledWith(overlay);
     });
 
     it('cancel (empty scope) resolves null — no scope, no deletion', async () => {
