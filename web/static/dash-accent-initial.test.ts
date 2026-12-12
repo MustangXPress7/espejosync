@@ -10,7 +10,9 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+// 24.14-03: the dashboard card templates + repaint hydrator moved to
+// projects-dashboard.js; the slices below read the owning module.
+const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
 // D-24.10-01: the project-tab template moved to features/ui/app-tabs.js.
 const tabs = readFileSync(resolve(process.cwd(), 'web/static/features/ui/app-tabs.js'), 'utf8');
 // 24.11-03: updateProjectServerToggle body moved to server-share.js.

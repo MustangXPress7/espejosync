@@ -5,6 +5,13 @@
  * Evidencia real: click en el botón que llama a forceSyncProject.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+// 24.14-03: forceSyncProject lives in projects-dashboard.js (no window.*
+// slice); the click binder below wires the same body the dashboard uses.
+import { forceSyncProject } from './features/projects/projects-dashboard.js';
+// projects-dashboard.js cycles through app-tabs.js, which imports the
+// TypeScript-flavoured detail.js (only esbuild's loader transpiles it);
+// the force-sync flow never opens detail rules, so stub that seam.
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -47,7 +54,7 @@ describe('EXTRA2 — refresco inmediato del estado pendiente', () => {
             <button id="send">Forzar envío</button>
         `;
         (document.getElementById('send') as HTMLElement).addEventListener('click', () => {
-            (window as any).forceSyncProject(7);
+            forceSyncProject(7);
         });
     });
 
@@ -120,7 +127,9 @@ describe('EXTRA2 — refresco inmediato del estado pendiente', () => {
     });
 
     it('los dos caminos de envío piden el refresco tras su 2xx', () => {
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+        // 24.14-03: forceSyncProject moved to projects-dashboard.js; the
+        // same after-2xx refresh pins now read the owning module.
+        const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
         const actions = readFileSync(resolve(process.cwd(), 'web/static/features/sync/transfer-actions.js'), 'utf8');
         const forceSync = app.slice(app.indexOf('async function forceSyncProject('), app.indexOf('async function forceSyncProject(') + 1600);
         const push = actions.slice(actions.indexOf('export async function pushRemoteChanges('), actions.indexOf('export async function pushRemoteChanges(') + 2400);

@@ -70,11 +70,11 @@ beforeEach(async () => {
     tabs = await import('./app-tabs.js');
     vi.clearAllMocks();
     conexionEvents = 0;
-    document.addEventListener('espejo:load-conexion-data', onConexionBridge);
+    document.addEventListener('espejo:load-connections-data', onConexionBridge);
 });
 
 afterEach(() => {
-    document.removeEventListener('espejo:load-conexion-data', onConexionBridge);
+    document.removeEventListener('espejo:load-connections-data', onConexionBridge);
 });
 
 describe('tab creation', () => {

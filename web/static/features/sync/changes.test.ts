@@ -56,10 +56,15 @@ vi.mock('../../ui/confirm.js', () => ({ confirmDangerous: vi.fn() }));
 // transpiles, so this suite (which never opens a modal) stubs the seam instead
 // of asking vitest to parse interface declarations.
 vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-03: changes.js imports trapFocus from modal-dropdown.js for the
+// espejo:open-changes receiver; that module registers a document listener
+// at import time, so this node-env suite stubs the seam like modal.js above.
+vi.mock('../../ui/modal-dropdown.js', () => ({ trapFocus: vi.fn() }));
 
 // Minimal DOM stub so panelContainer()/render() don't blow up under node
 Object.defineProperty(globalThis, 'document', {
 	value: {
+		addEventListener: vi.fn(),
 		getElementById: () => null,
 		createElement: () => {
 			let html = '';

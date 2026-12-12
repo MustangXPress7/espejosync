@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+// 24.14-03: the dashboard card templates + lock hydrator moved to
+// projects-dashboard.js; every slice below reads the owning module.
+const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
 const css = readFileSync(resolve(process.cwd(), 'web/static/style.css'), 'utf8');
 
 /** Body of the first CSS rule whose selector list contains `marker`. */
@@ -91,7 +93,10 @@ describe('estado de bloqueo en el dashboard del propietario', () => {
 		const hosted = app.match(/<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server"[^`]*`/)?.[0] || '';
 		expect(hosted, 'falta la plantilla de proyecto alojado').not.toBe('');
 		expect(hosted).toContain('En servidor');
-		expect(hosted).toContain('revokeFromServer(${p.id})');
+		// 24.14-03: the revoke click travels as data-action + dataset context
+		// (projects-actions routes it to the same revokeFromServer body).
+		expect(hosted).toContain('data-action="projects-revoke-server"');
+		expect(hosted).toContain('data-project-id="${p.id}"');
 		expect(hosted).not.toContain('disabled');
 		expect(hosted).not.toContain('dash-send-accent');
 		expect(hosted).not.toContain('is-lock-blocked');

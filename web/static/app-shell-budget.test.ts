@@ -49,12 +49,16 @@ const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) 
 // 24.14-02 Task 3: lowered to the pre-declared P02 ceilings (lines 9900,
 // functions 320, windowApp 160, productive on* 60) after the files domain
 // migration (final measured 9442 / 309 / 159 / 52).
+// 24.14-03 Task 3: lowered to the pre-declared P03 ceilings (lines 8500,
+// functions 255, windowApp 125, productive on* 38) after the
+// projects/tabs/dashboard migration and the app-tabs zero-inline
+// conversion (final measured 7070 / 239 / 121 / 14).
 const BUDGET = {
-	lines: 9900,
-	functions: 320,
-	windowApp: 160,
+	lines: 8500,
+	functions: 255,
+	windowApp: 125,
 	windowFeatures: 7,
-	onStar: 60,
+	onStar: 38,
 	escapeHtml: 1,
 	apiLocal: 0,
 	indexInline: 0,

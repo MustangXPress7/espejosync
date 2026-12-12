@@ -18,7 +18,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = process.cwd();
-const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-03: createProject bodies moved to projects-dashboard.js; the slice
+// now reads the owning module (identical assertions below).
+const destSource = readFileSync(resolve(root, 'web/static/features/projects/projects-dashboard.js'), 'utf8');
 
 function extractFunction(source: string, name: string): string {
 	const startMarker = `function ${name}(`;
@@ -75,7 +77,7 @@ function makeCreateProject(handlers: Record<string, (path: string, opts?: unknow
 
 	// Real matchCreatedProject extracted from app.js, wrapped to record calls.
 	const realMatchCreatedProject = new Function(
-		`${extractFunction(appSource, 'matchCreatedProject')}; return matchCreatedProject;`,
+		`${extractFunction(destSource, 'matchCreatedProject')}; return matchCreatedProject;`,
 	)();
 	const matchCreatedProject = (list: unknown[], criteria: unknown) => {
 		matchCalls.push({ list, criteria });
@@ -97,14 +99,14 @@ function makeCreateProject(handlers: Record<string, (path: string, opts?: unknow
 	// showToast/api and the harness closeCreatedProject + wrapped match.
 	const realReconcileCreatedProject = new Function(
 		'showToast', 'apiRaw', 'closeCreatedProject', 'matchCreatedProject',
-		`${extractFunction(appSource, 'reconcileCreatedProject')}; return reconcileCreatedProject;`,
+		`${extractFunction(destSource, 'reconcileCreatedProject')}; return reconcileCreatedProject;`,
 	)(showToast, api, closeCreatedProject, matchCreatedProject);
 
 	// Real createProject extracted from app.js, wired to all deps.
 	const createProject = new Function(
 		'apiRaw', 'showToast', 'closeModal', 'markProjectStorageExists', 'loadDashboard',
 		'matchCreatedProject', 'closeCreatedProject', 'reconcileCreatedProject', 'document',
-		`${extractFunction(appSource, 'createProject')}; return createProject;`,
+		`${extractFunction(destSource, 'createProject')}; return createProject;`,
 	)(
 		api, showToast, closeModal, markProjectStorageExists, loadDashboard,
 		matchCreatedProject, closeCreatedProject, realReconcileCreatedProject, document,

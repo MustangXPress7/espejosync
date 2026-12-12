@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = process.cwd();
-const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-03: deleteProject body moved to projects-dashboard.js; the slice
+// now reads the owning module (identical assertions below).
+const destSource = readFileSync(resolve(root, 'web/static/features/projects/projects-dashboard.js'), 'utf8');
 // 24.11-03: revokeFromServer body moved to server-share.js; the slice now
 // reads the owning module (identical assertions below).
 const shareSource = readFileSync(resolve(root, 'web/static/features/server/server-share.js'), 'utf8');
@@ -42,7 +44,7 @@ function makeDeleteProject(remoteRows: unknown[], revokeFn?: (...args: unknown[]
 		'closeTab',
 		'activeTabId',
 		'revokeFromServer',
-		`${extractFunction(appSource, 'deleteProject')}; return deleteProject;`,
+		`${extractFunction(destSource, 'deleteProject')}; return deleteProject;`,
 	)(
 		async (path: string, options?: { method?: string }) => {
 			calls.push({ path, options });

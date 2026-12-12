@@ -282,7 +282,12 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
         expect(checkAuthIdx).toBeGreaterThan(-1);
         const seg = app.slice(authDepsIdx, checkAuthIdx);
         expect(seg).toContain('getCurrentUser: () => currentUser');
-        expect(seg).toContain('setCurrentUser: (user) => { currentUser = user; }');
+        // 24.14-03: currentUser lowered to app-state.js; the bag passes the
+        // imported setter by shorthand and the live body is pinned there.
+        expect(seg).toContain('setCurrentUser,');
+        const appState = readFileSync(resolve(root, 'web/static/features/shell/app-state.js'), 'utf8');
+        expect(appState).toContain('export function setCurrentUser(v) {');
+        expect(appState).toContain('currentUser = v;');
         // WR-01: the two fields the module contract actually requires —
         // checkAuth fails fast without updateUserDisplay, logout calls
         // deps.lock() unguarded — dropping either silently kills boot /
@@ -321,7 +326,9 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
         // regression pass while the gate session stayed alive.
         expect(lockSeg).toContain("fetch('/api/gate/lock', { method: 'POST', credentials: 'same-origin' })");
         expect(lockSeg).toContain("localStorage.removeItem('user')");
-        expect(lockSeg).toContain('currentUser = null;');
+        // 24.14-03: the state let lives in app-state.js; lock() clears it
+        // through the imported setter (same clearing request above).
+        expect(lockSeg).toContain('setCurrentUser(null);');
         expect(lockSeg).toContain("window.location.href = '/gate';");
         // Operation order: stored user removed before the redirect makes
         // the remaining statements unreachable.

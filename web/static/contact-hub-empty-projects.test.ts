@@ -7,6 +7,9 @@ const source = () => readFileSync(resolve(process.cwd(), 'web/static/app.js'), '
 // assertions now read that module (same pinned strings at the deps seam).
 const dashboardModule = () => readFileSync(resolve(process.cwd(), 'web/static/features/server/server-dashboard.js'), 'utf8');
 const bundle = () => readFileSync(resolve(process.cwd(), 'web/static/dist/app.js'), 'utf8');
+// 24.14-03: buildConnectionsCards moved to projects-dashboard.js; its slice
+// now reads the owning module (identical assertions below).
+const projectsModule = () => readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
 
 describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () => {
     it('renderSharedProjects states the absence instead of omitting the section', () => {
@@ -44,9 +47,9 @@ describe('23.19-05 — D-11: pending contacts never become owners', () => {
 
 describe('23.19-09 — el desplegable existente sirve también a colaboradores', () => {
     it('buildConnectionsCards fetches shared-projects for every contact and renders the hub in the existing dropdown', () => {
-        const app = source();
+        const app = projectsModule();
         const start = app.indexOf('async function buildConnectionsCards');
-        const end = app.indexOf('// Bind Desvincularse + invite buttons');
+        const end = app.indexOf('export function bindConnectionsCards(container) {');
         expect(start).toBeGreaterThan(-1);
         expect(end).toBeGreaterThan(start);
         const builder = app.slice(start, end);

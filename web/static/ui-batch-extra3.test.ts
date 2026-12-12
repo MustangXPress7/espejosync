@@ -7,6 +7,13 @@
  * acentos a la vez. Evidencia real: dos clicks sobre el switch de bloqueo.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+// 24.14-03: lockProject lives in projects-dashboard.js (no window.* slice);
+// the click binder below wires the same body the dashboard uses in app.js.
+import { lockProject } from './features/projects/projects-dashboard.js';
+// projects-dashboard.js cycles through app-tabs.js, which imports the
+// TypeScript-flavoured detail.js (only esbuild's loader transpiles it);
+// the lock flow never opens detail rules, so stub that seam.
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -66,10 +73,10 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
             <button id="pd-btn-send-server-project-7" class="dash-host-toggle dash-send-accent" data-send-server-project="7"
                     role="switch" aria-checked="false"></button>
         `;
-        // El bundle expone lockProject en window; se enlaza con un listener real
-        // para que el click sea el mismo camino que en la SPA.
+        // lockProject se enlaza con un listener real (el mismo cuerpo que
+        // enlaza loadDashboard en la SPA) para que el click sea el mismo camino.
         document.querySelectorAll('[data-lock-project="7"]').forEach(btn => {
-            btn.addEventListener('click', () => (window as any).lockProject(7, btn));
+            btn.addEventListener('click', () => lockProject(7, btn));
         });
         Object.defineProperty(globalThis, 'fetch', {
             configurable: true,
@@ -136,7 +143,9 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
     });
 
     it('el bloqueo y el desbloqueo pasan por un único hidratador y el test usa clicks reales', () => {
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+        // 24.14-03: lockProject/syncLockedUi moved to projects-dashboard.js;
+        // the same single-hydrator pins now read the owning module.
+        const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
         const source = readFileSync(resolve(process.cwd(), 'web/static/ui-batch-extra3.test.ts'), 'utf8');
 
         const lockAt = app.indexOf('async function lockProject(');

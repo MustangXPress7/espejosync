@@ -133,6 +133,11 @@ export function formatLastChecked(iso) {
     return 'hace ' + Math.floor(secs / 3600) + ' h';
 }
 
+// Member-revoke confirm target: module state handed from the sidebar
+// revoke click binder to confirmRevokeMember (24.14-03; formerly a
+// window.* slot, now that both sides live in this module).
+let revokeTarget = null;
+
 // Ping polling locals (moved with the ping series from app.js).
 let pingStatusPollInterval = null;
 let lastKnownPingAt = null;
@@ -1338,7 +1343,7 @@ export async function loadMembersSidebar(tabId) {
         console.debug('[22.10-03 members] tab=%s project=%s members=%d authority=%s owner=%s me=%s revokeExposed=%s',
             tabId, project.id, (members || []).length, authorityMembers,
             project.owner_id, currentUser && currentUser.id,
-            typeof window.confirmRevokeMember === 'function');
+            typeof confirmRevokeMember === 'function');
 
         let html = '';
 
@@ -1554,7 +1559,7 @@ export async function loadMembersSidebar(tabId) {
                 const userId = parseInt(e.currentTarget.dataset.userId, 10);
                 const userName = e.currentTarget.dataset.userName;
                 // Store target info for the confirm handler
-                window._revokeTarget = { userId, userName, projectId: project.id };
+                revokeTarget = { userId, userName, projectId: project.id };
                 // Populate modal with member name
                 const nameEl = document.getElementById('revoke-member-name');
                 if (nameEl) nameEl.textContent = userName;
@@ -1670,7 +1675,7 @@ export async function loadMembersSidebar(tabId) {
 }
 
 export async function confirmRevokeMember() {
-    const target = window._revokeTarget;
+    const target = revokeTarget;
     if (!target || !currentProject) {
         closeModal('revoke-member-modal');
         return;
@@ -1703,7 +1708,7 @@ export async function confirmRevokeMember() {
     } catch (err) {
         showToast('Error de conexión: ' + err.message, 'error');
     }
-    window._revokeTarget = null;
+    revokeTarget = null;
 }
 
 export function showExclusionsWindow() {

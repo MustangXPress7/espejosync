@@ -7,6 +7,13 @@
  * primer render, bloqueo, desbloqueo y repintado con clase obsoleta.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+// 24.14-03: lockProject lives in projects-dashboard.js (no window.* slice);
+// the click binder below wires the same body the dashboard uses.
+import { lockProject } from './features/projects/projects-dashboard.js';
+// projects-dashboard.js cycles through app-tabs.js, which imports the
+// TypeScript-flavoured detail.js (only esbuild's loader transpiles it);
+// the lock flow never opens detail rules, so stub that seam.
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -90,7 +97,7 @@ describe('EXTRA3 — acento calculado, semáforo estricto a 1280×800', () => {
   beforeEach(() => {
     document.body.innerHTML = markUp(false);
     document.querySelectorAll('[data-lock-project="7"]').forEach((btn) => {
-      btn.addEventListener('click', () => (window as any).lockProject(7, btn));
+      btn.addEventListener('click', () => lockProject(7, btn));
     });
     Object.defineProperty(globalThis, 'fetch', {
       configurable: true,

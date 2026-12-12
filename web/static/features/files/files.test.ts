@@ -21,6 +21,9 @@ const filesActions = read('web/static/features/files/files-actions.js');
 const app = read('web/static/app.js');
 const appTabs = read('web/static/features/ui/app-tabs.js');
 const appState = read('web/static/features/shell/app-state.js');
+// 24.14-03: the bulk-search input/keydown delegation moved with the
+// projects domain into projects-actions.js (it owns the project-tab toolbar).
+const projectsActions = read('web/static/features/projects/projects-actions.js');
 
 const onStar = (src: string) => (src.match(/\son(click|input|change|keydown|keyup|submit|focus|blur)\s*=/g) || []).length;
 
@@ -102,7 +105,7 @@ describe('files domain gate (24.14-02)', () => {
 		expect(appTabs).toContain('data-action="files-bulk-edit" data-tab-id="${tabId}"');
 		expect(appTabs).toContain('data-bulk-action="delete"');
 		expect(appTabs).toContain('data-action="files-toggle-select-all" data-tab-id="${tabId}"');
-		expect(filesActions).toContain("closest('[data-bulk-search]')");
+		expect(projectsActions).toContain("closest('[data-bulk-search]')");
 		expect(filesActions).toContain("closest('tr[data-file-dir]')");
 	});
 });

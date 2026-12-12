@@ -168,7 +168,8 @@ import {
     loadDashboard, loadMembersSidebar, formatLastChecked, outgoingContactInvites,
     dispatchOpenChanges, isOwnedByMe, hubCapacityReason, hubAdmissionCapabilities,
     isProjectLockedState, resetInviteKnownMember, browsePickerState,
-    refreshBrowseSuggestions, shortContactDID, shortContactURL, inviteContact,
+    markBrowsePath, refreshBrowseSuggestions, shortContactDID, shortContactURL, inviteContact,
+    updateActivityBadge,
 } from './features/projects/projects-dashboard.js';
 import { initProjectsActions } from './features/projects/projects-actions.js';
 // D-24.10-02: profile modal + mobile user menu + dialog-close helpers live in
@@ -1053,7 +1054,7 @@ document.addEventListener('espejo:load-server-dashboard', () => { loadServerDash
 document.addEventListener('espejo:render-connection-blocks', (ev) => {
     renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
 });
-document.addEventListener('espejo:load-conexion-data', () => {
+document.addEventListener('espejo:load-connections-data', () => {
     loadNetwork();
     loadAcercaDe();
     loadIdentityCard();

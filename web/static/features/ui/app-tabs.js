@@ -127,7 +127,7 @@ export function loadTabData(tabId) {
         // Transitional bridge (24.14-03): the conexion loaders still live in
         // app.js; the shell listener runs them synchronously in this same
         // dispatch. 24.14-04 moves the bodies and this branch imports them.
-        document.dispatchEvent(new CustomEvent('espejo:load-conexion-data'));
+        document.dispatchEvent(new CustomEvent('espejo:load-connections-data'));
     } else if (tabId === 'actividad') {
         // 23.17.1-07 (E-4): la pestaña no vuelve a consultar /api/activity;
         // las alertas se ven en el único panel del bus.

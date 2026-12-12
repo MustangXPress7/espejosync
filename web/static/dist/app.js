@@ -7121,6 +7121,7 @@ function formatLastChecked(iso) {
   if (secs < 3600) return "hace " + Math.floor(secs / 60) + " min";
   return "hace " + Math.floor(secs / 3600) + " h";
 }
+var revokeTarget = null;
 var pingStatusPollInterval = null;
 var lastKnownPingAt = null;
 var originalDocumentTitle = document.title;
@@ -7315,7 +7316,7 @@ async function openRemoteChangesModal(remoteId) {
     showToast2("Error al abrir la revisi\xF3n", "error");
   }
 }
-function markBrowsePath2(markId, state, allowMissing) {
+function markBrowsePath(markId, state, allowMissing) {
   const mark = document.getElementById(markId);
   if (!mark) return;
   if (state === null) {
@@ -7347,15 +7348,15 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
   try {
     const resp = await apiRaw("/api/browse?current=" + encodeURIComponent(value), { signal: st.ctl.signal });
     if (!resp.ok) {
-      markBrowsePath2(markId, false, st.allowMissing);
+      markBrowsePath(markId, false, st.allowMissing);
       return;
     }
     const data = await resp.json();
     list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
-    markBrowsePath2(markId, !!data.exists, st.allowMissing);
+    markBrowsePath(markId, !!data.exists, st.allowMissing);
   } catch (e) {
     if (e && e.name === "AbortError") return;
-    markBrowsePath2(markId, false, st.allowMissing);
+    markBrowsePath(markId, false, st.allowMissing);
   }
 }
 async function loadDashboard() {
@@ -7395,7 +7396,7 @@ async function loadDashboard() {
     const totalProjects = projects2.length + remoteJoinedProjects.length;
     document.getElementById("stat-projects").textContent = totalProjects;
     document.getElementById("stat-peers").textContent = peers.length;
-    updateActivityBadge2(activityData.unread || 0);
+    updateActivityBadge(activityData.unread || 0);
     const projContainer = document.getElementById("dash-projects");
     const projectDetails = captureDashboardDetails(projContainer);
     if (projects2.length === 0 && remoteJoinedProjects.length === 0) {
@@ -8132,7 +8133,7 @@ async function loadMembersSidebar(tabId) {
       authorityMembers,
       project.owner_id,
       currentUser && currentUser.id,
-      typeof window.confirmRevokeMember === "function"
+      typeof confirmRevokeMember === "function"
     );
     let html = "";
     if (!members2 || members2.length === 0) {
@@ -8287,7 +8288,7 @@ async function loadMembersSidebar(tabId) {
       btn.addEventListener("click", (e) => {
         const userId = parseInt(e.currentTarget.dataset.userId, 10);
         const userName = e.currentTarget.dataset.userName;
-        window._revokeTarget = { userId, userName, projectId: project.id };
+        revokeTarget = { userId, userName, projectId: project.id };
         const nameEl = document.getElementById("revoke-member-name");
         if (nameEl) nameEl.textContent = userName;
         document.getElementById("revoke-cleanup-pending").checked = false;
@@ -8392,7 +8393,7 @@ async function loadMembersSidebar(tabId) {
   }
 }
 async function confirmRevokeMember() {
-  const target = window._revokeTarget;
+  const target = revokeTarget;
   if (!target || !currentProject) {
     closeModal2("revoke-member-modal");
     return;
@@ -8422,7 +8423,7 @@ async function confirmRevokeMember() {
   } catch (err) {
     showToast2("Error de conexi\xF3n: " + err.message, "error");
   }
-  window._revokeTarget = null;
+  revokeTarget = null;
 }
 function showExclusionsWindow() {
   if (!currentProject) return;
@@ -8887,7 +8888,7 @@ function shortContactURL(url) {
   if (u.length <= 28) return u;
   return u.slice(0, 20) + "\u2026" + u.slice(-6);
 }
-function updateActivityBadge2(count) {
+function updateActivityBadge(count) {
   const badge = document.getElementById("activity-badge");
   if (!badge) return;
   const n = Number(count) || 0;
@@ -9777,7 +9778,7 @@ function loadTabData(tabId) {
       startInboxPolling(inboxDeps());
     }
   } else if (tabId === "conexion") {
-    document.dispatchEvent(new CustomEvent("espejo:load-conexion-data"));
+    document.dispatchEvent(new CustomEvent("espejo:load-connections-data"));
   } else if (tabId === "actividad") {
   } else if (tabId.startsWith("project-remote-")) {
     loadRemoteProjectTabData(tabId);
@@ -11776,7 +11777,7 @@ document.addEventListener("espejo:load-server-dashboard", () => {
 document.addEventListener("espejo:render-connection-blocks", (ev) => {
   renderConnectionBlocks3(ev && ev.detail ? ev.detail.remoteProjects : []);
 });
-document.addEventListener("espejo:load-conexion-data", () => {
+document.addEventListener("espejo:load-connections-data", () => {
   loadNetwork();
   loadAcercaDe();
   loadIdentityCard();

@@ -43,6 +43,27 @@ import { bindShareCardActions } from '../network/share-card.js';
 import { partitionPendingShares } from './pending-invites.js';
 import { loadTabData } from '../ui/app-tabs.js';
 
+// 24.14-03: app-tabs.js imports initProjectDetailRules from the owning
+// detail.js (no window.* read) and its project loaders from
+// projects-dashboard.js. detail.js is TypeScript-flavoured JS that only
+// esbuild's loader transpiles, so this suite stubs that seam (the inbox
+// branch under test never opens project detail rules).
+vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+
+// 24.14-03: app-tabs.js imports its page loaders from the owning modules
+// (no deps bag). This suite only drives the dashboard branch, so the
+// projects-dashboard loader is a module-mock spy; the inbox badge still
+// paints through the real refreshInboxBadge via apiRaw/fetch below.
+const projectsMocks = vi.hoisted(() => ({ loadDashboard: vi.fn() }));
+vi.mock('../projects/projects-dashboard.js', () => ({
+    loadDashboard: projectsMocks.loadDashboard,
+    loadProjectTabData: vi.fn(),
+    loadRemoteProjectTabData: vi.fn(),
+    stopPingStatusPolling: vi.fn(),
+    shortContactDID: (d: string) => String(d || '').slice(0, 12),
+    cancelParkingEntry: vi.fn(),
+}));
+
 const root = resolve(process.cwd());
 
 function jsonResponse(body: unknown): Response {
@@ -290,26 +311,27 @@ describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
     });
 
     it('dashboard zero-arg path through the real loadTabData paints the badge via the adapter', async () => {
-        const fakeApi = vi.fn(async () => jsonResponse({ count: 3 }));
-        const loadDashboard = vi.fn();
-        const loadParkingInTransitPanel = vi.fn();
-        const startParkingInTransitPolling = vi.fn();
-        loadTabData('dashboard', {
-            getServerMode: () => false,
-            loadDashboard,
-            refreshInboxBadge: () => refreshInboxBadge({ api: fakeApi }),
-            loadParkingInTransitPanel,
-            startParkingInTransitPolling,
-        } as any);
-        await vi.waitFor(() => {
-            expect(document.getElementById('inbox-pending-badge')!.textContent).toBe('Inbox 3');
-        });
-        expect(fakeApi).toHaveBeenCalledTimes(1);
-        expect(fakeApi).toHaveBeenCalledWith('/api/sync/inbox?count=1');
+        // 24.14-03: no deps bag — loadTabData('dashboard') takes only the
+        // tab id. The dashboard loader is the projects-dashboard module
+        // mock above; the badge adapter is inboxDeps() inside app-tabs.js,
+        // whose api is apiRaw, so the count arrives through global fetch.
+        projectsMocks.loadDashboard.mockClear();
+        const fakeFetch = vi.fn(async (url: string) => jsonResponse(
+            String(url).includes('/api/sync/inbox?count=1') ? { count: 3 } : { entries: [], count: 0 },
+        ));
+        vi.stubGlobal('fetch', fakeFetch);
+        try {
+            loadTabData('dashboard');
+            await vi.waitFor(() => {
+                expect(document.getElementById('inbox-pending-badge')!.textContent).toBe('Inbox 3');
+            });
+        } finally {
+            vi.unstubAllGlobals();
+        }
+        expect(fakeFetch).toHaveBeenCalledWith('/api/sync/inbox?count=1', expect.anything());
         expect(document.getElementById('inbox-pending-badge')!.classList.contains('hidden')).toBe(false);
-        expect(loadDashboard).toHaveBeenCalledTimes(1);
-        expect(loadParkingInTransitPanel).toHaveBeenCalledTimes(1);
-        expect(startParkingInTransitPolling).toHaveBeenCalledTimes(1);
+        expect(projectsMocks.loadDashboard).toHaveBeenCalledTimes(1);
+        expect(projectsMocks.loadDashboard).toHaveBeenCalledWith();
     });
 });
 
@@ -420,11 +442,19 @@ describe('D-24.12 migration gate (blocks 1-2)', () => {
         }
     });
 
-    it('tabsDeps badge entry is the zero-arg adapter, not the shorthand', () => {
+    it('no tabsDeps bag: dashboard branch uses the zero-arg inboxDeps adapter', () => {
+        // 24.14-03: tabsDeps is dead — app-tabs.js builds its inbox deps
+        // internally (apiRaw + imported loaders) and the dashboard branch
+        // calls the badge refresh through that zero-arg adapter.
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-        const seg = app.split('function tabsDeps()')[1].split('function switchTab')[0];
-        expect(seg).toContain('refreshInboxBadge: () => refreshInboxBadge({ api: apiRaw })');
-        expect(seg).not.toContain('loadDashboard, refreshInboxBadge,');
+        expect(app).not.toContain('function tabsDeps()');
+        const tabs = readFileSync(resolve(root, 'web/static/features/ui/app-tabs.js'), 'utf8');
+        expect(tabs).not.toContain('tabsDeps');
+        expect(tabs).toContain('loadDashboard();');
+        expect(tabs).toContain('_refreshInboxBadge(inboxDeps())');
+        const seg = tabs.split('function inboxDeps()')[1].split('export function switchTab')[0];
+        expect(seg).toContain('api: apiRaw,');
+        expect(seg).toContain('loadDashboard,');
     });
 
     it('inbox-parking.js owns exactly 2 setInterval pollers and app.js none near loadPendingShipments', () => {

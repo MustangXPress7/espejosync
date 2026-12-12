@@ -30,7 +30,9 @@ describe('23.19-fix: una sola ventana «Reglas» con estilo de la app', () => {
         // D-24.10-01: the project-tab template + rules loader moved to
         // features/ui/app-tabs.js; the same assertions now read that module.
         const tabs = read('web/static/features/ui/app-tabs.js');
-        expect(tabs).toContain('id="pd-btn-persistent-${tabId}" onclick="showPersistentPanel(true)" style="padding:2px 8px;">Reglas</button>');
+        // 24.14-03: the inline onclick became data-action + data-show-mark
+        // (projects-actions routes it to the same showPersistentPanel body).
+        expect(tabs).toContain('id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">Reglas</button>');
         expect(tabs).not.toContain('id="pd-extension-rules-${tabId}"');
         expect(tabs).toContain("document.getElementById('rules-extension-content')");
 

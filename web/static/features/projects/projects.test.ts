@@ -16,6 +16,12 @@ const read = (rel: string) => readFileSync(resolve(root, rel), 'utf8');
 const appTabs = read('web/static/features/ui/app-tabs.js');
 const projectsActions = read('web/static/features/projects/projects-actions.js');
 const changes = read('web/static/features/sync/changes.js');
+// 24.14-03 Task 3: the domain gate extends over the destination module and
+// the shell — same literals/endpoints/toasts the pre-migration gates
+// pinned on app.js, now read where the bodies live.
+const app = read('web/static/app.js');
+const dest = read('web/static/features/projects/projects-dashboard.js');
+const appState = read('web/static/features/shell/app-state.js');
 
 const onStar = (src: string) => (src.match(/\son(click|input|change|keydown|keyup|submit|focus|blur)\s*=/g) || []).length;
 
@@ -44,5 +50,73 @@ describe('projects domain gate — Task 2 minimum (24.14-03)', () => {
 		expect(changes).toContain("document.addEventListener('espejo:crown-transfer'");
 		expect(changes).toContain('initChanges(projectId, role)');
 		expect(changes).toContain('requestCrownTransfer();');
+	});
+});
+
+describe('projects domain gate — Task 3 extension (24.14-03)', () => {
+	it('destination owns the dashboard/sidebar bodies; the shell keeps no wrapper', () => {
+		expect(dest).toContain('export async function loadDashboard()');
+		expect(dest).toContain('export async function loadMembersSidebar(tabId)');
+		expect(dest).toContain('export async function createProject()');
+		expect(dest).toContain('export async function deleteProject()');
+		expect(app).not.toContain('async function loadDashboard(');
+		expect(app).not.toContain('async function loadMembersSidebar(');
+		expect(app).not.toContain('function switchTab(');
+		expect(app).not.toContain('function tabsDeps()');
+		expect(appTabs).not.toContain('tabsDeps');
+	});
+
+	it('initProjectsActions registers the domain and the shell invokes it once', () => {
+		expect(projectsActions).toContain('export function initProjectsActions()');
+		expect(projectsActions).toContain('delegateActions(');
+		expect((app.match(/initProjectsActions\(\);/g) || []).length).toBe(1);
+		expect(app).toContain('initProjectsActions();');
+	});
+
+	it('domain act_N keys left the central registry and resolve in projects-actions', () => {
+		for (const key of ['act_4', 'act_13', 'act_79', 'act_94', 'act_95', 'act_97', 'act_99', 'act_101', 'act_105']) {
+			expect(projectsActions).toContain(`['${key}'`);
+			expect(app).not.toContain(`["${key}", function`);
+		}
+	});
+
+	it('no projects/tabs window.* slice remains as domain contract in app.js', () => {
+		for (const name of ['loadDashboard', 'lockProject', 'forceSyncProject', 'openProjectTab', 'deleteProject', 'createProject', 'switchTab', 'loadMembersSidebar', 'openChangesModal']) {
+			expect(app).not.toContain(`window.${name} =`);
+		}
+	});
+
+	it('destination crosses to changes only through the document CustomEvents', () => {
+		expect(dest).toContain("new CustomEvent('espejo:open-changes'");
+		expect(dest).toContain("new CustomEvent('espejo:crown-transfer'");
+		expect(dest).not.toContain('window.openChangesModal');
+		expect(dest).not.toContain('window.openCrownTransfer');
+		expect(appTabs).not.toContain('window.openChangesModal');
+		expect(appTabs).not.toContain('window.openCrownTransfer');
+	});
+
+	it('same endpoints, payloads and post-ack toasts as before the move', () => {
+		expect(dest).toContain("apiRaw('/api/projects/force-sync'");
+		expect(dest).toContain("showToast(hosted ? 'Proyecto eliminado; borrado en servidor solicitado' : 'Proyecto eliminado', 'success')");
+		expect(dest).toContain("'/api/projects/lock'");
+		expect(dest).toContain("'/api/projects/unlock'");
+		expect(dest).toContain("apiRaw('/api/contacts/' + c.id + '/shared-projects')");
+	});
+
+	it('state resides in app-state and no new module imports app.js', () => {
+		expect(appState).toContain('export let currentUser = null;');
+		expect(appState).toContain('export function setCurrentUser(v)');
+		expect(dest).toContain("from '../shell/app-state.js'");
+		expect(projectsActions).toContain("from '../shell/app-state.js'");
+		for (const src of [dest, projectsActions, appTabs]) {
+			expect(src).not.toMatch(/from ['"][^'"]*app\.js['"]/);
+		}
+	});
+
+	it('template context travels in dataset, never interpolated handler code', () => {
+		expect(dest).toContain('data-action="projects-force-sync" data-project-id="${p.id}"');
+		expect(dest).toContain('data-action="projects-revoke-server"');
+		expect(appTabs).toContain('data-action="projects-lock"');
+		expect(appTabs).not.toMatch(/\son(click|input|change|keydown|keyup|submit|focus|blur)\s*=\s*["'][^"']*\$\{/);
 	});
 });
