@@ -293,15 +293,29 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
         expect(act2).toContain('lock(); closeMobileUserMenu();');
 
         const lockSeg = app.split('async function lock()')[1].split('const API_TIMEOUT_MS')[0];
-        expect(lockSeg).toContain("fetch('/api/gate/lock'");
+        // WR-03 (24.13 review): pin the full clearing request — the POST
+        // is the server-side session-clearing primitive; a bare
+        // `fetch('/api/gate/lock'` prefix let a GET/no-credentials
+        // regression pass while the gate session stayed alive.
+        expect(lockSeg).toContain("fetch('/api/gate/lock', { method: 'POST', credentials: 'same-origin' })");
         expect(lockSeg).toContain("localStorage.removeItem('user')");
         expect(lockSeg).toContain('currentUser = null;');
         expect(lockSeg).toContain("window.location.href = '/gate';");
+        // Operation order: stored user removed before the redirect makes
+        // the remaining statements unreachable.
+        expect(lockSeg.indexOf("localStorage.removeItem('user')"))
+            .toBeLessThan(lockSeg.indexOf("window.location.href = '/gate';"));
 
         const statusIdx = app.indexOf('/api/gate/status');
         const guardIdx = app.indexOf('if (!checkAuth()) return;');
         expect(statusIdx).toBeGreaterThan(-1);
         expect(guardIdx).toBeGreaterThan(-1);
         expect(statusIdx).toBeLessThan(guardIdx);
+        // WR-03: the segment between the status fetch and the boot guard
+        // must carry the unlocked handling — string order alone let
+        // deleting `if (!status.unlocked) { redirect; }` stay green.
+        const bootSeg = app.slice(statusIdx, guardIdx);
+        expect(bootSeg).toContain('if (!status.unlocked)');
+        expect(bootSeg).toContain("window.location.href = '/gate';");
     });
 });
