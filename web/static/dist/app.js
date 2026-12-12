@@ -3459,7 +3459,7 @@ async function pushRemoteChanges(id, deps) {
         phase: "push",
         responseStatus: typeof data.status === "string" ? data.status : ""
       };
-      if (deps.pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
+      if ((deps.pushResponseIndicatesCompletion || pushResponseIndicatesCompletion)(pushResp, data)) transferResult.ok = true;
       await deps.loadRemoteProjects();
       await deps.refreshPendingState();
     } else {
@@ -3597,6 +3597,20 @@ async function deleteBackup(id, projectId, deps) {
   } catch (e) {
     deps.showToast("Error de conexi\xF3n: " + e.message, "error");
   }
+}
+function pushResponseIndicatesCompletion(pushResp, data) {
+  if (!pushResp || pushResp.ok !== true) return false;
+  const responseStatus = Number(pushResp.status || 0);
+  if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
+  if (responseStatus === 202) return false;
+  const payload = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  if (payload.status === "queued") return false;
+  if (payload.error) return false;
+  if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
+  if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
+  if (payload.push_completed === true || payload.completed === true) return true;
+  if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
+  return responseStatus === 200;
 }
 
 // web/static/features/sync/sync-toast-setting.js
@@ -10854,20 +10868,6 @@ function renderConnectionPresence(rp) {
     el.title = `Sin se\xF1al: el \xFAltimo intercambio real fue ${rel || "en fecha desconocida"}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.`;
     el.setAttribute("aria-label", `Sin se\xF1al, \xFAltimo intercambio ${rel || "desconocido"}`);
   }
-}
-function pushResponseIndicatesCompletion(pushResp, data) {
-  if (!pushResp || pushResp.ok !== true) return false;
-  const responseStatus = Number(pushResp.status || 0);
-  if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
-  if (responseStatus === 202) return false;
-  const payload = data && typeof data === "object" && !Array.isArray(data) ? data : {};
-  if (payload.status === "queued") return false;
-  if (payload.error) return false;
-  if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
-  if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
-  if (payload.push_completed === true || payload.completed === true) return true;
-  if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
-  return responseStatus === 200;
 }
 async function openProjectFolder(id) {
   try {

@@ -35,6 +35,7 @@ import {
     downloadBackup as _downloadBackup,
     deleteBackup as _deleteBackup,
     cancelParkingEntry as _cancelParkingEntry,
+    pushResponseIndicatesCompletion,
 } from './features/sync/transfer-actions.js';
 
 // Dependency bag built at call time (after all declarations are initialized).
@@ -4590,34 +4591,6 @@ function renderConnectionPresence(rp) {
         el.setAttribute('aria-label', `Sin señal, último intercambio ${rel || 'desconocido'}`);
     }
 }
-
-function pushResponseIndicatesCompletion(pushResp, data) {
-    if (!pushResp || pushResp.ok !== true) return false;
-
-    const responseStatus = Number(pushResp.status || 0);
-    if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
-    if (responseStatus === 202) return false;   // accepted/queued/parking/retry, not transfer completion
-
-    const payload = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
-    if (payload.status === 'queued') return false;
-    if (payload.error) return false;
-    if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
-    if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
-    if (payload.push_completed === true || payload.completed === true) return true;
-    if (
-        payload.status === 'completed' ||
-        payload.status === 'transfer_completed' ||
-        payload.status === 'sync_push_received' ||
-        payload.status === 'sync_push_completed'
-    ) return true;
-
-    // Backend `handleRemoteProjectPush`: 200 is returned only after
-    // `PushChanges` returns without error; 202 is parking/retry/no-changes,
-    // never completed `PushChanges`. `parked` remains parked, never `applied`.
-    return responseStatus === 200;
-}
-
-
 
 async function openProjectFolder(id) {
     try {

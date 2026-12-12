@@ -31,7 +31,7 @@ export async function pushRemoteChanges(id, deps) {
                 phase: 'push',
                 responseStatus: typeof data.status === 'string' ? data.status : '',
             };
-            if (deps.pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
+            if ((deps.pushResponseIndicatesCompletion || pushResponseIndicatesCompletion)(pushResp, data)) transferResult.ok = true;
             await deps.loadRemoteProjects();
             await deps.refreshPendingState();
         } else {
@@ -175,4 +175,30 @@ export async function deleteBackup(id, projectId, deps) {
             deps.showToast('Error al borrar: ' + (err.error || resp.status), 'error');
         }
     } catch (e) { deps.showToast('Error de conexión: ' + e.message, 'error'); }
+}
+
+export function pushResponseIndicatesCompletion(pushResp, data) {
+    if (!pushResp || pushResp.ok !== true) return false;
+
+    const responseStatus = Number(pushResp.status || 0);
+    if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
+    if (responseStatus === 202) return false;   // accepted/queued/parking/retry, not transfer completion
+
+    const payload = data && typeof data === 'object' && !Array.isArray(data) ? data : {};
+    if (payload.status === 'queued') return false;
+    if (payload.error) return false;
+    if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
+    if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
+    if (payload.push_completed === true || payload.completed === true) return true;
+    if (
+        payload.status === 'completed' ||
+        payload.status === 'transfer_completed' ||
+        payload.status === 'sync_push_received' ||
+        payload.status === 'sync_push_completed'
+    ) return true;
+
+    // Backend `handleRemoteProjectPush`: 200 is returned only after
+    // `PushChanges` returns without error; 202 is parking/retry/no-changes,
+    // never completed `PushChanges`. `parked` remains parked, never `applied`.
+    return responseStatus === 200;
 }

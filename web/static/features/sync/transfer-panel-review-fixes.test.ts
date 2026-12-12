@@ -321,7 +321,7 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 });
 
 function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {
-	const source = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function openProjectFolder');
+	const source = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
 	return new Function(`${source}; return pushResponseIndicatesCompletion;`)();
 }
 
@@ -369,7 +369,7 @@ describe('CR-02 push responses require real transfer completion evidence', () =>
 });
 
 async function runPushRemoteChanges(status: number, data: Record<string, unknown>) {
-	const pushResponseSource = sliceBetween(appSource, 'function pushResponseIndicatesCompletion', 'async function openProjectFolder');
+	const pushResponseSource = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
 	const pushSource = sliceBetween(actionsSource, 'export async function pushRemoteChanges', 'export async function pullRemoteChanges')
 		.replace(/^export\s+/m, '');
 	const pushResponseIndicatesCompletion = new Function(`${pushResponseSource}; return pushResponseIndicatesCompletion;`)();
