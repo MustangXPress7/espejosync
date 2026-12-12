@@ -7,6 +7,9 @@ const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
 const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
 const css = readFileSync(resolve(root, 'web/static/style.css'), 'utf8');
 const panelSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel.js'), 'utf8');
+// D-24.11-01: renderConnectionBlocksState moved to server-dashboard.js; the
+// same assertions now read that module where noted below.
+const dashboardMod = readFileSync(resolve(root, 'web/static/features/server/server-dashboard.js'), 'utf8');
 
 function sliceBetween(source: string, startMarker: string, endMarker: string, from = 0): string {
 	const start = source.indexOf(startMarker, from);
@@ -308,9 +311,9 @@ describe('24.5-GAP: the pill opens even with no transfers', () => {
 
 describe('24.5-GAP: no fake in-progress or failed transfers', () => {
 	it('the per-project line only shows progress for a genuinely active attempt', () => {
-		const blockStart = app.indexOf('function renderConnectionBlocksState(');
-		const blockEnd = app.indexOf('// ==== 24.5-01: global transfer panel', blockStart);
-		const block = app.slice(blockStart, blockEnd);
+		const blockStart = dashboardMod.indexOf('export function renderConnectionBlocksState(');
+		const blockEnd = dashboardMod.indexOf('export async function loadServerDashboard(', blockStart);
+		const block = dashboardMod.slice(blockStart, blockEnd);
 		expect(block).toContain('if (isActivePhase) {');
 		expect(block).not.toContain('if (st && (!st.initial || isActivePhase))');
 	});
@@ -372,7 +375,7 @@ describe('transfer-panel direction is explicit, not colour-only (GAP UI-SPEC)', 
 	it('direction is carried by an arrow glyph plus the Spanish label', () => {
 		expect(app).toContain("if (direction === 'subiendo') return '↑ subiendo';");
 		expect(app).toContain("if (direction === 'bajando') return '↓ bajando';");
-		expect(app).toContain("const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');");
+		expect(dashboardMod).toContain("const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');");
 		expect(app).toContain("relevant.direction === 'subiendo' ? '↑ Subiendo'");
 		expect(app).toContain("relevant.direction === 'bajando' ? '↓ Bajando'");
 	});

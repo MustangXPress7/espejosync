@@ -5393,6 +5393,470 @@ function serverPanelAllowed(deps = {}) {
   const serverMode3 = deps.getServerMode ? deps.getServerMode() : false;
   return serverMode3 === true && document.body.dataset.serverMode !== "off";
 }
+var serverDashboardLoading = false;
+var serverDashboardPending = false;
+var pillTransferSlots = [];
+function _resetServerDashboardForTests() {
+  serverDashboardLoading = false;
+  serverDashboardPending = false;
+  pillTransferSlots = [];
+}
+function requireDashboardDeps(deps, keys) {
+  for (const key of keys) {
+    if (!deps || typeof deps[key] !== "function") {
+      throw new TypeError(`[server-dashboard] missing required dep: ${key}`);
+    }
+  }
+}
+var LOAD_SERVER_DASHBOARD_DEPS = [
+  "getServerMode",
+  "getServerModeKnown",
+  "getOutgoingContactInvites",
+  "getLastContactsCache",
+  "getPendingSharesState",
+  "getTransferState",
+  "api",
+  "escapeHtml",
+  "shortContactURL",
+  "shortContactDID",
+  "formatBytes",
+  "displayContactName",
+  "contactStateLabel",
+  "contactTypeLabel",
+  "contactDetailStateLabel",
+  "isAcceptedContact",
+  "buildCollaboratorModel",
+  "renderSharedProjects",
+  "hasActiveInlineEdit",
+  "captureDashboardDetails",
+  "restoreDashboardDetails",
+  "renderConnectionPresence",
+  "dejarDeAlojar",
+  "forzarSync",
+  "inviteContact",
+  "showCollaboratorLogs",
+  "deleteContactMutual",
+  "loadPendingInboxPanel",
+  "startInboxPolling",
+  "renderPendingSharesInConexiones",
+  "renderPendingProjectShares"
+];
+async function loadServerDataFolder(deps = {}) {
+  requireDashboardDeps(deps, ["api", "formatBytes", "escapeHtml", "hubCapacityReason", "renderCapacityWarning", "setFieldErrorState"]);
+  try {
+    const resp = await deps.api("/api/server/data-folder");
+    if (!resp || !resp.ok) return;
+    const d = await resp.json();
+    const input = document.getElementById("data-folder-path");
+    if (input && d.path) {
+      input.value = d.path;
+      input.title = d.path;
+    }
+    const usage = document.getElementById("data-folder-usage");
+    if (usage) {
+      const total = d.total_bytes || 0;
+      const used = total > 0 ? Math.max(0, total - (d.free_bytes || 0)) : 0;
+      usage.textContent = `Uso: ${deps.formatBytes(used)} de ${deps.formatBytes(total)}`;
+    }
+    const capacityEl = document.getElementById("data-folder-capacity");
+    if (capacityEl) {
+      const capacityInfo = {
+        capacity_warning: d.capacity_warning === true || d.can_host === false,
+        can_host: d.can_host,
+        message: deps.hubCapacityReason(d)
+      };
+      const warningHtml = deps.renderCapacityWarning(capacityInfo, deps.escapeHtml);
+      capacityEl.innerHTML = warningHtml;
+      capacityEl.classList.toggle("u-js-hidden", !warningHtml);
+    }
+    const msgs = [];
+    if (d.writable === false) msgs.push("La ruta no es escribible");
+    const threshold = 1 * 1024 * 1024 * 1024;
+    if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push("Espacio libre bajo (menos de 1 GB)");
+    if (d.is_unc) msgs.push("Parece una ruta de red (UNC). Contin\xFAa bajo tu responsabilidad.");
+    deps.setFieldErrorState("data-folder-path", "data-folder-error", msgs.length ? msgs.join(" \xB7 ") : "");
+  } catch (e) {
+    console.error("[loadServerDataFolder]", e);
+  }
+}
+function renderConnectionBlocks(remoteProjects, deps = {}) {
+  requireDashboardDeps(deps, ["getTransferState", "renderConnectionPresence", "formatBytes"]);
+  const byId = new Map((remoteProjects || []).map((rp) => [rp.id, rp]));
+  pillTransferSlots = [];
+  document.querySelectorAll("#dash-projects .project-card[data-role]").forEach((card) => {
+    const role = card.getAttribute("data-role");
+    if (role === "remote") {
+      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
+      const rp = byId.get(id);
+      if (rp) deps.renderConnectionPresence(rp);
+      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
+    } else if (role === "owner") {
+      const id = card.getAttribute("data-project-id");
+      paintOwnerPillSlot(id);
+      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
+    }
+  });
+  document.querySelectorAll("#servidor-projects .project-card[data-role]").forEach((card) => {
+    const role = card.getAttribute("data-role");
+    if (role === "remote") {
+      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
+      const rp = byId.get(id);
+      if (rp) deps.renderConnectionPresence(rp);
+      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
+    } else if (role === "owner") {
+      const id = card.getAttribute("data-project-id");
+      paintOwnerPillSlot(id);
+      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
+    }
+  });
+  renderConnectionBlocksState(deps.getTransferState(), deps);
+}
+function paintOwnerPillSlot(id) {
+  const el = document.getElementById(`conn-presence-owner-${id}`);
+  if (!el) return;
+  el.textContent = "Local";
+  el.title = "Proyecto local en este equipo: siempre disponible, no necesita conexi\xF3n.";
+  el.setAttribute("aria-label", "Proyecto local");
+}
+function renderConnectionBlocksState(state, deps = {}) {
+  requireDashboardDeps(deps, ["formatBytes"]);
+  pillTransferSlots.forEach((slot) => {
+    const line = document.getElementById(slot.lineId);
+    const fill = document.getElementById(slot.barId);
+    if (!line) return;
+    const st = slot.storeKey !== null ? state[slot.storeKey] : null;
+    const isActivePhase = Boolean(st && (st.phase === "push" || st.phase === "pull") && st.active !== false && !st.idle);
+    if (isActivePhase) {
+      const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
+      const via = st.transport === "p2p" ? " (P2P)" : "";
+      const isPush = st.phase === "push";
+      const isPull = st.phase === "pull";
+      const bytes = Number(st.bytes) || 0;
+      const hasBytes = st.bytes != null || st.total != null;
+      line.dataset.direction = isPush ? "push" : isPull ? "pull" : "";
+      const dirIcon = isPush ? "\u2191 " : isPull ? "\u2193 " : "";
+      line.textContent = `${dirIcon}${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${deps.formatBytes(bytes)}` + (st.total > 0 ? ` / ${deps.formatBytes(st.total)}` : "") : " \xB7 iniciando...");
+      if (fill) {
+        fill.classList.toggle("is-push", isPush);
+        fill.classList.toggle("is-pull", isPull);
+        if (fill.classList.contains("progress-ring")) {
+          if (pct === null) {
+            fill.classList.add("indeterminate");
+            fill.style.setProperty("--progress", "25%");
+          } else {
+            fill.classList.remove("indeterminate");
+            fill.style.setProperty("--progress", pct + "%");
+          }
+        } else {
+          if (pct === null) {
+            fill.classList.add("indeterminate");
+            fill.style.width = "30%";
+          } else {
+            fill.classList.remove("indeterminate");
+            fill.style.width = pct + "%";
+          }
+        }
+      }
+    } else {
+      line.textContent = "Sin actividad";
+      line.dataset.direction = "";
+      if (fill) {
+        fill.classList.remove("indeterminate", "is-push", "is-pull");
+        if (fill.classList.contains("progress-ring")) {
+          fill.style.setProperty("--progress", "0%");
+        } else {
+          fill.style.width = "0%";
+        }
+      }
+    }
+  });
+}
+async function loadServerDashboard(deps = {}) {
+  requireDashboardDeps(deps, LOAD_SERVER_DASHBOARD_DEPS);
+  if (typeof deps.PRESENCE_WINDOW_MS !== "number") {
+    throw new TypeError("[server-dashboard] missing required dep: PRESENCE_WINDOW_MS");
+  }
+  if (serverPanelForbidden(deps)) {
+    const forbiddenMgmt = document.getElementById("dashboard-server-mgmt");
+    if (forbiddenMgmt) forbiddenMgmt.classList.add("hidden");
+    serverDashboardPending = false;
+    return;
+  }
+  if (serverDashboardLoading) {
+    serverDashboardPending = true;
+    return;
+  }
+  serverDashboardLoading = true;
+  const mgmt = document.getElementById("dashboard-server-mgmt");
+  const projectsEl = document.getElementById("servidor-projects");
+  const contactsEl = document.getElementById("servidor-contacts");
+  const integrityEl = document.getElementById("servidor-integrity");
+  const integrityText = document.getElementById("servidor-integrity-text");
+  const placeholder = document.getElementById("servidor-placeholder");
+  const statProjects = document.getElementById("stat-server-projects");
+  const statContacts = document.getElementById("stat-server-contacts");
+  try {
+    if (mgmt && serverPanelAllowed(deps)) mgmt.classList.remove("hidden");
+    renderServerDashboardState("loading");
+    const [rpRes, integrityRes] = await Promise.all([
+      deps.api("/api/remote-projects"),
+      deps.api("/api/db/integrity")
+    ]);
+    const remoteProjects = rpRes && rpRes.ok ? await rpRes.json().catch(() => []) || [] : [];
+    const activeRemoteProjects = (remoteProjects || []).filter((rp) => !rp.revoked_at);
+    const rulesEl = document.getElementById("server-rules-list");
+    if (rulesEl) {
+      const ruleLabels = { persistent: "Persistente", project: "Proyecto", include: "Proyecto", exclude: "Excluir" };
+      const lines = [];
+      for (const rp of activeRemoteProjects) {
+        try {
+          const projectID = rp.project_id || rp.id;
+          const resp = await deps.api("/api/projects/exclusions?project_id=" + projectID + "&view=rules");
+          if (!resp.ok) continue;
+          for (const rule of await resp.json() || []) {
+            const label = ruleLabels[rule.rule] || rule.rule;
+            const origin = rule.source === "global" ? "general" : "proyecto";
+            lines.push(deps.escapeHtml(rule.ext) + " \u2192 " + deps.escapeHtml(label) + " (" + origin + ")");
+          }
+        } catch (e) {
+        }
+      }
+      rulesEl.innerHTML = lines.length ? lines.map((line) => '<span class="text-muted text-xs">' + line + "</span>").join("") : '<span class="text-muted text-xs">Sin reglas por extensi\xF3n</span>';
+    }
+    const integrity = integrityRes && integrityRes.ok ? await integrityRes.json().catch(() => null) : null;
+    if (projectsEl) {
+      if (activeRemoteProjects.length === 0) {
+        projectsEl.innerHTML = "";
+      } else {
+        projectsEl.innerHTML = activeRemoteProjects.map((p) => {
+          const name = deps.escapeHtml(p.name || p.project_name || "");
+          const memberCount = p.member_count || 0;
+          const pLastSeen = p.last_seen_at ? Date.parse(p.last_seen_at) : NaN;
+          const pReachable = !Number.isNaN(pLastSeen) && Date.now() - pLastSeen <= deps.PRESENCE_WINDOW_MS;
+          const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString("es-ES") : "\u2014";
+          const detailsHtml = `
+                        <details style="margin-top:6px;">
+                            <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del proyecto</summary>
+                            <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
+                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">ID proyecto:</span> ${deps.escapeHtml(String(p.project_id))}</div>` : ""}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">Miembros:</span> ${deps.escapeHtml(String(memberCount))}</div>
+                                <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima se\xF1al:</span> ${deps.escapeHtml(lastSeenText)}</div>
+                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor/URL:</span> <code title="${deps.escapeHtml(String(p.server_url))}">${deps.escapeHtml(deps.shortContactURL(String(p.server_url)))}</code></div>` : ""}
+                                ${p.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(String(p.tailcat_addr))}">${deps.escapeHtml(deps.shortContactURL(String(p.tailcat_addr)))}</code></div>` : ""}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${pReachable ? "Alcanzable" : "Sin se\xF1al reciente"}</div>
+                                ${p.has_files === false ? `<div class="text-warning text-xs">Sin copia de archivos en el custodio. El propietario debe estar disponible para entregarlos.</div>` : ""}
+                            </div>
+                        </details>`;
+          return `<div class="dash-card project-card" data-role="remote" data-project-id="${p.id}" data-remote-id="${p.id}">
+                        <div class="dash-card-head">
+                            <div class="dash-card-head-main">
+                                <div class="dash-card-identity">
+                                    <span class="dash-card-name" title="${name}">${name}</span>
+                                    <span class="badge badge-secondary dash-role-badge">alojado</span>
+                                    <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${memberCount} miembros</span>
+                                </div>
+                                <div class="dash-card-status">
+                                    <span class="conn-presence" id="conn-presence-remote-${p.id}"></span>
+                                    <span id="conn-progress-remote-${p.id}">Sin actividad</span>
+                                    <span class="progress-ring" id="conn-bar-remote-${p.id}" aria-hidden="true"></span>
+                                </div>
+                            </div>
+                            <div class="dash-card-actions">
+                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="Forzar sincronizaci\xF3n" aria-label="Forzar sincronizaci\xF3n">\u21BB</button>
+                                <span class="dash-action-sep" aria-hidden="true"></span>
+                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" title="Dejar de alojar" aria-label="Dejar de alojar">\u{1F5D1}</button>
+                            </div>
+                        </div>
+                        ${detailsHtml}
+                    </div>`;
+        }).join("");
+        projectsEl.querySelectorAll(".project-dejar-btn").forEach((btn) => {
+          btn.addEventListener("click", () => deps.dejarDeAlojar(parseInt(btn.dataset.remoteId, 10)));
+        });
+        projectsEl.querySelectorAll(".project-forzar-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const rid = parseInt(btn.dataset.remoteId, 10);
+            if (!btn.disabled) deps.forzarSync(rid);
+          });
+        });
+      }
+    }
+    if (statProjects) statProjects.textContent = activeRemoteProjects.length;
+    let serverContacts = [];
+    try {
+      const contactsResp = await deps.api("/api/contacts/");
+      if (contactsResp.ok) {
+        serverContacts = await contactsResp.json();
+      }
+    } catch (e) {
+      console.warn("[loadServerDashboard] Failed to load contacts:", e);
+    }
+    const now = Date.now();
+    const serverSharedByContact = /* @__PURE__ */ new Map();
+    await Promise.all((serverContacts || []).filter((c) => c && deps.isAcceptedContact(c)).map(async (contact) => {
+      try {
+        const response = await deps.api("/api/contacts/" + contact.id + "/shared-projects");
+        if (response.ok) serverSharedByContact.set(contact.id, await response.json());
+      } catch (e) {
+      }
+    }));
+    const modeledCollaborators = deps.buildCollaboratorModel(serverContacts, activeRemoteProjects, now, deps.PRESENCE_WINDOW_MS, serverSharedByContact);
+    const collaborators = modeledCollaborators.filter((col) => {
+      if (!col.contactId) return true;
+      const contact = (serverContacts || []).find((c) => c && c.id === col.contactId);
+      return !contact || deps.isAcceptedContact(contact);
+    });
+    if (contactsEl) {
+      const hostedContactIds = new Set(collaborators.map((col) => col.contactId).filter((id) => id));
+      const userContacts = serverContacts.filter((c) => c && !hostedContactIds.has(c.id) && (c.kind || "user") !== "server");
+      const collaboratorHtml = collaborators.map((col) => {
+        const displayName = col.displayName || "Colaborador sin nombre";
+        const presenceLabel = col.presence.state === "alcanzable" ? "\u25CF Alcanzable" : col.presence.state === "sin-senal" ? "\u25CB Sin se\xF1al" : "\u2014 Nunca";
+        const lastSync = col.presence.lastSeen ? col.presence.lastSeen.toLocaleString("es-ES") : "\u2014";
+        const contactId = col.contactId || 0;
+        const inviteSent = deps.getOutgoingContactInvites().has(contactId);
+        const collabContact = (deps.getLastContactsCache() || []).find((c) => c.id === contactId);
+        const collabUserId = collabContact ? collabContact.remote_user_id : 0;
+        const isServerPeer = true;
+        const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">\u{1F5D1}</button>` : "";
+        const details = `
+                    <details style="margin-top:6px;">
+                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
+                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(displayName)}</div>
+                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(collabContact.did)}">${deps.escapeHtml(deps.shortContactDID(collabContact.did))}</code></div>` : ""}
+                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(collabContact.server_url)}">${deps.escapeHtml(deps.shortContactURL(collabContact.server_url))}</code></div>` : ""}
+                            ${collabContact && collabContact.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(collabContact.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(collabContact.tailcat_addr))}</code></div>` : ""}
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Proyectos alojados:</span> ${col.hostedCount}</div>
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Presencia:</span> ${deps.escapeHtml(presenceLabel)}</div>
+                            <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima sincronizaci\xF3n:</span> ${deps.escapeHtml(lastSync)}</div>
+                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${collabContact.verified_at ? "Verificado" : "Sin verificar"}</div>` : ""}
+                        </div>
+                        ${deps.renderSharedProjects(serverSharedByContact.get(contactId) || {}, collabContact || { kind: "server" })}
+                    </details>`;
+        return `
+                    <div class="contact-card collab-row" data-contact-id="${contactId}" data-peer-key="${deps.escapeHtml(col.peerKey)}">
+                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
+                            <div class="dash-card-head-main">
+                                <div class="dash-card-identity">
+                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(displayName)}">${deps.escapeHtml(displayName)}</span>
+                                    <span class="badge badge-secondary dash-role-badge" title="Autoridad de los proyectos alojados">Propietario</span>
+                                </div>
+                                <div class="dash-card-status">
+                                    <span class="collab-count">${col.hostedCount} proyectos</span>
+                                    <span class="collab-presence" title="${deps.escapeHtml(lastSync)}">${presenceLabel}</span>
+                                </div>
+                            </div>
+                            <div class="dash-card-actions">
+                                <button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId || 0}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>
+                                ${deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>${deleteBtn}` : ""}
+                            </div>
+                        </div>
+                        ${details}
+                    </div>
+                `;
+      }).join("");
+      const usersHtml = userContacts.map((c) => {
+        const name = deps.displayContactName(c);
+        const state = deps.contactStateLabel(c);
+        const addr = c.server_url ? deps.shortContactURL(c.server_url) : c.tailcat_addr ? deps.shortContactURL(c.tailcat_addr) : "";
+        const details = `
+                    <details style="margin-top:6px;">
+                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
+                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(name)}</div>
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Tipo:</span> ${deps.contactTypeLabel(c)}</div>
+                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ""}
+                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ""}
+                            ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(c.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(c.tailcat_addr))}</code></div>` : ""}
+                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString("es-ES"))}</div>` : ""}
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${deps.contactDetailStateLabel(c)}</div>
+                        </div>
+                    </details>`;
+        return `
+                    <div class="contact-card collab-row" data-contact-id="${c.id}">
+                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
+                            <div class="dash-card-head-main">
+                                <div class="dash-card-identity">
+                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(name)}">${deps.escapeHtml(name)}</span>
+                                    <span class="badge badge-secondary dash-role-badge">Usuario</span>
+                                </div>
+                                <div class="dash-card-status">
+                                    <span class="collab-presence">${state}</span>
+                                    ${addr ? `<span class="collab-last-sync" title="${deps.escapeHtml(addr)}">${deps.escapeHtml(addr)}</span>` : ""}
+                                </div>
+                            </div>
+                            <div class="dash-card-actions">
+                                <span class="dash-action-sep" aria-hidden="true"></span>
+                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="Eliminar este usuario del servidor" aria-label="Eliminar usuario">\u{1F5D1}</button>
+                            </div>
+                        </div>
+                        ${details}
+                    </div>
+                `;
+      }).join("");
+      if (!deps.hasActiveInlineEdit(contactsEl)) {
+        const contactDetails = deps.captureDashboardDetails(contactsEl);
+        contactsEl.innerHTML = collaboratorHtml + usersHtml;
+        deps.restoreDashboardDetails(contactsEl, contactDetails);
+        contactsEl.querySelectorAll(".contact-invite-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const cid = btn.dataset.contactId;
+            if (cid) deps.inviteContact(parseInt(cid, 10));
+          });
+        });
+        contactsEl.querySelectorAll(".contact-logs-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const uid = parseInt(btn.dataset.userId, 10);
+            if (uid) deps.showCollaboratorLogs(uid);
+          });
+        });
+        contactsEl.querySelectorAll(".contact-delete-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const cid = parseInt(btn.dataset.contactId, 10);
+            if (cid) deps.deleteContactMutual(cid);
+          });
+        });
+      }
+    }
+    if (statContacts) statContacts.textContent = serverContacts.length;
+    if (integrity && integrityEl && integrityText) {
+      const findings = integrity.findings || integrity.Findings || [];
+      if (findings.length === 0) {
+        integrityText.textContent = "Sin hallazgos";
+      } else {
+        integrityText.innerHTML = findings.map((f) => {
+          const desc = f && (f.description || f.detail || f.msg) ? f.description || f.detail || f.msg : f && f.table ? `${f.table}#${f.id} ${f.kind || ""}`.trim() : String(f);
+          return `<div>${deps.escapeHtml(desc)}</div>`;
+        }).join("");
+      }
+      integrityEl.classList.remove("u-js-hidden");
+      integrityEl.style.display = "";
+    }
+    if (placeholder) {
+      placeholder.style.display = activeRemoteProjects.length === 0 && serverContacts.length === 0 ? "" : "none";
+    }
+    renderServerDashboardState("ready");
+    deps.loadPendingInboxPanel();
+    deps.startInboxPolling();
+    renderConnectionBlocks(activeRemoteProjects, deps);
+    deps.renderPendingSharesInConexiones(deps.getPendingSharesState());
+    deps.renderPendingProjectShares(deps.getPendingSharesState());
+    loadServerDataFolder(deps);
+  } catch (e) {
+    console.error("[loadServerDashboard] Error:", e);
+    renderServerDashboardState("error", `No se pudo cargar el estado del servidor${e && e.message ? ` (${e.message})` : ""}.`);
+  } finally {
+    serverDashboardLoading = false;
+    const lateMgmt = document.getElementById("dashboard-server-mgmt");
+    if (serverPanelForbidden(deps) && lateMgmt) lateMgmt.classList.add("hidden");
+    if (serverDashboardPending) {
+      serverDashboardPending = false;
+      if (!serverPanelForbidden(deps)) loadServerDashboard(deps).catch(() => {
+      });
+    }
+  }
+}
 
 // web/static/features/network/lan-fusion.js
 function contactLanHost(contact) {
@@ -6337,7 +6801,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_16", function invoke_loadServerDashboard_16(ev) {
     const _this = ev && ev.target;
-    loadServerDashboard();
+    loadServerDashboard2();
   }],
   ["act_17", function invoke_loadPendingInboxPanel_17(ev) {
     const _this = ev && ev.target;
@@ -6973,301 +7437,62 @@ function serverDashboardDeps() {
   return {
     getServerMode: () => serverMode2,
     getServerModeKnown: () => serverModeKnown,
-    loadServerDashboard
+    getOutgoingContactInvites: () => outgoingContactInvites,
+    getLastContactsCache: () => lastContactsCache,
+    getPendingSharesState: () => pendingSharesStore.state,
+    getTransferState: () => transferStore.state,
+    loadServerDashboard: loadServerDashboard2,
+    api: api2,
+    escapeHtml: escapeHtml5,
+    shortContactURL,
+    shortContactDID,
+    formatBytes,
+    PRESENCE_WINDOW_MS,
+    displayContactName,
+    contactStateLabel,
+    contactTypeLabel,
+    contactDetailStateLabel,
+    isAcceptedContact,
+    buildCollaboratorModel,
+    renderSharedProjects,
+    hasActiveInlineEdit,
+    captureDashboardDetails,
+    restoreDashboardDetails,
+    renderConnectionPresence,
+    dejarDeAlojar,
+    forzarSync,
+    inviteContact,
+    showCollaboratorLogs,
+    deleteContactMutual,
+    loadPendingInboxPanel: loadPendingInboxPanel2,
+    startInboxPolling: startInboxPolling2,
+    renderPendingSharesInConexiones: renderPendingSharesInConexiones2,
+    renderPendingProjectShares: renderPendingProjectShares2,
+    hubCapacityReason,
+    renderCapacityWarning,
+    setFieldErrorState
   };
 }
 function updateServerModeUI2() {
   return updateServerModeUI(serverDashboardDeps());
 }
-var serverDashboardLoading = false;
-var serverDashboardPending = false;
+async function loadServerDashboard2() {
+  return loadServerDashboard(serverDashboardDeps());
+}
+async function loadServerDataFolder2() {
+  return loadServerDataFolder(serverDashboardDeps());
+}
+function renderConnectionBlocks2(remoteProjects) {
+  return renderConnectionBlocks(remoteProjects, serverDashboardDeps());
+}
+function renderConnectionBlocksState2(state) {
+  return renderConnectionBlocksState(state, serverDashboardDeps());
+}
 function serverPanelForbidden2() {
   return serverPanelForbidden(serverDashboardDeps());
 }
 function serverPanelAllowed2() {
   return serverPanelAllowed(serverDashboardDeps());
-}
-async function loadServerDashboard() {
-  if (serverPanelForbidden2()) {
-    const forbiddenMgmt = document.getElementById("dashboard-server-mgmt");
-    if (forbiddenMgmt) forbiddenMgmt.classList.add("hidden");
-    serverDashboardPending = false;
-    return;
-  }
-  if (serverDashboardLoading) {
-    serverDashboardPending = true;
-    return;
-  }
-  serverDashboardLoading = true;
-  const mgmt = document.getElementById("dashboard-server-mgmt");
-  const projectsEl = document.getElementById("servidor-projects");
-  const contactsEl = document.getElementById("servidor-contacts");
-  const integrityEl = document.getElementById("servidor-integrity");
-  const integrityText = document.getElementById("servidor-integrity-text");
-  const placeholder = document.getElementById("servidor-placeholder");
-  const statProjects = document.getElementById("stat-server-projects");
-  const statContacts = document.getElementById("stat-server-contacts");
-  try {
-    if (mgmt && serverPanelAllowed2()) mgmt.classList.remove("hidden");
-    renderServerDashboardState("loading");
-    const [rpRes, integrityRes] = await Promise.all([
-      api2("/api/remote-projects"),
-      api2("/api/db/integrity")
-    ]);
-    const remoteProjects = rpRes && rpRes.ok ? await rpRes.json().catch(() => []) || [] : [];
-    const activeRemoteProjects = (remoteProjects || []).filter((rp) => !rp.revoked_at);
-    const rulesEl = document.getElementById("server-rules-list");
-    if (rulesEl) {
-      const ruleLabels = { persistent: "Persistente", project: "Proyecto", include: "Proyecto", exclude: "Excluir" };
-      const lines = [];
-      for (const rp of activeRemoteProjects) {
-        try {
-          const projectID = rp.project_id || rp.id;
-          const resp = await api2("/api/projects/exclusions?project_id=" + projectID + "&view=rules");
-          if (!resp.ok) continue;
-          for (const rule of await resp.json() || []) {
-            const label = ruleLabels[rule.rule] || rule.rule;
-            const origin = rule.source === "global" ? "general" : "proyecto";
-            lines.push(escapeHtml5(rule.ext) + " \u2192 " + escapeHtml5(label) + " (" + origin + ")");
-          }
-        } catch (e) {
-        }
-      }
-      rulesEl.innerHTML = lines.length ? lines.map((line) => '<span class="text-muted text-xs">' + line + "</span>").join("") : '<span class="text-muted text-xs">Sin reglas por extensi\xF3n</span>';
-    }
-    const integrity = integrityRes && integrityRes.ok ? await integrityRes.json().catch(() => null) : null;
-    if (projectsEl) {
-      if (activeRemoteProjects.length === 0) {
-        projectsEl.innerHTML = "";
-      } else {
-        projectsEl.innerHTML = activeRemoteProjects.map((p) => {
-          const name = escapeHtml5(p.name || p.project_name || "");
-          const memberCount = p.member_count || 0;
-          const pLastSeen = p.last_seen_at ? Date.parse(p.last_seen_at) : NaN;
-          const pReachable = !Number.isNaN(pLastSeen) && Date.now() - pLastSeen <= PRESENCE_WINDOW_MS;
-          const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString("es-ES") : "\u2014";
-          const detailsHtml = `
-                        <details style="margin-top:6px;">
-                            <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del proyecto</summary>
-                            <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">ID proyecto:</span> ${escapeHtml5(String(p.project_id))}</div>` : ""}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Miembros:</span> ${escapeHtml5(String(memberCount))}</div>
-                                <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima se\xF1al:</span> ${escapeHtml5(lastSeenText)}</div>
-                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor/URL:</span> <code title="${escapeHtml5(String(p.server_url))}">${escapeHtml5(shortContactURL(String(p.server_url)))}</code></div>` : ""}
-                                ${p.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${escapeHtml5(String(p.tailcat_addr))}">${escapeHtml5(shortContactURL(String(p.tailcat_addr)))}</code></div>` : ""}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${pReachable ? "Alcanzable" : "Sin se\xF1al reciente"}</div>
-                                ${p.has_files === false ? `<div class="text-warning text-xs">Sin copia de archivos en el custodio. El propietario debe estar disponible para entregarlos.</div>` : ""}
-                            </div>
-                        </details>`;
-          return `<div class="dash-card project-card" data-role="remote" data-project-id="${p.id}" data-remote-id="${p.id}">
-                        <div class="dash-card-head">
-                            <div class="dash-card-head-main">
-                                <div class="dash-card-identity">
-                                    <span class="dash-card-name" title="${name}">${name}</span>
-                                    <span class="badge badge-secondary dash-role-badge">alojado</span>
-                                    <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${memberCount} miembros</span>
-                                </div>
-                                <div class="dash-card-status">
-                                    <span class="conn-presence" id="conn-presence-remote-${p.id}"></span>
-                                    <span id="conn-progress-remote-${p.id}">Sin actividad</span>
-                                    <span class="progress-ring" id="conn-bar-remote-${p.id}" aria-hidden="true"></span>
-                                </div>
-                            </div>
-                            <div class="dash-card-actions">
-                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="Forzar sincronizaci\xF3n" aria-label="Forzar sincronizaci\xF3n">\u21BB</button>
-                                <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" title="Dejar de alojar" aria-label="Dejar de alojar">\u{1F5D1}</button>
-                            </div>
-                        </div>
-                        ${detailsHtml}
-                    </div>`;
-        }).join("");
-        projectsEl.querySelectorAll(".project-dejar-btn").forEach((btn) => {
-          btn.addEventListener("click", () => dejarDeAlojar(parseInt(btn.dataset.remoteId, 10)));
-        });
-        projectsEl.querySelectorAll(".project-forzar-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const rid = parseInt(btn.dataset.remoteId, 10);
-            if (!btn.disabled) forzarSync(rid);
-          });
-        });
-      }
-    }
-    if (statProjects) statProjects.textContent = activeRemoteProjects.length;
-    let serverContacts = [];
-    try {
-      const contactsResp = await api2("/api/contacts/");
-      if (contactsResp.ok) {
-        serverContacts = await contactsResp.json();
-      }
-    } catch (e) {
-      console.warn("[loadServerDashboard] Failed to load contacts:", e);
-    }
-    const now = Date.now();
-    const serverSharedByContact = /* @__PURE__ */ new Map();
-    await Promise.all((serverContacts || []).filter((c) => c && isAcceptedContact(c)).map(async (contact) => {
-      try {
-        const response = await api2("/api/contacts/" + contact.id + "/shared-projects");
-        if (response.ok) serverSharedByContact.set(contact.id, await response.json());
-      } catch (e) {
-      }
-    }));
-    const modeledCollaborators = buildCollaboratorModel(serverContacts, activeRemoteProjects, now, PRESENCE_WINDOW_MS, serverSharedByContact);
-    const collaborators = modeledCollaborators.filter((col) => {
-      if (!col.contactId) return true;
-      const contact = (serverContacts || []).find((c) => c && c.id === col.contactId);
-      return !contact || isAcceptedContact(contact);
-    });
-    if (contactsEl) {
-      const hostedContactIds = new Set(collaborators.map((col) => col.contactId).filter((id) => id));
-      const userContacts = serverContacts.filter((c) => c && !hostedContactIds.has(c.id) && (c.kind || "user") !== "server");
-      const collaboratorHtml = collaborators.map((col) => {
-        const displayName = col.displayName || "Colaborador sin nombre";
-        const presenceLabel = col.presence.state === "alcanzable" ? "\u25CF Alcanzable" : col.presence.state === "sin-senal" ? "\u25CB Sin se\xF1al" : "\u2014 Nunca";
-        const lastSync = col.presence.lastSeen ? col.presence.lastSeen.toLocaleString("es-ES") : "\u2014";
-        const contactId = col.contactId || 0;
-        const inviteSent = outgoingContactInvites.has(contactId);
-        const collabContact = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.id === contactId);
-        const collabUserId = collabContact ? collabContact.remote_user_id : 0;
-        const isServerPeer = true;
-        const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">\u{1F5D1}</button>` : "";
-        const details = `
-                    <details style="margin-top:6px;">
-                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
-                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${escapeHtml5(displayName)}</div>
-                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${escapeHtml5(collabContact.did)}">${escapeHtml5(shortContactDID(collabContact.did))}</code></div>` : ""}
-                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${escapeHtml5(collabContact.server_url)}">${escapeHtml5(shortContactURL(collabContact.server_url))}</code></div>` : ""}
-                            ${collabContact && collabContact.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${escapeHtml5(collabContact.tailcat_addr)}">${escapeHtml5(shortContactURL(collabContact.tailcat_addr))}</code></div>` : ""}
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Proyectos alojados:</span> ${col.hostedCount}</div>
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Presencia:</span> ${escapeHtml5(presenceLabel)}</div>
-                            <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima sincronizaci\xF3n:</span> ${escapeHtml5(lastSync)}</div>
-                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${collabContact.verified_at ? "Verificado" : "Sin verificar"}</div>` : ""}
-                        </div>
-                        ${renderSharedProjects(serverSharedByContact.get(contactId) || {}, collabContact || { kind: "server" })}
-                    </details>`;
-        return `
-                    <div class="contact-card collab-row" data-contact-id="${contactId}" data-peer-key="${escapeHtml5(col.peerKey)}">
-                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
-                            <div class="dash-card-head-main">
-                                <div class="dash-card-identity">
-                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${escapeHtml5(displayName)}">${escapeHtml5(displayName)}</span>
-                                    <span class="badge badge-secondary dash-role-badge" title="Autoridad de los proyectos alojados">Propietario</span>
-                                </div>
-                                <div class="dash-card-status">
-                                    <span class="collab-count">${col.hostedCount} proyectos</span>
-                                    <span class="collab-presence" title="${escapeHtml5(lastSync)}">${presenceLabel}</span>
-                                </div>
-                            </div>
-                            <div class="dash-card-actions">
-                                <button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId || 0}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>
-                                ${deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>${deleteBtn}` : ""}
-                            </div>
-                        </div>
-                        ${details}
-                    </div>
-                `;
-      }).join("");
-      const usersHtml = userContacts.map((c) => {
-        const name = displayContactName(c);
-        const state = contactStateLabel(c);
-        const addr = c.server_url ? shortContactURL(c.server_url) : c.tailcat_addr ? shortContactURL(c.tailcat_addr) : "";
-        const details = `
-                    <details style="margin-top:6px;">
-                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
-                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${escapeHtml5(name)}</div>
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Tipo:</span> ${contactTypeLabel(c)}</div>
-                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${escapeHtml5(c.did)}">${escapeHtml5(shortContactDID(c.did))}</code></div>` : ""}
-                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${escapeHtml5(c.server_url)}">${escapeHtml5(shortContactURL(c.server_url))}</code></div>` : ""}
-                            ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${escapeHtml5(c.tailcat_addr)}">${escapeHtml5(shortContactURL(c.tailcat_addr))}</code></div>` : ""}
-                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima actividad:</span> ${escapeHtml5(new Date(c.last_seen).toLocaleString("es-ES"))}</div>` : ""}
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${contactDetailStateLabel(c)}</div>
-                        </div>
-                    </details>`;
-        return `
-                    <div class="contact-card collab-row" data-contact-id="${c.id}">
-                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
-                            <div class="dash-card-head-main">
-                                <div class="dash-card-identity">
-                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${escapeHtml5(name)}">${escapeHtml5(name)}</span>
-                                    <span class="badge badge-secondary dash-role-badge">Usuario</span>
-                                </div>
-                                <div class="dash-card-status">
-                                    <span class="collab-presence">${state}</span>
-                                    ${addr ? `<span class="collab-last-sync" title="${escapeHtml5(addr)}">${escapeHtml5(addr)}</span>` : ""}
-                                </div>
-                            </div>
-                            <div class="dash-card-actions">
-                                <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="Eliminar este usuario del servidor" aria-label="Eliminar usuario">\u{1F5D1}</button>
-                            </div>
-                        </div>
-                        ${details}
-                    </div>
-                `;
-      }).join("");
-      if (!hasActiveInlineEdit(contactsEl)) {
-        const contactDetails = captureDashboardDetails(contactsEl);
-        contactsEl.innerHTML = collaboratorHtml + usersHtml;
-        restoreDashboardDetails(contactsEl, contactDetails);
-        contactsEl.querySelectorAll(".contact-invite-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const cid = btn.dataset.contactId;
-            if (cid) inviteContact(parseInt(cid, 10));
-          });
-        });
-        contactsEl.querySelectorAll(".contact-logs-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const uid = parseInt(btn.dataset.userId, 10);
-            if (uid) showCollaboratorLogs(uid);
-          });
-        });
-        contactsEl.querySelectorAll(".contact-delete-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const cid = parseInt(btn.dataset.contactId, 10);
-            if (cid) deleteContactMutual(cid);
-          });
-        });
-      }
-    }
-    if (statContacts) statContacts.textContent = serverContacts.length;
-    if (integrity && integrityEl && integrityText) {
-      const findings = integrity.findings || integrity.Findings || [];
-      if (findings.length === 0) {
-        integrityText.textContent = "Sin hallazgos";
-      } else {
-        integrityText.innerHTML = findings.map((f) => {
-          const desc = f && (f.description || f.detail || f.msg) ? f.description || f.detail || f.msg : f && f.table ? `${f.table}#${f.id} ${f.kind || ""}`.trim() : String(f);
-          return `<div>${escapeHtml5(desc)}</div>`;
-        }).join("");
-      }
-      integrityEl.classList.remove("u-js-hidden");
-      integrityEl.style.display = "";
-    }
-    if (placeholder) {
-      placeholder.style.display = activeRemoteProjects.length === 0 && serverContacts.length === 0 ? "" : "none";
-    }
-    renderServerDashboardState("ready");
-    loadPendingInboxPanel2();
-    startInboxPolling2();
-    renderConnectionBlocks(activeRemoteProjects);
-    renderPendingSharesInConexiones2(pendingSharesStore.state);
-    renderPendingProjectShares2(pendingSharesStore.state);
-    loadServerDataFolder();
-  } catch (e) {
-    console.error("[loadServerDashboard] Error:", e);
-    renderServerDashboardState("error", `No se pudo cargar el estado del servidor${e && e.message ? ` (${e.message})` : ""}.`);
-  } finally {
-    serverDashboardLoading = false;
-    const lateMgmt = document.getElementById("dashboard-server-mgmt");
-    if (serverPanelForbidden2() && lateMgmt) lateMgmt.classList.add("hidden");
-    if (serverDashboardPending) {
-      serverDashboardPending = false;
-      if (!serverPanelForbidden2()) loadServerDashboard().catch(() => {
-      });
-    }
-  }
 }
 function setFieldErrorState(inputId, errorId, message) {
   const input = document.getElementById(inputId);
@@ -7333,43 +7558,6 @@ function matrixActionAllowed(caps, action) {
   const needed = MATRIX_ACTION_CAPABILITIES[action];
   return !needed || caps[needed] === true;
 }
-async function loadServerDataFolder() {
-  try {
-    const resp = await api2("/api/server/data-folder");
-    if (!resp || !resp.ok) return;
-    const d = await resp.json();
-    const input = document.getElementById("data-folder-path");
-    if (input && d.path) {
-      input.value = d.path;
-      input.title = d.path;
-    }
-    const usage = document.getElementById("data-folder-usage");
-    if (usage) {
-      const total = d.total_bytes || 0;
-      const used = total > 0 ? Math.max(0, total - (d.free_bytes || 0)) : 0;
-      usage.textContent = `Uso: ${formatBytes(used)} de ${formatBytes(total)}`;
-    }
-    const capacityEl = document.getElementById("data-folder-capacity");
-    if (capacityEl) {
-      const capacityInfo = {
-        capacity_warning: d.capacity_warning === true || d.can_host === false,
-        can_host: d.can_host,
-        message: hubCapacityReason(d)
-      };
-      const warningHtml = renderCapacityWarning(capacityInfo, escapeHtml5);
-      capacityEl.innerHTML = warningHtml;
-      capacityEl.classList.toggle("u-js-hidden", !warningHtml);
-    }
-    const msgs = [];
-    if (d.writable === false) msgs.push("La ruta no es escribible");
-    const threshold = 1 * 1024 * 1024 * 1024;
-    if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push("Espacio libre bajo (menos de 1 GB)");
-    if (d.is_unc) msgs.push("Parece una ruta de red (UNC). Contin\xFAa bajo tu responsabilidad.");
-    setFieldErrorState("data-folder-path", "data-folder-error", msgs.length ? msgs.join(" \xB7 ") : "");
-  } catch (e) {
-    console.error("[loadServerDataFolder]", e);
-  }
-}
 async function pickDataFolder() {
   try {
     const resp = await api2("/api/server/pick-folder");
@@ -7381,7 +7569,7 @@ async function pickDataFolder() {
           input.value = d.path;
           input.title = d.path;
         }
-        loadServerDataFolder();
+        loadServerDataFolder2();
         return;
       }
     }
@@ -7399,7 +7587,7 @@ async function pickDataFolder() {
         input.value = selected;
         input.title = selected;
       }
-      loadServerDataFolder();
+      loadServerDataFolder2();
     }
   } catch (e) {
     console.error("[pickDataFolder] fallback failed", e);
@@ -7508,8 +7696,8 @@ function inboxParkingDeps() {
     loadDashboard,
     loadRemoteProjects,
     refreshPendingState: refreshPendingState2,
-    renderConnectionBlocks,
-    renderConnectionBlocksState,
+    renderConnectionBlocks: renderConnectionBlocks2,
+    renderConnectionBlocksState: renderConnectionBlocksState2,
     renderServerDashboardState,
     renderTransferPanelState,
     renderTransferToastState,
@@ -8713,7 +8901,7 @@ function renderSkeletonList(items = 5) {
   return html;
 }
 async function loadDashboard() {
-  if (serverMode2) loadServerDashboard();
+  if (serverMode2) loadServerDashboard2();
   try {
     const [projectsRes, peersRes, activityRes, remoteProjectsRes, peerContactsRes] = await Promise.all([
       api2("/api/projects"),
@@ -8838,7 +9026,7 @@ async function loadDashboard() {
                 </div>`;
       }).join("");
       projContainer.innerHTML = ownProjectsHtml + remoteProjectsHtml;
-      renderConnectionBlocks(remoteJoinedProjects);
+      renderConnectionBlocks2(remoteJoinedProjects);
     }
     restoreDashboardDetails(projContainer, projectDetails);
     dashboardProjectsCache.forEach((p) => syncLockedUi(p.id, isProjectLockedState(p.id)));
@@ -9183,7 +9371,7 @@ async function loadRemoteProjects() {
     if (!response.ok) return;
     const remoteProjects = await response.json();
     transferProjectsCache = Array.isArray(remoteProjects) ? remoteProjects : [];
-    renderConnectionBlocks(remoteProjects);
+    renderConnectionBlocks2(remoteProjects);
     renderTransferPanelState(transferStore.state);
   } catch (e) {
     console.error("Remote projects error:", e);
@@ -9613,97 +9801,6 @@ function setTransferBar(pct, phase) {
     fill.classList.remove("indeterminate");
     fill.style.width = pct + "%";
   }
-}
-var pillTransferSlots = [];
-function renderConnectionBlocks(remoteProjects) {
-  const byId = new Map((remoteProjects || []).map((rp) => [rp.id, rp]));
-  pillTransferSlots = [];
-  document.querySelectorAll("#dash-projects .project-card[data-role]").forEach((card) => {
-    const role = card.getAttribute("data-role");
-    if (role === "remote") {
-      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
-      const rp = byId.get(id);
-      if (rp) renderConnectionPresence(rp);
-      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
-    } else if (role === "owner") {
-      const id = card.getAttribute("data-project-id");
-      paintOwnerPillSlot(id);
-      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
-    }
-  });
-  document.querySelectorAll("#servidor-projects .project-card[data-role]").forEach((card) => {
-    const role = card.getAttribute("data-role");
-    if (role === "remote") {
-      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
-      const rp = byId.get(id);
-      if (rp) renderConnectionPresence(rp);
-      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
-    } else if (role === "owner") {
-      const id = card.getAttribute("data-project-id");
-      paintOwnerPillSlot(id);
-      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
-    }
-  });
-  renderConnectionBlocksState(transferStore.state);
-}
-function paintOwnerPillSlot(id) {
-  const el = document.getElementById(`conn-presence-owner-${id}`);
-  if (!el) return;
-  el.textContent = "Local";
-  el.title = "Proyecto local en este equipo: siempre disponible, no necesita conexi\xF3n.";
-  el.setAttribute("aria-label", "Proyecto local");
-}
-function renderConnectionBlocksState(state) {
-  pillTransferSlots.forEach((slot) => {
-    const line = document.getElementById(slot.lineId);
-    const fill = document.getElementById(slot.barId);
-    if (!line) return;
-    const st = slot.storeKey !== null ? state[slot.storeKey] : null;
-    const isActivePhase = Boolean(st && (st.phase === "push" || st.phase === "pull") && st.active !== false && !st.idle);
-    if (isActivePhase) {
-      const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
-      const via = st.transport === "p2p" ? " (P2P)" : "";
-      const isPush = st.phase === "push";
-      const isPull = st.phase === "pull";
-      const bytes = Number(st.bytes) || 0;
-      const hasBytes = st.bytes != null || st.total != null;
-      line.dataset.direction = isPush ? "push" : isPull ? "pull" : "";
-      const dirIcon = isPush ? "\u2191 " : isPull ? "\u2193 " : "";
-      line.textContent = `${dirIcon}${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${formatBytes(bytes)}` + (st.total > 0 ? ` / ${formatBytes(st.total)}` : "") : " \xB7 iniciando...");
-      if (fill) {
-        fill.classList.toggle("is-push", isPush);
-        fill.classList.toggle("is-pull", isPull);
-        if (fill.classList.contains("progress-ring")) {
-          if (pct === null) {
-            fill.classList.add("indeterminate");
-            fill.style.setProperty("--progress", "25%");
-          } else {
-            fill.classList.remove("indeterminate");
-            fill.style.setProperty("--progress", pct + "%");
-          }
-        } else {
-          if (pct === null) {
-            fill.classList.add("indeterminate");
-            fill.style.width = "30%";
-          } else {
-            fill.classList.remove("indeterminate");
-            fill.style.width = pct + "%";
-          }
-        }
-      }
-    } else {
-      line.textContent = "Sin actividad";
-      line.dataset.direction = "";
-      if (fill) {
-        fill.classList.remove("indeterminate", "is-push", "is-pull");
-        if (fill.classList.contains("progress-ring")) {
-          fill.style.setProperty("--progress", "0%");
-        } else {
-          fill.style.width = "0%";
-        }
-      }
-    }
-  });
 }
 var transferProjectsCache = [];
 var transferActivityCache = {};
@@ -10367,7 +10464,7 @@ function renderTransferPanelState(state) {
   announceTransferPanelChanges(rows, liveRegion);
 }
 transferStore.subscribe(renderTransferToastState);
-transferStore.subscribe(renderConnectionBlocksState);
+transferStore.subscribe(renderConnectionBlocksState2);
 transferStore.subscribe(renderTransferPanelState);
 function renderConnectionPresence(rp) {
   const el = document.getElementById(`conn-presence-remote-${rp.id}`);
@@ -12258,7 +12355,7 @@ async function inviteContact(contactId) {
     if (delivered) {
       outgoingContactInvites.add(contactId);
       try {
-        await loadServerDashboard();
+        await loadServerDashboard2();
       } catch (e) {
       }
     }
@@ -12281,7 +12378,7 @@ async function dejarDeAlojar(remoteId) {
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
       showToast2(data.message || "Proyecto dejado de alojar", "success");
-      await loadServerDashboard();
+      await loadServerDashboard2();
     } else {
       const err = await resp.json().catch(() => ({}));
       showToast2("Error al dejar de alojar: " + (err.error || resp.status), "error");
@@ -12298,7 +12395,7 @@ async function forzarSync(remoteId) {
       const data = await resp.json().catch(() => ({}));
       showToast2(data.message || "Sincronizaci\xF3n iniciada", "success");
       try {
-        await loadServerDashboard();
+        await loadServerDashboard2();
       } catch (e) {
       }
     } else {
@@ -13566,7 +13663,7 @@ async function submitAddContactDid() {
   }
   if (serverMode2) {
     try {
-      await loadServerDashboard();
+      await loadServerDashboard2();
     } catch (e) {
     }
   }
@@ -13633,7 +13730,7 @@ async function deleteContactMutual(contactId) {
       showToast2(msg, "success");
       await loadContacts();
       await loadDashboard();
-      if (typeof loadServerDashboard === "function") await loadServerDashboard();
+      if (typeof loadServerDashboard2 === "function") await loadServerDashboard2();
     } else {
       showToast2("Error al eliminar", "error");
     }
@@ -14236,8 +14333,8 @@ async function acceptShareDirect(shareId, projectName) {
       await loadRemoteProjects();
       await loadContacts();
       try {
-        if (typeof loadServerDashboard === "function") {
-          await loadServerDashboard();
+        if (typeof loadServerDashboard2 === "function") {
+          await loadServerDashboard2();
         }
       } catch (e) {
       }
@@ -14281,8 +14378,8 @@ async function rejectShareDirect(shareId) {
       showToast2(data.message || "Solicitud rechazada", "success");
       await loadIncomingShares();
       try {
-        if (typeof loadServerDashboard === "function") {
-          await loadServerDashboard();
+        if (typeof loadServerDashboard2 === "function") {
+          await loadServerDashboard2();
         }
       } catch (e) {
       }
@@ -14318,8 +14415,8 @@ async function acceptShare() {
       await loadRemoteProjects();
       await loadContacts();
       try {
-        if (typeof loadServerDashboard === "function") {
-          await loadServerDashboard();
+        if (typeof loadServerDashboard2 === "function") {
+          await loadServerDashboard2();
         }
       } catch (e) {
       }
@@ -14363,8 +14460,8 @@ async function reloadAfterPollAccept() {
     await loadIncomingShares();
     await loadRemoteProjects();
     await loadContacts();
-    if (typeof loadServerDashboard === "function") {
-      await loadServerDashboard();
+    if (typeof loadServerDashboard2 === "function") {
+      await loadServerDashboard2();
     }
   } catch (e) {
   }

@@ -3,6 +3,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const source = () => readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+// D-24.11-01: loadServerDashboard moved to server-dashboard.js; its body
+// assertions now read that module (same pinned strings at the deps seam).
+const dashboardModule = () => readFileSync(resolve(process.cwd(), 'web/static/features/server/server-dashboard.js'), 'utf8');
 const bundle = () => readFileSync(resolve(process.cwd(), 'web/static/dist/app.js'), 'utf8');
 
 describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () => {
@@ -30,10 +33,11 @@ describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () =>
 describe('23.19-05 — D-11: pending contacts never become owners', () => {
     it('loadServerDashboard gates collaborators with isAcceptedContact', () => {
         const app = source();
+        const dashMod = dashboardModule();
         expect(app).toContain("contactDetailStateLabel, isAcceptedContact } from './features/server/contact-state.js'");
-        expect(app).toContain('buildCollaboratorModel(serverContacts, activeRemoteProjects');
-        expect(app).toContain('const collaborators = modeledCollaborators.filter');
-        expect(app).toContain('return !contact || isAcceptedContact(contact);');
+        expect(dashMod).toContain('buildCollaboratorModel(serverContacts, activeRemoteProjects');
+        expect(dashMod).toContain('const collaborators = modeledCollaborators.filter');
+        expect(dashMod).toContain('return !contact || deps.isAcceptedContact(contact);');
         expect(bundle()).toContain('isAcceptedContact');
     });
 });

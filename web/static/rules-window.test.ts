@@ -20,8 +20,10 @@ describe('23.19-fix: una sola ventana «Reglas» con estilo de la app', () => {
         const dashboard = read('web/static/views/dashboard.html');
         expect(dashboard).toContain('id="server-rules-diagnostics"');
         expect(dashboard).toContain('id="server-rules-list"');
-        const app = read('web/static/app.js');
-        expect(app).toContain("'/api/projects/exclusions?project_id=' + projectID + '&view=rules'");
+        // D-24.11-01: loadServerDashboard moved to server-dashboard.js; the
+        // same assertion now reads that module.
+        const dashboardMod = read('web/static/features/server/server-dashboard.js');
+        expect(dashboardMod).toContain("'/api/projects/exclusions?project_id=' + projectID + '&view=rules'");
     });
 
     it('el botón del toolbar se llama Reglas y no hay chips sin estilo', () => {
