@@ -607,6 +607,42 @@ describe('RemotePurgeModal', () => {
         await expect(byEscape).resolves.toBeNull();
     });
 
+    it('WR-01: overlapping shows release each overlay with its own bag; dismiss is idempotent', async () => {
+        ensureRaf();
+        const depsA = makeProjectDeps();
+        const depsB = makeProjectDeps();
+
+        const promiseA = modals.RemotePurgeModal.show('Proyecto A', 'C:\\A', null, depsA);
+        const overlayA = purgeOverlay();
+        expect(depsA.trapFocus).toHaveBeenCalledWith(overlayA);
+
+        // Show B while A is still open: A must be dismissed (resolving
+        // null) and released with A's own releaseFocusTrap — never B's.
+        const promiseB = modals.RemotePurgeModal.show('Proyecto B', 'C:\\B', null, depsB);
+        await expect(promiseA).resolves.toBeNull();
+        expect(depsA.releaseFocusTrap).toHaveBeenCalledTimes(1);
+        expect(depsA.releaseFocusTrap).toHaveBeenCalledWith(overlayA);
+        expect(depsB.releaseFocusTrap).not.toHaveBeenCalled();
+
+        // B is the other purge overlay still in the DOM (A fades out).
+        const overlayB = Array.from(document.querySelectorAll<HTMLElement>('[data-scope="workspace"]'))
+            .map((btn) => btn.closest('.modal') as HTMLElement)
+            .find((el) => el !== overlayA)!;
+        expect(depsB.trapFocus).toHaveBeenCalledWith(overlayB);
+
+        (overlayB.querySelector('[data-scope="workspace"]') as HTMLElement).click();
+        await expect(promiseB).resolves.toBe('workspace');
+        expect(depsB.releaseFocusTrap).toHaveBeenCalledTimes(1);
+        expect(depsB.releaseFocusTrap).toHaveBeenCalledWith(overlayB);
+
+        // Dismissing again with nothing open is a harmless no-op: no
+        // throw and no second release for either bag.
+        expect(() => modals.RemotePurgeModal._dismiss(null)).not.toThrow();
+        expect(() => modals.RemotePurgeModal._dismiss(null)).not.toThrow();
+        expect(depsA.releaseFocusTrap).toHaveBeenCalledTimes(1);
+        expect(depsB.releaseFocusTrap).toHaveBeenCalledTimes(1);
+    });
+
     it('WR-03: a partial bag throws synchronously before any overlay/render', () => {
         ensureRaf();
         const trapFocus = vi.fn();

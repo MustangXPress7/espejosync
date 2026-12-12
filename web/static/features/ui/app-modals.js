@@ -321,9 +321,14 @@ export const RemotePurgeModal = {
         if (typeof deps.trapFocus !== 'function' || typeof deps.releaseFocusTrap !== 'function' || typeof deps.escapeHtml !== 'function') {
             throw new TypeError('RemotePurgeModal.show requires a complete modals deps bag (trapFocus, releaseFocusTrap, escapeHtml)');
         }
-        this._deps = deps;
         return new Promise((resolve) => {
+            // WR-01 (24.10-05 review): dismiss a still-open previous
+            // overlay with ITS OWN bag first (its trap was paired with
+            // that bag's trapFocus), and only then stash the new bag.
+            // Stashing before the dismiss would release the previous
+            // overlay with this call's releaseFocusTrap.
             if (this._overlay) this._dismiss(null);
+            this._deps = deps;
 
             this._resolve = resolve;
             this._overlay = document.createElement('div');
@@ -377,6 +382,11 @@ export const RemotePurgeModal = {
     },
 
     _dismiss(scope) {
+        // WR-01 (24.10-05 review): a dismiss with nothing open (e.g. a
+        // second dismiss during the fade-out) is a harmless no-op, not
+        // an error — there is no overlay to release and no promise to
+        // resolve.
+        if (!this._overlay && !this._resolve) return;
         // WR-03 deps contract: fail fast BEFORE removing the overlay or
         // resolving. _deps is stashed by show(), so this is unreachable
         // with a complete bag.

@@ -5205,9 +5205,9 @@ var RemotePurgeModal = {
     if (typeof deps.trapFocus !== "function" || typeof deps.releaseFocusTrap !== "function" || typeof deps.escapeHtml !== "function") {
       throw new TypeError("RemotePurgeModal.show requires a complete modals deps bag (trapFocus, releaseFocusTrap, escapeHtml)");
     }
-    this._deps = deps;
     return new Promise((resolve) => {
       if (this._overlay) this._dismiss(null);
+      this._deps = deps;
       this._resolve = resolve;
       this._overlay = document.createElement("div");
       this._overlay.className = "modal";
@@ -5260,6 +5260,7 @@ var RemotePurgeModal = {
     });
   },
   _dismiss(scope) {
+    if (!this._overlay && !this._resolve) return;
     const releaseFocusTrap2 = this._deps && this._deps.releaseFocusTrap;
     if (typeof releaseFocusTrap2 !== "function") {
       throw new TypeError("RemotePurgeModal._dismiss requires a complete modals deps bag (releaseFocusTrap)");
