@@ -170,6 +170,14 @@ export function setupProjectStoragePicker(deps = {}) {
         throw new TypeError('setupProjectStoragePicker requires a complete modals deps bag (refreshProjectStorageSuggestions)');
     }
     const input = document.getElementById('project-storage');
+    // IN-01 (24.10-05 review): the pickerWired guard returns before any
+    // rebind, so the input listener below permanently captures the
+    // FIRST bag passed for this element. Inert in production only
+    // because modalsDeps() supplies the identical
+    // refreshProjectStorageSuggestions reference on every call — later
+    // bags are never consulted but would behave the same. If that
+    // stable-reference assumption ever stops holding, refresh the bag
+    // here (assign before the guard, read it at event time) instead.
     if (!input || input.dataset.pickerWired) return;
     input.dataset.pickerWired = '1';
     input.addEventListener('input', () => {
