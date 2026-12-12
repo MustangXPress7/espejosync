@@ -4064,6 +4064,50 @@ document.addEventListener("click", (e) => {
   }
 });
 
+// web/static/features/sync/pending-invites.js
+function isContactRequestShare(share) {
+  return !!share && Number(share.project_id) === 0 && share.project_name === "Contacto";
+}
+function isOutgoingShare(share) {
+  return !!share && share.direction === "out";
+}
+function isPendingShare(share) {
+  return !!share && (share.status || "pending") === "pending";
+}
+function partitionPendingShares(shares) {
+  const list = Array.isArray(shares) ? shares : [];
+  const pending = list.filter(isPendingShare);
+  return {
+    contactRequests: pending.filter((s) => !isOutgoingShare(s) && isContactRequestShare(s)),
+    incomingProjects: pending.filter((s) => !isOutgoingShare(s) && !isContactRequestShare(s)),
+    outgoing: pending.filter(isOutgoingShare)
+  };
+}
+function outgoingRequestForDid(shares, did) {
+  const target = String(did || "").trim();
+  if (!target) return null;
+  const list = Array.isArray(shares) ? shares : [];
+  for (const s of list) {
+    if (!isOutgoingShare(s) || !isPendingShare(s)) continue;
+    if (String(s && s.to_did || "").trim() === target) return s;
+  }
+  return null;
+}
+function outgoingStatusChanges(previous, next) {
+  const prev = /* @__PURE__ */ new Map();
+  for (const s of Array.isArray(previous) ? previous : []) {
+    if (isOutgoingShare(s)) prev.set(Number(s.id), s.status || "pending");
+  }
+  const changed = [];
+  for (const s of Array.isArray(next) ? next : []) {
+    if (!isOutgoingShare(s)) continue;
+    const before = prev.get(Number(s.id));
+    const after = s.status || "pending";
+    if (before === "pending" && after !== "pending") changed.push(s);
+  }
+  return changed;
+}
+
 // web/static/features/network/share-card.js
 function pendingShareCardHtml(s, _legacyUnknownSender) {
   const id = Number(s && s.id || 0) || 0;
@@ -4146,48 +4190,429 @@ function bindShareCardActions(root, onAccept, onReject) {
   });
 }
 
-// web/static/features/sync/pending-invites.js
-function isContactRequestShare(share) {
-  return !!share && Number(share.project_id) === 0 && share.project_name === "Contacto";
+// web/static/features/sync/inbox-parking.js
+var inboxPanelLoading = false;
+var inboxPollingStarted = false;
+var parkingPollingStarted = false;
+function inboxEntryValue(entry, names) {
+  if (!entry) return void 0;
+  for (let i = 0; i < names.length; i++) {
+    const value = entry[names[i]];
+    if (value !== void 0 && value !== null) return value;
+  }
+  return void 0;
 }
-function isOutgoingShare(share) {
-  return !!share && share.direction === "out";
+function formatInboxTimestamp(value) {
+  if (!value) return "---";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString("es-ES");
 }
-function isPendingShare(share) {
-  return !!share && (share.status || "pending") === "pending";
+function renderPendingInboxEntries(entries, targetId = "pending-inbox-list", deps = {}) {
+  const listEl = document.getElementById(targetId);
+  if (!listEl) return;
+  if (!Array.isArray(entries) || entries.length === 0) {
+    listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
+    return;
+  }
+  const escapeHtml6 = deps.escapeHtml;
+  const rows = entries.map((entry) => {
+    const id = inboxEntryValue(entry, ["ID", "id"]);
+    const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
+    const kind = inboxEntryValue(entry, ["Kind", "kind"]);
+    const status = inboxEntryValue(entry, ["Status", "status"]);
+    const attempts = inboxEntryValue(entry, ["Attempts", "attempts"]);
+    const createdAt = formatInboxTimestamp(inboxEntryValue(entry, ["CreatedAt", "created_at"]));
+    return `<tr>
+            <td>${escapeHtml6(String(id !== void 0 ? id : "---"))}</td>
+            <td>${escapeHtml6(String(projectId !== void 0 ? projectId : "---"))}</td>
+            <td>${escapeHtml6(String(kind !== void 0 ? kind : "---"))}</td>
+            <td>${escapeHtml6(String(status !== void 0 ? status : "queued"))}</td>
+            <td>${escapeHtml6(String(attempts !== void 0 ? attempts : 0))}</td>
+            <td>${escapeHtml6(createdAt)}</td>
+        </tr>`;
+  }).join("");
+  listEl.innerHTML = `<div class="table-wrap"><table class="table">
+        <thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Creado</th></tr></thead>
+        <tbody>${rows}</tbody>
+    </table></div>`;
 }
-function partitionPendingShares(shares) {
-  const list = Array.isArray(shares) ? shares : [];
-  const pending = list.filter(isPendingShare);
+async function loadPendingInboxPanel(deps = {}) {
+  if (inboxPanelLoading) return;
+  inboxPanelLoading = true;
+  const listEl = document.getElementById("pending-inbox-list");
+  try {
+    const resp = await deps.api("/api/sync/inbox?all=1");
+    if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
+    const entries = await resp.json().catch(() => null);
+    renderPendingInboxEntries(entries, "pending-inbox-list", deps);
+  } catch (e) {
+    console.warn("[loadPendingInboxPanel]", e);
+    if (listEl) {
+      listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">No se pudieron cargar las peticiones pendientes.</div>';
+    }
+  } finally {
+    inboxPanelLoading = false;
+    deps.refreshInboxBadge();
+  }
+}
+function startInboxPolling(deps = {}) {
+  if (inboxPollingStarted) return;
+  inboxPollingStarted = true;
+  try {
+    setInterval(() => {
+      loadPendingInboxPanel(deps).catch(() => {
+      });
+      deps.refreshInboxBadge().catch(() => {
+      });
+    }, 3e4);
+  } catch (e) {
+    inboxPollingStarted = false;
+    console.warn("[startInboxPolling]", e);
+  }
+}
+function formatParkingTime(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+}
+var DEFERRED_PARKING_KIND_LABELS = Object.freeze({
+  project_invite: "Invitaci\xF3n de proyecto",
+  contact_request: "Solicitud de contacto",
+  hosted_copy_revoked: "Copia alojada revocada",
+  member_added: "Se ha unido un miembro"
+});
+function normalizeParkingKind(kind) {
+  if (!kind) return "cambio";
+  const label = DEFERRED_PARKING_KIND_LABELS[String(kind)];
+  return label || String(kind);
+}
+function renderParkingEntry(e, options = {}, deps = {}) {
+  const escapeHtml6 = deps.escapeHtml;
+  const project = e.project_name || "Proyecto " + e.project_id;
+  const sourceLabel = deps.getParkingSourceLabel(e);
+  const sourceBadge = deps.getParkingSourceBadge(e);
+  const kind = normalizeParkingKind(e.kind);
+  const path = e.path ? " \xB7 " + escapeHtml6(e.path) : "";
+  const origin = e.origin ? " \xB7 " + escapeHtml6(e.origin) : "";
+  const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
+  const dest = e.dest_did || e.recipient || "";
+  const destText = dest ? " \xB7 Para: " + escapeHtml6(deps.shortContactDID(String(dest))) : "";
+  const cancel = options.allowCancel !== false && deps.isCancellableParkingEntry(e.source, e.state) ? deps.renderCancelButton(e) : "";
+  return `<div class="parking-row">
+        <div class="parking-row-main">
+            <div class="parking-row-title">${escapeHtml6(project)} \xB7 ${escapeHtml6(kind)}${path}</div>
+            <div class="parking-row-meta">${escapeHtml6(sourceLabel)}${origin}${destText}${attempts} \xB7 ${escapeHtml6(formatParkingTime(e.created_at))}</div>
+        </div>
+        <div class="parking-side">
+            <span class="badge ${sourceBadge}">${escapeHtml6(deps.getParkingStateLabel(e))}</span>
+            ${cancel}
+        </div>
+    </div>`;
+}
+function setPendingShipmentsSummary(entries) {
+  const panel = document.getElementById("pending-panel-modal");
+  if (!panel) return;
+  const toolbarText = panel.querySelector(".alerts-panel-toolbar p");
+  if (!toolbarText) return;
+  let summary = document.getElementById("pending-shipments-summary");
+  if (!summary) {
+    summary = document.createElement("span");
+    summary.id = "pending-shipments-summary";
+    summary.className = "text-secondary text-xs";
+    toolbarText.appendChild(summary);
+  }
+  const rows = Array.isArray(entries) ? entries : [];
+  const projects2 = new Set(rows.map((e) => {
+    if (!e) return null;
+    const projectId = e.project_id !== void 0 ? e.project_id : e.ProjectID;
+    return e.project_name || e.ProjectName || (projectId !== void 0 ? "Proyecto " + projectId : null);
+  }).filter(Boolean));
+  summary.textContent = rows.length ? ` \xB7 ${rows.length} cambio(s) pendiente(s) en ${projects2.size} proyecto(s)` : "";
+}
+async function fetchPendingShipmentSource(url, deps = {}) {
+  const resp = await deps.api(url);
+  if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
+  const data = await resp.json().catch(() => ({}));
+  return Array.isArray(data) ? data : Array.isArray(data && data.entries) ? data.entries : [];
+}
+function normalizeInboxShipment(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const id = inboxEntryValue(entry, ["ID", "id", "raw_id"]);
+  const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
   return {
-    contactRequests: pending.filter((s) => !isOutgoingShare(s) && isContactRequestShare(s)),
-    incomingProjects: pending.filter((s) => !isOutgoingShare(s) && !isContactRequestShare(s)),
-    outgoing: pending.filter(isOutgoingShare)
+    id: id !== void 0 && id !== null ? "inbox:" + id : void 0,
+    raw_id: id,
+    source: "pending_inbox",
+    direction: "to_authority",
+    state: inboxEntryValue(entry, ["Status", "status", "state"]),
+    project_id: projectId,
+    kind: inboxEntryValue(entry, ["Kind", "kind"]),
+    attempts: inboxEntryValue(entry, ["Attempts", "attempts"]),
+    created_at: inboxEntryValue(entry, ["CreatedAt", "created_at"]),
+    dest_did: inboxEntryValue(entry, ["DestDID", "dest_did"]),
+    origin: inboxEntryValue(entry, ["Actor", "MemberDID", "OriginDID", "origin"])
   };
 }
-function outgoingRequestForDid(shares, did) {
-  const target = String(did || "").trim();
-  if (!target) return null;
-  const list = Array.isArray(shares) ? shares : [];
-  for (const s of list) {
-    if (!isOutgoingShare(s) || !isPendingShare(s)) continue;
-    if (String(s && s.to_did || "").trim() === target) return s;
-  }
-  return null;
+function pendingShipmentKey(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const source = entry.source !== void 0 && entry.source !== null ? String(entry.source) : "";
+  const id = entry.id !== void 0 && entry.id !== null ? String(entry.id) : entry.raw_id !== void 0 && entry.raw_id !== null ? String(entry.raw_id) : "";
+  return source || id ? source + "\0" + id : null;
 }
-function outgoingStatusChanges(previous, next) {
-  const prev = /* @__PURE__ */ new Map();
-  for (const s of Array.isArray(previous) ? previous : []) {
-    if (isOutgoingShare(s)) prev.set(Number(s.id), s.status || "pending");
+function dedupePendingShipments(entries) {
+  const seen2 = /* @__PURE__ */ new Set();
+  const merged = [];
+  for (const entry of entries) {
+    const key = pendingShipmentKey(entry);
+    if (key !== null && seen2.has(key)) continue;
+    if (key !== null) seen2.add(key);
+    merged.push(entry);
   }
-  const changed = [];
-  for (const s of Array.isArray(next) ? next : []) {
-    if (!isOutgoingShare(s)) continue;
-    const before = prev.get(Number(s.id));
-    const after = s.status || "pending";
-    if (before === "pending" && after !== "pending") changed.push(s);
+  return merged;
+}
+async function loadPendingShipments(deps = {}) {
+  const list = document.getElementById("pending-shipments-list");
+  if (!list) return;
+  const serverMode3 = document.body.dataset.serverMode === "on";
+  try {
+    let entries;
+    if (serverMode3) {
+      const [inbox, parking] = await Promise.allSettled([
+        fetchPendingShipmentSource("/api/sync/inbox?all=1", deps),
+        fetchPendingShipmentSource("/api/parking?view=pending", deps)
+      ]);
+      if (inbox.status === "rejected") console.warn("[loadPendingShipments] inbox", inbox.reason);
+      if (parking.status === "rejected") console.warn("[loadPendingShipments] parking", parking.reason);
+      if (inbox.status === "rejected" && parking.status === "rejected") {
+        throw new Error("both pending sources failed");
+      }
+      const merged = [];
+      if (inbox.status === "fulfilled") {
+        for (const row of inbox.value) {
+          const normalized = normalizeInboxShipment(row);
+          if (normalized) merged.push(normalized);
+        }
+      }
+      if (parking.status === "fulfilled") merged.push(...parking.value);
+      entries = dedupePendingShipments(merged);
+    } else {
+      entries = await fetchPendingShipmentSource("/api/parking?view=pending", deps);
+    }
+    const badge = document.getElementById("parking-badge");
+    if (badge) {
+      badge.textContent = String(entries.length);
+      badge.classList.toggle("hidden", entries.length === 0);
+    }
+    setPendingShipmentsSummary(entries);
+    if (!entries.length) {
+      list.innerHTML = '<div class="empty-state"><span>No hay env\xEDos pendientes.</span></div>';
+      return;
+    }
+    list.innerHTML = serverMode3 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false }, deps)).join("") : entries.map((e) => renderParkingEntry(e, {}, deps)).join("");
+    if (!serverMode3) {
+      list.querySelectorAll(".parking-cancel-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          deps.cancelParkingEntry(btn.dataset.id, btn.dataset.source);
+        });
+      });
+    }
+  } catch (e) {
+    console.warn("[loadPendingShipments]", e);
+    setPendingShipmentsSummary([]);
+    list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los env\xEDos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
   }
-  return changed;
+}
+async function loadParkingInTransitPanel(deps = {}) {
+  return loadPendingShipments(deps);
+}
+async function refreshPendingState(deps = {}) {
+  try {
+    await loadPendingShipments(deps);
+  } catch (e) {
+  }
+  try {
+    await deps.loadDashboard();
+  } catch (e) {
+  }
+}
+function startParkingInTransitPolling(deps = {}) {
+  if (parkingPollingStarted) return;
+  parkingPollingStarted = true;
+  try {
+    setInterval(() => {
+      loadPendingShipments(deps).catch(() => {
+      });
+    }, 3e4);
+  } catch (e) {
+    parkingPollingStarted = false;
+    console.warn("[startParkingInTransitPolling]", e);
+  }
+}
+function openPendingPanel(deps = {}) {
+  const panel = document.getElementById("pending-panel-modal");
+  if (!panel) return;
+  panel.dataset.triggerId = "btn-pendientes";
+  panel.classList.remove("hidden");
+  deps.bindDialogClose("pending-panel-modal", handlePendingPanelClose);
+  if (!panel.open) panel.showModal();
+  loadPendingShipments(deps);
+  startParkingInTransitPolling(deps);
+  const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
+  if (closeBtn) closeBtn.focus();
+}
+function closePendingPanel() {
+  const panel = document.getElementById("pending-panel-modal");
+  if (panel && panel.open) panel.close();
+}
+function handlePendingPanelClose() {
+  const panel = document.getElementById("pending-panel-modal");
+  if (!panel) return;
+  panel.classList.add("hidden");
+  const triggerId = panel.dataset.triggerId;
+  if (triggerId) {
+    const trigger = document.getElementById(triggerId);
+    if (trigger) trigger.focus();
+  }
+}
+function openParkingPanel(deps = {}) {
+  openPendingPanel(deps);
+}
+function matchShareToContact(share, contacts) {
+  const norm = (v) => (v || "").trim().toLowerCase();
+  const sender = norm(share && share.from_name);
+  if (!sender) return null;
+  return (contacts || []).find((c) => norm(c.display_name) === sender) || null;
+}
+function renderPendingSharesInConexiones(pending, deps = {}) {
+  const pend = partitionPendingShares(pending).contactRequests;
+  const colEl = document.getElementById("dash-peers");
+  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && deps.serverMode) {
+  }
+  document.querySelectorAll(".contact-pending-share, .conexiones-pending-entry").forEach((el) => el.remove());
+  if (pend.length === 0) return;
+  if (deps.serverMode) {
+    const srvContacts = document.getElementById("servidor-contacts");
+    if (srvContacts) {
+      pend.forEach((s) => {
+        const c = matchShareToContact(s, deps.lastContactsCache);
+        const row = document.createElement("div");
+        row.className = "dash-card connection-card contact-pending-share";
+        row.dataset.shareId = s.id || 0;
+        row.innerHTML = pendingShareCardHtml(s, !c);
+        srvContacts.appendChild(row);
+      });
+      bindShareCardActions(
+        srvContacts,
+        (id, projectName, fromName) => {
+          if (projectName === "Contacto") {
+            deps.acceptShareDirect(id, "");
+          } else {
+            deps.showAcceptShareModal(id, projectName, fromName);
+          }
+        },
+        (id) => deps.rejectShareDirect(id)
+      );
+      return;
+    }
+    const srvDash = document.getElementById("dashboard-server-mode");
+    if (srvDash && !srvDash.classList.contains("hidden")) {
+      const srvContacts2 = document.getElementById("servidor-contacts");
+      if (srvContacts2) {
+        pend.forEach((s) => {
+          const c = matchShareToContact(s, deps.lastContactsCache);
+          const row = document.createElement("div");
+          row.className = "dash-card connection-card contact-pending-share";
+          row.dataset.shareId = s.id || 0;
+          row.innerHTML = pendingShareCardHtml(s, !c);
+          srvContacts2.appendChild(row);
+        });
+        bindShareCardActions(
+          srvContacts2,
+          (id, projectName, fromName) => {
+            if (projectName === "Contacto") {
+              deps.acceptShareDirect(id, "");
+            } else {
+              deps.showAcceptShareModal(id, projectName, fromName);
+            }
+          },
+          (id) => deps.rejectShareDirect(id)
+        );
+        return;
+      }
+    }
+  }
+  if (colEl) {
+    pend.forEach((s) => {
+      const c = matchShareToContact(s, deps.lastContactsCache);
+      const card = document.createElement("div");
+      card.className = "dash-card connection-card contact-pending-share";
+      card.dataset.shareId = s.id || 0;
+      card.innerHTML = pendingShareCardHtml(s, !c);
+      colEl.appendChild(card);
+    });
+    bindShareCardActions(
+      colEl,
+      (id, projectName, fromName) => {
+        if (projectName === "Contacto") {
+          deps.acceptShareDirect(id, "");
+        } else {
+          deps.showAcceptShareModal(id, projectName, fromName);
+        }
+      },
+      (id) => deps.rejectShare(id)
+    );
+    return;
+  }
+  const srvContacts3 = document.getElementById("servidor-contacts");
+  if (srvContacts3) {
+    pend.forEach((s) => {
+      const c = matchShareToContact(s, deps.lastContactsCache);
+      const row = document.createElement("div");
+      row.className = "dash-card connection-card contact-pending-share";
+      row.dataset.shareId = s.id || 0;
+      row.innerHTML = pendingShareCardHtml(s, !c);
+      srvContacts3.appendChild(row);
+    });
+    bindShareCardActions(
+      srvContacts3,
+      (id, projectName, fromName) => {
+        if (projectName === "Contacto") {
+          deps.acceptShareDirect(id, "");
+        } else {
+          deps.showAcceptShareModal(id, projectName, fromName);
+        }
+      },
+      (id) => deps.rejectShareDirect(id)
+    );
+  }
+}
+function renderPendingProjectShares(pending, deps = {}) {
+  document.querySelectorAll(".pending-project-share").forEach((el) => el.remove());
+  const incoming = partitionPendingShares(pending).incomingProjects;
+  if (incoming.length === 0) return;
+  const targetId = deps.serverMode ? "servidor-projects" : "dash-projects";
+  const colEl = document.getElementById(targetId) || document.getElementById(deps.serverMode ? "dash-projects" : "servidor-projects");
+  if (!colEl) return;
+  const heading = document.createElement("div");
+  heading.className = "dash-column-group-title pending-project-share";
+  heading.textContent = "Invitaciones de proyecto";
+  colEl.prepend(heading);
+  let anchor = heading;
+  incoming.forEach((s) => {
+    const card = document.createElement("div");
+    card.className = "dash-card connection-card pending-project-share";
+    card.dataset.shareId = s.id || 0;
+    card.innerHTML = pendingShareCardHtml(s, false);
+    anchor.after(card);
+    anchor = card;
+  });
+  bindShareCardActions(
+    colEl,
+    (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
+    (id) => deps.serverMode ? deps.rejectShareDirect(id) : deps.rejectShare(id)
+  );
 }
 
 // web/static/features/network/lan-fusion.js
@@ -4714,12 +5139,12 @@ function transferActionDeps() {
     pushResponseIndicatesCompletion,
     getParkingStateLabel,
     loadRemoteProjects,
-    refreshPendingState,
+    refreshPendingState: refreshPendingState2,
     transferStore,
     showSyncCompletedToast,
     emitIncomingChanges,
     loadBackupList,
-    loadPendingShipments
+    loadPendingShipments: loadPendingShipments2
   };
 }
 function pushRemoteChanges2(id) {
@@ -5132,7 +5557,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_12", function invoke_openPendingPanel_12(ev) {
     const _this = ev && ev.target;
-    openPendingPanel();
+    openPendingPanel2();
   }],
   // D-15/D-17: the settings live in the Conexión view (General/Rol/Red), so
   // the gear button keeps reaching them through the same in-place tab switch.
@@ -5158,7 +5583,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_17", function invoke_loadPendingInboxPanel_17(ev) {
     const _this = ev && ev.target;
-    loadPendingInboxPanel();
+    loadPendingInboxPanel2();
   }],
   ["act_18", function invoke_pickDataFolder_18(ev) {
     const _this = ev && ev.target;
@@ -5434,11 +5859,11 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_127", function invoke_closePendingPanel_127(ev) {
     const _this = ev && ev.target;
-    closePendingPanel();
+    closePendingPanel2();
   }],
   ["act_128", function invoke_loadPendingShipments_128(ev) {
     const _this = ev && ev.target;
-    loadPendingShipments();
+    loadPendingShipments2();
   }],
   ["act_129", function invoke_onCancel_129(ev) {
     const _this = ev && ev.target;
@@ -6157,11 +6582,11 @@ async function loadServerDashboard() {
       placeholder.style.display = activeRemoteProjects.length === 0 && serverContacts.length === 0 ? "" : "none";
     }
     renderServerDashboardState("ready");
-    loadPendingInboxPanel();
-    startInboxPolling();
+    loadPendingInboxPanel2();
+    startInboxPolling2();
     renderConnectionBlocks(activeRemoteProjects);
-    renderPendingSharesInConexiones(pendingSharesStore.state);
-    renderPendingProjectShares(pendingSharesStore.state);
+    renderPendingSharesInConexiones2(pendingSharesStore.state);
+    renderPendingProjectShares2(pendingSharesStore.state);
     loadServerDataFolder();
   } catch (e) {
     console.error("[loadServerDashboard] Error:", e);
@@ -6383,84 +6808,6 @@ async function syncServerMode() {
     console.error("[syncServerMode] server mode check failed:", e);
   }
 }
-var inboxPanelLoading = false;
-function inboxEntryValue(entry, names) {
-  if (!entry) return void 0;
-  for (let i = 0; i < names.length; i++) {
-    const value = entry[names[i]];
-    if (value !== void 0 && value !== null) return value;
-  }
-  return void 0;
-}
-function formatInboxTimestamp(value) {
-  if (!value) return "---";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString("es-ES");
-}
-function renderPendingInboxEntries(entries, targetId = "pending-inbox-list") {
-  const listEl = document.getElementById(targetId);
-  if (!listEl) return;
-  if (!Array.isArray(entries) || entries.length === 0) {
-    listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
-    return;
-  }
-  const rows = entries.map((entry) => {
-    const id = inboxEntryValue(entry, ["ID", "id"]);
-    const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
-    const kind = inboxEntryValue(entry, ["Kind", "kind"]);
-    const status = inboxEntryValue(entry, ["Status", "status"]);
-    const attempts = inboxEntryValue(entry, ["Attempts", "attempts"]);
-    const createdAt = formatInboxTimestamp(inboxEntryValue(entry, ["CreatedAt", "created_at"]));
-    return `<tr>
-            <td>${escapeHtml5(String(id !== void 0 ? id : "---"))}</td>
-            <td>${escapeHtml5(String(projectId !== void 0 ? projectId : "---"))}</td>
-            <td>${escapeHtml5(String(kind !== void 0 ? kind : "---"))}</td>
-            <td>${escapeHtml5(String(status !== void 0 ? status : "queued"))}</td>
-            <td>${escapeHtml5(String(attempts !== void 0 ? attempts : 0))}</td>
-            <td>${escapeHtml5(createdAt)}</td>
-        </tr>`;
-  }).join("");
-  listEl.innerHTML = `<div class="table-wrap"><table class="table">
-        <thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Creado</th></tr></thead>
-        <tbody>${rows}</tbody>
-    </table></div>`;
-}
-async function loadPendingInboxPanel() {
-  if (inboxPanelLoading) return;
-  inboxPanelLoading = true;
-  const listEl = document.getElementById("pending-inbox-list");
-  try {
-    const resp = await api2("/api/sync/inbox?all=1");
-    if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
-    const entries = await resp.json().catch(() => null);
-    renderPendingInboxEntries(entries);
-  } catch (e) {
-    console.warn("[loadPendingInboxPanel]", e);
-    if (listEl) {
-      listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">No se pudieron cargar las peticiones pendientes.</div>';
-    }
-  } finally {
-    inboxPanelLoading = false;
-    refreshInboxBadge();
-  }
-}
-var inboxPollingStarted = false;
-function startInboxPolling() {
-  if (inboxPollingStarted) return;
-  inboxPollingStarted = true;
-  try {
-    setInterval(() => {
-      loadPendingInboxPanel().catch(() => {
-      });
-      refreshInboxBadge().catch(() => {
-      });
-    }, 3e4);
-  } catch (e) {
-    inboxPollingStarted = false;
-    console.warn("[startInboxPolling]", e);
-  }
-}
 async function refreshInboxBadge() {
   try {
     const resp = await api2("/api/sync/inbox?count=1");
@@ -6476,245 +6823,86 @@ async function refreshInboxBadge() {
   } catch (e) {
   }
 }
-var parkingPollingStarted = false;
-function formatParkingTime(value) {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
-}
-var DEFERRED_PARKING_KIND_LABELS = {
-  project_invite: "Invitaci\xF3n de proyecto",
-  contact_request: "Solicitud de contacto",
-  hosted_copy_revoked: "Copia alojada revocada",
-  member_added: "Se ha unido un miembro"
-};
-function normalizeParkingKind(kind) {
-  if (!kind) return "cambio";
-  const label = DEFERRED_PARKING_KIND_LABELS[String(kind)];
-  return label || String(kind);
-}
-function renderParkingEntry(e, options = {}) {
-  const project = e.project_name || "Proyecto " + e.project_id;
-  const sourceLabel = getParkingEntryLabel(e);
-  const sourceBadge = getParkingSourceBadge(e);
-  const kind = normalizeParkingKind(e.kind);
-  const path = e.path ? " \xB7 " + escapeHtml5(e.path) : "";
-  const origin = e.origin ? " \xB7 " + escapeHtml5(e.origin) : "";
-  const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
-  const dest = e.dest_did || e.recipient || "";
-  const destText = dest ? " \xB7 Para: " + escapeHtml5(shortContactDID(String(dest))) : "";
-  const cancel = options.allowCancel !== false && isCancellableParkingEntry(e.source, e.state) ? renderCancelButton(e) : "";
-  return `<div class="parking-row">
-        <div class="parking-row-main">
-            <div class="parking-row-title">${escapeHtml5(project)} \xB7 ${escapeHtml5(kind)}${path}</div>
-            <div class="parking-row-meta">${escapeHtml5(sourceLabel)}${origin}${destText}${attempts} \xB7 ${escapeHtml5(formatParkingTime(e.created_at))}</div>
-        </div>
-        <div class="parking-side">
-            <span class="badge ${sourceBadge}">${escapeHtml5(getParkingStateLabel(e))}</span>
-            ${cancel}
-        </div>
-    </div>`;
-}
-function setPendingShipmentsSummary(entries) {
-  const panel = document.getElementById("pending-panel-modal");
-  if (!panel) return;
-  const toolbarText = panel.querySelector(".alerts-panel-toolbar p");
-  if (!toolbarText) return;
-  let summary = document.getElementById("pending-shipments-summary");
-  if (!summary) {
-    summary = document.createElement("span");
-    summary.id = "pending-shipments-summary";
-    summary.className = "text-secondary text-xs";
-    toolbarText.appendChild(summary);
-  }
-  const rows = Array.isArray(entries) ? entries : [];
-  const projects2 = new Set(rows.map((e) => {
-    if (!e) return null;
-    const projectId = e.project_id !== void 0 ? e.project_id : e.ProjectID;
-    return e.project_name || e.ProjectName || (projectId !== void 0 ? "Proyecto " + projectId : null);
-  }).filter(Boolean));
-  summary.textContent = rows.length ? ` \xB7 ${rows.length} cambio(s) pendiente(s) en ${projects2.size} proyecto(s)` : "";
-}
-async function fetchPendingShipmentSource(url) {
-  const resp = await api2(url);
-  if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
-  const data = await resp.json().catch(() => ({}));
-  return Array.isArray(data) ? data : Array.isArray(data && data.entries) ? data.entries : [];
-}
-function normalizeInboxShipment(entry) {
-  if (!entry || typeof entry !== "object") return null;
-  const id = inboxEntryValue(entry, ["ID", "id", "raw_id"]);
-  const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
+function inboxParkingDeps() {
   return {
-    id: id !== void 0 && id !== null ? "inbox:" + id : void 0,
-    raw_id: id,
-    source: "pending_inbox",
-    direction: "to_authority",
-    state: inboxEntryValue(entry, ["Status", "status", "state"]),
-    project_id: projectId,
-    kind: inboxEntryValue(entry, ["Kind", "kind"]),
-    attempts: inboxEntryValue(entry, ["Attempts", "attempts"]),
-    created_at: inboxEntryValue(entry, ["CreatedAt", "created_at"]),
-    dest_did: inboxEntryValue(entry, ["DestDID", "dest_did"]),
-    origin: inboxEntryValue(entry, ["Actor", "MemberDID", "OriginDID", "origin"])
+    api: api2,
+    showToast: showToast2,
+    escapeHtml: escapeHtml5,
+    shortContactDID,
+    bindDialogClose,
+    renderCancelButton,
+    isCancellableParkingEntry,
+    getParkingStateLabel,
+    getParkingSourceLabel: getParkingEntryLabel,
+    getParkingSourceBadge,
+    renderCapacityWarning,
+    membershipPendingSummary,
+    membershipPendingLinkHtml,
+    loadDashboard,
+    loadRemoteProjects,
+    refreshPendingState: refreshPendingState2,
+    renderConnectionBlocks,
+    renderConnectionBlocksState,
+    renderServerDashboardState,
+    renderTransferPanelState,
+    renderTransferToastState,
+    emitIncomingChanges,
+    ConfirmationModal,
+    refreshInboxBadge,
+    cancelParkingEntry: cancelParkingEntry2,
+    serverMode: serverMode2,
+    lastContactsCache,
+    acceptShareDirect,
+    showAcceptShareModal,
+    rejectShareDirect,
+    rejectShare
   };
 }
-function pendingShipmentKey(entry) {
-  if (!entry || typeof entry !== "object") return null;
-  const source = entry.source !== void 0 && entry.source !== null ? String(entry.source) : "";
-  const id = entry.id !== void 0 && entry.id !== null ? String(entry.id) : entry.raw_id !== void 0 && entry.raw_id !== null ? String(entry.raw_id) : "";
-  return source || id ? source + "\0" + id : null;
+function renderPendingInboxEntries2(entries, targetId) {
+  return renderPendingInboxEntries(entries, targetId, inboxParkingDeps());
 }
-function dedupePendingShipments(entries) {
-  const seen2 = /* @__PURE__ */ new Set();
-  const merged = [];
-  for (const entry of entries) {
-    const key = pendingShipmentKey(entry);
-    if (key !== null && seen2.has(key)) continue;
-    if (key !== null) seen2.add(key);
-    merged.push(entry);
-  }
-  return merged;
+async function loadPendingInboxPanel2() {
+  return loadPendingInboxPanel(inboxParkingDeps());
 }
-async function loadPendingShipments() {
-  const list = document.getElementById("pending-shipments-list");
-  if (!list) return;
-  const serverMode3 = document.body.dataset.serverMode === "on";
-  try {
-    let entries;
-    if (serverMode3) {
-      const [inbox, parking] = await Promise.allSettled([
-        fetchPendingShipmentSource("/api/sync/inbox?all=1"),
-        fetchPendingShipmentSource("/api/parking?view=pending")
-      ]);
-      if (inbox.status === "rejected") console.warn("[loadPendingShipments] inbox", inbox.reason);
-      if (parking.status === "rejected") console.warn("[loadPendingShipments] parking", parking.reason);
-      if (inbox.status === "rejected" && parking.status === "rejected") {
-        throw new Error("both pending sources failed");
-      }
-      const merged = [];
-      if (inbox.status === "fulfilled") {
-        for (const row of inbox.value) {
-          const normalized = normalizeInboxShipment(row);
-          if (normalized) merged.push(normalized);
-        }
-      }
-      if (parking.status === "fulfilled") merged.push(...parking.value);
-      entries = dedupePendingShipments(merged);
-    } else {
-      entries = await fetchPendingShipmentSource("/api/parking?view=pending");
-    }
-    const badge = document.getElementById("parking-badge");
-    if (badge) {
-      badge.textContent = String(entries.length);
-      badge.classList.toggle("hidden", entries.length === 0);
-    }
-    setPendingShipmentsSummary(entries);
-    if (!entries.length) {
-      list.innerHTML = '<div class="empty-state"><span>No hay env\xEDos pendientes.</span></div>';
-      return;
-    }
-    list.innerHTML = serverMode3 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false })).join("") : entries.map((e) => renderParkingEntry(e)).join("");
-    if (!serverMode3) {
-      list.querySelectorAll(".parking-cancel-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          cancelParkingEntry2(btn.dataset.id, btn.dataset.source);
-        });
-      });
-    }
-  } catch (e) {
-    console.warn("[loadPendingShipments]", e);
-    setPendingShipmentsSummary([]);
-    list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los env\xEDos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
-  }
+function startInboxPolling2() {
+  return startInboxPolling(inboxParkingDeps());
 }
-async function loadParkingInTransitPanel() {
-  return loadPendingShipments();
+async function loadPendingShipments2() {
+  return loadPendingShipments(inboxParkingDeps());
 }
-async function refreshPendingState() {
-  try {
-    await loadPendingShipments();
-  } catch (e) {
-  }
-  try {
-    await loadDashboard();
-  } catch (e) {
-  }
+async function loadParkingInTransitPanel2() {
+  return loadParkingInTransitPanel(inboxParkingDeps());
+}
+async function refreshPendingState2() {
+  return refreshPendingState(inboxParkingDeps());
+}
+function startParkingInTransitPolling2() {
+  return startParkingInTransitPolling(inboxParkingDeps());
+}
+function openPendingPanel2() {
+  return openPendingPanel(inboxParkingDeps());
+}
+function closePendingPanel2() {
+  return closePendingPanel();
+}
+function handlePendingPanelClose2() {
+  return handlePendingPanelClose();
+}
+function openParkingPanel2() {
+  return openParkingPanel(inboxParkingDeps());
 }
 async function cancelParkingEntry2(id, source) {
-  const numericId = typeof id === "number" ? id : parseInt(id, 10);
-  if (!Number.isFinite(numericId) || numericId <= 0) {
-    showToast2("No se pudo cancelar el env\xEDo", "error");
-    return;
-  }
-  try {
-    const resp = await api2("/api/parking/cancel", {
-      method: "POST",
-      body: JSON.stringify({ id: numericId, source })
-    });
-    if (!resp || !resp.ok) {
-      const err = resp ? await resp.json().catch(() => ({})) : {};
-      showToast2(err.error || "No se pudo cancelar el env\xEDo", "error");
-      return;
-    }
-    showToast2("Env\xEDo cancelado", "success");
-    loadPendingShipments();
-  } catch (e) {
-    showToast2("Error de conexi\xF3n al cancelar", "error");
-  }
-}
-function startParkingInTransitPolling() {
-  if (parkingPollingStarted) return;
-  parkingPollingStarted = true;
-  try {
-    setInterval(() => {
-      loadPendingShipments().catch(() => {
-      });
-    }, 3e4);
-  } catch (e) {
-    parkingPollingStarted = false;
-    console.warn("[startParkingInTransitPolling]", e);
-  }
-}
-function openPendingPanel() {
-  const panel = document.getElementById("pending-panel-modal");
-  if (!panel) return;
-  panel.dataset.triggerId = "btn-pendientes";
-  panel.classList.remove("hidden");
-  bindDialogClose("pending-panel-modal", handlePendingPanelClose);
-  if (!panel.open) panel.showModal();
-  loadPendingShipments();
-  startParkingInTransitPolling();
-  const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
-  if (closeBtn) closeBtn.focus();
-}
-function closePendingPanel() {
-  const panel = document.getElementById("pending-panel-modal");
-  if (panel && panel.open) panel.close();
-}
-function handlePendingPanelClose() {
-  const panel = document.getElementById("pending-panel-modal");
-  if (!panel) return;
-  panel.classList.add("hidden");
-  const triggerId = panel.dataset.triggerId;
-  if (triggerId) {
-    const trigger = document.getElementById(triggerId);
-    if (trigger) trigger.focus();
-  }
-}
-function openParkingPanel() {
-  openPendingPanel();
+  return cancelParkingEntry(id, source, transferActionDeps());
 }
 function loadTabData(tabId) {
   if (tabId === "dashboard") {
     loadDashboard();
     refreshInboxBadge();
-    loadParkingInTransitPanel();
-    startParkingInTransitPolling();
+    loadParkingInTransitPanel2();
+    startParkingInTransitPolling2();
     if (serverMode2) {
-      loadPendingInboxPanel();
-      startInboxPolling();
+      loadPendingInboxPanel2();
+      startInboxPolling2();
     }
   } else if (tabId === "conexion") {
     loadNetwork();
@@ -8328,8 +8516,8 @@ async function loadDashboard() {
       restoreContactExtraStates(peersContainer);
     }
     if (peersStat) peersStat.textContent = String(contactsCount + unmatchedPeers.length);
-    renderPendingSharesInConexiones(pendingSharesStore.state);
-    renderPendingProjectShares(pendingSharesStore.state);
+    renderPendingSharesInConexiones2(pendingSharesStore.state);
+    renderPendingProjectShares2(pendingSharesStore.state);
     await loadRemoteProjects();
     await loadIncomingShares();
   } catch (e) {
@@ -9993,7 +10181,7 @@ async function decideAllIncoming(id, decision) {
     if (resp.ok) {
       const data = await resp.json();
       showToast2(data.message || `${verb}dos todos`, "success");
-      await refreshPendingState();
+      await refreshPendingState2();
     } else {
       const err = await resp.json().catch(() => ({}));
       showToast2("Error: " + (err.error || resp.status), "error");
@@ -10020,7 +10208,7 @@ async function decideIncoming(id, decision = "accept") {
         showToast2(data.message || "Cambio rechazado", "success");
       }
       await loadRemoteProjects();
-      await refreshPendingState();
+      await refreshPendingState2();
     } else {
       const err = await resp.json().catch(() => ({}));
       showToast2("Error: " + (err.error || resp.status), "error");
@@ -10472,7 +10660,7 @@ async function forceSyncProject(projectId) {
     });
     if (resp.ok) {
       showToast2("Env\xEDo iniciado: el colaborador recibir\xE1 los cambios en su pr\xF3xima sincronizaci\xF3n", "success");
-      await refreshPendingState();
+      await refreshPendingState2();
     } else {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error al enviar", "error");
@@ -12563,8 +12751,8 @@ async function loadContacts() {
                 </div>
             `;
     }).join("");
-    renderPendingSharesInConexiones(pendingSharesStore.state);
-    renderPendingProjectShares(pendingSharesStore.state);
+    renderPendingSharesInConexiones2(pendingSharesStore.state);
+    renderPendingProjectShares2(pendingSharesStore.state);
   } catch (e) {
     console.error("Load contacts error:", e);
     listEl.innerHTML = renderEmptyState({ message: "Error al cargar contactos", hint: "Puede ser un problema temporal de conexi\xF3n.", action: { variant: "outline", onclick: "loadContacts()", text: "Reintentar" } });
@@ -13252,144 +13440,15 @@ async function confirmShare() {
 }
 var lastContactsCache = [];
 var lastConnectionsCache = /* @__PURE__ */ new Map();
-function matchShareToContact(share, contacts) {
-  const norm = (v) => (v || "").trim().toLowerCase();
-  const sender = norm(share && share.from_name);
-  if (!sender) return null;
-  return (contacts || []).find((c) => norm(c.display_name) === sender) || null;
+function renderPendingSharesInConexiones2(pending) {
+  return renderPendingSharesInConexiones(pending, inboxParkingDeps());
 }
-function renderPendingSharesInConexiones(pending) {
-  const pend = partitionPendingShares(pending).contactRequests;
-  const colEl = document.getElementById("dash-peers");
-  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode2) {
-  }
-  document.querySelectorAll(".contact-pending-share, .conexiones-pending-entry").forEach((el) => el.remove());
-  if (pend.length === 0) return;
-  if (serverMode2) {
-    const srvContacts = document.getElementById("servidor-contacts");
-    if (srvContacts) {
-      pend.forEach((s) => {
-        const c = matchShareToContact(s, lastContactsCache);
-        const row = document.createElement("div");
-        row.className = "dash-card connection-card contact-pending-share";
-        row.dataset.shareId = s.id || 0;
-        row.innerHTML = pendingShareCardHtml(s, !c);
-        srvContacts.appendChild(row);
-      });
-      bindShareCardActions(
-        srvContacts,
-        (id, projectName, fromName) => {
-          if (projectName === "Contacto") {
-            acceptShareDirect(id, "");
-          } else {
-            showAcceptShareModal(id, projectName, fromName);
-          }
-        },
-        (id) => rejectShareDirect(id)
-      );
-      return;
-    }
-    const srvDash = document.getElementById("dashboard-server-mode");
-    if (srvDash && !srvDash.classList.contains("hidden")) {
-      const srvContacts2 = document.getElementById("servidor-contacts");
-      if (srvContacts2) {
-        pend.forEach((s) => {
-          const c = matchShareToContact(s, lastContactsCache);
-          const row = document.createElement("div");
-          row.className = "dash-card connection-card contact-pending-share";
-          row.dataset.shareId = s.id || 0;
-          row.innerHTML = pendingShareCardHtml(s, !c);
-          srvContacts2.appendChild(row);
-        });
-        bindShareCardActions(
-          srvContacts2,
-          (id, projectName, fromName) => {
-            if (projectName === "Contacto") {
-              acceptShareDirect(id, "");
-            } else {
-              showAcceptShareModal(id, projectName, fromName);
-            }
-          },
-          (id) => rejectShareDirect(id)
-        );
-        return;
-      }
-    }
-  }
-  if (colEl) {
-    pend.forEach((s) => {
-      const c = matchShareToContact(s, lastContactsCache);
-      const card = document.createElement("div");
-      card.className = "dash-card connection-card contact-pending-share";
-      card.dataset.shareId = s.id || 0;
-      card.innerHTML = pendingShareCardHtml(s, !c);
-      colEl.appendChild(card);
-    });
-    bindShareCardActions(
-      colEl,
-      (id, projectName, fromName) => {
-        if (projectName === "Contacto") {
-          acceptShareDirect(id, "");
-        } else {
-          showAcceptShareModal(id, projectName, fromName);
-        }
-      },
-      (id) => rejectShare(id)
-    );
-    return;
-  }
-  const srvContacts3 = document.getElementById("servidor-contacts");
-  if (srvContacts3) {
-    pend.forEach((s) => {
-      const c = matchShareToContact(s, lastContactsCache);
-      const row = document.createElement("div");
-      row.className = "dash-card connection-card contact-pending-share";
-      row.dataset.shareId = s.id || 0;
-      row.innerHTML = pendingShareCardHtml(s, !c);
-      srvContacts3.appendChild(row);
-    });
-    bindShareCardActions(
-      srvContacts3,
-      (id, projectName, fromName) => {
-        if (projectName === "Contacto") {
-          acceptShareDirect(id, "");
-        } else {
-          showAcceptShareModal(id, projectName, fromName);
-        }
-      },
-      (id) => rejectShareDirect(id)
-    );
-  }
+function renderPendingProjectShares2(pending) {
+  return renderPendingProjectShares(pending, inboxParkingDeps());
 }
-function renderPendingProjectShares(pending) {
-  document.querySelectorAll(".pending-project-share").forEach((el) => el.remove());
-  const incoming = partitionPendingShares(pending).incomingProjects;
-  if (incoming.length === 0) return;
-  const targetId = serverMode2 ? "servidor-projects" : "dash-projects";
-  const colEl = document.getElementById(targetId) || document.getElementById(serverMode2 ? "dash-projects" : "servidor-projects");
-  if (!colEl) return;
-  const heading = document.createElement("div");
-  heading.className = "dash-column-group-title pending-project-share";
-  heading.textContent = "Invitaciones de proyecto";
-  colEl.prepend(heading);
-  let anchor = heading;
-  incoming.forEach((s) => {
-    const card = document.createElement("div");
-    card.className = "dash-card connection-card pending-project-share";
-    card.dataset.shareId = s.id || 0;
-    card.innerHTML = pendingShareCardHtml(s, false);
-    anchor.after(card);
-    anchor = card;
-  });
-  bindShareCardActions(
-    colEl,
-    (id, projectName, fromName) => showAcceptShareModal(id, projectName, fromName),
-    (id) => serverMode2 ? rejectShareDirect(id) : rejectShare(id)
-  );
-}
-window.renderPendingProjectShares = renderPendingProjectShares;
-pendingSharesStore.subscribe(renderPendingSharesInConexiones);
-pendingSharesStore.subscribe(renderPendingProjectShares);
+window.renderPendingProjectShares = renderPendingProjectShares2;
+pendingSharesStore.subscribe(renderPendingSharesInConexiones2);
+pendingSharesStore.subscribe(renderPendingProjectShares2);
 var lastIncomingSharesPayload = null;
 async function loadIncomingShares() {
   try {
@@ -14232,7 +14291,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       } catch (e) {
         showToast2("No se pudieron limpiar las entradas entregadas.", "error");
       }
-      await loadPendingShipments();
+      await loadPendingShipments2();
     });
   }
   await syncServerMode();
@@ -14721,14 +14780,15 @@ window.forceNetworkReconnect = forceNetworkReconnect;
 window.inviteToProject = inviteToProject;
 window.joinProjectWithToken = joinProjectWithToken;
 window.loadContacts = loadContacts;
-window.loadPendingInboxPanel = loadPendingInboxPanel;
-window.startInboxPolling = startInboxPolling;
-window.loadParkingInTransitPanel = loadParkingInTransitPanel;
-window.startParkingInTransitPolling = startParkingInTransitPolling;
-window.loadPendingShipments = loadPendingShipments;
-window.openPendingPanel = openPendingPanel;
-window.closePendingPanel = closePendingPanel;
-window.openParkingPanel = openParkingPanel;
+window.renderPendingInboxEntries = renderPendingInboxEntries2;
+window.loadPendingInboxPanel = loadPendingInboxPanel2;
+window.startInboxPolling = startInboxPolling2;
+window.loadParkingInTransitPanel = loadParkingInTransitPanel2;
+window.startParkingInTransitPolling = startParkingInTransitPolling2;
+window.loadPendingShipments = loadPendingShipments2;
+window.openPendingPanel = openPendingPanel2;
+window.closePendingPanel = closePendingPanel2;
+window.openParkingPanel = openParkingPanel2;
 window.cancelParkingEntry = cancelParkingEntry2;
 window.lock = lock;
 window.networkAction = networkAction;

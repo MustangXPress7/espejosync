@@ -89,13 +89,40 @@ window.toggleDropdown = toggleDropdown;
 window.setupDropdowns = setupDropdowns;
 window.syncMenuConnectionState = syncMenuConnectionState;
 window.closeDropdown = closeDropdown;
-// 22.12-review BL-03: the pending-share card renderer lives in its own
-// pure module (no inline handlers from untrusted data); esbuild inlines it.
-import { pendingShareCardHtml, bindShareCardActions } from './features/network/share-card.js';
 // 23.9: contacto y proyecto comparten fila durable pero van a columnas
 // distintas del dashboard (Conexiones vs Proyectos). La clasificación vive en
 // un módulo puro y testado; esbuild lo inlinea en este bundle.
-import { partitionPendingShares, outgoingRequestForDid, outgoingStatusChanges } from './features/sync/pending-invites.js';
+import { outgoingRequestForDid, outgoingStatusChanges } from './features/sync/pending-invites.js';
+// D-24.9-01/08 (tracer, wave 1): the inbox/parking block is imported from its
+// own module. app.js keeps coordination only (deps bag + thin wrappers below).
+// No import cycle: the module never imports app.js; esbuild inlines both.
+import {
+    inboxEntryValue as _inboxEntryValue,
+    formatInboxTimestamp as _formatInboxTimestamp,
+    formatParkingTime as _formatParkingTime,
+    DEFERRED_PARKING_KIND_LABELS as _DEFERRED_PARKING_KIND_LABELS,
+    normalizeParkingKind as _normalizeParkingKind,
+    renderPendingInboxEntries as _renderPendingInboxEntries,
+    loadPendingInboxPanel as _loadPendingInboxPanel,
+    startInboxPolling as _startInboxPolling,
+    renderParkingEntry as _renderParkingEntry,
+    setPendingShipmentsSummary as _setPendingShipmentsSummary,
+    fetchPendingShipmentSource as _fetchPendingShipmentSource,
+    normalizeInboxShipment as _normalizeInboxShipment,
+    pendingShipmentKey as _pendingShipmentKey,
+    dedupePendingShipments as _dedupePendingShipments,
+    loadPendingShipments as _loadPendingShipments,
+    loadParkingInTransitPanel as _loadParkingInTransitPanel,
+    refreshPendingState as _refreshPendingState,
+    startParkingInTransitPolling as _startParkingInTransitPolling,
+    openPendingPanel as _openPendingPanel,
+    closePendingPanel as _closePendingPanel,
+    handlePendingPanelClose as _handlePendingPanelClose,
+    openParkingPanel as _openParkingPanel,
+    matchShareToContact as _matchShareToContact,
+    renderPendingSharesInConexiones as _renderPendingSharesInConexiones,
+    renderPendingProjectShares as _renderPendingProjectShares,
+} from './features/sync/inbox-parking.js';
 // 22.12-07 (G-22.12-1-4 part 4a): the card general-invite contract lives
 // in its own pure module (DID-plus-address body, truthful toast decision);
 // esbuild inlines it into this bundle like share-card.
@@ -2014,97 +2041,13 @@ async function syncServerMode() {
     } catch (e) { console.error('[syncServerMode] server mode check failed:', e); }
 }
 
-// 23.8-05: panel "Peticiones pendientes" del inbox global (modo servidor).
-// GET /api/sync/inbox?all=1 devuelve las entradas encoladas (pending_inbox)
-// de todos los proyectos, así el operador ve el drenaje sin leer logs.
-let inboxPanelLoading = false;
+// D-24.9-01/08 (tracer): the cohesive inbox/parking block now lives in
+// features/sync/inbox-parking.js. app.js keeps only coordination: thin wrappers
+// that inject dependencies plus the window.* re-exposures below. There is no
+// second renderer, poller or event system left in app.js.
 
-function inboxEntryValue(entry, names) {
-    if (!entry) return undefined;
-    for (let i = 0; i < names.length; i++) {
-        const value = entry[names[i]];
-        if (value !== undefined && value !== null) return value;
-    }
-    return undefined;
-}
-
-function formatInboxTimestamp(value) {
-    if (!value) return '---';
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return String(value);
-    return d.toLocaleString('es-ES');
-}
-
-function renderPendingInboxEntries(entries, targetId = 'pending-inbox-list') {
-    const listEl = document.getElementById(targetId);
-    if (!listEl) return;
-    if (!Array.isArray(entries) || entries.length === 0) {
-        listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
-        return;
-    }
-    const rows = entries.map(entry => {
-        // El backend serializa InboxEntry sin tags JSON: ID/ProjectID/Kind/...
-        // (se aceptan también variantes snake_case por si el contrato cambia).
-        const id = inboxEntryValue(entry, ['ID', 'id']);
-        const projectId = inboxEntryValue(entry, ['ProjectID', 'project_id']);
-        const kind = inboxEntryValue(entry, ['Kind', 'kind']);
-        const status = inboxEntryValue(entry, ['Status', 'status']);
-        const attempts = inboxEntryValue(entry, ['Attempts', 'attempts']);
-        const createdAt = formatInboxTimestamp(inboxEntryValue(entry, ['CreatedAt', 'created_at']));
-        return `<tr>
-            <td>${escapeHtml(String(id !== undefined ? id : '---'))}</td>
-            <td>${escapeHtml(String(projectId !== undefined ? projectId : '---'))}</td>
-            <td>${escapeHtml(String(kind !== undefined ? kind : '---'))}</td>
-            <td>${escapeHtml(String(status !== undefined ? status : 'queued'))}</td>
-            <td>${escapeHtml(String(attempts !== undefined ? attempts : 0))}</td>
-            <td>${escapeHtml(createdAt)}</td>
-        </tr>`;
-    }).join('');
-    listEl.innerHTML = `<div class="table-wrap"><table class="table">
-        <thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Creado</th></tr></thead>
-        <tbody>${rows}</tbody>
-    </table></div>`;
-}
-
-async function loadPendingInboxPanel() {
-    if (inboxPanelLoading) return;
-    inboxPanelLoading = true;
-    const listEl = document.getElementById('pending-inbox-list');
-    try {
-        const resp = await api('/api/sync/inbox?all=1');
-        if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 'sin respuesta'));
-        const entries = await resp.json().catch(() => null);
-        renderPendingInboxEntries(entries);
-    } catch (e) {
-        console.warn('[loadPendingInboxPanel]', e);
-        if (listEl) {
-            listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">No se pudieron cargar las peticiones pendientes.</div>';
-        }
-    } finally {
-        inboxPanelLoading = false;
-        // El badge va con el panel: mismo fetch del inbox, misma frescura.
-        refreshInboxBadge();
-    }
-}
-
-// 23.8-05: polling de 30s (panel + badge). El guard evita intervals
-// duplicados al reentrar al dashboard; se inicia una sola vez por sesión.
-let inboxPollingStarted = false;
-
-function startInboxPolling() {
-    if (inboxPollingStarted) return;
-    inboxPollingStarted = true;
-    try {
-        setInterval(() => {
-            loadPendingInboxPanel().catch(() => {});
-            refreshInboxBadge().catch(() => {});
-        }, 30000);
-    } catch (e) {
-        inboxPollingStarted = false;
-        console.warn('[startInboxPolling]', e);
-    }
-}
-
+// Badge del inbox: app.js sigue siendo su único dueño (lo usa loadTabData,
+// loadDashboard y el panel extraído vía la bolsa de dependencias).
 async function refreshInboxBadge() {
     try {
         const resp = await api('/api/sync/inbox?count=1');
@@ -2120,316 +2063,39 @@ async function refreshInboxBadge() {
     } catch (e) { /* best effort */ }
 }
 
-// Parking: una sola cola, un solo lenguaje de estados. Primer corte de lectura:
-// normaliza pending_changes, pending_inbox y bridge_queues en /api/parking.
-let parkingPollingStarted = false;
-
-// 23.17.1-07 (D-23): los mapas competidores de estado se retiran. La única
-// fuente es `getParkingStateLabel`/`CHANGE_STATE_LABELS` de parking-view.js.
-
-function formatParkingTime(value) {
-    if (!value) return '';
-    const d = new Date(value);
-    if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
-}
-
-// 23.18: las clases diferidas firmadas por la autoridad pasan por el mismo
-// renderizador de la cola `parking`. Solo se normaliza la etiqueta: no hay
-// segundo renderizador, diálogo, botón de decisión ni estado nuevo (INV-18).
-// La fila de revocación es el aviso adicional de un borrado ya ejecutado por el
-// custodio; las filas caducadas usan la etiqueta de estado canónica existente.
-// Cualquier otra clase conserva el literal devuelto por el backend.
-const DEFERRED_PARKING_KIND_LABELS = {
-    project_invite: 'Invitación de proyecto',
-    contact_request: 'Solicitud de contacto',
-    hosted_copy_revoked: 'Copia alojada revocada',
-    member_added: 'Se ha unido un miembro',
-};
-
-function normalizeParkingKind(kind) {
-    if (!kind) return 'cambio';
-    const label = DEFERRED_PARKING_KIND_LABELS[String(kind)];
-    return label || String(kind);
-}
-
-function renderParkingEntry(e, options = {}) {
-    const project = e.project_name || ('Proyecto ' + e.project_id);
-    const sourceLabel = getParkingSourceLabel(e);
-    const sourceBadge = getParkingSourceBadge(e);
-    const kind = normalizeParkingKind(e.kind);
-    const path = e.path ? ' · ' + escapeHtml(e.path) : '';
-    const origin = e.origin ? ' · ' + escapeHtml(e.origin) : '';
-    const attempts = e.attempts ? ' · ' + e.attempts + ' intento(s)' : '';
-    // E19: el destino ya viene en /api/parking (dest_did / recipient). Solo se
-    // acorta para mostrarlo; no se inventa ningún destinatario ni ruta nueva.
-    const dest = e.dest_did || e.recipient || '';
-    const destText = dest ? ' · Para: ' + escapeHtml(shortContactDID(String(dest))) : '';
-    // 23.14-05/11: las filas cancelables (fuente de envío + parked/delivered)
-    // muestran el botón Cancelar; el resto sigue siendo de solo lectura.
-    // The custodian panel passes allowCancel:false: it is a read-only view,
-    // so no action control is ever rendered for the custodian (INV-01/02).
-    const cancel = options.allowCancel !== false
-        && isCancellableParkingEntry(e.source, e.state)
-        ? renderCancelButton(e)
-        : '';
-    // Panel de parking: filas en tránsito (parked/delivered). Las filas no
-    // cancelables no traen botones de decisión (review/reject/accept).
-    return `<div class="parking-row">
-        <div class="parking-row-main">
-            <div class="parking-row-title">${escapeHtml(project)} · ${escapeHtml(kind)}${path}</div>
-            <div class="parking-row-meta">${escapeHtml(sourceLabel)}${origin}${destText}${attempts} · ${escapeHtml(formatParkingTime(e.created_at))}</div>
-        </div>
-        <div class="parking-side">
-            <span class="badge ${sourceBadge}">${escapeHtml(getParkingStateLabel(e))}</span>
-            ${cancel}
-        </div>
-    </div>`;
-}
-
-// E19: resumen simbólico dentro de la ventana Pendientes ya existente. Cuenta
-// las filas ya fusionadas de los dos buzones existentes; ni endpoint ni modal
-// nuevos, y ningún estado inventado.
-function setPendingShipmentsSummary(entries) {
-    const panel = document.getElementById('pending-panel-modal');
-    if (!panel) return;
-    const toolbarText = panel.querySelector('.alerts-panel-toolbar p');
-    if (!toolbarText) return;
-    let summary = document.getElementById('pending-shipments-summary');
-    if (!summary) {
-        summary = document.createElement('span');
-        summary.id = 'pending-shipments-summary';
-        summary.className = 'text-secondary text-xs';
-        toolbarText.appendChild(summary);
-    }
-    const rows = Array.isArray(entries) ? entries : [];
-    // Inbox rows serialize the project id as ProjectID; parking uses project_id.
-    // Both must collapse to the same project so the count stays honest.
-    const projects = new Set(rows.map(e => {
-        if (!e) return null;
-        const projectId = e.project_id !== undefined ? e.project_id : e.ProjectID;
-        return e.project_name || e.ProjectName || (projectId !== undefined ? ('Proyecto ' + projectId) : null);
-    }).filter(Boolean));
-    summary.textContent = rows.length
-        ? ` · ${rows.length} cambio(s) pendiente(s) en ${projects.size} proyecto(s)`
-        : '';
-}
-
-// E19 (owner decision): in server/custodian mode the Pendientes window reads
-// every existing parking source, not only the narrow queued-inbox one. Both
-// endpoints below already exist and are read-only: no new endpoint, dialog or
-// decision button is introduced (INV-18).
-async function fetchPendingShipmentSource(url) {
-    const resp = await api(url);
-    if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 'sin respuesta'));
-    const data = await resp.json().catch(() => ({}));
-    return Array.isArray(data) ? data : (Array.isArray(data && data.entries) ? data.entries : []);
-}
-
-// The inbox endpoint serializes db.InboxEntry with Go field names
-// (ID/ProjectID/Status/...). Fold it into the canonical /api/parking row shape
-// so the single renderer and the single summary builder work on one vocabulary.
-// "inbox:<id>" and "pending_inbox" are the names the parking projection
-// already uses; no new source or state label is invented.
-function normalizeInboxShipment(entry) {
-    if (!entry || typeof entry !== 'object') return null;
-    const id = inboxEntryValue(entry, ['ID', 'id', 'raw_id']);
-    const projectId = inboxEntryValue(entry, ['ProjectID', 'project_id']);
+function inboxParkingDeps() {
     return {
-        id: id !== undefined && id !== null ? 'inbox:' + id : undefined,
-        raw_id: id,
-        source: 'pending_inbox',
-        direction: 'to_authority',
-        state: inboxEntryValue(entry, ['Status', 'status', 'state']),
-        project_id: projectId,
-        kind: inboxEntryValue(entry, ['Kind', 'kind']),
-        attempts: inboxEntryValue(entry, ['Attempts', 'attempts']),
-        created_at: inboxEntryValue(entry, ['CreatedAt', 'created_at']),
-        dest_did: inboxEntryValue(entry, ['DestDID', 'dest_did']),
-        origin: inboxEntryValue(entry, ['Actor', 'MemberDID', 'OriginDID', 'origin']),
+        api, showToast, escapeHtml, shortContactDID, bindDialogClose,
+        renderCancelButton, isCancellableParkingEntry, getParkingStateLabel,
+        getParkingSourceLabel, getParkingSourceBadge, renderCapacityWarning,
+        membershipPendingSummary, membershipPendingLinkHtml,
+        loadDashboard, loadRemoteProjects, refreshPendingState,
+        renderConnectionBlocks, renderConnectionBlocksState,
+        renderServerDashboardState, renderTransferPanelState,
+        renderTransferToastState, emitIncomingChanges, ConfirmationModal,
+        refreshInboxBadge, cancelParkingEntry,
+        serverMode, lastContactsCache,
+        acceptShareDirect, showAcceptShareModal, rejectShareDirect, rejectShare,
     };
 }
 
-// Stable identity of one parking row: source + id. raw_id is only a fallback
-// for rows lacking a namespaced display id.
-function pendingShipmentKey(entry) {
-    if (!entry || typeof entry !== 'object') return null;
-    const source = entry.source !== undefined && entry.source !== null ? String(entry.source) : '';
-    const id = entry.id !== undefined && entry.id !== null ? String(entry.id)
-        : (entry.raw_id !== undefined && entry.raw_id !== null ? String(entry.raw_id) : '');
-    return source || id ? source + '\u0000' + id : null;
-}
+// Thin wrappers keep every original signature (inline onclick, data-action,
+// store subscribers and JS call sites) while the module stays cycle-free.
+function renderPendingInboxEntries(entries, targetId) { return _renderPendingInboxEntries(entries, targetId, inboxParkingDeps()); }
+async function loadPendingInboxPanel() { return _loadPendingInboxPanel(inboxParkingDeps()); }
+function startInboxPolling() { return _startInboxPolling(inboxParkingDeps()); }
+async function loadPendingShipments() { return _loadPendingShipments(inboxParkingDeps()); }
+async function loadParkingInTransitPanel() { return _loadParkingInTransitPanel(inboxParkingDeps()); }
+async function refreshPendingState() { return _refreshPendingState(inboxParkingDeps()); }
+function startParkingInTransitPolling() { return _startParkingInTransitPolling(inboxParkingDeps()); }
+function openPendingPanel() { return _openPendingPanel(inboxParkingDeps()); }
+function closePendingPanel() { return _closePendingPanel(); }
+function handlePendingPanelClose() { return _handlePendingPanelClose(); }
+function openParkingPanel() { return _openParkingPanel(inboxParkingDeps()); }
 
-function dedupePendingShipments(entries) {
-    const seen = new Set();
-    const merged = [];
-    for (const entry of entries) {
-        const key = pendingShipmentKey(entry);
-        if (key !== null && seen.has(key)) continue;
-        if (key !== null) seen.add(key);
-        merged.push(entry);
-    }
-    return merged;
-}
-
-async function loadPendingShipments() {
-    const list = document.getElementById('pending-shipments-list');
-    if (!list) return;
-    const serverMode = document.body.dataset.serverMode === 'on';
-    try {
-        let entries;
-        if (serverMode) {
-            // Each source settles independently: one failure must never blank
-            // the other. A non-2xx only warns on the console, never shows a
-            // success toast (INV-12).
-            const [inbox, parking] = await Promise.allSettled([
-                fetchPendingShipmentSource('/api/sync/inbox?all=1'),
-                fetchPendingShipmentSource('/api/parking?view=pending'),
-            ]);
-            if (inbox.status === 'rejected') console.warn('[loadPendingShipments] inbox', inbox.reason);
-            if (parking.status === 'rejected') console.warn('[loadPendingShipments] parking', parking.reason);
-            if (inbox.status === 'rejected' && parking.status === 'rejected') {
-                throw new Error('both pending sources failed');
-            }
-            const merged = [];
-            if (inbox.status === 'fulfilled') {
-                for (const row of inbox.value) {
-                    const normalized = normalizeInboxShipment(row);
-                    if (normalized) merged.push(normalized);
-                }
-            }
-            if (parking.status === 'fulfilled') merged.push(...parking.value);
-            entries = dedupePendingShipments(merged);
-        } else {
-            // Client mode keeps the existing single parking read unchanged.
-            entries = await fetchPendingShipmentSource('/api/parking?view=pending');
-        }
-        const badge = document.getElementById('parking-badge');
-        if (badge) {
-            badge.textContent = String(entries.length);
-            badge.classList.toggle('hidden', entries.length === 0);
-        }
-        setPendingShipmentsSummary(entries);
-        if (!entries.length) {
-            list.innerHTML = '<div class="empty-state"><span>No hay envíos pendientes.</span></div>';
-            return;
-        }
-        // One renderer for both modes; the custodian view stays read-only.
-        list.innerHTML = serverMode
-            ? entries.map(e => renderParkingEntry(e, { allowCancel: false })).join('')
-            : entries.map(e => renderParkingEntry(e)).join('');
-        if (!serverMode) {
-            // 23.14-05: cablear botones Cancelar de las filas recién renderizadas.
-            list.querySelectorAll('.parking-cancel-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    cancelParkingEntry(btn.dataset.id, btn.dataset.source);
-                });
-            });
-        }
-    } catch (e) {
-        console.warn('[loadPendingShipments]', e);
-        setPendingShipmentsSummary([]);
-        list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los envíos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
-    }
-}
-
-// Alias histórico: las decisiones de parking, push y pull recargan la cola con
-// este nombre. Ahora la cola vive en la ventana Pendientes.
-async function loadParkingInTransitPanel() {
-    return loadPendingShipments();
-}
-
-// EXTRA2: nada de esperar al poll de 30s/10s. Tras un envío confirmado se
-// refrescan de una vez el badge/panel de Pendientes y la tarjeta del proyecto
-// (chip `has-changes`), que es el toggle que el usuario veía quedarse.
-async function refreshPendingState() {
-    try { await loadPendingShipments(); } catch (e) { /* best effort */ }
-    // Always repaint the dashboard card: a send can confirm while a different
-    // tab is active, and the stale chip must not wait for the next poll.
-    try { await loadDashboard(); } catch (e) { /* best effort */ }
-}
-
-// 23.14-05: cancela un envío de parking y refresca el panel.
-// POST /api/parking/cancel (idempotente, {ok:true}); luego recarga para
-// reflejar la fila eliminada. Sin confirmación previa: el envío es propio del
-// usuario y cancelar es idempotente (T-23.14-11).
-async function cancelParkingEntry(id, source) {
-    const numericId = typeof id === 'number' ? id : parseInt(id, 10);
-    if (!Number.isFinite(numericId) || numericId <= 0) {
-        showToast('No se pudo cancelar el envío', 'error');
-        return;
-    }
-    try {
-        const resp = await api('/api/parking/cancel', {
-            method: 'POST',
-            body: JSON.stringify({ id: numericId, source }),
-        });
-        if (!resp || !resp.ok) {
-            const err = resp ? await resp.json().catch(() => ({})) : {};
-            showToast(err.error || 'No se pudo cancelar el envío', 'error');
-            return;
-        }
-        showToast('Envío cancelado', 'success');
-        loadPendingShipments();
-    } catch (e) {
-        showToast('Error de conexión al cancelar', 'error');
-    }
-}
-
-function startParkingInTransitPolling() {
-    if (parkingPollingStarted) return;
-    parkingPollingStarted = true;
-    try {
-        setInterval(() => { loadPendingShipments().catch(() => {}); }, 30000);
-    } catch (e) {
-        parkingPollingStarted = false;
-        console.warn('[startParkingInTransitPolling]', e);
-    }
-}
-
-// Abre la ventana flotante de envíos pendientes (mismo patrón que Alertas).
-// Las filas no llevan botón de "marcar como visto": se van solas cuando el
-// backend deja de devolverlas (entrega confirmada o caducidad).
-function openPendingPanel() {
-    const panel = document.getElementById('pending-panel-modal');
-    if (!panel) return;
-    panel.dataset.triggerId = 'btn-pendientes';
-    panel.classList.remove('hidden');
-    bindDialogClose('pending-panel-modal', handlePendingPanelClose);
-    if (!panel.open) panel.showModal();
-    loadPendingShipments();
-    startParkingInTransitPolling();
-    const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
-    if (closeBtn) closeBtn.focus();
-}
-
-function closePendingPanel() {
-    const panel = document.getElementById('pending-panel-modal');
-    if (panel && panel.open) panel.close();
-}
-
-function handlePendingPanelClose() {
-    const panel = document.getElementById('pending-panel-modal');
-    if (!panel) return;
-    panel.classList.add('hidden');
-    const triggerId = panel.dataset.triggerId;
-    if (triggerId) {
-        const trigger = document.getElementById(triggerId);
-        if (trigger) trigger.focus();
-    }
-}
-
-// Compatibilidad: el botón usaba openParkingPanel() antes de 23.14-09.
-function openParkingPanel() {
-    openPendingPanel();
-}
-
-// 23.17.1-07 (E-4): se retira la segunda fuente de alertas del parking.
-// La única superficie es el diálogo de alertas, alimentado por el bus.
-
-// 23.17.1-07 (E-2): las dos superficies paralelas de decisión se retiran.
-// `executeAction` en changes.js es la única superficie; sus toasts derivan
-// del `status` real devuelto por el backend tras el 2xx.
+// Single cancel action: delegate to the extracted transfer-actions helper.
+// The old local POST implementation is fused away (D-24.9-01).
+async function cancelParkingEntry(id, source) { return _cancelParkingEntry(id, source, transferActionDeps()); }
 
 function loadTabData(tabId) {
     if (tabId === 'dashboard') {
@@ -10288,179 +9954,14 @@ let lastContactsCache = [];
 // Refreshed by loadContacts on every paint (22.11-05 D-16).
 let lastConnectionsCache = new Map();
 
-// 22.10-03 (F-14, ASSUMPTION-P03-F14): share→contact correlation is
-// (from_name, project_name) only. from_url is transport-fragile and must
-// NEVER be a match key. Contacts carry the sender's display name because
-// both accept paths store the share from_name as the contact display_name.
-function matchShareToContact(share, contacts) {
-    const norm = v => (v || '').trim().toLowerCase();
-    const sender = norm(share && share.from_name);
-    if (!sender) return null;
-    return (contacts || []).find(c => norm(c.display_name) === sender) || null;
-}
-
-// 22.10-03 (F-13, D-09/D-10): the pending-share card renderer is imported
-// from ./features/network/share-card.js (BL-03: data attributes plus
-// addEventListener — never inline onclick from untrusted invite names).
-
-// 22.10-03 (F-13/F-14, D-09/D-10/D-12) + F-UAT-02 amendment (owner UAT
-// 2026-10-13): reactive render-from-store into the Conexiones DASHBOARD
-// column (dash-peers) — NOT contacts-list. The owner wants invitations in
-// Conexiones; the Configuración>Contactos tab stays contacts-only
-// (list + delete). Also supports server mode dashboard.
-// Runs on every store publication AND after the column
-// repaints (loadDashboard calls it after bindConnectionsCards, since
-// painting cards wipes injected nodes). Previously injected nodes are
-// removed first, so re-render is idempotent with no hash.
+// D-24.9-01/08: pending-share renderers live in inbox-parking.js; app.js keeps
+// the store subscription and the dependency injection (serverMode and the
+// contacts cache are app-owned, so they travel in the bag at call time).
 function renderPendingSharesInConexiones(pending) {
-    // Conexiones hosts the contact handshake only (B2). Project admission is a
-    // connection plus the authority's grant, never a second project invite.
-    // Outgoing rows are this node's own waiting state and are not actionable.
-    const pend = partitionPendingShares(pending).contactRequests;
-    // Try normal dashboard column first
-    const colEl = document.getElementById('dash-peers');
-    if (colEl && !colEl.closest('#dashboard-server-mode')?.classList.contains('hidden') && serverMode) {
-        // In server mode, normal columns might be hidden; also try server dashboard
-    }
-    
-    // Remove from both possible locations
-    document.querySelectorAll('.contact-pending-share, .conexiones-pending-entry').forEach(el => el.remove());
-    
-    if (pend.length === 0) return;
-    
-    // Try to insert into visible location
-    if (serverMode) {
-        // In server mode, insert into server dashboard connections column
-        // D-04: mix as normal member-row entries, not as a titled block at top
-        const srvContacts = document.getElementById('servidor-contacts');
-        if (srvContacts) {
-            pend.forEach(s => {
-                const c = matchShareToContact(s, lastContactsCache);
-                    const row = document.createElement('div');
-                    row.className = 'dash-card connection-card contact-pending-share';
-                    row.dataset.shareId = s.id || 0;
-                    row.innerHTML = pendingShareCardHtml(s, !c);
-                    srvContacts.appendChild(row);
-            });
-            // Bind actions after all rows are added
-            bindShareCardActions(srvContacts,
-                (id, projectName, fromName) => {
-                    if (projectName === 'Contacto') {
-                        acceptShareDirect(id, '');
-                    } else {
-                        showAcceptShareModal(id, projectName, fromName);
-                    }
-                },
-                (id) => rejectShareDirect(id));
-            return;
-        }
-        const srvDash = document.getElementById('dashboard-server-mode');
-        if (srvDash && !srvDash.classList.contains('hidden')) {
-            const srvContacts2 = document.getElementById('servidor-contacts');
-            if (srvContacts2) {
-                pend.forEach(s => {
-                    const c = matchShareToContact(s, lastContactsCache);
-                    const row = document.createElement('div');
-                    row.className = 'dash-card connection-card contact-pending-share';
-                    row.dataset.shareId = s.id || 0;
-                    row.innerHTML = pendingShareCardHtml(s, !c);
-                    srvContacts2.appendChild(row);
-                });
-                bindShareCardActions(srvContacts2,
-                    (id, projectName, fromName) => {
-                        if (projectName === 'Contacto') {
-                            acceptShareDirect(id, '');
-                        } else {
-                            showAcceptShareModal(id, projectName, fromName);
-                        }
-                    },
-                    (id) => rejectShareDirect(id));
-                return;
-            }
-        }
-    }
-    
-    if (colEl) {
-        // Normal dashboard: mix as connection-card-shaped rows (D-04)
-        pend.forEach(s => {
-            const c = matchShareToContact(s, lastContactsCache);
-            const card = document.createElement('div');
-            card.className = 'dash-card connection-card contact-pending-share';
-            card.dataset.shareId = s.id || 0;
-            // pendingShareCardHtml already branches on contact requests
-            // (project_id=0 / "Contacto") and omits the "Carpeta remota: /"
-            // line, so every surface renders the same card contract.
-            card.innerHTML = pendingShareCardHtml(s, !c);
-            colEl.appendChild(card);
-        });
-        bindShareCardActions(colEl,
-            (id, projectName, fromName) => {
-                if (projectName === 'Contacto') {
-                    acceptShareDirect(id, '');
-                } else {
-                    showAcceptShareModal(id, projectName, fromName);
-                }
-            },
-            (id) => rejectShare(id));
-        return;
-    }
-    
-    // Fallback: try server contacts area
-    const srvContacts3 = document.getElementById('servidor-contacts');
-    if (srvContacts3) {
-        pend.forEach(s => {
-            const c = matchShareToContact(s, lastContactsCache);
-                    const row = document.createElement('div');
-                    row.className = 'dash-card connection-card contact-pending-share';
-                    row.dataset.shareId = s.id || 0;
-                    row.innerHTML = pendingShareCardHtml(s, !c);
-                    srvContacts3.appendChild(row);
-        });
-        bindShareCardActions(srvContacts3,
-            (id, projectName, fromName) => {
-                if (projectName === 'Contacto') {
-                    acceptShareDirect(id, '');
-                } else {
-                    showAcceptShareModal(id, projectName, fromName);
-                }
-            },
-            (id) => rejectShareDirect(id));
-    }
+    return _renderPendingSharesInConexiones(pending, inboxParkingDeps());
 }
-
-// La grant de proyecto de la autoridad (INV-10) LLEGA como incoming_shares
-// con project_id>0. El commit 23.17.1-04 retiró por error este renderer junto
-// con el panel legacy /api/invites/*: el share se almacenaba pero el
-// colaborador no tenía ningún sitio donde verlo y aceptarlo. Se restaura SOLO
-// este renderer (sin panel legacy, sin «Recibir proyecto por token»): usa el
-// mismo store y los mismos handlers que ya existen.
 function renderPendingProjectShares(pending) {
-    document.querySelectorAll('.pending-project-share').forEach(el => el.remove());
-    const incoming = partitionPendingShares(pending).incomingProjects;
-    if (incoming.length === 0) return;
-
-    const targetId = serverMode ? 'servidor-projects' : 'dash-projects';
-    const colEl = document.getElementById(targetId) || document.getElementById(serverMode ? 'dash-projects' : 'servidor-projects');
-    if (!colEl) return;
-
-    const heading = document.createElement('div');
-    heading.className = 'dash-column-group-title pending-project-share';
-    heading.textContent = 'Invitaciones de proyecto';
-    colEl.prepend(heading);
-
-    let anchor = heading;
-    incoming.forEach(s => {
-        const card = document.createElement('div');
-        card.className = 'dash-card connection-card pending-project-share';
-        card.dataset.shareId = s.id || 0;
-        card.innerHTML = pendingShareCardHtml(s, false);
-        anchor.after(card);
-        anchor = card;
-    });
-
-    bindShareCardActions(colEl,
-        (id, projectName, fromName) => showAcceptShareModal(id, projectName, fromName),
-        (id) => (serverMode ? rejectShareDirect(id) : rejectShare(id)));
+    return _renderPendingProjectShares(pending, inboxParkingDeps());
 }
 window.renderPendingProjectShares = renderPendingProjectShares;
 
@@ -12132,6 +11633,7 @@ window.joinProjectWithToken = joinProjectWithToken;
 window.loadContacts = loadContacts;
 // 23.8-05: handler del botón "Reintentar" del panel de peticiones pendientes
 // (index.html usa onclick, que solo resuelve contra el scope global).
+window.renderPendingInboxEntries = renderPendingInboxEntries;
 window.loadPendingInboxPanel = loadPendingInboxPanel;
 window.startInboxPolling = startInboxPolling;
 window.loadParkingInTransitPanel = loadParkingInTransitPanel;
