@@ -1,0 +1,84 @@
+/**
+ * 24.14-01 Wave 0 ratchet (D-24.14-03): app.js may only shrink.
+ *
+ * Eight metrics with the exact RESEARCH Q7 methods, one assertion per
+ * metric against a budget. Budgets only go DOWN in later plans; raising
+ * any row is a red test. Source-reading only (no DOM, no dist, no tests):
+ * root from process.cwd(), reads via resolve(), like actions-registry.
+ */
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { execSync } from 'node:child_process';
+
+const root = process.cwd();
+const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+const indexHtml = readFileSync(resolve(root, 'web/index.html'), 'utf8');
+
+function productiveFiles(): string[] {
+	return execSync('git ls-files web/static/features', { encoding: 'utf8', cwd: root })
+		.split(/\r?\n/)
+		.filter((f) => /\.(js|ts)$/.test(f) && !f.includes('.test.') && !f.includes('dist/'));
+}
+
+function readAll(files: string[]): string {
+	return files.map((f) => readFileSync(resolve(root, f), 'utf8')).join('\n');
+}
+
+const featureFiles = productiveFiles();
+const featureSource = readAll(featureFiles);
+const allProductive = app + '\n' + featureSource + '\n' + readAll(
+	execSync('git ls-files web/static/lib web/static/ui web/static/core', { encoding: 'utf8', cwd: root })
+		.split(/\r?\n/).filter((f) => /\.(js|ts)$/.test(f) && !f.includes('.test.')),
+);
+
+const countLines = (src: string) => src.split('\n').length;
+const countTopLevelFunctions = (src: string) => (src.match(/^(async )?function /gm) || []).length;
+const countWindowAssignApp = (src: string) =>
+	src.split('\n').filter((l) => /^\s*window\.[A-Za-z_$][\w$]*\s*=/.test(l)).length;
+const countWindowFeatures = (src: string) =>
+	src.split('\n').filter((l) => /^\s*\(?window\)?(\.[A-Za-z_$][\w$]*|\[).*=(?![=>])/.test(l)).length;
+const countOnStar = (src: string) =>
+	(src.match(/\son(click|input|change|keydown|keyup|submit|focus|blur)\s*=/g) || []).length;
+const countEscapeDefs = (src: string) => (src.match(/function escapeHtml/g) || []).length;
+const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) || []).length;
+
+// Budgets (staging by row, D-24.14-03): created at Q7 baseline; only the
+// api-local row drops in task 1 (1 -> 0), escapeHtml drops in task 2.
+const BUDGET = {
+	lines: 10414,
+	functions: 346,
+	windowApp: 172,
+	windowFeatures: 7,
+	onStar: 66,
+	escapeHtml: 6,
+	apiLocal: 1,
+	indexInline: 0,
+} as const;
+
+describe('app.js shell budget ratchet (24.14-01, Q7)', () => {
+	it('app.js lines within budget', () => {
+		expect(countLines(app)).toBeLessThanOrEqual(BUDGET.lines);
+	});
+	it('app.js top-level functions within budget', () => {
+		expect(countTopLevelFunctions(app)).toBeLessThanOrEqual(BUDGET.functions);
+	});
+	it('window.*= anchored in app.js within budget', () => {
+		expect(countWindowAssignApp(app)).toBeLessThanOrEqual(BUDGET.windowApp);
+	});
+	it('window.*=/window[ in features/**.js within budget', () => {
+		expect(countWindowFeatures(featureSource)).toBeLessThanOrEqual(BUDGET.windowFeatures);
+	});
+	it('productive on*= within budget (app.js + features, no dist/tests)', () => {
+		expect(countOnStar(app + '\n' + featureSource)).toBeLessThanOrEqual(BUDGET.onStar);
+	});
+	it('escapeHtml definitions within budget', () => {
+		expect(countEscapeDefs(allProductive)).toBeLessThanOrEqual(BUDGET.escapeHtml);
+	});
+	it('local api definition in app.js within budget', () => {
+		expect(countLocalApi(app)).toBeLessThanOrEqual(BUDGET.apiLocal);
+	});
+	it('index.html inline handlers = 0', () => {
+		expect(countOnStar(indexHtml)).toBe(BUDGET.indexInline);
+	});
+});
