@@ -230,21 +230,21 @@ export function createProjectTabContent(tabId) {
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
                     <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
-                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selección" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" oninput="filesBulkSearch('${tabId}', this.value)" onkeydown="filesBulkSearchKey(event, '${tabId}')">
+                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selección" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
                             <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>
                         </div>
                         <span class="bulk-count" id="pd-bulk-count-${tabId}">0 seleccionados</span>
                         <div class="bulk-actions">
-                            <button class="btn btn-secondary btn-sm" onclick="showBulkEditModal('${tabId}')">Editar</button>
-                            <button class="btn btn-danger btn-sm" onclick="filesBulkAction('${tabId}', 'delete')">Eliminar</button>
-                            <button class="btn btn-primary btn-sm" onclick="filesBulkAction('${tabId}', 'persistent')">Persistente</button>
-                            <button class="btn btn-secondary btn-sm" onclick="filesBulkAction('${tabId}', 'project_file')">Proyecto</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-edit" data-tab-id="${tabId}">Editar</button>
+                            <button class="btn btn-danger btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="delete">Eliminar</button>
+                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">Persistente</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">Proyecto</button>
                         </div>
                     </div>
                 </div>
                 <!-- Drop zone retirado: la gestión de archivos se hace desde la carpeta de sync -->
                 <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">Suelta los archivos</div>
-                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" onclick="filesToggleSelectAll('${tabId}')" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tamaño</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
+                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tamaño</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
                      propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
                      #trash-modal), nunca como secciones inline. -->

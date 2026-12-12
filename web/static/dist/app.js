@@ -4195,6 +4195,233 @@ document.addEventListener("click", (e) => {
   }
 });
 
+// web/static/ui/render-helpers.js
+function formatBytes(bytes) {
+  if (bytes === 0) return "0 B";
+  const k = 1024, sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+function renderEmptyState(options = {}) {
+  const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
+  let html = '<div class="empty-state">';
+  if (icon) html += `<span class="empty-state-icon">${icon}</span>`;
+  html += `<span>${message}</span>`;
+  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${hint}</span>`;
+  if (action) {
+    const cls = action.variant === "primary" ? "btn btn-primary" : "btn btn-outline";
+    const actionAttr = action.dataAction ? ` data-action="${action.dataAction}"` : ` onclick="${action.onclick}"`;
+    html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${action.text}</button></span>`;
+  }
+  html += "</div>";
+  if (colspan) return `<tr><td colspan="${colspan}">${html}</td></tr>`;
+  return html;
+}
+function renderSkeletonTable(rows = 5, cols = 4) {
+  let html = "";
+  for (let r = 0; r < rows; r++) {
+    html += '<tr class="skeleton-table-row">';
+    for (let c = 0; c < cols; c++) {
+      html += `<td><div class="skeleton skeleton-text" style="width:${60 + Math.random() * 30}%"></div></td>`;
+    }
+    html += "</tr>";
+  }
+  return html;
+}
+function renderSkeletonCards(count = 3) {
+  let html = "";
+  for (let i = 0; i < count; i++) {
+    html += '<div class="dash-card skeleton-card"><div class="skeleton skeleton-text" style="width:70%;height:1.2rem;margin-bottom:var(--space-3);"></div><div class="skeleton skeleton-text" style="width:90%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
+  }
+  return html;
+}
+function renderSkeletonList(items = 5) {
+  let html = "";
+  for (let i = 0; i < items; i++) {
+    html += '<div style="padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border)"><div class="skeleton skeleton-text" style="width:80%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
+  }
+  return html;
+}
+
+// web/static/ui/dialogs.js
+var PromptModal = {
+  _resolve: null,
+  _overlay: null,
+  _triggerId: null,
+  show(message, options = {}) {
+    return new Promise((resolve) => {
+      const { title = "Entrada requerida", placeholder = "", defaultValue = "", confirmText = "Aceptar", cancelText = "Cancelar", inputType = "text" } = options;
+      this.hide();
+      const active = document.activeElement;
+      if (active && active.id) this._triggerId = active.id;
+      else this._triggerId = null;
+      this._resolve = resolve;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal";
+      this._overlay.style.zIndex = "200";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "prompt-title");
+      const contentEl = document.createElement("div");
+      contentEl.className = "modal-content";
+      contentEl.innerHTML = `
+                <h3 id="prompt-title">${escapeHtml(message)}</h3>
+                <div class="form-group" style="margin-top:var(--space-4);">
+                    <input type="${inputType}" id="prompt-input" class="w-full" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(defaultValue)}" autocomplete="off">
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
+                    <button class="btn btn-primary" data-action="confirm">${escapeHtml(confirmText)}</button>
+                </div>
+            `;
+      this._overlay.appendChild(contentEl);
+      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
+      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
+      confirmBtn.addEventListener("click", () => {
+        const val = this._overlay.querySelector("#prompt-input").value;
+        this.hide(val);
+      });
+      cancelBtn.addEventListener("click", () => this.hide(null));
+      this._overlay.addEventListener("click", (e) => {
+        if (e.target === this._overlay) this.hide(null);
+      });
+      document.body.appendChild(this._overlay);
+      requestAnimationFrame(() => this._overlay.classList.add("active"));
+      const input = this._overlay.querySelector("#prompt-input");
+      input.focus();
+      input.select();
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") confirmBtn.click();
+        if (e.key === "Escape") this.hide(null);
+      });
+      trapFocus(this._overlay);
+    });
+  },
+  hide(result2) {
+    if (this._overlay) {
+      releaseFocusTrap(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    if (this._triggerId) {
+      const trigger = document.getElementById(this._triggerId);
+      if (trigger) trigger.focus();
+      this._triggerId = null;
+    }
+    if (this._resolve) {
+      this._resolve(result2 !== void 0 ? result2 : null);
+      this._resolve = null;
+    }
+  }
+};
+var ConfirmationModal = {
+  _resolve: null,
+  _overlay: null,
+  _triggerId: null,
+  show(message, options = {}) {
+    return new Promise((resolve) => {
+      const { title = "Confirmar", confirmText = "Confirmar", cancelText = "Cancelar", variant = "danger", requireInput, inputPlaceholder } = options;
+      this.hide();
+      const active = document.activeElement;
+      if (active && active.id) this._triggerId = active.id;
+      else this._triggerId = null;
+      this._resolve = resolve;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal";
+      this._overlay.style.zIndex = "200";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "confirm-title");
+      const titleEl = document.createElement("div");
+      titleEl.className = "modal-content";
+      let inputHtml = "";
+      if (requireInput) {
+        inputHtml = `
+                    <div class="form-group" style="margin-top:var(--space-4);">
+                        <input type="text" id="confirm-input" class="w-full" placeholder="${escapeHtml(inputPlaceholder || "")}" autocomplete="off" aria-describedby="confirm-input-hint">
+                        <p id="confirm-input-hint" class="text-secondary text-xs mt-1">Debes escribir exactamente "${escapeHtml(requireInput)}" para confirmar</p>
+                    </div>
+                `;
+      }
+      titleEl.innerHTML = `
+                <h3 id="confirm-title">${escapeHtml(title)}</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml(message)}</p>
+                ${inputHtml}
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
+                    <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? "disabled" : ""}>${escapeHtml(confirmText)}</button>
+                </div>
+            `;
+      this._overlay.appendChild(titleEl);
+      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
+      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
+      if (!confirmBtn || !cancelBtn) {
+        this._overlay = null;
+        this._resolve(false);
+        this._resolve = null;
+        showToast2("El modal de confirmaci\xF3n fall\xF3 al renderizar", "error");
+        return;
+      }
+      if (requireInput) {
+        const input = this._overlay.querySelector("#confirm-input");
+        input.addEventListener("input", () => {
+          confirmBtn.disabled = input.value !== requireInput;
+        });
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !confirmBtn.disabled) confirmBtn.click();
+          if (e.key === "Escape") this.hide(false);
+        });
+      }
+      confirmBtn.addEventListener("click", () => this.hide(true));
+      cancelBtn.addEventListener("click", () => this.hide(false));
+      this._overlay.addEventListener("click", (e) => {
+        if (e.target === this._overlay) this.hide(false);
+      });
+      document.body.appendChild(this._overlay);
+      requestAnimationFrame(() => {
+        if (this._overlay) this._overlay.classList.add("active");
+      });
+      this._overlay._confirmTimer = setTimeout(() => {
+        if (this._resolve) {
+          showToast2("El modal de confirmaci\xF3n no obtuvo respuesta; se cancel\xF3.", "warning");
+          this.hide(false);
+        }
+      }, 15e3);
+      if (requireInput) {
+        const input = this._overlay.querySelector("#confirm-input");
+        input.focus();
+      } else {
+        confirmBtn.focus();
+      }
+      trapFocus(this._overlay);
+    });
+  },
+  hide(result2) {
+    if (this._overlay) {
+      if (this._overlay._confirmTimer) {
+        clearTimeout(this._overlay._confirmTimer);
+        this._overlay._confirmTimer = null;
+      }
+      releaseFocusTrap(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    if (this._triggerId) {
+      const trigger = document.getElementById(this._triggerId);
+      if (trigger) trigger.focus();
+      this._triggerId = null;
+    }
+    if (this._resolve) {
+      this._resolve(!!result2);
+      this._resolve = null;
+    }
+  }
+};
+
 // web/static/features/sync/pending-invites.js
 function isContactRequestShare(share) {
   return !!share && Number(share.project_id) === 0 && share.project_name === "Contacto";
@@ -4923,21 +5150,21 @@ function createProjectTabContent(tabId) {
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
                     <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
-                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selecci\xF3n" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" oninput="filesBulkSearch('${tabId}', this.value)" onkeydown="filesBulkSearchKey(event, '${tabId}')">
+                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selecci\xF3n" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
                             <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>
                         </div>
                         <span class="bulk-count" id="pd-bulk-count-${tabId}">0 seleccionados</span>
                         <div class="bulk-actions">
-                            <button class="btn btn-secondary btn-sm" onclick="showBulkEditModal('${tabId}')">Editar</button>
-                            <button class="btn btn-danger btn-sm" onclick="filesBulkAction('${tabId}', 'delete')">Eliminar</button>
-                            <button class="btn btn-primary btn-sm" onclick="filesBulkAction('${tabId}', 'persistent')">Persistente</button>
-                            <button class="btn btn-secondary btn-sm" onclick="filesBulkAction('${tabId}', 'project_file')">Proyecto</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-edit" data-tab-id="${tabId}">Editar</button>
+                            <button class="btn btn-danger btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="delete">Eliminar</button>
+                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">Persistente</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">Proyecto</button>
                         </div>
                     </div>
                 </div>
                 <!-- Drop zone retirado: la gesti\xF3n de archivos se hace desde la carpeta de sync -->
                 <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">Suelta los archivos</div>
-                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" onclick="filesToggleSelectAll('${tabId}')" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tama\xF1o</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
+                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tama\xF1o</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
                      propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
                      #trash-modal), nunca como secciones inline. -->
@@ -5114,6 +5341,737 @@ function navigateTo(page, deps = {}) {
 }
 function loadPageData(page, deps = {}) {
   loadTabData(page, deps);
+}
+
+// web/static/features/shell/app-state.js
+var currentProject = null;
+function setCurrentProject(v) {
+  currentProject = v;
+}
+var filesCurrentPath = "/";
+function setFilesCurrentPath(v) {
+  filesCurrentPath = v;
+}
+
+// web/static/features/files/files.js
+function setupFileExplorer() {
+}
+function getTabEl(suffix) {
+  if (activeTabId && activeTabId.startsWith("project-")) {
+    if (suffix === "file-breadcrumb") {
+      return document.getElementById(`pd-breadcrumb-${activeTabId}`);
+    }
+    return document.getElementById(`pd-${suffix}-${activeTabId}`);
+  }
+  return document.getElementById(suffix === "file-list" ? "file-list" : suffix === "file-breadcrumb" ? "file-breadcrumb" : suffix);
+}
+function filesNavigateTo(path) {
+  setFilesCurrentPath(path);
+  if (activeTabId && tabStates[activeTabId]) {
+    tabStates[activeTabId].filesCurrentPath = path;
+    tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
+    filesResetBulkSearch(activeTabId);
+  }
+  filesLoadDir();
+}
+function filesLoadDir() {
+  const tbody = getTabEl("file-list");
+  if (!tbody || !currentProject) return;
+  tbody.innerHTML = renderSkeletonTable(5, 6);
+  apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`).then((r) => r.json()).then((files) => {
+    if (!files || files.length === 0) {
+      tbody.innerHTML = renderEmptyState({ message: "Carpeta vac\xEDa", colspan: 6 });
+      return;
+    }
+    files.sort((a, b) => {
+      if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+    if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: "/" };
+    if (!tabStates[activeTabId].selectedFiles) tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
+    const selectedFiles = tabStates[activeTabId].selectedFiles;
+    tbody.innerHTML = files.map((f) => {
+      const icon = f.is_dir ? "\u{1F4C1}" : getFileIcon(f.name);
+      const dblclick = f.is_dir ? ' data-file-dir="1"' : "";
+      const date = new Date(f.modified).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+      const isSelected = selectedFiles.has(f.path);
+      return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
+                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
+                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
+                    <td>${(() => {
+        const kind = f.persistent_kind === "project_file" ? "Proyecto" : f.persistent_kind ? "Persistente" : "";
+        return kind ? `${getFileType(f)} \xB7 ${kind}` : getFileType(f);
+      })()}</td>
+                    <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
+                         media type \u2014 the kind reads as a suffix ("V\xEDdeo \xB7
+                         Persistente") instead of eating it; unmarked files
+                         keep the extension label (never blank \u2014 getFileType
+                         falls back to "Archivo"). -->
+                    <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
+                    <td class="file-date">${date}</td>
+                    <td>
+                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">Bajar</button>` : ""}
+                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">X</button>
+                    </td>
+                </tr>`;
+    }).join("");
+    filesUpdateBulkBar();
+  }).catch((e) => {
+    console.error("filesLoadDir error:", e);
+    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + escapeHtml(e.message || e), action: { variant: "outline", dataAction: "files-retry", text: "Reintentar" }, colspan: 6 });
+  });
+  filesUpdateBreadcrumb();
+}
+function getFileIcon(name) {
+  const ext = name.split(".").pop().toLowerCase();
+  const icons = {
+    pdf: "\u{1F4C4}",
+    doc: "\u{1F4DD}",
+    docx: "\u{1F4DD}",
+    txt: "\u{1F4DD}",
+    xls: "\u{1F4CA}",
+    xlsx: "\u{1F4CA}",
+    csv: "\u{1F4CA}",
+    jpg: "\u{1F5BC}",
+    jpeg: "\u{1F5BC}",
+    png: "\u{1F5BC}",
+    gif: "\u{1F5BC}",
+    svg: "\u{1F5BC}",
+    mp4: "\u{1F3AC}",
+    mov: "\u{1F3AC}",
+    avi: "\u{1F3AC}",
+    mp3: "\u{1F3B5}",
+    wav: "\u{1F3B5}",
+    zip: "\u{1F4E6}",
+    rar: "\u{1F4E6}",
+    psd: "\u{1F3A8}",
+    ai: "\u{1F3A8}",
+    prproj: "\u{1F3A8}"
+  };
+  return icons[ext] || "\u{1F4C4}";
+}
+var FILE_TYPE_MAP = {
+  // Documentos
+  txt: "Documento",
+  md: "Documento",
+  rtf: "Documento",
+  tex: "Documento",
+  pdf: "PDF",
+  doc: "Documento",
+  docx: "Documento",
+  odt: "Documento",
+  // Hojas de cálculo
+  xls: "Hoja de c\xE1lculo",
+  xlsx: "Hoja de c\xE1lculo",
+  ods: "Hoja de c\xE1lculo",
+  csv: "Hoja de c\xE1lculo",
+  // Imágenes
+  jpg: "Imagen",
+  jpeg: "Imagen",
+  png: "Imagen",
+  gif: "Imagen",
+  svg: "Imagen",
+  webp: "Imagen",
+  bmp: "Imagen",
+  tiff: "Imagen",
+  ico: "Imagen",
+  // Vídeo
+  mp4: "V\xEDdeo",
+  mov: "V\xEDdeo",
+  avi: "V\xEDdeo",
+  mkv: "V\xEDdeo",
+  webm: "V\xEDdeo",
+  flv: "V\xEDdeo",
+  wmv: "V\xEDdeo",
+  // Audio
+  mp3: "Audio",
+  wav: "Audio",
+  flac: "Audio",
+  ogg: "Audio",
+  m4a: "Audio",
+  aac: "Audio",
+  // Código
+  js: "C\xF3digo",
+  ts: "C\xF3digo",
+  jsx: "C\xF3digo",
+  tsx: "C\xF3digo",
+  py: "C\xF3digo",
+  rb: "C\xF3digo",
+  php: "C\xF3digo",
+  java: "C\xF3digo",
+  cpp: "C\xF3digo",
+  c: "C\xF3digo",
+  h: "C\xF3digo",
+  hpp: "C\xF3digo",
+  cs: "C\xF3digo",
+  go: "C\xF3digo",
+  rs: "C\xF3digo",
+  swift: "C\xF3digo",
+  kt: "C\xF3digo",
+  html: "C\xF3digo",
+  htm: "C\xF3digo",
+  css: "C\xF3digo",
+  scss: "C\xF3digo",
+  sass: "C\xF3digo",
+  less: "C\xF3digo",
+  json: "C\xF3digo",
+  xml: "C\xF3digo",
+  yaml: "C\xF3digo",
+  yml: "C\xF3digo",
+  toml: "C\xF3digo",
+  sql: "C\xF3digo",
+  sh: "C\xF3digo",
+  bat: "C\xF3digo",
+  ps1: "C\xF3digo",
+  // Archivos comprimidos
+  zip: "Archivo",
+  rar: "Archivo",
+  "7z": "Archivo",
+  tar: "Archivo",
+  gz: "Archivo",
+  bz2: "Archivo",
+  xz: "Archivo",
+  // Otros
+  psd: "Dise\xF1o",
+  ai: "Dise\xF1o",
+  fig: "Dise\xF1o",
+  sketch: "Dise\xF1o",
+  xd: "Dise\xF1o",
+  prproj: "Proyecto",
+  aep: "Proyecto",
+  fcp: "Proyecto",
+  exe: "Ejecutable",
+  dll: "Ejecutable",
+  so: "Ejecutable",
+  dylib: "Ejecutable",
+  app: "Ejecutable",
+  apk: "Ejecutable",
+  ipa: "Ejecutable",
+  db: "Base de datos",
+  sqlite: "Base de datos",
+  sqlitedb: "Base de datos",
+  log: "Log",
+  font: "Fuente",
+  ttf: "Fuente",
+  otf: "Fuente",
+  woff: "Fuente",
+  woff2: "Fuente"
+};
+function getFileType(file) {
+  if (file.is_dir) return "Carpeta";
+  const ext = (file.name.split(".").pop() || "").toLowerCase();
+  return FILE_TYPE_MAP[ext] || "Archivo";
+}
+function filesUpdateBreadcrumb() {
+  const container = getTabEl("file-breadcrumb");
+  if (!container) return;
+  const parts = filesCurrentPath.split("/").filter(Boolean);
+  let html = '<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="Ra\xEDz">\u{1F3E0}</button>';
+  let cumulative = "";
+  for (const part of parts) {
+    cumulative += "/" + part;
+    const p = cumulative;
+    html += '<span class="breadcrumb-sep" style="margin:0 2px;">&rsaquo;</span>';
+    html += `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="${escapeHtml(p)}" style="padding:2px 6px;">${escapeHtml(part)}</button>`;
+  }
+  if (filesCurrentPath !== "/") {
+    const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf("/")) || "/";
+    html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml(parentPath)}" title="Subir a carpeta padre" aria-label="Subir">\u2191 Subir</button>` + html;
+  }
+  container.innerHTML = html;
+}
+function filesGetSelectedPaths() {
+  if (!activeTabId || !tabStates[activeTabId] || !tabStates[activeTabId].selectedFiles) return [];
+  return Array.from(tabStates[activeTabId].selectedFiles);
+}
+function filesUpdateBulkBar() {
+  if (!activeTabId) return;
+  const bulkBar = document.getElementById(`pd-bulk-bar-${activeTabId}`);
+  const countEl = document.getElementById(`pd-bulk-count-${activeTabId}`);
+  const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
+  if (!bulkBar || !countEl || !checkAll) return;
+  const selected = filesGetSelectedPaths();
+  const count = selected.length;
+  if (count > 0) {
+    bulkBar.classList.remove("hidden");
+    countEl.textContent = `${count} seleccionado${count !== 1 ? "s" : ""}`;
+  } else {
+    bulkBar.classList.add("hidden");
+    countEl.textContent = "0 seleccionados";
+    filesResetBulkSearch(activeTabId);
+  }
+  filesApplyBulkSearch();
+  const tbody = getTabEl("file-list");
+  const checkboxes = tbody ? tbody.querySelectorAll(".file-row-checkbox") : [];
+  const visibleCheckboxes = Array.from(checkboxes).filter((cb) => !cb.disabled);
+  checkAll.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every((cb) => cb.checked);
+  checkAll.indeterminate = visibleCheckboxes.length > 0 && !checkAll.checked && Array.from(checkboxes).some((cb) => cb.checked);
+}
+function filesApplyBulkSearch() {
+  if (!activeTabId) return { matched: 0, total: 0 };
+  const state = tabStates[activeTabId] || {};
+  const query = (state.bulkSearch || "").trim().toLowerCase();
+  const selected = new Set(filesGetSelectedPaths());
+  const tbody = getTabEl("file-list");
+  const rows = tbody ? tbody.querySelectorAll("tr[data-file-path]") : [];
+  let matched = 0;
+  rows.forEach((row) => {
+    if (!query) {
+      row.classList.remove("u-js-hidden");
+      row.style.display = "";
+      return;
+    }
+    const path = row.dataset.filePath;
+    const name = path.split("/").pop() || path;
+    const hit = selected.has(path) && name.toLowerCase().includes(query);
+    if (hit) matched++;
+    row.style.display = hit ? "" : "none";
+  });
+  const counter = document.getElementById(`pd-bulk-search-count-${activeTabId}`);
+  if (counter) {
+    const total = selected.size;
+    counter.textContent = query ? `${matched} de ${total} archivo${total !== 1 ? "s" : ""} coincide${matched !== 1 ? "n" : ""}` : "";
+  }
+  return { matched, total: selected.size };
+}
+function filesBulkSearch(tabId, value) {
+  if (!tabStates[tabId]) return;
+  const state = tabStates[tabId];
+  const query = value || "";
+  if (query.trim() && !state.bulkSearchSnapshot) {
+    state.bulkSearchSnapshot = Array.from(state.selectedFiles || []);
+  }
+  state.bulkSearch = query;
+  filesUpdateBulkBar();
+}
+function filesBulkSearchKey(event2, tabId) {
+  if (event2.key !== "Escape") return;
+  event2.preventDefault();
+  filesBulkSearchClose(tabId);
+}
+function filesBulkSearchClose(tabId) {
+  if (!tabStates[tabId]) return;
+  const state = tabStates[tabId];
+  const input = document.getElementById(`pd-bulk-search-${tabId}`);
+  if (input) {
+    input.value = "";
+    input.blur();
+  }
+  state.bulkSearch = "";
+  if (state.bulkSearchSnapshot) {
+    const tbody = getTabEl("file-list");
+    const present = new Set(tbody ? Array.from(tbody.querySelectorAll("tr[data-file-path]")).map((r) => r.dataset.filePath) : []);
+    state.selectedFiles = new Set(state.bulkSearchSnapshot.filter((p) => present.has(p)));
+    state.bulkSearchSnapshot = null;
+    filesSyncSelectionUI();
+  }
+  filesUpdateBulkBar();
+}
+function filesResetBulkSearch(tabId) {
+  if (!tabStates[tabId]) return;
+  const state = tabStates[tabId];
+  if (!state.bulkSearch && !state.bulkSearchSnapshot) return;
+  state.bulkSearch = "";
+  state.bulkSearchSnapshot = null;
+  const input = document.getElementById(`pd-bulk-search-${tabId}`);
+  if (input) input.value = "";
+}
+function filesSyncSelectionUI() {
+  const tbody = getTabEl("file-list");
+  if (!tbody) return;
+  const selected = new Set(filesGetSelectedPaths());
+  tbody.querySelectorAll("tr[data-file-path]").forEach((row) => {
+    const checkbox = row.querySelector(".file-row-checkbox");
+    const isSelected = selected.has(row.dataset.filePath);
+    if (checkbox) checkbox.checked = isSelected;
+    row.classList.toggle("selected", isSelected);
+  });
+}
+function filesToggleRow(tabId, path, checkbox) {
+  if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: "/" };
+  if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = /* @__PURE__ */ new Set();
+  const selectedFiles = tabStates[tabId].selectedFiles;
+  if (checkbox.checked) {
+    selectedFiles.add(path);
+  } else {
+    selectedFiles.delete(path);
+  }
+  const row = checkbox.closest("tr");
+  if (row) row.classList.toggle("selected", checkbox.checked);
+  filesUpdateBulkBar();
+}
+function filesToggleSelectAll(tabId) {
+  if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: "/" };
+  if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = /* @__PURE__ */ new Set();
+  const selectedFiles = tabStates[tabId].selectedFiles;
+  const checkAll = document.getElementById(`pd-check-all-${tabId}`);
+  if (!checkAll) return;
+  const tbody = getTabEl("file-list");
+  const checkboxes = tbody ? tbody.querySelectorAll(".file-row-checkbox") : [];
+  checkboxes.forEach((cb) => {
+    const row = cb.closest("tr");
+    const path = row ? row.dataset.filePath : null;
+    if (path) {
+      cb.checked = checkAll.checked;
+      if (checkAll.checked) {
+        selectedFiles.add(path);
+      } else {
+        selectedFiles.delete(path);
+      }
+      if (row) row.classList.toggle("selected", checkAll.checked);
+    }
+  });
+  filesUpdateBulkBar();
+}
+function filesClearSelection() {
+  if (!activeTabId || !tabStates[activeTabId]) return;
+  tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
+  filesResetBulkSearch(activeTabId);
+  const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
+  if (checkAll) checkAll.checked = false;
+  filesSyncSelectionUI();
+  filesUpdateBulkBar();
+}
+async function filesBulkAction(tabId, action) {
+  const paths = filesGetSelectedPaths();
+  if (paths.length === 0) {
+    showToast2("No hay archivos seleccionados", "warning");
+    return;
+  }
+  const actionLabels = {
+    delete: "Eliminar",
+    persistent: "Marcar como persistente",
+    project_file: "Marcar como archivo de proyecto"
+  };
+  const actionLabel = actionLabels[action] || action;
+  const projectId = currentProject.id;
+  const displayPaths = paths.slice(0, 5);
+  const moreCount = paths.length - 5;
+  let message = `\xBF${actionLabel} ${paths.length} elemento${paths.length !== 1 ? "s" : ""}?
+
+`;
+  message += displayPaths.map((p) => `\u2022 ${p}`).join("\n");
+  if (moreCount > 0) {
+    message += `
+\u2022 ... y ${moreCount} m\xE1s`;
+  }
+  let confirmed = false;
+  if (action === "delete") {
+    confirmed = await ConfirmationModal.show(message, {
+      title: "Confirmar eliminaci\xF3n en lote",
+      confirmText: "Eliminar",
+      cancelText: "Cancelar",
+      variant: "danger",
+      requireInput: "ELIMINAR",
+      inputPlaceholder: "Escribe ELIMINAR para confirmar"
+    });
+  } else {
+    confirmed = await ConfirmationModal.show(message, {
+      title: `Confirmar ${actionLabel.toLowerCase()} en lote`,
+      confirmText: actionLabel,
+      cancelText: "Cancelar",
+      variant: action === "persistent" ? "primary" : "secondary"
+    });
+  }
+  if (!confirmed) return;
+  try {
+    const resp = await apiRaw(`/api/files/bulk?project_id=${projectId}&action=bulk`, {
+      method: "POST",
+      body: JSON.stringify({ project_id: projectId, paths, action })
+    });
+    const result2 = await resp.json();
+    if (!resp.ok) {
+      showToast2(result2.error || "Error en acci\xF3n en lote", "error");
+      return;
+    }
+    const succeeded = result2.succeeded || [];
+    const failed = result2.failed || [];
+    if (succeeded.length > 0) {
+      showToast2(`${succeeded.length} elemento${succeeded.length !== 1 ? "s" : ""} ${action === "delete" ? "eliminado" : "actualizado"}${succeeded.length !== 1 ? "s" : ""} correctamente`, "success");
+    }
+    if (failed.length > 0) {
+      const reasons = failed.map((f) => `${f.path}: ${f.reason}`).join("; ");
+      showToast2(`${failed.length} fallaron: ${reasons}`, "error");
+    }
+    filesClearSelection();
+    filesLoadDir();
+  } catch (e) {
+    showToast2("Error de conexi\xF3n", "error");
+  }
+}
+var BULK_EDIT_KINDS = {
+  persistent: {
+    label: "persistente",
+    action: "Convertir a persistente",
+    hint: "Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto."
+  },
+  project_file: {
+    label: "archivo de proyecto",
+    action: "Marcar como archivo de proyecto",
+    hint: "El archivo queda etiquetado como material del proyecto, visible para el resto de miembros."
+  }
+};
+var BULK_FAILURE_REASONS = {
+  "not found": "no encontrado",
+  "access denied": "sin permiso",
+  "failed to mark": "no se pudo marcar",
+  "failed to delete": "no se pudo eliminar",
+  "internal error": "error interno"
+};
+function filesBulkFailureText(reason) {
+  if (!reason) return "error desconocido";
+  return BULK_FAILURE_REASONS[reason] || reason;
+}
+function showBulkEditModal(tabId) {
+  if (!currentProject) return;
+  const targetTabId = tabId || activeTabId;
+  const selected = filesGetSelectedPaths();
+  if (selected.length === 0) {
+    showToast2("No hay archivos seleccionados", "warning");
+    return;
+  }
+  const state = tabStates[targetTabId] || {};
+  const query = (state.bulkSearch || "").trim().toLowerCase();
+  const candidates = query ? selected.filter((p) => (p.split("/").pop() || p).toLowerCase().includes(query)) : selected;
+  if (candidates.length === 0) {
+    showToast2("Ning\xFAn archivo seleccionado coincide con la b\xFAsqueda", "warning");
+    return;
+  }
+  const summary = document.getElementById("bulk-edit-summary");
+  if (summary) {
+    summary.textContent = query ? `${candidates.length} de ${selected.length} archivo${selected.length !== 1 ? "s" : ""} seleccionado${selected.length !== 1 ? "s" : ""} coincide${candidates.length !== 1 ? "n" : ""} con la b\xFAsqueda` : `${selected.length} archivo${selected.length !== 1 ? "s" : ""} seleccionado${selected.length !== 1 ? "s" : ""}`;
+  }
+  const list = document.getElementById("bulk-edit-list");
+  if (list) {
+    list.innerHTML = candidates.map((p) => {
+      const name = p.split("/").pop() || p;
+      const attrPath = escapeHtml(p);
+      return `<label style="display:flex;align-items:center;gap:var(--space-2);cursor:pointer;">
+                <input type="checkbox" class="bulk-edit-file" value="${attrPath}" checked style="width:auto;">
+                <span>${escapeHtml(name)}</span>
+                <span class="text-secondary text-xs">${escapeHtml(p)}</span>
+            </label>`;
+    }).join("");
+  }
+  const kindSelect = document.getElementById("bulk-edit-kind");
+  if (kindSelect) kindSelect.value = "persistent";
+  filesBulkEditKindChanged();
+  const modal = document.getElementById("bulk-edit-modal");
+  if (!modal) return;
+  modal.dataset.tabId = targetTabId;
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  trapFocus(modal);
+}
+function filesBulkEditKindChanged() {
+  const kindSelect = document.getElementById("bulk-edit-kind");
+  if (!kindSelect) return;
+  const kind = BULK_EDIT_KINDS[kindSelect.value] || BULK_EDIT_KINDS.persistent;
+  const submit = document.getElementById("bulk-edit-submit");
+  if (submit) submit.textContent = kind.action;
+  const hint = document.getElementById("bulk-edit-kind-hint");
+  if (hint) hint.textContent = kind.hint;
+}
+async function submitBulkEdit() {
+  const modal = document.getElementById("bulk-edit-modal");
+  const list = document.getElementById("bulk-edit-list");
+  const kindSelect = document.getElementById("bulk-edit-kind");
+  if (!modal || !list || !kindSelect || !currentProject) return;
+  const checked = Array.from(list.querySelectorAll(".bulk-edit-file:checked")).map((cb) => cb.value);
+  if (checked.length === 0) {
+    showToast2("Selecciona al menos un archivo", "warning");
+    return;
+  }
+  const kind = BULK_EDIT_KINDS[kindSelect.value] ? kindSelect.value : "persistent";
+  const submitBtn = document.getElementById("bulk-edit-submit");
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const resp = await apiRaw(`/api/files/bulk?project_id=${currentProject.id}&action=bulk`, {
+      method: "POST",
+      body: JSON.stringify({ action: "edit", kind, paths: checked })
+    });
+    const result2 = await resp.json();
+    if (!resp.ok) {
+      showToast2(result2.error || "Error al editar los archivos", "error");
+      return;
+    }
+    const succeeded = result2.succeeded || [];
+    const failed = result2.failed || [];
+    if (succeeded.length > 0) {
+      const n = succeeded.length;
+      showToast2(`${n} archivo${n !== 1 ? "s" : ""} marcado${n !== 1 ? "s" : ""} como ${BULK_EDIT_KINDS[kind].label}`, "success");
+    }
+    if (failed.length > 0) {
+      const MAX_SHOWN = 3;
+      const shown = failed.slice(0, MAX_SHOWN).map((f) => `${f.path}: ${filesBulkFailureText(f.reason)} \u2014 omitido`).join("; ");
+      const rest = failed.length > MAX_SHOWN ? `; y ${failed.length - MAX_SHOWN} m\xE1s` : "";
+      showToast2(`${failed.length} sin editar: ${shown}${rest}`, "error");
+    }
+    closeModal2("bulk-edit-modal");
+    filesClearSelection();
+    filesLoadDir();
+  } catch (e) {
+    showToast2("Error de conexi\xF3n", "error");
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+function filesUpload() {
+  const input = getTabEl("file-input");
+  if (input) input.click();
+}
+function registerManualTransfer(id, phase, name) {
+  document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "register", id, phase, name } }));
+}
+function updateManualTransferProgress(id, bytes, total) {
+  document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "progress", id, bytes, total } }));
+}
+function filesHandleUpload(fileList) {
+  if (!currentProject) return;
+  const formData = new FormData();
+  formData.append("path", filesCurrentPath);
+  for (let i = 0; i < fileList.length; i++) formData.append("files", fileList[i]);
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", `/api/files?action=upload&project_id=${currentProject.id}`);
+  showToast2("Subiendo archivo(s)...", "info", "Transferencia", 3e4);
+  registerManualTransfer(currentProject.id, "push", currentProject.name || "Proyecto " + currentProject.id);
+  xhr.upload.onprogress = (ev) => {
+    if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
+  };
+  xhr.onload = () => {
+    if (xhr.status === 200) {
+      showToast2("Archivo(s) subido(s)", "success");
+      document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "completado" } }));
+      filesLoadDir();
+      return;
+    }
+    let msg = "Error al subir";
+    try {
+      const data = JSON.parse(xhr.responseText || "");
+      if (data && data.error) msg = String(data.error);
+    } catch (_) {
+    }
+    showToast2(msg, "error");
+    document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "fallido" } }));
+  };
+  xhr.onerror = () => {
+    showToast2("Error de conexi\xF3n al subir", "error");
+    document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "fallido" } }));
+  };
+  xhr.send(formData);
+}
+function filesMkdir() {
+  if (!currentProject) return;
+  PromptModal.show("Nombre de la nueva carpeta:", { placeholder: "Nueva carpeta" }).then((name) => {
+    if (!name) return;
+    apiRaw(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
+      method: "POST",
+      body: JSON.stringify({ path: filesCurrentPath, name })
+    }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al crear carpeta", "error"));
+  });
+}
+async function filesDelete(path, name) {
+  if (!currentProject) return;
+  if (!await ConfirmationModal.show('Eliminar "' + name + '"?')) return;
+  apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al eliminar", "error"));
+}
+function filesDownload(path, name) {
+  if (!currentProject) return;
+  fetch(`/api/files?action=download&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, {
+    credentials: "same-origin"
+  }).then((r) => r.blob()).then((blob) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+}
+
+// web/static/core/actions.js
+var startedMaps = /* @__PURE__ */ new WeakSet();
+function delegateActions(handlers) {
+  if (!handlers || typeof handlers.get !== "function") return;
+  if (startedMaps.has(handlers)) return;
+  startedMaps.add(handlers);
+  const dispatch = (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
+    if (!el) return;
+    if (ev.type === "click" && el.matches && el.matches('input[type="checkbox"], input[type="radio"]')) return;
+    const fn = handlers.get(el.dataset.action);
+    if (typeof fn === "function") fn(ev);
+  };
+  document.addEventListener("click", dispatch);
+  document.addEventListener("change", dispatch);
+}
+
+// web/static/features/files/files-actions.js
+var extraBindersStarted = false;
+function actionEl(ev) {
+  const t = ev && ev.target;
+  return t && t.closest ? t.closest("[data-action]") : null;
+}
+function initFilesActions() {
+  delegateActions(/* @__PURE__ */ new Map([
+    ["act_102", () => filesBulkEditKindChanged()],
+    ["act_103", () => closeModal2("bulk-edit-modal")],
+    ["act_104", () => {
+      submitBulkEdit();
+    }],
+    ["files-retry", () => filesLoadDir()],
+    ["files-nav", (ev) => {
+      const el = actionEl(ev);
+      if (el) filesNavigateTo(el.dataset.path || "/");
+    }],
+    ["files-download", (ev) => {
+      const el = actionEl(ev);
+      if (el) filesDownload(el.dataset.path || "", el.dataset.name || "");
+    }],
+    ["files-delete", (ev) => {
+      const el = actionEl(ev);
+      if (el) filesDelete(el.dataset.path || "", el.dataset.name || "");
+    }],
+    ["files-toggle-row", (ev) => {
+      const el = actionEl(ev);
+      const checkbox = ev && ev.target;
+      if (!el || !checkbox) return;
+      const list = checkbox.closest ? checkbox.closest('tbody[id^="pd-file-list-"]') : null;
+      const tabId = list ? list.id.slice("pd-file-list-".length) : activeTabId;
+      filesToggleRow(tabId, el.dataset.path || "", checkbox);
+    }],
+    ["files-toggle-select-all", (ev) => {
+      const el = actionEl(ev);
+      if (el) filesToggleSelectAll(el.dataset.tabId || activeTabId);
+    }],
+    ["files-bulk-edit", (ev) => {
+      const el = actionEl(ev);
+      if (el) showBulkEditModal(el.dataset.tabId || activeTabId);
+    }],
+    ["files-bulk-action", (ev) => {
+      const el = actionEl(ev);
+      if (el) filesBulkAction(el.dataset.tabId || activeTabId, el.dataset.bulkAction || "");
+    }]
+  ]));
+  if (extraBindersStarted) return;
+  extraBindersStarted = true;
+  document.addEventListener("dblclick", (ev) => {
+    const t = ev && ev.target;
+    const row = t && t.closest ? t.closest("tr[data-file-dir]") : null;
+    if (row) filesNavigateTo(row.dataset.filePath || "/");
+  });
+  document.addEventListener("input", (ev) => {
+    const t = ev && ev.target;
+    const el = t && t.closest ? t.closest("[data-bulk-search]") : null;
+    if (el) filesBulkSearch(el.dataset.tabId || activeTabId, el.value);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (!ev || ev.key !== "Escape") return;
+    const t = ev.target;
+    const el = t && t.closest ? t.closest("[data-bulk-search]") : null;
+    if (el) filesBulkSearchKey(ev, el.dataset.tabId || activeTabId);
+  });
 }
 
 // web/static/features/ui/app-modals.js
@@ -7272,8 +8230,6 @@ var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking
 var currentUser = null;
 var users = [];
 var projects = [];
-var currentProject = null;
-var filesCurrentPath = "/";
 var readinessPollInterval = null;
 var activityStaleTimer = null;
 var pingStatusPollInterval = null;
@@ -7822,18 +8778,6 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     const _this = ev && ev.target;
     confirmRevokeMember();
   }],
-  ["act_102", function invoke_filesBulkEditKindChanged_102(ev) {
-    const _this = ev && ev.target;
-    filesBulkEditKindChanged();
-  }],
-  ["act_103", function invoke_closeModal_103(ev) {
-    const _this = ev && ev.target;
-    closeModal2("bulk-edit-modal");
-  }],
-  ["act_104", function invoke_submitBulkEdit_104(ev) {
-    const _this = ev && ev.target;
-    submitBulkEdit();
-  }],
   ["act_105", function invoke_confirmMarkPersistent_105(ev) {
     const _this = ev && ev.target;
     confirmMarkPersistent();
@@ -8021,6 +8965,7 @@ DOM_ACTIONS.set("act_139", async function invokeMembershipExclude_139(ev) {
 });
 document.addEventListener("click", dispatchDomEvent);
 document.addEventListener("change", dispatchDomEvent);
+initFilesActions();
 document.addEventListener("DOMContentLoaded", () => {
   const bar = document.getElementById("tab-bar");
   if (!bar) return;
@@ -8529,13 +9474,9 @@ async function cancelParkingEntry2(id, source) {
 function tabsDeps() {
   return {
     getCurrentProject: () => currentProject,
-    setCurrentProject: (v) => {
-      currentProject = v;
-    },
+    setCurrentProject,
     getFilesCurrentPath: () => filesCurrentPath,
-    setFilesCurrentPath: (v) => {
-      filesCurrentPath = v;
-    },
+    setFilesCurrentPath,
     stopPingStatusPolling,
     // WR-01 (24.10 review): live getter, not a by-value snapshot — tab
     // buttons capture this bag in long-lived closures, and serverMode can
@@ -8583,8 +9524,8 @@ async function loadProjectTabData(tabId) {
   if (tabId.startsWith("project-remote-")) return;
   const projectId = tabId.replace("project-", "");
   if (state.currentProject) {
-    currentProject = state.currentProject;
-    filesCurrentPath = state.filesCurrentPath || "/";
+    setCurrentProject(state.currentProject);
+    setFilesCurrentPath(state.filesCurrentPath || "/");
     filesLoadDir();
     const capsCached = await projectActionCapabilities(projectId);
     const authorityCached = hasMatrixAuthority(capsCached, projectId);
@@ -8616,8 +9557,8 @@ async function loadProjectTabData(tabId) {
       const response = await apiRaw(`/api/projects?id=${projectId}`);
       const project = await response.json();
       state.currentProject = project;
-      currentProject = project;
-      filesCurrentPath = state.filesCurrentPath || "/";
+      setCurrentProject(project);
+      setFilesCurrentPath(state.filesCurrentPath || "/");
       const nameEl = document.getElementById(`pd-name-${tabId}`);
       const descEl = document.getElementById(`pd-desc-${tabId}`);
       const storageEl = document.getElementById(`pd-storage-${tabId}`);
@@ -9235,51 +10176,6 @@ function copyContactLink() {
     input.select();
     showToast2("No se pudo copiar el enlace", "error");
   });
-}
-function formatBytes(bytes) {
-  if (bytes === 0) return "0 B";
-  const k = 1024, sizes = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-}
-function renderEmptyState(options = {}) {
-  const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
-  let html = '<div class="empty-state">';
-  if (icon) html += `<span class="empty-state-icon">${icon}</span>`;
-  html += `<span>${message}</span>`;
-  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${hint}</span>`;
-  if (action) {
-    const cls = action.variant === "primary" ? "btn btn-primary" : "btn btn-outline";
-    html += `<span class="empty-state-action"><button class="${cls}" onclick="${action.onclick}">${action.text}</button></span>`;
-  }
-  html += "</div>";
-  if (colspan) return `<tr><td colspan="${colspan}">${html}</td></tr>`;
-  return html;
-}
-function renderSkeletonTable(rows = 5, cols = 4) {
-  let html = "";
-  for (let r = 0; r < rows; r++) {
-    html += '<tr class="skeleton-table-row">';
-    for (let c = 0; c < cols; c++) {
-      html += `<td><div class="skeleton skeleton-text" style="width:${60 + Math.random() * 30}%"></div></td>`;
-    }
-    html += "</tr>";
-  }
-  return html;
-}
-function renderSkeletonCards(count = 3) {
-  let html = "";
-  for (let i = 0; i < count; i++) {
-    html += '<div class="dash-card skeleton-card"><div class="skeleton skeleton-text" style="width:70%;height:1.2rem;margin-bottom:var(--space-3);"></div><div class="skeleton skeleton-text" style="width:90%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-  }
-  return html;
-}
-function renderSkeletonList(items = 5) {
-  let html = "";
-  for (let i = 0; i < items; i++) {
-    html += '<div style="padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border)"><div class="skeleton skeleton-text" style="width:80%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-  }
-  return html;
 }
 async function loadDashboard() {
   if (serverMode2) loadServerDashboard2();
@@ -10766,6 +11662,44 @@ function syncTransferTopbarButton(rows) {
     btn.classList.toggle("has-active-transfer", activeCount > 0);
   }
 }
+if (typeof document !== "undefined") {
+  document.addEventListener("espejo:manual-transfer", (ev) => {
+    const d = ev && ev.detail;
+    if (!d || d.id === void 0 || d.id === null) return;
+    const key = String(d.id);
+    if (d.type === "register") {
+      if (transferStore.state[key] && transferStore.state[key].active === true) return;
+      transferStore.state[key] = {
+        active: true,
+        idle: false,
+        phase: d.phase || null,
+        initial: true,
+        sawActive: false,
+        startedAt: Date.now(),
+        bytes: 0,
+        total: 0,
+        manual: true,
+        sourceName: d.name
+      };
+      if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
+    } else if (d.type === "progress") {
+      const st = transferStore.state[key];
+      if (!st || !st.manual) return;
+      st.bytes = d.bytes;
+      st.total = d.total;
+    } else if (d.type === "finish") {
+      const st = transferStore.state[key];
+      if (st && st.manual) {
+        st.active = false;
+        st.idle = true;
+        st.resolvedStatus = d.status;
+      }
+    } else {
+      return;
+    }
+    renderTransferPanelState(transferStore.state);
+  });
+}
 function renderTransferPanelState(state) {
   if (typeof document === "undefined") return;
   const panel = document.getElementById("transfer-panel");
@@ -11630,7 +12564,7 @@ async function openProject(id, name) {
     const project = await response.json();
     openProjectTab2(id, name);
     tabStates[`project-${id}`].currentProject = project;
-    currentProject = project;
+    setCurrentProject(project);
     const tabId = `project-${id}`;
     const nameEl = document.getElementById(`pd-name-${tabId}`);
     const descEl = document.getElementById(`pd-desc-${tabId}`);
@@ -11673,7 +12607,7 @@ async function openProject(id, name) {
     const btnSendServer = document.getElementById(`pd-btn-send-server-${tabId}`);
     if (btnSendServer) btnSendServer.style.display = authorityOpen && matrixActionAllowed(capsOpen, "host") ? "" : "none";
     if (authorityOpen) updateProjectServerToggle2(tabId, id);
-    filesCurrentPath = "/";
+    setFilesCurrentPath("/");
     tabStates[tabId].filesCurrentPath = "/";
     filesLoadDir();
   } catch (e) {
@@ -12710,679 +13644,6 @@ function copyInviteLink() {
   copyToClipboard(input.value).then(() => closeModal2("invite-link-modal")).catch(() => {
     input.select();
     showToast2("No se pudo copiar el enlace", "error");
-  });
-}
-function setupFileExplorer() {
-}
-function getTabEl(suffix) {
-  if (activeTabId && activeTabId.startsWith("project-")) {
-    if (suffix === "file-breadcrumb") {
-      return document.getElementById(`pd-breadcrumb-${activeTabId}`);
-    }
-    return document.getElementById(`pd-${suffix}-${activeTabId}`);
-  }
-  return document.getElementById(suffix === "file-list" ? "file-list" : suffix === "file-breadcrumb" ? "file-breadcrumb" : suffix);
-}
-function filesNavigateTo(path) {
-  filesCurrentPath = path;
-  if (activeTabId && tabStates[activeTabId]) {
-    tabStates[activeTabId].filesCurrentPath = path;
-    tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
-    filesResetBulkSearch(activeTabId);
-  }
-  filesLoadDir();
-}
-function filesLoadDir() {
-  const tbody = getTabEl("file-list");
-  if (!tbody || !currentProject) return;
-  tbody.innerHTML = renderSkeletonTable(5, 6);
-  apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`).then((r) => r.json()).then((files) => {
-    if (!files || files.length === 0) {
-      tbody.innerHTML = renderEmptyState({ message: "Carpeta vac\xEDa", colspan: 6 });
-      return;
-    }
-    files.sort((a, b) => {
-      if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-    if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: "/" };
-    if (!tabStates[activeTabId].selectedFiles) tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
-    const selectedFiles = tabStates[activeTabId].selectedFiles;
-    tbody.innerHTML = files.map((f) => {
-      const icon = f.is_dir ? "\u{1F4C1}" : getFileIcon(f.name);
-      const dblclick = f.is_dir ? `ondblclick="filesNavigateTo('${f.path.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')"` : "";
-      const date = new Date(f.modified).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-      const isSelected = selectedFiles.has(f.path);
-      return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} onchange="filesToggleRow('${activeTabId}', '${escapeHtml(f.path).replace(/&#39;/g, "\\'")}', this)"></td>
-                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
-                    <td>${(() => {
-        const kind = f.persistent_kind === "project_file" ? "Proyecto" : f.persistent_kind ? "Persistente" : "";
-        return kind ? `${getFileType(f)} \xB7 ${kind}` : getFileType(f);
-      })()}</td>
-                    <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
-                         media type \u2014 the kind reads as a suffix ("V\xEDdeo \xB7
-                         Persistente") instead of eating it; unmarked files
-                         keep the extension label (never blank \u2014 getFileType
-                         falls back to "Archivo"). -->
-                    <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
-                    <td class="file-date">${date}</td>
-                    <td>
-                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();filesDownload('${f.path}', '${f.name}')">Bajar</button>` : ""}
-                        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();filesDelete('${f.path}', '${f.name}')">X</button>
-                    </td>
-                </tr>`;
-    }).join("");
-    filesUpdateBulkBar();
-  }).catch((e) => {
-    console.error("filesLoadDir error:", e);
-    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + escapeHtml(e.message || e), action: { variant: "outline", onclick: "filesLoadDir()", text: "Reintentar" }, colspan: 6 });
-  });
-  filesUpdateBreadcrumb();
-}
-function getFileIcon(name) {
-  const ext = name.split(".").pop().toLowerCase();
-  const icons = {
-    pdf: "\u{1F4C4}",
-    doc: "\u{1F4DD}",
-    docx: "\u{1F4DD}",
-    txt: "\u{1F4DD}",
-    xls: "\u{1F4CA}",
-    xlsx: "\u{1F4CA}",
-    csv: "\u{1F4CA}",
-    jpg: "\u{1F5BC}",
-    jpeg: "\u{1F5BC}",
-    png: "\u{1F5BC}",
-    gif: "\u{1F5BC}",
-    svg: "\u{1F5BC}",
-    mp4: "\u{1F3AC}",
-    mov: "\u{1F3AC}",
-    avi: "\u{1F3AC}",
-    mp3: "\u{1F3B5}",
-    wav: "\u{1F3B5}",
-    zip: "\u{1F4E6}",
-    rar: "\u{1F4E6}",
-    psd: "\u{1F3A8}",
-    ai: "\u{1F3A8}",
-    prproj: "\u{1F3A8}"
-  };
-  return icons[ext] || "\u{1F4C4}";
-}
-var FILE_TYPE_MAP = {
-  // Documentos
-  txt: "Documento",
-  md: "Documento",
-  rtf: "Documento",
-  tex: "Documento",
-  pdf: "PDF",
-  doc: "Documento",
-  docx: "Documento",
-  odt: "Documento",
-  // Hojas de cálculo
-  xls: "Hoja de c\xE1lculo",
-  xlsx: "Hoja de c\xE1lculo",
-  ods: "Hoja de c\xE1lculo",
-  csv: "Hoja de c\xE1lculo",
-  // Imágenes
-  jpg: "Imagen",
-  jpeg: "Imagen",
-  png: "Imagen",
-  gif: "Imagen",
-  svg: "Imagen",
-  webp: "Imagen",
-  bmp: "Imagen",
-  tiff: "Imagen",
-  ico: "Imagen",
-  // Vídeo
-  mp4: "V\xEDdeo",
-  mov: "V\xEDdeo",
-  avi: "V\xEDdeo",
-  mkv: "V\xEDdeo",
-  webm: "V\xEDdeo",
-  flv: "V\xEDdeo",
-  wmv: "V\xEDdeo",
-  // Audio
-  mp3: "Audio",
-  wav: "Audio",
-  flac: "Audio",
-  ogg: "Audio",
-  m4a: "Audio",
-  aac: "Audio",
-  // Código
-  js: "C\xF3digo",
-  ts: "C\xF3digo",
-  jsx: "C\xF3digo",
-  tsx: "C\xF3digo",
-  py: "C\xF3digo",
-  rb: "C\xF3digo",
-  php: "C\xF3digo",
-  java: "C\xF3digo",
-  cpp: "C\xF3digo",
-  c: "C\xF3digo",
-  h: "C\xF3digo",
-  hpp: "C\xF3digo",
-  cs: "C\xF3digo",
-  go: "C\xF3digo",
-  rs: "C\xF3digo",
-  swift: "C\xF3digo",
-  kt: "C\xF3digo",
-  html: "C\xF3digo",
-  htm: "C\xF3digo",
-  css: "C\xF3digo",
-  scss: "C\xF3digo",
-  sass: "C\xF3digo",
-  less: "C\xF3digo",
-  json: "C\xF3digo",
-  xml: "C\xF3digo",
-  yaml: "C\xF3digo",
-  yml: "C\xF3digo",
-  toml: "C\xF3digo",
-  sql: "C\xF3digo",
-  sh: "C\xF3digo",
-  bat: "C\xF3digo",
-  ps1: "C\xF3digo",
-  // Archivos comprimidos
-  zip: "Archivo",
-  rar: "Archivo",
-  "7z": "Archivo",
-  tar: "Archivo",
-  gz: "Archivo",
-  bz2: "Archivo",
-  xz: "Archivo",
-  // Otros
-  psd: "Dise\xF1o",
-  ai: "Dise\xF1o",
-  fig: "Dise\xF1o",
-  sketch: "Dise\xF1o",
-  xd: "Dise\xF1o",
-  prproj: "Proyecto",
-  aep: "Proyecto",
-  fcp: "Proyecto",
-  exe: "Ejecutable",
-  dll: "Ejecutable",
-  so: "Ejecutable",
-  dylib: "Ejecutable",
-  app: "Ejecutable",
-  apk: "Ejecutable",
-  ipa: "Ejecutable",
-  db: "Base de datos",
-  sqlite: "Base de datos",
-  sqlitedb: "Base de datos",
-  log: "Log",
-  font: "Fuente",
-  ttf: "Fuente",
-  otf: "Fuente",
-  woff: "Fuente",
-  woff2: "Fuente"
-};
-function getFileType(file) {
-  if (file.is_dir) return "Carpeta";
-  const ext = (file.name.split(".").pop() || "").toLowerCase();
-  return FILE_TYPE_MAP[ext] || "Archivo";
-}
-function filesUpdateBreadcrumb() {
-  const container = getTabEl("file-breadcrumb");
-  if (!container) return;
-  const parts = filesCurrentPath.split("/").filter(Boolean);
-  let html = `<button class="btn btn-secondary btn-sm" onclick="filesNavigateTo('/')" style="padding:2px 6px;" title="Ra\xEDz">\u{1F3E0}</button>`;
-  let cumulative = "";
-  for (const part of parts) {
-    cumulative += "/" + part;
-    const p = cumulative;
-    html += '<span class="breadcrumb-sep" style="margin:0 2px;">&rsaquo;</span>';
-    html += `<button class="btn btn-secondary btn-sm" onclick="filesNavigateTo('${p}')" style="padding:2px 6px;">${part}</button>`;
-  }
-  if (filesCurrentPath !== "/") {
-    const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf("/")) || "/";
-    html = `<button class="btn btn-secondary btn-sm breadcrumb-up" onclick="filesNavigateTo('${parentPath}')" title="Subir a carpeta padre" aria-label="Subir">\u2191 Subir</button>` + html;
-  }
-  container.innerHTML = html;
-}
-function filesGetSelectedPaths() {
-  if (!activeTabId || !tabStates[activeTabId] || !tabStates[activeTabId].selectedFiles) return [];
-  return Array.from(tabStates[activeTabId].selectedFiles);
-}
-function filesUpdateBulkBar() {
-  if (!activeTabId) return;
-  const bulkBar = document.getElementById(`pd-bulk-bar-${activeTabId}`);
-  const countEl = document.getElementById(`pd-bulk-count-${activeTabId}`);
-  const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
-  if (!bulkBar || !countEl || !checkAll) return;
-  const selected = filesGetSelectedPaths();
-  const count = selected.length;
-  if (count > 0) {
-    bulkBar.classList.remove("hidden");
-    countEl.textContent = `${count} seleccionado${count !== 1 ? "s" : ""}`;
-  } else {
-    bulkBar.classList.add("hidden");
-    countEl.textContent = "0 seleccionados";
-    filesResetBulkSearch(activeTabId);
-  }
-  filesApplyBulkSearch();
-  const tbody = getTabEl("file-list");
-  const checkboxes = tbody ? tbody.querySelectorAll(".file-row-checkbox") : [];
-  const visibleCheckboxes = Array.from(checkboxes).filter((cb) => !cb.disabled);
-  checkAll.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every((cb) => cb.checked);
-  checkAll.indeterminate = visibleCheckboxes.length > 0 && !checkAll.checked && Array.from(checkboxes).some((cb) => cb.checked);
-}
-function filesApplyBulkSearch() {
-  if (!activeTabId) return { matched: 0, total: 0 };
-  const state = tabStates[activeTabId] || {};
-  const query = (state.bulkSearch || "").trim().toLowerCase();
-  const selected = new Set(filesGetSelectedPaths());
-  const tbody = getTabEl("file-list");
-  const rows = tbody ? tbody.querySelectorAll("tr[data-file-path]") : [];
-  let matched = 0;
-  rows.forEach((row) => {
-    if (!query) {
-      row.classList.remove("u-js-hidden");
-      row.style.display = "";
-      return;
-    }
-    const path = row.dataset.filePath;
-    const name = path.split("/").pop() || path;
-    const hit = selected.has(path) && name.toLowerCase().includes(query);
-    if (hit) matched++;
-    row.style.display = hit ? "" : "none";
-  });
-  const counter = document.getElementById(`pd-bulk-search-count-${activeTabId}`);
-  if (counter) {
-    const total = selected.size;
-    counter.textContent = query ? `${matched} de ${total} archivo${total !== 1 ? "s" : ""} coincide${matched !== 1 ? "n" : ""}` : "";
-  }
-  return { matched, total: selected.size };
-}
-function filesBulkSearch(tabId, value) {
-  if (!tabStates[tabId]) return;
-  const state = tabStates[tabId];
-  const query = value || "";
-  if (query.trim() && !state.bulkSearchSnapshot) {
-    state.bulkSearchSnapshot = Array.from(state.selectedFiles || []);
-  }
-  state.bulkSearch = query;
-  filesUpdateBulkBar();
-}
-function filesBulkSearchKey(event2, tabId) {
-  if (event2.key !== "Escape") return;
-  event2.preventDefault();
-  filesBulkSearchClose(tabId);
-}
-function filesBulkSearchClose(tabId) {
-  if (!tabStates[tabId]) return;
-  const state = tabStates[tabId];
-  const input = document.getElementById(`pd-bulk-search-${tabId}`);
-  if (input) {
-    input.value = "";
-    input.blur();
-  }
-  state.bulkSearch = "";
-  if (state.bulkSearchSnapshot) {
-    const tbody = getTabEl("file-list");
-    const present = new Set(tbody ? Array.from(tbody.querySelectorAll("tr[data-file-path]")).map((r) => r.dataset.filePath) : []);
-    state.selectedFiles = new Set(state.bulkSearchSnapshot.filter((p) => present.has(p)));
-    state.bulkSearchSnapshot = null;
-    filesSyncSelectionUI();
-  }
-  filesUpdateBulkBar();
-}
-function filesResetBulkSearch(tabId) {
-  if (!tabStates[tabId]) return;
-  const state = tabStates[tabId];
-  if (!state.bulkSearch && !state.bulkSearchSnapshot) return;
-  state.bulkSearch = "";
-  state.bulkSearchSnapshot = null;
-  const input = document.getElementById(`pd-bulk-search-${tabId}`);
-  if (input) input.value = "";
-}
-function filesSyncSelectionUI() {
-  const tbody = getTabEl("file-list");
-  if (!tbody) return;
-  const selected = new Set(filesGetSelectedPaths());
-  tbody.querySelectorAll("tr[data-file-path]").forEach((row) => {
-    const checkbox = row.querySelector(".file-row-checkbox");
-    const isSelected = selected.has(row.dataset.filePath);
-    if (checkbox) checkbox.checked = isSelected;
-    row.classList.toggle("selected", isSelected);
-  });
-}
-function filesToggleRow(tabId, path, checkbox) {
-  if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: "/" };
-  if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = /* @__PURE__ */ new Set();
-  const selectedFiles = tabStates[tabId].selectedFiles;
-  if (checkbox.checked) {
-    selectedFiles.add(path);
-  } else {
-    selectedFiles.delete(path);
-  }
-  const row = checkbox.closest("tr");
-  if (row) row.classList.toggle("selected", checkbox.checked);
-  filesUpdateBulkBar();
-}
-function filesToggleSelectAll(tabId) {
-  if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: "/" };
-  if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = /* @__PURE__ */ new Set();
-  const selectedFiles = tabStates[tabId].selectedFiles;
-  const checkAll = document.getElementById(`pd-check-all-${tabId}`);
-  if (!checkAll) return;
-  const tbody = getTabEl("file-list");
-  const checkboxes = tbody ? tbody.querySelectorAll(".file-row-checkbox") : [];
-  checkboxes.forEach((cb) => {
-    const row = cb.closest("tr");
-    const path = row ? row.dataset.filePath : null;
-    if (path) {
-      cb.checked = checkAll.checked;
-      if (checkAll.checked) {
-        selectedFiles.add(path);
-      } else {
-        selectedFiles.delete(path);
-      }
-      if (row) row.classList.toggle("selected", checkAll.checked);
-    }
-  });
-  filesUpdateBulkBar();
-}
-function filesClearSelection() {
-  if (!activeTabId || !tabStates[activeTabId]) return;
-  tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
-  filesResetBulkSearch(activeTabId);
-  const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
-  if (checkAll) checkAll.checked = false;
-  filesSyncSelectionUI();
-  filesUpdateBulkBar();
-}
-async function filesBulkAction(tabId, action) {
-  const paths = filesGetSelectedPaths();
-  if (paths.length === 0) {
-    showToast2("No hay archivos seleccionados", "warning");
-    return;
-  }
-  const actionLabels = {
-    delete: "Eliminar",
-    persistent: "Marcar como persistente",
-    project_file: "Marcar como archivo de proyecto"
-  };
-  const actionLabel = actionLabels[action] || action;
-  const projectId = currentProject.id;
-  const displayPaths = paths.slice(0, 5);
-  const moreCount = paths.length - 5;
-  let message = `\xBF${actionLabel} ${paths.length} elemento${paths.length !== 1 ? "s" : ""}?
-
-`;
-  message += displayPaths.map((p) => `\u2022 ${p}`).join("\n");
-  if (moreCount > 0) {
-    message += `
-\u2022 ... y ${moreCount} m\xE1s`;
-  }
-  let confirmed = false;
-  if (action === "delete") {
-    confirmed = await ConfirmationModal.show(message, {
-      title: "Confirmar eliminaci\xF3n en lote",
-      confirmText: "Eliminar",
-      cancelText: "Cancelar",
-      variant: "danger",
-      requireInput: "ELIMINAR",
-      inputPlaceholder: "Escribe ELIMINAR para confirmar"
-    });
-  } else {
-    confirmed = await ConfirmationModal.show(message, {
-      title: `Confirmar ${actionLabel.toLowerCase()} en lote`,
-      confirmText: actionLabel,
-      cancelText: "Cancelar",
-      variant: action === "persistent" ? "primary" : "secondary"
-    });
-  }
-  if (!confirmed) return;
-  try {
-    const resp = await apiRaw(`/api/files/bulk?project_id=${projectId}&action=bulk`, {
-      method: "POST",
-      body: JSON.stringify({ project_id: projectId, paths, action })
-    });
-    const result2 = await resp.json();
-    if (!resp.ok) {
-      showToast2(result2.error || "Error en acci\xF3n en lote", "error");
-      return;
-    }
-    const succeeded = result2.succeeded || [];
-    const failed = result2.failed || [];
-    if (succeeded.length > 0) {
-      showToast2(`${succeeded.length} elemento${succeeded.length !== 1 ? "s" : ""} ${action === "delete" ? "eliminado" : "actualizado"}${succeeded.length !== 1 ? "s" : ""} correctamente`, "success");
-    }
-    if (failed.length > 0) {
-      const reasons = failed.map((f) => `${f.path}: ${f.reason}`).join("; ");
-      showToast2(`${failed.length} fallaron: ${reasons}`, "error");
-    }
-    filesClearSelection();
-    filesLoadDir();
-  } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
-  }
-}
-var BULK_EDIT_KINDS = {
-  persistent: {
-    label: "persistente",
-    action: "Convertir a persistente",
-    hint: "Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto."
-  },
-  project_file: {
-    label: "archivo de proyecto",
-    action: "Marcar como archivo de proyecto",
-    hint: "El archivo queda etiquetado como material del proyecto, visible para el resto de miembros."
-  }
-};
-var BULK_FAILURE_REASONS = {
-  "not found": "no encontrado",
-  "access denied": "sin permiso",
-  "failed to mark": "no se pudo marcar",
-  "failed to delete": "no se pudo eliminar",
-  "internal error": "error interno"
-};
-function filesBulkFailureText(reason) {
-  if (!reason) return "error desconocido";
-  return BULK_FAILURE_REASONS[reason] || reason;
-}
-function showBulkEditModal(tabId) {
-  if (!currentProject) return;
-  const targetTabId = tabId || activeTabId;
-  const selected = filesGetSelectedPaths();
-  if (selected.length === 0) {
-    showToast2("No hay archivos seleccionados", "warning");
-    return;
-  }
-  const state = tabStates[targetTabId] || {};
-  const query = (state.bulkSearch || "").trim().toLowerCase();
-  const candidates = query ? selected.filter((p) => (p.split("/").pop() || p).toLowerCase().includes(query)) : selected;
-  if (candidates.length === 0) {
-    showToast2("Ning\xFAn archivo seleccionado coincide con la b\xFAsqueda", "warning");
-    return;
-  }
-  const summary = document.getElementById("bulk-edit-summary");
-  if (summary) {
-    summary.textContent = query ? `${candidates.length} de ${selected.length} archivo${selected.length !== 1 ? "s" : ""} seleccionado${selected.length !== 1 ? "s" : ""} coincide${candidates.length !== 1 ? "n" : ""} con la b\xFAsqueda` : `${selected.length} archivo${selected.length !== 1 ? "s" : ""} seleccionado${selected.length !== 1 ? "s" : ""}`;
-  }
-  const list = document.getElementById("bulk-edit-list");
-  if (list) {
-    list.innerHTML = candidates.map((p) => {
-      const name = p.split("/").pop() || p;
-      const attrPath = escapeHtml(p);
-      return `<label style="display:flex;align-items:center;gap:var(--space-2);cursor:pointer;">
-                <input type="checkbox" class="bulk-edit-file" value="${attrPath}" checked style="width:auto;">
-                <span>${escapeHtml(name)}</span>
-                <span class="text-secondary text-xs">${escapeHtml(p)}</span>
-            </label>`;
-    }).join("");
-  }
-  const kindSelect = document.getElementById("bulk-edit-kind");
-  if (kindSelect) kindSelect.value = "persistent";
-  filesBulkEditKindChanged();
-  const modal = document.getElementById("bulk-edit-modal");
-  if (!modal) return;
-  modal.dataset.tabId = targetTabId;
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
-}
-function filesBulkEditKindChanged() {
-  const kindSelect = document.getElementById("bulk-edit-kind");
-  if (!kindSelect) return;
-  const kind = BULK_EDIT_KINDS[kindSelect.value] || BULK_EDIT_KINDS.persistent;
-  const submit = document.getElementById("bulk-edit-submit");
-  if (submit) submit.textContent = kind.action;
-  const hint = document.getElementById("bulk-edit-kind-hint");
-  if (hint) hint.textContent = kind.hint;
-}
-async function submitBulkEdit() {
-  const modal = document.getElementById("bulk-edit-modal");
-  const list = document.getElementById("bulk-edit-list");
-  const kindSelect = document.getElementById("bulk-edit-kind");
-  if (!modal || !list || !kindSelect || !currentProject) return;
-  const checked = Array.from(list.querySelectorAll(".bulk-edit-file:checked")).map((cb) => cb.value);
-  if (checked.length === 0) {
-    showToast2("Selecciona al menos un archivo", "warning");
-    return;
-  }
-  const kind = BULK_EDIT_KINDS[kindSelect.value] ? kindSelect.value : "persistent";
-  const submitBtn = document.getElementById("bulk-edit-submit");
-  if (submitBtn) submitBtn.disabled = true;
-  try {
-    const resp = await apiRaw(`/api/files/bulk?project_id=${currentProject.id}&action=bulk`, {
-      method: "POST",
-      body: JSON.stringify({ action: "edit", kind, paths: checked })
-    });
-    const result2 = await resp.json();
-    if (!resp.ok) {
-      showToast2(result2.error || "Error al editar los archivos", "error");
-      return;
-    }
-    const succeeded = result2.succeeded || [];
-    const failed = result2.failed || [];
-    if (succeeded.length > 0) {
-      const n = succeeded.length;
-      showToast2(`${n} archivo${n !== 1 ? "s" : ""} marcado${n !== 1 ? "s" : ""} como ${BULK_EDIT_KINDS[kind].label}`, "success");
-    }
-    if (failed.length > 0) {
-      const MAX_SHOWN = 3;
-      const shown = failed.slice(0, MAX_SHOWN).map((f) => `${f.path}: ${filesBulkFailureText(f.reason)} \u2014 omitido`).join("; ");
-      const rest = failed.length > MAX_SHOWN ? `; y ${failed.length - MAX_SHOWN} m\xE1s` : "";
-      showToast2(`${failed.length} sin editar: ${shown}${rest}`, "error");
-    }
-    closeModal2("bulk-edit-modal");
-    filesClearSelection();
-    filesLoadDir();
-  } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
-  } finally {
-    if (submitBtn) submitBtn.disabled = false;
-  }
-}
-function filesUpload() {
-  const input = getTabEl("file-input");
-  if (input) input.click();
-}
-function registerManualTransfer(id, phase, name) {
-  const key = String(id);
-  if (transferStore.state[key] && transferStore.state[key].active === true) return;
-  transferStore.state[key] = {
-    active: true,
-    idle: false,
-    phase: phase || null,
-    initial: true,
-    sawActive: false,
-    startedAt: Date.now(),
-    bytes: 0,
-    total: 0,
-    manual: true,
-    sourceName: name
-  };
-  if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
-  renderTransferPanelState(transferStore.state);
-}
-function updateManualTransferProgress(id, bytes, total) {
-  const key = String(id);
-  const st = transferStore.state[key];
-  if (!st || !st.manual) return;
-  st.bytes = bytes;
-  st.total = total;
-  renderTransferPanelState(transferStore.state);
-}
-function filesHandleUpload(fileList) {
-  if (!currentProject) return;
-  const formData = new FormData();
-  formData.append("path", filesCurrentPath);
-  for (let i = 0; i < fileList.length; i++) formData.append("files", fileList[i]);
-  const xhr = new XMLHttpRequest();
-  xhr.open("POST", `/api/files?action=upload&project_id=${currentProject.id}`);
-  showToast2("Subiendo archivo(s)...", "info", "Transferencia", 3e4);
-  registerManualTransfer(currentProject.id, "push", currentProject.name || "Proyecto " + currentProject.id);
-  xhr.upload.onprogress = (ev) => {
-    if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
-  };
-  xhr.onload = () => {
-    if (xhr.status === 200) {
-      showToast2("Archivo(s) subido(s)", "success");
-      const st2 = transferStore.state[String(currentProject.id)];
-      if (st2 && st2.manual) {
-        st2.active = false;
-        st2.idle = true;
-        st2.resolvedStatus = "completado";
-      }
-      filesLoadDir();
-      renderTransferPanelState(transferStore.state);
-      return;
-    }
-    let msg = "Error al subir";
-    try {
-      const data = JSON.parse(xhr.responseText || "");
-      if (data && data.error) msg = String(data.error);
-    } catch (_) {
-    }
-    showToast2(msg, "error");
-    const st = transferStore.state[String(currentProject.id)];
-    if (st && st.manual) {
-      st.active = false;
-      st.idle = true;
-      st.resolvedStatus = "fallido";
-    }
-    renderTransferPanelState(transferStore.state);
-  };
-  xhr.onerror = () => {
-    showToast2("Error de conexi\xF3n al subir", "error");
-    const st = transferStore.state[String(currentProject.id)];
-    if (st && st.manual) {
-      st.active = false;
-      st.idle = true;
-      st.resolvedStatus = "fallido";
-    }
-    renderTransferPanelState(transferStore.state);
-  };
-  xhr.send(formData);
-}
-function filesMkdir() {
-  if (!currentProject) return;
-  PromptModal.show("Nombre de la nueva carpeta:", { placeholder: "Nueva carpeta" }).then((name) => {
-    if (!name) return;
-    apiRaw(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
-      method: "POST",
-      body: JSON.stringify({ path: filesCurrentPath, name })
-    }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al crear carpeta", "error"));
-  });
-}
-async function filesDelete(path, name) {
-  if (!currentProject) return;
-  if (!await ConfirmationModal.show('Eliminar "' + name + '"?')) return;
-  apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al eliminar", "error"));
-}
-function filesDownload(path, name) {
-  if (!currentProject) return;
-  fetch(`/api/files?action=download&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, {
-    credentials: "same-origin"
-  }).then((r) => r.blob()).then((blob) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
   });
 }
 async function loadNetwork() {
@@ -15277,78 +15538,6 @@ function onCancel() {
 window.alert = function(message) {
   showToast2(message, "info");
 };
-var PromptModal = {
-  _resolve: null,
-  _overlay: null,
-  _triggerId: null,
-  show(message, options = {}) {
-    return new Promise((resolve) => {
-      const { title = "Entrada requerida", placeholder = "", defaultValue = "", confirmText = "Aceptar", cancelText = "Cancelar", inputType = "text" } = options;
-      this.hide();
-      const active = document.activeElement;
-      if (active && active.id) this._triggerId = active.id;
-      else this._triggerId = null;
-      this._resolve = resolve;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal";
-      this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "prompt-title");
-      const contentEl = document.createElement("div");
-      contentEl.className = "modal-content";
-      contentEl.innerHTML = `
-                <h3 id="prompt-title">${escapeHtml(message)}</h3>
-                <div class="form-group" style="margin-top:var(--space-4);">
-                    <input type="${inputType}" id="prompt-input" class="w-full" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(defaultValue)}" autocomplete="off">
-                </div>
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
-                    <button class="btn btn-primary" data-action="confirm">${escapeHtml(confirmText)}</button>
-                </div>
-            `;
-      this._overlay.appendChild(contentEl);
-      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
-      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-      confirmBtn.addEventListener("click", () => {
-        const val = this._overlay.querySelector("#prompt-input").value;
-        this.hide(val);
-      });
-      cancelBtn.addEventListener("click", () => this.hide(null));
-      this._overlay.addEventListener("click", (e) => {
-        if (e.target === this._overlay) this.hide(null);
-      });
-      document.body.appendChild(this._overlay);
-      requestAnimationFrame(() => this._overlay.classList.add("active"));
-      const input = this._overlay.querySelector("#prompt-input");
-      input.focus();
-      input.select();
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") confirmBtn.click();
-        if (e.key === "Escape") this.hide(null);
-      });
-      trapFocus(this._overlay);
-    });
-  },
-  hide(result2) {
-    if (this._overlay) {
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    if (this._triggerId) {
-      const trigger = document.getElementById(this._triggerId);
-      if (trigger) trigger.focus();
-      this._triggerId = null;
-    }
-    if (this._resolve) {
-      this._resolve(result2 !== void 0 ? result2 : null);
-      this._resolve = null;
-    }
-  }
-};
 var FileBrowserModal = {
   _resolve: null,
   _overlay: null,
@@ -15455,111 +15644,6 @@ var FileBrowserModal = {
     }
   }
 };
-var ConfirmationModal = {
-  _resolve: null,
-  _overlay: null,
-  _triggerId: null,
-  show(message, options = {}) {
-    return new Promise((resolve) => {
-      const { title = "Confirmar", confirmText = "Confirmar", cancelText = "Cancelar", variant = "danger", requireInput, inputPlaceholder } = options;
-      this.hide();
-      const active = document.activeElement;
-      if (active && active.id) this._triggerId = active.id;
-      else this._triggerId = null;
-      this._resolve = resolve;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal";
-      this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "confirm-title");
-      const titleEl = document.createElement("div");
-      titleEl.className = "modal-content";
-      let inputHtml = "";
-      if (requireInput) {
-        inputHtml = `
-                    <div class="form-group" style="margin-top:var(--space-4);">
-                        <input type="text" id="confirm-input" class="w-full" placeholder="${escapeHtml(inputPlaceholder || "")}" autocomplete="off" aria-describedby="confirm-input-hint">
-                        <p id="confirm-input-hint" class="text-secondary text-xs mt-1">Debes escribir exactamente "${escapeHtml(requireInput)}" para confirmar</p>
-                    </div>
-                `;
-      }
-      titleEl.innerHTML = `
-                <h3 id="confirm-title">${escapeHtml(title)}</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml(message)}</p>
-                ${inputHtml}
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
-                    <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? "disabled" : ""}>${escapeHtml(confirmText)}</button>
-                </div>
-            `;
-      this._overlay.appendChild(titleEl);
-      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
-      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-      if (!confirmBtn || !cancelBtn) {
-        this._overlay = null;
-        this._resolve(false);
-        this._resolve = null;
-        showToast2("El modal de confirmaci\xF3n fall\xF3 al renderizar", "error");
-        return;
-      }
-      if (requireInput) {
-        const input = this._overlay.querySelector("#confirm-input");
-        input.addEventListener("input", () => {
-          confirmBtn.disabled = input.value !== requireInput;
-        });
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" && !confirmBtn.disabled) confirmBtn.click();
-          if (e.key === "Escape") this.hide(false);
-        });
-      }
-      confirmBtn.addEventListener("click", () => this.hide(true));
-      cancelBtn.addEventListener("click", () => this.hide(false));
-      this._overlay.addEventListener("click", (e) => {
-        if (e.target === this._overlay) this.hide(false);
-      });
-      document.body.appendChild(this._overlay);
-      requestAnimationFrame(() => {
-        if (this._overlay) this._overlay.classList.add("active");
-      });
-      this._overlay._confirmTimer = setTimeout(() => {
-        if (this._resolve) {
-          showToast2("El modal de confirmaci\xF3n no obtuvo respuesta; se cancel\xF3.", "warning");
-          this.hide(false);
-        }
-      }, 15e3);
-      if (requireInput) {
-        const input = this._overlay.querySelector("#confirm-input");
-        input.focus();
-      } else {
-        confirmBtn.focus();
-      }
-      trapFocus(this._overlay);
-    });
-  },
-  hide(result2) {
-    if (this._overlay) {
-      if (this._overlay._confirmTimer) {
-        clearTimeout(this._overlay._confirmTimer);
-        this._overlay._confirmTimer = null;
-      }
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    if (this._triggerId) {
-      const trigger = document.getElementById(this._triggerId);
-      if (trigger) trigger.focus();
-      this._triggerId = null;
-    }
-    if (this._resolve) {
-      this._resolve(!!result2);
-      this._resolve = null;
-    }
-  }
-};
 window.isServerContact = isServerContact;
 window.copyInviteLink = copyInviteLink;
 window.networkAction = networkAction;
@@ -15645,7 +15729,6 @@ window.showCreateProjectModal = showCreateProjectModal2;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showNetworkStatusModal = showNetworkStatusModal;
 window.showProfileModal = showProfileModal2;
-window.submitBulkEdit = submitBulkEdit;
 window.switchTab = switchTab2;
 window.toggleDropdown = toggleDropdown;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
@@ -15655,14 +15738,6 @@ window.setSyncToastSilencedToggle = setSyncToastSilencedToggle;
 window.resetInstance = resetInstance;
 window.pickDataFolder = pickDataFolder;
 window.saveDataFolder = saveDataFolder;
-window.filesToggleRow = filesToggleRow;
-window.filesUpload = filesUpload;
-window.filesHandleUpload = filesHandleUpload;
-window.filesToggleSelectAll = filesToggleSelectAll;
-window.filesBulkAction = filesBulkAction;
-window.filesBulkSearch = filesBulkSearch;
-window.filesBulkSearchKey = filesBulkSearchKey;
-window.showBulkEditModal = showBulkEditModal;
 window.showExclusionsWindow = showExclusionsWindow;
 window.showTrashWindow = showTrashWindow;
 window.openCrownTransfer = openCrownTransfer;
@@ -15685,7 +15760,6 @@ window.showPersistentPanel = showPersistentPanel;
 window.changeProjectLocation = changeProjectLocation;
 window.updateProfile = updateProfile;
 window.isServerContact = isServerContact;
-window.filesBulkEditKindChanged = filesBulkEditKindChanged;
 window.activityMarkSeen = activityMarkSeen;
 window.changeRemoteLocation = changeRemoteLocation;
 window.closeTab = closeTab2;
@@ -15695,9 +15769,6 @@ window.deleteBackup = deleteBackup2;
 window.deleteUser = deleteUser;
 window.downloadBackup = downloadBackup2;
 window.downloadIncoming = downloadIncoming;
-window.filesDelete = filesDelete;
-window.filesDownload = filesDownload;
-window.filesNavigateTo = filesNavigateTo;
 window.openProjectFolder = openProjectFolder;
 window.pullRemoteChanges = pullRemoteChanges2;
 window.purgeTrashItem = purgeTrashItem;

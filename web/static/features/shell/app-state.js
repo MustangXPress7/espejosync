@@ -8,10 +8,16 @@
 // imported binding, so each resident exposes a setter; readers import the
 // binding directly and always see the current value.
 //
-// First resident: filesCurrentPath (moved here with the files domain in
-// 24.14-02 Task 2, together with currentProject, which the explorer reads
-// on every loadDir). Later plans lower their own state the same way
-// instead of rebuilding a *_Deps bag (Pitfall 4).
+// Residents: filesCurrentPath and currentProject (moved here with the files
+// domain in 24.14-02 Task 2 — the explorer reads both on every loadDir, and
+// the shell writes both when a project tab loads). Later plans lower their
+// own state the same way instead of rebuilding a *_Deps bag (Pitfall 4).
+
+export let currentProject = null;
+
+export function setCurrentProject(v) {
+	currentProject = v;
+}
 
 export let filesCurrentPath = '/';
 

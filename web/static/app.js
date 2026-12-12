@@ -98,6 +98,10 @@ import {
 	syncMenuConnectionState,
 	closeDropdown,
 } from './ui/modal-dropdown.js';
+// 24.14-02: shared render helpers + async dialogs live in ui/ (imported, no
+// second copy here); files.js imports the same modules directly.
+import { formatBytes, renderEmptyState, renderSkeletonTable, renderSkeletonCards, renderSkeletonList } from './ui/render-helpers.js';
+import { ConfirmationModal, PromptModal } from './ui/dialogs.js';
 window.trapFocus = trapFocus;
 window.releaseFocusTrap = releaseFocusTrap;
 window.restoreFocus = restoreFocus;
@@ -155,6 +159,12 @@ import {
     renderRemoteProjectTab as _renderRemoteProjectTab,
     loadProjectExtensionRules as _loadProjectExtensionRules,
 } from './features/ui/app-tabs.js';
+// 24.14-02: bundle-shared state (currentProject/filesCurrentPath) and the
+// files domain live outside the shell; app.js imports bodies, never the
+// reverse (no cycle, no deps bag rebuilt for the moved state).
+import { currentProject, filesCurrentPath, setCurrentProject, setFilesCurrentPath } from './features/shell/app-state.js';
+import { setupFileExplorer, filesLoadDir } from './features/files/files.js';
+import { initFilesActions } from './features/files/files-actions.js';
 // D-24.10-02: profile modal + mobile user menu + dialog-close helpers live in
 // app-modals.js. Pure DOM helpers are imported under their original names;
 // the stateful one (showProfileModal) arrives _-prefixed and is exposed
@@ -273,8 +283,6 @@ const AUTHORITY_NO_SIGNAL_TEXT = 'autoridad sin señal — cambios en parking';
 let currentUser = null;
 let users = [];
 let projects = [];
-let currentProject = null;
-let filesCurrentPath = '/';
 let readinessPollInterval = null;
 let activityStaleTimer = null;
 // 22-23: ping status polling for owner→collaborator notifications
@@ -876,18 +884,6 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         confirmRevokeMember();
     }],
-    ["act_102", function invoke_filesBulkEditKindChanged_102(ev) {
-        const _this = ev && ev.target;
-        filesBulkEditKindChanged();
-    }],
-    ["act_103", function invoke_closeModal_103(ev) {
-        const _this = ev && ev.target;
-        closeModal('bulk-edit-modal');
-    }],
-    ["act_104", function invoke_submitBulkEdit_104(ev) {
-        const _this = ev && ev.target;
-        submitBulkEdit();
-    }],
     ["act_105", function invoke_confirmMarkPersistent_105(ev) {
         const _this = ev && ev.target;
         confirmMarkPersistent();
@@ -1084,6 +1080,9 @@ DOM_ACTIONS.set("act_139", async function invokeMembershipExclude_139(ev) { awai
 
 document.addEventListener("click", dispatchDomEvent);
 document.addEventListener("change", dispatchDomEvent);
+// 24.14-02: the files domain registers its own delegated actions here (its
+// act_N keys left the central registry above; no central entries remain for it).
+initFilesActions();
 // ===== end delegated data-action registry =====
 
 // ============ Tab System ============
@@ -1631,9 +1630,9 @@ async function cancelParkingEntry(id, source) { return _cancelParkingEntry(id, s
 function tabsDeps() {
     return {
         getCurrentProject: () => currentProject,
-        setCurrentProject: (v) => { currentProject = v; },
+        setCurrentProject,
         getFilesCurrentPath: () => filesCurrentPath,
-        setFilesCurrentPath: (v) => { filesCurrentPath = v; },
+        setFilesCurrentPath,
         stopPingStatusPolling,
         // WR-01 (24.10 review): live getter, not a by-value snapshot — tab
         // buttons capture this bag in long-lived closures, and serverMode can
@@ -1664,8 +1663,8 @@ async function loadProjectTabData(tabId) {
     if (tabId.startsWith('project-remote-')) return;
     const projectId = tabId.replace('project-', '');
     if (state.currentProject) {
-        currentProject = state.currentProject;
-        filesCurrentPath = state.filesCurrentPath || '/';
+        setCurrentProject(state.currentProject);
+        setFilesCurrentPath(state.filesCurrentPath || '/');
         filesLoadDir();
         // 22.11-05 (D-06/D-07): Exclusiones/Papelera cargan bajo demanda en
         // sus ventanas; Pendientes ya no existe (el sentenciador absorbe).
@@ -1693,8 +1692,8 @@ async function loadProjectTabData(tabId) {
             const response = await apiRaw(`/api/projects?id=${projectId}`);
             const project = await response.json();
             state.currentProject = project;
-            currentProject = project;
-            filesCurrentPath = state.filesCurrentPath || '/';
+            setCurrentProject(project);
+            setFilesCurrentPath(state.filesCurrentPath || '/');
 
             const nameEl = document.getElementById(`pd-name-${tabId}`);
             const descEl = document.getElementById(`pd-desc-${tabId}`);
@@ -2453,56 +2452,7 @@ function copyContactLink() {
         .catch(() => { input.select(); showToast('No se pudo copiar el enlace', 'error'); });
 }
 
-function formatBytes(bytes) {
-    if (bytes === 0) return '0 B';
-    const k = 1024, sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
-}
-
-function renderEmptyState(options = {}) {
-    // 22.10-05: optional `hint` renders a secondary explanatory line under
-    // the message (used by the alerts panel quiet states). Absent by default,
-    // so every existing call site renders exactly as before.
-    const { message = 'No hay datos', hint = '', icon = '', action = null, colspan = null } = options;
-    let html = '<div class="empty-state">';
-    if (icon) html += `<span class="empty-state-icon">${icon}</span>`;
-    html += `<span>${message}</span>`;
-    if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${hint}</span>`;
-    if (action) {
-        const cls = action.variant === 'primary' ? 'btn btn-primary' : 'btn btn-outline';
-        html += `<span class="empty-state-action"><button class="${cls}" onclick="${action.onclick}">${action.text}</button></span>`;
-    }
-    html += '</div>';
-    if (colspan) return `<tr><td colspan="${colspan}">${html}</td></tr>`;
-    return html;
-}
-
-function renderSkeletonTable(rows = 5, cols = 4) {
-    let html = '';
-    for (let r = 0; r < rows; r++) {
-        html += '<tr class="skeleton-table-row">';
-        for (let c = 0; c < cols; c++) {
-            html += `<td><div class="skeleton skeleton-text" style="width:${60 + Math.random() * 30}%"></div></td>`;
-        }
-        html += '</tr>';
-    }
-    return html;
-}
-function renderSkeletonCards(count = 3) {
-    let html = '';
-    for (let i = 0; i < count; i++) {
-        html += '<div class="dash-card skeleton-card"><div class="skeleton skeleton-text" style="width:70%;height:1.2rem;margin-bottom:var(--space-3);"></div><div class="skeleton skeleton-text" style="width:90%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-    }
-    return html;
-}
-function renderSkeletonList(items = 5) {
-    let html = '';
-    for (let i = 0; i < items; i++) {
-        html += '<div style="padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border)"><div class="skeleton skeleton-text" style="width:80%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-    }
-    return html;
-}
+// 24.14-02: formatBytes/renderEmptyState/renderSkeleton* live in ui/render-helpers.js (imported above).
 
 // Dashboard
 async function loadDashboard() {
@@ -4383,6 +4333,49 @@ function syncTransferTopbarButton(rows) {
     }
 }
 
+// 24.14-02: manual-transfer bridge. features/files/files.js (same bundle)
+// dispatches 'espejo:manual-transfer' instead of touching transferStore
+// directly; the store and its tick/panel render stay here until the P5
+// transfer-panel move. Verbatim mutations from the former files bodies.
+if (typeof document !== 'undefined') {
+    document.addEventListener('espejo:manual-transfer', (ev) => {
+        const d = ev && ev.detail;
+        if (!d || d.id === undefined || d.id === null) return;
+        const key = String(d.id);
+        if (d.type === 'register') {
+            if (transferStore.state[key] && transferStore.state[key].active === true) return;
+            transferStore.state[key] = {
+                active: true,
+                idle: false,
+                phase: d.phase || null,
+                initial: true,
+                sawActive: false,
+                startedAt: Date.now(),
+                bytes: 0,
+                total: 0,
+                manual: true,
+                sourceName: d.name,
+            };
+            if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
+        } else if (d.type === 'progress') {
+            const st = transferStore.state[key];
+            if (!st || !st.manual) return;
+            st.bytes = d.bytes;
+            st.total = d.total;
+        } else if (d.type === 'finish') {
+            const st = transferStore.state[key];
+            if (st && st.manual) {
+                st.active = false;
+                st.idle = true;
+                st.resolvedStatus = d.status;
+            }
+        } else {
+            return;
+        }
+        renderTransferPanelState(transferStore.state);
+    });
+}
+
 function renderTransferPanelState(state) {
     if (typeof document === 'undefined') return;
     const panel = document.getElementById('transfer-panel');
@@ -5422,7 +5415,7 @@ async function openProject(id, name) {
 
         openProjectTab(id, name);
         tabStates[`project-${id}`].currentProject = project;
-        currentProject = project;
+        setCurrentProject(project);
 
         const tabId = `project-${id}`;
         const nameEl = document.getElementById(`pd-name-${tabId}`);
@@ -5475,7 +5468,7 @@ async function openProject(id, name) {
         // 23.4 gap: server send toggle in project tab.
         if (authorityOpen) updateProjectServerToggle(tabId, id);
 
-        filesCurrentPath = '/';
+        setFilesCurrentPath('/');
         tabStates[tabId].filesCurrentPath = '/';
         filesLoadDir();
     } catch (e) { showToast('Error al cargar proyecto', 'error'); }
@@ -6719,699 +6712,9 @@ function copyInviteLink() {
 }
 
 // File Explorer
-function setupFileExplorer() {
-    // Per-tab drag-drop is set up in openProjectTab flow
-}
-
-function getTabEl(suffix) {
-    if (activeTabId && activeTabId.startsWith('project-')) {
-        // F-UAT-05: el elemento del breadcrumb es `pd-breadcrumb-<tabId>`
-        // (createProjectTabContent), no `pd-<suffix>-<tabId>` — el mapeo
-        // genérico devolvía null y el breadcrumb nunca se pintaba, con lo
-        // que dentro de una carpeta no había forma de volver a la raíz.
-        if (suffix === 'file-breadcrumb') {
-            return document.getElementById(`pd-breadcrumb-${activeTabId}`);
-        }
-        return document.getElementById(`pd-${suffix}-${activeTabId}`);
-    }
-    return document.getElementById(suffix === 'file-list' ? 'file-list' : suffix === 'file-breadcrumb' ? 'file-breadcrumb' : suffix);
-}
-
-function filesNavigateTo(path) {
-    filesCurrentPath = path;
-    if (activeTabId && tabStates[activeTabId]) {
-        tabStates[activeTabId].filesCurrentPath = path;
-        tabStates[activeTabId].selectedFiles = new Set();
-        // The query is scoped to the selection we just dropped, so it must not
-        // survive into the next folder.
-        filesResetBulkSearch(activeTabId);
-    }
-    filesLoadDir();
-}
-
-function filesLoadDir() {
-    const tbody = getTabEl('file-list');
-    if (!tbody || !currentProject) return;
-    tbody.innerHTML = renderSkeletonTable(5, 6);
-    apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`)
-        .then(r => r.json())
-        .then(files => {
-            if (!files || files.length === 0) { tbody.innerHTML = renderEmptyState({ message: 'Carpeta vacía', colspan: 6 }); return; }
-            files.sort((a, b) => { if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1; return a.name.localeCompare(b.name); });
-            // Ensure selectedFiles exists for this tab
-            if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: '/' };
-            if (!tabStates[activeTabId].selectedFiles) tabStates[activeTabId].selectedFiles = new Set();
-            const selectedFiles = tabStates[activeTabId].selectedFiles;
-            tbody.innerHTML = files.map(f => {
-                const icon = f.is_dir ? '\uD83D\uDCC1' : getFileIcon(f.name);
-                const dblclick = f.is_dir ? `ondblclick="filesNavigateTo('${f.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')"` : '';
-                const date = new Date(f.modified).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-                const isSelected = selectedFiles.has(f.path);
-                return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} onchange="filesToggleRow('${activeTabId}', '${escapeHtml(f.path).replace(/&#39;/g, "\\'")}', this)"></td>
-                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
-                    <td>${(() => { const kind = f.persistent_kind === 'project_file' ? 'Proyecto' : f.persistent_kind ? 'Persistente' : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })()}</td>
-                    <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
-                         media type — the kind reads as a suffix ("Vídeo ·
-                         Persistente") instead of eating it; unmarked files
-                         keep the extension label (never blank — getFileType
-                         falls back to "Archivo"). -->
-                    <td>${f.is_dir ? '-' : formatBytes(f.size)}</td>
-                    <td class="file-date">${date}</td>
-                    <td>
-                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" onclick="event.stopPropagation();filesDownload('${f.path}', '${f.name}')">Bajar</button>` : ''}
-                        <button class="btn btn-danger btn-sm" onclick="event.stopPropagation();filesDelete('${f.path}', '${f.name}')">X</button>
-                    </td>
-                </tr>`;
-            }).join('');
-            filesUpdateBulkBar();
-        })
-        .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: 'Error al cargar: ' + escapeHtml(e.message || e), action: { variant: 'outline', onclick: 'filesLoadDir()', text: 'Reintentar' }, colspan: 6 }); });
-    filesUpdateBreadcrumb();
-}
-
-function getFileIcon(name) {
-    const ext = name.split('.').pop().toLowerCase();
-    const icons = {
-        pdf: '\uD83D\uDCC4', doc: '\uD83D\uDCDD', docx: '\uD83D\uDCDD', txt: '\uD83D\uDCDD',
-        xls: '\uD83D\uDCCA', xlsx: '\uD83D\uDCCA', csv: '\uD83D\uDCCA',
-        jpg: '\uD83D\uDDBC', jpeg: '\uD83D\uDDBC', png: '\uD83D\uDDBC', gif: '\uD83D\uDDBC', svg: '\uD83D\uDDBC',
-        mp4: '\uD83C\uDFAC', mov: '\uD83C\uDFAC', avi: '\uD83C\uDFAC',
-        mp3: '\uD83C\uDFB5', wav: '\uD83C\uDFB5',
-        zip: '\uD83D\uDCE6', rar: '\uD83D\uDCE6',
-        psd: '\uD83C\uDFA8', ai: '\uD83C\uDFA8', prproj: '\uD83C\uDFA8',
-    };
-    return icons[ext] || '\uD83D\uDCC4';
-}
-
-// Extension to type label map for the "Tipo" column
-// Derived from is_dir + extension; backend does not provide mime or per-file sync state
-const FILE_TYPE_MAP = {
-    // Documentos
-    txt: 'Documento', md: 'Documento', rtf: 'Documento', tex: 'Documento',
-    pdf: 'PDF',
-    doc: 'Documento', docx: 'Documento', odt: 'Documento',
-    // Hojas de cálculo
-    xls: 'Hoja de cálculo', xlsx: 'Hoja de cálculo', ods: 'Hoja de cálculo', csv: 'Hoja de cálculo',
-    // Imágenes
-    jpg: 'Imagen', jpeg: 'Imagen', png: 'Imagen', gif: 'Imagen', svg: 'Imagen', webp: 'Imagen', bmp: 'Imagen', tiff: 'Imagen', ico: 'Imagen',
-    // Vídeo
-    mp4: 'Vídeo', mov: 'Vídeo', avi: 'Vídeo', mkv: 'Vídeo', webm: 'Vídeo', flv: 'Vídeo', wmv: 'Vídeo',
-    // Audio
-    mp3: 'Audio', wav: 'Audio', flac: 'Audio', ogg: 'Audio', m4a: 'Audio', aac: 'Audio',
-    // Código
-    js: 'Código', ts: 'Código', jsx: 'Código', tsx: 'Código',
-    py: 'Código', rb: 'Código', php: 'Código', java: 'Código', cpp: 'Código', c: 'Código', h: 'Código', hpp: 'Código',
-    cs: 'Código', go: 'Código', rs: 'Código', swift: 'Código', kt: 'Código',
-    html: 'Código', htm: 'Código', css: 'Código', scss: 'Código', sass: 'Código', less: 'Código',
-    json: 'Código', xml: 'Código', yaml: 'Código', yml: 'Código', toml: 'Código',
-    sql: 'Código', sh: 'Código', bat: 'Código', ps1: 'Código',
-    // Archivos comprimidos
-    zip: 'Archivo', rar: 'Archivo', '7z': 'Archivo', tar: 'Archivo', gz: 'Archivo', bz2: 'Archivo', xz: 'Archivo',
-    // Otros
-    psd: 'Diseño', ai: 'Diseño', fig: 'Diseño', sketch: 'Diseño', xd: 'Diseño',
-    prproj: 'Proyecto', aep: 'Proyecto', fcp: 'Proyecto',
-    exe: 'Ejecutable', dll: 'Ejecutable', so: 'Ejecutable', dylib: 'Ejecutable', app: 'Ejecutable',
-    apk: 'Ejecutable', ipa: 'Ejecutable',
-    db: 'Base de datos', sqlite: 'Base de datos', sqlitedb: 'Base de datos',
-    log: 'Log',
-    font: 'Fuente', ttf: 'Fuente', otf: 'Fuente', woff: 'Fuente', woff2: 'Fuente',
-};
-
-function getFileType(file) {
-    if (file.is_dir) return 'Carpeta';
-    const ext = (file.name.split('.').pop() || '').toLowerCase();
-    return FILE_TYPE_MAP[ext] || 'Archivo';
-}
-
-function filesUpdateBreadcrumb() {
-    const container = getTabEl('file-breadcrumb');
-    if (!container) return;
-    const parts = filesCurrentPath.split('/').filter(Boolean);
-    let html = '<button class="btn btn-secondary btn-sm" onclick="filesNavigateTo(\'/\')" style="padding:2px 6px;" title="Raíz">🏠</button>';
-    let cumulative = '';
-    for (const part of parts) {
-        cumulative += '/' + part;
-        const p = cumulative;
-        html += '<span class="breadcrumb-sep" style="margin:0 2px;">&rsaquo;</span>';
-        html += `<button class="btn btn-secondary btn-sm" onclick="filesNavigateTo('${p}')" style="padding:2px 6px;">${part}</button>`;
-    }
-    // Add "Subir" button when not at root
-    if (filesCurrentPath !== '/') {
-        const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf('/')) || '/';
-        html = `<button class="btn btn-secondary btn-sm breadcrumb-up" onclick="filesNavigateTo('${parentPath}')" title="Subir a carpeta padre" aria-label="Subir">↑ Subir</button>` + html;
-    }
-    container.innerHTML = html;
-}
-
-function filesGetSelectedPaths() {
-    if (!activeTabId || !tabStates[activeTabId] || !tabStates[activeTabId].selectedFiles) return [];
-    return Array.from(tabStates[activeTabId].selectedFiles);
-}
-
-function filesUpdateBulkBar() {
-    if (!activeTabId) return;
-    const bulkBar = document.getElementById(`pd-bulk-bar-${activeTabId}`);
-    const countEl = document.getElementById(`pd-bulk-count-${activeTabId}`);
-    const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
-    if (!bulkBar || !countEl || !checkAll) return;
-    const selected = filesGetSelectedPaths();
-    const count = selected.length;
-    if (count > 0) {
-        bulkBar.classList.remove('hidden');
-        countEl.textContent = `${count} seleccionado${count !== 1 ? 's' : ''}`;
-    } else {
-        bulkBar.classList.add('hidden');
-        countEl.textContent = '0 seleccionados';
-        // Nothing selected means nothing to search: drop a stale query so it
-        // does not reappear (and hide rows) on the next selection.
-        filesResetBulkSearch(activeTabId);
-    }
-    filesApplyBulkSearch();
-    // Update select-all checkbox state
-    const tbody = getTabEl('file-list');
-    const checkboxes = tbody ? tbody.querySelectorAll('.file-row-checkbox') : [];
-    const visibleCheckboxes = Array.from(checkboxes).filter(cb => !cb.disabled);
-    checkAll.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every(cb => cb.checked);
-    checkAll.indeterminate = visibleCheckboxes.length > 0 && !checkAll.checked && Array.from(checkboxes).some(cb => cb.checked);
-}
-
-// filesApplyBulkSearch hides every row that the active query does not match,
-// so the visible table is exactly the selection the bulk actions will apply
-// to. Matching is a case-insensitive substring test on the file name, not the
-// full path: typing "pecka" finds "Peekaboo (Instrumental).m4a" wherever it
-// sits in the tree. Returns the match count for the "x de y" readout.
-function filesApplyBulkSearch() {
-    if (!activeTabId) return { matched: 0, total: 0 };
-    const state = tabStates[activeTabId] || {};
-    const query = (state.bulkSearch || '').trim().toLowerCase();
-    const selected = new Set(filesGetSelectedPaths());
-    const tbody = getTabEl('file-list');
-    const rows = tbody ? tbody.querySelectorAll('tr[data-file-path]') : [];
-
-    let matched = 0;
-    rows.forEach(row => {
-        if (!query) {
-            row.classList.remove('u-js-hidden'); row.style.display = '';
-            return;
-        }
-        const path = row.dataset.filePath;
-        const name = path.split('/').pop() || path;
-        const hit = selected.has(path) && name.toLowerCase().includes(query);
-        if (hit) matched++;
-        row.style.display = hit ? '' : 'none';
-    });
-
-    const counter = document.getElementById(`pd-bulk-search-count-${activeTabId}`);
-    if (counter) {
-        const total = selected.size;
-        counter.textContent = query
-            ? `${matched} de ${total} archivo${total !== 1 ? 's' : ''} coincide${matched !== 1 ? 'n' : ''}`
-            : '';
-    }
-    return { matched, total: selected.size };
-}
-
-// filesBulkSearch narrows the selection as the user types. The selection
-// itself is never touched: filtering only decides what stays visible, so a
-// name that matches a selected file keeps it selected.
-function filesBulkSearch(tabId, value) {
-    if (!tabStates[tabId]) return;
-    const state = tabStates[tabId];
-    const query = value || '';
-    if (query.trim() && !state.bulkSearchSnapshot) {
-        // Snapshot once per search so Escape can put the selection back the
-        // way it was before the query narrowed it.
-        state.bulkSearchSnapshot = Array.from(state.selectedFiles || []);
-    }
-    state.bulkSearch = query;
-    filesUpdateBulkBar();
-}
-
-function filesBulkSearchKey(event, tabId) {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    filesBulkSearchClose(tabId);
-}
-
-// Escape dismisses the search: query gone, counter gone, rows all visible
-// again and the selection restored to the snapshot taken when the search
-// started. The field stays in the bar (empty and blurred) so the next search
-// does not require re-selecting first.
-function filesBulkSearchClose(tabId) {
-    if (!tabStates[tabId]) return;
-    const state = tabStates[tabId];
-    const input = document.getElementById(`pd-bulk-search-${tabId}`);
-    if (input) {
-        input.value = '';
-        input.blur();
-    }
-    state.bulkSearch = '';
-    if (state.bulkSearchSnapshot) {
-        // Only restore paths still on screen: a reload since the snapshot
-        // would otherwise leave phantom entries in the count.
-        const tbody = getTabEl('file-list');
-        const present = new Set(tbody
-            ? Array.from(tbody.querySelectorAll('tr[data-file-path]')).map(r => r.dataset.filePath)
-            : []);
-        state.selectedFiles = new Set(state.bulkSearchSnapshot.filter(p => present.has(p)));
-        state.bulkSearchSnapshot = null;
-        filesSyncSelectionUI();
-    }
-    filesUpdateBulkBar();
-}
-
-function filesResetBulkSearch(tabId) {
-    if (!tabStates[tabId]) return;
-    const state = tabStates[tabId];
-    if (!state.bulkSearch && !state.bulkSearchSnapshot) return;
-    state.bulkSearch = '';
-    state.bulkSearchSnapshot = null;
-    const input = document.getElementById(`pd-bulk-search-${tabId}`);
-    if (input) input.value = '';
-}
-
-// filesSyncSelectionUI mirrors selectedFiles onto the rendered checkboxes and
-// row highlights, for the paths that changed without a checkbox event (search
-// restore, clear).
-function filesSyncSelectionUI() {
-    const tbody = getTabEl('file-list');
-    if (!tbody) return;
-    const selected = new Set(filesGetSelectedPaths());
-    tbody.querySelectorAll('tr[data-file-path]').forEach(row => {
-        const checkbox = row.querySelector('.file-row-checkbox');
-        const isSelected = selected.has(row.dataset.filePath);
-        if (checkbox) checkbox.checked = isSelected;
-        row.classList.toggle('selected', isSelected);
-    });
-}
-
-function filesToggleRow(tabId, path, checkbox) {
-    if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: '/' };
-    if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = new Set();
-    const selectedFiles = tabStates[tabId].selectedFiles;
-    if (checkbox.checked) {
-        selectedFiles.add(path);
-    } else {
-        selectedFiles.delete(path);
-    }
-    // Update row visual state
-    const row = checkbox.closest('tr');
-    if (row) row.classList.toggle('selected', checkbox.checked);
-    filesUpdateBulkBar();
-}
-
-function filesToggleSelectAll(tabId) {
-    if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: '/' };
-    if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = new Set();
-    const selectedFiles = tabStates[tabId].selectedFiles;
-    const checkAll = document.getElementById(`pd-check-all-${tabId}`);
-    if (!checkAll) return;
-    const tbody = getTabEl('file-list');
-    const checkboxes = tbody ? tbody.querySelectorAll('.file-row-checkbox') : [];
-    checkboxes.forEach(cb => {
-        const row = cb.closest('tr');
-        const path = row ? row.dataset.filePath : null;
-        if (path) {
-            cb.checked = checkAll.checked;
-            if (checkAll.checked) {
-                selectedFiles.add(path);
-            } else {
-                selectedFiles.delete(path);
-            }
-            if (row) row.classList.toggle('selected', checkAll.checked);
-        }
-    });
-    filesUpdateBulkBar();
-}
-
-function filesClearSelection() {
-    if (!activeTabId || !tabStates[activeTabId]) return;
-    tabStates[activeTabId].selectedFiles = new Set();
-    filesResetBulkSearch(activeTabId);
-    const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
-    if (checkAll) checkAll.checked = false;
-    filesSyncSelectionUI();
-    filesUpdateBulkBar();
-}
-
-async function filesBulkAction(tabId, action) {
-    const paths = filesGetSelectedPaths();
-    if (paths.length === 0) {
-        showToast('No hay archivos seleccionados', 'warning');
-        return;
-    }
-    
-    const actionLabels = {
-        delete: 'Eliminar',
-        persistent: 'Marcar como persistente',
-        project_file: 'Marcar como archivo de proyecto'
-    };
-    
-    const actionLabel = actionLabels[action] || action;
-    const projectId = currentProject.id;
-    
-    // Show confirmation modal with file list
-    const displayPaths = paths.slice(0, 5);
-    const moreCount = paths.length - 5;
-    let message = `¿${actionLabel} ${paths.length} elemento${paths.length !== 1 ? 's' : ''}?\n\n`;
-    message += displayPaths.map(p => `• ${p}`).join('\n');
-    if (moreCount > 0) {
-        message += `\n• ... y ${moreCount} m\u00e1s`;
-    }
-    
-    let confirmed = false;
-    
-    if (action === 'delete') {
-        // For delete, require typing "ELIMINAR"
-        confirmed = await ConfirmationModal.show(message, {
-            title: 'Confirmar eliminaci\u00f3n en lote',
-            confirmText: 'Eliminar',
-            cancelText: 'Cancelar',
-            variant: 'danger',
-            requireInput: 'ELIMINAR',
-            inputPlaceholder: 'Escribe ELIMINAR para confirmar'
-        });
-    } else {
-        confirmed = await ConfirmationModal.show(message, {
-            title: `Confirmar ${actionLabel.toLowerCase()} en lote`,
-            confirmText: actionLabel,
-            cancelText: 'Cancelar',
-            variant: action === 'persistent' ? 'primary' : 'secondary'
-        });
-    }
-    
-    if (!confirmed) return;
-    
-    // Call the bulk API. project_id and action travel in the query string:
-    // FilesHandler.ServeHTTP reads them from there, so a body-only POST is
-    // refused with "project_id required" before it ever reaches the body.
-    // The query action selects the handler ("bulk"); the operation itself
-    // (delete / persistent / project_file / edit) travels in the body.
-    try {
-        const resp = await apiRaw(`/api/files/bulk?project_id=${projectId}&action=bulk`, {
-            method: 'POST',
-            body: JSON.stringify({ project_id: projectId, paths, action })
-        });
-        const result = await resp.json();
-        
-        if (!resp.ok) {
-            showToast(result.error || 'Error en acci\u00f3n en lote', 'error');
-            return;
-        }
-        
-        // Show results
-        const succeeded = result.succeeded || [];
-        const failed = result.failed || [];
-        
-        if (succeeded.length > 0) {
-            showToast(`${succeeded.length} elemento${succeeded.length !== 1 ? 's' : ''} ${action === 'delete' ? 'eliminado' : 'actualizado'}${succeeded.length !== 1 ? 's' : ''} correctamente`, 'success');
-        }
-        if (failed.length > 0) {
-            const reasons = failed.map(f => `${f.path}: ${f.reason}`).join('; ');
-            showToast(`${failed.length} fallaron: ${reasons}`, 'error');
-        }
-        
-        // Refresh the file list and clear selection
-        filesClearSelection();
-        filesLoadDir();
-        
-    } catch (e) {
-        showToast('Error de conexi\u00f3n', 'error');
-    }
-}
-
-// The two owner kinds the bulk edit modal can apply, with the label used in
-// every user-facing string so the toast and the button always agree.
-const BULK_EDIT_KINDS = {
-    persistent: {
-        label: 'persistente',
-        action: 'Convertir a persistente',
-        hint: 'Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto.'
-    },
-    project_file: {
-        label: 'archivo de proyecto',
-        action: 'Marcar como archivo de proyecto',
-        hint: 'El archivo queda etiquetado como material del proyecto, visible para el resto de miembros.'
-    }
-};
-
-// Server reasons are English and logged server-side; the UI shows them in
-// Spanish. An unknown reason falls through untouched rather than being hidden.
-const BULK_FAILURE_REASONS = {
-    'not found': 'no encontrado',
-    'access denied': 'sin permiso',
-    'failed to mark': 'no se pudo marcar',
-    'failed to delete': 'no se pudo eliminar',
-    'internal error': 'error interno'
-};
-
-function filesBulkFailureText(reason) {
-    if (!reason) return 'error desconocido';
-    return BULK_FAILURE_REASONS[reason] || reason;
-}
-
-// showBulkEditModal opens the kind picker for the current selection. The
-// per-file checkboxes start on the rows the active search left visible, so
-// 'search then edit' edits the matches rather than the whole selection.
-function showBulkEditModal(tabId) {
-    if (!currentProject) return;
-    const targetTabId = tabId || activeTabId;
-    const selected = filesGetSelectedPaths();
-    if (selected.length === 0) {
-        showToast('No hay archivos seleccionados', 'warning');
-        return;
-    }
-
-    const state = tabStates[targetTabId] || {};
-    const query = (state.bulkSearch || '').trim().toLowerCase();
-    const candidates = query
-        ? selected.filter(p => (p.split('/').pop() || p).toLowerCase().includes(query))
-        : selected;
-
-    if (candidates.length === 0) {
-        showToast('Ningún archivo seleccionado coincide con la búsqueda', 'warning');
-        return;
-    }
-
-    const summary = document.getElementById('bulk-edit-summary');
-    if (summary) {
-        summary.textContent = query
-            ? `${candidates.length} de ${selected.length} archivo${selected.length !== 1 ? 's' : ''} seleccionado${selected.length !== 1 ? 's' : ''} coincide${candidates.length !== 1 ? 'n' : ''} con la búsqueda`
-            : `${selected.length} archivo${selected.length !== 1 ? 's' : ''} seleccionado${selected.length !== 1 ? 's' : ''}`;
-    }
-
-    const list = document.getElementById('bulk-edit-list');
-    if (list) {
-        list.innerHTML = candidates.map(p => {
-            const name = p.split('/').pop() || p;
-            const attrPath = escapeHtml(p);
-            return `<label style="display:flex;align-items:center;gap:var(--space-2);cursor:pointer;">
-                <input type="checkbox" class="bulk-edit-file" value="${attrPath}" checked style="width:auto;">
-                <span>${escapeHtml(name)}</span>
-                <span class="text-secondary text-xs">${escapeHtml(p)}</span>
-            </label>`;
-        }).join('');
-    }
-
-    const kindSelect = document.getElementById('bulk-edit-kind');
-    if (kindSelect) kindSelect.value = 'persistent';
-    filesBulkEditKindChanged();
-
-    const modal = document.getElementById('bulk-edit-modal');
-    if (!modal) return;
-    modal.dataset.tabId = targetTabId;
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-}
-
-// Keeps the submit button and the hint in step with the selected kind.
-function filesBulkEditKindChanged() {
-    const kindSelect = document.getElementById('bulk-edit-kind');
-    if (!kindSelect) return;
-    const kind = BULK_EDIT_KINDS[kindSelect.value] || BULK_EDIT_KINDS.persistent;
-    const submit = document.getElementById('bulk-edit-submit');
-    if (submit) submit.textContent = kind.action;
-    const hint = document.getElementById('bulk-edit-kind-hint');
-    if (hint) hint.textContent = kind.hint;
-}
-
-// submitBulkEdit applies the chosen kind to the ticked files via one
-// action=edit request, then reports success and per-path failures separately:
-// a batch that half-succeeded must not read as a plain success.
-async function submitBulkEdit() {
-    const modal = document.getElementById('bulk-edit-modal');
-    const list = document.getElementById('bulk-edit-list');
-    const kindSelect = document.getElementById('bulk-edit-kind');
-    if (!modal || !list || !kindSelect || !currentProject) return;
-
-    const checked = Array.from(list.querySelectorAll('.bulk-edit-file:checked')).map(cb => cb.value);
-    if (checked.length === 0) {
-        showToast('Selecciona al menos un archivo', 'warning');
-        return;
-    }
-
-    const kind = BULK_EDIT_KINDS[kindSelect.value] ? kindSelect.value : 'persistent';
-    const submitBtn = document.getElementById('bulk-edit-submit');
-    if (submitBtn) submitBtn.disabled = true;
-
-    try {
-        // action=bulk picks the handler; "edit" is the operation and rides in
-        // the body, the same shape every other bulk action uses.
-        const resp = await apiRaw(`/api/files/bulk?project_id=${currentProject.id}&action=bulk`, {
-            method: 'POST',
-            body: JSON.stringify({ action: 'edit', kind, paths: checked })
-        });
-        const result = await resp.json();
-
-        if (!resp.ok) {
-            showToast(result.error || 'Error al editar los archivos', 'error');
-            return;
-        }
-
-        const succeeded = result.succeeded || [];
-        const failed = result.failed || [];
-
-        if (succeeded.length > 0) {
-            const n = succeeded.length;
-            showToast(`${n} archivo${n !== 1 ? 's' : ''} marcado${n !== 1 ? 's' : ''} como ${BULK_EDIT_KINDS[kind].label}`, 'success');
-        }
-        if (failed.length > 0) {
-            // Name the first few so the message stays readable; the count
-            // still reports the true total.
-            const MAX_SHOWN = 3;
-            const shown = failed.slice(0, MAX_SHOWN)
-                .map(f => `${f.path}: ${filesBulkFailureText(f.reason)} — omitido`)
-                .join('; ');
-            const rest = failed.length > MAX_SHOWN ? `; y ${failed.length - MAX_SHOWN} más` : '';
-            showToast(`${failed.length} sin editar: ${shown}${rest}`, 'error');
-        }
-
-        closeModal('bulk-edit-modal');
-        filesClearSelection();
-        filesLoadDir();
-    } catch (e) {
-        showToast('Error de conexi\u00f3n', 'error');
-    } finally {
-        if (submitBtn) submitBtn.disabled = false;
-    }
-}
-
-function filesUpload() {
-    const input = getTabEl('file-input');
-    if (input) input.click();
-}
-
-// 24.5-GAP: registro de transferencias iniciadas desde el explorador de archivos
-// para que aparezcan en el panel global de transferencias con progreso honesto.
-function registerManualTransfer(id, phase, name) {
-    const key = String(id);
-    if (transferStore.state[key] && transferStore.state[key].active === true) return;   // ya hay una en curso
-    transferStore.state[key] = {
-        active: true,
-        idle: false,
-        phase: phase || null,
-        initial: true,
-        sawActive: false,
-        startedAt: Date.now(),
-        bytes: 0,
-        total: 0,
-        manual: true,
-        sourceName: name,
-    };
-    if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
-    renderTransferPanelState(transferStore.state);
-}
-
-function updateManualTransferProgress(id, bytes, total) {
-    const key = String(id);
-    const st = transferStore.state[key];
-    if (!st || !st.manual) return;
-    st.bytes = bytes;
-    st.total = total;
-    renderTransferPanelState(transferStore.state);
-}
-
-function filesHandleUpload(fileList) {
-    if (!currentProject) return;
-    const formData = new FormData();
-    formData.append('path', filesCurrentPath);
-    for (let i = 0; i < fileList.length; i++) formData.append('files', fileList[i]);
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/files?action=upload&project_id=${currentProject.id}`);
-    showToast('Subiendo archivo(s)...', 'info', 'Transferencia', 30000);
-    registerManualTransfer(currentProject.id, 'push', currentProject.name || 'Proyecto ' + currentProject.id);
-    xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
-    };
-    xhr.onload = () => {
-        if (xhr.status === 200) {
-            showToast('Archivo(s) subido(s)', 'success');
-            const st = transferStore.state[String(currentProject.id)];
-            if (st && st.manual) {
-                st.active = false;
-                st.idle = true;
-                st.resolvedStatus = 'completado';
-            }
-            filesLoadDir();
-            renderTransferPanelState(transferStore.state);
-            return;
-        }
-        let msg = 'Error al subir';
-        try { const data = JSON.parse(xhr.responseText || ''); if (data && data.error) msg = String(data.error); } catch (_) { /* keep generic */ }
-        showToast(msg, 'error');
-        const st = transferStore.state[String(currentProject.id)];
-        if (st && st.manual) {
-            st.active = false;
-            st.idle = true;
-            st.resolvedStatus = 'fallido';
-        }
-        renderTransferPanelState(transferStore.state);
-    };
-    xhr.onerror = () => {
-        showToast('Error de conexión al subir', 'error');
-        const st = transferStore.state[String(currentProject.id)];
-        if (st && st.manual) {
-            st.active = false;
-            st.idle = true;
-            st.resolvedStatus = 'fallido';
-        }
-        renderTransferPanelState(transferStore.state);
-    };
-    xhr.send(formData);
-}
-
-function filesMkdir() {
-    if (!currentProject) return;
-    PromptModal.show('Nombre de la nueva carpeta:', { placeholder: 'Nueva carpeta' }).then(name => {
-        if (!name) return;
-        apiRaw(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
-            method: 'POST',
-            body: JSON.stringify({ path: filesCurrentPath, name }),
-        }).then(r => r.json()).then(() => filesLoadDir()).catch(() => showToast('Error al crear carpeta', 'error'));
-    });
-}
-
-async function filesDelete(path, name) {
-    if (!currentProject) return;
-    if (!await ConfirmationModal.show('Eliminar "' + name + '"?')) return;
-    apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: 'DELETE' })
-        .then(r => r.json()).then(() => filesLoadDir()).catch(() => showToast('Error al eliminar', 'error'));
-}
-
-function filesDownload(path, name) {
-    if (!currentProject) return;
-    fetch(`/api/files?action=download&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, {
-        credentials: 'same-origin'
-    }).then(r => r.blob()).then(blob => {
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url; a.download = name; a.click();
-        URL.revokeObjectURL(url);
-    });
-}
+// 24.14-02: file explorer bodies + templates live in features/files/files.js
+// (initFilesActions registers its delegated actions from the shell bootstrap
+// below). No files wrapper remains here (INV-18).
 
 // Network
 async function loadNetwork() {
@@ -9838,96 +9141,6 @@ window.alert = function(message) {
     showToast(message, 'info');
 };
 
-// PromptModal — reusable async prompt dialog (replaces native prompt())
-const PromptModal = {
-    _resolve: null,
-    _overlay: null,
-    _triggerId: null,
-
-    show(message, options = {}) {
-        return new Promise((resolve) => {
-            const { title = 'Entrada requerida', placeholder = '', defaultValue = '', confirmText = 'Aceptar', cancelText = 'Cancelar', inputType = 'text' } = options;
-
-            this.hide();
-
-            // Store trigger for focus return
-            const active = document.activeElement;
-            if (active && active.id) this._triggerId = active.id;
-            else this._triggerId = null;
-
-            this._resolve = resolve;
-
-            this._overlay = document.createElement('div');
-            this._overlay.className = 'modal';
-            this._overlay.style.zIndex = '200';
-            this._overlay.setAttribute('role', 'dialog');
-            this._overlay.setAttribute('aria-modal', 'true');
-            this._overlay.setAttribute('aria-labelledby', 'prompt-title');
-
-            const contentEl = document.createElement('div');
-            contentEl.className = 'modal-content';
-            contentEl.innerHTML = `
-                <h3 id="prompt-title">${escapeHtml(message)}</h3>
-                <div class="form-group" style="margin-top:var(--space-4);">
-                    <input type="${inputType}" id="prompt-input" class="w-full" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(defaultValue)}" autocomplete="off">
-                </div>
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
-                    <button class="btn btn-primary" data-action="confirm">${escapeHtml(confirmText)}</button>
-                </div>
-            `;
-            this._overlay.appendChild(contentEl);
-
-            const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
-            const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-
-            confirmBtn.addEventListener('click', () => {
-                const val = this._overlay.querySelector('#prompt-input').value;
-                this.hide(val);
-            });
-            cancelBtn.addEventListener('click', () => this.hide(null));
-            this._overlay.addEventListener('click', (e) => {
-                if (e.target === this._overlay) this.hide(null);
-            });
-
-            document.body.appendChild(this._overlay);
-            requestAnimationFrame(() => this._overlay.classList.add('active'));
-
-            // Focus and select input
-            const input = this._overlay.querySelector('#prompt-input');
-            input.focus();
-            input.select();
-
-            // Enter confirms, Escape cancels
-            input.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') confirmBtn.click();
-                if (e.key === 'Escape') this.hide(null);
-            });
-
-            trapFocus(this._overlay);
-        });
-    },
-
-    hide(result) {
-        if (this._overlay) {
-            releaseFocusTrap(this._overlay);
-            this._overlay.classList.remove('active');
-            const overlay = this._overlay;
-            setTimeout(() => overlay.remove(), 150);
-            this._overlay = null;
-        }
-        // Return focus to trigger
-        if (this._triggerId) {
-            const trigger = document.getElementById(this._triggerId);
-            if (trigger) trigger.focus();
-            this._triggerId = null;
-        }
-        if (this._resolve) {
-            this._resolve(result !== undefined ? result : null);
-            this._resolve = null;
-        }
-    }
-};
 
 // FileBrowserModal — async folder picker dialog
 const FileBrowserModal = {
@@ -10051,128 +9264,6 @@ const FileBrowserModal = {
     }
 };
 
-// ConfirmationModal — reusable async confirmation dialog
-const ConfirmationModal = {
-    _resolve: null,
-    _overlay: null,
-    _triggerId: null,
-
-    show(message, options = {}) {
-        return new Promise((resolve) => {
-            const { title = 'Confirmar', confirmText = 'Confirmar', cancelText = 'Cancelar', variant = 'danger', requireInput, inputPlaceholder } = options;
-
-            this.hide();
-
-            // Store trigger for focus return
-            const active = document.activeElement;
-            if (active && active.id) this._triggerId = active.id;
-            else this._triggerId = null;
-
-            this._resolve = resolve;
-
-            this._overlay = document.createElement('div');
-            this._overlay.className = 'modal';
-            this._overlay.style.zIndex = '200';
-            this._overlay.setAttribute('role', 'dialog');
-            this._overlay.setAttribute('aria-modal', 'true');
-            this._overlay.setAttribute('aria-labelledby', 'confirm-title');
-
-            const titleEl = document.createElement('div');
-            titleEl.className = 'modal-content';
-            let inputHtml = '';
-            if (requireInput) {
-                inputHtml = `
-                    <div class="form-group" style="margin-top:var(--space-4);">
-                        <input type="text" id="confirm-input" class="w-full" placeholder="${escapeHtml(inputPlaceholder || '')}" autocomplete="off" aria-describedby="confirm-input-hint">
-                        <p id="confirm-input-hint" class="text-secondary text-xs mt-1">Debes escribir exactamente "${escapeHtml(requireInput)}" para confirmar</p>
-                    </div>
-                `;
-            }
-            titleEl.innerHTML = `
-                <h3 id="confirm-title">${escapeHtml(title)}</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml(message)}</p>
-                ${inputHtml}
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
-                    <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? 'disabled' : ''}>${escapeHtml(confirmText)}</button>
-                </div>
-            `;
-            this._overlay.appendChild(titleEl);
-
-            const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
-            const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-
-            if (!confirmBtn || !cancelBtn) {
-                this._overlay = null;
-                this._resolve(false);
-                this._resolve = null;
-                showToast('El modal de confirmación falló al renderizar', 'error');
-                return;
-            }
-
-            if (requireInput) {
-                const input = this._overlay.querySelector('#confirm-input');
-                input.addEventListener('input', () => {
-                    confirmBtn.disabled = input.value !== requireInput;
-                });
-                input.addEventListener('keydown', (e) => {
-                    if (e.key === 'Enter' && !confirmBtn.disabled) confirmBtn.click();
-                    if (e.key === 'Escape') this.hide(false);
-                });
-            }
-
-            confirmBtn.addEventListener('click', () => this.hide(true));
-            cancelBtn.addEventListener('click', () => this.hide(false));
-            this._overlay.addEventListener('click', (e) => {
-                if (e.target === this._overlay) this.hide(false);
-            });
-
-            document.body.appendChild(this._overlay);
-            requestAnimationFrame(() => {
-                if (this._overlay) this._overlay.classList.add('active');
-            });
-
-            this._overlay._confirmTimer = setTimeout(() => {
-                if (this._resolve) {
-                    showToast('El modal de confirmación no obtuvo respuesta; se canceló.', 'warning');
-                    this.hide(false);
-                }
-            }, 15000);
-
-            if (requireInput) {
-                const input = this._overlay.querySelector('#confirm-input');
-                input.focus();
-            } else {
-                confirmBtn.focus();
-            }
-            trapFocus(this._overlay);
-        });
-    },
-
-    hide(result) {
-        if (this._overlay) {
-            if (this._overlay._confirmTimer) {
-                clearTimeout(this._overlay._confirmTimer);
-                this._overlay._confirmTimer = null;
-            }
-            releaseFocusTrap(this._overlay);
-            this._overlay.classList.remove('active');
-            const overlay = this._overlay;
-            setTimeout(() => overlay.remove(), 150);
-            this._overlay = null;
-        }
-        // Return focus to trigger
-        if (this._triggerId) {
-            const trigger = document.getElementById(this._triggerId);
-            if (trigger) trigger.focus();
-            this._triggerId = null;
-        }
-        if (this._resolve) {
-            this._resolve(!!result);
-            this._resolve = null;
-        }
-    }
-};
 
 window.isServerContact = isServerContact;
 window.copyInviteLink = copyInviteLink;
@@ -10272,7 +9363,6 @@ window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showNetworkStatusModal = showNetworkStatusModal;
 window.showProfileModal = showProfileModal;
-window.submitBulkEdit = submitBulkEdit;
 window.switchTab = switchTab;
 window.toggleDropdown = toggleDropdown;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
@@ -10287,14 +9377,6 @@ window.saveDataFolder = saveDataFolder;
 // the deleted function threw a startup ReferenceError that aborted the
 // whole exposure block below it: showShareModal, showInviteToProjectModal,
 // showExclusionsWindow, …).
-window.filesToggleRow = filesToggleRow;
-window.filesUpload = filesUpload;
-window.filesHandleUpload = filesHandleUpload;
-window.filesToggleSelectAll = filesToggleSelectAll;
-window.filesBulkAction = filesBulkAction;
-window.filesBulkSearch = filesBulkSearch;
-window.filesBulkSearchKey = filesBulkSearchKey;
-window.showBulkEditModal = showBulkEditModal;
 window.showExclusionsWindow = showExclusionsWindow;
 window.showTrashWindow = showTrashWindow;
 window.openCrownTransfer = openCrownTransfer;
@@ -10324,7 +9406,6 @@ window.isServerContact = isServerContact;
 // daba ningun error visible, solo se quedaba muerto.
 // La lista completa la vigila e2e/inline-handlers.spec.ts, que falla si vuelve a
 // colarse un handler inline sin export.
-window.filesBulkEditKindChanged = filesBulkEditKindChanged;
 
 // F-22.10-21: huerfanos del audit (40 inline - 38 aqui + onKeepBoth/onOverwrite,
 // que ya expone su propio modulo conflict-modal.js + String, nativo). Cada nombre
@@ -10339,9 +9420,6 @@ window.deleteBackup = deleteBackup;
 window.deleteUser = deleteUser;
 window.downloadBackup = downloadBackup;
 window.downloadIncoming = downloadIncoming;
-window.filesDelete = filesDelete;
-window.filesDownload = filesDownload;
-window.filesNavigateTo = filesNavigateTo;
 window.openProjectFolder = openProjectFolder;
 window.pullRemoteChanges = pullRemoteChanges;
 window.purgeTrashItem = purgeTrashItem;
