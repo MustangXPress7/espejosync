@@ -22,6 +22,10 @@
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+// 24.14-01: the time-boxed raw facade lives in core/api.ts now; these pins
+// exercise the imported apiRaw behaviorally (same assertions as the former
+// app.js text-extraction version).
+import { apiRaw } from './core/api.js';
 
 const root = process.cwd();
 const appSource = () => readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
@@ -49,15 +53,12 @@ function jsonResp(body: any, ok = true, status = 200): any {
 describe('app api() is time-boxed (root cause of stuck Uniéndose)', () => {
     it('aborts a fetch that never settles after the timeout', async () => {
         vi.useFakeTimers();
-        const apiSrc = slice(appSource(), 'const API_TIMEOUT_MS', '// ============ Backend Readiness Polling');
-        // eslint-disable-next-line no-new-func
-        const api = new Function('window', `${apiSrc}; return api;`)({ location: { href: '' } });
         const fetchMock = vi.fn((_url: string, opts: any) => new Promise((_res, rej) => {
             opts.signal.addEventListener('abort', () => { const e = new Error('aborted'); (e as any).name = 'AbortError'; rej(e); });
         }));
         (globalThis as any).fetch = fetchMock;
 
-        const p = api('/api/remote-projects');
+        const p = apiRaw('/api/remote-projects');
         const assertion = expect(p).rejects.toThrow();
         await vi.advanceTimersByTimeAsync(31000);
         await assertion;
@@ -66,12 +67,9 @@ describe('app api() is time-boxed (root cause of stuck Uniéndose)', () => {
     });
 
     it('does not leak `signal`/`timeout` into fetch and clears its timer on settle', async () => {
-        const apiSrc = slice(appSource(), 'const API_TIMEOUT_MS', '// ============ Backend Readiness Polling');
-        // eslint-disable-next-line no-new-func
-        const api = new Function('window', `${apiSrc}; return api;`)({ location: { href: '' } });
         let captured: any;
         (globalThis as any).fetch = vi.fn(async (_url: string, opts: any) => { captured = opts; return jsonResp({}); });
-        await api('/api/x', { timeout: 123, signal: undefined, method: 'POST' });
+        await apiRaw('/api/x', { timeout: 123, signal: undefined, method: 'POST' });
         // `timeout` must not be forwarded as a fetch init key; an internal signal is always used.
         expect(captured).not.toHaveProperty('timeout');
         expect(captured.signal).toBeInstanceOf(AbortSignal);
@@ -91,7 +89,7 @@ describe('joinProjectWithToken + trackBackgroundSync wiring', () => {
     it('the POST /api/remote-projects save uses time-boxed api(), not raw fetch', () => {
         const perform = slice(appSource(), 'async function performJoinProjectWithToken()', 'function sleep(');
         expect(perform).not.toMatch(/await\s+fetch\('\/api\/remote-projects'/);
-        expect(perform).toMatch(/api\('\/api\/remote-projects',\s*\{\s*method:\s*'POST'/);
+        expect(perform).toMatch(/apiRaw\('\/api\/remote-projects',\s*\{\s*method:\s*'POST'/);
     });
 
     it('trackBackgroundSync time-boxes each refresh independently of its overall deadline', () => {

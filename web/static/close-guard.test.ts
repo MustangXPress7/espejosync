@@ -250,7 +250,7 @@ describe('close-guard: cableado en app.js', () => {
 		const doRelocate = sliceBetween(appSource, 'async function doRelocate(location) {', '// pullNewRemoteProject');
 		expect(doRelocate).toContain('requestAppClose(CLOSE_GUARD_MESSAGE');
 		expect(doRelocate).toContain('if (!mayClose) return;');
-		expect(doRelocate).toContain("await api('/api/app/close', { method: 'POST', body: '{}' })");
+		expect(doRelocate).toContain("await apiRaw('/api/app/close', { method: 'POST', body: '{}' })");
 	});
 
 	it('no se añade endpoint ni ruta nueva: /api/app/close y /api/parking/cancel ya existían', () => {

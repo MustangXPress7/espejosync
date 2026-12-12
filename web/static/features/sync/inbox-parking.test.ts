@@ -423,7 +423,7 @@ describe('D-24.12 migration gate (blocks 1-2)', () => {
     it('tabsDeps badge entry is the zero-arg adapter, not the shorthand', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
         const seg = app.split('function tabsDeps()')[1].split('function switchTab')[0];
-        expect(seg).toContain('refreshInboxBadge: () => refreshInboxBadge({ api })');
+        expect(seg).toContain('refreshInboxBadge: () => refreshInboxBadge({ api: apiRaw })');
         expect(seg).not.toContain('loadDashboard, refreshInboxBadge,');
     });
 

@@ -312,9 +312,9 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
 
         const lockIdx = app.indexOf('async function lock()');
         expect(lockIdx).toBeGreaterThan(-1);
-        const timeoutIdx = app.indexOf('const API_TIMEOUT_MS', lockIdx);
-        expect(timeoutIdx).toBeGreaterThan(-1);
-        const lockSeg = app.slice(lockIdx, timeoutIdx);
+        const nextFnIdx = app.indexOf('async function waitForBackendReady', lockIdx);
+        expect(nextFnIdx).toBeGreaterThan(-1);
+        const lockSeg = app.slice(lockIdx, nextFnIdx);
         // WR-03 (24.13 review): pin the full clearing request — the POST
         // is the server-side session-clearing primitive; a bare
         // `fetch('/api/gate/lock'` prefix let a GET/no-credentials

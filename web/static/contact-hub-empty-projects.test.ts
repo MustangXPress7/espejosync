@@ -52,7 +52,7 @@ describe('23.19-09 — el desplegable existente sirve también a colaboradores',
         const builder = app.slice(start, end);
         // Owner-agnostic: the fetch happens for every contact in the column,
         // not behind a server/propietario gate.
-        expect(builder).toContain("api('/api/contacts/' + c.id + '/shared-projects')");
+        expect(builder).toContain("apiRaw('/api/contacts/' + c.id + '/shared-projects')");
         expect(builder).toContain('sharedByContactId.set(c.id, shared)');
         expect(builder).toContain('sharedByContactId,');
         expect(builder).toContain('renderContactHub(c, shared)');

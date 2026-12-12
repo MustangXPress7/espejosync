@@ -275,7 +275,7 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 		const seedSource = sliceBetween(appSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
 		let rendered = false;
 		const seedTransferPollingFromRemoteProjects = new Function(
-			'api',
+			'apiRaw',
 			'transferStore',
 			'renderTransferPanelState',
 			`${seedSource}; return seedTransferPollingFromRemoteProjects;`,

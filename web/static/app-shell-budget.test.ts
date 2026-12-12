@@ -43,11 +43,12 @@ const countOnStar = (src: string) =>
 const countEscapeDefs = (src: string) => (src.match(/function escapeHtml/g) || []).length;
 const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) || []).length;
 
-// Budgets (staging by row, D-24.14-03): created at Q7 baseline; only the
-// api-local row drops in task 1 (1 -> 0), escapeHtml drops in task 2.
+// Budgets (staging by row, D-24.14-03): created at Q7 baseline; api-local
+// dropped in task 1 (1 -> 0), escapeHtml in task 2 (6 -> 1), lines/functions
+// lowered to the reached values in task 3 (10414/346 -> 10364/344).
 const BUDGET = {
-	lines: 10414,
-	functions: 346,
+	lines: 10364,
+	functions: 344,
 	windowApp: 172,
 	windowFeatures: 7,
 	onStar: 66,

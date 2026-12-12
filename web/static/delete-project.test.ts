@@ -35,7 +35,7 @@ function makeDeleteProject(remoteRows: unknown[], revokeFn?: (...args: unknown[]
 	let eventOrder = 0;
 
 	const deleteProject = new Function(
-		'api',
+		'apiRaw',
 		'currentProject',
 		'ConfirmationModal',
 		'showToast',

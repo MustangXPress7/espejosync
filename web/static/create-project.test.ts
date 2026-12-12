@@ -96,13 +96,13 @@ function makeCreateProject(handlers: Record<string, (path: string, opts?: unknow
 	// Real reconcileCreatedProject extracted from app.js, wired to the mocked
 	// showToast/api and the harness closeCreatedProject + wrapped match.
 	const realReconcileCreatedProject = new Function(
-		'showToast', 'api', 'closeCreatedProject', 'matchCreatedProject',
+		'showToast', 'apiRaw', 'closeCreatedProject', 'matchCreatedProject',
 		`${extractFunction(appSource, 'reconcileCreatedProject')}; return reconcileCreatedProject;`,
 	)(showToast, api, closeCreatedProject, matchCreatedProject);
 
 	// Real createProject extracted from app.js, wired to all deps.
 	const createProject = new Function(
-		'api', 'showToast', 'closeModal', 'markProjectStorageExists', 'loadDashboard',
+		'apiRaw', 'showToast', 'closeModal', 'markProjectStorageExists', 'loadDashboard',
 		'matchCreatedProject', 'closeCreatedProject', 'reconcileCreatedProject', 'document',
 		`${extractFunction(appSource, 'createProject')}; return createProject;`,
 	)(
