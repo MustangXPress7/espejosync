@@ -4848,7 +4848,7 @@ function interruptTransfers(active, deps) {
             // no de t.rpId ni de la clave: las claves compuestas
             // (id|source|direction|session_id) no llevan rpId en la clave, y la
             // entrada guardada por startPolling es la fuente de verdad (IN-01/WR-02).
-            const stored = transferStore.state[String(t.id)];
+            const stored = (typeof transferStore !== 'undefined' && transferStore.state) ? transferStore.state[String(t.id)] : undefined;
             const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
             if (Number.isFinite(parkingId) && parkingId > 0) {
                 try { cancelParkingEntry(parkingId, t.source || ''); } catch (_) { /* best effort */ }
