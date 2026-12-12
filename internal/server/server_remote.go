@@ -40,6 +40,21 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 	userID := GetUserID(r)
 	s.database.LogActivity(userID, "sync_push_started", rp.ProjectName,
 		fmt.Sprintf("Envío de cambios iniciado (%s)", rp.ProjectName))
+	// Compute real bytes to be pushed for detailed transfer reporting.
+	// This mirrors the delta PushChanges will compute internally so the
+	// report reflects actual bytes at the real wire boundary.
+	base, _ := sync.LoadManifest(rp.OutgoingManifest)
+	localManifest, lerr := sync.ComputeManifestCached(rp.LocalPath, base)
+	var pushBytes int64
+	if lerr == nil {
+		for _, op := range sync.ComputeDelta(localManifest, base) {
+			if op.Type == "upload" || op.Type == "move" {
+				if meta, ok := localManifest[op.Path]; ok {
+					pushBytes += meta.Size
+				}
+			}
+		}
+	}
 	count, err := s.syncClient.PushChanges(rp)
 	transportUsed := "direct"
 	if err != nil {
@@ -147,6 +162,19 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	// Report transfer at the real byte boundary after a successful push.
+	// Only real bytes are reported: pushBytes > 0 means actual bytes crossed
+	// the wire. real_ack=false because canonical apply happens on the owner
+	// side when the change is accepted (not at push time).
+	if err == nil && pushBytes > 0 {
+		instanceID, _ := s.database.GetOrCreateInstanceID()
+		ReportTransferDetailed(
+			int64(rp.ID), "push", transportUsed, pushBytes, pushBytes,
+			"remote_projects", "push", rp.ProjectName, "", "", rp.ServerURL,
+			strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
+			false, false, false,
+		)
+	}
 	msg := fmt.Sprintf("%d cambio(s) enviados para revisión (%s)", count, transportUsed)
 	if count == 0 {
 		msg = "No hay cambios locales que enviar — ya todo está sincronizado con el propietario"
@@ -197,6 +225,18 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 		slog.Error("remote-pull failed", "rp_id", id, "error", err)
 		http.Error(w, `{"error":`+strconv.Quote(err.Error())+`}`, http.StatusBadGateway)
 		return
+	}
+	// Report transfer at the real byte boundary after a successful pull.
+	// count > 0 means real ops (and thus real bytes) were downloaded.
+	// real_ack=false: pull serves content; canonical apply happens client-side.
+	if err == nil && count > 0 {
+		instanceID, _ := s.database.GetOrCreateInstanceID()
+		ReportTransferDetailed(
+			int64(rp.ID), "pull", "http", int64(count), int64(count),
+			"remote_projects", "pull", rp.ProjectName, "", "", rp.ServerURL,
+			strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
+			false, false, false,
+		)
 	}
 	collabChanges := s.syncClient.lastCollaboratorChanges
 	// 23.19-fix (owner bug 3): a custodian with an EMPTY tree has nothing to
@@ -463,13 +503,23 @@ func (s *Server) handleRemoteProjectIncomingDownload(w http.ResponseWriter, r *h
 		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
 		return
 	}
-	if _, err := os.Stat(absTarget); err != nil {
+	if info, err := os.Stat(absTarget); err != nil {
 		if os.IsNotExist(err) {
 			http.Error(w, `{"error":"file not available in local tree"}`, http.StatusNotFound)
 			return
 		}
 		http.Error(w, `{"error":"storage error"}`, http.StatusInternalServerError)
 		return
+	} else {
+		// Real download ack: the file is confirmed available in the local tree.
+		// real_ack=true because canonical-tree confirmation just happened.
+		instanceID, _ := s.database.GetOrCreateInstanceID()
+		ReportTransferDetailed(
+			int64(rp.ID), "download", "http", info.Size(), info.Size(),
+			"remote_projects", "download", rp.ProjectName, "", "", rp.ServerURL,
+			strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
+			false, false, true,
+		)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{

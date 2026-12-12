@@ -605,6 +605,15 @@ func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) 
 	received := sess.Received
 	uploadMu.Unlock()
 
+	// Report real bytes received for this chunk.
+	if project != nil && received > 0 {
+		ReportTransferDetailed(
+			int64(sess.ProjectID), "upload", "http", received, sess.Size,
+			"upload", "upload", project.Name, "", "", "",
+			sess.ID, "transfer", "", false, false, false,
+		)
+	}
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{"received": received})
 }
 
@@ -654,6 +663,15 @@ func (h *SyncHandler) handleUploadComplete(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		jsonError(w, statusForUploadErr(err.Error()), err.Error())
 		return
+	}
+	// Report real bytes staged by the completed upload. real_ack=false
+	// (staged as pending change; authority applies it at review).
+	if project, perr := h.projectForUpload(sess.ProjectID); perr == nil && project != nil {
+		ReportTransferDetailed(
+			int64(sess.ProjectID), "upload", "http", sess.Size, sess.Size,
+			"upload", "upload", project.Name, "", "", "",
+			sess.ID, "transfer", "", false, false, false,
+		)
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"change_id": changeID,

@@ -102,7 +102,16 @@ func ReportTransferDetailed(
 	st.RealAck = realAck
 
 	transfers[key] = st
+	if testHookReportTransferDetailed != nil {
+		testHookReportTransferDetailed(st)
+	}
 }
+
+// testHookReportTransferDetailed, when non-nil, captures the last
+// TransferState reported by ReportTransferDetailed. Used by tests to verify
+// the call site without racing the deferred ClearTransfer in handlers. Nil in
+// production (no overhead).
+var testHookReportTransferDetailed func(TransferState)
 
 // ReportTransfer records byte progress; called from SyncClient.OnProgress.
 // Thin wrapper around ReportTransferDetailed preserving the existing
