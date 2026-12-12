@@ -225,6 +225,24 @@ import {
     encodeBase64Url, decodeBase64Url, SERVER_SHARE_PREFIX,
 } from './features/server/server-connections.js';
 export { encodeBase64Url, decodeBase64Url };
+// 24.11-03: project share-to-server + send-to-server flows live in
+// server-share.js. The _-prefixed functions are exposed through the
+// serverShareDeps() wrappers further down (original signatures for
+// window.*, data-action and inline onclick strings).
+// sendToServerFromProjectTab (no caller anywhere) and
+// pollForServerAcceptAndSync (only caller confirmSendToServer moved with
+// it) have no wrapper and live only in the module (INV-18).
+import {
+    updateProjectServerToggle as _updateProjectServerToggle,
+    revokeFromServer as _revokeFromServer,
+    refreshOpenProjectServerToggles as _refreshOpenProjectServerToggles,
+    toggleServerShareOptIn as _toggleServerShareOptIn,
+    generateServerShareLink as _generateServerShareLink,
+    copyServerShareLink as _copyServerShareLink,
+    sendToServer as _sendToServer,
+    closeSendToServerModal as _closeSendToServerModal,
+    confirmSendToServer as _confirmSendToServer,
+} from './features/server/server-share.js';
 // 22.12-07 (G-22.12-1-4 part 4a): the card general-invite contract lives
 // in its own pure module (DID-plus-address body, truthful toast decision);
 // esbuild inlines it into this bundle like share-card.
@@ -2370,287 +2388,43 @@ function showAddServerModal() { return _showAddServerModal(serverConnectionsDeps
 async function addServerFromLink() { return _addServerFromLink(serverConnectionsDeps()); }
 
 
-// 23.4 gap: server send toggle in project tab.
-async function updateProjectServerToggle(tabId, projectId) {
-    const btn = document.getElementById(`pd-btn-send-server-${tabId}`);
-    const label = document.getElementById(`pd-send-server-label-${tabId}`);
-    if (!btn) return;
-    const pid = projectId || (tabStates && tabStates[tabId] && tabStates[tabId].currentProject && tabStates[tabId].currentProject.id);
-    if (!pid) { 
-        // Try to find projectId from tabId
-        const m = tabId && tabId.match(/^project-(\d+)$/);
-        const pid2 = m ? parseInt(m[1], 10) : null;
-        if (!pid2) { btn.style.display = 'none'; if (label) label.style.display = 'none'; return; }
-        projectId = pid2;
-    }
-    const pid3 = projectId || pid;
-    btn.classList.remove('u-js-hidden'); btn.style.display = '';
-    if (label) { label.classList.remove('u-js-hidden'); label.style.display = ''; label.textContent = 'Servidor'; }
-    // E19-UI/EXTRA3: resolve la relación de alojamiento ANTES de la compuerta
-    // de bloqueo. "En servidor" es un hecho del custodio: ni se deshabilita ni
-    // pierde su revocación aunque el proyecto esté bloqueado. Solo el envío
-    // local se retiene mientras tanto (INV-13).
-    let sent = false;
-    try {
-        const r = await api('/api/remote-projects');
-        if (r.ok) {
-            const rps = await r.json().catch(() => []) || [];
-            sent = rps.some(rp => rp.project_id === pid3 && !rp.revoked_at);
-        }
-    } catch (e) { /* best effort */ }
-
-    // (Removed auto-discover own-register: creating a tracking row without an
-    // actual delivery produced a false-positive "En servidor". Hosting state is
-    // only marked after a real register/delivery round-trip.)
-
-    const lockedNow = isProjectLockedState(pid3);
-    const blockedSend = lockedNow && !sent;
-    btn.classList.toggle('dash-host-server', sent);
-    btn.classList.toggle('is-lock-blocked', blockedSend);
-    // WR-04: the tab switch needs the canonical class too, and the accent must
-    // follow the same lock state as every other send control (EXTRA3) — a hosted
-    // switch never paints lilac, and a persisted lock never paints it beside a
-    // warning padlock.
-    btn.classList.toggle('dash-send-accent', !blockedSend && !sent);
-    btn.dataset.locked = blockedSend ? 'true' : 'false';
-    btn.setAttribute('aria-disabled', blockedSend ? 'true' : 'false');
-    const knob = btn.querySelector('.pd-server-switch-knob');
-
-    if (sent) {
-        btn.disabled = false;
-        btn.style.opacity = '1';
-        btn.style.cursor = 'pointer';
-        btn.setAttribute('aria-checked', 'true');
-        btn.style.background = '#4caf50';
-        if (knob) knob.style.left = '22px';
-        btn.title = 'Quitar proyecto del servidor';
-        if (label) { label.textContent = 'En servidor'; label.style.color = 'var(--success, #4caf50)'; }
-        btn.onclick = () => revokeFromServer(pid3);
-        return;
-    }
-
-    // EXTRA3: un proyecto bloqueado no ofrece "Enviar a servidor". El motivo
-    // visible evita un botón muerto (INV-13) y se retira al desbloquear.
-    if (blockedSend) {
-        btn.disabled = true;
-        btn.style.background = '';
-        // EXTRA3: belt-and-braces at the tab switch — no class that can paint
-        // lilac may survive the lock, and "En servidor" is never in this path.
-        btn.classList.remove('dash-send-accent', 'dash-host-available', 'dash-host-local');
-        btn.title = 'Proyecto bloqueado: desbloquéalo para enviarlo al servidor';
-        btn.onclick = null;
-        if (knob) knob.style.left = '2px';
-        if (label) { label.textContent = 'Bloqueado: desbloquea para enviar'; label.style.color = 'var(--text-secondary)'; }
-        return;
-    }
-
-    let hasServer = false;
-    let serverContacts = [];
-    try {
-        if (!lastContactsCache || !lastContactsCache.length) {
-            const r = await api('/api/contacts/');
-            if (r.ok) lastContactsCache = await r.json().catch(() => []) || [];
-        }
-        // Also try fresh fetch to be safe
-        try {
-            const r2 = await api('/api/contacts/');
-            if (r2.ok) {
-                const c2 = await r2.json().catch(() => []) || [];
-                if (c2.length) lastContactsCache = c2;
-            }
-        } catch (e) {}
-        serverContacts = (lastContactsCache || []).filter(c => c.server_url && String(c.server_url).trim() !== '');
-        hasServer = serverContacts.length > 0;
-    } catch (e) { /* best effort */ }
-    if (!hasServer) {
-        btn.classList.remove('u-js-hidden'); btn.style.display = '';
-        if (label) { label.classList.remove('u-js-hidden'); label.style.display = ''; label.textContent = 'Servidor'; }
-        btn.disabled = true;
-        btn.style.opacity = '0.4';
-        btn.style.cursor = 'not-allowed';
-        btn.setAttribute('aria-checked', 'false');
-        btn.style.background = '#9e9e9e';
-        const knobNoServer = btn.querySelector('.pd-server-switch-knob');
-        if (knobNoServer) knobNoServer.style.left = '2px';
-        btn.title = 'Añade primero un servidor en Conexiones';
-        btn.onclick = null;
-        return;
-    }
-    btn.disabled = false;
-    btn.style.opacity = '1';
-    btn.style.cursor = 'pointer';
-    btn.setAttribute('aria-checked', 'false');
-    // WR-04: no inline background here — let .dash-host-toggle.dash-send-accent
-    // paint the unlocked lilac accent. An old inline grey/green would win
-    // over the stylesheet rule and leave the switch permanently grey.
-    btn.style.background = '';
-    if (knob) knob.style.left = '2px';
-    btn.title = 'Enviar proyecto a un servidor';
-    if (label) { label.textContent = 'Enviar a servidor'; label.style.color = 'var(--text-secondary)'; }
-    btn.onclick = () => sendToServer(pid3);
-}
-
-function sendToServerFromProjectTab() {
-    // Resolve project id from active tab.
-    let pid = null;
-    try {
-        const tab = openTabs.find(t => t.id === activeTabId && t.type === 'project');
-        if (tab) pid = tab.projectId;
-    } catch (e) {}
-    if (pid) sendToServer(pid);
-}
-
-async function revokeFromServer(projectId, opts = {}) {
-    if (!opts.skipConfirmation) {
-        const confirmed = await ConfirmationModal.show('¿Quitar este proyecto del servidor? Se eliminarán los datos del servidor.', {
-            title: 'Quitar del servidor',
-            confirmText: 'Quitar',
-            variant: 'danger',
-        });
-        if (!confirmed) return;
-    }
-
-    // Local revoke first (local-first).
-    let serverUrls = [];
-    let revokeLocalOK = false;
-    try {
-        const r = await api('/api/remote-projects/revoke-local', {
-            method: 'POST',
-            body: JSON.stringify({ project_id: projectId }),
-        });
-        revokeLocalOK = !!r.ok;
-        if (r.ok) {
-            const d = await r.json().catch(() => ({}));
-            serverUrls = d.server_urls || [];
-        }
-    } catch (e) { console.warn('revoke-local failed', e); revokeLocalOK = false; }
-
-    // Best-effort notify each server to delete its copy.
-    let ownerUrl = '';
-    try {
-        const nr = await api('/api/network/status');
-        if (nr.ok) {
-            const nj = await nr.json().catch(() => ({}));
-            const lanIp = nj.details && nj.details.lan_ip ? nj.details.lan_ip : (nj.lan_ip || '');
-            const port = window.location.port || '9091';
-            if (lanIp) ownerUrl = window.location.protocol + '//' + lanIp + ':' + port;
-            else ownerUrl = window.location.origin;
-        }
-    } catch (e) { ownerUrl = window.location.origin; }
-    if (!ownerUrl) ownerUrl = window.location.origin;
-
-    let serverRevocationOK = true;
-    for (const su of serverUrls) {
-        try {
-            const serverRevoke = await api(su.replace(/\/$/, '') + '/api/remote-projects/revoke', {
-                method: 'POST',
-                body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl }),
-            });
-            if (!serverRevoke.ok) serverRevocationOK = false;
-        } catch (e) { console.warn('server revoke notify failed', su, e); serverRevocationOK = false; }
-    }
-
-    // D-09/D-19: fusionamos el borrado de la copia alojada en esta misma accion.
-    // El propietario emite delete_hosted_copy por /api/projects (sin endpoint
-    // ni modal nuevos, INV-18); el hub purga BD+archivos bajo data_root y
-    // cancela los cambios en vuelo con pathguard (INV-16).
-    let hostedDeleteOK = true;
-    try {
-        const hostedDelete = await api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: 'DELETE' });
-        hostedDeleteOK = !!hostedDelete.ok;
-    } catch (e) { console.warn('hosted-copy delete command failed', e); hostedDeleteOK = false; }
-
-    const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
-    if (!opts.silent) {
-        if (revocationOK) showToast('Proyecto quitado del servidor', 'success');
-        else showToast('No se pudo quitar el proyecto del servidor', 'error');
-    }
-    try { await loadDashboard(); } catch (e) {}
-    try { await loadContacts(); } catch (e) {}
-    try {
-        const tab = openTabs.find(t => t.type === 'project' && t.projectId === projectId);
-        if (tab) updateProjectServerToggle(tab.id, projectId);
-    } catch (e) {}
-    return revocationOK;
-}
-
-function refreshOpenProjectServerToggles() {
-    try {
-        openTabs.filter(t => t.type === 'project').forEach(t => {
-            updateProjectServerToggle(t.id, t.projectId);
-        });
-    } catch (e) { /* best effort */ }
-}
-
-function toggleServerShareOptIn(checked) {
-    const cta = document.getElementById('server-share-generate');
-    if (cta) cta.disabled = !checked;
-}
-
-async function generateServerShareLink() {
-    const optIn = document.getElementById('server-share-optin');
-    if (!optIn || !optIn.checked) return;
-
-    let did = '';
-    try {
-        const ir = await api('/api/identity');
-        if (ir.ok) {
-            const ij = await ir.json().catch(() => ({}));
-            did = ij.user_id || '';
-        }
-    } catch (e) { /* handled below */ }
-    if (!did) {
-        showToast('No se pudo leer la identidad del servidor', 'error');
-        return;
-    }
-
-    let tailcatAddr = '';
-    let serverUrl = window.location.origin;
-    try {
-        const nr = await api('/api/network/status');
-        if (nr.ok) {
-            const nj = await nr.json().catch(() => ({}));
-            tailcatAddr = (nj.details && nj.details.tailcat_addr) || nj.tailcat_addr || '';
-            // Use the LAN IP so the link is reachable from other machines.
-            // window.location.origin may be localhost, which only works on the
-            // same machine.
-            const lanIp = nj.lan_ip || (nj.details && nj.details.lan_ip) || '';
-            const port = window.location.port || '9091';
-            if (lanIp) {
-                serverUrl = window.location.protocol + '//' + lanIp + ':' + port;
-            }
-        }
-    } catch (e) { /* optional */ }
-
-    const payload = {
-        v: 1,
-        role: 'Servidor',
-        server_url: serverUrl,
-        did,
-        name: (currentUser && (currentUser.display_name || currentUser.username)) || 'Servidor',
-        tailcat_addr: tailcatAddr,
+// 24.11-03: project share/send-to-server flows live in
+// features/server/server-share.js. app.js keeps only coordination: the
+// serverShareDeps() bag (built at call time so currentUser,
+// lastContactsCache and the tab state stay live - WR-01) plus 1-line
+// delegations preserving every original signature (window.*, data-action
+// act_86/88/89, inline onclick strings, staying callers). Required members
+// fail fast in the module with TypeError before any mutation/fetch (WR-03).
+// sendToServerFromProjectTab has no caller anywhere (the project-tab
+// switch assigns btn.onclick directly) and lives only in the module.
+function serverShareDeps() {
+    return {
+        api, showToast, ConfirmationModal, escapeHtml,
+        hubAdmissionCapabilities, hubCapacityReason, isProjectLockedState,
+        trapFocus, releaseFocusTrap, restoreFocus, closeModal,
+        loadContacts, loadDashboard,
+        getCurrentUser: () => currentUser,
+        getLastContactsCache: () => lastContactsCache,
+        setLastContactsCache: (v) => { lastContactsCache = v; },
+        getOpenTabs: () => openTabs,
+        getActiveTabId: () => activeTabId,
+        getTabStates: () => tabStates,
+        pollAcceptPullProgress,
+        setInterval, clearInterval, setTimeout,
     };
-    const linkValue = SERVER_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
-    const link = document.getElementById('server-share-link');
-    if (link) link.value = linkValue;
-    const output = document.getElementById('server-share-output');
-    if (output) output.classList.remove('u-js-hidden'); output.style.display = '';
-    const copyBtn = document.getElementById('server-share-copy');
-    if (copyBtn) copyBtn.classList.remove('u-js-hidden'); copyBtn.style.display = '';
-    const cta = document.getElementById('server-share-generate');
-    if (cta) cta.disabled = true;
 }
 
-function copyServerShareLink() {
-    const input = document.getElementById('server-share-link');
-    if (!input || !input.value) return;
-    const doClose = () => { setTimeout(() => closeModal('server-share-modal'), 300); };
-    // E-3: un solo helper; el toast de éxito espera a que la promesa se resuelva.
-    copyToClipboard(input.value)
-        .then(() => { showToast('Enlace copiado', 'success'); doClose(); })
-        .catch(() => { input.select(); showToast('No se pudo copiar el enlace', 'error'); });
-}
+async function updateProjectServerToggle(tabId, projectId) { return _updateProjectServerToggle(tabId, projectId, serverShareDeps()); }
 
+async function revokeFromServer(projectId, opts = {}) { return _revokeFromServer(projectId, opts, serverShareDeps()); }
+
+function refreshOpenProjectServerToggles() { return _refreshOpenProjectServerToggles(serverShareDeps()); }
+
+function toggleServerShareOptIn(checked) { return _toggleServerShareOptIn(checked); }
+
+async function generateServerShareLink() { return _generateServerShareLink(serverShareDeps()); }
+
+function copyServerShareLink() { return _copyServerShareLink(serverShareDeps()); }
 // 23.10-02 T1: generar/copiar el enlace de contacto personal desde la tarjeta
 // de identidad. Solo se genera tras opt-in del usuario (no se publica la
 // dirección sin consentimiento).
@@ -5998,252 +5772,15 @@ async function forceSyncProject(projectId) {
     finally { if (btn) { btn.disabled = false; btn.innerHTML = original; } }
 }
 
-// 23.4: sendToServer — Owner sends project to server (explicit sync D-5.1)
-async function sendToServer(projectId) {
-    // Get server contacts (contacts with server_url)
-    const contactsResp = await api('/api/contacts/');
-    if (!contactsResp.ok) {
-        showToast('Error al cargar contactos', 'error');
-        return;
-    }
-    const contacts = await contactsResp.json();
-    // D-28/T-23.17.1-09: only a mutually accepted custodian connection may host.
-    // A collaborator contact, a server_url inference or a pending request never
-    // reaches this dropdown.
-    const serverContacts = (contacts || []).filter(c =>
-        c.kind === 'server' && c.verified_at && String(c.verified_at).trim() !== '');
+// 23.4: sendToServer — body in server-share.js (24.11-03); 1-line
+// delegations over serverShareDeps(). pollForServerAcceptAndSync lives
+// only in the module: its only caller (confirmSendToServer) moved with it
+// (INV-18).
+async function sendToServer(projectId) { return _sendToServer(projectId, serverShareDeps()); }
 
-    if (serverContacts.length === 0) {
-        showToast('No hay conexiones de custodio aceptadas. Acepta la conexión antes de alojar un proyecto.', 'warning');
-        return;
-    }
+function closeSendToServerModal() { return _closeSendToServerModal(serverShareDeps()); }
 
-    // can_host arrives in the hub capabilities of the decision matrix (plan 02);
-    // the operator-only capacity endpoint is never queried from the client.
-    const capabilities = await hubAdmissionCapabilities(projectId);
-    const canHost = capabilities.can_host !== false;
-    const reason = hubCapacityReason(capabilities) || CAPACITY_WARNING_TEXT;
-    const capacityInfo = {
-        capacity_warning: !canHost,
-        can_host: canHost,
-        message: reason,
-    };
-    const capacityWarningHtml = renderCapacityWarning(capacityInfo, escapeHtml);
-    const disabledAttr = canHost ? '' : 'disabled';
-
-    // Build server selection modal
-    const serverOptions = serverContacts.map(c => serverOptionHtml(c)).join('');
-
-    const modalHtml = `
-        <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
-            <div class="modal-content">
-                <h3 id="send-to-server-title">Enviar proyecto a servidor</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">Selecciona el servidor destino:</p>
-                ${capacityWarningHtml}
-                <div class="form-group">
-                    <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
-                        <option value="">-- Seleccionar servidor --</option>
-                        ${serverOptions}
-                    </select>
-                </div>
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" onclick="closeSendToServerModal()">Cancelar</button>
-                    <button class="btn btn-primary" onclick="confirmSendToServer(${projectId})" ${disabledAttr} title="${canHost ? 'Enviar proyecto' : escapeHtml(reason)}">Enviar</button>
-                </div>
-            </div>
-        </div>
-    `;
-
-    // Remove any existing modal
-    const existing = document.getElementById('send-to-server-modal');
-    if (existing) existing.remove();
-
-    document.body.insertAdjacentHTML('beforeend', modalHtml);
-    const modal = document.getElementById('send-to-server-modal');
-    const sendTrigger = document.activeElement;
-    if (sendTrigger && sendTrigger.id && modal) {
-        const mc = modal.querySelector('.modal-content');
-        if (mc) mc.dataset.triggerId = sendTrigger.id;
-    }
-    requestAnimationFrame(() => modal.classList.add('active'));
-    trapFocus(modal);
-}
-
-function closeSendToServerModal() {
-    const modal = document.getElementById('send-to-server-modal');
-    if (modal) {
-        releaseFocusTrap(modal);
-        modal.classList.remove('active');
-        const content = modal.querySelector('.modal-content');
-        const triggerId = content && content.dataset && content.dataset.triggerId;
-        if (triggerId) {
-            const trigger = document.getElementById(triggerId);
-            if (trigger) trigger.focus();
-        } else {
-            restoreFocus();
-        }
-        setTimeout(() => modal.remove(), 150);
-    }
-}
-
-async function confirmSendToServer(projectId) {
-    const select = document.getElementById('send-to-server-select');
-    const serverContactId = select ? select.value : '';
-    if (!serverContactId) {
-        showToast('Selecciona un servidor', 'warning');
-        return;
-    }
-
-    closeSendToServerModal();
-
-    // Get server contact details
-    const contactsResp = await api('/api/contacts/');
-    if (!contactsResp.ok) {
-        showToast('Error al cargar contactos', 'error');
-        return;
-    }
-    const contacts = await contactsResp.json();
-    const server = contacts.find(c => String(c.id) === serverContactId);
-    if (!server || server.kind !== 'server' || !server.verified_at || String(server.verified_at).trim() === '') {
-        showToast('Solo se puede alojar en una conexión de custodio aceptada.', 'warning');
-        return;
-    }
-
-    // Confirmation modal
-    if (!await ConfirmationModal.show(`Enviar proyecto a "${server.display_name}"?`, {
-        title: 'Confirmar envío a servidor',
-        confirmText: 'Enviar',
-        variant: 'primary'
-    })) return;
-
-    // Send project invite via handleShare (D-5.1). The destination travels as
-    // URL/Tailcat so a server reachable only across NAT still receives it; the
-    // server auto-hosts projects from accepted users (no manual accept).
-    try {
-        showToast('Enviando proyecto al servidor...', 'info');
-        const resp = await api('/api/network/share', {
-            method: 'POST',
-            body: JSON.stringify({
-                peer_server_url: server.server_url || '',
-                peer_tailcat_addr: server.tailcat_addr || '',
-                project_id: projectId,
-                folder_path: '/',
-                access: 'rw'
-            }),
-        });
-
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            // B13: the hub's own capacity.message is the reason; never invent one.
-            const hubReason = hubCapacityReason(err);
-            showToast(hubReason || ('Error al enviar: ' + (err.error || resp.status)), 'error');
-            return;
-        }
-
-        // B4/D-13: can_host comes from the hub capabilities, never from the
-        // operator-only endpoint. A capacity refusal is stated with the hub's
-        // message; a successful send never claims the change was applied.
-        const capacities = await hubAdmissionCapabilities(projectId);
-        if (capacities.can_host === false) {
-            showToast(hubCapacityReason(capacities) || CAPACITY_WARNING_TEXT, 'warning');
-        } else {
-            showToast('Proyecto enviado; la autoridad decidirá si se aloja', 'success');
-        }
-
-        // Poll for the server-side hosting row and then show sync progress
-        pollForServerAcceptAndSync(projectId, serverContactId);
-    } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
-    }
-}
-
-async function pollForServerAcceptAndSync(projectId, serverContactId) {
-    // Try to register owner-side remote_project tracking row (fix for 23.4 toggle)
-    try {
-        const contactsResp = await api('/api/contacts/');
-        if (contactsResp.ok) {
-            const contacts = await contactsResp.json().catch(() => []);
-            const serverContact = (contacts || []).find(c => String(c.id) === String(serverContactId));
-            if (serverContact && serverContact.server_url) {
-                await api('/api/remote-projects/own-register', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        project_id: projectId,
-                        server_url: serverContact.server_url,
-                        server_name: serverContact.display_name || ''
-                    })
-                }).catch(() => {});
-                // refresh toggles
-                try { await loadContacts(); } catch (e) {}
-                try { refreshOpenProjectServerToggles(); } catch (e) {}
-            }
-        }
-    } catch (e) { /* best effort */ }
-
-    // Poll owner's /api/remote-projects for new row with matching server_url
-    const checkInterval = setInterval(async () => {
-        try {
-            const resp = await api('/api/remote-projects');
-            if (!resp.ok) return;
-            const rows = await resp.json().catch(() => []);
-            const serverResp = await api('/api/contacts/');
-            const server = serverResp.ok ? await serverResp.json().catch(() => []) : [];
-            const serverContact = (server || []).find(c => String(c.id) === String(serverContactId));
-            if (!serverContact) return;
-
-            let rp = (rows || []).find(r => 
-                r.server_url === serverContact.server_url && 
-                r.project_id === projectId && 
-                !r.revoked_at
-            );
-            if (!rp) {
-                // Try to register again if missing
-                try {
-                    await api('/api/remote-projects/own-register', {
-                        method: 'POST',
-                        body: JSON.stringify({
-                            project_id: projectId,
-                            server_url: serverContact.server_url,
-                            server_name: serverContact.display_name || ''
-                        })
-                    }).catch(() => {});
-                    const resp2 = await api('/api/remote-projects');
-                    if (resp2.ok) {
-                        const rows2 = await resp2.json().catch(() => []);
-                        rp = (rows2 || []).find(r => 
-                            r.server_url === serverContact.server_url && 
-                            r.project_id === projectId && 
-                            !r.revoked_at
-                        );
-                    }
-                } catch (e) {}
-            }
-            if (rp) {
-                clearInterval(checkInterval);
-                try { await loadContacts(); } catch (e) {}
-                try { refreshOpenProjectServerToggles(); } catch (e) {}
-                try {
-                    const tab = (typeof openTabs !== 'undefined' && Array.isArray(openTabs)) 
-                        ? openTabs.find(t => t.type === 'project' && t.projectId === projectId) 
-                        : null;
-                    if (tab && typeof updateProjectServerToggle === 'function') {
-                        updateProjectServerToggle(tab.id, projectId);
-                    }
-                } catch (e) {}
-                // Reuse transferStore progress polling (same as pullAcceptPullProgress)
-                if (typeof pollAcceptPullProgress === 'function') {
-                    pollAcceptPullProgress(rp.id, serverContact.display_name || 'Proyecto');
-                }
-            }
-        } catch (e) {
-            console.warn('pollForServerAcceptAndSync error:', e);
-        }
-    }, 2000);
-
-    // Stop polling after 2 minutes
-    setTimeout(() => clearInterval(checkInterval), 2 * 60 * 1000);
-}
-
+async function confirmSendToServer(projectId) { return _confirmSendToServer(projectId, serverShareDeps()); }
 async function deleteProject() {
     if (!currentProject) return;
     if (!await ConfirmationModal.show(`Eliminar el proyecto "${currentProject.name}"? Esta acción no se puede deshacer.`)) return;

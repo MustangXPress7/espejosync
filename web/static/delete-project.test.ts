@@ -4,6 +4,9 @@ import { resolve } from 'node:path';
 
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.11-03: revokeFromServer body moved to server-share.js; the slice now
+// reads the owning module (identical assertions below).
+const shareSource = readFileSync(resolve(root, 'web/static/features/server/server-share.js'), 'utf8');
 
 function extractFunction(source: string, name: string): string {
 	const startMarker = `function ${name}(`;
@@ -113,35 +116,41 @@ describe('deleteProject purges the hosted copy (Bug 6)', () => {
 describe('revokeFromServer existing server purge wiring (Bug 6)', () => {
 	it('notifies every server `revoke` + existing `delete_hosted_copy`, preserving project scope + owner URL', async () => {
 		const calls: Call[] = [];
+		// 24.11-03 seams: the extracted body takes its deps bag as 3rd arg,
+		// and its fail-fast helper is passed through as a factory param.
+		const fakeApi = async (path: string, options?: { method?: string; body?: string }) => {
+			calls.push({ path, options });
+			if (path === '/api/remote-projects/revoke-local') {
+				return { ok: true, json: async () => ({ server_urls: ['http://server:9091/'] }) };
+			}
+			if (path === '/api/network/status') return { ok: true, json: async () => ({}) };
+			return { ok: true, json: async () => ({}) };
+		};
+		const deps = {
+			api: fakeApi,
+			ConfirmationModal: { show: async () => { throw new Error('must not re-confirm'); } },
+			showToast: () => { throw new Error('must stay silent'); },
+			loadDashboard: async () => {},
+			loadContacts: async () => {},
+			getOpenTabs: () => [],
+		};
+		const requireShareDeps = (bag: Record<string, unknown>, keys: string[]) => {
+			for (const key of keys) {
+				if (!bag || typeof bag[key] !== 'function') throw new TypeError(`missing required dep: ${key}`);
+			}
+		};
 		const revokeFromServer = new Function(
-			'api',
-			'ConfirmationModal',
-			'showToast',
 			'window',
-			'loadDashboard',
-			'loadContacts',
-			'openTabs',
 			'updateProjectServerToggle',
-			`${extractFunction(appSource, 'revokeFromServer')}; return revokeFromServer;`,
+			'requireShareDeps',
+			`${extractFunction(shareSource, 'revokeFromServer')}; return revokeFromServer;`,
 		)(
-			async (path: string, options?: { method?: string; body?: string }) => {
-				calls.push({ path, options });
-				if (path === '/api/remote-projects/revoke-local') {
-					return { ok: true, json: async () => ({ server_urls: ['http://server:9091/'] }) };
-				}
-				if (path === '/api/network/status') return { ok: true, json: async () => ({}) };
-				return { ok: true, json: async () => ({}) };
-			},
-			{ show: async () => { throw new Error('must not re-confirm'); } },
-			() => { throw new Error('must stay silent'); },
 			{ location: { origin: 'http://owner:9091', protocol: 'http:', port: '9091' } },
-			async () => {},
-			async () => {},
-			[],
 			() => {},
-		) as (projectId: number, opts?: Record<string, unknown>) => Promise<void>;
+			requireShareDeps,
+		) as (projectId: number, opts?: Record<string, unknown>, deps?: unknown) => Promise<void>;
 
-		await revokeFromServer(7, { skipConfirmation: true, silent: true });
+		await revokeFromServer(7, { skipConfirmation: true, silent: true }, deps);
 
 		const revokeLocal = calls.find(c => c.path === '/api/remote-projects/revoke-local');
 		expect(revokeLocal?.options?.method).toBe('POST');

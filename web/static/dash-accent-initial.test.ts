@@ -13,6 +13,8 @@ import { resolve } from 'node:path';
 const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
 // D-24.10-01: the project-tab template moved to features/ui/app-tabs.js.
 const tabs = readFileSync(resolve(process.cwd(), 'web/static/features/ui/app-tabs.js'), 'utf8');
+// 24.11-03: updateProjectServerToggle body moved to server-share.js.
+const share = readFileSync(resolve(process.cwd(), 'web/static/features/server/server-share.js'), 'utf8');
 const css = readFileSync(resolve(process.cwd(), 'web/static/style.css'), 'utf8');
 
 describe('EXTRA3 / WR-03 / WR-04 — acento del envío en el primer render', () => {
@@ -47,13 +49,14 @@ describe('EXTRA3 / WR-03 / WR-04 — acento del envío en el primer render', () 
         expect(chunk, 'el switch sigue fijando background:#9e9e9e en línea')
             .not.toContain('background:#9e9e9e');
 
-        const updAt = app.indexOf('async function updateProjectServerToggle(');
-        const updEnd = app.indexOf('function sendToServerFromProjectTab', updAt);
-        const upd = app.slice(updAt, updEnd);
+        const updAt = share.indexOf('async function updateProjectServerToggle(');
+        const updEnd = share.indexOf('function sendToServerFromProjectTab', updAt);
+        const upd = share.slice(updAt, updEnd);
         // E19-UI: el estado de alojamiento se calcula ANTES de la compuerta de
         // bloqueo; "En servidor" nunca toma el lila ni el amarillo del envío.
         const sentAt = upd.indexOf("api('/api/remote-projects')");
-        const lockedAt = upd.indexOf('const lockedNow = isProjectLockedState(pid3)');
+        // 24.11-03 seam: the lock helper crosses via the deps bag.
+        const lockedAt = upd.indexOf('const lockedNow = deps.isProjectLockedState(pid3)');
         expect(sentAt, 'falta la consulta del estado de alojamiento').toBeGreaterThan(-1);
         expect(lockedAt, 'falta la compuerta de bloqueo').toBeGreaterThan(sentAt);
         expect(upd, 'el switch no sigue el estado de bloqueo del único hidratador')

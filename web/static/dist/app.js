@@ -6110,6 +6110,543 @@ DID: ${did}`;
   }
 }
 
+// web/static/features/server/server-share.js
+function requireShareDeps(deps, keys) {
+  for (const key of keys) {
+    if (!deps || typeof deps[key] !== "function") {
+      throw new TypeError(`[server-share] missing required dep: ${key}`);
+    }
+  }
+}
+async function updateProjectServerToggle(tabId, projectId, deps = {}) {
+  const btn = document.getElementById(`pd-btn-send-server-${tabId}`);
+  const label = document.getElementById(`pd-send-server-label-${tabId}`);
+  if (!btn) return;
+  requireShareDeps(deps, ["api", "isProjectLockedState", "getLastContactsCache", "setLastContactsCache"]);
+  const tabStates2 = deps.tabStates || (typeof deps.getTabStates === "function" ? deps.getTabStates() : null);
+  let lastContactsCache2 = deps.getLastContactsCache();
+  const pid = projectId || tabStates2 && tabStates2[tabId] && tabStates2[tabId].currentProject && tabStates2[tabId].currentProject.id;
+  if (!pid) {
+    const m = tabId && tabId.match(/^project-(\d+)$/);
+    const pid2 = m ? parseInt(m[1], 10) : null;
+    if (!pid2) {
+      btn.style.display = "none";
+      if (label) label.style.display = "none";
+      return;
+    }
+    projectId = pid2;
+  }
+  const pid3 = projectId || pid;
+  btn.classList.remove("u-js-hidden");
+  btn.style.display = "";
+  if (label) {
+    label.classList.remove("u-js-hidden");
+    label.style.display = "";
+    label.textContent = "Servidor";
+  }
+  let sent = false;
+  try {
+    const r = await deps.api("/api/remote-projects");
+    if (r.ok) {
+      const rps = await r.json().catch(() => []) || [];
+      sent = rps.some((rp) => rp.project_id === pid3 && !rp.revoked_at);
+    }
+  } catch (e) {
+  }
+  const lockedNow = deps.isProjectLockedState(pid3);
+  const blockedSend = lockedNow && !sent;
+  btn.classList.toggle("dash-host-server", sent);
+  btn.classList.toggle("is-lock-blocked", blockedSend);
+  btn.classList.toggle("dash-send-accent", !blockedSend && !sent);
+  btn.dataset.locked = blockedSend ? "true" : "false";
+  btn.setAttribute("aria-disabled", blockedSend ? "true" : "false");
+  const knob = btn.querySelector(".pd-server-switch-knob");
+  if (sent) {
+    btn.disabled = false;
+    btn.style.opacity = "1";
+    btn.style.cursor = "pointer";
+    btn.setAttribute("aria-checked", "true");
+    btn.style.background = "#4caf50";
+    if (knob) knob.style.left = "22px";
+    btn.title = "Quitar proyecto del servidor";
+    if (label) {
+      label.textContent = "En servidor";
+      label.style.color = "var(--success, #4caf50)";
+    }
+    btn.onclick = () => revokeFromServer(pid3, {}, deps);
+    return;
+  }
+  if (blockedSend) {
+    btn.disabled = true;
+    btn.style.background = "";
+    btn.classList.remove("dash-send-accent", "dash-host-available", "dash-host-local");
+    btn.title = "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor";
+    btn.onclick = null;
+    if (knob) knob.style.left = "2px";
+    if (label) {
+      label.textContent = "Bloqueado: desbloquea para enviar";
+      label.style.color = "var(--text-secondary)";
+    }
+    return;
+  }
+  let hasServer = false;
+  let serverContacts = [];
+  try {
+    if (!lastContactsCache2 || !lastContactsCache2.length) {
+      const r = await deps.api("/api/contacts/");
+      if (r.ok) {
+        lastContactsCache2 = await r.json().catch(() => []) || [];
+        deps.setLastContactsCache(lastContactsCache2);
+      }
+    }
+    try {
+      const r2 = await deps.api("/api/contacts/");
+      if (r2.ok) {
+        const c2 = await r2.json().catch(() => []) || [];
+        if (c2.length) {
+          lastContactsCache2 = c2;
+          deps.setLastContactsCache(c2);
+        }
+      }
+    } catch (e) {
+    }
+    serverContacts = (lastContactsCache2 || []).filter((c) => c.server_url && String(c.server_url).trim() !== "");
+    hasServer = serverContacts.length > 0;
+  } catch (e) {
+  }
+  if (!hasServer) {
+    btn.classList.remove("u-js-hidden");
+    btn.style.display = "";
+    if (label) {
+      label.classList.remove("u-js-hidden");
+      label.style.display = "";
+      label.textContent = "Servidor";
+    }
+    btn.disabled = true;
+    btn.style.opacity = "0.4";
+    btn.style.cursor = "not-allowed";
+    btn.setAttribute("aria-checked", "false");
+    btn.style.background = "#9e9e9e";
+    const knobNoServer = btn.querySelector(".pd-server-switch-knob");
+    if (knobNoServer) knobNoServer.style.left = "2px";
+    btn.title = "A\xF1ade primero un servidor en Conexiones";
+    btn.onclick = null;
+    return;
+  }
+  btn.disabled = false;
+  btn.style.opacity = "1";
+  btn.style.cursor = "pointer";
+  btn.setAttribute("aria-checked", "false");
+  btn.style.background = "";
+  if (knob) knob.style.left = "2px";
+  btn.title = "Enviar proyecto a un servidor";
+  if (label) {
+    label.textContent = "Enviar a servidor";
+    label.style.color = "var(--text-secondary)";
+  }
+  btn.onclick = () => sendToServer(pid3, deps);
+}
+function sendToServerFromProjectTab(deps = {}) {
+  requireShareDeps(deps, ["getOpenTabs", "getActiveTabId"]);
+  let pid = null;
+  try {
+    const openTabs2 = deps.getOpenTabs();
+    const tab = openTabs2.find((t) => t.id === deps.getActiveTabId() && t.type === "project");
+    if (tab) pid = tab.projectId;
+  } catch (e) {
+  }
+  if (pid) sendToServer(pid, deps);
+}
+async function revokeFromServer(projectId, opts = {}, deps = {}) {
+  requireShareDeps(deps, ["api", "showToast", "loadDashboard", "loadContacts", "getOpenTabs"]);
+  if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
+    throw new TypeError("[server-share] missing required dep: ConfirmationModal");
+  }
+  if (!opts.skipConfirmation) {
+    const confirmed = await deps.ConfirmationModal.show("\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.", {
+      title: "Quitar del servidor",
+      confirmText: "Quitar",
+      variant: "danger"
+    });
+    if (!confirmed) return;
+  }
+  let serverUrls = [];
+  let revokeLocalOK = false;
+  try {
+    const r = await deps.api("/api/remote-projects/revoke-local", {
+      method: "POST",
+      body: JSON.stringify({ project_id: projectId })
+    });
+    revokeLocalOK = !!r.ok;
+    if (r.ok) {
+      const d = await r.json().catch(() => ({}));
+      serverUrls = d.server_urls || [];
+    }
+  } catch (e) {
+    console.warn("revoke-local failed", e);
+    revokeLocalOK = false;
+  }
+  let ownerUrl = "";
+  try {
+    const nr = await deps.api("/api/network/status");
+    if (nr.ok) {
+      const nj = await nr.json().catch(() => ({}));
+      const lanIp = nj.details && nj.details.lan_ip ? nj.details.lan_ip : nj.lan_ip || "";
+      const port = window.location.port || "9091";
+      if (lanIp) ownerUrl = window.location.protocol + "//" + lanIp + ":" + port;
+      else ownerUrl = window.location.origin;
+    }
+  } catch (e) {
+    ownerUrl = window.location.origin;
+  }
+  if (!ownerUrl) ownerUrl = window.location.origin;
+  let serverRevocationOK = true;
+  for (const su of serverUrls) {
+    try {
+      const serverRevoke = await deps.api(su.replace(/\/$/, "") + "/api/remote-projects/revoke", {
+        method: "POST",
+        body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl })
+      });
+      if (!serverRevoke.ok) serverRevocationOK = false;
+    } catch (e) {
+      console.warn("server revoke notify failed", su, e);
+      serverRevocationOK = false;
+    }
+  }
+  let hostedDeleteOK = true;
+  try {
+    const hostedDelete = await deps.api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: "DELETE" });
+    hostedDeleteOK = !!hostedDelete.ok;
+  } catch (e) {
+    console.warn("hosted-copy delete command failed", e);
+    hostedDeleteOK = false;
+  }
+  const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
+  if (!opts.silent) {
+    if (revocationOK) deps.showToast("Proyecto quitado del servidor", "success");
+    else deps.showToast("No se pudo quitar el proyecto del servidor", "error");
+  }
+  try {
+    await deps.loadDashboard();
+  } catch (e) {
+  }
+  try {
+    await deps.loadContacts();
+  } catch (e) {
+  }
+  try {
+    const openTabs2 = deps.getOpenTabs();
+    const tab = openTabs2.find((t) => t.type === "project" && t.projectId === projectId);
+    if (tab) updateProjectServerToggle(tab.id, projectId, deps);
+  } catch (e) {
+  }
+  return revocationOK;
+}
+function refreshOpenProjectServerToggles(deps = {}) {
+  try {
+    const openTabs2 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : deps.openTabs;
+    if (!Array.isArray(openTabs2)) return;
+    openTabs2.filter((t) => t.type === "project").forEach((t) => {
+      updateProjectServerToggle(t.id, t.projectId, deps);
+    });
+  } catch (e) {
+  }
+}
+function toggleServerShareOptIn(checked) {
+  const cta = document.getElementById("server-share-generate");
+  if (cta) cta.disabled = !checked;
+}
+async function generateServerShareLink(deps = {}) {
+  requireShareDeps(deps, ["api", "showToast", "getCurrentUser"]);
+  const optIn = document.getElementById("server-share-optin");
+  if (!optIn || !optIn.checked) return;
+  let did = "";
+  try {
+    const ir = await deps.api("/api/identity");
+    if (ir.ok) {
+      const ij = await ir.json().catch(() => ({}));
+      did = ij.user_id || "";
+    }
+  } catch (e) {
+  }
+  if (!did) {
+    deps.showToast("No se pudo leer la identidad del servidor", "error");
+    return;
+  }
+  let tailcatAddr = "";
+  let serverUrl = window.location.origin;
+  try {
+    const nr = await deps.api("/api/network/status");
+    if (nr.ok) {
+      const nj = await nr.json().catch(() => ({}));
+      tailcatAddr = nj.details && nj.details.tailcat_addr || nj.tailcat_addr || "";
+      const lanIp = nj.lan_ip || nj.details && nj.details.lan_ip || "";
+      const port = window.location.port || "9091";
+      if (lanIp) {
+        serverUrl = window.location.protocol + "//" + lanIp + ":" + port;
+      }
+    }
+  } catch (e) {
+  }
+  const currentUser2 = deps.getCurrentUser();
+  const payload = {
+    v: 1,
+    role: "Servidor",
+    server_url: serverUrl,
+    did,
+    name: currentUser2 && (currentUser2.display_name || currentUser2.username) || "Servidor",
+    tailcat_addr: tailcatAddr
+  };
+  const linkValue = SERVER_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
+  const link = document.getElementById("server-share-link");
+  if (link) link.value = linkValue;
+  const output = document.getElementById("server-share-output");
+  if (output) output.classList.remove("u-js-hidden");
+  output.style.display = "";
+  const copyBtn = document.getElementById("server-share-copy");
+  if (copyBtn) copyBtn.classList.remove("u-js-hidden");
+  copyBtn.style.display = "";
+  const cta = document.getElementById("server-share-generate");
+  if (cta) cta.disabled = true;
+}
+function copyServerShareLink(deps = {}) {
+  requireShareDeps(deps, ["showToast", "closeModal"]);
+  const input = document.getElementById("server-share-link");
+  if (!input || !input.value) return;
+  const doClose = () => {
+    setTimeout(() => deps.closeModal("server-share-modal"), 300);
+  };
+  copyToClipboard(input.value).then(() => {
+    deps.showToast("Enlace copiado", "success");
+    doClose();
+  }).catch(() => {
+    input.select();
+    deps.showToast("No se pudo copiar el enlace", "error");
+  });
+}
+async function sendToServer(projectId, deps = {}) {
+  requireShareDeps(deps, ["api", "showToast", "hubAdmissionCapabilities", "hubCapacityReason", "escapeHtml", "trapFocus"]);
+  const contactsResp = await deps.api("/api/contacts/");
+  if (!contactsResp.ok) {
+    deps.showToast("Error al cargar contactos", "error");
+    return;
+  }
+  const contacts = await contactsResp.json();
+  const serverContacts = (contacts || []).filter((c) => c.kind === "server" && c.verified_at && String(c.verified_at).trim() !== "");
+  if (serverContacts.length === 0) {
+    deps.showToast("No hay conexiones de custodio aceptadas. Acepta la conexi\xF3n antes de alojar un proyecto.", "warning");
+    return;
+  }
+  const capabilities = await deps.hubAdmissionCapabilities(projectId);
+  const canHost = capabilities.can_host !== false;
+  const reason = deps.hubCapacityReason(capabilities) || CAPACITY_WARNING_TEXT;
+  const capacityInfo = {
+    capacity_warning: !canHost,
+    can_host: canHost,
+    message: reason
+  };
+  const capacityWarningHtml = renderCapacityWarning(capacityInfo, deps.escapeHtml);
+  const disabledAttr = canHost ? "" : "disabled";
+  const serverOptions = serverContacts.map((c) => serverOptionHtml(c)).join("");
+  const modalHtml = `
+        <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
+            <div class="modal-content">
+                <h3 id="send-to-server-title">Enviar proyecto a servidor</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">Selecciona el servidor destino:</p>
+                ${capacityWarningHtml}
+                <div class="form-group">
+                    <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
+                        <option value="">-- Seleccionar servidor --</option>
+                        ${serverOptions}
+                    </select>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" onclick="closeSendToServerModal()">Cancelar</button>
+                    <button class="btn btn-primary" onclick="confirmSendToServer(${projectId})" ${disabledAttr} title="${canHost ? "Enviar proyecto" : deps.escapeHtml(reason)}">Enviar</button>
+                </div>
+            </div>
+        </div>
+    `;
+  const existing = document.getElementById("send-to-server-modal");
+  if (existing) existing.remove();
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+  const modal = document.getElementById("send-to-server-modal");
+  const sendTrigger = document.activeElement;
+  if (sendTrigger && sendTrigger.id && modal) {
+    const mc = modal.querySelector(".modal-content");
+    if (mc) mc.dataset.triggerId = sendTrigger.id;
+  }
+  requestAnimationFrame(() => modal.classList.add("active"));
+  deps.trapFocus(modal);
+}
+function closeSendToServerModal(deps = {}) {
+  const modal = document.getElementById("send-to-server-modal");
+  if (modal) {
+    requireShareDeps(deps, ["releaseFocusTrap", "restoreFocus"]);
+    deps.releaseFocusTrap(modal);
+    modal.classList.remove("active");
+    const content = modal.querySelector(".modal-content");
+    const triggerId = content && content.dataset && content.dataset.triggerId;
+    if (triggerId) {
+      const trigger = document.getElementById(triggerId);
+      if (trigger) trigger.focus();
+    } else {
+      deps.restoreFocus();
+    }
+    setTimeout(() => modal.remove(), 150);
+  }
+}
+async function confirmSendToServer(projectId, deps = {}) {
+  requireShareDeps(deps, ["api", "showToast", "hubAdmissionCapabilities", "hubCapacityReason"]);
+  if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
+    throw new TypeError("[server-share] missing required dep: ConfirmationModal");
+  }
+  const select = document.getElementById("send-to-server-select");
+  const serverContactId = select ? select.value : "";
+  if (!serverContactId) {
+    deps.showToast("Selecciona un servidor", "warning");
+    return;
+  }
+  closeSendToServerModal(deps);
+  const contactsResp = await deps.api("/api/contacts/");
+  if (!contactsResp.ok) {
+    deps.showToast("Error al cargar contactos", "error");
+    return;
+  }
+  const contacts = await contactsResp.json();
+  const server = contacts.find((c) => String(c.id) === serverContactId);
+  if (!server || server.kind !== "server" || !server.verified_at || String(server.verified_at).trim() === "") {
+    deps.showToast("Solo se puede alojar en una conexi\xF3n de custodio aceptada.", "warning");
+    return;
+  }
+  if (!await deps.ConfirmationModal.show(`Enviar proyecto a "${server.display_name}"?`, {
+    title: "Confirmar env\xEDo a servidor",
+    confirmText: "Enviar",
+    variant: "primary"
+  })) return;
+  try {
+    deps.showToast("Enviando proyecto al servidor...", "info");
+    const resp = await deps.api("/api/network/share", {
+      method: "POST",
+      body: JSON.stringify({
+        peer_server_url: server.server_url || "",
+        peer_tailcat_addr: server.tailcat_addr || "",
+        project_id: projectId,
+        folder_path: "/",
+        access: "rw"
+      })
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      const hubReason = deps.hubCapacityReason(err);
+      deps.showToast(hubReason || "Error al enviar: " + (err.error || resp.status), "error");
+      return;
+    }
+    const capacities = await deps.hubAdmissionCapabilities(projectId);
+    if (capacities.can_host === false) {
+      deps.showToast(deps.hubCapacityReason(capacities) || CAPACITY_WARNING_TEXT, "warning");
+    } else {
+      deps.showToast("Proyecto enviado; la autoridad decidir\xE1 si se aloja", "success");
+    }
+    pollForServerAcceptAndSync(projectId, serverContactId, deps);
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function pollForServerAcceptAndSync(projectId, serverContactId, deps = {}) {
+  requireShareDeps(deps, ["api", "loadContacts"]);
+  const setIntervalImpl = typeof deps.setInterval === "function" ? deps.setInterval : setInterval;
+  const clearIntervalImpl = typeof deps.clearInterval === "function" ? deps.clearInterval : clearInterval;
+  const setTimeoutImpl = typeof deps.setTimeout === "function" ? deps.setTimeout : setTimeout;
+  try {
+    const contactsResp = await deps.api("/api/contacts/");
+    if (contactsResp.ok) {
+      const contacts = await contactsResp.json().catch(() => []);
+      const serverContact = (contacts || []).find((c) => String(c.id) === String(serverContactId));
+      if (serverContact && serverContact.server_url) {
+        await deps.api("/api/remote-projects/own-register", {
+          method: "POST",
+          body: JSON.stringify({
+            project_id: projectId,
+            server_url: serverContact.server_url,
+            server_name: serverContact.display_name || ""
+          })
+        }).catch(() => {
+        });
+        try {
+          await deps.loadContacts();
+        } catch (e) {
+        }
+        try {
+          refreshOpenProjectServerToggles(deps);
+        } catch (e) {
+        }
+      }
+    }
+  } catch (e) {
+  }
+  const checkInterval = setIntervalImpl(async () => {
+    try {
+      const resp = await deps.api("/api/remote-projects");
+      if (!resp.ok) return;
+      const rows = await resp.json().catch(() => []);
+      const serverResp = await deps.api("/api/contacts/");
+      const server = serverResp.ok ? await serverResp.json().catch(() => []) : [];
+      const serverContact = (server || []).find((c) => String(c.id) === String(serverContactId));
+      if (!serverContact) return;
+      let rp = (rows || []).find(
+        (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
+      );
+      if (!rp) {
+        try {
+          await deps.api("/api/remote-projects/own-register", {
+            method: "POST",
+            body: JSON.stringify({
+              project_id: projectId,
+              server_url: serverContact.server_url,
+              server_name: serverContact.display_name || ""
+            })
+          }).catch(() => {
+          });
+          const resp2 = await deps.api("/api/remote-projects");
+          if (resp2.ok) {
+            const rows2 = await resp2.json().catch(() => []);
+            rp = (rows2 || []).find(
+              (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
+            );
+          }
+        } catch (e) {
+        }
+      }
+      if (rp) {
+        clearIntervalImpl(checkInterval);
+        try {
+          await deps.loadContacts();
+        } catch (e) {
+        }
+        try {
+          refreshOpenProjectServerToggles(deps);
+        } catch (e) {
+        }
+        try {
+          const openTabs2 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : Array.isArray(deps.openTabs) ? deps.openTabs : null;
+          const tab = openTabs2 ? openTabs2.find((t) => t.type === "project" && t.projectId === projectId) : null;
+          if (tab) {
+            updateProjectServerToggle(tab.id, projectId, deps);
+          }
+        } catch (e) {
+        }
+        if (typeof deps.pollAcceptPullProgress === "function") {
+          deps.pollAcceptPullProgress(rp.id, serverContact.display_name || "Proyecto");
+        }
+      }
+    } catch (e) {
+      console.warn("pollForServerAcceptAndSync error:", e);
+    }
+  }, 2e3);
+  setTimeoutImpl(() => clearIntervalImpl(checkInterval), 2 * 60 * 1e3);
+}
+
 // web/static/features/network/lan-fusion.js
 function contactLanHost(contact) {
   const url = contact && contact.server_url || "";
@@ -7192,7 +7729,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_86", function invoke_toggleServerShareOptIn_86(ev) {
     const _this = ev && ev.target;
-    toggleServerShareOptIn(_this.checked);
+    toggleServerShareOptIn2(_this.checked);
   }],
   ["act_87", function invoke_closeModal_87(ev) {
     const _this = ev && ev.target;
@@ -7200,11 +7737,11 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_88", function invoke_generateServerShareLink_88(ev) {
     const _this = ev && ev.target;
-    generateServerShareLink();
+    generateServerShareLink2();
   }],
   ["act_89", function invoke_copyServerShareLink_89(ev) {
     const _this = ev && ev.target;
-    copyServerShareLink();
+    copyServerShareLink2();
   }],
   ["act_90", function invoke_toggleContactShareOptIn_90(ev) {
     const _this = ev && ev.target;
@@ -8048,13 +8585,13 @@ async function loadProjectTabData(tabId) {
       btnSendServerCached.style.display = authorityCached && matrixActionAllowed(capsCached, "host") ? "" : "none";
       if (authorityCached) {
         try {
-          updateProjectServerToggle(tabId, currentProject.id);
+          updateProjectServerToggle2(tabId, currentProject.id);
         } catch (e) {
         }
       }
     } else if (authorityCached) {
       try {
-        updateProjectServerToggle(tabId, currentProject.id);
+        updateProjectServerToggle2(tabId, currentProject.id);
       } catch (e) {
       }
     }
@@ -8101,13 +8638,13 @@ async function loadProjectTabData(tabId) {
         btnSendServerLoaded.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, "host") ? "" : "none";
         if (authorityLoaded) {
           try {
-            updateProjectServerToggle(tabId, project.id);
+            updateProjectServerToggle2(tabId, project.id);
           } catch (e) {
           }
         }
       } else if (authorityLoaded) {
         try {
-          updateProjectServerToggle(tabId, project.id);
+          updateProjectServerToggle2(tabId, project.id);
         } catch (e) {
         }
       }
@@ -8541,290 +9078,52 @@ function showAddServerModal2() {
 async function addServerFromLink2() {
   return addServerFromLink(serverConnectionsDeps());
 }
-async function updateProjectServerToggle(tabId, projectId) {
-  const btn = document.getElementById(`pd-btn-send-server-${tabId}`);
-  const label = document.getElementById(`pd-send-server-label-${tabId}`);
-  if (!btn) return;
-  const pid = projectId || tabStates && tabStates[tabId] && tabStates[tabId].currentProject && tabStates[tabId].currentProject.id;
-  if (!pid) {
-    const m = tabId && tabId.match(/^project-(\d+)$/);
-    const pid2 = m ? parseInt(m[1], 10) : null;
-    if (!pid2) {
-      btn.style.display = "none";
-      if (label) label.style.display = "none";
-      return;
-    }
-    projectId = pid2;
-  }
-  const pid3 = projectId || pid;
-  btn.classList.remove("u-js-hidden");
-  btn.style.display = "";
-  if (label) {
-    label.classList.remove("u-js-hidden");
-    label.style.display = "";
-    label.textContent = "Servidor";
-  }
-  let sent = false;
-  try {
-    const r = await api2("/api/remote-projects");
-    if (r.ok) {
-      const rps = await r.json().catch(() => []) || [];
-      sent = rps.some((rp) => rp.project_id === pid3 && !rp.revoked_at);
-    }
-  } catch (e) {
-  }
-  const lockedNow = isProjectLockedState(pid3);
-  const blockedSend = lockedNow && !sent;
-  btn.classList.toggle("dash-host-server", sent);
-  btn.classList.toggle("is-lock-blocked", blockedSend);
-  btn.classList.toggle("dash-send-accent", !blockedSend && !sent);
-  btn.dataset.locked = blockedSend ? "true" : "false";
-  btn.setAttribute("aria-disabled", blockedSend ? "true" : "false");
-  const knob = btn.querySelector(".pd-server-switch-knob");
-  if (sent) {
-    btn.disabled = false;
-    btn.style.opacity = "1";
-    btn.style.cursor = "pointer";
-    btn.setAttribute("aria-checked", "true");
-    btn.style.background = "#4caf50";
-    if (knob) knob.style.left = "22px";
-    btn.title = "Quitar proyecto del servidor";
-    if (label) {
-      label.textContent = "En servidor";
-      label.style.color = "var(--success, #4caf50)";
-    }
-    btn.onclick = () => revokeFromServer(pid3);
-    return;
-  }
-  if (blockedSend) {
-    btn.disabled = true;
-    btn.style.background = "";
-    btn.classList.remove("dash-send-accent", "dash-host-available", "dash-host-local");
-    btn.title = "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor";
-    btn.onclick = null;
-    if (knob) knob.style.left = "2px";
-    if (label) {
-      label.textContent = "Bloqueado: desbloquea para enviar";
-      label.style.color = "var(--text-secondary)";
-    }
-    return;
-  }
-  let hasServer = false;
-  let serverContacts = [];
-  try {
-    if (!lastContactsCache || !lastContactsCache.length) {
-      const r = await api2("/api/contacts/");
-      if (r.ok) lastContactsCache = await r.json().catch(() => []) || [];
-    }
-    try {
-      const r2 = await api2("/api/contacts/");
-      if (r2.ok) {
-        const c2 = await r2.json().catch(() => []) || [];
-        if (c2.length) lastContactsCache = c2;
-      }
-    } catch (e) {
-    }
-    serverContacts = (lastContactsCache || []).filter((c) => c.server_url && String(c.server_url).trim() !== "");
-    hasServer = serverContacts.length > 0;
-  } catch (e) {
-  }
-  if (!hasServer) {
-    btn.classList.remove("u-js-hidden");
-    btn.style.display = "";
-    if (label) {
-      label.classList.remove("u-js-hidden");
-      label.style.display = "";
-      label.textContent = "Servidor";
-    }
-    btn.disabled = true;
-    btn.style.opacity = "0.4";
-    btn.style.cursor = "not-allowed";
-    btn.setAttribute("aria-checked", "false");
-    btn.style.background = "#9e9e9e";
-    const knobNoServer = btn.querySelector(".pd-server-switch-knob");
-    if (knobNoServer) knobNoServer.style.left = "2px";
-    btn.title = "A\xF1ade primero un servidor en Conexiones";
-    btn.onclick = null;
-    return;
-  }
-  btn.disabled = false;
-  btn.style.opacity = "1";
-  btn.style.cursor = "pointer";
-  btn.setAttribute("aria-checked", "false");
-  btn.style.background = "";
-  if (knob) knob.style.left = "2px";
-  btn.title = "Enviar proyecto a un servidor";
-  if (label) {
-    label.textContent = "Enviar a servidor";
-    label.style.color = "var(--text-secondary)";
-  }
-  btn.onclick = () => sendToServer(pid3);
-}
-function sendToServerFromProjectTab() {
-  let pid = null;
-  try {
-    const tab = openTabs.find((t) => t.id === activeTabId && t.type === "project");
-    if (tab) pid = tab.projectId;
-  } catch (e) {
-  }
-  if (pid) sendToServer(pid);
-}
-async function revokeFromServer(projectId, opts = {}) {
-  if (!opts.skipConfirmation) {
-    const confirmed = await ConfirmationModal.show("\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.", {
-      title: "Quitar del servidor",
-      confirmText: "Quitar",
-      variant: "danger"
-    });
-    if (!confirmed) return;
-  }
-  let serverUrls = [];
-  let revokeLocalOK = false;
-  try {
-    const r = await api2("/api/remote-projects/revoke-local", {
-      method: "POST",
-      body: JSON.stringify({ project_id: projectId })
-    });
-    revokeLocalOK = !!r.ok;
-    if (r.ok) {
-      const d = await r.json().catch(() => ({}));
-      serverUrls = d.server_urls || [];
-    }
-  } catch (e) {
-    console.warn("revoke-local failed", e);
-    revokeLocalOK = false;
-  }
-  let ownerUrl = "";
-  try {
-    const nr = await api2("/api/network/status");
-    if (nr.ok) {
-      const nj = await nr.json().catch(() => ({}));
-      const lanIp = nj.details && nj.details.lan_ip ? nj.details.lan_ip : nj.lan_ip || "";
-      const port = window.location.port || "9091";
-      if (lanIp) ownerUrl = window.location.protocol + "//" + lanIp + ":" + port;
-      else ownerUrl = window.location.origin;
-    }
-  } catch (e) {
-    ownerUrl = window.location.origin;
-  }
-  if (!ownerUrl) ownerUrl = window.location.origin;
-  let serverRevocationOK = true;
-  for (const su of serverUrls) {
-    try {
-      const serverRevoke = await api2(su.replace(/\/$/, "") + "/api/remote-projects/revoke", {
-        method: "POST",
-        body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl })
-      });
-      if (!serverRevoke.ok) serverRevocationOK = false;
-    } catch (e) {
-      console.warn("server revoke notify failed", su, e);
-      serverRevocationOK = false;
-    }
-  }
-  let hostedDeleteOK = true;
-  try {
-    const hostedDelete = await api2(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: "DELETE" });
-    hostedDeleteOK = !!hostedDelete.ok;
-  } catch (e) {
-    console.warn("hosted-copy delete command failed", e);
-    hostedDeleteOK = false;
-  }
-  const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
-  if (!opts.silent) {
-    if (revocationOK) showToast2("Proyecto quitado del servidor", "success");
-    else showToast2("No se pudo quitar el proyecto del servidor", "error");
-  }
-  try {
-    await loadDashboard();
-  } catch (e) {
-  }
-  try {
-    await loadContacts();
-  } catch (e) {
-  }
-  try {
-    const tab = openTabs.find((t) => t.type === "project" && t.projectId === projectId);
-    if (tab) updateProjectServerToggle(tab.id, projectId);
-  } catch (e) {
-  }
-  return revocationOK;
-}
-function refreshOpenProjectServerToggles() {
-  try {
-    openTabs.filter((t) => t.type === "project").forEach((t) => {
-      updateProjectServerToggle(t.id, t.projectId);
-    });
-  } catch (e) {
-  }
-}
-function toggleServerShareOptIn(checked) {
-  const cta = document.getElementById("server-share-generate");
-  if (cta) cta.disabled = !checked;
-}
-async function generateServerShareLink() {
-  const optIn = document.getElementById("server-share-optin");
-  if (!optIn || !optIn.checked) return;
-  let did = "";
-  try {
-    const ir = await api2("/api/identity");
-    if (ir.ok) {
-      const ij = await ir.json().catch(() => ({}));
-      did = ij.user_id || "";
-    }
-  } catch (e) {
-  }
-  if (!did) {
-    showToast2("No se pudo leer la identidad del servidor", "error");
-    return;
-  }
-  let tailcatAddr = "";
-  let serverUrl = window.location.origin;
-  try {
-    const nr = await api2("/api/network/status");
-    if (nr.ok) {
-      const nj = await nr.json().catch(() => ({}));
-      tailcatAddr = nj.details && nj.details.tailcat_addr || nj.tailcat_addr || "";
-      const lanIp = nj.lan_ip || nj.details && nj.details.lan_ip || "";
-      const port = window.location.port || "9091";
-      if (lanIp) {
-        serverUrl = window.location.protocol + "//" + lanIp + ":" + port;
-      }
-    }
-  } catch (e) {
-  }
-  const payload = {
-    v: 1,
-    role: "Servidor",
-    server_url: serverUrl,
-    did,
-    name: currentUser && (currentUser.display_name || currentUser.username) || "Servidor",
-    tailcat_addr: tailcatAddr
+function serverShareDeps() {
+  return {
+    api: api2,
+    showToast: showToast2,
+    ConfirmationModal,
+    escapeHtml: escapeHtml5,
+    hubAdmissionCapabilities,
+    hubCapacityReason,
+    isProjectLockedState,
+    trapFocus,
+    releaseFocusTrap,
+    restoreFocus,
+    closeModal: closeModal2,
+    loadContacts,
+    loadDashboard,
+    getCurrentUser: () => currentUser,
+    getLastContactsCache: () => lastContactsCache,
+    setLastContactsCache: (v) => {
+      lastContactsCache = v;
+    },
+    getOpenTabs: () => openTabs,
+    getActiveTabId: () => activeTabId,
+    getTabStates: () => tabStates,
+    pollAcceptPullProgress,
+    setInterval,
+    clearInterval,
+    setTimeout
   };
-  const linkValue = SERVER_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
-  const link = document.getElementById("server-share-link");
-  if (link) link.value = linkValue;
-  const output = document.getElementById("server-share-output");
-  if (output) output.classList.remove("u-js-hidden");
-  output.style.display = "";
-  const copyBtn = document.getElementById("server-share-copy");
-  if (copyBtn) copyBtn.classList.remove("u-js-hidden");
-  copyBtn.style.display = "";
-  const cta = document.getElementById("server-share-generate");
-  if (cta) cta.disabled = true;
 }
-function copyServerShareLink() {
-  const input = document.getElementById("server-share-link");
-  if (!input || !input.value) return;
-  const doClose = () => {
-    setTimeout(() => closeModal2("server-share-modal"), 300);
-  };
-  copyToClipboard(input.value).then(() => {
-    showToast2("Enlace copiado", "success");
-    doClose();
-  }).catch(() => {
-    input.select();
-    showToast2("No se pudo copiar el enlace", "error");
-  });
+async function updateProjectServerToggle2(tabId, projectId) {
+  return updateProjectServerToggle(tabId, projectId, serverShareDeps());
+}
+async function revokeFromServer2(projectId, opts = {}) {
+  return revokeFromServer(projectId, opts, serverShareDeps());
+}
+function refreshOpenProjectServerToggles2() {
+  return refreshOpenProjectServerToggles(serverShareDeps());
+}
+function toggleServerShareOptIn2(checked) {
+  return toggleServerShareOptIn(checked);
+}
+async function generateServerShareLink2() {
+  return generateServerShareLink(serverShareDeps());
+}
+function copyServerShareLink2() {
+  return copyServerShareLink(serverShareDeps());
 }
 function showContactShareModal() {
   const modal = document.getElementById("contact-share-modal");
@@ -11377,7 +11676,7 @@ async function openProject(id, name) {
     if (btnForceSync) btnForceSync.style.display = authorityOpen ? "" : "none";
     const btnSendServer = document.getElementById(`pd-btn-send-server-${tabId}`);
     if (btnSendServer) btnSendServer.style.display = authorityOpen && matrixActionAllowed(capsOpen, "host") ? "" : "none";
-    if (authorityOpen) updateProjectServerToggle(tabId, id);
+    if (authorityOpen) updateProjectServerToggle2(tabId, id);
     filesCurrentPath = "/";
     tabStates[tabId].filesCurrentPath = "/";
     filesLoadDir();
@@ -11454,7 +11753,7 @@ function syncLockedUi(projectId, locked, explicitBtn) {
   });
   const tabKey = `project-${pid}`;
   if (tabStates && Object.prototype.hasOwnProperty.call(tabStates, tabKey)) {
-    updateProjectServerToggle(tabKey, pid);
+    updateProjectServerToggle2(tabKey, pid);
   }
 }
 async function lockProject(projectId, btnEl) {
@@ -11521,216 +11820,14 @@ async function forceSyncProject(projectId) {
     }
   }
 }
-async function sendToServer(projectId) {
-  const contactsResp = await api2("/api/contacts/");
-  if (!contactsResp.ok) {
-    showToast2("Error al cargar contactos", "error");
-    return;
-  }
-  const contacts = await contactsResp.json();
-  const serverContacts = (contacts || []).filter((c) => c.kind === "server" && c.verified_at && String(c.verified_at).trim() !== "");
-  if (serverContacts.length === 0) {
-    showToast2("No hay conexiones de custodio aceptadas. Acepta la conexi\xF3n antes de alojar un proyecto.", "warning");
-    return;
-  }
-  const capabilities = await hubAdmissionCapabilities(projectId);
-  const canHost = capabilities.can_host !== false;
-  const reason = hubCapacityReason(capabilities) || CAPACITY_WARNING_TEXT;
-  const capacityInfo = {
-    capacity_warning: !canHost,
-    can_host: canHost,
-    message: reason
-  };
-  const capacityWarningHtml = renderCapacityWarning(capacityInfo, escapeHtml5);
-  const disabledAttr = canHost ? "" : "disabled";
-  const serverOptions = serverContacts.map((c) => serverOptionHtml(c)).join("");
-  const modalHtml = `
-        <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
-            <div class="modal-content">
-                <h3 id="send-to-server-title">Enviar proyecto a servidor</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">Selecciona el servidor destino:</p>
-                ${capacityWarningHtml}
-                <div class="form-group">
-                    <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
-                        <option value="">-- Seleccionar servidor --</option>
-                        ${serverOptions}
-                    </select>
-                </div>
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" onclick="closeSendToServerModal()">Cancelar</button>
-                    <button class="btn btn-primary" onclick="confirmSendToServer(${projectId})" ${disabledAttr} title="${canHost ? "Enviar proyecto" : escapeHtml5(reason)}">Enviar</button>
-                </div>
-            </div>
-        </div>
-    `;
-  const existing = document.getElementById("send-to-server-modal");
-  if (existing) existing.remove();
-  document.body.insertAdjacentHTML("beforeend", modalHtml);
-  const modal = document.getElementById("send-to-server-modal");
-  const sendTrigger = document.activeElement;
-  if (sendTrigger && sendTrigger.id && modal) {
-    const mc = modal.querySelector(".modal-content");
-    if (mc) mc.dataset.triggerId = sendTrigger.id;
-  }
-  requestAnimationFrame(() => modal.classList.add("active"));
-  trapFocus(modal);
+async function sendToServer2(projectId) {
+  return sendToServer(projectId, serverShareDeps());
 }
-function closeSendToServerModal() {
-  const modal = document.getElementById("send-to-server-modal");
-  if (modal) {
-    releaseFocusTrap(modal);
-    modal.classList.remove("active");
-    const content = modal.querySelector(".modal-content");
-    const triggerId = content && content.dataset && content.dataset.triggerId;
-    if (triggerId) {
-      const trigger = document.getElementById(triggerId);
-      if (trigger) trigger.focus();
-    } else {
-      restoreFocus();
-    }
-    setTimeout(() => modal.remove(), 150);
-  }
+function closeSendToServerModal2() {
+  return closeSendToServerModal(serverShareDeps());
 }
-async function confirmSendToServer(projectId) {
-  const select = document.getElementById("send-to-server-select");
-  const serverContactId = select ? select.value : "";
-  if (!serverContactId) {
-    showToast2("Selecciona un servidor", "warning");
-    return;
-  }
-  closeSendToServerModal();
-  const contactsResp = await api2("/api/contacts/");
-  if (!contactsResp.ok) {
-    showToast2("Error al cargar contactos", "error");
-    return;
-  }
-  const contacts = await contactsResp.json();
-  const server = contacts.find((c) => String(c.id) === serverContactId);
-  if (!server || server.kind !== "server" || !server.verified_at || String(server.verified_at).trim() === "") {
-    showToast2("Solo se puede alojar en una conexi\xF3n de custodio aceptada.", "warning");
-    return;
-  }
-  if (!await ConfirmationModal.show(`Enviar proyecto a "${server.display_name}"?`, {
-    title: "Confirmar env\xEDo a servidor",
-    confirmText: "Enviar",
-    variant: "primary"
-  })) return;
-  try {
-    showToast2("Enviando proyecto al servidor...", "info");
-    const resp = await api2("/api/network/share", {
-      method: "POST",
-      body: JSON.stringify({
-        peer_server_url: server.server_url || "",
-        peer_tailcat_addr: server.tailcat_addr || "",
-        project_id: projectId,
-        folder_path: "/",
-        access: "rw"
-      })
-    });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      const hubReason = hubCapacityReason(err);
-      showToast2(hubReason || "Error al enviar: " + (err.error || resp.status), "error");
-      return;
-    }
-    const capacities = await hubAdmissionCapabilities(projectId);
-    if (capacities.can_host === false) {
-      showToast2(hubCapacityReason(capacities) || CAPACITY_WARNING_TEXT, "warning");
-    } else {
-      showToast2("Proyecto enviado; la autoridad decidir\xE1 si se aloja", "success");
-    }
-    pollForServerAcceptAndSync(projectId, serverContactId);
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function pollForServerAcceptAndSync(projectId, serverContactId) {
-  try {
-    const contactsResp = await api2("/api/contacts/");
-    if (contactsResp.ok) {
-      const contacts = await contactsResp.json().catch(() => []);
-      const serverContact = (contacts || []).find((c) => String(c.id) === String(serverContactId));
-      if (serverContact && serverContact.server_url) {
-        await api2("/api/remote-projects/own-register", {
-          method: "POST",
-          body: JSON.stringify({
-            project_id: projectId,
-            server_url: serverContact.server_url,
-            server_name: serverContact.display_name || ""
-          })
-        }).catch(() => {
-        });
-        try {
-          await loadContacts();
-        } catch (e) {
-        }
-        try {
-          refreshOpenProjectServerToggles();
-        } catch (e) {
-        }
-      }
-    }
-  } catch (e) {
-  }
-  const checkInterval = setInterval(async () => {
-    try {
-      const resp = await api2("/api/remote-projects");
-      if (!resp.ok) return;
-      const rows = await resp.json().catch(() => []);
-      const serverResp = await api2("/api/contacts/");
-      const server = serverResp.ok ? await serverResp.json().catch(() => []) : [];
-      const serverContact = (server || []).find((c) => String(c.id) === String(serverContactId));
-      if (!serverContact) return;
-      let rp = (rows || []).find(
-        (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
-      );
-      if (!rp) {
-        try {
-          await api2("/api/remote-projects/own-register", {
-            method: "POST",
-            body: JSON.stringify({
-              project_id: projectId,
-              server_url: serverContact.server_url,
-              server_name: serverContact.display_name || ""
-            })
-          }).catch(() => {
-          });
-          const resp2 = await api2("/api/remote-projects");
-          if (resp2.ok) {
-            const rows2 = await resp2.json().catch(() => []);
-            rp = (rows2 || []).find(
-              (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
-            );
-          }
-        } catch (e) {
-        }
-      }
-      if (rp) {
-        clearInterval(checkInterval);
-        try {
-          await loadContacts();
-        } catch (e) {
-        }
-        try {
-          refreshOpenProjectServerToggles();
-        } catch (e) {
-        }
-        try {
-          const tab = typeof openTabs !== "undefined" && Array.isArray(openTabs) ? openTabs.find((t) => t.type === "project" && t.projectId === projectId) : null;
-          if (tab && typeof updateProjectServerToggle === "function") {
-            updateProjectServerToggle(tab.id, projectId);
-          }
-        } catch (e) {
-        }
-        if (typeof pollAcceptPullProgress === "function") {
-          pollAcceptPullProgress(rp.id, serverContact.display_name || "Proyecto");
-        }
-      }
-    } catch (e) {
-      console.warn("pollForServerAcceptAndSync error:", e);
-    }
-  }, 2e3);
-  setTimeout(() => clearInterval(checkInterval), 2 * 60 * 1e3);
+async function confirmSendToServer2(projectId) {
+  return confirmSendToServer(projectId, serverShareDeps());
 }
 async function deleteProject() {
   if (!currentProject) return;
@@ -11749,7 +11846,7 @@ async function deleteProject() {
     if (hosted) {
       let revocationOK = false;
       try {
-        revocationOK = !!await revokeFromServer(currentProject.id, { skipConfirmation: true, silent: true });
+        revocationOK = !!await revokeFromServer2(currentProject.id, { skipConfirmation: true, silent: true });
       } catch (e) {
         revocationOK = false;
       }
@@ -13486,7 +13583,7 @@ function bindLeaveSharedProjectButtons(root, contactId) {
         `Quitar \xAB${projectName}\xBB del servidor?`,
         { title: "Quitar del servidor", confirmText: "Quitar", variant: "danger" }
       )) return;
-      await revokeFromServer(projectId);
+      await revokeFromServer2(projectId);
       try {
         await loadDashboard();
       } catch (_) {
@@ -13539,7 +13636,7 @@ async function loadContacts() {
     const contacts = await response.json();
     lastContactsCache = contacts || [];
     try {
-      refreshOpenProjectServerToggles();
+      refreshOpenProjectServerToggles2();
     } catch (e) {
     }
     if (countEl) countEl.textContent = contacts.length + " contacto" + (contacts.length !== 1 ? "s" : "");
@@ -15514,9 +15611,9 @@ window.submitAddContactDid = submitAddContactDid;
 window.showAddServerModal = showAddServerModal2;
 window.addServerFromLink = addServerFromLink2;
 window.showServerShareModal = showServerShareModal2;
-window.toggleServerShareOptIn = toggleServerShareOptIn;
-window.generateServerShareLink = generateServerShareLink;
-window.copyServerShareLink = copyServerShareLink;
+window.toggleServerShareOptIn = toggleServerShareOptIn2;
+window.generateServerShareLink = generateServerShareLink2;
+window.copyServerShareLink = copyServerShareLink2;
 window.showContactShareModal = showContactShareModal;
 window.toggleContactShareOptIn = toggleContactShareOptIn;
 window.generateContactLink = generateContactLink;
@@ -15586,10 +15683,10 @@ window.cancelGeneralInvite = cancelGeneralInvite;
 window.lockProject = lockProject;
 window.forceSyncProject = forceSyncProject;
 window.deleteProject = deleteProject;
-window.sendToServer = sendToServer;
-window.revokeFromServer = revokeFromServer;
-window.closeSendToServerModal = closeSendToServerModal;
-window.confirmSendToServer = confirmSendToServer;
+window.sendToServer = sendToServer2;
+window.revokeFromServer = revokeFromServer2;
+window.closeSendToServerModal = closeSendToServerModal2;
+window.confirmSendToServer = confirmSendToServer2;
 window.showPersistentPanel = showPersistentPanel;
 window.changeProjectLocation = changeProjectLocation;
 window.updateProfile = updateProfile;
