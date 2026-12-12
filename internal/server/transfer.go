@@ -9,43 +9,176 @@ import (
 
 // TransferState is the live progress of one remote-project sync operation
 // (push or pull), consumed by the dashboard via a polling endpoint.
+//
+// Extended additively (24.9-03): source/direction/metadata fields are added
+// alongside the existing per-rpID push/pull shape, which is preserved as the
+// default. Keyed per-transfer by id/source/direction/session_id when
+// available; legacy String(rpID) keying remains the default.
 type TransferState struct {
-	Phase     string    `json:"phase"`
-	Transport string    `json:"transport"` // "p2p" | "http" | ""
-	Path      string    `json:"path"`
-	Bytes     int64     `json:"bytes"`
-	Total     int64     `json:"total"`
-	StartedAt time.Time `json:"started_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Phase       string    `json:"phase"`
+	Transport   string    `json:"transport"` // "p2p" | "http" | ""
+	Path        string    `json:"path"`
+	Bytes       int64     `json:"bytes"`
+	Total       int64     `json:"total"`
+	StartedAt   time.Time `json:"started_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Source      string    `json:"source"`      // "remote_projects" | "server_push" | ...
+	Direction   string    `json:"direction"`   // "push" | "pull" | "upload" | "download" | ""
+	ProjectName string    `json:"project_name"`
+	Origin      string    `json:"origin"`
+	Destination string    `json:"destination"`
+	Server      string    `json:"server"`
+	ID          string    `json:"id"`          // canonical detailed id (defaults strconv.FormatInt(rpID,10))
+	Kind        string    `json:"kind"`
+	SessionID   string    `json:"session_id"`
+	Staged      bool      `json:"staged"`
+	Parked      bool      `json:"parked"`
+	RealAck     bool      `json:"real_ack"`
 }
 
 var (
 	transferMu sync.Mutex
-	transfers  = map[int64]TransferState{}
+	// Keyed by canonical id: legacy String(rpID) by default, or the detailed
+	// id/source/direction/session_id key when available.
+	transfers = map[string]TransferState{}
 )
 
-// ReportTransfer records byte progress; called from SyncClient.OnProgress.
-func ReportTransfer(rpID int64, phase, transport string, sent, total int64) {
+// defaultTransferKey returns the canonical key used to store/read a transfer:
+// the detailed id when available, else strconv.FormatInt(rpID,10).
+func defaultTransferKey(rpID int64, id string) string {
+	if id == "" {
+		return strconv.FormatInt(rpID, 10)
+	}
+	return id
+}
+
+// ReportTransferDetailed records real byte progress with full transfer
+// metadata and stores it keyed by id/source/direction/session_id when
+// available. Only real verified byte events at verified in/out points; no
+// fabricated bytes/success. real_ack requires canonical-tree ack.
+func ReportTransferDetailed(
+	rpID int64, phase, transport string, sent, total int64,
+	source, direction, projectName, origin, destination, server, id, kind, sessionID string,
+	staged, parked, realAck bool,
+) {
 	transferMu.Lock()
 	defer transferMu.Unlock()
-	st := transfers[rpID]
+
+	key := defaultTransferKey(rpID, id)
+	st := transfers[key]
+
 	if st.Phase != phase || time.Since(st.UpdatedAt) > time.Minute {
-		st = TransferState{Phase: phase, StartedAt: time.Now()}
+		st = TransferState{
+			Phase:        phase,
+			StartedAt:    time.Now(),
+			Source:       source,
+			Direction:    direction,
+			ProjectName:  projectName,
+			Origin:       origin,
+			Destination:  destination,
+			Server:       server,
+			ID:           id,
+			Kind:         kind,
+			SessionID:    sessionID,
+			Staged:       staged,
+			Parked:       parked,
+			RealAck:      realAck,
+		}
 	}
 	st.Transport = transport
 	st.Bytes, st.Total, st.UpdatedAt = sent, total, time.Now()
-	transfers[rpID] = st
+	st.Phase = phase
+	st.Source = source
+	st.Direction = direction
+	st.ProjectName = projectName
+	st.Origin = origin
+	st.Destination = destination
+	st.Server = server
+	st.ID = id
+	st.Kind = kind
+	st.SessionID = sessionID
+	st.Staged = staged
+	st.Parked = parked
+	st.RealAck = realAck
+
+	transfers[key] = st
+}
+
+// ReportTransfer records byte progress; called from SyncClient.OnProgress.
+// Thin wrapper around ReportTransferDetailed preserving the existing
+// signature and defaults (source='remote_projects', direction=phase,
+// session_id='').
+func ReportTransfer(rpID int64, phase, transport string, sent, total int64) {
+	ReportTransferDetailed(
+		rpID, phase, transport, sent, total,
+		"remote_projects", phase, "", "", "", "",
+		strconv.FormatInt(rpID, 10), "", "", false, false, false,
+	)
 }
 
 func ClearTransfer(rpID int64) {
 	transferMu.Lock()
-	delete(transfers, rpID)
+	delete(transfers, strconv.FormatInt(rpID, 10))
 	transferMu.Unlock()
+}
+
+// ClearTransferByKey removes a transfer stored under a detailed id/source/
+// direction/session_id key.
+func ClearTransferByKey(key string) {
+	transferMu.Lock()
+	delete(transfers, key)
+	transferMu.Unlock()
+}
+
+// transferStatusResponse builds the status payload emitted by both status
+// handlers: the legacy fields plus the extended metadata fields where present.
+func transferStatusResponse(st TransferState) map[string]interface{} {
+	resp := map[string]interface{}{
+		"active":    true,
+		"phase":     st.Phase,
+		"transport": st.Transport,
+		"bytes":     st.Bytes,
+		"total":     st.Total,
+		"started":   st.StartedAt,
+		"updated":   st.UpdatedAt,
+	}
+	if st.Source != "" {
+		resp["source"] = st.Source
+	}
+	if st.Direction != "" {
+		resp["direction"] = st.Direction
+	}
+	if st.ProjectName != "" {
+		resp["project_name"] = st.ProjectName
+	}
+	if st.Origin != "" {
+		resp["origin"] = st.Origin
+	}
+	if st.Destination != "" {
+		resp["destination"] = st.Destination
+	}
+	if st.Server != "" {
+		resp["server"] = st.Server
+	}
+	if st.ID != "" {
+		resp["id"] = st.ID
+	}
+	if st.Kind != "" {
+		resp["kind"] = st.Kind
+	}
+	if st.SessionID != "" {
+		resp["session_id"] = st.SessionID
+	}
+	resp["staged"] = st.Staged
+	resp["parked"] = st.Parked
+	resp["real_ack"] = st.RealAck
+	return resp
 }
 
 // handleTransferStatus answers GET /api/remote-projects/push/status?id=N for
 // the UI progress bar.
-func (s *Server) handleTransferStatus(w http.ResponseWriter, r *http.Request) {	if r.Method != "GET" {
+func (s *Server) handleTransferStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "GET" {
 		jsonError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
@@ -55,21 +188,13 @@ func (s *Server) handleTransferStatus(w http.ResponseWriter, r *http.Request) {	
 		return
 	}
 	transferMu.Lock()
-	st, ok := transfers[id]
+	st, ok := transfers[strconv.FormatInt(id, 10)]
 	transferMu.Unlock()
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"active": false})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"active":    true,
-		"phase":     st.Phase,
-		"transport": st.Transport,
-		"bytes":     st.Bytes,
-		"total":     st.Total,
-		"started":   st.StartedAt,
-		"updated":   st.UpdatedAt,
-	})
+	writeJSON(w, http.StatusOK, transferStatusResponse(st))
 }
 
 // handlePullStatus answers GET /api/remote-projects/pull/status?id=N for the
@@ -89,19 +214,11 @@ func (s *Server) handlePullStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	transferMu.Lock()
-	st, ok := transfers[id]
+	st, ok := transfers[strconv.FormatInt(id, 10)]
 	transferMu.Unlock()
 	if !ok || st.Phase != "pull" {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"active": false})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"active":    true,
-		"phase":     st.Phase,
-		"transport": st.Transport,
-		"bytes":     st.Bytes,
-		"total":     st.Total,
-		"started":   st.StartedAt,
-		"updated":   st.UpdatedAt,
-	})
+	writeJSON(w, http.StatusOK, transferStatusResponse(st))
 }
