@@ -42,7 +42,7 @@ import {
 function transferActionDeps() {
     return {
         ConfirmationModal, api, showToast, renderTransferPanelState,
-        collectLocalChanges, showTransferToast, hideTransferToast,
+        showTransferToast, hideTransferToast,
         pushResponseIndicatesCompletion, getParkingStateLabel,
         loadRemoteProjects, refreshPendingState, transferStore,
         showSyncCompletedToast, emitIncomingChanges, loadBackupList,
@@ -427,20 +427,6 @@ async function copyIdentityToken(ev) {
 async function getCurrentUserDID() {
     const identity = await fetchIdentity();
     return identity && identity.user_id ? identity.user_id : '';
-}
-
-// collectLocalChanges recoge los cambios locales pendientes para un proyecto remoto.
-// Devuelve un array de operaciones de cambio (create/update/delete/move).
-async function collectLocalChanges(remoteId) {
-    try {
-        const resp = await api(`/api/remote-projects/${remoteId}/local-changes`);
-        if (!resp.ok) return [];
-        const data = await resp.json();
-        return data.changes || [];
-    } catch (e) {
-        console.warn('[collectLocalChanges] failed:', e);
-        return [];
-    }
 }
 
 // 22.8-05 R10: "Acerca de" section fed by GET /api/version (real build

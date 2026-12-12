@@ -17,7 +17,7 @@ export async function pushRemoteChanges(id, deps) {
     deps.showTransferToast(id, 'push');
     let transferResult = null;
     try {
-        const changes = await deps.collectLocalChanges(id);
+        const changes = await collectLocalChanges(id, deps);
         const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: 'POST', timeout: 0, signal: deps.abortSignal });
 
         if (pushResp.ok) {
@@ -201,4 +201,21 @@ export function pushResponseIndicatesCompletion(pushResp, data) {
     // `PushChanges` returns without error; 202 is parking/retry/no-changes,
     // never completed `PushChanges`. `parked` remains parked, never `applied`.
     return responseStatus === 200;
+}
+
+// collectLocalChanges recoge los cambios locales pendientes para un proyecto remoto.
+// Devuelve un array de operaciones de cambio (create/update/delete/move).
+export async function collectLocalChanges(remoteId, deps = {}) {
+    if (!deps || typeof deps.api !== 'function') {
+        throw new TypeError('[transfer-actions] missing required dep: api');
+    }
+    try {
+        const resp = await deps.api(`/api/remote-projects/${remoteId}/local-changes`);
+        if (!resp.ok) return [];
+        const data = await resp.json();
+        return data.changes || [];
+    } catch (e) {
+        console.warn('[collectLocalChanges] failed:', e);
+        return [];
+    }
 }

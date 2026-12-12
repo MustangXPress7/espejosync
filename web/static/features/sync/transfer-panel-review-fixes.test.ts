@@ -370,6 +370,7 @@ describe('CR-02 push responses require real transfer completion evidence', () =>
 
 async function runPushRemoteChanges(status: number, data: Record<string, unknown>) {
 	const pushResponseSource = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
+	const collectSource = extractFunction(actionsSource, 'collectLocalChanges');
 	const pushSource = sliceBetween(actionsSource, 'export async function pushRemoteChanges', 'export async function pullRemoteChanges')
 		.replace(/^export\s+/m, '');
 	const pushResponseIndicatesCompletion = new Function(`${pushResponseSource}; return pushResponseIndicatesCompletion;`)();
@@ -380,7 +381,6 @@ async function runPushRemoteChanges(status: number, data: Record<string, unknown
 	const deps = {
 		ConfirmationModal: { show: async () => true },
 		showTransferToast: () => {},
-		collectLocalChanges: async () => [],
 		api: async () => ({ ok: true, status, json: async () => data }),
 		showToast: () => {},
 		getParkingStateLabel: () => 'parked',
@@ -391,7 +391,7 @@ async function runPushRemoteChanges(status: number, data: Record<string, unknown
 		pushResponseIndicatesCompletion,
 		transferStore: { state: {} },
 	};
-	const pushRemoteChanges = new Function(`${pushSource}; return pushRemoteChanges;`)();
+	const pushRemoteChanges = new Function(`${collectSource}\n${pushSource}; return pushRemoteChanges;`)();
 	await pushRemoteChanges(1, deps);
 	if (!transferResult) throw new Error('hideTransferToast was not called');
 	transferResult.created_at = typeof transferResult.created_at === 'string' ? transferResult.created_at : T(2);

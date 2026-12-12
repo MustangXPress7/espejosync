@@ -3446,7 +3446,7 @@ async function pushRemoteChanges(id, deps) {
   deps.showTransferToast(id, "push");
   let transferResult = null;
   try {
-    const changes = await deps.collectLocalChanges(id);
+    const changes = await collectLocalChanges(id, deps);
     const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: deps.abortSignal });
     if (pushResp.ok) {
       const data = await pushResp.json().catch(() => ({}));
@@ -3611,6 +3611,20 @@ function pushResponseIndicatesCompletion(pushResp, data) {
   if (payload.push_completed === true || payload.completed === true) return true;
   if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
   return responseStatus === 200;
+}
+async function collectLocalChanges(remoteId, deps = {}) {
+  if (!deps || typeof deps.api !== "function") {
+    throw new TypeError("[transfer-actions] missing required dep: api");
+  }
+  try {
+    const resp = await deps.api(`/api/remote-projects/${remoteId}/local-changes`);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return data.changes || [];
+  } catch (e) {
+    console.warn("[collectLocalChanges] failed:", e);
+    return [];
+  }
 }
 
 // web/static/features/sync/sync-toast-setting.js
@@ -7158,7 +7172,6 @@ function transferActionDeps() {
     api: api2,
     showToast: showToast2,
     renderTransferPanelState,
-    collectLocalChanges,
     showTransferToast,
     hideTransferToast,
     pushResponseIndicatesCompletion,
@@ -7331,17 +7344,6 @@ async function copyIdentityToken(ev) {
 async function getCurrentUserDID() {
   const identity = await fetchIdentity();
   return identity && identity.user_id ? identity.user_id : "";
-}
-async function collectLocalChanges(remoteId) {
-  try {
-    const resp = await api2(`/api/remote-projects/${remoteId}/local-changes`);
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    return data.changes || [];
-  } catch (e) {
-    console.warn("[collectLocalChanges] failed:", e);
-    return [];
-  }
 }
 async function loadAcercaDe() {
   const versionEl = document.getElementById("acerca-version");
