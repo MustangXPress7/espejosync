@@ -4484,15 +4484,24 @@ const transferStore = {
         }
     },
 
-    startPolling(id, phase) {
-        const key = String(id);
-        const prev = this.state[id] || {};
-        const startingNewAttempt = !this.state[id] || prev.active === false;
+    // Canonical store key: legacy String(rpId) by default; when the backend
+    // emits detailed source/direction/session_id, key by those so one row per
+    // transfer coexists with the legacy rpId row.
+    transferStoreKey(id, source, direction, sessionID) {
+        const rpKey = String(id);
+        if (!source && !direction && !sessionID) return rpKey;
+        return `${rpKey}|${source || ''}|${direction || ''}|${sessionID || ''}`;
+    },
+
+    startPolling(id, phase, source, direction, sessionID) {
+        const key = this.transferStoreKey(id, source, direction, sessionID);
+        const prev = this.state[key] || {};
+        const startingNewAttempt = !this.state[key] || prev.active === false;
         // Every transferStore.startPolling caller starts from clean per-attempt
         // evidence when a previous attempt is idle; never reuse stale ok/error.
         if (startingNewAttempt) resetTransferAttempt(key);
         if (startingNewAttempt) {
-            this.state[id] = {
+            const entry = {
                 ...prev,
                 active: true,
                 idle: false,
@@ -4501,8 +4510,12 @@ const transferStore = {
                 sawActive: false,
                 startedAt: Date.now(),
             };
+            if (source) entry.source = source;
+            if (direction) entry.direction = direction;
+            if (sessionID) entry.session_id = sessionID;
+            this.state[key] = entry;
         } else if (phase && prev.phase !== phase) {
-            this.state[id] = { ...prev, phase };
+            this.state[key] = { ...prev, phase };
         }
         if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
     },

@@ -73,8 +73,8 @@ describe('transferStore compound keying (24.9-03)', () => {
 
 	it('legacy rpId row and detailed compound row for the same project coexist; bytes not summed', () => {
 		const store = makeTransferStore();
-		store.startPolling(1, 'push', 'remote_projects', 'push', '');
-		store.startPolling(1, 'push', 'server_push', 'upload', 's1');
+		store.startPolling(1, 'push');   // legacy String(rpId) row
+		store.startPolling(1, 'push', 'server_push', 'upload', 's1'); // compound row
 		(store.state['1'] as Record<string, unknown>).bytes = 100;
 		(store.state['1|server_push|upload|s1'] as Record<string, unknown>).bytes = 50;
 		const keys = Object.keys(store.state).filter(k => k.startsWith('1'));
