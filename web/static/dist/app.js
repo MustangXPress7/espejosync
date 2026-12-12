@@ -4360,7 +4360,8 @@ async function loadPendingInboxPanel(deps = {}) {
     }
   } finally {
     inboxPanelLoading = false;
-    deps.refreshInboxBadge();
+    refreshInboxBadge(deps).catch(() => {
+    });
   }
 }
 function startInboxPolling(deps = {}) {
@@ -4370,7 +4371,7 @@ function startInboxPolling(deps = {}) {
     setInterval(() => {
       loadPendingInboxPanel(deps).catch(() => {
       });
-      deps.refreshInboxBadge().catch(() => {
+      refreshInboxBadge(deps).catch(() => {
       });
     }, 3e4);
   } catch (e) {
@@ -4720,6 +4721,24 @@ function renderPendingProjectShares(pending, deps = {}) {
     (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
     (id) => deps.serverMode ? deps.rejectShareDirect(id) : deps.rejectShare(id)
   );
+}
+async function refreshInboxBadge(deps = {}) {
+  if (typeof deps.api !== "function") {
+    throw new TypeError("[inbox-parking] missing required dep: api");
+  }
+  try {
+    const resp = await deps.api("/api/sync/inbox?count=1");
+    if (resp && resp.ok) {
+      const data = await resp.json();
+      const badge = document.getElementById("inbox-pending-badge");
+      if (badge) {
+        const n = data && typeof data.count === "number" ? data.count : 0;
+        badge.textContent = n > 0 ? "Inbox " + n : "";
+        badge.classList.toggle("hidden", n === 0);
+      }
+    }
+  } catch (e) {
+  }
 }
 
 // web/static/features/ui/app-tabs.js
@@ -8441,21 +8460,6 @@ async function saveDataFolder() {
 async function syncServerMode2() {
   return syncServerMode(serverConnectionsDeps());
 }
-async function refreshInboxBadge() {
-  try {
-    const resp = await api2("/api/sync/inbox?count=1");
-    if (resp && resp.ok) {
-      const data = await resp.json();
-      const badge = document.getElementById("inbox-pending-badge");
-      if (badge) {
-        const n = data && typeof data.count === "number" ? data.count : 0;
-        badge.textContent = n > 0 ? "Inbox " + n : "";
-        badge.classList.toggle("hidden", n === 0);
-      }
-    }
-  } catch (e) {
-  }
-}
 function inboxParkingDeps() {
   return {
     api: api2,
@@ -8481,7 +8485,6 @@ function inboxParkingDeps() {
     renderTransferToastState,
     emitIncomingChanges,
     ConfirmationModal,
-    refreshInboxBadge,
     cancelParkingEntry: cancelParkingEntry2,
     serverMode: serverMode2,
     lastContactsCache,
@@ -8543,7 +8546,7 @@ function tabsDeps() {
     // toggle at runtime (setServerMode). Same pattern as serverDashboardDeps().
     getServerMode: () => serverMode2,
     loadDashboard,
-    refreshInboxBadge,
+    refreshInboxBadge: () => refreshInboxBadge({ api: api2 }),
     loadParkingInTransitPanel: loadParkingInTransitPanel2,
     startParkingInTransitPolling: startParkingInTransitPolling2,
     loadPendingInboxPanel: loadPendingInboxPanel2,

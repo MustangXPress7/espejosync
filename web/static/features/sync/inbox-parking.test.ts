@@ -22,6 +22,7 @@ import {
     pendingShipmentKey,
     dedupePendingShipments,
     renderParkingEntry,
+    refreshInboxBadge,
     refreshPendingState,
     matchShareToContact,
     pendingShareCardHtml as reExportedCardHtml,
@@ -39,6 +40,7 @@ import {
 import { pendingShareCardHtml } from '../network/share-card.js';
 import { bindShareCardActions } from '../network/share-card.js';
 import { partitionPendingShares } from './pending-invites.js';
+import { loadTabData } from '../ui/app-tabs.js';
 
 const root = resolve(process.cwd());
 
@@ -235,6 +237,78 @@ describe('inbox-parking — dependency-bag behaviour', () => {
         await refreshPendingState({ api, loadDashboard, ...renderDeps } as any);
         expect(api).toHaveBeenCalledWith('/api/parking?view=pending');
         expect(loadDashboard).toHaveBeenCalledOnce();
+    });
+});
+
+describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
+    beforeEach(() => {
+        document.body.innerHTML = '<span id="inbox-pending-badge"></span>';
+        vi.restoreAllMocks();
+    });
+
+    it('paints "Inbox 3" without hidden when count is 3', async () => {
+        const api = vi.fn(async (url: string) => {
+            expect(url).toBe('/api/sync/inbox?count=1');
+            return jsonResponse({ count: 3 });
+        });
+        await refreshInboxBadge({ api } as any);
+        const badge = document.getElementById('inbox-pending-badge')!;
+        expect(badge.textContent).toBe('Inbox 3');
+        expect(badge.classList.contains('hidden')).toBe(false);
+    });
+
+    it('clears the text and adds hidden when count is 0', async () => {
+        const api = vi.fn(async () => jsonResponse({ count: 0 }));
+        await refreshInboxBadge({ api } as any);
+        const badge = document.getElementById('inbox-pending-badge')!;
+        expect(badge.textContent).toBe('');
+        expect(badge.classList.contains('hidden')).toBe(true);
+    });
+
+    it('leaves the badge intact on a non-ok response', async () => {
+        const badge = document.getElementById('inbox-pending-badge')!;
+        badge.textContent = 'Inbox 9';
+        const api = vi.fn(async () => ({
+            ok: false, status: 500, json: async () => ({ count: 0 }),
+        } as unknown as Response));
+        await refreshInboxBadge({ api } as any);
+        expect(badge.textContent).toBe('Inbox 9');
+        expect(badge.classList.contains('hidden')).toBe(false);
+    });
+
+    it('resolves without rejecting and leaves the badge intact when api throws', async () => {
+        const badge = document.getElementById('inbox-pending-badge')!;
+        badge.textContent = 'Inbox 9';
+        const api = vi.fn(async () => { throw new Error('network down'); });
+        await expect(refreshInboxBadge({ api } as any)).resolves.toBeUndefined();
+        expect(badge.textContent).toBe('Inbox 9');
+    });
+
+    it('rejects with the exact WR-03 TypeError when deps.api is missing', async () => {
+        await expect(refreshInboxBadge({} as any)).rejects.toThrow('[inbox-parking] missing required dep: api');
+    });
+
+    it('dashboard zero-arg path through the real loadTabData paints the badge via the adapter', async () => {
+        const fakeApi = vi.fn(async () => jsonResponse({ count: 3 }));
+        const loadDashboard = vi.fn();
+        const loadParkingInTransitPanel = vi.fn();
+        const startParkingInTransitPolling = vi.fn();
+        loadTabData('dashboard', {
+            getServerMode: () => false,
+            loadDashboard,
+            refreshInboxBadge: () => refreshInboxBadge({ api: fakeApi }),
+            loadParkingInTransitPanel,
+            startParkingInTransitPolling,
+        } as any);
+        await vi.waitFor(() => {
+            expect(document.getElementById('inbox-pending-badge')!.textContent).toBe('Inbox 3');
+        });
+        expect(fakeApi).toHaveBeenCalledTimes(1);
+        expect(fakeApi).toHaveBeenCalledWith('/api/sync/inbox?count=1');
+        expect(document.getElementById('inbox-pending-badge')!.classList.contains('hidden')).toBe(false);
+        expect(loadDashboard).toHaveBeenCalledTimes(1);
+        expect(loadParkingInTransitPanel).toHaveBeenCalledTimes(1);
+        expect(startParkingInTransitPolling).toHaveBeenCalledTimes(1);
     });
 });
 

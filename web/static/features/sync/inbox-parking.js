@@ -83,7 +83,7 @@ export async function loadPendingInboxPanel(deps = {}) {
     } finally {
         inboxPanelLoading = false;
         // El badge va con el panel: mismo fetch del inbox, misma frescura.
-        deps.refreshInboxBadge();
+        refreshInboxBadge(deps).catch(() => {});
     }
 }
 
@@ -93,7 +93,7 @@ export function startInboxPolling(deps = {}) {
     try {
         setInterval(() => {
             loadPendingInboxPanel(deps).catch(() => {});
-            deps.refreshInboxBadge().catch(() => {});
+            refreshInboxBadge(deps).catch(() => {});
         }, 30000);
     } catch (e) {
         inboxPollingStarted = false;
@@ -545,4 +545,24 @@ export function renderPendingProjectShares(pending, deps = {}) {
     bindShareCardActions(colEl,
         (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
         (id) => (deps.serverMode ? deps.rejectShareDirect(id) : deps.rejectShare(id)));
+}
+
+// Single home of the inbox badge: this module is the only owner of the count
+// fetch and the #inbox-pending-badge paint (moved verbatim from app.js).
+export async function refreshInboxBadge(deps = {}) {
+    if (typeof deps.api !== 'function') {
+        throw new TypeError('[inbox-parking] missing required dep: api');
+    }
+    try {
+        const resp = await deps.api('/api/sync/inbox?count=1');
+        if (resp && resp.ok) {
+            const data = await resp.json();
+            const badge = document.getElementById('inbox-pending-badge');
+            if (badge) {
+                const n = (data && typeof data.count === 'number') ? data.count : 0;
+                badge.textContent = n > 0 ? ('Inbox ' + n) : '';
+                badge.classList.toggle('hidden', n === 0);
+            }
+        }
+    } catch (e) { /* best effort */ }
 }

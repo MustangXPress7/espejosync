@@ -140,6 +140,7 @@ import {
     matchShareToContact as _matchShareToContact,
     renderPendingSharesInConexiones as _renderPendingSharesInConexiones,
     renderPendingProjectShares as _renderPendingProjectShares,
+    refreshInboxBadge,
 } from './features/sync/inbox-parking.js';
 // D-24.10-01 (tracer): project tabs + navigation extracted to app-tabs.js.
 // app.js imports the live tab-state bindings (openTabs/activeTabId/tabStates)
@@ -1633,23 +1634,6 @@ async function syncServerMode() { return _syncServerMode(serverConnectionsDeps()
 // that inject dependencies plus the window.* re-exposures below. There is no
 // second renderer, poller or event system left in app.js.
 
-// Badge del inbox: app.js sigue siendo su único dueño (lo usa loadTabData,
-// loadDashboard y el panel extraído vía la bolsa de dependencias).
-async function refreshInboxBadge() {
-    try {
-        const resp = await api('/api/sync/inbox?count=1');
-        if (resp && resp.ok) {
-            const data = await resp.json();
-            const badge = document.getElementById('inbox-pending-badge');
-            if (badge) {
-                const n = (data && typeof data.count === 'number') ? data.count : 0;
-                badge.textContent = n > 0 ? ('Inbox ' + n) : '';
-                badge.classList.toggle('hidden', n === 0);
-            }
-        }
-    } catch (e) { /* best effort */ }
-}
-
 function inboxParkingDeps() {
     return {
         api, showToast, escapeHtml, shortContactDID, bindDialogClose,
@@ -1660,7 +1644,7 @@ function inboxParkingDeps() {
         renderConnectionBlocks, renderConnectionBlocksState,
         renderServerDashboardState, renderTransferPanelState,
         renderTransferToastState, emitIncomingChanges, ConfirmationModal,
-        refreshInboxBadge, cancelParkingEntry,
+        cancelParkingEntry,
         serverMode, lastContactsCache,
         acceptShareDirect, showAcceptShareModal, rejectShareDirect, rejectShare,
     };
@@ -1701,7 +1685,7 @@ function tabsDeps() {
         // buttons capture this bag in long-lived closures, and serverMode can
         // toggle at runtime (setServerMode). Same pattern as serverDashboardDeps().
         getServerMode: () => serverMode,
-        loadDashboard, refreshInboxBadge, loadParkingInTransitPanel,
+        loadDashboard, refreshInboxBadge: () => refreshInboxBadge({ api }), loadParkingInTransitPanel,
         startParkingInTransitPolling, loadPendingInboxPanel, startInboxPolling,
         loadNetwork, loadAcercaDe, loadIdentityCard, loadContacts,
         loadIncomingShares, loadRemoteProjectTabData, loadProjectTabData,
