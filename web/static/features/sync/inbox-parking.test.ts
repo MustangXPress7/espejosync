@@ -389,3 +389,48 @@ describe('D-24.9-01 migration gate', () => {
         expect(cardContract).not.toContain('appSource.match(/pendingShareCardHtml');
     });
 });
+
+describe('D-24.12 migration gate (blocks 1-2)', () => {
+    const countDecl = (source: string, name: string) =>
+        (source.match(new RegExp('function ' + name, 'g')) || []).length;
+
+    it('moved helpers are single-home: 0 declarations in app.js, exactly 1 in their module', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const transferActions = readFileSync(resolve(root, 'web/static/features/sync/transfer-actions.js'), 'utf8');
+        const inboxParking = readFileSync(resolve(root, 'web/static/features/sync/inbox-parking.js'), 'utf8');
+
+        expect(countDecl(transferActions, 'pushResponseIndicatesCompletion')).toBe(1);
+        expect(countDecl(app, 'pushResponseIndicatesCompletion')).toBe(0);
+        expect(countDecl(transferActions, 'collectLocalChanges')).toBe(1);
+        expect(countDecl(app, 'collectLocalChanges')).toBe(0);
+        expect(countDecl(inboxParking, 'refreshInboxBadge')).toBe(1);
+        expect(countDecl(app, 'refreshInboxBadge')).toBe(0);
+    });
+
+    it('all fifteen window.* exposures of blocks 1-2 survive in app.js', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const names = [
+            'pushRemoteChanges', 'pullRemoteChanges', 'restoreBackup', 'downloadBackup', 'deleteBackup',
+            'renderPendingInboxEntries', 'loadPendingInboxPanel', 'startInboxPolling',
+            'loadParkingInTransitPanel', 'startParkingInTransitPolling', 'loadPendingShipments',
+            'openPendingPanel', 'closePendingPanel', 'openParkingPanel', 'cancelParkingEntry',
+        ];
+        for (const name of names) {
+            expect(app).toContain(`window.${name} = ${name};`);
+        }
+    });
+
+    it('tabsDeps badge entry is the zero-arg adapter, not the shorthand', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const seg = app.split('function tabsDeps()')[1].split('function switchTab')[0];
+        expect(seg).toContain('refreshInboxBadge: () => refreshInboxBadge({ api })');
+        expect(seg).not.toContain('loadDashboard, refreshInboxBadge,');
+    });
+
+    it('inbox-parking.js owns exactly 2 setInterval pollers and app.js none near loadPendingShipments', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const inboxParking = readFileSync(resolve(root, 'web/static/features/sync/inbox-parking.js'), 'utf8');
+        expect((inboxParking.match(/setInterval/g) || []).length).toBe(2);
+        expect(app).not.toContain('setInterval(() => { loadPendingShipments()');
+    });
+});
