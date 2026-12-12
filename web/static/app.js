@@ -6741,7 +6741,11 @@ async function reconcileCreatedProject(name, storage, id) {
         serverReachable = true;
         const list = await listResp.json().catch(() => []);
         matched = matchCreatedProject(list, { name, storage_path: storage, id });
-    } catch { /* server unreachable -> serverReachable stays false */ }
+    } catch (err) {
+        // The server answered (even non-2xx) -> reachable; only a real
+        // network failure leaves serverReachable=false -> "Error de conexión".
+        if (err && typeof err.status === 'number') serverReachable = true;
+    }
     if (matched) {
         await closeCreatedProject();
         showToast('Proyecto creado; ha tardado más de lo esperado', 'success');

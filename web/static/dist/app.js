@@ -10797,7 +10797,8 @@ async function reconcileCreatedProject(name, storage, id) {
     serverReachable = true;
     const list = await listResp.json().catch(() => []);
     matched = matchCreatedProject(list, { name, storage_path: storage, id });
-  } catch {
+  } catch (err) {
+    if (err && typeof err.status === "number") serverReachable = true;
   }
   if (matched) {
     await closeCreatedProject();
