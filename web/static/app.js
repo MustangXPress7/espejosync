@@ -166,6 +166,19 @@ import {
     updateUserDisplay as _updateUserDisplay,
     showProfileModal as _showProfileModal,
 } from './features/ui/app-modals.js';
+// D-24.10-03: server dashboard/panel helpers live in server-dashboard.js.
+// renderServerDashboardState is pure DOM and imported under its original
+// name; the stateful ones arrive _-prefixed and are exposed through the
+// serverDashboardDeps() wrappers further down. toggleClientSurfaces has no
+// app.js caller (only updateServerModeUI's body called it, now in the
+// module) and lives only there (INV-18). decideJoinMode was already in
+// join-mode-check.js and is not duplicated here.
+import {
+    renderServerDashboardState,
+    updateServerModeUI as _updateServerModeUI,
+    serverPanelForbidden as _serverPanelForbidden,
+    serverPanelAllowed as _serverPanelAllowed,
+} from './features/server/server-dashboard.js';
 // 22.12-07 (G-22.12-1-4 part 4a): the card general-invite contract lives
 // in its own pure module (DID-plus-address body, truthful toast decision);
 // esbuild inlines it into this bundle like share-card.
@@ -1294,86 +1307,23 @@ async function resetInstance() {
     return false;
 }
 
-// 23-Servidor: update UI based on server mode
-function updateServerModeUI() {
-    const badge = document.getElementById('server-mode-badge');
-    const dashboardServer = document.getElementById('dashboard-server-mode');
-    const configPlaceholder = document.getElementById('server-config-placeholder');
-    const dashboardNormal = document.querySelector('[data-tab-content="dashboard"] .dash-columns');
-    const revertSection = document.getElementById('server-revert-section');
-    const toggle = document.getElementById('server-mode-toggle');
-    const mgmt = document.getElementById('dashboard-server-mgmt');
-
-    if (serverMode) {
-        if (badge) badge.classList.remove('hidden');
-        if (dashboardServer) dashboardServer.classList.remove('hidden');
-        if (configPlaceholder) configPlaceholder.classList.remove('hidden');
-        if (dashboardNormal) dashboardNormal.classList.add('hidden');
-        if (revertSection) revertSection.classList.remove('hidden');
-        if (toggle) toggle.checked = true;
-        // 23.1-02 (D-04): la visibilidad de #dashboard-server-mgmt la decide
-        // loadServerDashboard (loading -> datos/empty -> error+reintento), asi
-        // que aquí no se fuerza show antes de cargar; solo se dispara la carga
-        // si el panel aún no está pintado.
-        const mgmtLoaded = mgmt && !mgmt.classList.contains('hidden');
-        if (!mgmtLoaded) loadServerDashboard();
-    } else {
-        if (badge) badge.classList.add('hidden');
-        if (dashboardServer) dashboardServer.classList.add('hidden');
-        if (configPlaceholder) configPlaceholder.classList.add('hidden');
-        if (dashboardNormal) dashboardNormal.classList.remove('hidden');
-        if (revertSection) revertSection.classList.add('hidden');
-        if (toggle) toggle.checked = false;
-        // 23.1-02: en modo cliente el bloque de gestión del servidor queda oculto.
-        if (mgmt) mgmt.classList.add('hidden');
-    }
-    toggleClientSurfaces();
+// D-24.10-03: updateServerModeUI / toggleClientSurfaces /
+// renderServerDashboardState live in features/server/server-dashboard.js.
+// app.js keeps only coordination: the serverDashboardDeps() bag (built at
+// call time so serverMode/serverModeKnown stay live) plus a thin wrapper
+// preserving the zero-arg signature used by setServerMode/syncServerMode.
+// renderServerDashboardState is imported under its original name (pure DOM);
+// toggleClientSurfaces has no app.js caller and lives only in the module.
+// No server-dashboard logic remains here (INV-18).
+function serverDashboardDeps() {
+    return {
+        getServerMode: () => serverMode,
+        getServerModeKnown: () => serverModeKnown,
+        loadServerDashboard,
+    };
 }
 
-// 23-Servidor: hide client-only surfaces when in server mode
-function toggleClientSurfaces() {
-    const surfaces = document.querySelectorAll('[data-client-surface]');
-    surfaces.forEach(el => {
-        if (serverMode) {
-            el.classList.add('hidden');
-            el.setAttribute('aria-hidden', 'true');
-        } else {
-            el.classList.remove('hidden');
-            el.removeAttribute('aria-hidden');
-        }
-    });
-}
-
-// 23.1-02 (D-04): estados visuales del panel de gestión del servidor.
-// 'loading' | 'ready' | 'error' — qué bloque se pinta dentro de
-// #dashboard-server-mgmt; la visibilidad del bloque la decide loadServerDashboard.
-function renderServerDashboardState(state, errorMessage) {
-    const loading = document.getElementById('servidor-loading');
-    const errorBox = document.getElementById('servidor-error');
-    const errorText = document.getElementById('servidor-error-text');
-    const uptime = document.getElementById('servidor-uptime');
-    const integrity = document.getElementById('servidor-integrity');
-    const placeholder = document.getElementById('servidor-placeholder');
-    const actions = document.getElementById('servidor-actions');
-    const show = (el, visible) => { if (el) el.style.display = visible ? '' : 'none'; };
-
-    show(loading, state === 'loading');
-    show(errorBox, state === 'error');
-    if (state === 'error' && errorText) {
-        errorText.textContent = errorMessage || 'No se pudo cargar el estado del servidor.';
-    }
-    if (state !== 'ready') {
-        // Sin datos pintados no se muestran filas con placeholder "-----".
-        show(uptime, false);
-        show(integrity, false);
-        show(placeholder, false);
-    } else {
-        // En 'ready' integridad y placeholder los decide loadServerDashboard
-        // según los datos recibidos; solo se muestran las filas fijas.
-        show(uptime, true);
-    }
-    show(actions, state !== 'loading');
-}
+function updateServerModeUI() { return _updateServerModeUI(serverDashboardDeps()); }
 
 // 23.1-02: evita el fetch duplicado cuando updateServerModeUI (arranque/vista
 // Conexión) y loadDashboard (tab Dashboard) se disparan casi a la vez.
@@ -1385,13 +1335,12 @@ let serverDashboardPending = false;
 // B7: el panel de servidor pertenece solo a un nodo custodio. `dataset.serverMode`
 // es la verdad publicada por syncServerMode; antes de resolver el rol tampoco se
 // publica el panel. Ninguna ruta de invitación/reintento puede saltarse este gate.
-function serverPanelForbidden() {
-    return document.body.dataset.serverMode === 'off' || (serverModeKnown && !serverMode);
-}
+// D-24.10-03 (T-24.10-03): the predicates live in server-dashboard.js; these
+// wrappers preserve the zero-arg signatures loadServerDashboard calls and pass
+// the gate state live via serverDashboardDeps() — the gate itself is unchanged.
+function serverPanelForbidden() { return _serverPanelForbidden(serverDashboardDeps()); }
 
-function serverPanelAllowed() {
-    return serverMode === true && document.body.dataset.serverMode !== 'off';
-}
+function serverPanelAllowed() { return _serverPanelAllowed(serverDashboardDeps()); }
 
 // 23-Servidor: populate the server-mode dashboard (projects, contacts, integrity)
 async function loadServerDashboard() {

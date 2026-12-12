@@ -5081,6 +5081,84 @@ function getCurrentUserName(deps = {}) {
   return currentUser2 ? currentUser2.display_name || currentUser2.username : "";
 }
 
+// web/static/features/server/server-dashboard.js
+function updateServerModeUI(deps = {}) {
+  const serverMode3 = deps.getServerMode ? deps.getServerMode() : false;
+  const badge = document.getElementById("server-mode-badge");
+  const dashboardServer = document.getElementById("dashboard-server-mode");
+  const configPlaceholder = document.getElementById("server-config-placeholder");
+  const dashboardNormal = document.querySelector('[data-tab-content="dashboard"] .dash-columns');
+  const revertSection = document.getElementById("server-revert-section");
+  const toggle = document.getElementById("server-mode-toggle");
+  const mgmt = document.getElementById("dashboard-server-mgmt");
+  if (serverMode3) {
+    if (badge) badge.classList.remove("hidden");
+    if (dashboardServer) dashboardServer.classList.remove("hidden");
+    if (configPlaceholder) configPlaceholder.classList.remove("hidden");
+    if (dashboardNormal) dashboardNormal.classList.add("hidden");
+    if (revertSection) revertSection.classList.remove("hidden");
+    if (toggle) toggle.checked = true;
+    const mgmtLoaded = mgmt && !mgmt.classList.contains("hidden");
+    if (!mgmtLoaded && deps.loadServerDashboard) deps.loadServerDashboard();
+  } else {
+    if (badge) badge.classList.add("hidden");
+    if (dashboardServer) dashboardServer.classList.add("hidden");
+    if (configPlaceholder) configPlaceholder.classList.add("hidden");
+    if (dashboardNormal) dashboardNormal.classList.remove("hidden");
+    if (revertSection) revertSection.classList.add("hidden");
+    if (toggle) toggle.checked = false;
+    if (mgmt) mgmt.classList.add("hidden");
+  }
+  toggleClientSurfaces(deps);
+}
+function toggleClientSurfaces(deps = {}) {
+  const serverMode3 = deps.getServerMode ? deps.getServerMode() : false;
+  const surfaces = document.querySelectorAll("[data-client-surface]");
+  surfaces.forEach((el) => {
+    if (serverMode3) {
+      el.classList.add("hidden");
+      el.setAttribute("aria-hidden", "true");
+    } else {
+      el.classList.remove("hidden");
+      el.removeAttribute("aria-hidden");
+    }
+  });
+}
+function renderServerDashboardState(state, errorMessage) {
+  const loading = document.getElementById("servidor-loading");
+  const errorBox = document.getElementById("servidor-error");
+  const errorText2 = document.getElementById("servidor-error-text");
+  const uptime = document.getElementById("servidor-uptime");
+  const integrity = document.getElementById("servidor-integrity");
+  const placeholder = document.getElementById("servidor-placeholder");
+  const actions = document.getElementById("servidor-actions");
+  const show = (el, visible) => {
+    if (el) el.style.display = visible ? "" : "none";
+  };
+  show(loading, state === "loading");
+  show(errorBox, state === "error");
+  if (state === "error" && errorText2) {
+    errorText2.textContent = errorMessage || "No se pudo cargar el estado del servidor.";
+  }
+  if (state !== "ready") {
+    show(uptime, false);
+    show(integrity, false);
+    show(placeholder, false);
+  } else {
+    show(uptime, true);
+  }
+  show(actions, state !== "loading");
+}
+function serverPanelForbidden(deps = {}) {
+  const serverModeKnown2 = deps.getServerModeKnown ? deps.getServerModeKnown() : false;
+  const serverMode3 = deps.getServerMode ? deps.getServerMode() : false;
+  return document.body.dataset.serverMode === "off" || serverModeKnown2 && !serverMode3;
+}
+function serverPanelAllowed(deps = {}) {
+  const serverMode3 = deps.getServerMode ? deps.getServerMode() : false;
+  return serverMode3 === true && document.body.dataset.serverMode !== "off";
+}
+
 // web/static/features/network/lan-fusion.js
 function contactLanHost(contact) {
   const url = contact && contact.server_url || "";
@@ -6455,7 +6533,7 @@ async function setServerMode2(enabled) {
       serverMode2 = enabled;
       serverModeKnown = true;
       document.body.dataset.serverMode = enabled ? "on" : "off";
-      updateServerModeUI();
+      updateServerModeUI2();
     } else {
       showToast2("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
     }
@@ -6636,81 +6714,26 @@ async function resetInstance() {
   }
   return false;
 }
-function updateServerModeUI() {
-  const badge = document.getElementById("server-mode-badge");
-  const dashboardServer = document.getElementById("dashboard-server-mode");
-  const configPlaceholder = document.getElementById("server-config-placeholder");
-  const dashboardNormal = document.querySelector('[data-tab-content="dashboard"] .dash-columns');
-  const revertSection = document.getElementById("server-revert-section");
-  const toggle = document.getElementById("server-mode-toggle");
-  const mgmt = document.getElementById("dashboard-server-mgmt");
-  if (serverMode2) {
-    if (badge) badge.classList.remove("hidden");
-    if (dashboardServer) dashboardServer.classList.remove("hidden");
-    if (configPlaceholder) configPlaceholder.classList.remove("hidden");
-    if (dashboardNormal) dashboardNormal.classList.add("hidden");
-    if (revertSection) revertSection.classList.remove("hidden");
-    if (toggle) toggle.checked = true;
-    const mgmtLoaded = mgmt && !mgmt.classList.contains("hidden");
-    if (!mgmtLoaded) loadServerDashboard();
-  } else {
-    if (badge) badge.classList.add("hidden");
-    if (dashboardServer) dashboardServer.classList.add("hidden");
-    if (configPlaceholder) configPlaceholder.classList.add("hidden");
-    if (dashboardNormal) dashboardNormal.classList.remove("hidden");
-    if (revertSection) revertSection.classList.add("hidden");
-    if (toggle) toggle.checked = false;
-    if (mgmt) mgmt.classList.add("hidden");
-  }
-  toggleClientSurfaces();
-}
-function toggleClientSurfaces() {
-  const surfaces = document.querySelectorAll("[data-client-surface]");
-  surfaces.forEach((el) => {
-    if (serverMode2) {
-      el.classList.add("hidden");
-      el.setAttribute("aria-hidden", "true");
-    } else {
-      el.classList.remove("hidden");
-      el.removeAttribute("aria-hidden");
-    }
-  });
-}
-function renderServerDashboardState(state, errorMessage) {
-  const loading = document.getElementById("servidor-loading");
-  const errorBox = document.getElementById("servidor-error");
-  const errorText2 = document.getElementById("servidor-error-text");
-  const uptime = document.getElementById("servidor-uptime");
-  const integrity = document.getElementById("servidor-integrity");
-  const placeholder = document.getElementById("servidor-placeholder");
-  const actions = document.getElementById("servidor-actions");
-  const show = (el, visible) => {
-    if (el) el.style.display = visible ? "" : "none";
+function serverDashboardDeps() {
+  return {
+    getServerMode: () => serverMode2,
+    getServerModeKnown: () => serverModeKnown,
+    loadServerDashboard
   };
-  show(loading, state === "loading");
-  show(errorBox, state === "error");
-  if (state === "error" && errorText2) {
-    errorText2.textContent = errorMessage || "No se pudo cargar el estado del servidor.";
-  }
-  if (state !== "ready") {
-    show(uptime, false);
-    show(integrity, false);
-    show(placeholder, false);
-  } else {
-    show(uptime, true);
-  }
-  show(actions, state !== "loading");
+}
+function updateServerModeUI2() {
+  return updateServerModeUI(serverDashboardDeps());
 }
 var serverDashboardLoading = false;
 var serverDashboardPending = false;
-function serverPanelForbidden() {
-  return document.body.dataset.serverMode === "off" || serverModeKnown && !serverMode2;
+function serverPanelForbidden2() {
+  return serverPanelForbidden(serverDashboardDeps());
 }
-function serverPanelAllowed() {
-  return serverMode2 === true && document.body.dataset.serverMode !== "off";
+function serverPanelAllowed2() {
+  return serverPanelAllowed(serverDashboardDeps());
 }
 async function loadServerDashboard() {
-  if (serverPanelForbidden()) {
+  if (serverPanelForbidden2()) {
     const forbiddenMgmt = document.getElementById("dashboard-server-mgmt");
     if (forbiddenMgmt) forbiddenMgmt.classList.add("hidden");
     serverDashboardPending = false;
@@ -6730,7 +6753,7 @@ async function loadServerDashboard() {
   const statProjects = document.getElementById("stat-server-projects");
   const statContacts = document.getElementById("stat-server-contacts");
   try {
-    if (mgmt && serverPanelAllowed()) mgmt.classList.remove("hidden");
+    if (mgmt && serverPanelAllowed2()) mgmt.classList.remove("hidden");
     renderServerDashboardState("loading");
     const [rpRes, integrityRes] = await Promise.all([
       api2("/api/remote-projects"),
@@ -6983,10 +7006,10 @@ async function loadServerDashboard() {
   } finally {
     serverDashboardLoading = false;
     const lateMgmt = document.getElementById("dashboard-server-mgmt");
-    if (serverPanelForbidden() && lateMgmt) lateMgmt.classList.add("hidden");
+    if (serverPanelForbidden2() && lateMgmt) lateMgmt.classList.add("hidden");
     if (serverDashboardPending) {
       serverDashboardPending = false;
-      if (!serverPanelForbidden()) loadServerDashboard().catch(() => {
+      if (!serverPanelForbidden2()) loadServerDashboard().catch(() => {
       });
     }
   }
@@ -7188,7 +7211,7 @@ async function syncServerMode() {
       serverModeKnown = true;
       document.body.dataset.serverMode = serverMode2 ? "on" : "off";
       setServerMode(serverMode2);
-      updateServerModeUI();
+      updateServerModeUI2();
       loadAutostartSetting();
       loadAutoSyncIntervalSetting();
       if (serverMode2) loadSyncToastSilenced();
