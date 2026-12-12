@@ -6,7 +6,7 @@
  * second renderer / poller. The app.js-slicing gates retargeted here keep the
  * same strength as before the move — no assertion is merely dropped.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -22,6 +22,7 @@ import {
     pendingShipmentKey,
     dedupePendingShipments,
     renderParkingEntry,
+    renderPendingProjectShares,
     refreshInboxBadge,
     refreshPendingState,
     matchShareToContact,
@@ -309,6 +310,71 @@ describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
         expect(loadDashboard).toHaveBeenCalledTimes(1);
         expect(loadParkingInTransitPanel).toHaveBeenCalledTimes(1);
         expect(startParkingInTransitPolling).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('inbox-parking — WR-01 live getters flip (24.12-02)', () => {
+    it('same bag without rebuild paints dash-projects first and servidor-projects after the flip', () => {
+        document.body.innerHTML = '<div id="dash-projects"></div><div id="servidor-projects"></div>';
+        const state = { serverMode: false, lastContactsCache: [] as unknown[] };
+        const bag = {
+            getServerMode: () => state.serverMode,
+            getLastContactsCache: () => state.lastContactsCache,
+            showAcceptShareModal: vi.fn(),
+            rejectShareDirect: vi.fn(),
+            rejectShare: vi.fn(),
+        };
+        const incoming = [{
+            id: 42, from_name: 'propi3', from_url: 'http://192.168.1.39:9595',
+            project_id: 1, project_name: 'ttttttttttt', folder_path: '/',
+            access: 'rw', status: 'pending', direction: 'in',
+        }];
+
+        renderPendingProjectShares(incoming as any, bag as any);
+        const dash = document.getElementById('dash-projects')!;
+        const servidor = document.getElementById('servidor-projects')!;
+        expect(dash.textContent).toContain('Invitaciones de proyecto');
+        expect(dash.querySelectorAll('.pending-project-share').length).toBeGreaterThan(0);
+
+        state.serverMode = true;
+        renderPendingProjectShares(incoming as any, bag as any);
+        expect(servidor.textContent).toContain('Invitaciones de proyecto');
+        expect(dash.querySelectorAll('.pending-project-share')).toHaveLength(0);
+    });
+});
+
+describe('inbox-parking — polling single-start pins (24.12-02)', () => {
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('startInboxPolling called twice starts exactly one 30s cycle', async () => {
+        vi.resetModules();
+        const fresh = await import('./inbox-parking.js');
+        document.body.innerHTML = '<div id="pending-inbox-list"></div><span id="inbox-pending-badge"></span>';
+        document.body.dataset.serverMode = 'off';
+        const api = vi.fn(async (url: string) =>
+            url === '/api/sync/inbox?count=1' ? jsonResponse({ count: 0 }) : jsonResponse([]));
+        vi.useFakeTimers();
+        fresh.startInboxPolling({ api } as any);
+        fresh.startInboxPolling({ api } as any);
+        await vi.advanceTimersByTimeAsync(30000);
+        const allCalls = api.mock.calls.filter(([url]) => url === '/api/sync/inbox?all=1');
+        expect(allCalls).toHaveLength(1);
+    });
+
+    it('startParkingInTransitPolling called twice starts exactly one 30s cycle', async () => {
+        vi.resetModules();
+        const fresh = await import('./inbox-parking.js');
+        document.body.innerHTML = '<div id="pending-shipments-list"></div>';
+        document.body.dataset.serverMode = 'off';
+        const api = vi.fn(async () => jsonResponse([]));
+        vi.useFakeTimers();
+        fresh.startParkingInTransitPolling({ api } as any);
+        fresh.startParkingInTransitPolling({ api } as any);
+        await vi.advanceTimersByTimeAsync(30000);
+        const parkingCalls = api.mock.calls.filter(([url]) => url === '/api/parking?view=pending');
+        expect(parkingCalls).toHaveLength(1);
     });
 });
 

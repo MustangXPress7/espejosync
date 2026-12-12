@@ -1645,7 +1645,7 @@ function inboxParkingDeps() {
         renderServerDashboardState, renderTransferPanelState,
         renderTransferToastState, emitIncomingChanges, ConfirmationModal,
         cancelParkingEntry,
-        serverMode, lastContactsCache,
+        getServerMode: () => serverMode, getLastContactsCache: () => lastContactsCache,
         acceptShareDirect, showAcceptShareModal, rejectShareDirect, rejectShare,
     };
 }

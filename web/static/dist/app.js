@@ -4595,16 +4595,18 @@ function matchShareToContact(share, contacts) {
 }
 function renderPendingSharesInConexiones(pending, deps = {}) {
   const pend = partitionPendingShares(pending).contactRequests;
+  const serverMode3 = typeof deps.getServerMode === "function" ? deps.getServerMode() : document.body.dataset.serverMode === "on";
+  const lastContactsCache2 = typeof deps.getLastContactsCache === "function" ? deps.getLastContactsCache() : [];
   const colEl = document.getElementById("dash-peers");
-  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && deps.serverMode) {
+  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode3) {
   }
   document.querySelectorAll(".contact-pending-share, .conexiones-pending-entry").forEach((el) => el.remove());
   if (pend.length === 0) return;
-  if (deps.serverMode) {
+  if (serverMode3) {
     const srvContacts = document.getElementById("servidor-contacts");
     if (srvContacts) {
       pend.forEach((s) => {
-        const c = matchShareToContact(s, deps.lastContactsCache);
+        const c = matchShareToContact(s, lastContactsCache2);
         const row = document.createElement("div");
         row.className = "dash-card connection-card contact-pending-share";
         row.dataset.shareId = s.id || 0;
@@ -4629,7 +4631,7 @@ function renderPendingSharesInConexiones(pending, deps = {}) {
       const srvContacts2 = document.getElementById("servidor-contacts");
       if (srvContacts2) {
         pend.forEach((s) => {
-          const c = matchShareToContact(s, deps.lastContactsCache);
+          const c = matchShareToContact(s, lastContactsCache2);
           const row = document.createElement("div");
           row.className = "dash-card connection-card contact-pending-share";
           row.dataset.shareId = s.id || 0;
@@ -4653,7 +4655,7 @@ function renderPendingSharesInConexiones(pending, deps = {}) {
   }
   if (colEl) {
     pend.forEach((s) => {
-      const c = matchShareToContact(s, deps.lastContactsCache);
+      const c = matchShareToContact(s, lastContactsCache2);
       const card = document.createElement("div");
       card.className = "dash-card connection-card contact-pending-share";
       card.dataset.shareId = s.id || 0;
@@ -4676,7 +4678,7 @@ function renderPendingSharesInConexiones(pending, deps = {}) {
   const srvContacts3 = document.getElementById("servidor-contacts");
   if (srvContacts3) {
     pend.forEach((s) => {
-      const c = matchShareToContact(s, deps.lastContactsCache);
+      const c = matchShareToContact(s, lastContactsCache2);
       const row = document.createElement("div");
       row.className = "dash-card connection-card contact-pending-share";
       row.dataset.shareId = s.id || 0;
@@ -4700,8 +4702,10 @@ function renderPendingProjectShares(pending, deps = {}) {
   document.querySelectorAll(".pending-project-share").forEach((el) => el.remove());
   const incoming = partitionPendingShares(pending).incomingProjects;
   if (incoming.length === 0) return;
-  const targetId = deps.serverMode ? "servidor-projects" : "dash-projects";
-  const colEl = document.getElementById(targetId) || document.getElementById(deps.serverMode ? "dash-projects" : "servidor-projects");
+  const serverMode3 = typeof deps.getServerMode === "function" ? deps.getServerMode() : document.body.dataset.serverMode === "on";
+  const lastContactsCache2 = typeof deps.getLastContactsCache === "function" ? deps.getLastContactsCache() : [];
+  const targetId = serverMode3 ? "servidor-projects" : "dash-projects";
+  const colEl = document.getElementById(targetId) || document.getElementById(serverMode3 ? "dash-projects" : "servidor-projects");
   if (!colEl) return;
   const heading = document.createElement("div");
   heading.className = "dash-column-group-title pending-project-share";
@@ -4719,7 +4723,7 @@ function renderPendingProjectShares(pending, deps = {}) {
   bindShareCardActions(
     colEl,
     (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
-    (id) => deps.serverMode ? deps.rejectShareDirect(id) : deps.rejectShare(id)
+    (id) => serverMode3 ? deps.rejectShareDirect(id) : deps.rejectShare(id)
   );
 }
 async function refreshInboxBadge(deps = {}) {
@@ -8486,8 +8490,8 @@ function inboxParkingDeps() {
     emitIncomingChanges,
     ConfirmationModal,
     cancelParkingEntry: cancelParkingEntry2,
-    serverMode: serverMode2,
-    lastContactsCache,
+    getServerMode: () => serverMode2,
+    getLastContactsCache: () => lastContactsCache,
     acceptShareDirect,
     showAcceptShareModal,
     rejectShareDirect,

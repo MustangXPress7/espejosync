@@ -401,9 +401,11 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
     // connection plus the authority's grant, never a second project invite.
     // Outgoing rows are this node's own waiting state and are not actionable.
     const pend = partitionPendingShares(pending).contactRequests;
+    const serverMode = typeof deps.getServerMode === 'function' ? deps.getServerMode() : document.body.dataset.serverMode === 'on';
+    const lastContactsCache = typeof deps.getLastContactsCache === 'function' ? deps.getLastContactsCache() : [];
     // Try normal dashboard column first
     const colEl = document.getElementById('dash-peers');
-    if (colEl && !colEl.closest('#dashboard-server-mode')?.classList.contains('hidden') && deps.serverMode) {
+    if (colEl && !colEl.closest('#dashboard-server-mode')?.classList.contains('hidden') && serverMode) {
         // In server mode, normal columns might be hidden; also try server dashboard
     }
 
@@ -413,13 +415,13 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
     if (pend.length === 0) return;
 
     // Try to insert into visible location
-    if (deps.serverMode) {
+    if (serverMode) {
         // In server mode, insert into server dashboard connections column
         // D-04: mix as normal member-row entries, not as a titled block at top
         const srvContacts = document.getElementById('servidor-contacts');
         if (srvContacts) {
             pend.forEach(s => {
-                const c = matchShareToContact(s, deps.lastContactsCache);
+                const c = matchShareToContact(s, lastContactsCache);
                 const row = document.createElement('div');
                 row.className = 'dash-card connection-card contact-pending-share';
                 row.dataset.shareId = s.id || 0;
@@ -443,7 +445,7 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
             const srvContacts2 = document.getElementById('servidor-contacts');
             if (srvContacts2) {
                 pend.forEach(s => {
-                    const c = matchShareToContact(s, deps.lastContactsCache);
+                    const c = matchShareToContact(s, lastContactsCache);
                     const row = document.createElement('div');
                     row.className = 'dash-card connection-card contact-pending-share';
                     row.dataset.shareId = s.id || 0;
@@ -467,7 +469,7 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
     if (colEl) {
         // Normal dashboard: mix as connection-card-shaped rows (D-04)
         pend.forEach(s => {
-            const c = matchShareToContact(s, deps.lastContactsCache);
+            const c = matchShareToContact(s, lastContactsCache);
             const card = document.createElement('div');
             card.className = 'dash-card connection-card contact-pending-share';
             card.dataset.shareId = s.id || 0;
@@ -493,7 +495,7 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
     const srvContacts3 = document.getElementById('servidor-contacts');
     if (srvContacts3) {
         pend.forEach(s => {
-            const c = matchShareToContact(s, deps.lastContactsCache);
+            const c = matchShareToContact(s, lastContactsCache);
             const row = document.createElement('div');
             row.className = 'dash-card connection-card contact-pending-share';
             row.dataset.shareId = s.id || 0;
@@ -522,9 +524,11 @@ export function renderPendingProjectShares(pending, deps = {}) {
     document.querySelectorAll('.pending-project-share').forEach(el => el.remove());
     const incoming = partitionPendingShares(pending).incomingProjects;
     if (incoming.length === 0) return;
+    const serverMode = typeof deps.getServerMode === 'function' ? deps.getServerMode() : document.body.dataset.serverMode === 'on';
+    const lastContactsCache = typeof deps.getLastContactsCache === 'function' ? deps.getLastContactsCache() : [];
 
-    const targetId = deps.serverMode ? 'servidor-projects' : 'dash-projects';
-    const colEl = document.getElementById(targetId) || document.getElementById(deps.serverMode ? 'dash-projects' : 'servidor-projects');
+    const targetId = serverMode ? 'servidor-projects' : 'dash-projects';
+    const colEl = document.getElementById(targetId) || document.getElementById(serverMode ? 'dash-projects' : 'servidor-projects');
     if (!colEl) return;
 
     const heading = document.createElement('div');
@@ -544,7 +548,7 @@ export function renderPendingProjectShares(pending, deps = {}) {
 
     bindShareCardActions(colEl,
         (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
-        (id) => (deps.serverMode ? deps.rejectShareDirect(id) : deps.rejectShare(id)));
+        (id) => (serverMode ? deps.rejectShareDirect(id) : deps.rejectShare(id)));
 }
 
 // Single home of the inbox badge: this module is the only owner of the count
