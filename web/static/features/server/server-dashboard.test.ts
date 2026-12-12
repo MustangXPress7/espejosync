@@ -150,6 +150,14 @@ describe('serverPanelForbidden / serverPanelAllowed (B7 gate, T-24.10-03)', () =
     it('known false with serverMode true and no off dataset: allowed (strict serverMode === true only)', () => {
         setDatasetMode(undefined);
 
+        // IN-02 (24.10 review): this combination is UNREACHABLE through the
+        // production wiring — syncServerMode sets serverMode and
+        // serverModeKnown together before any repaint (app.js), and
+        // setServerMode only runs after resolution. The assertion pins the
+        // verbatim predicate (strict `serverMode === true`, dataset !== 'off')
+        // as extracted; it is not a contract that an unknown role should see
+        // the panel. Do not "harden" the predicate here without revisiting
+        // the B7 gate deliberately.
         expect(serverPanelAllowed(makeDeps({ serverMode: true, serverModeKnown: false }))).toBe(true);
         // Truthy is not enough: the gate is strict === true, as before extraction.
         expect(serverPanelAllowed(makeDeps({ serverMode: 1, serverModeKnown: true }))).toBe(false);
