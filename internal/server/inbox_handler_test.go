@@ -160,3 +160,44 @@ func TestPushToServerReportsZeroBytesNotChangeCount(t *testing.T) {
 		t.Errorf("real_ack=%v, want false (parked; authority applies at review)", st.RealAck)
 	}
 }
+
+// TestPushToServerReportsProjectMetadata verifies the project metadata
+// (name and id) is still passed through to ReportTransferDetailed when the
+// byte count is honest zero, and that N changes never become N bytes.
+func TestPushToServerReportsProjectMetadata(t *testing.T) {
+	changes := []map[string]interface{}{
+		{"type": "upload", "path": "clip_a.mp4", "size": 42},
+		{"type": "move", "path": "clip_b.mp4"},
+		{"type": "delete", "path": "clip_c.mp4"},
+		{"type": "upload", "path": "clip_d.mp4", "size": 7},
+		{"type": "move", "path": "clip_e.mp4"},
+	}
+	rig := newPushToServerRig(t, "Otro Proyecto", changes)
+	defer rig.Database.Close()
+
+	getReport := captureReport(t)
+	h := &InboxHandler{Database: rig.Database}
+	rec := httptest.NewRecorder()
+	h.handlePushToServer(rec, rig.Request)
+
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("push-to-server = %d, want 202: %s", rec.Code, rec.Body.String())
+	}
+
+	st := getReport()
+	if st.Bytes != 0 {
+		t.Errorf("bytes=%d, want 0 (%d changes are not bytes)", st.Bytes, len(changes))
+	}
+	if st.Total != 0 {
+		t.Errorf("total=%d, want 0", st.Total)
+	}
+	if st.ProjectName != rig.ProjectName {
+		t.Errorf("project_name=%q, want %q", st.ProjectName, rig.ProjectName)
+	}
+	if st.ID != strconv.FormatInt(rig.ProjectID, 10) {
+		t.Errorf("id=%q, want %q", st.ID, strconv.FormatInt(rig.ProjectID, 10))
+	}
+	if st.Phase != "push" || st.Direction != "push" || st.Source != "inbox" {
+		t.Errorf("phase=%q direction=%q source=%q, want push/push/inbox", st.Phase, st.Direction, st.Source)
+	}
+}
