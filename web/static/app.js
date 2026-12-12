@@ -5394,14 +5394,12 @@ window.copyToClipboard = copyToClipboard;
 // 23.17-05: stable global name for the clipboard helper, matching the contract
 // the inline-handler inventory documented for copyToken in join.html.
 window.copyToken = copyToClipboard;
-window.toggleDropdown = toggleDropdown;
 window.showToast = showToast;
 // 23.17.1-07 (F8): único renderizador de toast registrado para los bundles
 // de features; `core/events.ts` ya no conoce el nombre global de la UI.
 // 23.17.1 (bug 3): los toasts NO alimentan el panel de alertas — ese era el
 // array en memoria que dejaba el contador sin entradas tras recargar.
 window.__espejoToastRenderer = (message, type) => showToast(message, type);
-window.closeModal = closeModal;
 window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal;
@@ -5422,11 +5420,7 @@ window.closeChangesModal = closeChangesModal;
 window.applyAlertsFilter = applyAlertsFilter;
 window.changeAlertsFilter = changeAlertsFilter;
 window.copyIdentityToken = copyIdentityToken;
-window.closeDropdown = closeDropdown;
-window.closeMobileUserMenu = closeMobileUserMenu;
-window.closeModal = closeModal;
 window.confirmShare = confirmShare;
-window.copyToClipboard = copyToClipboard;
 window.showAddServerModal = showAddServerModal;
 window.addServerFromLink = addServerFromLink;
 window.showServerShareModal = showServerShareModal;
@@ -5448,11 +5442,6 @@ window.closePendingPanel = closePendingPanel;
 window.openParkingPanel = openParkingPanel;
 window.cancelParkingEntry = cancelParkingEntry;
 window.onCancel = onCancel;
-window.showCreateProjectModal = showCreateProjectModal;
-window.showJoinProjectModal = showJoinProjectModal;
-window.showProfileModal = showProfileModal;
-window.toggleDropdown = toggleDropdown;
-window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.setServerMode = setServerMode;
 window.setSyncToastSilencedToggle = setSyncToastSilencedToggle;
 window.resetInstance = resetInstance;
@@ -5466,8 +5455,6 @@ window.saveDataFolder = saveDataFolder;
 window.refreshShareFolderSuggestions = refreshShareFolderSuggestions;
 window.closeSendToServerModal = closeSendToServerModal;
 window.confirmSendToServer = confirmSendToServer;
-window.updateProfile = updateProfile;
-window.isServerContact = isServerContact;
 
 // Handlers inline de index.html que faltaban en este bloque. Con los scripts
 // cargados como `type="module"`, una funcion de ambito de modulo no queda en
@@ -5491,9 +5478,6 @@ window.downloadIncoming = downloadIncoming;
 window.pullRemoteChanges = pullRemoteChanges;
 window.pushRemoteChanges = pushRemoteChanges;
 window.rejectShare = rejectShare;
-window.releaseFocusTrap = releaseFocusTrap;
-window.restoreFocus = restoreFocus;
-window.trapFocus = trapFocus;
 window.removeRemoteProject = removeRemoteProject;
 window.restoreBackup = restoreBackup;
 window.showAcceptShareModal = showAcceptShareModal;

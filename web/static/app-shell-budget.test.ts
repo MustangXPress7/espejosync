@@ -53,12 +53,17 @@ const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) 
 // functions 255, windowApp 125, productive on* 38) after the
 // projects/tabs/dashboard migration and the app-tabs zero-inline
 // conversion (final measured 7070 / 239 / 121 / 14).
+// 24.14-04 Task 3: lowered to the pre-declared P04 ceilings (lines 7500,
+// functions 190, windowApp 85, productive on* 30) after the
+// network/users/session migration (final measured 5488 / 189 / 78 / 8;
+// windowFeatures stays 7 — lock()'s redirect rides bare location.href so
+// no feature gained a window.* exposure).
 const BUDGET = {
-	lines: 8500,
-	functions: 255,
-	windowApp: 125,
+	lines: 7500,
+	functions: 190,
+	windowApp: 85,
 	windowFeatures: 7,
-	onStar: 38,
+	onStar: 30,
 	escapeHtml: 1,
 	apiLocal: 0,
 	indexInline: 0,
