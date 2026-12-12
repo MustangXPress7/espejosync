@@ -7,6 +7,7 @@ package server
 // registered (must not be used, D-24.9-18).
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -142,5 +143,93 @@ func TestRemoteProjectPushReportsTransfer(t *testing.T) {
 	}
 	if st.ID != strconv.FormatInt(int64(rp.ID), 10) {
 		t.Errorf("id=%q, want %q", st.ID, strconv.FormatInt(int64(rp.ID), 10))
+	}
+}
+
+// Regression coverage for WR-03 + WR-04 (24.9-13 gap closure): compound-key
+// lookup in the status endpoints and the ClearTransferByKey cleanup call site.
+
+// TestTransferStatusFindsCompoundKey: a transfer stored under a detailed
+// compound key (<rpID>|source|direction|session_id) must stay visible to
+// /api/remote-projects/{push,pull}/status?id=<rpID> via the compound-key
+// fallback, and pull/status must keep gating on the pull phase.
+func TestTransferStatusFindsCompoundKey(t *testing.T) {
+	srv := bootReadinessServer(t)
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+	cookieVal, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+	withCookie := func(req *http.Request) *http.Request {
+		req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookieVal})
+		return req
+	}
+	getStatus := func(kind, id string) *httptest.ResponseRecorder {
+		req := withCookie(httptest.NewRequest("GET", "/api/remote-projects/"+kind+"/status?id="+id, nil))
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	key := "910301|remote_projects|push|sess-1"
+	transfers[key] = TransferState{
+		Phase:       "push",
+		Transport:   "http",
+		Bytes:       42,
+		Total:       100,
+		Source:      "remote_projects",
+		Direction:   "push",
+		SessionID:   "sess-1",
+		ProjectName: "media",
+	}
+	defer ClearTransferByKey(key)
+
+	type status struct {
+		Active bool   `json:"active"`
+		Phase  string `json:"phase"`
+		Bytes  int64  `json:"bytes"`
+	}
+
+	// Compound key found through the legacy rpID query param.
+	var push status
+	if err := json.Unmarshal(getStatus("push", "910301").Body.Bytes(), &push); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if !push.Active || push.Phase != "push" || push.Bytes != 42 {
+		t.Errorf("push/status = %+v, want active push bytes 42", push)
+	}
+
+	// pull/status stays inactive for a push-phase entry (phase gate intact).
+	var pull struct {
+		Active bool `json:"active"`
+	}
+	if err := json.Unmarshal(getStatus("pull", "910301").Body.Bytes(), &pull); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if pull.Active {
+		t.Errorf("pull/status active=%v for push-phase entry, want false", pull.Active)
+	}
+}
+
+// TestClearTransferByKeyRemovesCompoundKeyedEntry: ClearTransferByKey deletes
+// the exact detailed key, covering the cleanup call site wired for WR-03.
+func TestClearTransferByKeyRemovesCompoundKeyedEntry(t *testing.T) {
+	key := "910302|bridge|push|sess-2"
+	transfers[key] = TransferState{
+		Phase:      "push",
+		Bytes:      7,
+		Total:      7,
+		Source:     "bridge",
+		Direction:  "push",
+		SessionID:  "sess-2",
+	}
+	ClearTransferByKey(key)
+	transferMu.Lock()
+	defer transferMu.Unlock()
+	if _, ok := transfers[key]; ok {
+		t.Fatalf("ClearTransferByKey(%q) did not remove the entry", key)
 	}
 }
