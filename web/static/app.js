@@ -80,7 +80,7 @@ import { isCancellableParkingEntry, renderCancelButton, getParkingSourceLabel, g
 import { decideJoinMode } from './features/server/join-mode-check.js';
 // 22.12-review (BL-02/BL-03): pure DOM-free escapers for sinks covered by
 // vitest; esbuild inlines this module into the bundle like shares-store.
-import { escapeText, escapeAttr } from './lib/escape.js';
+import { escapeText, escapeAttr, escapeHtml } from './lib/escape.js';
 // D-24.8-03 (wave 5): toast logic lives in ui/toast.js. esbuild inlines it
 // into this bundle; window.showToast below repoints to the imported function.
 import { showToast } from './ui/toast.js';
@@ -1942,7 +1942,7 @@ async function refreshProjectStorageSuggestions() {
         if (!resp.ok) { markProjectStorageExists(false); return; }
         const data = await resp.json();
         list.innerHTML = (data.directories || []).map(d =>
-            `<option value="${escapeHtml(d.path).replace(/"/g, '&quot;')}">`).join('');
+            `<option value="${escapeHtml(d.path)}">`).join('');
         markProjectStorageExists(!!data.exists);
     } catch (e) {
         if (e && e.name === 'AbortError') return; // superseded flight, stay silent
@@ -2021,7 +2021,7 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
         if (!resp.ok) { markBrowsePath(markId, false, st.allowMissing); return; }
         const data = await resp.json();
         list.innerHTML = (data.directories || []).map(d =>
-            `<option value="${escapeHtml(d.path).replace(/"/g, '&quot;')}">`).join('');
+            `<option value="${escapeHtml(d.path)}">`).join('');
         markBrowsePath(markId, !!data.exists, st.allowMissing);
     } catch (e) {
         if (e && e.name === 'AbortError') return; // superseded flight, stay silent
@@ -4799,12 +4799,6 @@ async function loadPendingDiff(changeId, containerId) {
     }
 }
 
-function escapeHtml(text) {
-    const div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
-}
-
 async function resolveConflict(changeId, projectId, resolution, btn) {
     // La clase del overlay es `conflict-modal-overlay`; `.conflict-modal` no
     // existe y closest() devolvía null -> TypeError al leer .parentElement.
@@ -6772,10 +6766,9 @@ function filesLoadDir() {
                 const icon = f.is_dir ? '\uD83D\uDCC1' : getFileIcon(f.name);
                 const dblclick = f.is_dir ? `ondblclick="filesNavigateTo('${f.path.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')"` : '';
                 const date = new Date(f.modified).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-                const escapedPath = escapeHtml(f.path).replace(/'/g, "\\'").replace(/"/g, '"');
                 const isSelected = selectedFiles.has(f.path);
                 return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} onchange="filesToggleRow('${activeTabId}', '${escapeHtml(f.path).replace(/'/g, "\\'")}', this)"></td>
+                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} onchange="filesToggleRow('${activeTabId}', '${escapeHtml(f.path).replace(/&#39;/g, "\\'")}', this)"></td>
                     <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
                     <td>${(() => { const kind = f.persistent_kind === 'project_file' ? 'Proyecto' : f.persistent_kind ? 'Persistente' : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })()}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
@@ -7212,9 +7205,7 @@ function showBulkEditModal(tabId) {
     if (list) {
         list.innerHTML = candidates.map(p => {
             const name = p.split('/').pop() || p;
-            // escapeHtml does not touch quotes, so close the attribute hole
-            // here: a path with a " must not be able to break out of value="".
-            const attrPath = escapeHtml(p).replace(/"/g, '&quot;');
+            const attrPath = escapeHtml(p);
             return `<label style="display:flex;align-items:center;gap:var(--space-2);cursor:pointer;">
                 <input type="checkbox" class="bulk-edit-file" value="${attrPath}" checked style="width:auto;">
                 <span>${escapeHtml(name)}</span>
@@ -8559,7 +8550,7 @@ async function refreshShareFolderSuggestions() {
         const files = await resp.json().catch(() => []);
         list.innerHTML = '<option value="/">'
             + (files || []).filter(f => f && f.is_dir).map(d =>
-                `<option value="${escapeHtml(d.path).replace(/"/g, '&quot;')}">`).join('');
+                `<option value="${escapeHtml(d.path)}">`).join('');
     } catch (e) { /* suggestions are a nicety; the server check decides */ }
 }
 
@@ -9621,7 +9612,7 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
                 // 22-14: every persistent resource is auto-synced, so the
                 // badge is unconditional (no per-row flag to consult).
                 const autoLabel = ' · <span class="persistent-autosync-on">Auto-sincronización activada</span>';
-                const attrPath = escapeHtml(r.resource_path).replace(/'/g, "\\'").replace(/"/g, '"');
+                const attrPath = escapeHtml(r.resource_path).replace(/&#39;/g, "\\'");
                 return `
                 <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">
                     <div class="member-info">

@@ -51,7 +51,7 @@ const BUDGET = {
 	windowApp: 172,
 	windowFeatures: 7,
 	onStar: 66,
-	escapeHtml: 6,
+	escapeHtml: 1,
 	apiLocal: 0,
 	indexInline: 0,
 } as const;

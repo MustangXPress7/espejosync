@@ -14,6 +14,8 @@
  * confirm.ts can resolve their own promise.
  */
 
+import { escapeHtml } from '../lib/escape.js';
+
 interface ModalOptions {
 	title: string;
 	content: string | HTMLElement;
@@ -144,12 +146,6 @@ export const closeModal = (modal?: HTMLElement) => {
 	const target = (modal || openModals[openModals.length - 1]?.modal) as HTMLDialogElement | undefined;
 	if (target) removeModal(target, false);
 };
-
-function escapeHtml(text: string): string {
-	const div = document.createElement('div');
-	div.textContent = text;
-	return div.innerHTML;
-}
 
 /**
  * Open a modal dialog

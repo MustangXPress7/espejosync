@@ -4,16 +4,11 @@
  * Every label derives from the /api/network/status payload; nothing invented.
  */
 
-// Pure escape for strings that reach innerHTML. The backend label can carry
-// node-environment text, so it is escaped at the only render boundary (D-12/A5).
-export function escapeHtml(value) {
-    return String(value == null ? '' : value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+// Pure escape for strings that reach innerHTML: the canonical complete
+// escapeHtml from lib/escape.js (24.14-01), re-exported for existing
+// consumers/tests of this module.
+import { escapeHtml } from '../../lib/escape.js';
+export { escapeHtml };
 
 // Pure: (mode, healthy) -> Spanish indicator label. Kept as a fallback copy
 // only; the canonical label now comes from active_route.label (D-08).

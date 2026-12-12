@@ -1,3 +1,14 @@
+// web/static/lib/escape.js
+function escapeText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 // web/static/ui/modal.js
 var openModals = [];
 function createModalElement(options) {
@@ -82,11 +93,6 @@ var closeModal = (modal) => {
   const target = modal || openModals[openModals.length - 1]?.modal;
   if (target) removeModal(target, false);
 };
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
-}
 function openModal2(options) {
   const modal = createModalElement(options);
   document.body.appendChild(modal);
@@ -2661,9 +2667,6 @@ function buildRelayConfirmMessage({ bindAddr, bindPort, vhostPort, allowPorts })
 }
 
 // web/static/features/network/status.js
-function escapeHtml2(value) {
-  return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
 function networkStatusText(mode, healthy) {
   switch (mode) {
     case "LAN":
@@ -2703,7 +2706,7 @@ function updateNetworkStatusIndicator(data) {
   const view = activeRouteView(data);
   const cssClass = ["lan", "tailcat", "relay"].includes(view.id) ? view.id : "error";
   indicator.classList.add(cssClass);
-  text.innerHTML = escapeHtml2(view.label);
+  text.innerHTML = escapeHtml(view.label);
   indicator.setAttribute("title", view.reason || view.label);
   lastUnifiedStatus = data;
 }
@@ -3708,7 +3711,7 @@ function parseRulesResponse(data) {
 function buildRulesBody(rules) {
   return { rules: parseRulesResponse(rules) };
 }
-function escapeHtml3(value) {
+function escapeHtml2(value) {
   const div = document.createElement("div");
   div.textContent = String(value ?? "");
   return div.innerHTML;
@@ -3716,10 +3719,10 @@ function escapeHtml3(value) {
 function extensionRulesControlHtml(rules = {}) {
   const entries = parseRulesResponse(rules);
   const rows = Object.keys(entries).sort().map((ext) => `
-        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml3(ext)}">
-            <code>${escapeHtml3(ext)}</code>
-            <span class="text-secondary">${escapeHtml3(APP_RULE_LABELS[entries[ext]])}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml3(ext)}" title="Quitar regla de ${escapeHtml3(ext)}">Quitar</button>
+        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
+            <code>${escapeHtml2(ext)}</code>
+            <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[entries[ext]])}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
         </li>`).join("");
   return `<div class="net-status-block" id="app-extension-rules-block">
     <div class="net-status-row"><span class="net-status-label">Reglas por extensi\xF3n (aplicaci\xF3n)</span></div>
@@ -3742,10 +3745,10 @@ function createExtensionRulesController({ root, api: api2, onSaved, onError, ini
     if (!list) return;
     const entries = Object.keys(confirmed).sort();
     list.innerHTML = entries.length ? entries.map((ext) => `
-                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml3(ext)}">
-                    <code>${escapeHtml3(ext)}</code>
-                    <span class="text-secondary">${escapeHtml3(APP_RULE_LABELS[confirmed[ext]])}</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml3(ext)}" title="Quitar regla de ${escapeHtml3(ext)}">Quitar</button>
+                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
+                    <code>${escapeHtml2(ext)}</code>
+                    <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[confirmed[ext]])}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
                 </li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
   }
   async function save(next) {
@@ -3824,7 +3827,7 @@ var MEMBER_ADDED_LABEL = "Se ha unido un miembro";
 function memberAddedLabel(memberName) {
   const nombre = typeof memberName === "string" ? memberName.trim() : "";
   if (!nombre) return MEMBER_ADDED_LABEL;
-  return `${escapeHtml4(nombre)} se ha unido a tu proyecto`;
+  return `${escapeHtml(nombre)} se ha unido a tu proyecto`;
 }
 function isCancellableCollabStage(entry) {
   if (!entry || !entry.source) return false;
@@ -3835,14 +3838,14 @@ function isCancellableCollabStage(entry) {
   if (source === "bridge_queues" && direction === "to_authority") return true;
   return false;
 }
-function parkingCancelButtonHtml(entry, escapeHtml6) {
+function parkingCancelButtonHtml(entry, escapeHtml3) {
   if (!entry || !isCancellableCollabStage(entry)) return "";
   const id = entry.raw_id ?? entry.id ?? "";
   const numericId = Number(id);
   if (!Number.isFinite(numericId) || numericId <= 0) return "";
-  const source = escapeHtml6(String(entry.source));
+  const source = escapeHtml3(String(entry.source));
   const stage = entry.source === "server_pending" ? "server_pending" : "bridge_queues";
-  const stageAttr = escapeHtml6(stage);
+  const stageAttr = escapeHtml3(stage);
   return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="Cancelar env\xEDo en etapa ${stage}">Cancelar</button>`;
 }
 function isCancellableParkingEntry(source, state) {
@@ -3866,9 +3869,6 @@ function getParkingSourceBadge(entry) {
   if (state === "applied") return "badge-success";
   if (state === "rejected" || state === "expired") return "badge-danger";
   return "badge-warning";
-}
-function escapeHtml4(text) {
-  return String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 var CHANGE_STATE_LABELS = Object.freeze({
   draft: "Borrador en el espacio de trabajo",
@@ -3965,7 +3965,7 @@ function getCapacityWarningText(info) {
 function renderCapacityWarning(info, escapeFn) {
   const text = getCapacityWarningText(info);
   if (!text) return "";
-  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml4;
+  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
   const rawDetail = info && typeof info.message === "string" ? info.message.trim() : "";
   const detail = rawDetail ? `<span class="capacity-warning-detail">${esc(rawDetail)}</span>` : "";
   return `<div class="capacity-warning" role="status" data-capacity-warning="true">${esc(text)}${detail}</div>`;
@@ -3974,9 +3974,9 @@ function renderCancelButton(entry) {
   if (!entry || !isCancellableParkingEntry(entry.source, entry.state)) {
     return "";
   }
-  const id = escapeHtml4(String(entry.raw_id ?? entry.id ?? ""));
-  const source = escapeHtml4(String(entry.source ?? ""));
-  const stage = escapeHtml4(String(entry.source ?? ""));
+  const id = escapeHtml(String(entry.raw_id ?? entry.id ?? ""));
+  const source = escapeHtml(String(entry.source ?? ""));
+  const stage = escapeHtml(String(entry.source ?? ""));
   return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="Cancelar este envio">Cancelar</button>`;
 }
 var WORKSPACE_COPY_LABELS = Object.freeze({
@@ -3998,7 +3998,7 @@ function getWorkspaceCopyLabel(entry) {
 }
 function renderWorkspaceCopiaRow(entry, escapeFn) {
   if (!isWorkspaceCopia(entry)) return "";
-  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml4;
+  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
   const id = esc(String(entry.raw_id ?? entry.id ?? ""));
   const path = esc(String(entry.path ?? entry.original_path ?? ""));
   const label = esc(getWorkspaceCopyLabel(entry));
@@ -4021,14 +4021,6 @@ function decideJoinMode(payload, targetHealth) {
     return { allow: true, level: "info", message: "Destino en modo servidor. Continuando con la uni\xF3n al proyecto..." };
   }
   return { allow: false, level: "warning", message: "Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto." };
-}
-
-// web/static/lib/escape.js
-function escapeText(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-function escapeAttr(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 // web/static/ui/toast.js
@@ -4354,7 +4346,7 @@ function renderPendingInboxEntries(entries, targetId = "pending-inbox-list", dep
     listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
     return;
   }
-  const escapeHtml6 = deps.escapeHtml;
+  const escapeHtml3 = deps.escapeHtml;
   const rows = entries.map((entry) => {
     const id = inboxEntryValue(entry, ["ID", "id"]);
     const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
@@ -4363,12 +4355,12 @@ function renderPendingInboxEntries(entries, targetId = "pending-inbox-list", dep
     const attempts = inboxEntryValue(entry, ["Attempts", "attempts"]);
     const createdAt = formatInboxTimestamp(inboxEntryValue(entry, ["CreatedAt", "created_at"]));
     return `<tr>
-            <td>${escapeHtml6(String(id !== void 0 ? id : "---"))}</td>
-            <td>${escapeHtml6(String(projectId !== void 0 ? projectId : "---"))}</td>
-            <td>${escapeHtml6(String(kind !== void 0 ? kind : "---"))}</td>
-            <td>${escapeHtml6(String(status !== void 0 ? status : "queued"))}</td>
-            <td>${escapeHtml6(String(attempts !== void 0 ? attempts : 0))}</td>
-            <td>${escapeHtml6(createdAt)}</td>
+            <td>${escapeHtml3(String(id !== void 0 ? id : "---"))}</td>
+            <td>${escapeHtml3(String(projectId !== void 0 ? projectId : "---"))}</td>
+            <td>${escapeHtml3(String(kind !== void 0 ? kind : "---"))}</td>
+            <td>${escapeHtml3(String(status !== void 0 ? status : "queued"))}</td>
+            <td>${escapeHtml3(String(attempts !== void 0 ? attempts : 0))}</td>
+            <td>${escapeHtml3(createdAt)}</td>
         </tr>`;
   }).join("");
   listEl.innerHTML = `<div class="table-wrap"><table class="table">
@@ -4429,24 +4421,24 @@ function normalizeParkingKind(kind) {
   return label || String(kind);
 }
 function renderParkingEntry(e, options = {}, deps = {}) {
-  const escapeHtml6 = deps.escapeHtml;
+  const escapeHtml3 = deps.escapeHtml;
   const project = e.project_name || "Proyecto " + e.project_id;
   const sourceLabel = deps.getParkingSourceLabel(e);
   const sourceBadge = deps.getParkingSourceBadge(e);
   const kind = normalizeParkingKind(e.kind);
-  const path = e.path ? " \xB7 " + escapeHtml6(e.path) : "";
-  const origin = e.origin ? " \xB7 " + escapeHtml6(e.origin) : "";
+  const path = e.path ? " \xB7 " + escapeHtml3(e.path) : "";
+  const origin = e.origin ? " \xB7 " + escapeHtml3(e.origin) : "";
   const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
   const dest = e.dest_did || e.recipient || "";
-  const destText = dest ? " \xB7 Para: " + escapeHtml6(deps.shortContactDID(String(dest))) : "";
+  const destText = dest ? " \xB7 Para: " + escapeHtml3(deps.shortContactDID(String(dest))) : "";
   const cancel = options.allowCancel !== false && deps.isCancellableParkingEntry(e.source, e.state) ? deps.renderCancelButton(e) : "";
   return `<div class="parking-row">
         <div class="parking-row-main">
-            <div class="parking-row-title">${escapeHtml6(project)} \xB7 ${escapeHtml6(kind)}${path}</div>
-            <div class="parking-row-meta">${escapeHtml6(sourceLabel)}${origin}${destText}${attempts} \xB7 ${escapeHtml6(formatParkingTime(e.created_at))}</div>
+            <div class="parking-row-title">${escapeHtml3(project)} \xB7 ${escapeHtml3(kind)}${path}</div>
+            <div class="parking-row-meta">${escapeHtml3(sourceLabel)}${origin}${destText}${attempts} \xB7 ${escapeHtml3(formatParkingTime(e.created_at))}</div>
         </div>
         <div class="parking-side">
-            <span class="badge ${sourceBadge}">${escapeHtml6(deps.getParkingStateLabel(e))}</span>
+            <span class="badge ${sourceBadge}">${escapeHtml3(deps.getParkingStateLabel(e))}</span>
             ${cancel}
         </div>
     </div>`;
@@ -7319,7 +7311,7 @@ function modalsDeps() {
     getCurrentProject: () => currentProject,
     resetInviteKnownMember,
     refreshProjectStorageSuggestions,
-    escapeHtml: escapeHtml5,
+    escapeHtml,
     releaseFocusTrap
   };
 }
@@ -8224,7 +8216,7 @@ function renderAppRulesList(rules) {
   if (!list) return;
   const labels = { persistent: "Persistente", project: "Proyecto" };
   const entries = Object.keys(rules || {}).sort();
-  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml5(ext)}"><code>${escapeHtml5(ext)}</code><span class="text-secondary">${escapeHtml5(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml5(ext)}" title="Quitar regla de ${escapeHtml5(ext)}">Quitar</button></li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button></li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
 }
 async function resetInstance() {
   const msg = "Resetear instancia: escribe RESET para confirmar. Se borrar\xE1n las copias custodiadas; se conservan las conexiones. Se crear\xE1 un backup en .espejosync/backup/pre-reset-<ts>.db.";
@@ -8259,7 +8251,7 @@ function serverDashboardDeps() {
     getTransferState: () => transferStore.state,
     loadServerDashboard: loadServerDashboard2,
     api: apiRaw,
-    escapeHtml: escapeHtml5,
+    escapeHtml,
     shortContactURL,
     shortContactDID,
     formatBytes,
@@ -8468,7 +8460,7 @@ function inboxParkingDeps() {
   return {
     api: apiRaw,
     showToast: showToast2,
-    escapeHtml: escapeHtml5,
+    escapeHtml,
     shortContactDID,
     bindDialogClose,
     renderCancelButton,
@@ -8635,7 +8627,7 @@ async function loadProjectTabData(tabId) {
         const { storage_path: storagePath } = project || {};
         const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
         const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicaci\xF3n" style="padding:1px 4px;font-size:var(--fs-xs);">\u{1F4C1}</button>';
-        storageEl.innerHTML = folderName ? `<span>${escapeHtml5(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span> ${changeBtn}`;
+        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span> ${changeBtn}`;
         storageEl.classList.remove("u-js-hidden");
         storageEl.style.display = "";
       }
@@ -8801,7 +8793,7 @@ async function refreshProjectStorageSuggestions() {
       return;
     }
     const data = await resp.json();
-    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml5(d.path).replace(/"/g, "&quot;")}">`).join("");
+    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
     markProjectStorageExists(!!data.exists);
   } catch (e) {
     if (e && e.name === "AbortError") return;
@@ -8863,7 +8855,7 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
       return;
     }
     const data = await resp.json();
-    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml5(d.path).replace(/"/g, "&quot;")}">`).join("");
+    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
     markBrowsePath(markId, !!data.exists, st.allowMissing);
   } catch (e) {
     if (e && e.name === "AbortError") return;
@@ -9106,7 +9098,7 @@ function serverShareDeps() {
     api: apiRaw,
     showToast: showToast2,
     ConfirmationModal,
-    escapeHtml: escapeHtml5,
+    escapeHtml,
     hubAdmissionCapabilities,
     hubCapacityReason,
     isProjectLockedState,
@@ -9351,7 +9343,7 @@ async function loadDashboard() {
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
-                                <span class="dash-card-name" title="${escapeHtml5(p.name)}">${escapeHtml5(p.name)}</span>
+                                <span class="dash-card-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
                                 ${roleBadge}
                                 ${lockBadge}
                                 ${serverToggleBtn}
@@ -9390,7 +9382,7 @@ async function loadDashboard() {
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
-                                <span class="dash-card-name" title="${escapeHtml5(rpTitle)}">${escapeHtml5(rpTitle)}</span>
+                                <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
                                 ${roleBadge}
                             </div>
                             <div class="dash-card-status">
@@ -9411,7 +9403,7 @@ async function loadDashboard() {
                             </button>
                         </div>
                     </div>
-                    <div class="dash-card-submeta">${escapeHtml5(metaParts.join(" \xB7 "))}</div>
+                    <div class="dash-card-submeta">${escapeHtml(metaParts.join(" \xB7 "))}</div>
                 </div>`;
       }).join("");
       projContainer.innerHTML = ownProjectsHtml + remoteProjectsHtml;
@@ -9439,18 +9431,18 @@ async function loadDashboard() {
         const host = (p.hostname || p.ip).replace(/'/g, "\\'");
         const peerDid = p.did || "";
         const knownContact = (peerContacts || []).find((c) => lanPeerFusesIntoContact(p, c)) || null;
-        const peerAction = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml5(peerDid)}" data-peer-name="${escapeHtml5(p.hostname || p.ip)}" onclick="addPeerAsContact(this)" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
-        const peerActionBtn = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml5(peerDid)}" data-peer-name="${escapeHtml5(p.hostname || p.ip)}" onclick="addPeerAsContact(this)" title="A\xF1adir este PC a tus contactos">A\xF1adir contacto</button>`;
+        const peerAction = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" onclick="addPeerAsContact(this)" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
+        const peerActionBtn = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" onclick="addPeerAsContact(this)" title="A\xF1adir este PC a tus contactos">A\xF1adir contacto</button>`;
         return `<div class="dash-card dash-peer-lean">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
-                                <span class="dash-card-name" style="font-weight:600;" title="${escapeHtml5(p.hostname || p.ip)}">${escapeHtml5(p.hostname || p.ip)}</span>
-                                <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml5(p.ip)}:${p.port}</span>
+                                <span class="dash-card-name" style="font-weight:600;" title="${escapeHtml(p.hostname || p.ip)}">${escapeHtml(p.hostname || p.ip)}</span>
+                                <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(p.ip)}:${p.port}</span>
                             </div>
                             <div class="dash-card-status">
-                                <span>v${escapeHtml5(p.version || "?")}</span>
-                                <span>Visto: ${escapeHtml5(lastSeen)}</span>
+                                <span>v${escapeHtml(p.version || "?")}</span>
+                                <span>Visto: ${escapeHtml(lastSeen)}</span>
                             </div>
                         </div>
                         <div class="dash-card-actions">
@@ -9555,13 +9547,13 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
     const vm = vmById.get(c.id);
     const shared = sharedByContactId.get(c.id);
     const model = vm || buildConnectionCardModel(c, shared, connByUser.get(c.id), void 0, displayContactName);
-    const displayName = escapeHtml5(model.displayName);
+    const displayName = escapeHtml(model.displayName);
     let lanHtml = "";
     const lanPeer = model.peer;
     if (lanPeer) {
       const lanHost = (lanPeer.hostname || lanPeer.ip || "").replace(/'/g, "\\'");
       const lanSeen = lanPeer.last_seen ? new Date(lanPeer.last_seen).toLocaleTimeString("es-ES") : "";
-      lanHtml = `<div class="contact-lan-row"><span class="label">En la red:</span> ${escapeHtml5(lanPeer.hostname || lanPeer.ip || "")}<span class="text-secondary text-xs"> ${escapeHtml5(lanPeer.ip || "")}${lanPeer.port ? ":" + lanPeer.port : ""}${lanSeen ? " \xB7 " + escapeHtml5(lanSeen) : ""}</span> <span class="text-secondary text-xs">En contactos \u2713</span></div>`;
+      lanHtml = `<div class="contact-lan-row"><span class="label">En la red:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || "")}<span class="text-secondary text-xs"> ${escapeHtml(lanPeer.ip || "")}${lanPeer.port ? ":" + lanPeer.port : ""}${lanSeen ? " \xB7 " + escapeHtml(lanSeen) : ""}</span> <span class="text-secondary text-xs">En contactos \u2713</span></div>`;
     }
     const isServerContactCard = (c.kind || "") === "server";
     const serverBadge = isServerContactCard ? '<span class="badge badge-info dash-role-badge">Servidor</span>' : "";
@@ -9578,7 +9570,7 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
                             ${serverBadge}
                         </div>
                         <div class="dash-card-status">
-                            <span style="color:${activity.active ? "var(--success)" : "var(--text-secondary)"};">${escapeHtml5(activity.text)}</span>
+                            <span style="color:${activity.active ? "var(--success)" : "var(--text-secondary)"};">${escapeHtml(activity.text)}</span>
                         </div>
                     </div>
                     <div class="dash-card-actions">
@@ -9697,7 +9689,7 @@ function renderMyUsers(contacts) {
   }
   grid.innerHTML = contacts.map(
     (c) => `<div class="dash-card">
-            <div class="dash-card-title">${escapeHtml5(String(c.display_name || c.username || ""))}</div>
+            <div class="dash-card-title">${escapeHtml(String(c.display_name || c.username || ""))}</div>
             <div class="dash-card-meta">Contacto directo</div>
         </div>`
   ).join("");
@@ -9711,7 +9703,7 @@ function renderAllUsers() {
   }
   grid.innerHTML = users.map(
     (u) => `<div class="dash-card">
-            <div class="dash-card-title">${escapeHtml5(String(u.username || ""))}</div>
+            <div class="dash-card-title">${escapeHtml(String(u.username || ""))}</div>
             <div class="dash-card-meta"><span class="badge ${u.confirmed ? "badge-success" : "badge-warning"}">${u.confirmed ? "Activo" : "Pendiente"}</span></div>
             <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
                 <button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id})">Eliminar</button>
@@ -10959,14 +10951,14 @@ async function loadBackupList(id) {
       listEl.innerHTML = renderEmptyState({ message: "Sin copias en el espacio de trabajo." });
       return;
     }
-    const workspaceRows = (data.workspace_copies || []).map((c) => renderWorkspaceCopiaRow(c, escapeHtml5)).join("");
+    const workspaceRows = (data.workspace_copies || []).map((c) => renderWorkspaceCopiaRow(c, escapeHtml)).join("");
     listEl.innerHTML = workspaceRows + backups.map((b) => {
       const restoredBadge = b.decision === "restored" ? '<span class="badge-ready">Restaurado</span>' : "";
       const keepBothBadge = b.decision === "keep_both" ? '<span class="badge-conflict">local</span>' : "";
       return `<div class="incoming-item">
                     <div class="incoming-item-info">
-                        <span class="incoming-item-label">${escapeHtml5(b.original_path)}${b.size ? " \xB7 " + humanSize(b.size) : ""}${restoredBadge}${keepBothBadge} \xB7 <span class="badge badge-secondary">${escapeHtml5(copyLabel)}</span></span>
-                        <span style="font-size:var(--fs-sm);color:var(--text-secondary);">${escapeHtml5(b.category || "")}${b.created_at ? " \xB7 " + new Date(b.created_at).toLocaleString() : ""}</span>
+                        <span class="incoming-item-label">${escapeHtml(b.original_path)}${b.size ? " \xB7 " + humanSize(b.size) : ""}${restoredBadge}${keepBothBadge} \xB7 <span class="badge badge-secondary">${escapeHtml(copyLabel)}</span></span>
+                        <span style="font-size:var(--fs-sm);color:var(--text-secondary);">${escapeHtml(b.category || "")}${b.created_at ? " \xB7 " + new Date(b.created_at).toLocaleString() : ""}</span>
                     </div>
                     <span class="incoming-item-actions">
                         <button class="btn btn-primary btn-sm" onclick="restoreBackup(${b.id}, ${id})">Restaurar</button>
@@ -11057,7 +11049,7 @@ function renderDiffInto(container, data) {
     container.innerHTML = '<div class="diff-container">' + inner.diff.map((line) => {
       const cls = line.type === "delete" ? "diff-line delete" : line.type === "insert" ? "diff-line insert" : "diff-line";
       const prefix = line.type === "delete" ? "\u2212" : line.type === "insert" ? "+" : " ";
-      return `<div class="${cls}"><span class="diff-line-prefix">${prefix}</span>${escapeHtml5(line.value)}</div>`;
+      return `<div class="${cls}"><span class="diff-line-prefix">${prefix}</span>${escapeHtml(line.value)}</div>`;
     }).join("") + "</div>";
     return;
   }
@@ -11071,7 +11063,7 @@ function renderDiffInto(container, data) {
                     <tr><td>Existe</td><td>${l.exists ? "S\xED" : "No"}</td><td>${o.exists === false ? "No" : "S\xED"}</td></tr>
                     <tr><td>Tama\xF1o</td><td>${l.exists ? humanSize(l.size) : "N/A"}</td><td>${o.size != null ? humanSize(o.size) : "N/A"}</td></tr>
                     <tr><td>Hash (SHA-256)</td><td style="font-family:monospace;font-size:var(--fs-xs);">${l.hash || "N/A"}</td><td style="font-family:monospace;font-size:var(--fs-xs);">${o.hash || "N/A"}</td></tr>
-                    <tr><td>Acci\xF3n</td><td>\u2014</td><td>${escapeHtml5(o.action || "")}</td></tr>
+                    <tr><td>Acci\xF3n</td><td>\u2014</td><td>${escapeHtml(o.action || "")}</td></tr>
                 </tbody>
             </table>
         `;
@@ -11087,7 +11079,7 @@ async function loadConflictDiff(changeId, projectId) {
     if (!resp.ok) throw new Error("Failed to load diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml5(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadConflictDiff(changeId, projectId);
   }
@@ -11100,15 +11092,10 @@ async function loadPendingDiff(changeId, containerId) {
     if (!resp.ok) throw new Error("No se pudo cargar el diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml5(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadPendingDiff(changeId, containerId);
   }
-}
-function escapeHtml5(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
 }
 async function resolveConflict(changeId, projectId, resolution, btn) {
   const overlay = btn.closest(".conflict-modal-overlay");
@@ -11142,7 +11129,7 @@ async function resolveConflict(changeId, projectId, resolution, btn) {
   }
 }
 function showOwnerConflictModal(changeId, projectId, path) {
-  const safePath = escapeHtml5(path);
+  const safePath = escapeHtml(path);
   const overlay = document.createElement("div");
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
@@ -11401,7 +11388,7 @@ function showRelocationWarning(location2) {
   overlay.innerHTML = `
         <div class="modal-content">
             <h3 id="reloc-warn-title">Cambiar ubicaci\xF3n del proyecto</h3>
-            <p class="text-secondary text-sm">Se apuntar\xE1 ${escapeHtml5(name)} a <code class="font-mono text-xs">${escapeHtml5(location2)}</code>. <strong>No se mueve ning\xFAn fichero</strong>: solo cambia la ruta servida.</p>
+            <p class="text-secondary text-sm">Se apuntar\xE1 ${escapeHtml(name)} a <code class="font-mono text-xs">${escapeHtml(location2)}</code>. <strong>No se mueve ning\xFAn fichero</strong>: solo cambia la ruta servida.</p>
             <p class="text-secondary text-sm"><strong>La app se va a cerrar. Mueve la carpeta a mano a la nueva ruta y vuelve a abrir EspejoSync.</strong></p>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" data-action="cancel">Cancelar</button>
@@ -11653,7 +11640,7 @@ async function openProject(id, name) {
     if (storageEl) {
       const { storage_path: storagePath } = project || {};
       const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
-      storageEl.innerHTML = folderName ? `<span>${escapeHtml5(folderName)}</span>` : '<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span>';
+      storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span>` : '<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span>';
       storageEl.classList.remove("u-js-hidden");
       storageEl.style.display = "";
     }
@@ -11912,16 +11899,16 @@ async function loadMembersSidebar(tabId) {
         return true;
       }).map((m) => {
         const rawName = m.display_name || m.username || "";
-        const displayName = escapeHtml5(rawName);
-        const folderPath = escapeHtml5(m.folder_path);
+        const displayName = escapeHtml(rawName);
+        const folderPath = escapeHtml(m.folder_path);
         const isOwnerRow = m.user_id === project.owner_id;
-        const accessLabel = escapeHtml5(isOwnerRow ? "Propietario" : "Colaborador");
-        const avatarInitial = escapeHtml5(rawName ? rawName.charAt(0).toUpperCase() : "");
+        const accessLabel = escapeHtml(isOwnerRow ? "Propietario" : "Colaborador");
+        const avatarInitial = escapeHtml(rawName ? rawName.charAt(0).toUpperCase() : "");
         const isCurrentUser = m.user_id === currentUser.id;
         const originInvite = (invites || []).find((inv) => inv.used_by === m.user_id);
         let originChip = "";
         if (originInvite) {
-          const when = originInvite.used_at ? escapeHtml5(formatLastChecked(originInvite.used_at)) : "";
+          const when = originInvite.used_at ? escapeHtml(formatLastChecked(originInvite.used_at)) : "";
           originChip = `<div class="member-origin">De invitaci\xF3n${when ? ` \xB7 usada ${when}` : ""}</div>`;
         }
         let actionHtml = "";
@@ -11955,9 +11942,9 @@ async function loadMembersSidebar(tabId) {
         const token = inv.token;
         const serverUrl = inv.server_url || "";
         const shareLink = serverUrl ? `${serverUrl}/join?join_token=${encodeURIComponent(token)}` : token;
-        const folderPath = escapeHtml5(inv.folder_path);
+        const folderPath = escapeHtml(inv.folder_path);
         const accessLabel = "Colaborador";
-        const expires = escapeHtml5(formatLastChecked(inv.expires_at));
+        const expires = escapeHtml(formatLastChecked(inv.expires_at));
         const pending = !inv.used && new Date(inv.expires_at) > /* @__PURE__ */ new Date();
         let stateChip = '<span class="text-muted">Usada</span>';
         if (pending) {
@@ -11965,13 +11952,13 @@ async function loadMembersSidebar(tabId) {
         } else if (!inv.used) {
           stateChip = '<span class="badge-pending">Vencida</span>';
         }
-        const copyBtn = pending ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml5(shareLink)}" title="Copiar enlace de invitaci\xF3n">Copiar enlace</button>` : "";
+        const copyBtn = pending ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="Copiar enlace de invitaci\xF3n">Copiar enlace</button>` : "";
         const deleteBtn = pending ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="Borrar esta invitaci\xF3n pendiente">Borrar</button>` : "";
         let usedTrail = "";
         if (inv.used && (inv.used_by || inv.used_at)) {
           const consumer = inv.used_by ? (members || []).find((m) => m.user_id === inv.used_by) : null;
-          const who = consumer ? escapeHtml5(consumer.display_name || consumer.username) : inv.used_by ? `usuario ${escapeHtml5(String(inv.used_by))}` : "";
-          const when = inv.used_at ? escapeHtml5(formatLastChecked(inv.used_at)) : "";
+          const who = consumer ? escapeHtml(consumer.display_name || consumer.username) : inv.used_by ? `usuario ${escapeHtml(String(inv.used_by))}` : "";
+          const when = inv.used_at ? escapeHtml(formatLastChecked(inv.used_at)) : "";
           const parts = [];
           if (who) parts.push(`usada por ${who}`);
           if (when) parts.push(when);
@@ -12006,8 +11993,8 @@ async function loadMembersSidebar(tabId) {
         const firstChangeId = s.changeIds && s.changeIds[0] || 0;
         const numericChangeId = Number(firstChangeId);
         const validChangeId = Number.isInteger(numericChangeId) && numericChangeId > 0 ? numericChangeId : 0;
-        const label = membershipPendingLinkHtml(s, escapeHtml5);
-        const displayName = escapeHtml5(shortContactDID(s.did) || s.did);
+        const label = membershipPendingLinkHtml(s, escapeHtml);
+        const displayName = escapeHtml(shortContactDID(s.did) || s.did);
         html += `
                 <div class="member-row membership-pending-row" data-change-id="${validChangeId}">
                     <div class="member-info">
@@ -12015,8 +12002,8 @@ async function loadMembersSidebar(tabId) {
                         <div class="member-folder">${label}</div>
                     </div>
                     <div class="invite-actions">
-                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml5(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
-                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml5(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
+                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
+                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
                     </div>
                 </div>
                 `;
@@ -12025,8 +12012,8 @@ async function loadMembersSidebar(tabId) {
     if (authorityMembers && known && known.length > 0) {
       html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Conexiones viables</h4>';
       html += known.map((m) => {
-        const displayName = escapeHtml5(m.display_name || m.username);
-        const origin = escapeHtml5(m.project_name || "");
+        const displayName = escapeHtml(m.display_name || m.username);
+        const origin = escapeHtml(m.project_name || "");
         const avatarInitial = displayName ? displayName.charAt(0).toUpperCase() : "";
         return `
                 <div class="member-row">
@@ -12220,9 +12207,9 @@ async function loadProjectExclusions() {
     const capsExclusions = await projectActionCapabilities(currentProject.id);
     const authorityExclusions = hasMatrixAuthority(capsExclusions, currentProject.id);
     listEl.innerHTML = exclusions.map((ex) => {
-      const path = escapeHtml5(ex.resource_path || "");
-      const reason = ex.reason ? `<span class="pd-exclusion-reason">${escapeHtml5(ex.reason)}</span> \xB7 ` : "";
-      const when = escapeHtml5(formatLastChecked(ex.created_at));
+      const path = escapeHtml(ex.resource_path || "");
+      const reason = ex.reason ? `<span class="pd-exclusion-reason">${escapeHtml(ex.reason)}</span> \xB7 ` : "";
+      const when = escapeHtml(formatLastChecked(ex.created_at));
       const undo = authorityExclusions && matrixActionAllowed(capsExclusions, "exclude") ? `<button class="btn btn-secondary btn-sm" onclick="revertProjectExclusion(${ex.id})">Re-incluir</button>` : "";
       return `
                 <div class="pd-exclusion-row">
@@ -12284,14 +12271,14 @@ async function loadProjectTrash() {
     }
     const days = payload.retention_days || 7;
     listEl.innerHTML = items.map((it) => {
-      const path = escapeHtml5(it.original_path || "");
-      const when = escapeHtml5(formatLastChecked(it.trashed_at));
-      const size = it.size ? `<span class="pd-trash-size">${escapeHtml5(formatBytes(it.size))}</span> \xB7 ` : "";
+      const path = escapeHtml(it.original_path || "");
+      const when = escapeHtml(formatLastChecked(it.trashed_at));
+      const size = it.size ? `<span class="pd-trash-size">${escapeHtml(formatBytes(it.size))}</span> \xB7 ` : "";
       return `
                 <div class="pd-trash-row">
                     <div class="pd-trash-info">
                         <div class="pd-trash-path">${path}</div>
-                        <div class="pd-trash-meta">${size}<span class="pd-trash-time">${when}</span> \xB7 se elimina en ${escapeHtml5(String(days))} d\xEDas</div>
+                        <div class="pd-trash-meta">${size}<span class="pd-trash-time">${when}</span> \xB7 se elimina en ${escapeHtml(String(days))} d\xEDas</div>
                     </div>
                     <div class="pd-trash-actions">
                         <button class="btn btn-secondary btn-sm" onclick="restoreTrashItem(${it.id})">Restaurar</button>
@@ -12591,14 +12578,14 @@ async function showCollaboratorLogs(userId) {
     const activities = data.activities || [];
     const rows = activities.map((a) => {
       const ts = a.created_at ? new Date(a.created_at).toLocaleString("es-ES") : "\u2014";
-      const action = escapeHtml5(a.action || "");
-      const path = escapeHtml5(a.path || "");
-      const details = escapeHtml5(a.details || "");
+      const action = escapeHtml(a.action || "");
+      const path = escapeHtml(a.path || "");
+      const details = escapeHtml(a.details || "");
       return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${ts}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${action}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${path}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);font-size:var(--fs-xs);color:var(--text-secondary);">${details}</td></tr>`;
     }).join("");
     const content = `
             <div style="padding:var(--space-2);">
-                <div style="margin-bottom:var(--space-1);font-weight:600;">Actividad de <span style="font-weight:normal;">${escapeHtml5(userName)}</span></div>
+                <div style="margin-bottom:var(--space-1);font-weight:600;">Actividad de <span style="font-weight:normal;">${escapeHtml(userName)}</span></div>
                 <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
                     <thead>
                         <tr style="text-align:left;color:var(--text-secondary);border-bottom:1px solid var(--border);">
@@ -12612,7 +12599,7 @@ async function showCollaboratorLogs(userId) {
                 </table>
             </div>`;
     openModal({
-      title: "Logs \u2014 " + escapeHtml5(userName),
+      title: "Logs \u2014 " + escapeHtml(userName),
       content,
       size: "lg"
     });
@@ -12765,11 +12752,10 @@ function filesLoadDir() {
       const icon = f.is_dir ? "\u{1F4C1}" : getFileIcon(f.name);
       const dblclick = f.is_dir ? `ondblclick="filesNavigateTo('${f.path.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')"` : "";
       const date = new Date(f.modified).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
-      const escapedPath = escapeHtml5(f.path).replace(/'/g, "\\'").replace(/"/g, '"');
       const isSelected = selectedFiles.has(f.path);
-      return `<tr ${dblclick} data-file-path="${escapeHtml5(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} onchange="filesToggleRow('${activeTabId}', '${escapeHtml5(f.path).replace(/'/g, "\\'")}', this)"></td>
-                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml5(f.name)}</span></td>
+      return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
+                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} onchange="filesToggleRow('${activeTabId}', '${escapeHtml(f.path).replace(/&#39;/g, "\\'")}', this)"></td>
+                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
                     <td>${(() => {
         const kind = f.persistent_kind === "project_file" ? "Proyecto" : f.persistent_kind ? "Persistente" : "";
         return kind ? `${getFileType(f)} \xB7 ${kind}` : getFileType(f);
@@ -12790,7 +12776,7 @@ function filesLoadDir() {
     filesUpdateBulkBar();
   }).catch((e) => {
     console.error("filesLoadDir error:", e);
-    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + escapeHtml5(e.message || e), action: { variant: "outline", onclick: "filesLoadDir()", text: "Reintentar" }, colspan: 6 });
+    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + escapeHtml(e.message || e), action: { variant: "outline", onclick: "filesLoadDir()", text: "Reintentar" }, colspan: 6 });
   });
   filesUpdateBreadcrumb();
 }
@@ -13217,11 +13203,11 @@ function showBulkEditModal(tabId) {
   if (list) {
     list.innerHTML = candidates.map((p) => {
       const name = p.split("/").pop() || p;
-      const attrPath = escapeHtml5(p).replace(/"/g, "&quot;");
+      const attrPath = escapeHtml(p);
       return `<label style="display:flex;align-items:center;gap:var(--space-2);cursor:pointer;">
                 <input type="checkbox" class="bulk-edit-file" value="${attrPath}" checked style="width:auto;">
-                <span>${escapeHtml5(name)}</span>
-                <span class="text-secondary text-xs">${escapeHtml5(p)}</span>
+                <span>${escapeHtml(name)}</span>
+                <span class="text-secondary text-xs">${escapeHtml(p)}</span>
             </label>`;
     }).join("");
   }
@@ -13523,17 +13509,17 @@ function renderSharedProjects(data, contact) {
     const action = actionFor ? actionFor(p) : "";
     return `
                             <li class="shared-project-item" data-project-id="${p.id}">
-                                <span class="shared-project-name">${escapeHtml5(p.name || "Proyecto #" + p.id)}</span>
-                                ${role ? `<span class="shared-project-role">${escapeHtml5(role)}</span>` : ""}
-                                <span class="shared-project-status${activity.active ? " active" : ""}">${escapeHtml5(activity.text)}</span>
+                                <span class="shared-project-name">${escapeHtml(p.name || "Proyecto #" + p.id)}</span>
+                                ${role ? `<span class="shared-project-role">${escapeHtml(role)}</span>` : ""}
+                                <span class="shared-project-status${activity.active ? " active" : ""}">${escapeHtml(activity.text)}</span>
                                 ${action}
                             </li>`;
   }).join("")}
             </ul>
         </div>`;
-  const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-project-name="${escapeHtml5(p.name || "")}" title="Desvincularse de este proyecto (el contacto se conserva)">Desvincularse</button>`;
+  const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name || "")}" title="Desvincularse de este proyecto (el contacto se conserva)">Desvincularse</button>`;
   if (isServer) {
-    const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-project-name="${escapeHtml5(p.name || "")}" title="Quitar este proyecto del servidor">Quitar del servidor</button>`;
+    const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name || "")}" title="Quitar este proyecto del servidor">Quitar del servidor</button>`;
     return `<div class="contact-shared-projects">
             ${section("Proyectos de los que es propietario", theirs, "propietario", revokeHostedAction)}
             ${section("Proyectos a los que tiene acceso", mine, "colaborador")}
@@ -13547,17 +13533,17 @@ function renderSharedProjects(data, contact) {
 function renderContactHub(contact, shared) {
   if (!contact) return "";
   const verifyBadge = contact.did ? contact.verified_at ? ' <span class="badge-verified">verificado</span>' : ' <span class="badge-pending">sin verificar</span>' : "";
-  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml5(contact.did)}">${escapeHtml5(shortContactDID(contact.did))}</code>${verifyBadge}</div>` : "";
-  const serverRow = contact.server_url ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml5(contact.server_url)}">${escapeHtml5(shortContactURL(contact.server_url))}</code></div>` : "";
-  const tailcatRow = contact.tailcat_addr ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml5(contact.tailcat_addr)}">${escapeHtml5(shortContactURL(contact.tailcat_addr))}</code></div>` : "";
+  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>` : "";
+  const serverRow = contact.server_url ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>` : "";
+  const tailcatRow = contact.tailcat_addr ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>` : "";
   const conn = contact.remote_user_id > 0 ? lastConnectionsCache.get(contact.remote_user_id) : void 0;
   let connRows = "";
   if (conn) {
-    const origins = (conn.origin_projects || []).map((p) => escapeHtml5(p.name));
-    const targets = (conn.targets || []).map((p) => escapeHtml5(p.name));
+    const origins = (conn.origin_projects || []).map((p) => escapeHtml(p.name));
+    const targets = (conn.targets || []).map((p) => escapeHtml(p.name));
     if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">Colabora en:</span> ${origins.join(", ")}</div>`;
     if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">Invitable a:</span> ${targets.join(", ")}</div>`;
-    if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">\xDAltima actividad:</span> ${escapeHtml5(formatLastChecked(conn.last_activity))}</div>`;
+    if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">\xDAltima actividad:</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
   }
   const isServerContact2 = !!(contact && contact.kind === "server");
   let projectsHtml = "";
@@ -13670,7 +13656,7 @@ async function loadContacts() {
       return `
                 <div class="contact-card" data-contact-id="${c.id}">
                     <div class="contact-header">
-                        <input type="text" class="contact-name-input" value="${escapeHtml5(displayName)}" readonly data-original="${escapeHtml5(displayName)}" />
+                        <input type="text" class="contact-name-input" value="${escapeHtml(displayName)}" readonly data-original="${escapeHtml(displayName)}" />
                         <button class="btn btn-danger btn-sm contact-delete-btn" onclick="deleteContactMutual(${c.id})" title="Eliminar contacto mutuo">\u{1F5D1}</button>
                     </div>
                 </div>
@@ -13848,7 +13834,7 @@ async function deleteContact(contactId) {
     if (resp.ok) shared = await resp.json();
   } catch (e) {
   }
-  const names = shared ? [...shared.my_projects_where_they_collaborate || [], ...shared.their_projects_where_i_collaborate || []].map((p) => escapeHtml5(p.name)) : [];
+  const names = shared ? [...shared.my_projects_where_they_collaborate || [], ...shared.their_projects_where_i_collaborate || []].map((p) => escapeHtml(p.name)) : [];
   const affected = names.length ? ` Proyectos afectados: ${names.join(", ")}.` : "";
   const confirmed = await confirmDangerous({
     title: "Eliminar contacto",
@@ -13884,7 +13870,7 @@ async function deleteContactMutual(contactId) {
     contact = contacts.find((c) => c.id === contactId);
   } catch (e) {
   }
-  const serverName = contact ? escapeHtml5(contact.display_name || "este servidor") : "este contacto";
+  const serverName = contact ? escapeHtml(contact.display_name || "este servidor") : "este contacto";
   const hasServerUrl = contact && contact.server_url;
   const confirmed = await ConfirmationModal.show(
     `Eliminar contacto en AMBOS lados? Se borrar\xE1n los proyectos sincronizados.${hasServerUrl ? " (Servidor: " + serverName + ")" : ""}`,
@@ -13943,8 +13929,8 @@ function showNetworkStatusModal() {
   const fallbacksEl = document.getElementById("net-modal-fallbacks");
   const detailsEl = document.getElementById("net-modal-details");
   if (modeEl) {
-    modeEl.textContent = escapeHtml5(active_route.label || "Desconocido");
-    if (active_route.reason) modeEl.title = escapeHtml5(active_route.reason);
+    modeEl.textContent = escapeHtml(active_route.label || "Desconocido");
+    if (active_route.reason) modeEl.title = escapeHtml(active_route.reason);
   }
   if (healthyEl) {
     healthyEl.textContent = data.healthy ? "Saludable" : "Con problemas";
@@ -14287,7 +14273,7 @@ async function refreshShareFolderSuggestions() {
     const resp = await apiRaw(`/api/files?action=list&project_id=${projectId}&path=${encodeURIComponent("/")}`);
     if (!resp.ok) return;
     const files = await resp.json().catch(() => []);
-    list.innerHTML = '<option value="/">' + (files || []).filter((f) => f && f.is_dir).map((d) => `<option value="${escapeHtml5(d.path).replace(/"/g, "&quot;")}">`).join("");
+    list.innerHTML = '<option value="/">' + (files || []).filter((f) => f && f.is_dir).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
   } catch (e) {
   }
 }
@@ -14304,7 +14290,7 @@ async function showShareModal(ip, port, hostname) {
     return;
   }
   const select = document.getElementById("share-project");
-  select.innerHTML = owned.map((p) => `<option value="${p.id}">${escapeHtml5(p.name)}</option>`).join("");
+  select.innerHTML = owned.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
   select.onchange = refreshShareFolderSuggestions;
   document.getElementById("share-modal-title").textContent = "Compartir proyecto";
   document.getElementById("share-modal-peer").textContent = `Enviar invitaci\xF3n a: ${hostname} (${ip}:${port})`;
@@ -15101,7 +15087,7 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
   if (authorityPersistent) {
     markSection.hidden = !showMarkForm;
     if (showMarkForm) {
-      document.getElementById("persistent-mark-path").textContent = escapeHtml5(pathToUse);
+      document.getElementById("persistent-mark-path").textContent = escapeHtml(pathToUse);
       document.getElementById("persistent-kind").value = "persistent";
     }
   } else {
@@ -15121,12 +15107,12 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
         const kindLabel = r.kind === "project_file" ? "Archivo de proyecto" : "Persistente";
         const kindClass = r.kind === "project_file" ? " persistent-kind--project" : "";
         const autoLabel = ' \xB7 <span class="persistent-autosync-on">Auto-sincronizaci\xF3n activada</span>';
-        const attrPath = escapeHtml5(r.resource_path).replace(/'/g, "\\'").replace(/"/g, '"');
+        const attrPath = escapeHtml(r.resource_path).replace(/&#39;/g, "\\'");
         return `
                 <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">
                     <div class="member-info">
-                        <div class="member-name"><code style="color:var(--accent)">${escapeHtml5(r.resource_path)}</code> <span class="persistent-kind${kindClass}">${kindLabel}</span></div>
-                        <div class="member-folder">Protegido por ${escapeHtml5(r.username)} desde ${new Date(r.created_at).toLocaleDateString("es-ES")}${autoLabel}</div>
+                        <div class="member-name"><code style="color:var(--accent)">${escapeHtml(r.resource_path)}</code> <span class="persistent-kind${kindClass}">${kindLabel}</span></div>
+                        <div class="member-folder">Protegido por ${escapeHtml(r.username)} desde ${new Date(r.created_at).toLocaleDateString("es-ES")}${autoLabel}</div>
                     </div>
                     <button class="btn btn-danger btn-sm" onclick="unmarkPersistent('${attrPath}')">Quitar</button>
                 </div>
@@ -15312,13 +15298,13 @@ var PromptModal = {
       const contentEl = document.createElement("div");
       contentEl.className = "modal-content";
       contentEl.innerHTML = `
-                <h3 id="prompt-title">${escapeHtml5(message)}</h3>
+                <h3 id="prompt-title">${escapeHtml(message)}</h3>
                 <div class="form-group" style="margin-top:var(--space-4);">
-                    <input type="${inputType}" id="prompt-input" class="w-full" placeholder="${escapeHtml5(placeholder)}" value="${escapeHtml5(defaultValue)}" autocomplete="off">
+                    <input type="${inputType}" id="prompt-input" class="w-full" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(defaultValue)}" autocomplete="off">
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml5(cancelText)}</button>
-                    <button class="btn btn-primary" data-action="confirm">${escapeHtml5(confirmText)}</button>
+                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
+                    <button class="btn btn-primary" data-action="confirm">${escapeHtml(confirmText)}</button>
                 </div>
             `;
       this._overlay.appendChild(contentEl);
@@ -15419,13 +15405,13 @@ var FileBrowserModal = {
       breadcrumb.textContent = data.path;
       let html = "";
       if (data.parent) {
-        html += `<div class="browse-item" data-path="${escapeHtml5(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+        html += `<div class="browse-item" data-path="${escapeHtml(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
                     <span style="opacity:0.5;">\u{1F4C2}</span><span>...</span>
                 </div>`;
       }
       for (const dir of data.directories || []) {
-        html += `<div class="browse-item" data-path="${escapeHtml5(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml5(dir.name)}</span>
+        html += `<div class="browse-item" data-path="${escapeHtml(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml(dir.name)}</span>
                 </div>`;
       }
       if (!data.directories || data.directories.length === 0) {
@@ -15445,7 +15431,7 @@ var FileBrowserModal = {
         item.addEventListener("mouseleave", () => item.style.background = "");
       });
     } catch (e) {
-      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml5(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
       const retryBtn = list.querySelector(".empty-state-action button");
       if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
     }
@@ -15493,18 +15479,18 @@ var ConfirmationModal = {
       if (requireInput) {
         inputHtml = `
                     <div class="form-group" style="margin-top:var(--space-4);">
-                        <input type="text" id="confirm-input" class="w-full" placeholder="${escapeHtml5(inputPlaceholder || "")}" autocomplete="off" aria-describedby="confirm-input-hint">
-                        <p id="confirm-input-hint" class="text-secondary text-xs mt-1">Debes escribir exactamente "${escapeHtml5(requireInput)}" para confirmar</p>
+                        <input type="text" id="confirm-input" class="w-full" placeholder="${escapeHtml(inputPlaceholder || "")}" autocomplete="off" aria-describedby="confirm-input-hint">
+                        <p id="confirm-input-hint" class="text-secondary text-xs mt-1">Debes escribir exactamente "${escapeHtml(requireInput)}" para confirmar</p>
                     </div>
                 `;
       }
       titleEl.innerHTML = `
-                <h3 id="confirm-title">${escapeHtml5(title)}</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml5(message)}</p>
+                <h3 id="confirm-title">${escapeHtml(title)}</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml(message)}</p>
                 ${inputHtml}
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml5(cancelText)}</button>
-                    <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? "disabled" : ""}>${escapeHtml5(confirmText)}</button>
+                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
+                    <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? "disabled" : ""}>${escapeHtml(confirmText)}</button>
                 </div>
             `;
       this._overlay.appendChild(titleEl);

@@ -15,6 +15,7 @@ import { openModal } from '../../ui/modal.js';
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
 import { CHANGE_STATE_LABELS, getParkingStateLabel, resolveAuthorLabel } from './parking-view.js';
 import { videoInclusionNoteHtml } from './alerts-view.js';
+import { escapeHtml } from '../../lib/escape.js';
 
 // Compatibility keys for callers outside this plan's scope. They are built
 // from fragments: the retired word never reappears in this source file.
@@ -507,12 +508,6 @@ function createChangeRowHtml(change, isOwner) {
 			<td class="action-cell">${actionButtons}</td>
 		</tr>
 	`;
-}
-
-function escapeHtml(text) {
-	const div = document.createElement('div');
-	div.textContent = text;
-	return div.innerHTML;
 }
 
 function createCrownRowHtml(collaborators) {

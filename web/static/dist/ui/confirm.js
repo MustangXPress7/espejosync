@@ -1,3 +1,14 @@
+// web/static/lib/escape.js
+function escapeText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 // web/static/ui/modal.js
 var openModals = [];
 function createModalElement(options) {
@@ -82,11 +93,6 @@ var closeModal = (modal) => {
   const target = modal || openModals[openModals.length - 1]?.modal;
   if (target) removeModal(target, false);
 };
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
-}
 function openModal(options) {
   const modal = createModalElement(options);
   document.body.appendChild(modal);

@@ -145,19 +145,11 @@ export function getParkingSourceBadge(entry) {
     return 'badge-warning';
 }
 
-/**
- * Escape HTML puro y sin DOM (paridad con escapeText de lib/escape.js, apto
- * para nodo/vitest). Escapa & < > " ' para que el resultado sea seguro tanto
- * como texto de nodo como dentro de valores de atributo (data-id, data-source).
- */
-export function escapeHtml(text) {
-    return String(text ?? '')
-        .replace(/&/g, '&' + 'amp;')
-        .replace(/</g, '&' + 'lt;')
-        .replace(/>/g, '&' + 'gt;')
-        .replace(/"/g, '&' + 'quot;')
-        .replace(/'/g, '&' + '#39;');
-}
+// Canonical complete escapeHtml from lib/escape.js (24.14-01): safe as
+// node text and inside attribute values (data-id, data-source). Re-exported
+// for existing consumers/tests of this module.
+import { escapeHtml } from '../../lib/escape.js';
+export { escapeHtml };
 
 // --- Estado honesto del cambio (D-23 / INV-12) ------------------------------
 

@@ -805,6 +805,17 @@ function createPersistedStore(key, initialState) {
   };
 }
 
+// web/static/lib/escape.js
+function escapeText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 // web/static/ui/modal.js
 var openModals = [];
 function createModalElement(options) {
@@ -889,11 +900,6 @@ var closeModal = (modal) => {
   const target = modal || openModals[openModals.length - 1]?.modal;
   if (target) removeModal(target, false);
 };
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
-}
 function openModal(options) {
   const modal = createModalElement(options);
   document.body.appendChild(modal);
@@ -1040,7 +1046,7 @@ var MEMBER_ADDED_LABEL = "Se ha unido un miembro";
 function memberAddedLabel(memberName) {
   const nombre = typeof memberName === "string" ? memberName.trim() : "";
   if (!nombre) return MEMBER_ADDED_LABEL;
-  return `${escapeHtml2(nombre)} se ha unido a tu proyecto`;
+  return `${escapeHtml(nombre)} se ha unido a tu proyecto`;
 }
 function isCancellableCollabStage(entry) {
   if (!entry || !entry.source) return false;
@@ -1051,14 +1057,14 @@ function isCancellableCollabStage(entry) {
   if (source === "bridge_queues" && direction === "to_authority") return true;
   return false;
 }
-function parkingCancelButtonHtml(entry, escapeHtml4) {
+function parkingCancelButtonHtml(entry, escapeHtml2) {
   if (!entry || !isCancellableCollabStage(entry)) return "";
   const id = entry.raw_id ?? entry.id ?? "";
   const numericId = Number(id);
   if (!Number.isFinite(numericId) || numericId <= 0) return "";
-  const source = escapeHtml4(String(entry.source));
+  const source = escapeHtml2(String(entry.source));
   const stage = entry.source === "server_pending" ? "server_pending" : "bridge_queues";
-  const stageAttr = escapeHtml4(stage);
+  const stageAttr = escapeHtml2(stage);
   return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="Cancelar env\xEDo en etapa ${stage}">Cancelar</button>`;
 }
 function isCancellableParkingEntry(source, state) {
@@ -1082,9 +1088,6 @@ function getParkingSourceBadge(entry) {
   if (state === "applied") return "badge-success";
   if (state === "rejected" || state === "expired") return "badge-danger";
   return "badge-warning";
-}
-function escapeHtml2(text) {
-  return String(text ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 var CHANGE_STATE_LABELS = Object.freeze({
   draft: "Borrador en el espacio de trabajo",
@@ -1181,7 +1184,7 @@ function getCapacityWarningText(info) {
 function renderCapacityWarning(info, escapeFn) {
   const text = getCapacityWarningText(info);
   if (!text) return "";
-  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml2;
+  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
   const rawDetail = info && typeof info.message === "string" ? info.message.trim() : "";
   const detail = rawDetail ? `<span class="capacity-warning-detail">${esc(rawDetail)}</span>` : "";
   return `<div class="capacity-warning" role="status" data-capacity-warning="true">${esc(text)}${detail}</div>`;
@@ -1190,9 +1193,9 @@ function renderCancelButton(entry) {
   if (!entry || !isCancellableParkingEntry(entry.source, entry.state)) {
     return "";
   }
-  const id = escapeHtml2(String(entry.raw_id ?? entry.id ?? ""));
-  const source = escapeHtml2(String(entry.source ?? ""));
-  const stage = escapeHtml2(String(entry.source ?? ""));
+  const id = escapeHtml(String(entry.raw_id ?? entry.id ?? ""));
+  const source = escapeHtml(String(entry.source ?? ""));
+  const stage = escapeHtml(String(entry.source ?? ""));
   return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="Cancelar este envio">Cancelar</button>`;
 }
 var WORKSPACE_COPY_LABELS = Object.freeze({
@@ -1214,19 +1217,11 @@ function getWorkspaceCopyLabel(entry) {
 }
 function renderWorkspaceCopiaRow(entry, escapeFn) {
   if (!isWorkspaceCopia(entry)) return "";
-  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml2;
+  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
   const id = esc(String(entry.raw_id ?? entry.id ?? ""));
   const path = esc(String(entry.path ?? entry.original_path ?? ""));
   const label = esc(getWorkspaceCopyLabel(entry));
   return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-id="${id}" data-path="${path}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
-}
-
-// web/static/lib/escape.js
-function escapeText(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-function escapeAttr(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 // web/static/features/sync/alerts-view.js
@@ -1365,7 +1360,7 @@ function rejectionReasonLabel(change) {
   if (typeof change.status !== "string" || change.status !== "rejected") return "";
   const reason = typeof change.rejection_reason === "string" ? change.rejection_reason.trim() : "";
   if (!reason) return "";
-  return `Motivo del rechazo: ${escapeHtml3(reason)}`;
+  return `Motivo del rechazo: ${escapeHtml(reason)}`;
 }
 function allowedRowActions(change) {
   const cap = capabilities() || {};
@@ -1615,7 +1610,7 @@ function createChangeRowHtml(change, isOwner) {
   let youCol = `<td class="col-you">T\xFA</td>`;
   if (isOwner) {
     ownerCol = `<td class="col-owner">${change.owner_display_name || "T\xFA"}</td>`;
-    youCol = `<td class="col-you">${escapeHtml3(resolveAuthorLabel(change))}</td>`;
+    youCol = `<td class="col-you">${escapeHtml(resolveAuthorLabel(change))}</td>`;
   }
   const isSelected = selectedChanges().has(changeKey(change));
   const detailsOpenClass = isDetailsOpen(change) ? " details-open" : "";
@@ -1626,7 +1621,7 @@ function createChangeRowHtml(change, isOwner) {
 				<div class="change-info">
 					<span class="change-icon">${typeIcon}</span>
 					<div class="change-details">
-						<div class="change-path">${escapeHtml3(change.path)}</div>
+						<div class="change-path">${escapeHtml(change.path)}</div>
 						<div class="change-meta">
 							${sizeStr ? `<span class="change-size">${sizeStr}</span>` : ""}
 							${conflictBadge}
@@ -1639,21 +1634,16 @@ function createChangeRowHtml(change, isOwner) {
 			${ownerCol}
 			${youCol}
 			<td>
-				<span class="owner-action ${statusClass}">${escapeHtml3(statusLabel(change))}</span>
+				<span class="owner-action ${statusClass}">${escapeHtml(statusLabel(change))}</span>
 				${change.status === "rejected" ? `<div class="rejection-reason">${rejectionReasonLabel(change)}</div>` : ""}
 			</td>
 			<td class="action-cell">${actionButtons}</td>
 		</tr>
 	`;
 }
-function escapeHtml3(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
-}
 function createCrownRowHtml(collaborators) {
   const optionsHtml = collaborators.map(
-    (c) => `<option value="${c.user_id}">${escapeHtml3(c.display_name)} (${escapeHtml3(c.username)})</option>`
+    (c) => `<option value="${c.user_id}">${escapeHtml(c.display_name)} (${escapeHtml(c.username)})</option>`
   ).join("");
   return `
 		<tr class="${UI_PREFIX}row crown-row" data-crown-row="true">
@@ -1701,7 +1691,7 @@ function render() {
     return;
   }
   if (err) {
-    container.innerHTML = `<div class="${UI_PREFIX}error"><h3>Error</h3><p>${escapeHtml3(err)}</p></div>`;
+    container.innerHTML = `<div class="${UI_PREFIX}error"><h3>Error</h3><p>${escapeHtml(err)}</p></div>`;
     return;
   }
   if (!m) {
@@ -1985,8 +1975,8 @@ function renderChangeDetailsHtml(change) {
 			<div class="scd-header">
 				<span class="scd-type-icon">${getTypeIcon(change.type)}</span>
 				<div class="scd-heading">
-					<div class="scd-title">${escapeHtml3(typeNames[change.type] || change.type)}</div>
-					<div class="scd-path">${escapeHtml3(change.path)} ${openExternalButtonHtml(change)}</div>
+					<div class="scd-title">${escapeHtml(typeNames[change.type] || change.type)}</div>
+					<div class="scd-path">${escapeHtml(change.path)} ${openExternalButtonHtml(change)}</div>
 					<div class="scd-meta">${badges}</div>
 				</div>
 				<button class="btn btn-secondary btn-sm" data-close-details="true" title="Cerrar detalle">\u2715</button>

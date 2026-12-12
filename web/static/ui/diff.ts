@@ -3,6 +3,8 @@
  * Unified diff rendering with inline and side-by-side modes
  */
 
+import { escapeHtml } from '../lib/escape.js';
+
 interface DiffOptions {
 	oldText: string;
 	newText: string;
@@ -214,8 +216,3 @@ export function highlightInlineChanges(oldLine: string, newLine: string): { oldH
 	return { oldHtml, newHtml };
 }
 
-function escapeHtml(text: string): string {
-	const div = document.createElement('div');
-	div.textContent = text;
-	return div.innerHTML;
-}
