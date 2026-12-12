@@ -12,7 +12,8 @@
 //
 // Note (24.10-04): updateUserDisplay was relocated to
 // features/auth/auth-session.js, its single auth home. The profile modal
-// and the remaining helpers stay here (7 exported functions).
+// and the remaining helpers stay here (7 exported functions before
+// 24.10-05; 13 + `RemotePurgeModal` after).
 //
 // Note (24.10-05, gap G-01): the project/remote modals moved here too —
 // showCreateProjectModal, setupProjectStoragePicker,
