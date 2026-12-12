@@ -11,6 +11,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+// D-24.10-01: the project-tab template moved to features/ui/app-tabs.js.
+const tabs = readFileSync(resolve(process.cwd(), 'web/static/features/ui/app-tabs.js'), 'utf8');
 const css = readFileSync(resolve(process.cwd(), 'web/static/style.css'), 'utf8');
 
 describe('EXTRA3 / WR-03 / WR-04 — acento del envío en el primer render', () => {
@@ -37,9 +39,9 @@ describe('EXTRA3 / WR-03 / WR-04 — acento del envío en el primer render', () 
     });
 
     it('el switch de la pestaña usa la clase canónica y no pinta el fondo en línea', () => {
-        const tabAt = app.indexOf('id="pd-btn-send-server-${tabId}"');
+        const tabAt = tabs.indexOf('id="pd-btn-send-server-${tabId}"');
         expect(tabAt, 'falta el switch de envío de la pestaña').toBeGreaterThan(-1);
-        const chunk = app.slice(tabAt - 120, tabAt + 600);
+        const chunk = tabs.slice(tabAt - 120, tabAt + 600);
         expect(chunk, 'el switch no tiene dash-host-toggle dash-send-accent')
             .toContain('class="dash-host-toggle dash-send-accent"');
         expect(chunk, 'el switch sigue fijando background:#9e9e9e en línea')

@@ -25,10 +25,12 @@ describe('23.19-fix: una sola ventana «Reglas» con estilo de la app', () => {
     });
 
     it('el botón del toolbar se llama Reglas y no hay chips sin estilo', () => {
-        const app = read('web/static/app.js');
-        expect(app).toContain('id="pd-btn-persistent-${tabId}" onclick="showPersistentPanel(true)" style="padding:2px 8px;">Reglas</button>');
-        expect(app).not.toContain('id="pd-extension-rules-${tabId}"');
-        expect(app).toContain("document.getElementById('rules-extension-content')");
+        // D-24.10-01: the project-tab template + rules loader moved to
+        // features/ui/app-tabs.js; the same assertions now read that module.
+        const tabs = read('web/static/features/ui/app-tabs.js');
+        expect(tabs).toContain('id="pd-btn-persistent-${tabId}" onclick="showPersistentPanel(true)" style="padding:2px 8px;">Reglas</button>');
+        expect(tabs).not.toContain('id="pd-extension-rules-${tabId}"');
+        expect(tabs).toContain("document.getElementById('rules-extension-content')");
 
         const css = read('web/static/style.css');
         expect(css).toContain('.ext-rule-chip.selected');

@@ -4694,6 +4694,323 @@ function renderPendingProjectShares(pending, deps = {}) {
   );
 }
 
+// web/static/features/ui/app-tabs.js
+var openTabs = [];
+var activeTabId = null;
+var tabStates = {};
+function switchTab(tabId, deps = {}) {
+  const prevTabId = activeTabId;
+  if (prevTabId && tabStates[prevTabId] && prevTabId !== "dashboard" && prevTabId !== "conexion") {
+    tabStates[prevTabId].currentProject = deps.getCurrentProject();
+    tabStates[prevTabId].filesCurrentPath = deps.getFilesCurrentPath();
+  }
+  document.querySelectorAll(".tab-content").forEach((el) => {
+    el.classList.remove("active");
+    el.hidden = true;
+  });
+  document.querySelectorAll(".tab-bar .tab").forEach((el) => {
+    el.classList.remove("active");
+    el.setAttribute("aria-selected", "false");
+  });
+  let content = document.querySelector(`[data-tab-content="${tabId}"]`);
+  if (!content) {
+    content = tabId.startsWith("project-remote-") ? createRemoteProjectTabContent(tabId) : createProjectTabContent(tabId);
+  }
+  if (content) {
+    content.classList.add("active");
+    content.hidden = false;
+  }
+  const tabBtn = document.querySelector(`.tab-bar .tab[data-tab="${tabId}"]`);
+  if (tabBtn) {
+    tabBtn.classList.add("active");
+    tabBtn.setAttribute("aria-selected", "true");
+  }
+  if (prevTabId && prevTabId.startsWith("project-") && !tabId.startsWith("project-")) {
+    if (deps.stopPingStatusPolling) deps.stopPingStatusPolling();
+  }
+  activeTabId = tabId;
+  if (tabStates[tabId]) {
+    deps.setCurrentProject(tabStates[tabId].currentProject);
+    deps.setFilesCurrentPath(tabStates[tabId].filesCurrentPath);
+  } else {
+    deps.setCurrentProject(null);
+    deps.setFilesCurrentPath("/");
+  }
+  loadTabData(tabId, deps);
+  saveTabs();
+}
+function loadTabData(tabId, deps = {}) {
+  if (tabId === "dashboard") {
+    deps.loadDashboard();
+    deps.refreshInboxBadge();
+    deps.loadParkingInTransitPanel();
+    deps.startParkingInTransitPolling();
+    if (deps.serverMode) {
+      deps.loadPendingInboxPanel();
+      deps.startInboxPolling();
+    }
+  } else if (tabId === "conexion") {
+    deps.loadNetwork();
+    deps.loadAcercaDe();
+    deps.loadIdentityCard();
+    deps.loadContacts();
+    deps.loadIncomingShares().catch(() => {
+    });
+  } else if (tabId === "actividad") {
+  } else if (tabId.startsWith("project-remote-")) {
+    deps.loadRemoteProjectTabData(tabId);
+  } else {
+    deps.loadProjectTabData(tabId);
+  }
+}
+function loadProjectExtensionRules(tabId) {
+  const container = document.getElementById("rules-extension-content");
+  if (!container || typeof window === "undefined" || typeof window.initProjectDetailRules !== "function") return;
+  const projectId = parseInt(String(tabId).replace("project-", ""), 10);
+  if (!Number.isFinite(projectId)) return;
+  window.initProjectDetailRules(projectId, container);
+}
+function createProjectTabContent(tabId) {
+  const container = document.getElementById("main-content");
+  if (!container) return null;
+  const projectId = tabId && tabId.startsWith("project-") ? parseInt(tabId.replace("project-", ""), 10) : null;
+  const project = projectId && typeof store !== "undefined" && Array.isArray(store.projects) ? store.projects.find((p) => p.id === projectId) : null;
+  const div = document.createElement("div");
+  div.className = "tab-content";
+  div.dataset.tabContent = tabId;
+  div.id = `tab-content-${tabId}`;
+  div.setAttribute("role", "tabpanel");
+  div.setAttribute("aria-labelledby", `tab-${tabId}`);
+  div.setAttribute("tabindex", "0");
+  div.innerHTML = `
+        <div class="project-detail-layout">
+            <div class="pd-explorer">
+                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;">
+                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
+                        <h2 id="pd-name-${tabId}" style="margin:0;font-size:var(--fs-lg);"></h2>
+                        <span style="display:inline-flex;gap:4px;align-items:center;">
+                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ""}" role="switch" aria-checked="false" onclick="lockProject(undefined, this)" title="Bloquear hasta sincronizar" style="padding:2px 8px;">\u{1F512} Bloquear</button>
+                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" onclick="forceSyncProject()" title="Enviar cambios" style="padding:2px 8px;">Enviar</button>
+                            <div style="display:flex;align-items:center;gap:var(--space-2);" title="Enviar o quitar del servidor">
+                                <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ""}" data-locked="false" title="Enviar/Quitar del servidor" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
+                                <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">Servidor</span>
+                            </div>
+                        </span>
+                        <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
+                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" onclick="deleteProject()" style="padding:2px 8px;">Eliminar</button>
+                        </span>
+                    </div>
+                    <div id="pd-meta-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;">
+                        <span id="pd-desc-${tabId}"></span>
+                    </div>
+                    <div id="pd-storage-${tabId}" class="flex items-center gap-2" style="font-size:var(--fs-xs);color:var(--text-secondary);margin-top:2px;"></div>
+                </div>
+                <h3>Archivos</h3>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
+                    <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
+                    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px 6px;">
+                        <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Opciones</span>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" onclick="showExclusionsWindow()" style="padding:2px 8px;">Exclusiones</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" onclick="showTrashWindow()" style="padding:2px 8px;">Papelera</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" onclick="showPersistentPanel(true)" style="padding:2px 8px;">Reglas</button>
+                    </span>
+                </div>
+                <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
+                    <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
+                        <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
+                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selecci\xF3n" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" oninput="filesBulkSearch('${tabId}', this.value)" onkeydown="filesBulkSearchKey(event, '${tabId}')">
+                            <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>
+                        </div>
+                        <span class="bulk-count" id="pd-bulk-count-${tabId}">0 seleccionados</span>
+                        <div class="bulk-actions">
+                            <button class="btn btn-secondary btn-sm" onclick="showBulkEditModal('${tabId}')">Editar</button>
+                            <button class="btn btn-danger btn-sm" onclick="filesBulkAction('${tabId}', 'delete')">Eliminar</button>
+                            <button class="btn btn-primary btn-sm" onclick="filesBulkAction('${tabId}', 'persistent')">Persistente</button>
+                            <button class="btn btn-secondary btn-sm" onclick="filesBulkAction('${tabId}', 'project_file')">Proyecto</button>
+                        </div>
+                    </div>
+                </div>
+                <!-- Drop zone retirado: la gesti\xF3n de archivos se hace desde la carpeta de sync -->
+                <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">Suelta los archivos</div>
+                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" onclick="filesToggleSelectAll('${tabId}')" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tama\xF1o</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
+                <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
+                     propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
+                     #trash-modal), nunca como secciones inline. -->
+            </div>
+            <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
+                <h3>Miembros</h3>
+                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" onclick="showInviteToProjectModal()" style="padding:2px 8px;margin-bottom:6px;">Invitar miembro</button>
+                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="Miembros del proyecto"></div>
+                <!-- 23.19-fix (owner 2026-11-29): las reglas por extensi\xF3n se
+                     funden en la ventana \xABReglas\xBB junto a los archivos
+                     persistentes. La sidebar conserva solo miembros y cambios. -->
+                <div class="pd-sidebar-cambios">
+                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" onclick="openChangesModal(${projectId})">\u2696\uFE0F Cambios</button>
+                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" onclick="openCrownTransfer(${projectId})" title="Transferir la propiedad a un colaborador">\u{1F451} Corona</button>
+                </div>
+            </aside>
+        </div>
+    `;
+  container.appendChild(div);
+  return div;
+}
+function createRemoteProjectTabContent(tabId) {
+  const container = document.getElementById("main-content");
+  if (!container) return null;
+  const remoteId = parseInt(tabId.replace("project-remote-", ""), 10);
+  const div = document.createElement("div");
+  div.className = "tab-content";
+  div.dataset.tabContent = tabId;
+  div.id = `tab-content-${tabId}`;
+  div.setAttribute("role", "tabpanel");
+  div.setAttribute("aria-labelledby", `tab-${tabId}`);
+  div.setAttribute("tabindex", "0");
+  div.innerHTML = `
+        <div class="project-detail-layout">
+            <div class="pd-explorer">
+                <h2 id="rp-name-${tabId}"></h2>
+                <p id="rp-server-${tabId}" class="dash-card-meta"></p>
+                <p id="rp-local-${tabId}" class="dash-card-meta"></p>
+                <div id="rp-conn-${tabId}" class="dash-card-meta">Estado de conexi\xF3n: ver bloques de conexi\xF3n del dashboard.</div>
+                <div class="toolbar">
+                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" onclick="pushRemoteChanges(${remoteId})">Enviar cambios</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" onclick="pullRemoteChanges(${remoteId})">Actualizar / Recibir</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" onclick="openRemoteChangesModal(${remoteId})" title="Revisar cambios con el propietario en el sentenciador">\u2696\uFE0F Revisar</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" onclick="showBackupWindow(${remoteId})">Copias</button>
+                </div>
+                <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);flex-wrap:wrap;">
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" onclick="changeRemoteLocation(${remoteId})">Cambiar ubicaci\xF3n</button>
+                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" onclick="removeRemoteProject(${remoteId})">Quitar conexi\xF3n</button>
+                </div>
+            </div>
+        </div>
+    `;
+  container.appendChild(div);
+  return div;
+}
+function renderRemoteProjectTab(tabId, rp) {
+  const remoteId = parseInt(tabId.replace("project-remote-", ""), 10);
+  const title = (rp.project_name || "").trim() || `Proyecto remoto #${rp.project_id}`;
+  const nameEl = document.getElementById(`rp-name-${tabId}`);
+  const serverEl = document.getElementById(`rp-server-${tabId}`);
+  const localEl = document.getElementById(`rp-local-${tabId}`);
+  if (nameEl) nameEl.textContent = title;
+  if (serverEl) serverEl.textContent = `${rp.server_url || ""}${rp.revoked_at ? " \xB7 Revocado" : ""}`;
+  if (localEl) localEl.textContent = rp.local_path ? `Carpeta local: ${rp.local_path}` : "Sin ubicaci\xF3n asignada";
+  const hasSync = rp.local_path && !rp.revoked_at;
+  ["push", "pull", "review", "backup"].forEach((k) => {
+    const btn = document.getElementById(`rp-btn-${k}-${tabId}`);
+    if (btn) btn.style.display = hasSync ? "" : "none";
+  });
+}
+function addTabToBar(tab, deps = {}) {
+  const bar = document.getElementById("tab-bar");
+  if (!bar || document.querySelector(`.tab[data-tab="${tab.id}"]`)) return;
+  const btn = document.createElement("button");
+  btn.className = "tab";
+  btn.dataset.tab = tab.id;
+  btn.id = `tab-${tab.id}`;
+  btn.setAttribute("role", "tab");
+  btn.setAttribute("aria-controls", `tab-content-${tab.id}`);
+  btn.setAttribute("aria-selected", "false");
+  btn.onclick = () => switchTab(tab.id, deps);
+  const label = document.createElement("span");
+  label.textContent = tab.label;
+  btn.appendChild(label);
+  if (tab.type === "project" || tab.type === "remote-project") {
+    const close = document.createElement("button");
+    close.className = "tab-close";
+    close.innerHTML = "&times;";
+    close.onclick = (e) => {
+      e.stopPropagation();
+      closeTab(tab.id, deps);
+    };
+    btn.appendChild(close);
+  }
+  bar.appendChild(btn);
+}
+function removeTabFromBar(tabId) {
+  const btn = document.querySelector(`.tab-bar .tab[data-tab="${tabId}"]`);
+  if (btn) btn.remove();
+}
+function openProjectTab(id, name, deps = {}) {
+  const existing = openTabs.find((t) => t.type === "project" && t.projectId === id);
+  if (existing) {
+    switchTab(existing.id, deps);
+    return;
+  }
+  const tab = { id: `project-${id}`, type: "project", label: name, projectId: id };
+  openTabs.push(tab);
+  tabStates[tab.id] = { currentProject: null, filesCurrentPath: "/" };
+  addTabToBar(tab, deps);
+  switchTab(tab.id, deps);
+  saveTabs();
+}
+function openRemoteProjectTab(id, name, deps = {}) {
+  const existing = openTabs.find((t) => t.type === "remote-project" && t.remoteId === id);
+  if (existing) {
+    switchTab(existing.id, deps);
+    return;
+  }
+  const tab = { id: `project-remote-${id}`, type: "remote-project", label: name, remoteId: id };
+  openTabs.push(tab);
+  tabStates[tab.id] = { remoteProject: null, filesCurrentPath: "/" };
+  addTabToBar(tab, deps);
+  switchTab(tab.id, deps);
+  saveTabs();
+}
+function closeTab(tabId, deps = {}) {
+  if (tabId === "dashboard" || tabId === "conexion") return;
+  openTabs = openTabs.filter((t) => t.id !== tabId);
+  delete tabStates[tabId];
+  const content = document.querySelector(`[data-tab-content="${tabId}"]`);
+  if (content) content.remove();
+  removeTabFromBar(tabId);
+  if (activeTabId === tabId) {
+    const last = openTabs[openTabs.length - 1];
+    switchTab(last ? last.id : "dashboard", deps);
+  }
+  if (tabId.startsWith("project-")) {
+    if (deps.stopPingStatusPolling) deps.stopPingStatusPolling();
+  }
+  saveTabs();
+}
+function saveTabs() {
+  try {
+    const data = openTabs.map((t) => ({ id: t.id, type: t.type, label: t.label, projectId: t.projectId, remoteId: t.remoteId }));
+    localStorage.setItem("espejosync_tabs", JSON.stringify(data));
+    localStorage.setItem("espejosync_active_tab", activeTabId);
+  } catch (_) {
+  }
+}
+function loadTabs(deps = {}) {
+  try {
+    const raw = localStorage.getItem("espejosync_tabs");
+    const savedActive = localStorage.getItem("espejosync_active_tab");
+    if (raw) {
+      const KNOWN_TAB_TYPES = ["project", "remote-project", "dashboard", "conexion", "actividad"];
+      openTabs = JSON.parse(raw).filter((t) => t && KNOWN_TAB_TYPES.includes(t.type));
+      openTabs.forEach((tab) => {
+        addTabToBar(tab, deps);
+        if (tab.type === "project") {
+          tabStates[tab.id] = { currentProject: null, filesCurrentPath: "/" };
+        } else if (tab.type === "remote-project") {
+          tabStates[tab.id] = { remoteProject: null, filesCurrentPath: "/" };
+        }
+      });
+    }
+    return savedActive && !savedActive.startsWith("sentenciador-") ? savedActive : "dashboard";
+  } catch (_) {
+    return "dashboard";
+  }
+}
+function navigateTo(page, deps = {}) {
+  switchTab(page, deps);
+}
+function loadPageData(page, deps = {}) {
+  loadTabData(page, deps);
+}
+
 // web/static/features/network/lan-fusion.js
 function contactLanHost(contact) {
   const url = contact && contact.server_url || "";
@@ -5278,9 +5595,6 @@ var serverMode2 = false;
 var serverModeKnown = false;
 var dashboardProjectsCache = [];
 var originalDocumentTitle = document.title;
-var openTabs = [];
-var activeTabId = null;
-var tabStates = {};
 function checkAuth() {
   currentUser = { id: 1, username: "Operador" };
   fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
@@ -5612,7 +5926,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_4", function invoke_switchTab_4(ev) {
     const _this = ev && ev.target;
-    switchTab("dashboard");
+    switchTab2("dashboard");
   }],
   ["act_5", function invoke_showNetworkStatusModal_5(ev) {
     const _this = ev && ev.target;
@@ -5656,7 +5970,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   // made it dead (INV-13). Keep the button and its action in sync.
   ["act_13", function invoke_switchTab_13(ev) {
     const _this = ev && ev.target;
-    switchTab("conexion");
+    switchTab2("conexion");
   }],
   ["act_14", function invoke_showProfileModal_14(ev) {
     const _this = ev && ev.target;
@@ -6091,47 +6405,6 @@ DOM_ACTIONS.set("act_139", async function invokeMembershipExclude_139(ev) {
 });
 document.addEventListener("click", dispatchDomEvent);
 document.addEventListener("change", dispatchDomEvent);
-function switchTab(tabId) {
-  const prevTabId = activeTabId;
-  if (prevTabId && tabStates[prevTabId] && prevTabId !== "dashboard" && prevTabId !== "conexion") {
-    tabStates[prevTabId].currentProject = currentProject;
-    tabStates[prevTabId].filesCurrentPath = filesCurrentPath;
-  }
-  document.querySelectorAll(".tab-content").forEach((el) => {
-    el.classList.remove("active");
-    el.hidden = true;
-  });
-  document.querySelectorAll(".tab-bar .tab").forEach((el) => {
-    el.classList.remove("active");
-    el.setAttribute("aria-selected", "false");
-  });
-  let content = document.querySelector(`[data-tab-content="${tabId}"]`);
-  if (!content) {
-    content = tabId.startsWith("project-remote-") ? createRemoteProjectTabContent(tabId) : createProjectTabContent(tabId);
-  }
-  if (content) {
-    content.classList.add("active");
-    content.hidden = false;
-  }
-  const tabBtn = document.querySelector(`.tab-bar .tab[data-tab="${tabId}"]`);
-  if (tabBtn) {
-    tabBtn.classList.add("active");
-    tabBtn.setAttribute("aria-selected", "true");
-  }
-  if (prevTabId && prevTabId.startsWith("project-") && !tabId.startsWith("project-")) {
-    stopPingStatusPolling();
-  }
-  activeTabId = tabId;
-  if (tabStates[tabId]) {
-    currentProject = tabStates[tabId].currentProject;
-    filesCurrentPath = tabStates[tabId].filesCurrentPath;
-  } else {
-    currentProject = null;
-    filesCurrentPath = "/";
-  }
-  loadTabData(tabId);
-  saveTabs();
-}
 document.addEventListener("DOMContentLoaded", () => {
   const bar = document.getElementById("tab-bar");
   if (!bar) return;
@@ -6149,7 +6422,7 @@ document.addEventListener("DOMContentLoaded", () => {
     e.preventDefault();
     const target = tabs[next];
     target.focus();
-    switchTab(target.dataset.tab);
+    switchTab2(target.dataset.tab);
   });
 });
 async function setServerMode2(enabled) {
@@ -6990,36 +7263,53 @@ function openParkingPanel2() {
 async function cancelParkingEntry2(id, source) {
   return cancelParkingEntry(id, source, transferActionDeps());
 }
-function loadTabData(tabId) {
-  if (tabId === "dashboard") {
-    loadDashboard();
-    refreshInboxBadge();
-    loadParkingInTransitPanel2();
-    startParkingInTransitPolling2();
-    if (serverMode2) {
-      loadPendingInboxPanel2();
-      startInboxPolling2();
-    }
-  } else if (tabId === "conexion") {
-    loadNetwork();
-    loadAcercaDe();
-    loadIdentityCard();
-    loadContacts();
-    loadIncomingShares().catch(() => {
-    });
-  } else if (tabId === "actividad") {
-  } else if (tabId.startsWith("project-remote-")) {
-    loadRemoteProjectTabData(tabId);
-  } else {
-    loadProjectTabData(tabId);
-  }
+function tabsDeps() {
+  return {
+    getCurrentProject: () => currentProject,
+    setCurrentProject: (v) => {
+      currentProject = v;
+    },
+    getFilesCurrentPath: () => filesCurrentPath,
+    setFilesCurrentPath: (v) => {
+      filesCurrentPath = v;
+    },
+    stopPingStatusPolling,
+    serverMode: serverMode2,
+    loadDashboard,
+    refreshInboxBadge,
+    loadParkingInTransitPanel: loadParkingInTransitPanel2,
+    startParkingInTransitPolling: startParkingInTransitPolling2,
+    loadPendingInboxPanel: loadPendingInboxPanel2,
+    startInboxPolling: startInboxPolling2,
+    loadNetwork,
+    loadAcercaDe,
+    loadIdentityCard,
+    loadContacts,
+    loadIncomingShares,
+    loadRemoteProjectTabData,
+    loadProjectTabData
+  };
 }
-function loadProjectExtensionRules(tabId) {
-  const container = document.getElementById("rules-extension-content");
-  if (!container || typeof window === "undefined" || typeof window.initProjectDetailRules !== "function") return;
-  const projectId = parseInt(String(tabId).replace("project-", ""), 10);
-  if (!Number.isFinite(projectId)) return;
-  window.initProjectDetailRules(projectId, container);
+function switchTab2(tabId) {
+  return switchTab(tabId, tabsDeps());
+}
+function openProjectTab2(id, name) {
+  return openProjectTab(id, name, tabsDeps());
+}
+function openRemoteProjectTab2(id, name) {
+  return openRemoteProjectTab(id, name, tabsDeps());
+}
+function closeTab2(tabId) {
+  return closeTab(tabId, tabsDeps());
+}
+function loadTabs2() {
+  return loadTabs(tabsDeps());
+}
+function renderRemoteProjectTab2(tabId, rp) {
+  return renderRemoteProjectTab(tabId, rp);
+}
+function loadProjectExtensionRules2(tabId) {
+  return loadProjectExtensionRules(tabId);
 }
 async function loadProjectTabData(tabId) {
   const state = tabStates[tabId];
@@ -7054,7 +7344,7 @@ async function loadProjectTabData(tabId) {
       } catch (e) {
       }
     }
-    loadProjectExtensionRules(tabId);
+    loadProjectExtensionRules2(tabId);
   } else {
     try {
       const response = await api2(`/api/projects?id=${projectId}`);
@@ -7107,136 +7397,18 @@ async function loadProjectTabData(tabId) {
         } catch (e) {
         }
       }
-      loadProjectExtensionRules(tabId);
+      loadProjectExtensionRules2(tabId);
     } catch (e) {
       showToast2("Error al cargar proyecto", "error");
     }
   }
-}
-function createProjectTabContent(tabId) {
-  const container = document.getElementById("main-content");
-  if (!container) return null;
-  const projectId = tabId && tabId.startsWith("project-") ? parseInt(tabId.replace("project-", ""), 10) : null;
-  const project = projectId && typeof store !== "undefined" && Array.isArray(store.projects) ? store.projects.find((p) => p.id === projectId) : null;
-  const div = document.createElement("div");
-  div.className = "tab-content";
-  div.dataset.tabContent = tabId;
-  div.id = `tab-content-${tabId}`;
-  div.setAttribute("role", "tabpanel");
-  div.setAttribute("aria-labelledby", `tab-${tabId}`);
-  div.setAttribute("tabindex", "0");
-  div.innerHTML = `
-        <div class="project-detail-layout">
-            <div class="pd-explorer">
-                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;">
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
-                        <h2 id="pd-name-${tabId}" style="margin:0;font-size:var(--fs-lg);"></h2>
-                        <span style="display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ""}" role="switch" aria-checked="false" onclick="lockProject(undefined, this)" title="Bloquear hasta sincronizar" style="padding:2px 8px;">\u{1F512} Bloquear</button>
-                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" onclick="forceSyncProject()" title="Enviar cambios" style="padding:2px 8px;">Enviar</button>
-                            <div style="display:flex;align-items:center;gap:var(--space-2);" title="Enviar o quitar del servidor">
-                                <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ""}" data-locked="false" title="Enviar/Quitar del servidor" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
-                                <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">Servidor</span>
-                            </div>
-                        </span>
-                        <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" onclick="deleteProject()" style="padding:2px 8px;">Eliminar</button>
-                        </span>
-                    </div>
-                    <div id="pd-meta-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;">
-                        <span id="pd-desc-${tabId}"></span>
-                    </div>
-                    <div id="pd-storage-${tabId}" class="flex items-center gap-2" style="font-size:var(--fs-xs);color:var(--text-secondary);margin-top:2px;"></div>
-                </div>
-                <h3>Archivos</h3>
-                <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
-                    <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
-                    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px 6px;">
-                        <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Opciones</span>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" onclick="showExclusionsWindow()" style="padding:2px 8px;">Exclusiones</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" onclick="showTrashWindow()" style="padding:2px 8px;">Papelera</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" onclick="showPersistentPanel(true)" style="padding:2px 8px;">Reglas</button>
-                    </span>
-                </div>
-                <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
-                    <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
-                        <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
-                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selecci\xF3n" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" oninput="filesBulkSearch('${tabId}', this.value)" onkeydown="filesBulkSearchKey(event, '${tabId}')">
-                            <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>
-                        </div>
-                        <span class="bulk-count" id="pd-bulk-count-${tabId}">0 seleccionados</span>
-                        <div class="bulk-actions">
-                            <button class="btn btn-secondary btn-sm" onclick="showBulkEditModal('${tabId}')">Editar</button>
-                            <button class="btn btn-danger btn-sm" onclick="filesBulkAction('${tabId}', 'delete')">Eliminar</button>
-                            <button class="btn btn-primary btn-sm" onclick="filesBulkAction('${tabId}', 'persistent')">Persistente</button>
-                            <button class="btn btn-secondary btn-sm" onclick="filesBulkAction('${tabId}', 'project_file')">Proyecto</button>
-                        </div>
-                    </div>
-                </div>
-                <!-- Drop zone retirado: la gesti\xF3n de archivos se hace desde la carpeta de sync -->
-                <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">Suelta los archivos</div>
-                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" onclick="filesToggleSelectAll('${tabId}')" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tama\xF1o</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
-                <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
-                     propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
-                     #trash-modal), nunca como secciones inline. -->
-            </div>
-            <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
-                <h3>Miembros</h3>
-                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" onclick="showInviteToProjectModal()" style="padding:2px 8px;margin-bottom:6px;">Invitar miembro</button>
-                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="Miembros del proyecto"></div>
-                <!-- 23.19-fix (owner 2026-11-29): las reglas por extensi\xF3n se
-                     funden en la ventana \xABReglas\xBB junto a los archivos
-                     persistentes. La sidebar conserva solo miembros y cambios. -->
-                <div class="pd-sidebar-cambios">
-                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" onclick="openChangesModal(${projectId})">\u2696\uFE0F Cambios</button>
-                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" onclick="openCrownTransfer(${projectId})" title="Transferir la propiedad a un colaborador">\u{1F451} Corona</button>
-                </div>
-            </aside>
-        </div>
-    `;
-  container.appendChild(div);
-  return div;
-}
-function createRemoteProjectTabContent(tabId) {
-  const container = document.getElementById("main-content");
-  if (!container) return null;
-  const remoteId = parseInt(tabId.replace("project-remote-", ""), 10);
-  const div = document.createElement("div");
-  div.className = "tab-content";
-  div.dataset.tabContent = tabId;
-  div.id = `tab-content-${tabId}`;
-  div.setAttribute("role", "tabpanel");
-  div.setAttribute("aria-labelledby", `tab-${tabId}`);
-  div.setAttribute("tabindex", "0");
-  div.innerHTML = `
-        <div class="project-detail-layout">
-            <div class="pd-explorer">
-                <h2 id="rp-name-${tabId}"></h2>
-                <p id="rp-server-${tabId}" class="dash-card-meta"></p>
-                <p id="rp-local-${tabId}" class="dash-card-meta"></p>
-                <div id="rp-conn-${tabId}" class="dash-card-meta">Estado de conexi\xF3n: ver bloques de conexi\xF3n del dashboard.</div>
-                <div class="toolbar">
-                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" onclick="pushRemoteChanges(${remoteId})">Enviar cambios</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" onclick="pullRemoteChanges(${remoteId})">Actualizar / Recibir</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" onclick="openRemoteChangesModal(${remoteId})" title="Revisar cambios con el propietario en el sentenciador">\u2696\uFE0F Revisar</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" onclick="showBackupWindow(${remoteId})">Copias</button>
-                </div>
-                <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);flex-wrap:wrap;">
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" onclick="changeRemoteLocation(${remoteId})">Cambiar ubicaci\xF3n</button>
-                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" onclick="removeRemoteProject(${remoteId})">Quitar conexi\xF3n</button>
-                </div>
-            </div>
-        </div>
-    `;
-  container.appendChild(div);
-  return div;
 }
 async function loadRemoteProjectTabData(tabId) {
   const state = tabStates[tabId];
   if (!state) return;
   const remoteId = parseInt(tabId.replace("project-remote-", ""), 10);
   if (state.remoteProject) {
-    renderRemoteProjectTab(tabId, state.remoteProject);
+    renderRemoteProjectTab2(tabId, state.remoteProject);
     return;
   }
   try {
@@ -7249,25 +7421,10 @@ async function loadRemoteProjectTabData(tabId) {
       return;
     }
     state.remoteProject = rp;
-    renderRemoteProjectTab(tabId, rp);
+    renderRemoteProjectTab2(tabId, rp);
   } catch (e) {
     showToast2("Error al cargar proyecto remoto", "error");
   }
-}
-function renderRemoteProjectTab(tabId, rp) {
-  const remoteId = parseInt(tabId.replace("project-remote-", ""), 10);
-  const title = (rp.project_name || "").trim() || `Proyecto remoto #${rp.project_id}`;
-  const nameEl = document.getElementById(`rp-name-${tabId}`);
-  const serverEl = document.getElementById(`rp-server-${tabId}`);
-  const localEl = document.getElementById(`rp-local-${tabId}`);
-  if (nameEl) nameEl.textContent = title;
-  if (serverEl) serverEl.textContent = `${rp.server_url || ""}${rp.revoked_at ? " \xB7 Revocado" : ""}`;
-  if (localEl) localEl.textContent = rp.local_path ? `Carpeta local: ${rp.local_path}` : "Sin ubicaci\xF3n asignada";
-  const hasSync = rp.local_path && !rp.revoked_at;
-  ["push", "pull", "review", "backup"].forEach((k) => {
-    const btn = document.getElementById(`rp-btn-${k}-${tabId}`);
-    if (btn) btn.style.display = hasSync ? "" : "none";
-  });
 }
 async function openRemoteChangesModal(remoteId) {
   try {
@@ -7353,114 +7510,7 @@ async function openCrownTransfer(projectId) {
     window.requestCrownTransfer();
   }
 }
-function addTabToBar(tab) {
-  const bar = document.getElementById("tab-bar");
-  if (!bar || document.querySelector(`.tab[data-tab="${tab.id}"]`)) return;
-  const btn = document.createElement("button");
-  btn.className = "tab";
-  btn.dataset.tab = tab.id;
-  btn.id = `tab-${tab.id}`;
-  btn.setAttribute("role", "tab");
-  btn.setAttribute("aria-controls", `tab-content-${tab.id}`);
-  btn.setAttribute("aria-selected", "false");
-  btn.onclick = () => switchTab(tab.id);
-  const label = document.createElement("span");
-  label.textContent = tab.label;
-  btn.appendChild(label);
-  if (tab.type === "project" || tab.type === "remote-project") {
-    const close = document.createElement("button");
-    close.className = "tab-close";
-    close.innerHTML = "&times;";
-    close.onclick = (e) => {
-      e.stopPropagation();
-      closeTab(tab.id);
-    };
-    btn.appendChild(close);
-  }
-  bar.appendChild(btn);
-}
-function removeTabFromBar(tabId) {
-  const btn = document.querySelector(`.tab-bar .tab[data-tab="${tabId}"]`);
-  if (btn) btn.remove();
-}
-function openProjectTab(id, name) {
-  const existing = openTabs.find((t) => t.type === "project" && t.projectId === id);
-  if (existing) {
-    switchTab(existing.id);
-    return;
-  }
-  const tab = { id: `project-${id}`, type: "project", label: name, projectId: id };
-  openTabs.push(tab);
-  tabStates[tab.id] = { currentProject: null, filesCurrentPath: "/" };
-  addTabToBar(tab);
-  switchTab(tab.id);
-  saveTabs();
-}
-function openRemoteProjectTab(id, name) {
-  const existing = openTabs.find((t) => t.type === "remote-project" && t.remoteId === id);
-  if (existing) {
-    switchTab(existing.id);
-    return;
-  }
-  const tab = { id: `project-remote-${id}`, type: "remote-project", label: name, remoteId: id };
-  openTabs.push(tab);
-  tabStates[tab.id] = { remoteProject: null, filesCurrentPath: "/" };
-  addTabToBar(tab);
-  switchTab(tab.id);
-  saveTabs();
-}
-function closeTab(tabId) {
-  if (tabId === "dashboard" || tabId === "conexion") return;
-  openTabs = openTabs.filter((t) => t.id !== tabId);
-  delete tabStates[tabId];
-  const content = document.querySelector(`[data-tab-content="${tabId}"]`);
-  if (content) content.remove();
-  removeTabFromBar(tabId);
-  if (activeTabId === tabId) {
-    const last = openTabs[openTabs.length - 1];
-    switchTab(last ? last.id : "dashboard");
-  }
-  if (tabId.startsWith("project-")) {
-    stopPingStatusPolling();
-  }
-  saveTabs();
-}
-function saveTabs() {
-  try {
-    const data = openTabs.map((t) => ({ id: t.id, type: t.type, label: t.label, projectId: t.projectId, remoteId: t.remoteId }));
-    localStorage.setItem("espejosync_tabs", JSON.stringify(data));
-    localStorage.setItem("espejosync_active_tab", activeTabId);
-  } catch (_) {
-  }
-}
-function loadTabs() {
-  try {
-    const raw = localStorage.getItem("espejosync_tabs");
-    const savedActive = localStorage.getItem("espejosync_active_tab");
-    if (raw) {
-      const KNOWN_TAB_TYPES = ["project", "remote-project", "dashboard", "conexion", "actividad"];
-      openTabs = JSON.parse(raw).filter((t) => t && KNOWN_TAB_TYPES.includes(t.type));
-      openTabs.forEach((tab) => {
-        addTabToBar(tab);
-        if (tab.type === "project") {
-          tabStates[tab.id] = { currentProject: null, filesCurrentPath: "/" };
-        } else if (tab.type === "remote-project") {
-          tabStates[tab.id] = { remoteProject: null, filesCurrentPath: "/" };
-        }
-      });
-    }
-    return savedActive && !savedActive.startsWith("sentenciador-") ? savedActive : "dashboard";
-  } catch (_) {
-    return "dashboard";
-  }
-}
 function setupNavigation() {
-}
-function navigateTo(page) {
-  switchTab(page);
-}
-function loadPageData(page) {
-  loadTabData(page);
 }
 function showCreateProjectModal() {
   const modal = document.getElementById("create-project-modal");
@@ -10872,7 +10922,7 @@ async function openProject(id, name) {
   try {
     const response = await api2(`/api/projects?id=${id}`);
     const project = await response.json();
-    openProjectTab(id, name);
+    openProjectTab2(id, name);
     tabStates[`project-${id}`].currentProject = project;
     currentProject = project;
     const tabId = `project-${id}`;
@@ -11299,7 +11349,7 @@ async function deleteProject() {
     }
     const response = await api2(`/api/projects?id=${currentProject.id}`, { method: "DELETE" });
     if (response.ok) {
-      closeTab(activeTabId);
+      closeTab2(activeTabId);
       showToast2(hosted ? "Proyecto eliminado; borrado en servidor solicitado" : "Proyecto eliminado", "success");
     } else {
       const err = await response.json();
@@ -11889,7 +11939,7 @@ async function confirmGeneralInvite() {
   const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : "Proyecto " + pid;
   pendingGeneralInvite = null;
   closeModal2("invite-pick-project-modal");
-  openProjectTab(pid, pname);
+  openProjectTab2(pid, pname);
   await waitForProject(pid);
   openInviteKnownMember(target.userId, target.name, target.did, target.peer || null, target.serverUrl || "", target.tailcatAddr || "");
 }
@@ -14554,7 +14604,7 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
   trapFocus(modal);
-  loadProjectExtensionRules(`project-${currentProject.id}`);
+  loadProjectExtensionRules2(`project-${currentProject.id}`);
   const capsPersistent = await projectActionCapabilities(currentProject.id);
   const authorityPersistent = hasMatrixAuthority(capsPersistent, currentProject.id);
   const markSection = document.getElementById("persistent-mark");
@@ -14683,9 +14733,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   await syncServerMode();
   loadUnifiedStatus().catch(() => {
   });
-  const initialTab = loadTabs();
+  const initialTab = loadTabs2();
   const savedActive = localStorage.getItem("espejosync_active_tab");
-  switchTab(savedActive || "dashboard");
+  switchTab2(savedActive || "dashboard");
   startReadinessPolling();
   startNetworkStatusPolling();
   startDashboardPolling();
@@ -15177,8 +15227,8 @@ window.cancelParkingEntry = cancelParkingEntry2;
 window.lock = lock;
 window.networkAction = networkAction;
 window.onCancel = onCancel;
-window.openProjectTab = openProjectTab;
-window.openRemoteProjectTab = openRemoteProjectTab;
+window.openProjectTab = openProjectTab2;
+window.openRemoteProjectTab = openRemoteProjectTab2;
 window.openRemoteProjectFolder = openRemoteProjectFolder;
 window.openChangesModal = openChangesModal;
 window.openRemoteChangesModal = openRemoteChangesModal;
@@ -15192,7 +15242,7 @@ window.showJoinProjectModal = showJoinProjectModal;
 window.showNetworkStatusModal = showNetworkStatusModal;
 window.showProfileModal = showProfileModal;
 window.submitBulkEdit = submitBulkEdit;
-window.switchTab = switchTab;
+window.switchTab = switchTab2;
 window.toggleDropdown = toggleDropdown;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.toggleTailcat = toggleTailcat;
@@ -15234,7 +15284,7 @@ window.isServerContact = isServerContact;
 window.filesBulkEditKindChanged = filesBulkEditKindChanged;
 window.activityMarkSeen = activityMarkSeen;
 window.changeRemoteLocation = changeRemoteLocation;
-window.closeTab = closeTab;
+window.closeTab = closeTab2;
 window.decideAllIncoming = decideAllIncoming;
 window.decideIncoming = decideIncoming;
 window.deleteBackup = deleteBackup2;
