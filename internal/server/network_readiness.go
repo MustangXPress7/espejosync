@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -2424,7 +2425,7 @@ func (h *NetworkHandler) upsertOwnerContact(t acceptPullTail) string {
 // log English slog plus a Spanish activity row — the accept already returned,
 // so nothing here can fail it. Spanish user strings, English logs.
 func (h *NetworkHandler) runAcceptPullTail(t acceptPullTail) {
-	defer ClearTransfer(int64(t.rp.ID))
+	defer clearTransferKeyed(int64(t.rp.ID), strconv.FormatInt(int64(t.rp.ID), 10))
 
 	var pullErr error
 	var pulledOps int

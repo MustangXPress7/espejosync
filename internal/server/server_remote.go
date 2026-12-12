@@ -33,7 +33,7 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 		http.Error(w, `{"error":"remote project not found"}`, http.StatusNotFound)
 		return
 	}
-	defer ClearTransfer(int64(rp.ID))
+	defer clearTransferKeyed(int64(rp.ID), strconv.FormatInt(int64(rp.ID), 10))
 	// Transfer trace (R22-02): the start marker is written before the client
 	// runs, so a transfer that hangs or dies is distinguishable from one that
 	// never started. Attributed to the principal that triggered it.
@@ -209,7 +209,7 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 		slog.Info("remote-pull: forcing a full pull, ignoring cached manifest", "rp_id", id)
 		rp.LastManifest = ""
 	}
-	defer ClearTransfer(int64(rp.ID))
+	defer clearTransferKeyed(int64(rp.ID), strconv.FormatInt(int64(rp.ID), 10))
 	// Transfer trace (R22-02): start marker before the client runs, failed
 	// marker on the error return. Attributed to the triggering principal.
 	userID := GetUserID(r)
@@ -1184,7 +1184,7 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusInternalServerError, "no se pudo quitar el proyecto: "+err.Error())
 			return
 		}
-		ClearTransfer(id)
+		clearTransferKeyed(id, strconv.FormatInt(id, 10))
 		slog.Info("remote-purge: remote project removed",
 			"rp_id", id, "project", rp.ProjectName, "scope", scope,
 			"rows", purge.Rows.Total(), "workspace", purge.WorkspaceRemoved,

@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -139,6 +140,40 @@ func ClearTransferByKey(key string) {
 	transferMu.Unlock()
 }
 
+// clearTransferKeyed removes a transfer's legacy rpID key and, when a
+// detailed/compound key was used at report time, that key too. Wires
+// ClearTransferByKey into the cleanup path so compound-keyed transfers are
+// actually cleaned up (WR-03). Safe to call with the legacy id only: the
+// second delete is a no-op when id equals the legacy key.
+func clearTransferKeyed(rpID int64, id string) {
+	transferMu.Lock()
+	delete(transfers, strconv.FormatInt(rpID, 10))
+	if id != "" && id != strconv.FormatInt(rpID, 10) {
+		delete(transfers, id)
+	}
+	transferMu.Unlock()
+}
+
+// transferByID returns the transfer for rpID, looking up the legacy key first
+// and falling back to a compound-key scan (<rpID>|source|direction|session_id)
+// so transfers stored under a detailed key remain visible to status polling
+// (WR-04).
+func transferByID(rpID int64) (TransferState, bool) {
+	transferMu.Lock()
+	defer transferMu.Unlock()
+	legacy := strconv.FormatInt(rpID, 10)
+	if st, ok := transfers[legacy]; ok {
+		return st, true
+	}
+	prefix := legacy + "|"
+	for key, st := range transfers {
+		if strings.HasPrefix(key, prefix) {
+			return st, true
+		}
+	}
+	return TransferState{}, false
+}
+
 // transferStatusResponse builds the status payload emitted by both status
 // handlers: the legacy fields plus the extended metadata fields where present.
 func transferStatusResponse(st TransferState) map[string]interface{} {
@@ -196,9 +231,7 @@ func (s *Server) handleTransferStatus(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	transferMu.Lock()
-	st, ok := transfers[strconv.FormatInt(id, 10)]
-	transferMu.Unlock()
+	st, ok := transferByID(id)
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"active": false})
 		return
@@ -222,9 +255,7 @@ func (s *Server) handlePullStatus(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	transferMu.Lock()
-	st, ok := transfers[strconv.FormatInt(id, 10)]
-	transferMu.Unlock()
+	st, ok := transferByID(id)
 	if !ok || st.Phase != "pull" {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"active": false})
 		return
