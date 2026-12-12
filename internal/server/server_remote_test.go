@@ -341,3 +341,89 @@ func TestRemoteProjectForceSyncOwnerOnlyRejected(t *testing.T) {
 		t.Fatalf("force-sync no local project: status = %d, want 404 (body: %s)", rec2.Code, rec2.Body.String())
 	}
 }
+
+// TestRemoteProjectPullReportsRealBytesNotOpCount is the CR-01 regression: a
+// pull delivering upload ops of different sizes must report the sum of manifest
+// file sizes as bytes, not the op count. Only upload/move ops contribute.
+func TestRemoteProjectPullReportsRealBytesNotOpCount(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	if _, err := d.CreateUser("user", "pass", "user", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("server_mode", "1"); err != nil {
+		t.Fatal(err)
+	}
+
+	sizes := map[string]int64{"alpha.bin": 100, "beta.bin": 200, "gamma.bin": 300}
+	manifest := sync.Manifest{}
+	var ops []sync.Op
+	contents := map[string][]byte{}
+	for path, size := range sizes {
+		sum := sha256.Sum256(bytes.Repeat([]byte("A"), int(size)))
+		manifest[path] = sync.FileMeta{Hash: hex.EncodeToString(sum[:]), Size: size}
+		ops = append(ops, sync.Op{Type: "upload", Path: path, Size: size})
+		contents[path] = bytes.Repeat([]byte("A"), int(size))
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/sync/pull", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"manifest": manifest.Marshal(),
+			"ops":      ops,
+		})
+	})
+	mux.HandleFunc("/api/sync/file", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(contents[r.URL.Query().Get("path")])
+	})
+	owner := httptest.NewServer(mux)
+	t.Cleanup(owner.Close)
+
+	localDir := t.TempDir()
+	rpID := addRemoteProjectRow(t, d, owner.URL, 42, localDir)
+	// Empty outgoing manifest: nothing synced yet, so every delivered file is a
+	// new upload op and counts toward the pulled byte total.
+	if err := d.SetRemoteProjectOutgoingManifest(rpID, "{}"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{database: d, syncClient: &SyncClient{Database: d}}
+
+	var captured TransferState
+	testHookReportTransferDetailed = func(st TransferState) { captured = st }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	req := httptest.NewRequest("POST", "/api/remote-projects/pull?id="+strconv.FormatInt(rpID, 10), nil)
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjectPull(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pull status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	if captured.Phase != "pull" {
+		t.Errorf("phase = %q, want pull", captured.Phase)
+	}
+	if captured.Direction != "pull" {
+		t.Errorf("direction = %q, want pull", captured.Direction)
+	}
+	if captured.Source != "remote_projects" {
+		t.Errorf("source = %q, want remote_projects", captured.Source)
+	}
+	if captured.Bytes != 600 {
+		t.Errorf("bytes = %d, want 600 (100+200+300, not op count 3)", captured.Bytes)
+	}
+	if captured.Total != 600 {
+		t.Errorf("total = %d, want 600", captured.Total)
+	}
+	if captured.RealAck {
+		t.Errorf("real_ack = %v, want false", captured.RealAck)
+	}
+	if captured.ID != strconv.FormatInt(int64(rpID), 10) {
+		t.Errorf("id = %q, want %q", captured.ID, strconv.FormatInt(int64(rpID), 10))
+	}
+	// Files were really delivered to the custodian tree.
+	if _, err := os.Stat(filepath.Join(localDir, "alpha.bin")); err != nil {
+		t.Errorf("alpha.bin not delivered to custodian tree: %v", err)
+	}
+}

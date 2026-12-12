@@ -215,6 +215,11 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 	userID := GetUserID(r)
 	s.database.LogActivity(userID, "sync_pull_started", rp.ProjectName,
 		fmt.Sprintf("Descarga de cambios iniciada (%s)", rp.ProjectName))
+	// Snapshot the collaborator's previous record of the owner's tree before
+	// PullChanges overwrites OutgoingManifest with the post-pull local state.
+	// It is the baseline against which we measure what this pull actually
+	// delivered (upload/move bytes), mirroring sync.go handlePull.
+	prePullOutgoing := rp.OutgoingManifest
 	count, err := s.syncClient.PullChanges(rp, userID)
 	if err != nil {
 		// A cancellation the user triggered is not a transfer failure.
@@ -227,16 +232,31 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	// Report transfer at the real byte boundary after a successful pull.
-	// count > 0 means real ops (and thus real bytes) were downloaded.
+	// Byte total derived from manifest file sizes for upload/move ops (real
+	// bytes served), not the op count. Only report when pullBytes > 0.
 	// real_ack=false: pull serves content; canonical apply happens client-side.
 	if err == nil && count > 0 {
-		instanceID, _ := s.database.GetOrCreateInstanceID()
-		ReportTransferDetailed(
-			int64(rp.ID), "pull", "http", int64(count), int64(count),
-			"remote_projects", "pull", rp.ProjectName, "", "", rp.ServerURL,
-			strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
-			false, false, false,
-		)
+		var pullBytes int64
+		base, _ := sync.LoadManifest(prePullOutgoing)
+		localManifest, lerr := sync.ComputeManifestCached(rp.LocalPath, base)
+		if lerr == nil {
+			for _, op := range sync.ComputeDelta(localManifest, base) {
+				if op.Type == "upload" || op.Type == "move" {
+					if meta, ok := localManifest[op.Path]; ok {
+						pullBytes += meta.Size
+					}
+				}
+			}
+		}
+		if pullBytes > 0 {
+			instanceID, _ := s.database.GetOrCreateInstanceID()
+			ReportTransferDetailed(
+				int64(rp.ID), "pull", "http", pullBytes, pullBytes,
+				"remote_projects", "pull", rp.ProjectName, "", "", rp.ServerURL,
+				strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
+				false, false, false,
+			)
+		}
 	}
 	collabChanges := s.syncClient.lastCollaboratorChanges
 	// 23.19-fix (owner bug 3): a custodian with an EMPTY tree has nothing to
