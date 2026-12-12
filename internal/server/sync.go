@@ -1808,6 +1808,21 @@ func (h *SyncHandler) handleManifestGet(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// countingResponseWriter wraps an http.ResponseWriter to count the bytes
+// actually written through Write. handleFile uses it to report real transferred
+// bytes after http.ServeContent completes instead of pre-declaring info.Size()
+// (WR-01: never over-report on client abort or mid-download network failure).
+type countingResponseWriter struct {
+	http.ResponseWriter
+	written int64
+}
+
+func (w *countingResponseWriter) Write(p []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(p)
+	w.written += int64(n)
+	return n, err
+}
+
 // handleFile streams a single file from the project tree (used by pull).
 // Uses pathguard for canonical root boundary.
 func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
@@ -1898,15 +1913,20 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, info.Name()))
-	// Report real download bytes streamed from the canonical tree.
+	// Wrap the response writer to count the bytes actually streamed to the
+	// client. http.ServeContent may write fewer bytes than info.Size() when
+	// the client aborts or the network fails mid-download; reporting
+	// info.Size() up front would over-report transfer progress (WR-01).
+	cw := &countingResponseWriter{ResponseWriter: w}
+	http.ServeContent(cw, r, info.Name(), info.ModTime(), f)
+	// Report real downloaded bytes only after streaming completes.
 	// real_ack=false: this serves an already-applied file, not a new apply.
 	ReportTransferDetailed(
-		int64(projectID), "download", "http", info.Size(), info.Size(),
+		int64(projectID), "download", "http", cw.written, info.Size(),
 		"sync", "download", project.Name, "", "", "",
 		strconv.FormatInt(projectID, 10), "transfer", "",
 		false, false, false,
 	)
-	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
 }
 
 // handleDecide finalizes an applied change: approve keeps it, reject restores
