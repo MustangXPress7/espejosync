@@ -29,6 +29,22 @@ function makeDeps(user: FakeUser = { id: 1, username: 'ada', display_name: 'Ada 
     };
 }
 
+// 24.10-05: superset bag for the project/remote modals (the same shape
+// app.js builds in modalsDeps()). escapeHtml is a minimal real escaper so
+// the purge dialog's escaping is exercised, not stubbed away.
+function makeProjectDeps(overrides: Record<string, unknown> = {}) {
+    return {
+        ...makeDeps(),
+        getCurrentProject: vi.fn(() => ({ id: 7 })),
+        resetInviteKnownMember: vi.fn(),
+        refreshProjectStorageSuggestions: vi.fn(async () => {}),
+        escapeHtml: (value: unknown) => String(value ?? '')
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+        releaseFocusTrap: vi.fn(),
+        ...overrides,
+    };
+}
+
 // jsdom does not implement <dialog> showModal/close semantics with the
 // `close` event the production handlers listen to; stub them per element
 // (same approach as ui-batch-e19.test.ts) so open/close flows run for real.
@@ -249,5 +265,357 @@ describe('getCurrentUserName', () => {
         expect(modals.getCurrentUserName(makeDeps({ username: 'beto' }))).toBe('beto');
         expect(modals.getCurrentUserName(makeDeps(null))).toBe('');
         expect(modals.getCurrentUserName()).toBe('');
+    });
+});
+
+// 24.10-05 (gap G-01): project/remote modals extracted from app.js.
+// Each function validates its slice of the deps bag fail-fast (WR-03)
+// before touching the DOM, so every happy-path test is paired with a
+// partial-bag throw that pins "no mutation happened".
+describe('showCreateProjectModal / setupProjectStoragePicker', () => {
+    function seedCreateDom() {
+        document.body.innerHTML = `
+            <button id="btn-nuevo" type="button">Nuevo proyecto</button>
+            <div class="modal" id="create-project-modal">
+                <div class="modal-content">
+                    <input id="project-name" type="text">
+                    <input id="project-storage" type="text" value="C:\\viejo">
+                    <span id="project-storage-mark">stale</span>
+                    <datalist id="project-storage-list"></datalist>
+                </div>
+            </div>`;
+        return {
+            modal: document.getElementById('create-project-modal') as HTMLElement,
+            storage: document.getElementById('project-storage') as HTMLInputElement,
+            mark: document.getElementById('project-storage-mark') as HTMLElement,
+        };
+    }
+
+    it('opens the create flow: active + trigger remembered + focus trapped, storage cleared and picker wired', () => {
+        const { modal, storage, mark } = seedCreateDom();
+        const deps = makeProjectDeps();
+        (document.getElementById('btn-nuevo') as HTMLElement).focus();
+
+        modals.showCreateProjectModal(deps);
+
+        expect(modal.classList.contains('active')).toBe(true);
+        expect(modal.querySelector('.modal-content')!.getAttribute('data-trigger-id')).toBe('btn-nuevo');
+        expect(deps.trapFocus).toHaveBeenCalledWith(modal);
+        // Storage cleared, picker wired once, initial mark painted empty.
+        expect(storage.value).toBe('');
+        expect(storage.dataset.pickerWired).toBe('1');
+        expect(mark.textContent).toBe('');
+        expect(document.activeElement).toBe(document.getElementById('project-name'));
+    });
+
+    it('WR-03: a partial bag fails fast before opening or clearing anything', () => {
+        const { modal, storage, mark } = seedCreateDom();
+        const trapFocus = vi.fn();
+
+        expect(() => modals.showCreateProjectModal({ trapFocus })).toThrow(TypeError);
+        expect(() => modals.showCreateProjectModal()).toThrow(TypeError);
+
+        expect(modal.classList.contains('active')).toBe(false);
+        expect(storage.value).toBe('C:\\viejo');
+        expect(mark.textContent).toBe('stale');
+        expect(trapFocus).not.toHaveBeenCalled();
+    });
+
+    it('setup wires the 180ms debounce to the bag refresh exactly once', () => {
+        vi.useFakeTimers();
+        try {
+            const { storage, mark } = seedCreateDom();
+            const deps = makeProjectDeps();
+
+            modals.setupProjectStoragePicker(deps);
+            // Second wiring is a no-op (dataset guard), like production.
+            modals.setupProjectStoragePicker(deps);
+            expect(mark.textContent).toBe('');
+
+            storage.dispatchEvent(new Event('input'));
+            expect(deps.refreshProjectStorageSuggestions).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(179);
+            expect(deps.refreshProjectStorageSuggestions).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(1);
+            expect(deps.refreshProjectStorageSuggestions).toHaveBeenCalledTimes(1);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('WR-03: setup with a partial bag throws before wiring the input', () => {
+        const { storage } = seedCreateDom();
+        expect(() => modals.setupProjectStoragePicker({})).toThrow(TypeError);
+        expect(() => modals.setupProjectStoragePicker()).toThrow(TypeError);
+        expect(storage.dataset.pickerWired).toBeUndefined();
+    });
+});
+
+describe('markProjectStorageExists', () => {
+    it('paints empty / existe / no-existe with the verbatim Spanish copy and colors', () => {
+        document.body.innerHTML = '<span id="project-storage-mark">stale</span>';
+        const mark = document.getElementById('project-storage-mark') as HTMLElement;
+
+        modals.markProjectStorageExists(null);
+        expect(mark.textContent).toBe('');
+
+        modals.markProjectStorageExists(true);
+        expect(mark.textContent).toBe('✓ existe');
+        expect(mark.style.color).toBe('var(--success,#059669)');
+
+        modals.markProjectStorageExists(false);
+        expect(mark.textContent).toBe('Esa ruta no existe en este equipo. Elige una sugerencia de la lista.');
+        expect(mark.style.color).toBe('var(--error,#ef4444)');
+    });
+
+    it('is a no-op when the mark element is absent', () => {
+        document.body.innerHTML = '';
+        expect(() => modals.markProjectStorageExists(true)).not.toThrow();
+        expect(() => modals.markProjectStorageExists(null)).not.toThrow();
+    });
+});
+
+describe('showServerShareModal', () => {
+    function seedShareDom() {
+        document.body.innerHTML = `
+            <button id="btn-servidor" type="button">Servidor</button>
+            <div class="modal" id="server-share-modal">
+                <div class="modal-content">
+                    <input id="server-share-optin" type="checkbox" checked>
+                    <button id="server-share-generate" type="button">Generar</button>
+                    <div id="server-share-output" style="display:block"></div>
+                    <button id="server-share-copy" type="button" style="display:block">Copiar</button>
+                    <input id="server-share-link" type="text" value="stale-link">
+                </div>
+            </div>`;
+        return document.getElementById('server-share-modal') as HTMLElement;
+    }
+
+    it('resets to the pristine share state, opens and traps focus', () => {
+        const modal = seedShareDom();
+        const deps = makeProjectDeps();
+        (document.getElementById('btn-servidor') as HTMLElement).focus();
+
+        modals.showServerShareModal(deps);
+
+        expect(modal.classList.contains('active')).toBe(true);
+        expect(modal.querySelector('.modal-content')!.getAttribute('data-trigger-id')).toBe('btn-servidor');
+        expect(deps.trapFocus).toHaveBeenCalledWith(modal);
+        expect((document.getElementById('server-share-optin') as HTMLInputElement).checked).toBe(false);
+        expect((document.getElementById('server-share-generate') as HTMLButtonElement).disabled).toBe(true);
+        expect((document.getElementById('server-share-output') as HTMLElement).style.display).toBe('none');
+        expect((document.getElementById('server-share-copy') as HTMLElement).style.display).toBe('none');
+        expect((document.getElementById('server-share-link') as HTMLInputElement).value).toBe('');
+    });
+
+    it('returns silently without a modal element; WR-03 partial bag throws before activating', () => {
+        document.body.innerHTML = '';
+        const deps = makeProjectDeps();
+        expect(() => modals.showServerShareModal(deps)).not.toThrow();
+
+        const modal = seedShareDom();
+        expect(() => modals.showServerShareModal({})).toThrow(TypeError);
+        expect(modal.classList.contains('active')).toBe(false);
+        // Dirty state untouched by the failed call.
+        expect((document.getElementById('server-share-link') as HTMLInputElement).value).toBe('stale-link');
+        expect(deps.trapFocus).not.toHaveBeenCalled();
+    });
+});
+
+describe('showInviteToProjectModal', () => {
+    function seedInviteDom() {
+        document.body.innerHTML = `
+            <button id="btn-invitar" type="button">Invitar miembro</button>
+            <div class="modal" id="invite-project-modal">
+                <div class="modal-content">
+                    <input id="invite-folder" type="text" value="vieja">
+                </div>
+            </div>`;
+        return {
+            modal: document.getElementById('invite-project-modal') as HTMLElement,
+            folder: document.getElementById('invite-folder') as HTMLInputElement,
+        };
+    }
+
+    it('with a current project: resets known member, starts folder at /, opens and traps focus', async () => {
+        const { modal, folder } = seedInviteDom();
+        const deps = makeProjectDeps();
+        (document.getElementById('btn-invitar') as HTMLElement).focus();
+
+        await modals.showInviteToProjectModal(deps);
+
+        expect(deps.resetInviteKnownMember).toHaveBeenCalledTimes(1);
+        expect(folder.value).toBe('/');
+        expect(modal.classList.contains('active')).toBe(true);
+        expect(modal.querySelector('.modal-content')!.getAttribute('data-trigger-id')).toBe('btn-invitar');
+        expect(deps.trapFocus).toHaveBeenCalledWith(modal);
+    });
+
+    it('without a current project it returns without resetting or opening', async () => {
+        const { modal, folder } = seedInviteDom();
+        const deps = makeProjectDeps({ getCurrentProject: () => null });
+
+        await modals.showInviteToProjectModal(deps);
+
+        expect(deps.resetInviteKnownMember).not.toHaveBeenCalled();
+        expect(folder.value).toBe('vieja');
+        expect(modal.classList.contains('active')).toBe(false);
+        expect(deps.trapFocus).not.toHaveBeenCalled();
+    });
+
+    it('WR-03: a partial bag rejects with TypeError before any reset or DOM change', async () => {
+        const { modal, folder } = seedInviteDom();
+        const deps = makeProjectDeps({ trapFocus: undefined });
+
+        await expect(modals.showInviteToProjectModal(deps)).rejects.toThrow(TypeError);
+        await expect(modals.showInviteToProjectModal()).rejects.toThrow(TypeError);
+
+        expect(deps.resetInviteKnownMember).not.toHaveBeenCalled();
+        expect(folder.value).toBe('vieja');
+        expect(modal.classList.contains('active')).toBe(false);
+    });
+});
+
+describe('renderInviteLinkModal', () => {
+    function seedLinkDom() {
+        document.body.innerHTML = `
+            <span id="invite-link-title">old-title</span>
+            <span id="invite-link-msg">old-msg</span>
+            <input id="invite-link-url" type="text" value="old-url">
+            <div class="modal" id="invite-link-modal"><div class="modal-content"></div></div>`;
+        return {
+            modal: document.getElementById('invite-link-modal') as HTMLElement,
+            url: document.getElementById('invite-link-url') as HTMLInputElement,
+        };
+    }
+
+    it('prefers the custodian URL, paints the deferred-delivery copy and opens the modal', () => {
+        const { modal, url } = seedLinkDom();
+        const deps = makeProjectDeps();
+
+        modals.renderInviteLinkModal(
+            { token: 'abc', server_url: 'http://propietario:9091', custodian_url: 'http://custodio:9091' },
+            deps,
+        );
+
+        expect(url.value).toBe('http://custodio:9091/join?join_token=abc');
+        expect(document.getElementById('invite-link-title')!.textContent).toBe('Invitación Creada');
+        expect(document.getElementById('invite-link-msg')!.textContent)
+            .toBe('Tu contacto no está despierto, pero podrá acceder a tu proyecto cuando se despierte con este enlace.');
+        expect(modal.classList.contains('active')).toBe(true);
+        expect(deps.trapFocus).toHaveBeenCalledWith(modal);
+    });
+
+    it('falls back to the server URL, then to the bare URL-encoded token without any URL', () => {
+        const { url } = seedLinkDom();
+        const deps = makeProjectDeps();
+
+        modals.renderInviteLinkModal({ token: 'abc', server_url: 'http://propietario:9091' }, deps);
+        expect(url.value).toBe('http://propietario:9091/join?join_token=abc');
+
+        modals.renderInviteLinkModal({ token: 'a+b=&' }, deps);
+        expect(url.value).toBe('a+b=&');
+    });
+
+    it('WR-03: a partial bag throws before painting title or link', () => {
+        const { modal, url } = seedLinkDom();
+
+        expect(() => modals.renderInviteLinkModal({ token: 'abc', server_url: 'http://x:9091' }, {})).toThrow(TypeError);
+        expect(() => modals.renderInviteLinkModal({ token: 'abc', server_url: 'http://x:9091' })).toThrow(TypeError);
+
+        expect(document.getElementById('invite-link-title')!.textContent).toBe('old-title');
+        expect(url.value).toBe('old-url');
+        expect(modal.classList.contains('active')).toBe(false);
+    });
+});
+
+describe('RemotePurgeModal', () => {
+    // jsdom may not provide requestAnimationFrame; the dialog only uses
+    // it to add the open class, so running the callback inline is enough.
+    function ensureRaf() {
+        const g = globalThis as { requestAnimationFrame?: (cb: () => void) => number };
+        if (typeof g.requestAnimationFrame !== 'function') {
+            g.requestAnimationFrame = (cb) => { cb(); return 0; };
+        }
+    }
+
+    function purgeOverlay(): HTMLElement {
+        const btn = document.querySelector('[data-scope="workspace"]') as HTMLElement | null;
+        return btn!.closest('.modal') as HTMLElement;
+    }
+
+    it('stays pending until an explicit choice; "workspace" resolves without deleting anything', async () => {
+        ensureRaf();
+        const deps = makeProjectDeps();
+        let settled = false;
+
+        const promise = modals.RemotePurgeModal.show(
+            'Mi remoto', 'C:\\Proyectos\\MiRemoto',
+            { incoming_changes: 2, local_backups: 1, trash_items: 3, pending_changes: 4 },
+            deps,
+        );
+        void promise.then(() => { settled = true; });
+
+        const overlay = purgeOverlay();
+        expect(overlay).toBeTruthy();
+        expect(document.getElementById('purge-title')!.textContent).toBe('Quitar "Mi remoto"');
+        expect(overlay.textContent).toContain('2 cambio(s) entrante(s)');
+        expect(overlay.textContent).toContain('1 copia(s) de seguridad');
+        expect(overlay.textContent).toContain('3 elemento(s) en la papelera');
+        expect(overlay.textContent).toContain('4 cambio(s) pendiente(s) de enviar');
+        expect(overlay.querySelector('code')!.textContent).toBe('C:\\Proyectos\\MiRemoto');
+        expect(overlay.querySelector('[data-scope="everything"]')).toBeTruthy();
+        expect(deps.trapFocus).toHaveBeenCalledWith(overlay);
+
+        await flush();
+        expect(settled).toBe(false);
+
+        (overlay.querySelector('[data-scope="workspace"]') as HTMLElement).click();
+        await expect(promise).resolves.toBe('workspace');
+        expect(deps.releaseFocusTrap).toHaveBeenCalledWith(overlay);
+
+        // The overlay removes itself after the dismiss fade (150ms).
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(document.body.contains(overlay)).toBe(false);
+    });
+
+    it('cancel (empty scope) resolves null — no scope, no deletion', async () => {
+        ensureRaf();
+        const deps = makeProjectDeps();
+
+        const promise = modals.RemotePurgeModal.show('Mi remoto', 'C:\\Proyectos\\MiRemoto', null, deps);
+        const overlay = purgeOverlay();
+        (overlay.querySelector('[data-scope=""]') as HTMLElement).click();
+
+        await expect(promise).resolves.toBeNull();
+        expect(deps.releaseFocusTrap).toHaveBeenCalledWith(overlay);
+    });
+
+    it('backdrop click and Escape both resolve null; without localPath there is no destructive option', async () => {
+        ensureRaf();
+        const deps = makeProjectDeps();
+
+        const byBackdrop = modals.RemotePurgeModal.show('Sin carpeta', null, null, deps);
+        let overlay = purgeOverlay();
+        expect(overlay.querySelector('[data-scope="everything"]')).toBeNull();
+        overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        await expect(byBackdrop).resolves.toBeNull();
+
+        const byEscape = modals.RemotePurgeModal.show('Sin carpeta', null, null, deps);
+        overlay = purgeOverlay();
+        overlay.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await expect(byEscape).resolves.toBeNull();
+    });
+
+    it('WR-03: a partial bag throws synchronously before any overlay/render', () => {
+        ensureRaf();
+        const trapFocus = vi.fn();
+
+        expect(() => modals.RemotePurgeModal.show('X', 'C:\\x', null, { trapFocus })).toThrow(TypeError);
+        expect(() => modals.RemotePurgeModal.show('X', 'C:\\x', null)).toThrow(TypeError);
+
+        expect(document.querySelector('[data-scope="workspace"]')).toBeNull();
+        expect(document.getElementById('purge-title')).toBeNull();
+        expect(trapFocus).not.toHaveBeenCalled();
     });
 });
