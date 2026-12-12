@@ -7,6 +7,10 @@ async function fetchWithTimeout(url, options, timeout) {
   const controller = new AbortController();
   const hasTimeout = Number.isFinite(timeout) && timeout > 0;
   const id = hasTimeout ? setTimeout(() => controller.abort(), timeout) : null;
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort();
+    else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
+  }
   try {
     const response = await fetch(url, {
       ...options,
@@ -15,6 +19,34 @@ async function fetchWithTimeout(url, options, timeout) {
     return response;
   } finally {
     if (id !== null) clearTimeout(id);
+  }
+}
+async function apiRaw(url, options = {}) {
+  const { signal: externalSignal, timeout, ...rest } = options;
+  const timeoutMs = typeof timeout === "number" ? timeout : 3e4;
+  const controller = new AbortController();
+  let timer = null;
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  }
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
+  }
+  try {
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...rest,
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json", ...options.headers }
+    });
+    if (response.status === 401) {
+      window.location.href = "/gate";
+      throw new Error("Sesi\xF3n expirada.");
+    }
+    return response;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 async function handleResponse(response) {

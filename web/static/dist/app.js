@@ -248,6 +248,10 @@ async function fetchWithTimeout(url, options, timeout) {
   const controller = new AbortController();
   const hasTimeout = Number.isFinite(timeout) && timeout > 0;
   const id = hasTimeout ? setTimeout(() => controller.abort(), timeout) : null;
+  if (options.signal) {
+    if (options.signal.aborted) controller.abort();
+    else options.signal.addEventListener("abort", () => controller.abort(), { once: true });
+  }
   try {
     const response = await fetch(url, {
       ...options,
@@ -256,6 +260,34 @@ async function fetchWithTimeout(url, options, timeout) {
     return response;
   } finally {
     if (id !== null) clearTimeout(id);
+  }
+}
+async function apiRaw(url, options = {}) {
+  const { signal: externalSignal, timeout, ...rest } = options;
+  const timeoutMs = typeof timeout === "number" ? timeout : 3e4;
+  const controller = new AbortController();
+  let timer = null;
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => controller.abort(), timeoutMs);
+  }
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
+  }
+  try {
+    const response = await fetch(url, {
+      credentials: "same-origin",
+      ...rest,
+      signal: controller.signal,
+      headers: { "Content-Type": "application/json", ...options.headers }
+    });
+    if (response.status === 401) {
+      window.location.href = "/gate";
+      throw new Error("Sesi\xF3n expirada.");
+    }
+    return response;
+  } finally {
+    if (timer !== null) clearTimeout(timer);
   }
 }
 async function handleResponse(response) {
@@ -3702,7 +3734,7 @@ function extensionRulesControlHtml(rules = {}) {
     <p class="text-secondary text-xs mt-1">Ejemplo: <code>.MP4</code> \u2192 Persistente hace que todos los v\xEDdeos de esa extensi\xF3n se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.</p>
 </div>`;
 }
-function createExtensionRulesController({ root, api: api3, onSaved, onError, initial = {} }) {
+function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
   let confirmed = parseRulesResponse(initial);
   function paint(rules) {
     confirmed = parseRulesResponse(rules);
@@ -3718,7 +3750,7 @@ function createExtensionRulesController({ root, api: api3, onSaved, onError, ini
   }
   async function save(next) {
     try {
-      const resp = await api3(EXTENSION_RULES_ENDPOINT, {
+      const resp = await api2(EXTENSION_RULES_ENDPOINT, {
         method: "POST",
         body: JSON.stringify(buildRulesBody(next))
       });
@@ -3739,7 +3771,7 @@ function createExtensionRulesController({ root, api: api3, onSaved, onError, ini
   return {
     async load() {
       try {
-        const resp = await api3(EXTENSION_RULES_ENDPOINT);
+        const resp = await api2(EXTENSION_RULES_ENDPOINT);
         if (!resp || !resp.ok) return confirmed;
         paint(parseRulesResponse(await resp.json()));
         return confirmed;
@@ -7192,7 +7224,7 @@ async function loadViews() {
 function transferActionDeps() {
   return {
     ConfirmationModal,
-    api: api2,
+    api: apiRaw,
     showToast: showToast2,
     renderTransferPanelState,
     showTransferToast,
@@ -7313,7 +7345,7 @@ async function updateProfile() {
   const name = document.getElementById("profile-name").value.trim();
   if (!name) return;
   try {
-    const resp = await api2("/api/user/profile/update", {
+    const resp = await apiRaw("/api/user/profile/update", {
       method: "PUT",
       body: JSON.stringify({ display_name: name })
     });
@@ -7329,7 +7361,7 @@ async function updateProfile() {
 var cachedIdentity = null;
 async function fetchIdentity() {
   try {
-    const resp = await api2("/api/identity");
+    const resp = await apiRaw("/api/identity");
     if (!resp.ok) return null;
     cachedIdentity = await resp.json();
     return cachedIdentity;
@@ -7374,7 +7406,7 @@ async function loadAcercaDe() {
   const commitEl = document.getElementById("acerca-commit");
   if (!versionEl || !buildEl || !commitEl) return;
   try {
-    const resp = await api2("/api/version");
+    const resp = await apiRaw("/api/version");
     const data = await resp.json();
     versionEl.textContent = data.version || "---";
     buildEl.textContent = data.build_date && data.build_date !== "unknown" ? data.build_date : "\u2014";
@@ -7394,35 +7426,6 @@ async function lock() {
   localStorage.removeItem("user");
   currentUser = null;
   window.location.href = "/gate";
-}
-var API_TIMEOUT_MS = 3e4;
-async function api2(url, options = {}) {
-  const { signal: externalSignal, timeout, ...rest } = options;
-  const timeoutMs = typeof timeout === "number" ? timeout : API_TIMEOUT_MS;
-  const controller = new AbortController();
-  let timer = null;
-  if (timeoutMs > 0) {
-    timer = setTimeout(() => controller.abort(), timeoutMs);
-  }
-  if (externalSignal) {
-    if (externalSignal.aborted) controller.abort();
-    else externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
-  }
-  try {
-    const response = await fetch(url, {
-      credentials: "same-origin",
-      ...rest,
-      signal: controller.signal,
-      headers: { "Content-Type": "application/json", ...options.headers }
-    });
-    if (response.status === 401) {
-      window.location.href = "/gate";
-      throw new Error("Sesi\xF3n expirada.");
-    }
-    return response;
-  } finally {
-    if (timer !== null) clearTimeout(timer);
-  }
 }
 async function waitForBackendReady() {
   const splash = document.getElementById("splash-screen");
@@ -7993,7 +7996,7 @@ async function resolveMembershipFromButton(ev, decision) {
   if (!did || !Number.isInteger(changeId) || changeId <= 0 || !Number.isInteger(projectId) || projectId <= 0) return;
   let resp;
   try {
-    resp = await api2("/api/projects/members", {
+    resp = await apiRaw("/api/projects/members", {
       method: "POST",
       body: JSON.stringify({ project_id: projectId, did, change_id: changeId, action: "resolve_membership", decision })
     });
@@ -8054,7 +8057,7 @@ function serverConnectionsDeps() {
     setServerModeKnownState: (v) => {
       serverModeKnown = v;
     },
-    api: api2,
+    api: apiRaw,
     showToast: showToast2,
     confirm: (msg) => confirm(msg),
     updateServerModeUI: updateServerModeUI2,
@@ -8077,7 +8080,7 @@ async function setServerMode3(enabled) {
 }
 async function loadSyncToastSilenced() {
   try {
-    const resp = await api2("/api/settings/sync-toast-silenced");
+    const resp = await apiRaw("/api/settings/sync-toast-silenced");
     if (resp.ok) {
       const data = await resp.json();
       const silenced2 = parseSilencedResponse(data);
@@ -8091,7 +8094,7 @@ async function loadSyncToastSilenced() {
 }
 async function setSyncToastSilencedToggle(enabled) {
   try {
-    const resp = await api2("/api/settings/sync-toast-silenced", {
+    const resp = await apiRaw("/api/settings/sync-toast-silenced", {
       method: "POST",
       body: JSON.stringify(buildSilencedBody(enabled))
     });
@@ -8111,7 +8114,7 @@ async function loadAutostartSetting() {
   if (!toggle) return;
   const hint = document.getElementById("autostart-hint");
   try {
-    const resp = await api2("/api/settings/autostart");
+    const resp = await apiRaw("/api/settings/autostart");
     if (!resp.ok) {
       toggle.checked = false;
       toggle.disabled = true;
@@ -8134,7 +8137,7 @@ async function loadAutostartSetting() {
 async function setAutostartToggle(enabled) {
   const toggle = document.getElementById("autostart-toggle");
   try {
-    const resp = await api2("/api/settings/autostart", {
+    const resp = await apiRaw("/api/settings/autostart", {
       method: "POST",
       body: JSON.stringify({ enabled })
     });
@@ -8152,7 +8155,7 @@ async function loadAutoSyncIntervalSetting() {
   const valueEl = document.getElementById("autosync-interval-value");
   if (!slider || !valueEl) return;
   try {
-    const resp = await api2("/api/settings/autosync-interval");
+    const resp = await apiRaw("/api/settings/autosync-interval");
     if (!resp.ok) return;
     const data = await resp.json();
     const seconds = Number(data.autosync_interval_seconds) || 5;
@@ -8166,7 +8169,7 @@ async function setAutoSyncInterval(seconds) {
   const slider = document.getElementById("autosync-interval-slider");
   const valueEl = document.getElementById("autosync-interval-value");
   try {
-    const resp = await api2("/api/settings/autosync-interval", {
+    const resp = await apiRaw("/api/settings/autosync-interval", {
       method: "POST",
       body: JSON.stringify({ seconds })
     });
@@ -8189,7 +8192,7 @@ function mountAppExtensionRulesSetting() {
   const root = document.getElementById("app-extension-rules-block");
   appExtensionRulesController = createExtensionRulesController({
     root,
-    api: api2,
+    api: apiRaw,
     onSaved: () => showToast2("Reglas por extensi\xF3n guardadas.", "success"),
     onError: (phase) => showToast2(
       phase === "invalid" ? "Extensi\xF3n no v\xE1lida. Usa un punto y hasta 15 caracteres." : phase === "load" ? "No se pudieron cargar las reglas por extensi\xF3n." : "No se pudieron guardar las reglas por extensi\xF3n.",
@@ -8228,7 +8231,7 @@ async function resetInstance() {
   const ok = await ConfirmationModal.show(msg, { title: "Resetear instancia", confirmText: "Resetear instancia", variant: "danger", requireInput: "RESET" });
   if (!ok) return false;
   try {
-    const resp = await api2("/api/server/reset", { method: "POST", body: JSON.stringify({ confirm: "RESET" }) });
+    const resp = await apiRaw("/api/server/reset", { method: "POST", body: JSON.stringify({ confirm: "RESET" }) });
     if (resp.ok) {
       showToast2("Instancia reseteada. Reinicia la app para aplicar.", "success");
       setTimeout(() => {
@@ -8255,7 +8258,7 @@ function serverDashboardDeps() {
     getPendingSharesState: () => pendingSharesStore.state,
     getTransferState: () => transferStore.state,
     loadServerDashboard: loadServerDashboard2,
-    api: api2,
+    api: apiRaw,
     escapeHtml: escapeHtml5,
     shortContactURL,
     shortContactDID,
@@ -8334,7 +8337,7 @@ function hubCapacityReason(info) {
 }
 async function hubAdmissionCapabilities(projectId) {
   try {
-    const resp = await api2(`/api/sync/decision-matrix?project_id=${projectId}&role=owner`);
+    const resp = await apiRaw(`/api/sync/decision-matrix?project_id=${projectId}&role=owner`);
     if (resp && resp.ok) {
       const data = await resp.json();
       const capabilities = data && data.capabilities ? { ...data.capabilities } : {};
@@ -8373,7 +8376,7 @@ function matrixActionAllowed(caps, action) {
 }
 async function pickDataFolder() {
   try {
-    const resp = await api2("/api/server/pick-folder");
+    const resp = await apiRaw("/api/server/pick-folder");
     if (resp && resp.ok) {
       const d = await resp.json();
       if (d && d.path) {
@@ -8416,7 +8419,7 @@ async function saveDataFolder() {
   let confirmOverwrite = false;
   const doMove = async (overwrite) => {
     const btn = null;
-    const resp = await api2("/api/server/data-folder/move", {
+    const resp = await apiRaw("/api/server/data-folder/move", {
       method: "POST",
       body: JSON.stringify({ new_path: newPath, confirm_overwrite: overwrite })
     });
@@ -8463,7 +8466,7 @@ async function syncServerMode2() {
 }
 function inboxParkingDeps() {
   return {
-    api: api2,
+    api: apiRaw,
     showToast: showToast2,
     escapeHtml: escapeHtml5,
     shortContactDID,
@@ -8547,7 +8550,7 @@ function tabsDeps() {
     // toggle at runtime (setServerMode). Same pattern as serverDashboardDeps().
     getServerMode: () => serverMode2,
     loadDashboard,
-    refreshInboxBadge: () => refreshInboxBadge({ api: api2 }),
+    refreshInboxBadge: () => refreshInboxBadge({ api: apiRaw }),
     loadParkingInTransitPanel: loadParkingInTransitPanel2,
     startParkingInTransitPolling: startParkingInTransitPolling2,
     loadPendingInboxPanel: loadPendingInboxPanel2,
@@ -8618,7 +8621,7 @@ async function loadProjectTabData(tabId) {
     loadProjectExtensionRules2(tabId);
   } else {
     try {
-      const response = await api2(`/api/projects?id=${projectId}`);
+      const response = await apiRaw(`/api/projects?id=${projectId}`);
       const project = await response.json();
       state.currentProject = project;
       currentProject = project;
@@ -8683,7 +8686,7 @@ async function loadRemoteProjectTabData(tabId) {
     return;
   }
   try {
-    const response = await api2("/api/remote-projects");
+    const response = await apiRaw("/api/remote-projects");
     if (!response.ok) throw new Error("status " + response.status);
     const list = await response.json();
     const rp = (list || []).find((r) => r.id === remoteId);
@@ -8702,7 +8705,7 @@ async function openRemoteChangesModal(remoteId) {
     const tabId = `project-remote-${remoteId}`;
     let rp = typeof tabStates !== "undefined" && tabStates[tabId] && tabStates[tabId].remoteProject || null;
     if (!rp) {
-      const resp = await api2("/api/remote-projects");
+      const resp = await apiRaw("/api/remote-projects");
       if (!resp.ok) throw new Error("status " + resp.status);
       const list = await resp.json();
       rp = (list || []).find((r) => r.id === remoteId);
@@ -8792,7 +8795,7 @@ async function refreshProjectStorageSuggestions() {
   if (projectStorageBrowseCtl) projectStorageBrowseCtl.abort();
   projectStorageBrowseCtl = new AbortController();
   try {
-    const resp = await api2("/api/browse?current=" + encodeURIComponent(value), { signal: projectStorageBrowseCtl.signal });
+    const resp = await apiRaw("/api/browse?current=" + encodeURIComponent(value), { signal: projectStorageBrowseCtl.signal });
     if (!resp.ok) {
       markProjectStorageExists(false);
       return;
@@ -8854,7 +8857,7 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
   st.ctl = new AbortController();
   browsePickerState[inputId] = st;
   try {
-    const resp = await api2("/api/browse?current=" + encodeURIComponent(value), { signal: st.ctl.signal });
+    const resp = await apiRaw("/api/browse?current=" + encodeURIComponent(value), { signal: st.ctl.signal });
     if (!resp.ok) {
       markBrowsePath(markId, false, st.allowMissing);
       return;
@@ -8911,7 +8914,7 @@ async function performJoinProjectWithToken() {
       return;
     }
     try {
-      const resp = await api2("/api/remote-projects/preview-join", {
+      const resp = await apiRaw("/api/remote-projects/preview-join", {
         method: "POST",
         body: JSON.stringify({ token, tc_addr: payload.tc_addr || "", tc_port: payload.tc_port || 0, server_url: payload.server_url || baseUrl })
       });
@@ -8924,7 +8927,7 @@ async function performJoinProjectWithToken() {
       closeModal2("join-project-modal");
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
       showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
-      const saveResp = await api2("/api/remote-projects", {
+      const saveResp = await apiRaw("/api/remote-projects", {
         method: "POST",
         body: JSON.stringify({
           // 23.18-15 (G-23.18-1): preview-join already resolved the
@@ -8978,7 +8981,7 @@ async function performJoinProjectWithToken() {
     const displayName = document.getElementById("join-display-name")?.value?.trim() || currentUser && currentUser.display_name || "";
     let joinerDid = "";
     try {
-      const ir = await api2("/api/identity");
+      const ir = await apiRaw("/api/identity");
       if (ir.ok) {
         const ij = await ir.json().catch(() => ({}));
         joinerDid = ij.user_id || ij.did || "";
@@ -9014,7 +9017,7 @@ async function performJoinProjectWithToken() {
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
       showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
       if (crossInstance) {
-        const saveResp = await api2("/api/remote-projects", {
+        const saveResp = await apiRaw("/api/remote-projects", {
           method: "POST",
           body: JSON.stringify({
             // 23.18-15: same custodian-first resolution as the
@@ -9100,7 +9103,7 @@ async function addServerFromLink2() {
 }
 function serverShareDeps() {
   return {
-    api: api2,
+    api: apiRaw,
     showToast: showToast2,
     ConfirmationModal,
     escapeHtml: escapeHtml5,
@@ -9174,7 +9177,7 @@ async function generateContactLink() {
   let did = "";
   let name = "";
   try {
-    const ir = await api2("/api/identity");
+    const ir = await apiRaw("/api/identity");
     if (ir.ok) {
       const ij = await ir.json().catch(() => ({}));
       did = ij.user_id || "";
@@ -9189,7 +9192,7 @@ async function generateContactLink() {
   let tailcatAddr = "";
   let serverUrl = window.location.origin;
   try {
-    const nr = await api2("/api/network/status");
+    const nr = await apiRaw("/api/network/status");
     if (nr.ok) {
       const nj = await nr.json().catch(() => ({}));
       tailcatAddr = nj.details && nj.details.tailcat_addr || nj.tailcat_addr || "";
@@ -9290,12 +9293,12 @@ async function loadDashboard() {
   if (serverMode2) loadServerDashboard2();
   try {
     const [projectsRes, peersRes, activityRes, remoteProjectsRes, peerContactsRes] = await Promise.all([
-      api2("/api/projects"),
-      api2("/api/network/peers"),
-      api2("/api/activity?limit=20"),
-      api2("/api/remote-projects"),
+      apiRaw("/api/projects"),
+      apiRaw("/api/network/peers"),
+      apiRaw("/api/activity?limit=20"),
+      apiRaw("/api/remote-projects"),
       // 22.11-05 (D-16): contacts for the LAN peer DID auto-cross below.
-      api2("/api/contacts")
+      apiRaw("/api/contacts")
     ]);
     const projects2 = await projectsRes.json().catch(() => []) || [];
     dashboardProjectsCache = Array.isArray(projects2) ? projects2 : [];
@@ -9519,7 +9522,7 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
   if (!list.length) return "";
   let connByUser = lastConnectionsCache;
   try {
-    const resp = await api2("/api/projects/connections");
+    const resp = await apiRaw("/api/projects/connections");
     if (resp.ok) {
       const conns = await resp.json().catch(() => []);
       const m = /* @__PURE__ */ new Map();
@@ -9533,7 +9536,7 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
   await Promise.all(list.map(async (c) => {
     let shared = { their_projects_where_i_collaborate: [], my_projects_where_they_collaborate: [] };
     try {
-      const r = await api2("/api/contacts/" + c.id + "/shared-projects");
+      const r = await apiRaw("/api/contacts/" + c.id + "/shared-projects");
       if (r.ok) shared = await r.json().catch(() => shared) || shared;
     } catch (e) {
     }
@@ -9631,7 +9634,7 @@ async function addPeerAsContact(btn) {
   if (!did) return;
   if (btn) btn.disabled = true;
   try {
-    const resp = await api2("/api/contacts");
+    const resp = await apiRaw("/api/contacts");
     const contacts = resp.ok ? await resp.json().catch(() => []) : [];
     const existing = (contacts || []).find((c) => c.did && c.did === did);
     if (existing) {
@@ -9676,7 +9679,7 @@ async function loadUsers() {
     const allGrid = document.getElementById("all-users-grid");
     if (myGrid) myGrid.innerHTML = renderSkeletonCards(3);
     if (allGrid) allGrid.innerHTML = renderSkeletonCards(3);
-    const [allRes, contactsRes] = await Promise.all([api2("/api/users"), api2("/api/contacts")]);
+    const [allRes, contactsRes] = await Promise.all([apiRaw("/api/users"), apiRaw("/api/contacts")]);
     users = await allRes.json();
     const contacts = await contactsRes.json();
     renderMyUsers(contacts);
@@ -9724,7 +9727,7 @@ async function createUser() {
     return;
   }
   try {
-    const response = await api2("/api/users/create", {
+    const response = await apiRaw("/api/users/create", {
       method: "POST",
       body: JSON.stringify({ username, password })
     });
@@ -9744,7 +9747,7 @@ async function createUser() {
 async function deleteUser(id) {
   if (!await ConfirmationModal.show("Eliminar este usuario?")) return;
   try {
-    const response = await api2(`/api/users/delete?id=${id}`, { method: "DELETE" });
+    const response = await apiRaw(`/api/users/delete?id=${id}`, { method: "DELETE" });
     if (response.ok) await loadUsers();
     else showToast2("Error al eliminar", "error");
   } catch (e) {
@@ -9753,7 +9756,7 @@ async function deleteUser(id) {
 }
 async function loadRemoteProjects() {
   try {
-    const response = await api2("/api/remote-projects");
+    const response = await apiRaw("/api/remote-projects");
     if (!response.ok) return;
     const remoteProjects = await response.json();
     transferProjectsCache = Array.isArray(remoteProjects) ? remoteProjects : [];
@@ -9765,7 +9768,7 @@ async function loadRemoteProjects() {
 }
 async function queryTransferStatus(kind, id) {
   try {
-    const resp = await api2(`/api/remote-projects/${kind}/status?id=${id}`);
+    const resp = await apiRaw(`/api/remote-projects/${kind}/status?id=${id}`);
     if (!resp.ok) return { ok: false, active: false, status: {} };
     const st = await resp.json();
     return { ok: true, active: st && st.active === true, status: st || {} };
@@ -10558,7 +10561,7 @@ async function ensureTransferActivity(id, force = false, render = true) {
   let scoped = [];
   let querySucceeded = false;
   try {
-    const resp = await api2("/api/activity?type=sync");
+    const resp = await apiRaw("/api/activity?type=sync");
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
       const all = Array.isArray(data) ? data : Array.isArray(data?.activities) ? data.activities : [];
@@ -10595,7 +10598,7 @@ async function settleTransfer(id, phase, transferResult) {
 }
 async function seedTransferPollingFromRemoteProjects() {
   try {
-    const resp = await api2("/api/remote-projects");
+    const resp = await apiRaw("/api/remote-projects");
     if (!resp.ok) return;
     const remoteProjects = await resp.json();
     const projects2 = Array.isArray(remoteProjects) ? remoteProjects : [];
@@ -10877,7 +10880,7 @@ function renderConnectionPresence(rp) {
 }
 async function openProjectFolder(id) {
   try {
-    const resp = await api2(`/api/projects/open-folder?project_id=${id}`, { method: "POST" });
+    const resp = await apiRaw(`/api/projects/open-folder?project_id=${id}`, { method: "POST" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "No se pudo abrir la carpeta", "error");
@@ -10906,7 +10909,7 @@ async function openProjectFolder(id) {
 }
 async function openRemoteProjectFolder(id) {
   try {
-    const resp = await api2(`/api/remote-projects/open-folder?id=${id}`, { method: "POST" });
+    const resp = await apiRaw(`/api/remote-projects/open-folder?id=${id}`, { method: "POST" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "No se pudo abrir la carpeta", "error");
@@ -10946,7 +10949,7 @@ async function loadBackupList(id) {
   const countEl = document.getElementById("copies-count");
   if (!listEl) return;
   try {
-    const resp = await api2(`/api/remote-projects/backups?id=${id}`);
+    const resp = await apiRaw(`/api/remote-projects/backups?id=${id}`);
     if (!resp.ok) return;
     const data = await resp.json();
     const backups = data.backups || [];
@@ -11080,7 +11083,7 @@ async function loadConflictDiff(changeId, projectId) {
   const container = document.getElementById(`conflict-diff-${changeId}`);
   if (!container) return;
   try {
-    const resp = await api2(`/api/remote-projects/incoming/diff?id=${changeId}`);
+    const resp = await apiRaw(`/api/remote-projects/incoming/diff?id=${changeId}`);
     if (!resp.ok) throw new Error("Failed to load diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
@@ -11093,7 +11096,7 @@ async function loadPendingDiff(changeId, containerId) {
   const container = document.getElementById(containerId);
   if (!container) return;
   try {
-    const resp = await api2(`/api/sync/pending-diff?change_id=${changeId}`);
+    const resp = await apiRaw(`/api/sync/pending-diff?change_id=${changeId}`);
     if (!resp.ok) throw new Error("No se pudo cargar el diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
@@ -11113,7 +11116,7 @@ async function resolveConflict(changeId, projectId, resolution, btn) {
   btn.textContent = "Procesando...";
   btn.disabled = true;
   try {
-    const resp = await api2("/api/remote-projects/incoming/decide", {
+    const resp = await apiRaw("/api/remote-projects/incoming/decide", {
       method: "POST",
       body: JSON.stringify({
         id: changeId,
@@ -11188,7 +11191,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
     `;
   document.body.appendChild(overlay);
   trapFocus(overlay);
-  api2(`/api/sync/pending-diff?change_id=${changeId}`).then((r) => r.json()).then((data) => {
+  apiRaw(`/api/sync/pending-diff?change_id=${changeId}`).then((r) => r.json()).then((data) => {
     const ta = overlay.querySelector(`#owner-merge-${changeId}`);
     if (!ta) return;
     if (data && typeof data.local_content === "string" && data.local_content) {
@@ -11228,7 +11231,7 @@ async function resolveOwnerConflict(changeId, projectId, resolution, btn) {
     payload.merged_content = ta ? ta.value : "";
   }
   try {
-    const resp = await api2("/api/sync/resolve", {
+    const resp = await apiRaw("/api/sync/resolve", {
       method: "POST",
       body: JSON.stringify(payload)
     });
@@ -11259,7 +11262,7 @@ async function decideAllIncoming(id, decision) {
   const note = decision === "accept" ? " Los cambios en conflicto conservar\xE1n tu versi\xF3n local (copia de seguridad)." : " Los archivos entrantes en conflicto no se descargar\xE1n.";
   if (!await ConfirmationModal.show(`\xBF${verb} todos los cambios entrantes?${note}`)) return;
   try {
-    const resp = await api2("/api/remote-projects/incoming/decide-all", {
+    const resp = await apiRaw("/api/remote-projects/incoming/decide-all", {
       method: "POST",
       body: JSON.stringify({ remote_project_id: id, decision })
     });
@@ -11278,7 +11281,7 @@ async function decideAllIncoming(id, decision) {
 }
 async function decideIncoming(id, decision = "accept") {
   try {
-    const resp = await api2("/api/remote-projects/incoming/decide", {
+    const resp = await apiRaw("/api/remote-projects/incoming/decide", {
       method: "POST",
       body: JSON.stringify({ id, decision })
     });
@@ -11304,7 +11307,7 @@ async function decideIncoming(id, decision = "accept") {
 }
 async function downloadIncoming(changeId, projectId) {
   try {
-    const resp = await api2("/api/remote-projects/incoming/download", {
+    const resp = await apiRaw("/api/remote-projects/incoming/download", {
       method: "POST",
       body: JSON.stringify({ id: changeId, project_id: projectId })
     });
@@ -11434,7 +11437,7 @@ async function doRelocate(location2) {
   try {
     const url = kind === "own" ? "/api/projects/location" : "/api/remote-projects";
     const body = kind === "own" ? { project_id: id, location: location2, relocate: true } : { id, local_path: location2, relocate: true };
-    const resp = await api2(url, { method: "PUT", body: JSON.stringify(body) });
+    const resp = await apiRaw(url, { method: "PUT", body: JSON.stringify(body) });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error: " + resp.status, "error");
@@ -11464,7 +11467,7 @@ async function doRelocate(location2) {
     });
     if (!mayClose) return;
     try {
-      await api2("/api/app/close", { method: "POST", body: "{}" });
+      await apiRaw("/api/app/close", { method: "POST", body: "{}" });
     } catch (e) {
     }
     showToast2("Ubicaci\xF3n guardada. Cerrando la app para que muevas la carpeta\u2026", "info");
@@ -11509,7 +11512,7 @@ async function trackBackgroundSync(remoteProjectId) {
 async function removeRemoteProject(id) {
   let preview = null;
   try {
-    const resp = await api2(`/api/remote-projects?inspect=${id}`);
+    const resp = await apiRaw(`/api/remote-projects?inspect=${id}`);
     if (resp.ok) preview = await resp.json();
   } catch (e) {
   }
@@ -11520,7 +11523,7 @@ async function removeRemoteProject(id) {
   );
   if (!scope) return;
   try {
-    const resp = await api2(`/api/remote-projects?id=${id}&scope=${scope}`, { method: "DELETE" });
+    const resp = await apiRaw(`/api/remote-projects?id=${id}&scope=${scope}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error al quitar el proyecto remoto (" + resp.status + ")", "error");
@@ -11564,7 +11567,7 @@ async function reconcileCreatedProject(name, storage, id) {
   let serverReachable = false;
   let matched = null;
   try {
-    const listResp = await api2("/api/projects");
+    const listResp = await apiRaw("/api/projects");
     serverReachable = true;
     const list = await listResp.json().catch(() => []);
     matched = matchCreatedProject(list, { name, storage_path: storage, id });
@@ -11602,7 +11605,7 @@ async function createProject() {
   }
   let createdId = null;
   try {
-    const response = await api2("/api/projects", {
+    const response = await apiRaw("/api/projects", {
       method: "POST",
       body: JSON.stringify({ name, description: desc, storage_path: storage })
     });
@@ -11636,7 +11639,7 @@ async function createProject() {
 }
 async function openProject(id, name) {
   try {
-    const response = await api2(`/api/projects?id=${id}`);
+    const response = await apiRaw(`/api/projects?id=${id}`);
     const project = await response.json();
     openProjectTab2(id, name);
     tabStates[`project-${id}`].currentProject = project;
@@ -11774,7 +11777,7 @@ async function lockProject(projectId, btnEl) {
     btn.innerHTML = unlocking ? '<span class="spinner-sm"></span> Desbloqueando...' : '<span class="spinner-sm"></span> Bloqueando...';
   }
   try {
-    const resp = await api2(unlocking ? "/api/projects/unlock" : "/api/projects/lock", {
+    const resp = await apiRaw(unlocking ? "/api/projects/unlock" : "/api/projects/lock", {
       method: "POST",
       body: JSON.stringify({ project_id: pid })
     });
@@ -11806,7 +11809,7 @@ async function forceSyncProject(projectId) {
     btn.innerHTML = '<span class="spinner-sm"></span> Enviando...';
   }
   try {
-    const resp = await api2("/api/projects/force-sync", {
+    const resp = await apiRaw("/api/projects/force-sync", {
       method: "POST",
       body: JSON.stringify({ project_id: pid })
     });
@@ -11841,7 +11844,7 @@ async function deleteProject() {
   try {
     let hosted = false;
     try {
-      const rpResp = await api2("/api/remote-projects");
+      const rpResp = await apiRaw("/api/remote-projects");
       if (rpResp.ok) {
         const rows = await rpResp.json().catch(() => []);
         hosted = (Array.isArray(rows) ? rows : []).some((rp) => rp && rp.project_id === currentProject.id && !rp.revoked_at);
@@ -11861,7 +11864,7 @@ async function deleteProject() {
         return;
       }
     }
-    const response = await api2(`/api/projects?id=${currentProject.id}`, { method: "DELETE" });
+    const response = await apiRaw(`/api/projects?id=${currentProject.id}`, { method: "DELETE" });
     if (response.ok) {
       closeTab2(activeTabId);
       showToast2(hosted ? "Proyecto eliminado; borrado en servidor solicitado" : "Proyecto eliminado", "success");
@@ -11878,9 +11881,9 @@ async function loadMembersSidebar(tabId) {
   if (!project) return;
   try {
     const [membersResp, invitesResp, knownResp] = await Promise.all([
-      api2(`/api/projects/members?project_id=${project.id}`),
-      api2(`/api/projects/invites?project_id=${project.id}`),
-      api2(`/api/projects/known-members?project_id=${project.id}`)
+      apiRaw(`/api/projects/members?project_id=${project.id}`),
+      apiRaw(`/api/projects/invites?project_id=${project.id}`),
+      apiRaw(`/api/projects/known-members?project_id=${project.id}`)
     ]);
     const members = await membersResp.json();
     const invites = invitesResp.ok ? await invitesResp.json() : [];
@@ -11989,7 +11992,7 @@ async function loadMembersSidebar(tabId) {
     }
     let pendingMemberships = [];
     try {
-      const dmResp = await api2(`/api/sync/decision-matrix?project_id=${project.id}&role=owner`);
+      const dmResp = await apiRaw(`/api/sync/decision-matrix?project_id=${project.id}&role=owner`);
       if (dmResp.ok) {
         const dm = await dmResp.json().catch(() => ({}));
         pendingMemberships = Array.isArray(dm.pending_memberships) ? dm.pending_memberships : [];
@@ -12073,7 +12076,7 @@ async function loadMembersSidebar(tabId) {
         const userId = parseInt(e.currentTarget.dataset.userId, 10);
         if (!await ConfirmationModal.show("Abandonar este proyecto? Perder\xE1s el acceso a sus archivos.")) return;
         try {
-          await api2(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: "DELETE" });
+          await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: "DELETE" });
           await loadMembersSidebar(activeTabId);
         } catch (err) {
           showToast2("Error al abandonar proyecto", "error");
@@ -12090,7 +12093,7 @@ async function loadMembersSidebar(tabId) {
           { title: "Enviar cambios", confirmText: "Enviar", variant: "primary" }
         )) return;
         try {
-          const resp = await api2("/api/sync/force-push", {
+          const resp = await apiRaw("/api/sync/force-push", {
             method: "POST",
             body: JSON.stringify({ project_id: currentProject.id, target_user_ids: [userId] })
           });
@@ -12122,7 +12125,7 @@ async function loadMembersSidebar(tabId) {
         );
         if (!ok) return;
         try {
-          const resp = await api2(
+          const resp = await apiRaw(
             `/api/projects/invites?project_id=${project.id}&invite_id=${inviteId}`,
             { method: "DELETE" }
           );
@@ -12175,7 +12178,7 @@ async function confirmRevokeMember() {
       cleanup_exclusions: cleanupExclusions,
       force_sync_non_persistent: forceSync
     });
-    const resp = await api2(`/api/projects/members?${params.toString()}`, { method: "DELETE" });
+    const resp = await apiRaw(`/api/projects/members?${params.toString()}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error al revocar miembro", "error");
@@ -12203,7 +12206,7 @@ async function loadProjectExclusions() {
   const listEl = document.getElementById("exclusions-list");
   if (!listEl || !currentProject) return;
   try {
-    const resp = await api2(`/api/projects/exclusions?project_id=${currentProject.id}`);
+    const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error al cargar exclusiones", "error");
@@ -12238,7 +12241,7 @@ async function revertProjectExclusion(exclusionId) {
   if (!currentProject) return;
   if (!await ConfirmationModal.show("Re-incluir este contenido? Volver\xE1 a pasar por revisi\xF3n en el pr\xF3ximo push.")) return;
   try {
-    const resp = await api2(`/api/projects/exclusions?project_id=${currentProject.id}&id=${exclusionId}`, { method: "DELETE" });
+    const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}&id=${exclusionId}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error al revertir la exclusi\xF3n", "error");
@@ -12266,7 +12269,7 @@ async function loadProjectTrash() {
   const countEl = document.getElementById("trash-count");
   if (!listEl || !currentProject) return;
   try {
-    const resp = await api2(`/api/trash?project_id=${currentProject.id}`);
+    const resp = await apiRaw(`/api/trash?project_id=${currentProject.id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error al cargar la papelera", "error");
@@ -12303,7 +12306,7 @@ async function loadProjectTrash() {
 async function restoreTrashItem(trashId) {
   if (!currentProject) return;
   try {
-    const resp = await api2("/api/trash/restore", { method: "POST", body: JSON.stringify({ id: trashId }) });
+    const resp = await apiRaw("/api/trash/restore", { method: "POST", body: JSON.stringify({ id: trashId }) });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
       showToast2(data.error || "Error al restaurar el archivo", "error");
@@ -12320,7 +12323,7 @@ async function purgeTrashItem(trashId) {
   if (!currentProject) return;
   if (!await ConfirmationModal.show("Eliminar este archivo definitivamente? No se puede deshacer.")) return;
   try {
-    const resp = await api2("/api/trash/purge", { method: "POST", body: JSON.stringify({ id: trashId }) });
+    const resp = await apiRaw("/api/trash/purge", { method: "POST", body: JSON.stringify({ id: trashId }) });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       showToast2(err.error || "Error al eliminar el archivo", "error");
@@ -12373,7 +12376,7 @@ async function openGeneralInvite(contactId) {
   let contact = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.id === contactId);
   if (!contact) {
     try {
-      const resp = await api2("/api/contacts");
+      const resp = await apiRaw("/api/contacts");
       if (resp.ok) {
         const contacts = await resp.json().catch(() => []);
         contact = (contacts || []).find((c) => c.id === contactId);
@@ -12387,7 +12390,7 @@ async function openGeneralInvite(contactId) {
   }
   let invitePeer = null;
   try {
-    const peersResp = await api2("/api/network/peers");
+    const peersResp = await apiRaw("/api/network/peers");
     const peers = peersResp.ok ? await peersResp.json().catch(() => []) : [];
     invitePeer = resolveCardInvitePeer(contact, peers || []);
   } catch (e) {
@@ -12409,7 +12412,7 @@ async function openGeneralInvite(contactId) {
     placeholder.textContent = "Elige un proyecto\u2026";
     sel.appendChild(placeholder);
     try {
-      const resp = await api2("/api/projects");
+      const resp = await apiRaw("/api/projects");
       const projects2 = resp.ok ? await resp.json().catch(() => []) : [];
       (projects2 || []).forEach((p) => {
         const opt = document.createElement("option");
@@ -12459,7 +12462,7 @@ async function inviteContact(contactId) {
   }
   let _remoteProjectsForGate = [];
   try {
-    const _rpResp = await api2("/api/remote-projects");
+    const _rpResp = await apiRaw("/api/remote-projects");
     if (_rpResp && _rpResp.ok) {
       _remoteProjectsForGate = await _rpResp.json().catch(() => []) || [];
     }
@@ -12476,7 +12479,7 @@ async function inviteContact(contactId) {
   }
   let peer = null;
   try {
-    const peersResp = await api2("/api/network/peers");
+    const peersResp = await apiRaw("/api/network/peers");
     const peers = peersResp.ok ? await peersResp.json().catch(() => []) : [];
     peer = resolveCardInvitePeer(contact, peers || []) || null;
     if (!peer && contact.server_url) {
@@ -12506,7 +12509,7 @@ async function inviteContact(contactId) {
     serverUrl: contact.server_url || ""
   });
   try {
-    const response = await api2("/api/network/share", {
+    const response = await apiRaw("/api/network/share", {
       method: "POST",
       body: JSON.stringify(body)
     });
@@ -12541,7 +12544,7 @@ async function dejarDeAlojar(remoteId) {
   });
   if (!confirmed) return;
   try {
-    const resp = await api2("/api/remote-projects/revoke-local", {
+    const resp = await apiRaw("/api/remote-projects/revoke-local", {
       method: "POST",
       body: JSON.stringify({ project_id: remoteId })
     });
@@ -12560,7 +12563,7 @@ async function dejarDeAlojar(remoteId) {
 async function forzarSync(remoteId) {
   showToast2("Sincronizando\u2026", "info");
   try {
-    const resp = await api2(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: "POST" });
+    const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: "POST" });
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
       showToast2(data.message || "Sincronizaci\xF3n iniciada", "success");
@@ -12579,7 +12582,7 @@ async function forzarSync(remoteId) {
 async function showCollaboratorLogs(userId) {
   const userName = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.remote_user_id == userId)?.display_name || String(userId);
   try {
-    const resp = await api2(`/api/activity?user_id=${userId}&limit=50`);
+    const resp = await apiRaw(`/api/activity?user_id=${userId}&limit=50`);
     if (!resp.ok) {
       showToast2("No se pudo cargar la actividad", "error");
       return;
@@ -12630,7 +12633,7 @@ async function inviteToProject() {
   if (knownUserId) {
     let peer = _invitePeer;
     try {
-      const peersResp = await api2("/api/network/peers");
+      const peersResp = await apiRaw("/api/network/peers");
       if (peersResp.ok) {
         const freshPeers = await peersResp.json().catch(() => []);
         const contact = { did: _inviteKnownDid, server_url: _inviteServerUrl };
@@ -12659,7 +12662,7 @@ async function inviteToProject() {
       serverUrl: _inviteServerUrl || ""
     });
     try {
-      const response = await api2("/api/projects/members", {
+      const response = await apiRaw("/api/projects/members", {
         method: "POST",
         body: JSON.stringify(body)
       });
@@ -12694,7 +12697,7 @@ async function inviteToProject() {
     return;
   }
   try {
-    const response = await api2("/api/projects/invites", {
+    const response = await apiRaw("/api/projects/invites", {
       method: "POST",
       body: JSON.stringify({ project_id: currentProject.id, folder_path: folder, access, joiner_did: _inviteKnownDid || "" })
     });
@@ -12746,7 +12749,7 @@ function filesLoadDir() {
   const tbody = getTabEl("file-list");
   if (!tbody || !currentProject) return;
   tbody.innerHTML = renderSkeletonTable(5, 6);
-  api2(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`).then((r) => r.json()).then((files) => {
+  apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`).then((r) => r.json()).then((files) => {
     if (!files || files.length === 0) {
       tbody.innerHTML = renderEmptyState({ message: "Carpeta vac\xEDa", colspan: 6 });
       return;
@@ -13144,7 +13147,7 @@ async function filesBulkAction(tabId, action) {
   }
   if (!confirmed) return;
   try {
-    const resp = await api2(`/api/files/bulk?project_id=${projectId}&action=bulk`, {
+    const resp = await apiRaw(`/api/files/bulk?project_id=${projectId}&action=bulk`, {
       method: "POST",
       body: JSON.stringify({ project_id: projectId, paths, action })
     });
@@ -13256,7 +13259,7 @@ async function submitBulkEdit() {
   const submitBtn = document.getElementById("bulk-edit-submit");
   if (submitBtn) submitBtn.disabled = true;
   try {
-    const resp = await api2(`/api/files/bulk?project_id=${currentProject.id}&action=bulk`, {
+    const resp = await apiRaw(`/api/files/bulk?project_id=${currentProject.id}&action=bulk`, {
       method: "POST",
       body: JSON.stringify({ action: "edit", kind, paths: checked })
     });
@@ -13372,7 +13375,7 @@ function filesMkdir() {
   if (!currentProject) return;
   PromptModal.show("Nombre de la nueva carpeta:", { placeholder: "Nueva carpeta" }).then((name) => {
     if (!name) return;
-    api2(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
+    apiRaw(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
       method: "POST",
       body: JSON.stringify({ path: filesCurrentPath, name })
     }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al crear carpeta", "error"));
@@ -13381,7 +13384,7 @@ function filesMkdir() {
 async function filesDelete(path, name) {
   if (!currentProject) return;
   if (!await ConfirmationModal.show('Eliminar "' + name + '"?')) return;
-  api2(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al eliminar", "error"));
+  apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al eliminar", "error"));
 }
 function filesDownload(path, name) {
   if (!currentProject) return;
@@ -13398,7 +13401,7 @@ function filesDownload(path, name) {
 }
 async function loadNetwork() {
   try {
-    const response = await api2("/api/network");
+    const response = await apiRaw("/api/network");
     const data = await response.json();
     const networkMode = data["mode"];
     const statusDot = document.getElementById("net-status-dot");
@@ -13613,7 +13616,7 @@ async function leaveSharedProject(contactId, btn) {
   }
   let rows = [];
   try {
-    const resp = await api2("/api/remote-projects");
+    const resp = await apiRaw("/api/remote-projects");
     if (resp.ok) rows = await resp.json().catch(() => []);
   } catch (e) {
   }
@@ -13637,7 +13640,7 @@ async function loadContacts() {
   const countEl = document.getElementById("contacts-count");
   if (!listEl) return;
   try {
-    const response = await api2("/api/contacts");
+    const response = await apiRaw("/api/contacts");
     if (!response.ok) throw new Error("Failed to load contacts");
     const contacts = await response.json();
     lastContactsCache = contacts || [];
@@ -13652,7 +13655,7 @@ async function loadContacts() {
     }
     let connByUser = /* @__PURE__ */ new Map();
     try {
-      const connResp = await api2("/api/projects/connections");
+      const connResp = await apiRaw("/api/projects/connections");
       if (connResp.ok) {
         const conns = await connResp.json().catch(() => []);
         (conns || []).forEach((cn) => {
@@ -13726,7 +13729,7 @@ async function saveContactName(contactId, btn) {
     return;
   }
   try {
-    const response = await api2(`/api/contacts/${contactId}/name`, {
+    const response = await apiRaw(`/api/contacts/${contactId}/name`, {
       method: "PUT",
       body: JSON.stringify({ display_name: newName })
     });
@@ -13841,7 +13844,7 @@ async function submitAddContactDid() {
 async function deleteContact(contactId) {
   let shared = null;
   try {
-    const resp = await api2("/api/contacts/" + contactId + "/shared-projects");
+    const resp = await apiRaw("/api/contacts/" + contactId + "/shared-projects");
     if (resp.ok) shared = await resp.json();
   } catch (e) {
   }
@@ -13857,7 +13860,7 @@ async function deleteContact(contactId) {
   });
   if (!confirmed) return;
   try {
-    const response = await api2(`/api/contacts?id=${contactId}`, { method: "DELETE" });
+    const response = await apiRaw(`/api/contacts?id=${contactId}`, { method: "DELETE" });
     if (response.ok) {
       let msg = "Contacto eliminado";
       try {
@@ -13877,7 +13880,7 @@ async function deleteContact(contactId) {
 async function deleteContactMutual(contactId) {
   let contact = null;
   try {
-    const contacts = (await api2("/api/contacts/")).ok ? await (await api2("/api/contacts/")).json() : [];
+    const contacts = (await apiRaw("/api/contacts/")).ok ? await (await apiRaw("/api/contacts/")).json() : [];
     contact = contacts.find((c) => c.id === contactId);
   } catch (e) {
   }
@@ -13889,7 +13892,7 @@ async function deleteContactMutual(contactId) {
   );
   if (!confirmed) return;
   try {
-    const response = await api2("/api/contacts?id=" + contactId, { method: "DELETE" });
+    const response = await apiRaw("/api/contacts?id=" + contactId, { method: "DELETE" });
     if (response.ok) {
       let msg = "Contacto y proyectos sincronizados eliminados";
       try {
@@ -13910,7 +13913,7 @@ async function deleteContactMutual(contactId) {
 }
 async function loadUnifiedStatus() {
   try {
-    const response = await api2("/api/network/status");
+    const response = await apiRaw("/api/network/status");
     const data = await response.json();
     updateNetworkStatusIndicator(data);
   } catch (e) {
@@ -13993,7 +13996,7 @@ async function loadTLSStatus() {
         if (customDiv) customDiv.style.display = "block";
       }
     };
-    const resp = await api2("/api/network/transport");
+    const resp = await apiRaw("/api/network/transport");
     if (!resp.ok) return;
     const data = await resp.json();
     const badge = document.getElementById("tls-badge");
@@ -14002,7 +14005,7 @@ async function loadTLSStatus() {
     const dlBtn = document.getElementById("btn-tls-download-ca");
     const customDiv = document.getElementById("tls-custom-certs");
     try {
-      const caResp = await api2("/api/cert/ca");
+      const caResp = await apiRaw("/api/cert/ca");
       if (caResp.status === 404) {
         setTLS(false);
       } else {
@@ -14021,7 +14024,7 @@ async function regenerateTLSCert() {
   btn.textContent = "Regenerando...";
   btn.disabled = true;
   try {
-    const resp = await api2("/api/network/tls/regenerate", { method: "POST" });
+    const resp = await apiRaw("/api/network/tls/regenerate", { method: "POST" });
     if (resp.ok) {
       showToast2("Certificado TLS regenerado", "success");
       loadTLSStatus();
@@ -14038,7 +14041,7 @@ async function regenerateTLSCert() {
 }
 async function downloadCACert() {
   try {
-    const resp = await api2("/api/cert/ca");
+    const resp = await apiRaw("/api/cert/ca");
     if (!resp.ok) {
       if (resp.status === 404) {
         showToast2("CA no disponible (TLS deshabilitado)", "info");
@@ -14078,7 +14081,7 @@ async function saveCustomTLSCerts() {
   btn.textContent = "Guardando...";
   btn.disabled = true;
   try {
-    const resp = await api2("/api/network/tls/custom", {
+    const resp = await apiRaw("/api/network/tls/custom", {
       method: "PUT",
       body: JSON.stringify({ cert_pem: cert, key_pem: key })
     });
@@ -14097,7 +14100,7 @@ async function saveCustomTLSCerts() {
 }
 async function loadFirewallDiagnostics() {
   try {
-    const resp = await api2("/api/network/firewall-status");
+    const resp = await apiRaw("/api/network/firewall-status");
     if (!resp.ok) return;
     const d = await resp.json();
     const rulesEl = document.getElementById("diag-firewall-rules");
@@ -14194,7 +14197,7 @@ function readinessCaLabel(status) {
 async function loadReadiness(force = false) {
   try {
     const url = force ? "/api/network/readiness?force=true" : "/api/network/readiness";
-    const resp = await api2(url);
+    const resp = await apiRaw(url);
     if (!resp.ok) {
       const summary2 = document.getElementById("readiness-summary");
       if (summary2) summary2.textContent = "No se pudo comprobar el estado";
@@ -14281,7 +14284,7 @@ async function refreshShareFolderSuggestions() {
     return;
   }
   try {
-    const resp = await api2(`/api/files?action=list&project_id=${projectId}&path=${encodeURIComponent("/")}`);
+    const resp = await apiRaw(`/api/files?action=list&project_id=${projectId}&path=${encodeURIComponent("/")}`);
     if (!resp.ok) return;
     const files = await resp.json().catch(() => []);
     list.innerHTML = '<option value="/">' + (files || []).filter((f) => f && f.is_dir).map((d) => `<option value="${escapeHtml5(d.path).replace(/"/g, "&quot;")}">`).join("");
@@ -14291,7 +14294,7 @@ async function refreshShareFolderSuggestions() {
 async function showShareModal(ip, port, hostname) {
   let owned;
   try {
-    const resp = await api2("/api/projects");
+    const resp = await apiRaw("/api/projects");
     owned = (await resp.json() || []).filter((p) => isOwnedByMe(p));
   } catch (e) {
     owned = [];
@@ -14338,7 +14341,7 @@ async function confirmShare() {
     return;
   }
   try {
-    const response = await api2("/api/network/share-request", {
+    const response = await apiRaw("/api/network/share-request", {
       method: "POST",
       body: JSON.stringify({ peer_ip: ip, peer_port: port, project_id: projectId, folder_path: folder, access })
     });
@@ -14374,7 +14377,7 @@ pendingSharesStore.subscribe(renderPendingProjectShares2);
 var lastIncomingSharesPayload = null;
 async function loadIncomingShares() {
   try {
-    const resp = await api2("/api/network/shares");
+    const resp = await apiRaw("/api/network/shares");
     if (!resp.ok) return;
     const shares = await resp.json();
     const all = Array.isArray(shares) ? shares : [];
@@ -14473,7 +14476,7 @@ async function acceptShareDirect(shareId, projectName) {
   try {
     let dataFolder = "";
     try {
-      const dfResp = await api2("/api/server/data-folder");
+      const dfResp = await apiRaw("/api/server/data-folder");
       if (dfResp.ok) {
         const df = await dfResp.json();
         dataFolder = df.path || "";
@@ -14489,7 +14492,7 @@ async function acceptShareDirect(shareId, projectName) {
     } else {
       showToast2("Aceptando solicitud de contacto...", "info");
     }
-    const resp = await api2("/api/network/shares/accept", {
+    const resp = await apiRaw("/api/network/shares/accept", {
       method: "POST",
       body: JSON.stringify({ share_id: shareId, local_path: localPath })
     });
@@ -14539,7 +14542,7 @@ async function rejectShareDirect(shareId) {
     return;
   }
   try {
-    const resp = await api2("/api/network/shares/reject", {
+    const resp = await apiRaw("/api/network/shares/reject", {
       method: "POST",
       body: JSON.stringify({ share_id: shareId })
     });
@@ -14570,7 +14573,7 @@ async function acceptShare() {
     return;
   }
   try {
-    const resp = await api2("/api/network/shares/accept", {
+    const resp = await apiRaw("/api/network/shares/accept", {
       method: "POST",
       body: JSON.stringify({ share_id: shareId, local_path: localPath })
     });
@@ -14609,7 +14612,7 @@ async function acceptShare() {
 }
 async function resolveRemoteIdByProject(ownerProjectId, localPath) {
   if (!ownerProjectId) return null;
-  const resp = await api2("/api/remote-projects");
+  const resp = await apiRaw("/api/remote-projects");
   if (!resp.ok) return null;
   const rows = await resp.json().catch(() => []);
   const matches = (rows || []).filter((rp) => !rp.revoked_at && rp.project_id === ownerProjectId);
@@ -14619,7 +14622,7 @@ async function resolveRemoteIdByProject(ownerProjectId, localPath) {
 }
 async function reloadAfterPollAccept() {
   try {
-    const ar = await api2("/api/activity?limit=20");
+    const ar = await apiRaw("/api/activity?limit=20");
     if (ar.ok) {
       const data = await ar.json().catch(() => ({}));
       updateActivityBadge(data && data.unread || 0);
@@ -14645,7 +14648,7 @@ function pollAcceptPullProgress(remoteId, projectName) {
 async function rejectShare(id) {
   if (!await ConfirmationModal.show("Rechazar esta invitaci\xF3n?")) return;
   try {
-    await api2("/api/network/shares/reject", {
+    await apiRaw("/api/network/shares/reject", {
       method: "POST",
       body: JSON.stringify({ share_id: id })
     });
@@ -14660,7 +14663,7 @@ async function networkAction(action, config = null) {
     if (config) {
       options.body = JSON.stringify(config);
     }
-    const response = await api2(`/api/network?action=${action}`, options);
+    const response = await apiRaw(`/api/network?action=${action}`, options);
     if (response.ok) {
       const data = await response.json().catch(() => ({}));
       await loadNetwork();
@@ -14798,7 +14801,7 @@ function updateActivityBadge(count) {
 }
 async function activityMarkSeen(id) {
   try {
-    const response = await api2("/api/activity", { method: "POST", body: JSON.stringify({ activity_ids: [id] }) });
+    const response = await apiRaw("/api/activity", { method: "POST", body: JSON.stringify({ activity_ids: [id] }) });
     const data = await response.json();
     updateActivityBadge(data.unread);
     const item = document.querySelector(`.activity-item[onclick*="${id}"]`);
@@ -14808,7 +14811,7 @@ async function activityMarkSeen(id) {
 }
 async function activityMarkAllSeen() {
   try {
-    const response = await api2("/api/activity", { method: "POST", body: JSON.stringify({ all: true }) });
+    const response = await apiRaw("/api/activity", { method: "POST", body: JSON.stringify({ all: true }) });
     if (!response.ok) return false;
     const data = await response.json();
     updateActivityBadge(data.unread);
@@ -14919,7 +14922,7 @@ async function loadAlertsPanelPage() {
   if (alertsPanelUserId != null) url += `&user_id=${encodeURIComponent(alertsPanelUserId)}`;
   list.innerHTML = renderSkeletonList(5);
   try {
-    const resp = await api2(url);
+    const resp = await apiRaw(url);
     if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
     const data = await resp.json().catch(() => ({}));
     const all = Array.isArray(data.activities) ? data.activities : [];
@@ -15027,7 +15030,7 @@ async function checkPingStatus(projectId) {
   const pid = projectId || currentProject && currentProject.id;
   if (!pid) return;
   try {
-    const resp = await api2(`/api/projects/ping-status?project_id=${pid}`);
+    const resp = await apiRaw(`/api/projects/ping-status?project_id=${pid}`);
     if (!resp.ok) return;
     const data = await resp.json();
     const incoming = data.notified_count || 0;
@@ -15109,7 +15112,7 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
   container.setAttribute("aria-label", "Recursos persistentes");
   container.innerHTML = renderSkeletonList(5);
   try {
-    const resp = await api2(`/api/projects/persistent?project_id=${currentProject.id}`);
+    const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}`);
     const list = await resp.json();
     if (!list || list.length === 0) {
       container.innerHTML = renderEmptyState({ message: 'No hay recursos protegidos. Selecciona una carpeta y usa el bot\xF3n "Reglas" para marcarla.' });
@@ -15142,7 +15145,7 @@ async function confirmMarkPersistent() {
   const message = `Marcar ${resourcePath} como ${kindLabel}? El contenido llegar\xE1 autom\xE1ticamente al colaborador, sin revisi\xF3n archivo a archivo.`;
   if (!await ConfirmationModal.show(message, { variant: "primary" })) return;
   try {
-    const resp = await api2("/api/projects/persistent", {
+    const resp = await apiRaw("/api/projects/persistent", {
       method: "POST",
       body: JSON.stringify({ project_id: currentProject.id, resource_path: resourcePath, kind })
     });
@@ -15160,7 +15163,7 @@ async function unmarkPersistent(resourcePath) {
   if (!currentProject) return;
   if (!await ConfirmationModal.show("Quitar protecci\xF3n de " + resourcePath + "?")) return;
   try {
-    await api2(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
+    await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
       method: "DELETE"
     });
     await showPersistentPanel();
@@ -15203,7 +15206,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     parkingCleanup.dataset.bound = "1";
     parkingCleanup.addEventListener("click", async () => {
       try {
-        const resp = await api2("/api/parking/ack-fulfilled", { method: "POST", body: "{}" });
+        const resp = await apiRaw("/api/parking/ack-fulfilled", { method: "POST", body: "{}" });
         if (resp.ok) {
           const data = await resp.json().catch(() => ({}));
           showToast2(`Entradas entregadas limpiadas: ${data.acked || 0}.`, "success");
@@ -15256,7 +15259,7 @@ function initConflictModalDelegation() {
       } else {
         return;
       }
-      const resp = await api2(endpoint, {
+      const resp = await apiRaw(endpoint, {
         method: "POST",
         body: JSON.stringify(body)
       });
@@ -15409,7 +15412,7 @@ var FileBrowserModal = {
     list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
     try {
       const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : "/api/browse";
-      const resp = await api2(url);
+      const resp = await apiRaw(url);
       if (!resp.ok) throw new Error("browse failed");
       const data = await resp.json();
       this._currentPath = data.path;

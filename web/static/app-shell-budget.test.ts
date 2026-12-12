@@ -52,7 +52,7 @@ const BUDGET = {
 	windowFeatures: 7,
 	onStar: 66,
 	escapeHtml: 6,
-	apiLocal: 1,
+	apiLocal: 0,
 	indexInline: 0,
 } as const;
 

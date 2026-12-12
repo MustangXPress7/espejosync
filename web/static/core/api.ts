@@ -24,7 +24,14 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeout: numb
 	const controller = new AbortController();
 	const hasTimeout = Number.isFinite(timeout) && timeout > 0;
 	const id = hasTimeout ? setTimeout(() => controller.abort(), timeout) : null;
-	
+	// Chain a caller-supplied AbortSignal onto our internal controller so
+	// superseded flights still cancel (transplanted from the former app.js
+	// local api, 24.14-01).
+	if (options.signal) {
+		if (options.signal.aborted) controller.abort();
+		else options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+	}
+
 	try {
 		const response = await fetch(url, {
 			...options,
@@ -33,6 +40,40 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeout: numb
 		return response;
 	} finally {
 		if (id !== null) clearTimeout(id);
+	}
+}
+
+// Raw-Response facade (24.14-01): verbatim transplant of the former local
+// `api()` in app.js — no URL prefix, no JSON parsing, no throwing on HTTP
+// errors except 401 (redirect to /gate + throw). `timeout <= 0` disables
+// the timer (hours-long transfers); default 30 s. Callers keep doing
+// resp.ok / resp.json() exactly as before.
+export async function apiRaw(url: string, options: FetchOptions = {}): Promise<Response> {
+	const { signal: externalSignal, timeout, ...rest } = options;
+	const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	if (timeoutMs > 0) {
+		timer = setTimeout(() => controller.abort(), timeoutMs);
+	}
+	if (externalSignal) {
+		if (externalSignal.aborted) controller.abort();
+		else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+	}
+	try {
+		const response = await fetch(url, {
+			credentials: 'same-origin',
+			...rest,
+			signal: controller.signal,
+			headers: { 'Content-Type': 'application/json', ...(options.headers as Record<string, string> | undefined) },
+		});
+		if (response.status === 401) {
+			window.location.href = '/gate';
+			throw new Error('Sesión expirada.');
+		}
+		return response;
+	} finally {
+		if (timer !== null) clearTimeout(timer);
 	}
 }
 
