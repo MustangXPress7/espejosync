@@ -2697,15 +2697,6 @@ function loadPageData(page) {
     loadTabData(page);
 }
 
-function showCreateUserModal() {
-    const modal = document.getElementById('create-user-modal');
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    document.getElementById('new-username').focus();
-}
-
 function showCreateProjectModal() {
     const modal = document.getElementById('create-project-modal');
     const trigger = document.activeElement;
@@ -11649,7 +11640,6 @@ window.showToast = showToast;
 // array en memoria que dejaba el contador sin entradas tras recargar.
 window.__espejoToastRenderer = (message, type) => showToast(message, type);
 window.closeModal = closeModal;
-window.showCreateUserModal = showCreateUserModal;
 window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal;
@@ -11658,7 +11648,6 @@ window.logout = logout;
 window.lock = lock;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;
-window.showCreateUserModal = showCreateUserModal;
 
 // Agregando todas las funciones faltantes para onclick handlers
 window.acceptShare = acceptShare;

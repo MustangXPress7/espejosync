@@ -7366,14 +7366,6 @@ function navigateTo(page) {
 function loadPageData(page) {
   loadTabData(page);
 }
-function showCreateUserModal() {
-  const modal = document.getElementById("create-user-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
-  document.getElementById("new-username").focus();
-}
 function showCreateProjectModal() {
   const modal = document.getElementById("create-project-modal");
   const trigger = document.activeElement;
@@ -14788,7 +14780,6 @@ window.toggleDropdown = toggleDropdown;
 window.showToast = showToast2;
 window.__espejoToastRenderer = (message, type) => showToast2(message, type);
 window.closeModal = closeModal2;
-window.showCreateUserModal = showCreateUserModal;
 window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal;
@@ -14797,7 +14788,6 @@ window.logout = logout;
 window.lock = lock;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;
-window.showCreateUserModal = showCreateUserModal;
 window.acceptShare = acceptShare;
 window.activityMarkAllSeen = activityMarkAllSeen;
 window.openAlertsPanel = openAlertsPanel;
