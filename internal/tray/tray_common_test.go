@@ -162,6 +162,41 @@ func TestTrayMenuShape(t *testing.T) {
 	}
 }
 
+// TestTraySalirRespetaConfirmExit cierra la guardia de cierre del bandeja:
+// confirmExit=false aborta la salida sin invocar onExit; confirmExit=true
+// procede con onExit (srv.Stop en producción).
+func TestTraySalirRespetaConfirmExit(t *testing.T) {
+	cases := []struct {
+		name      string
+		confirm   bool
+		wantStop  bool
+	}{
+		{"usuario cancela Salir", false, false},
+		{"usuario confirma Salir", true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stopped := false
+			be := &fakeBackend{
+				messages: []trayMessage{{kind: msgIconClick}},
+				actions:  []menuAction{actionExit},
+			}
+			cfg := loopConfig{
+				version:    "beta 0.1.0",
+				url:        "http://localhost:9595/",
+				confirmExit: func() (bool, error) { return tc.confirm, nil },
+				onExit:    func() error { stopped = true; return nil },
+			}
+			if err := runLoop(be, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if stopped != tc.wantStop {
+				t.Errorf("confirmExit=%v: stopped=%v, want %v", tc.confirm, stopped, tc.wantStop)
+			}
+		})
+	}
+}
+
 // TestTrayTooltipLimit guards the 127-character szTip contract.
 func TestTrayTooltipLimit(t *testing.T) {
 	got := tooltip("beta 0.1.0", strings.Repeat("x", 500))
