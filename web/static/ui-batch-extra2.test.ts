@@ -131,12 +131,14 @@ describe('EXTRA2 — refresco inmediato del estado pendiente', () => {
     });
 
     it('refreshPendingState no consulta activeTabId y relee parking y dashboard', () => {
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
-        const start = app.indexOf('async function refreshPendingState()');
-        const body = app.slice(start, app.indexOf('\n}', start));
+        // D-24.9-01: la implementación vive en inbox-parking.js; la aserción
+        // migra de app.js al módulo sin rebajar el contrato (ahora con deps).
+        const module = readFileSync(resolve(process.cwd(), 'web/static/features/sync/inbox-parking.js'), 'utf8');
+        const start = module.indexOf('export async function refreshPendingState(');
+        const body = module.slice(start, module.indexOf('\n}', start));
         expect(body).not.toContain('activeTabId');
-        expect(body).toContain('await loadPendingShipments()');
-        expect(body).toContain('await loadDashboard()');
+        expect(body).toContain('await loadPendingShipments(deps)');
+        expect(body).toContain('await deps.loadDashboard()');
         expect((body.match(/try \{/g) || []).length).toBe(2);
     });
 });

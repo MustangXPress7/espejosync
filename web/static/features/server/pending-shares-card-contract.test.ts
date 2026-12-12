@@ -16,6 +16,8 @@ import { pendingShareCardHtml } from '../network/share-card.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const appSource = readFileSync(path.resolve(here, '../../app.js'), 'utf8');
+// D-24.9-01: las cuatro ramas de render migraron a inbox-parking.js.
+const moduleSource = readFileSync(path.resolve(here, '../sync/inbox-parking.js'), 'utf8');
 
 const contactRequest = {
 	id: 7,
@@ -38,11 +40,13 @@ describe('contact request comparte el contrato de tarjeta (23.17)', () => {
 
 	it('ninguna rama de servidor construye un member-row inline', () => {
 		expect(appSource).not.toContain("row.className = 'member-row contact-pending-share'");
+		expect(moduleSource).not.toContain("row.className = 'member-row contact-pending-share'");
 	});
 
 	it('las cuatro superficies delegan en pendingShareCardHtml', () => {
-		const calls = appSource.match(/pendingShareCardHtml\(s, !c\)/g) || [];
-		// Tres ramas de servidor (servidor-contacts x2 + fallback) y el dashboard normal.
+		const calls = moduleSource.match(/pendingShareCardHtml\(s, !c\)/g) || [];
+		// Tres ramas de servidor (servidor-contacts x2 + fallback) y el dashboard normal,
+		// ahora todas en el único renderizador extraído.
 		expect(calls.length).toBe(4);
 	});
 });
