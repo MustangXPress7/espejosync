@@ -5858,6 +5858,258 @@ async function loadServerDashboard(deps = {}) {
   }
 }
 
+// web/static/features/users/server-url.js
+function safeServerUrl(raw) {
+  const value = String(raw ?? "").trim();
+  if (!value) return "";
+  let url;
+  try {
+    url = new URL(value);
+  } catch (e) {
+    return "";
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+  if (!url.hostname) return "";
+  return value;
+}
+function serverOptionHtml(contact) {
+  const id = escapeAttr(String((contact && contact.id) ?? ""));
+  const name = escapeText(contact && contact.display_name || "Servidor");
+  const url = escapeAttr(safeServerUrl(contact && contact.server_url));
+  return `<option value="${id}">${name} (${url})</option>`;
+}
+
+// web/static/features/server/server-connections.js
+function requireConnectionsDeps(deps, keys) {
+  for (const key of keys) {
+    if (!deps || typeof deps[key] !== "function") {
+      throw new TypeError(`[server-connections] missing required dep: ${key}`);
+    }
+  }
+}
+async function setServerMode2(enabled, deps = {}) {
+  requireConnectionsDeps(deps, ["api", "showToast", "confirm", "setServerModeState", "setServerModeKnownState", "updateServerModeUI"]);
+  const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
+  if (!deps.confirm(msg)) return false;
+  try {
+    const resp = await deps.api("/api/network?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
+    if (resp && resp.ok) {
+      deps.showToast("Cambio guardado: reinicia para aplicar", "info");
+      deps.setServerModeState(enabled);
+      deps.setServerModeKnownState(true);
+      document.body.dataset.serverMode = enabled ? "on" : "off";
+      deps.updateServerModeUI();
+    } else {
+      deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+    }
+  } catch (e) {
+    console.error("[setServerMode] Error:", e);
+    deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+  }
+  return enabled;
+}
+async function syncServerMode(deps = {}) {
+  requireConnectionsDeps(deps, ["api", "setServerModeState", "setServerModeKnownState", "setSyncToastServerMode", "updateServerModeUI", "loadAutostartSetting", "loadAutoSyncIntervalSetting", "loadSyncToastSilenced"]);
+  try {
+    const statusResp = await deps.api("/api/network/status");
+    if (statusResp.ok) {
+      const status = await statusResp.json();
+      const serverMode3 = status.server_mode === true;
+      deps.setServerModeState(serverMode3);
+      deps.setServerModeKnownState(true);
+      document.body.dataset.serverMode = serverMode3 ? "on" : "off";
+      deps.setSyncToastServerMode(serverMode3);
+      deps.updateServerModeUI();
+      deps.loadAutostartSetting();
+      deps.loadAutoSyncIntervalSetting();
+      if (serverMode3) deps.loadSyncToastSilenced();
+    }
+  } catch (e) {
+    console.error("[syncServerMode] server mode check failed:", e);
+  }
+}
+function setupServerPathPicker(inputId, listId, markId, opts, deps = {}) {
+  const input = document.getElementById(inputId);
+  if (!input || input.dataset.pickerWired) return;
+  if (!deps || !deps.browsePickerState || typeof deps.browsePickerState !== "object") {
+    throw new TypeError("[server-connections] missing required dep: browsePickerState");
+  }
+  requireConnectionsDeps(deps, ["refreshBrowseSuggestions"]);
+  input.dataset.pickerWired = "1";
+  deps.browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
+  input.addEventListener("input", () => {
+    const st = deps.browsePickerState[inputId];
+    clearTimeout(st.t);
+    st.t = setTimeout(() => deps.refreshBrowseSuggestions(inputId, listId, markId), 180);
+  });
+}
+async function probeServerHealth(serverUrl, deps = {}) {
+  const fetchImpl = deps && deps.fetchImpl || ((url, opts) => fetch(url, opts));
+  const base = String(serverUrl || "").trim().replace(/\/+$/, "");
+  if (!base) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 1e4);
+  try {
+    const resp = await fetchImpl(base + "/api/health", { credentials: "omit", signal: ctl.signal });
+    if (!resp.ok) return null;
+    return await resp.json().catch(() => null);
+  } catch (e) {
+    console.warn("[probeServerHealth] failed:", e && e.message ? e.message : e);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+var SERVER_SHARE_PREFIX = "espejosync://server/";
+function encodeBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodeBase64Url(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function parseServerShareLink(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  if (value.indexOf(SERVER_SHARE_PREFIX) === 0) {
+    try {
+      const parsed = JSON.parse(decodeBase64Url(value.slice(SERVER_SHARE_PREFIX.length)));
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  if (/^https?:\/\//i.test(value)) {
+    return { role: "Servidor", server_url: value, did: "", name: "" };
+  }
+  return null;
+}
+function showAddServerModal(deps = {}) {
+  const modal = document.getElementById("add-server-modal");
+  if (!modal) return;
+  requireConnectionsDeps(deps, ["trapFocus"]);
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  const input = document.getElementById("add-server-link");
+  if (input) input.value = "";
+  const err = document.getElementById("add-server-error");
+  if (err) {
+    err.textContent = "";
+    err.classList.add("hidden");
+  }
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+  if (input) input.focus();
+}
+async function addServerFromLink(deps = {}) {
+  requireConnectionsDeps(deps, ["api", "showToast", "closeModal", "loadContacts", "loadDashboard"]);
+  if (!deps || !deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
+    throw new TypeError("[server-connections] missing required dep: ConfirmationModal");
+  }
+  const errEl = document.getElementById("add-server-error");
+  const setError = (message) => {
+    if (!errEl) return;
+    errEl.textContent = message || "";
+    errEl.classList.toggle("hidden", !message);
+  };
+  setError("");
+  const input = document.getElementById("add-server-link");
+  const payload = parseServerShareLink(input ? input.value : "");
+  if (!payload || !payload.server_url) {
+    setError("Pega un enlace de servidor v\xE1lido.");
+    return;
+  }
+  const serverUrl = safeServerUrl(payload.server_url);
+  if (!serverUrl) {
+    setError("La URL del servidor no es v\xE1lida: usa http:// o https://.");
+    return;
+  }
+  let health = null;
+  let usedTailcat = false;
+  if (payload.tailcat_addr) {
+    usedTailcat = true;
+  } else {
+    const probe = typeof deps.probeServerHealth === "function" ? deps.probeServerHealth : (url) => probeServerHealth(url, deps);
+    health = await probe(serverUrl);
+    if (!health) {
+      setError("No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.");
+      return;
+    }
+    if (health.server_mode !== true) {
+      setError("El destino no es un servidor EspejoSync en modo servidor.");
+      return;
+    }
+  }
+  const did = String(payload.did || "").trim();
+  if (!did) {
+    setError("El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.");
+    return;
+  }
+  const name = String(payload.name || "Servidor").trim() || "Servidor";
+  const serverIp = (() => {
+    try {
+      const url = new URL(serverUrl);
+      return url.hostname;
+    } catch (e) {
+      return serverUrl;
+    }
+  })();
+  const confirmMsg = `\xBFA\xF1adir el servidor "${name}" (${serverIp}) a tus contactos?
+
+DID: ${did}`;
+  const confirmed = await deps.ConfirmationModal.show(confirmMsg, {
+    title: "Confirmar a\xF1adir servidor",
+    confirmText: "A\xF1adir",
+    variant: "primary"
+  });
+  if (!confirmed) {
+    return;
+  }
+  try {
+    const resp = await deps.api("/api/contacts", {
+      method: "POST",
+      body: JSON.stringify({
+        did,
+        display_name: name,
+        server_url: serverUrl,
+        tailcat_addr: payload.tailcat_addr || "",
+        kind: "server"
+      })
+    });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      setError(body.error || "No se pudo enviar la solicitud (" + resp.status + ")");
+      return;
+    }
+    const data = await resp.json().catch(() => ({}));
+    deps.closeModal("add-server-modal");
+    if (data.merged) {
+      deps.showToast("Servidor ya a\xF1adido: solicitud reenviada al servidor", "info");
+    } else if (data.delivery === "deferred") {
+      deps.showToast("Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.", "warning");
+    } else {
+      deps.showToast("Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.", "success");
+    }
+    try {
+      await deps.loadContacts();
+    } catch (e) {
+    }
+    try {
+      await deps.loadDashboard();
+    } catch (e) {
+    }
+  } catch (e) {
+    setError("Error de conexi\xF3n: " + e.message);
+  }
+}
+
 // web/static/features/network/lan-fusion.js
 function contactLanHost(contact) {
   const url = contact && contact.server_url || "";
@@ -5968,27 +6220,6 @@ function displayContactName(c) {
   const legacy = (c && c.username || "").trim();
   if (legacy && !isUsernameShaped(legacy) && !isDIDShaped(legacy)) return legacy;
   return "Contacto sin nombre";
-}
-
-// web/static/features/users/server-url.js
-function safeServerUrl(raw) {
-  const value = String(raw ?? "").trim();
-  if (!value) return "";
-  let url;
-  try {
-    url = new URL(value);
-  } catch (e) {
-    return "";
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-  if (!url.hostname) return "";
-  return value;
-}
-function serverOptionHtml(contact) {
-  const id = escapeAttr(String((contact && contact.id) ?? ""));
-  const name = escapeText(contact && contact.display_name || "Servidor");
-  const url = escapeAttr(safeServerUrl(contact && contact.server_url));
-  return `<option value="${id}">${name} (${url})</option>`;
 }
 
 // web/static/features/server/contact-state.js
@@ -6766,7 +6997,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   ["act_9", function invoke_closeDropdown_9(ev) {
     const _this = ev && ev.target;
     closeDropdown("new-project-dropdown");
-    showAddServerModal();
+    showAddServerModal2();
   }],
   ["act_10", function invoke_closeDropdown_10(ev) {
     const _this = ev && ev.target;
@@ -6857,7 +7088,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_50", function invoke_setServerMode_50(ev) {
     const _this = ev && ev.target;
-    setServerMode2(_this.checked);
+    setServerMode3(_this.checked);
   }],
   ["act_51", function invoke_resetInstance_51(ev) {
     const _this = ev && ev.target;
@@ -6957,7 +7188,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_85", function invoke_addServerFromLink_85(ev) {
     const _this = ev && ev.target;
-    addServerFromLink();
+    addServerFromLink2();
   }],
   ["act_86", function invoke_toggleServerShareOptIn_86(ev) {
     const _this = ev && ev.target;
@@ -7242,25 +7473,34 @@ document.addEventListener("DOMContentLoaded", () => {
     switchTab2(target.dataset.tab);
   });
 });
-async function setServerMode2(enabled) {
-  const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
-  if (!confirm(msg)) return false;
-  try {
-    const resp = await api2("/api/network?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
-    if (resp && resp.ok) {
-      showToast2("Cambio guardado: reinicia para aplicar", "info");
-      serverMode2 = enabled;
-      serverModeKnown = true;
-      document.body.dataset.serverMode = enabled ? "on" : "off";
-      updateServerModeUI2();
-    } else {
-      showToast2("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-    }
-  } catch (e) {
-    console.error("[setServerMode] Error:", e);
-    showToast2("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-  }
-  return enabled;
+function serverConnectionsDeps() {
+  return {
+    setServerModeState: (v) => {
+      serverMode2 = v;
+    },
+    setServerModeKnownState: (v) => {
+      serverModeKnown = v;
+    },
+    api: api2,
+    showToast: showToast2,
+    confirm: (msg) => confirm(msg),
+    updateServerModeUI: updateServerModeUI2,
+    setSyncToastServerMode: setServerMode,
+    loadAutostartSetting,
+    loadAutoSyncIntervalSetting,
+    loadSyncToastSilenced,
+    browsePickerState,
+    refreshBrowseSuggestions,
+    trapFocus,
+    closeModal: closeModal2,
+    ConfirmationModal,
+    loadContacts,
+    loadDashboard,
+    fetchImpl: (url, opts) => fetch(url, opts)
+  };
+}
+async function setServerMode3(enabled) {
+  return setServerMode2(enabled, serverConnectionsDeps());
 }
 async function loadSyncToastSilenced() {
   try {
@@ -7645,23 +7885,8 @@ async function saveDataFolder() {
     showToast2("No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.", "error");
   }
 }
-async function syncServerMode() {
-  try {
-    const statusResp = await api2("/api/network/status");
-    if (statusResp.ok) {
-      const status = await statusResp.json();
-      serverMode2 = status.server_mode === true;
-      serverModeKnown = true;
-      document.body.dataset.serverMode = serverMode2 ? "on" : "off";
-      setServerMode(serverMode2);
-      updateServerModeUI2();
-      loadAutostartSetting();
-      loadAutoSyncIntervalSetting();
-      if (serverMode2) loadSyncToastSilenced();
-    }
-  } catch (e) {
-    console.error("[syncServerMode] server mode check failed:", e);
-  }
+async function syncServerMode2() {
+  return syncServerMode(serverConnectionsDeps());
 }
 async function refreshInboxBadge() {
   try {
@@ -8032,23 +8257,15 @@ function showJoinProjectModal() {
   document.getElementById("join-token").value = "";
   document.getElementById("join-local").value = "";
   setJoinSubmitting(false);
-  if (typeof setupServerPathPicker === "function") {
-    setupServerPathPicker("join-local", "join-local-list", "join-local-mark");
+  if (typeof setupServerPathPicker2 === "function") {
+    setupServerPathPicker2("join-local", "join-local-list", "join-local-mark");
     markBrowsePath("join-local-mark", null, false);
   }
   document.getElementById("join-token").focus();
 }
 var browsePickerState = {};
-function setupServerPathPicker(inputId, listId, markId, opts) {
-  const input = document.getElementById(inputId);
-  if (!input || input.dataset.pickerWired) return;
-  input.dataset.pickerWired = "1";
-  browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
-  input.addEventListener("input", () => {
-    const st = browsePickerState[inputId];
-    clearTimeout(st.t);
-    st.t = setTimeout(() => refreshBrowseSuggestions(inputId, listId, markId), 180);
-  });
+function setupServerPathPicker2(inputId, listId, markId, opts) {
+  return setupServerPathPicker(inputId, listId, markId, opts, serverConnectionsDeps());
 }
 function markBrowsePath(markId, state, allowMissing) {
   const mark = document.getElementById(markId);
@@ -8121,7 +8338,7 @@ async function performJoinProjectWithToken() {
     showToast2("El token apunta a una URL local (localhost). El token se gener\xF3 antes de configurar el acceso y no funcionar\xE1. Pide al propietario que genere un token nuevo con el t\xFAnel activo.", "warning");
   }
   if (payload?.server_url && baseUrl !== window.location.origin) {
-    const targetHealth = await probeServerHealth(baseUrl);
+    const targetHealth = await probeServerHealth2(baseUrl);
     const decision = decideJoinMode(payload, targetHealth);
     if (decision.message) {
       showToast2(decision.message, decision.level || "warning");
@@ -8281,26 +8498,13 @@ async function performJoinProjectWithToken() {
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
-async function probeServerHealth(serverUrl) {
-  const base = String(serverUrl || "").trim().replace(/\/+$/, "");
-  if (!base) return null;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 1e4);
-  try {
-    const resp = await fetch(base + "/api/health", { credentials: "omit", signal: ctl.signal });
-    if (!resp.ok) return null;
-    return await resp.json().catch(() => null);
-  } catch (e) {
-    console.warn("[probeServerHealth] failed:", e && e.message ? e.message : e);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
+async function probeServerHealth2(serverUrl) {
+  return probeServerHealth(serverUrl, serverConnectionsDeps());
 }
 async function startOwnerReachabilityRetry(serverUrl) {
   const result2 = await retryOwnerReachability({
     serverUrl,
-    probe: probeServerHealth,
+    probe: probeServerHealth2,
     sleepFn: sleep,
     onRecovered: async () => {
       try {
@@ -8317,38 +8521,7 @@ async function startOwnerReachabilityRetry(serverUrl) {
     console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
   }
 }
-var SERVER_SHARE_PREFIX = "espejosync://server/";
 var CONTACT_SHARE_PREFIX = "espejosync://contacto/";
-function encodeBase64Url(text) {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  bytes.forEach((b) => {
-    binary += String.fromCharCode(b);
-  });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function decodeBase64Url(value) {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
-  const binary = atob(padded);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-function parseServerShareLink(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return null;
-  if (value.indexOf(SERVER_SHARE_PREFIX) === 0) {
-    try {
-      const parsed = JSON.parse(decodeBase64Url(value.slice(SERVER_SHARE_PREFIX.length)));
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  if (/^https?:\/\//i.test(value)) {
-    return { role: "Servidor", server_url: value, did: "", name: "" };
-  }
-  return null;
-}
 function parseContactLink(raw) {
   const value = String(raw || "").trim();
   if (!value) return null;
@@ -8362,117 +8535,11 @@ function parseContactLink(raw) {
   }
   return null;
 }
-function showAddServerModal() {
-  const modal = document.getElementById("add-server-modal");
-  if (!modal) return;
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  const input = document.getElementById("add-server-link");
-  if (input) input.value = "";
-  const err = document.getElementById("add-server-error");
-  if (err) {
-    err.textContent = "";
-    err.classList.add("hidden");
-  }
-  modal.classList.add("active");
-  trapFocus(modal);
-  if (input) input.focus();
+function showAddServerModal2() {
+  return showAddServerModal(serverConnectionsDeps());
 }
-async function addServerFromLink() {
-  const errEl = document.getElementById("add-server-error");
-  const setError = (message) => {
-    if (!errEl) return;
-    errEl.textContent = message || "";
-    errEl.classList.toggle("hidden", !message);
-  };
-  setError("");
-  const input = document.getElementById("add-server-link");
-  const payload = parseServerShareLink(input ? input.value : "");
-  if (!payload || !payload.server_url) {
-    setError("Pega un enlace de servidor v\xE1lido.");
-    return;
-  }
-  const serverUrl = safeServerUrl(payload.server_url);
-  if (!serverUrl) {
-    setError("La URL del servidor no es v\xE1lida: usa http:// o https://.");
-    return;
-  }
-  let health = null;
-  let usedTailcat = false;
-  if (payload.tailcat_addr) {
-    usedTailcat = true;
-  } else {
-    health = await probeServerHealth(serverUrl);
-    if (!health) {
-      setError("No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.");
-      return;
-    }
-    if (health.server_mode !== true) {
-      setError("El destino no es un servidor EspejoSync en modo servidor.");
-      return;
-    }
-  }
-  const did = String(payload.did || "").trim();
-  if (!did) {
-    setError("El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.");
-    return;
-  }
-  const name = String(payload.name || "Servidor").trim() || "Servidor";
-  const serverIp = (() => {
-    try {
-      const url = new URL(serverUrl);
-      return url.hostname;
-    } catch (e) {
-      return serverUrl;
-    }
-  })();
-  const confirmMsg = `\xBFA\xF1adir el servidor "${name}" (${serverIp}) a tus contactos?
-
-DID: ${did}`;
-  const confirmed = await ConfirmationModal.show(confirmMsg, {
-    title: "Confirmar a\xF1adir servidor",
-    confirmText: "A\xF1adir",
-    variant: "primary"
-  });
-  if (!confirmed) {
-    return;
-  }
-  try {
-    const resp = await api2("/api/contacts", {
-      method: "POST",
-      body: JSON.stringify({
-        did,
-        display_name: name,
-        server_url: serverUrl,
-        tailcat_addr: payload.tailcat_addr || "",
-        kind: "server"
-      })
-    });
-    if (!resp.ok) {
-      const body = await resp.json().catch(() => ({}));
-      setError(body.error || "No se pudo enviar la solicitud (" + resp.status + ")");
-      return;
-    }
-    const data = await resp.json().catch(() => ({}));
-    closeModal2("add-server-modal");
-    if (data.merged) {
-      showToast2("Servidor ya a\xF1adido: solicitud reenviada al servidor", "info");
-    } else if (data.delivery === "deferred") {
-      showToast2("Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.", "warning");
-    } else {
-      showToast2("Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.", "success");
-    }
-    try {
-      await loadContacts();
-    } catch (e) {
-    }
-    try {
-      await loadDashboard();
-    } catch (e) {
-    }
-  } catch (e) {
-    setError("Error de conexi\xF3n: " + e.message);
-  }
+async function addServerFromLink2() {
+  return addServerFromLink(serverConnectionsDeps());
 }
 async function updateProjectServerToggle(tabId, projectId) {
   const btn = document.getElementById(`pd-btn-send-server-${tabId}`);
@@ -10999,7 +11066,7 @@ function openRelocateModal(kind, id, currentPath) {
   input.value = currentPath || "";
   const currentEl = document.getElementById("relocate-current");
   if (currentEl) currentEl.textContent = currentPath || "Sin ubicaci\xF3n asignada";
-  setupServerPathPicker("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
+  setupServerPathPicker2("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
   modal.classList.add("active");
   trapFocus(modal);
   refreshBrowseSuggestions("relocate-path", "relocate-path-list", "relocate-path-mark");
@@ -14283,7 +14350,7 @@ function showAcceptShareModal(id, projectName, fromName) {
   document.getElementById("accept-share-msg").textContent = `${projectName || "Proyecto"} \u2014 compartido por ${fromName || "otra instancia"}. Indica la carpeta local donde guardar la copia.`;
   document.getElementById("accept-share-local").value = "";
   document.getElementById("accept-share-modal").dataset.shareId = id;
-  setupServerPathPicker("accept-share-local", "accept-share-local-list", "accept-share-local-mark");
+  setupServerPathPicker2("accept-share-local", "accept-share-local-list", "accept-share-local-mark");
   markBrowsePath("accept-share-local-mark", null, false);
   const acceptModal = document.getElementById("accept-share-modal");
   const acceptTrigger = document.activeElement;
@@ -15046,7 +15113,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       await loadPendingShipments2();
     });
   }
-  await syncServerMode();
+  await syncServerMode2();
   loadUnifiedStatus().catch(() => {
   });
   const initialTab = loadTabs2();
@@ -15444,8 +15511,8 @@ window.deleteContact = deleteContact;
 window.deleteContactMutual = deleteContactMutual;
 window.showAddContactDidModal = showAddContactDidModal;
 window.submitAddContactDid = submitAddContactDid;
-window.showAddServerModal = showAddServerModal;
-window.addServerFromLink = addServerFromLink;
+window.showAddServerModal = showAddServerModal2;
+window.addServerFromLink = addServerFromLink2;
 window.showServerShareModal = showServerShareModal2;
 window.toggleServerShareOptIn = toggleServerShareOptIn;
 window.generateServerShareLink = generateServerShareLink;
@@ -15492,7 +15559,7 @@ window.switchTab = switchTab2;
 window.toggleDropdown = toggleDropdown;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.toggleTailcat = toggleTailcat;
-window.setServerMode = setServerMode2;
+window.setServerMode = setServerMode3;
 window.setSyncToastSilencedToggle = setSyncToastSilencedToggle;
 window.resetInstance = resetInstance;
 window.pickDataFolder = pickDataFolder;

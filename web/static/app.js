@@ -208,6 +208,23 @@ import {
     renderConnectionBlocks as _renderConnectionBlocks,
     renderConnectionBlocksState as _renderConnectionBlocksState,
 } from './features/server/server-dashboard.js';
+// 24.11-02: server mode plumbing + add-server-by-link live in
+// server-connections.js. The _-prefixed functions are exposed through the
+// serverConnectionsDeps() wrappers further down (original signatures for
+// window.*, data-action and boot). encodeBase64Url/decodeBase64Url and
+// SERVER_SHARE_PREFIX moved there with parseServerShareLink (single home)
+// and are imported back for the staying parseContactLink/generate* bodies;
+// encode/decode are re-exported so dist/app.js keeps exporting them.
+import {
+    setServerMode as _setServerMode,
+    syncServerMode as _syncServerMode,
+    probeServerHealth as _probeServerHealth,
+    setupServerPathPicker as _setupServerPathPicker,
+    showAddServerModal as _showAddServerModal,
+    addServerFromLink as _addServerFromLink,
+    encodeBase64Url, decodeBase64Url, SERVER_SHARE_PREFIX,
+} from './features/server/server-connections.js';
+export { encodeBase64Url, decodeBase64Url };
 // 22.12-07 (G-22.12-1-4 part 4a): the card general-invite contract lives
 // in its own pure module (DID-plus-address body, truthful toast decision);
 // esbuild inlines it into this bundle like share-card.
@@ -1136,28 +1153,34 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// 23-Servidor: set server mode toggle
-async function setServerMode(enabled) {
-    const msg = 'Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.';
-    if (!confirm(msg)) return false;
-    try {
-        const resp = await api('/api/network?action=set_server_mode', { method: 'POST', body: JSON.stringify({ enabled }) });
-        if (resp && resp.ok) {
-            showToast('Cambio guardado: reinicia para aplicar', 'info');
-            // Update UI immediately
-            serverMode = enabled;
-            serverModeKnown = true;
-            document.body.dataset.serverMode = enabled ? 'on' : 'off';
-            updateServerModeUI();
-        } else {
-            showToast('No se pudo activar el modo servidor. Comprueba la conexión y vuelve a intentarlo.', 'error');
-        }
-    } catch (e) {
-        console.error('[setServerMode] Error:', e);
-        showToast('No se pudo activar el modo servidor. Comprueba la conexión y vuelve a intentarlo.', 'error');
-    }
-    return enabled;
+// 24.11-02: server mode plumbing + add-server-by-link live in
+// features/server/server-connections.js. app.js keeps only coordination:
+// the serverConnectionsDeps() bag built at call time plus 1-line delegating
+// wrappers preserving every original signature (window.*, data-action
+// act_50/act_85, boot). Decision (24.11-02): the mode state
+// (serverMode/serverModeKnown) keeps its SINGLE home in app.js; the module
+// writes through the live setters below, so serverDashboardDeps()/tabsDeps()
+// getters (WR-01) see a flip on their next call. Required members fail fast
+// in the module with TypeError before any prompt/mutation/fetch (WR-03).
+function serverConnectionsDeps() {
+    return {
+        setServerModeState: (v) => { serverMode = v; },
+        setServerModeKnownState: (v) => { serverModeKnown = v; },
+        api, showToast,
+        confirm: (msg) => confirm(msg),
+        updateServerModeUI,
+        setSyncToastServerMode,
+        loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced,
+        browsePickerState,
+        refreshBrowseSuggestions,
+        trapFocus, closeModal,
+        ConfirmationModal, loadContacts, loadDashboard,
+        fetchImpl: (url, opts) => fetch(url, opts),
+    };
 }
+
+// 23-Servidor: set server mode toggle (body in server-connections.js)
+async function setServerMode(enabled) { return _setServerMode(enabled, serverConnectionsDeps()); }
 
 // 23.2-06: sync-toast silenced toggle (operator-only endpoint).
 async function loadSyncToastSilenced() {
@@ -1596,24 +1619,9 @@ async function saveDataFolder() {
 
 // 23.1-02 (D-04): server_mode manda en el arranque y en la vista Conexión —
 // única fuente que sincroniza serverMode con el backend y repinta la UI.
-async function syncServerMode() {
-    try {
-        const statusResp = await api('/api/network/status');
-        if (statusResp.ok) {
-            const status = await statusResp.json();
-            serverMode = status.server_mode === true;
-            serverModeKnown = true;
-            // Release the pre-role CSS gate as soon as the role is known, so
-            // the dashboard never paints the owner variant on a server node.
-            document.body.dataset.serverMode = serverMode ? 'on' : 'off';
-            setSyncToastServerMode(serverMode);
-            updateServerModeUI();
-            loadAutostartSetting();
-            loadAutoSyncIntervalSetting();
-            if (serverMode) loadSyncToastSilenced();
-        }
-    } catch (e) { console.error('[syncServerMode] server mode check failed:', e); }
-}
+// Body in server-connections.js (24.11-02); 1-line delegation over
+// serverConnectionsDeps() (mode state writes cross via live setters).
+async function syncServerMode() { return _syncServerMode(serverConnectionsDeps()); }
 
 // D-24.9-01/08 (tracer): the cohesive inbox/parking block now lives in
 // features/sync/inbox-parking.js. app.js keeps only coordination: thin wrappers
@@ -2030,17 +2038,9 @@ function showJoinProjectModal() {
 // through the relocate flag (containment still enforced server-side).
 const browsePickerState = {};
 
-function setupServerPathPicker(inputId, listId, markId, opts) {
-    const input = document.getElementById(inputId);
-    if (!input || input.dataset.pickerWired) return;
-    input.dataset.pickerWired = '1';
-    browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
-    input.addEventListener('input', () => {
-        const st = browsePickerState[inputId];
-        clearTimeout(st.t);
-        st.t = setTimeout(() => refreshBrowseSuggestions(inputId, listId, markId), 180);
-    });
-}
+// 24.11-02: wiring body in server-connections.js; browsePickerState (by
+// reference) and refreshBrowseSuggestions cross via serverConnectionsDeps().
+function setupServerPathPicker(inputId, listId, markId, opts) { return _setupServerPathPicker(inputId, listId, markId, opts, serverConnectionsDeps()); }
 
 function markBrowsePath(markId, state, allowMissing) {
     const mark = document.getElementById(markId);
@@ -2315,22 +2315,8 @@ function sleep(ms) {
 
 // Public health probe used by the owner retry and the G4 mode check.
 // Returns the parsed health payload or null when unreachable.
-async function probeServerHealth(serverUrl) {
-    const base = String(serverUrl || '').trim().replace(/\/+$/, '');
-    if (!base) return null;
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 10000);
-    try {
-        const resp = await fetch(base + '/api/health', { credentials: 'omit', signal: ctl.signal });
-        if (!resp.ok) return null;
-        return await resp.json().catch(() => null);
-    } catch (e) {
-        console.warn('[probeServerHealth] failed:', e && e.message ? e.message : e);
-        return null;
-    } finally {
-        clearTimeout(timer);
-    }
-}
+// Body in server-connections.js (24.11-02); fetch crosses via the bag.
+async function probeServerHealth(serverUrl) { return _probeServerHealth(serverUrl, serverConnectionsDeps()); }
 
 async function startOwnerReachabilityRetry(serverUrl) {
     const result = await retryOwnerReachability({
@@ -2353,43 +2339,13 @@ async function startOwnerReachabilityRetry(serverUrl) {
 // A server share link carries exactly what a client needs to add the server
 // as a contact: origin URL, server DID and display name. Fixed token, no
 // expiry or revocation in this phase (T-23.2-10 accepted, deferred).
-const SERVER_SHARE_PREFIX = 'espejosync://server/';
+// 24.11-02: SERVER_SHARE_PREFIX, encodeBase64Url, decodeBase64Url and
+// parseServerShareLink moved to server-connections.js (single home; app.js
+// imports encode/decode/prefix back above). parseServerShareLink has no
+// wrapper here: its only caller (addServerFromLink) moved with it.
 // 23.10-02 T1: enlace de contacto personal (paralelo al enlace de servidor,
 // mismo formato base64url, prefijo distinto para distinguirlo al parsear).
 const CONTACT_SHARE_PREFIX = 'espejosync://contacto/';
-
-// 23.10-02 T1/T2: formato de enlace de contacto (base64url, prefijo distinto).
-export function encodeBase64Url(text) {
-    const bytes = new TextEncoder().encode(text);
-    let binary = '';
-    bytes.forEach(b => { binary += String.fromCharCode(b); });
-    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export function decodeBase64Url(value) {
-    const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4);
-    const binary = atob(padded);
-    const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
-    return new TextDecoder().decode(bytes);
-}
-
-function parseServerShareLink(raw) {
-    const value = String(raw || '').trim();
-    if (!value) return null;
-    if (value.indexOf(SERVER_SHARE_PREFIX) === 0) {
-        try {
-            const parsed = JSON.parse(decodeBase64Url(value.slice(SERVER_SHARE_PREFIX.length)));
-            return parsed && typeof parsed === 'object' ? parsed : null;
-        } catch (e) {
-            return null;
-        }
-    }
-    // A bare URL is accepted too, but without a DID it cannot become a contact.
-    if (/^https?:\/\//i.test(value)) {
-        return { role: 'Servidor', server_url: value, did: '', name: '' };
-    }
-    return null;
-}
 
 // 23.10-02 T1: parsea un enlace de contacto espejosync://contacto/<base64url>
 // y devuelve {v, role:'Contacto', did, name, server_url, tailcat_addr, tailcat_port}.
@@ -2407,127 +2363,12 @@ export function parseContactLink(raw) {
     return null;
 }
 
-function showAddServerModal() {
-    const modal = document.getElementById('add-server-modal');
-    if (!modal) return;
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    const input = document.getElementById('add-server-link');
-    if (input) input.value = '';
-    const err = document.getElementById('add-server-error');
-    if (err) { err.textContent = ''; err.classList.add('hidden'); }
-    modal.classList.add('active');
-    trapFocus(modal);
-    if (input) input.focus();
-}
+// 24.11-02: add-server-by-link flow in server-connections.js (not a light
+// app-modals modal); 1-line delegations preserve window.*/data-action names.
+function showAddServerModal() { return _showAddServerModal(serverConnectionsDeps()); }
 
-async function addServerFromLink() {
-    const errEl = document.getElementById('add-server-error');
-    const setError = (message) => {
-        if (!errEl) return;
-        errEl.textContent = message || '';
-        errEl.classList.toggle('hidden', !message);
-    };
-    setError('');
+async function addServerFromLink() { return _addServerFromLink(serverConnectionsDeps()); }
 
-    const input = document.getElementById('add-server-link');
-    const payload = parseServerShareLink(input ? input.value : '');
-    if (!payload || !payload.server_url) {
-        setError('Pega un enlace de servidor válido.');
-        return;
-    }
-    // 23.17.1-11 (WR-04/D-25/F1): el enlace es entrada no fiable. Rechazar
-    // esquemas ajenos a http/https ANTES de sondear o persistir el contacto,
-    // y guardar siempre el valor devuelto por el helper, nunca el crudo.
-    const serverUrl = safeServerUrl(payload.server_url);
-    if (!serverUrl) {
-        setError('La URL del servidor no es válida: usa http:// o https://.');
-        return;
-    }
-
-    // Health check: if Tailcat is available, use it as primary transport
-    // (skip slow/unreliable direct LAN check). Otherwise try direct.
-    let health = null;
-    let usedTailcat = false;
-    if (payload.tailcat_addr) {
-        // Tailcat is available — skip direct health check and proceed.
-        // The backend will verify connectivity via the tunnel.
-        usedTailcat = true;
-    } else {
-        // No Tailcat — try direct LAN health check.
-        health = await probeServerHealth(serverUrl);
-        if (!health) {
-            setError('No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor esté en marcha y accesible desde esta red.');
-            return;
-        }
-        if (health.server_mode !== true) {
-            setError('El destino no es un servidor EspejoSync en modo servidor.');
-            return;
-        }
-    }
-
-    const did = String(payload.did || '').trim();
-    if (!did) {
-        setError('El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.');
-        return;
-    }
-    const name = String(payload.name || 'Servidor').trim() || 'Servidor';
-
-    // D-1.2: Show confirmation modal with server info before sending
-    const serverIp = (() => {
-        try {
-            const url = new URL(serverUrl);
-            return url.hostname;
-        } catch (e) {
-            return serverUrl;
-        }
-    })();
-    const confirmMsg = `¿Añadir el servidor "${name}" (${serverIp}) a tus contactos?\n\nDID: ${did}`;
-    const confirmed = await ConfirmationModal.show(confirmMsg, {
-        title: 'Confirmar añadir servidor',
-        confirmText: 'Añadir',
-        variant: 'primary',
-    });
-    if (!confirmed) {
-        return;
-    }
-
-    // 23.10: one request to the server. The contact is created pending and the
-    // handshake travels with the server's DID/URL/Tailcat; the server accepts
-    // it, and only then does this node show a verified server contact. No
-    // local_only shortcut (that marked the server verified before answering)
-    // and no manual /api/network/share: the same durable handshake as any DID.
-    try {
-        const resp = await api('/api/contacts', {
-            method: 'POST',
-            body: JSON.stringify({
-                did,
-                display_name: name,
-                server_url: serverUrl,
-                tailcat_addr: payload.tailcat_addr || '',
-                kind: 'server',
-            }),
-        });
-        if (!resp.ok) {
-            const body = await resp.json().catch(() => ({}));
-            setError(body.error || ('No se pudo enviar la solicitud (' + resp.status + ')'));
-            return;
-        }
-        const data = await resp.json().catch(() => ({}));
-        closeModal('add-server-modal');
-        if (data.merged) {
-            showToast('Servidor ya añadido: solicitud reenviada al servidor', 'info');
-        } else if (data.delivery === 'deferred') {
-            showToast('Servidor guardado. No hay una dirección alcanzable ahora: la solicitud se enviará cuando el servidor esté accesible.', 'warning');
-        } else {
-            showToast('Solicitud enviada al servidor: aparecerá como servidor cuando la acepte.', 'success');
-        }
-        try { await loadContacts(); } catch (e) { /* best effort */ }
-        try { await loadDashboard(); } catch (e) { /* best effort */ }
-    } catch (e) {
-        setError('Error de conexión: ' + e.message);
-    }
-}
 
 // 23.4 gap: server send toggle in project tab.
 async function updateProjectServerToggle(tabId, projectId) {
