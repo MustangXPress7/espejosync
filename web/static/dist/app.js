@@ -5011,6 +5011,76 @@ function loadPageData(page, deps = {}) {
   loadTabData(page, deps);
 }
 
+// web/static/features/ui/app-modals.js
+function updateUserDisplay(deps = {}) {
+  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
+  const avatar = document.getElementById("user-avatar");
+  const name = document.getElementById("user-name");
+  if (currentUser2) {
+    avatar.textContent = (currentUser2.username || "?").charAt(0).toUpperCase();
+    name.textContent = currentUser2.display_name || currentUser2.username;
+  }
+  const mobileAvatar = document.getElementById("mobile-user-avatar");
+  if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
+}
+function bindDialogClose(panelId, onClose) {
+  const panel = document.getElementById(panelId);
+  if (!panel) return;
+  panel.addEventListener("cancel", onClose);
+  panel.addEventListener("close", onClose);
+  if ("closedby" in panel) panel.setAttribute("closedby", "any");
+  panel.addEventListener("click", handleDialogBackdropClick);
+}
+function handleDialogBackdropClick(e) {
+  if (e.target === this && this.open) this.close();
+}
+function toggleMobileUserMenu() {
+  const menu = document.getElementById("mobile-user-menu");
+  if (!menu) return;
+  const avatar = document.getElementById("user-avatar");
+  const name = document.getElementById("user-name");
+  document.getElementById("mobile-user-menu-avatar").textContent = avatar.textContent;
+  document.getElementById("mobile-user-menu-name").textContent = name.textContent;
+  if (menu.open) {
+    closeMobileUserMenu();
+    return;
+  }
+  menu.classList.remove("hidden");
+  bindDialogClose("mobile-user-menu", handleMobileUserMenuClose);
+  menu.showModal();
+  menu.querySelector("button")?.focus();
+}
+function closeMobileUserMenu() {
+  const menu = document.getElementById("mobile-user-menu");
+  if (menu && menu.open) menu.close();
+}
+function handleMobileUserMenuClose() {
+  const menu = document.getElementById("mobile-user-menu");
+  const overlay = document.getElementById("mobile-user-menu-overlay");
+  if (menu) menu.classList.add("hidden");
+  if (overlay) overlay.classList.add("hidden");
+}
+function showProfileModal(deps = {}) {
+  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
+  document.getElementById("profile-name").value = currentUser2 ? currentUser2.display_name || currentUser2.username : "";
+  const modal = document.getElementById("profile-modal");
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  if (deps.trapFocus) deps.trapFocus(modal);
+  document.getElementById("profile-name").focus();
+  if (deps.fetchIdentity) {
+    deps.fetchIdentity().then((identity) => {
+      const tokenEl = document.getElementById("profile-identity-token");
+      if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
+    });
+  }
+}
+function getCurrentUserName(deps = {}) {
+  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
+  return currentUser2 ? currentUser2.display_name || currentUser2.username : "";
+}
+
 // web/static/features/network/lan-fusion.js
 function contactLanHost(contact) {
   const url = contact && contact.server_url || "";
@@ -5604,72 +5674,25 @@ function checkAuth() {
         username: data.username,
         display_name: data.display_name || data.visible_name || data.username
       };
-      updateUserDisplay();
+      updateUserDisplay2();
     }
   }).catch(() => {
   });
-  updateUserDisplay();
+  updateUserDisplay2();
   return true;
 }
-function updateUserDisplay() {
-  const avatar = document.getElementById("user-avatar");
-  const name = document.getElementById("user-name");
-  if (currentUser) {
-    avatar.textContent = (currentUser.username || "?").charAt(0).toUpperCase();
-    name.textContent = currentUser.display_name || currentUser.username;
-  }
-  const mobileAvatar = document.getElementById("mobile-user-avatar");
-  if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
+function modalsDeps() {
+  return {
+    getCurrentUser: () => currentUser,
+    trapFocus,
+    fetchIdentity
+  };
 }
-function bindDialogClose(panelId, onClose) {
-  const panel = document.getElementById(panelId);
-  if (!panel) return;
-  panel.addEventListener("cancel", onClose);
-  panel.addEventListener("close", onClose);
-  if ("closedby" in panel) panel.setAttribute("closedby", "any");
-  panel.addEventListener("click", handleDialogBackdropClick);
+function updateUserDisplay2() {
+  return updateUserDisplay(modalsDeps());
 }
-function handleDialogBackdropClick(e) {
-  if (e.target === this && this.open) this.close();
-}
-function toggleMobileUserMenu() {
-  const menu = document.getElementById("mobile-user-menu");
-  if (!menu) return;
-  const avatar = document.getElementById("user-avatar");
-  const name = document.getElementById("user-name");
-  document.getElementById("mobile-user-menu-avatar").textContent = avatar.textContent;
-  document.getElementById("mobile-user-menu-name").textContent = name.textContent;
-  if (menu.open) {
-    closeMobileUserMenu();
-    return;
-  }
-  menu.classList.remove("hidden");
-  bindDialogClose("mobile-user-menu", handleMobileUserMenuClose);
-  menu.showModal();
-  menu.querySelector("button")?.focus();
-}
-function closeMobileUserMenu() {
-  const menu = document.getElementById("mobile-user-menu");
-  if (menu && menu.open) menu.close();
-}
-function handleMobileUserMenuClose() {
-  const menu = document.getElementById("mobile-user-menu");
-  const overlay = document.getElementById("mobile-user-menu-overlay");
-  if (menu) menu.classList.add("hidden");
-  if (overlay) overlay.classList.add("hidden");
-}
-function showProfileModal() {
-  document.getElementById("profile-name").value = currentUser ? currentUser.display_name || currentUser.username : "";
-  const modal = document.getElementById("profile-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
-  document.getElementById("profile-name").focus();
-  fetchIdentity().then((identity) => {
-    const tokenEl = document.getElementById("profile-identity-token");
-    if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
-  });
+function showProfileModal2() {
+  return showProfileModal(modalsDeps());
 }
 async function updateProfile() {
   const name = document.getElementById("profile-name").value.trim();
@@ -5681,7 +5704,7 @@ async function updateProfile() {
     });
     if (resp.ok) {
       currentUser.display_name = name;
-      updateUserDisplay();
+      updateUserDisplay2();
       closeModal2("profile-modal");
       loadIdentityCard();
     }
@@ -5729,9 +5752,6 @@ async function copyIdentityToken(ev) {
 async function getCurrentUserDID() {
   const identity = await fetchIdentity();
   return identity && identity.user_id ? identity.user_id : "";
-}
-function getCurrentUserName() {
-  return currentUser ? currentUser.display_name || currentUser.username : "";
 }
 async function collectLocalChanges(remoteId) {
   try {
@@ -5912,7 +5932,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_1", function invoke_showProfileModal_1(ev) {
     const _this = ev && ev.target;
-    showProfileModal();
+    showProfileModal2();
     closeMobileUserMenu();
   }],
   ["act_2", function invoke_lock_2(ev) {
@@ -5974,7 +5994,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_14", function invoke_showProfileModal_14(ev) {
     const _this = ev && ev.target;
-    showProfileModal();
+    showProfileModal2();
   }],
   // D-32: identity sharing is merged into the existing contact-share modal.
   // The former settings shortcut is retired; no new action or dialog is added.
@@ -15166,7 +15186,7 @@ window.__espejoToastRenderer = (message, type) => showToast2(message, type);
 window.closeModal = closeModal2;
 window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
-window.showProfileModal = showProfileModal;
+window.showProfileModal = showProfileModal2;
 window.updateProfile = updateProfile;
 window.logout = logout;
 window.lock = lock;
@@ -15240,7 +15260,7 @@ window.saveLanInviteHost = saveLanInviteHost;
 window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showNetworkStatusModal = showNetworkStatusModal;
-window.showProfileModal = showProfileModal;
+window.showProfileModal = showProfileModal2;
 window.submitBulkEdit = submitBulkEdit;
 window.switchTab = switchTab2;
 window.toggleDropdown = toggleDropdown;

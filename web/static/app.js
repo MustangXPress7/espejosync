@@ -153,6 +153,19 @@ import {
     renderRemoteProjectTab as _renderRemoteProjectTab,
     loadProjectExtensionRules as _loadProjectExtensionRules,
 } from './features/ui/app-tabs.js';
+// D-24.10-02: profile modal + mobile user menu + dialog-close helpers live in
+// app-modals.js. Pure DOM helpers are imported under their original names;
+// the stateful ones (updateUserDisplay, showProfileModal) arrive _-prefixed
+// and are exposed through the modalsDeps() wrappers further down.
+// handleDialogBackdropClick/handleMobileUserMenuClose/getCurrentUserName
+// have no app.js caller and live only in the module (INV-18).
+import {
+    bindDialogClose,
+    toggleMobileUserMenu,
+    closeMobileUserMenu,
+    updateUserDisplay as _updateUserDisplay,
+    showProfileModal as _showProfileModal,
+} from './features/ui/app-modals.js';
 // 22.12-07 (G-22.12-1-4 part 4a): the card general-invite contract lives
 // in its own pure module (DID-plus-address body, truthful toast decision);
 // esbuild inlines it into this bundle like share-card.
@@ -226,86 +239,23 @@ function checkAuth() {
     return true;
 }
 
-function updateUserDisplay() {
-    const avatar = document.getElementById('user-avatar');
-    const name = document.getElementById('user-name');
-    if (currentUser) {
-        // Avatar uses username first char (fallback), name uses display_name (fallback to username)
-        avatar.textContent = (currentUser.username || '?').charAt(0).toUpperCase();
-        name.textContent = currentUser.display_name || currentUser.username;
-    }
-    // Also update mobile user menu avatar
-    const mobileAvatar = document.getElementById('mobile-user-avatar');
-    if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
+// D-24.10-02: user display + profile modal live in features/ui/app-modals.js.
+// app.js keeps only coordination: the modalsDeps() bag (built at call time so
+// currentUser stays live) plus thin wrappers preserving the original
+// signatures used by checkAuth, updateProfile, DOM_ACTIONS and window.*.
+// updateUserDisplay is hosted in app-modals.js until 24.10-04 relocates it
+// to auth-session.js. No modal/menu logic remains here (INV-18).
+function modalsDeps() {
+    return {
+        getCurrentUser: () => currentUser,
+        trapFocus,
+        fetchIdentity,
+    };
 }
 
-// 23.17-02: native <dialog> panels share the close contract of ui/modal.js.
-// `cancel` (Escape) and `close` (Escape / backdrop / .close()) both route to
-// the panel cleanup; the browser makes the background inert and restores focus
-// to the invoker, so no manual focus trap or __returnFocusTo is needed.
-function bindDialogClose(panelId, onClose) {
-    const panel = document.getElementById(panelId);
-    if (!panel) return;
-    panel.addEventListener("cancel", onClose);
-    panel.addEventListener("close", onClose);
-    if ("closedby" in panel) panel.setAttribute("closedby", "any");
-    // Full-viewport dialogs leave no clickable ::backdrop, so clicks on the
-    // dimmed area target the dialog itself. This is the pointer fallback for
-    // platforms that do not support closedby="any".
-    panel.addEventListener("click", handleDialogBackdropClick);
-}
+function updateUserDisplay() { return _updateUserDisplay(modalsDeps()); }
 
-function handleDialogBackdropClick(e) {
-    if (e.target === this && this.open) this.close();
-}
-
-function toggleMobileUserMenu() {
-    const menu = document.getElementById('mobile-user-menu');
-    if (!menu) return;
-
-    // Sync avatar/name
-    const avatar = document.getElementById('user-avatar');
-    const name = document.getElementById('user-name');
-    document.getElementById('mobile-user-menu-avatar').textContent = avatar.textContent;
-    document.getElementById('mobile-user-menu-name').textContent = name.textContent;
-
-    if (menu.open) {
-        closeMobileUserMenu();
-        return;
-    }
-    menu.classList.remove('hidden');
-    bindDialogClose('mobile-user-menu', handleMobileUserMenuClose);
-    menu.showModal();
-    menu.querySelector('button')?.focus();
-}
-
-function closeMobileUserMenu() {
-    const menu = document.getElementById('mobile-user-menu');
-    if (menu && menu.open) menu.close();
-}
-
-function handleMobileUserMenuClose() {
-    const menu = document.getElementById('mobile-user-menu');
-    const overlay = document.getElementById('mobile-user-menu-overlay');
-    if (menu) menu.classList.add('hidden');
-    if (overlay) overlay.classList.add('hidden');
-}
-
-function showProfileModal() {
-    document.getElementById('profile-name').value = currentUser ? (currentUser.display_name || currentUser.username) : '';
-    const modal = document.getElementById('profile-modal');
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    document.getElementById('profile-name').focus();
-    // 22.8-05 R11: show the device token beside the visible name so the user
-    // learns that renaming does not rotate their identity.
-    fetchIdentity().then((identity) => {
-        const tokenEl = document.getElementById('profile-identity-token');
-        if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : '';
-    });
-}
+function showProfileModal() { return _showProfileModal(modalsDeps()); }
 
 async function updateProfile() {
     const name = document.getElementById('profile-name').value.trim();
@@ -375,10 +325,6 @@ async function copyIdentityToken(ev) {
 async function getCurrentUserDID() {
     const identity = await fetchIdentity();
     return identity && identity.user_id ? identity.user_id : '';
-}
-
-function getCurrentUserName() {
-    return currentUser ? (currentUser.display_name || currentUser.username) : '';
 }
 
 // collectLocalChanges recoge los cambios locales pendientes para un proyecto remoto.
