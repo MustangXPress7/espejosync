@@ -266,6 +266,9 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
         expect(app).toContain('function checkAuth() { return _checkAuth(authDeps()); }');
         expect(app).toContain('function logout() { return _logout(authDeps()); }');
         expect(app).toContain('function updateUserDisplay() { return _updateUserDisplay(authDeps()); }');
+        // IN-02 (24.13 review): pin the comment rewrite — the stale
+        // "pure pass-through" claim (D-24.10-04c rationale) must not return.
+        expect(app).not.toContain('pure pass-through');
     });
 
     it('authDeps is live: segment to the checkAuth wrapper contains the live getter/setter literals', () => {
