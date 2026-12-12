@@ -12,6 +12,7 @@ import { events, EventType, emitToast, emitIncomingChanges } from '../../core/ev
 import { signal, computed, effect } from '../../core/store.js';
 import { confirmDangerous } from '../../ui/confirm.js';
 import { openModal } from '../../ui/modal.js';
+import { trapFocus } from '../../ui/modal-dropdown.js';
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
 import { CHANGE_STATE_LABELS, getParkingStateLabel, resolveAuthorLabel } from './parking-view.js';
 import { videoInclusionNoteHtml } from './alerts-view.js';
@@ -421,6 +422,67 @@ if (typeof window !== 'undefined') {
 	// 23.17.1-05: app.js reads the very same capabilities object this module
 	// loaded from the decision matrix, instead of deriving a second copy.
 	(window).getDecisionMatrixCapabilities = () => capabilities();
+}
+
+// 24.14-03 (D-24.14-01): minimal cross-bundle receivers. The projects
+// domain (app bundle) no longer resolves this module through shell
+// globals; it dispatches document CustomEvents carrying only the project
+// id (and, for open-changes, the already-derived role). The full bridge
+// sweep of this module is P6; these two listeners are the whole P3
+// contract. Opening mirrors the retired shell opener: paint the role
+// pill, bind backdrop/Escape once, trap focus, then init directly.
+function closeChangesFromReceiver() {
+	const w = (typeof window !== 'undefined') ? window : null;
+	if (w && typeof w.closeChangesModal === 'function') {
+		w.closeChangesModal();
+		return;
+	}
+	const modal = document.getElementById('changes-modal');
+	if (modal) modal.classList.remove('active');
+	destroy();
+}
+
+function openChangesFromDetail(detail) {
+	const projectId = Number(detail && detail.projectId);
+	if (!Number.isFinite(projectId) || projectId <= 0) return;
+	const modal = document.getElementById('changes-modal');
+	if (!modal) return;
+	const content = modal.querySelector('.modal-content');
+	const trigger = document.activeElement;
+	if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
+	const role = detail && detail.role === 'owner' ? 'owner' : 'collaborator';
+	const roleEl = document.getElementById('changes-modal-role');
+	if (roleEl) {
+		roleEl.textContent = role === 'owner' ? 'Propietario' : 'Colaborador';
+		roleEl.dataset.role = role;
+	}
+	if (!modal.dataset.backdropBound) {
+		modal.addEventListener('click', (e) => {
+			if (e.target === modal) closeChangesFromReceiver();
+		});
+		modal.dataset.backdropBound = '1';
+	}
+	if (!modal.dataset.escBound) {
+		modal.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape') closeChangesFromReceiver();
+		});
+		modal.dataset.escBound = '1';
+	}
+	modal.classList.add('active');
+	trapFocus(modal);
+	initChanges(projectId, role).catch((err) => {
+		console.error('changes panel open failed:', err);
+		emitToast('error', 'Error: Panel de Cambios no disponible');
+	});
+}
+
+if (typeof document !== 'undefined') {
+	document.addEventListener('espejo:open-changes', (ev) => {
+		openChangesFromDetail(ev && ev.detail);
+	});
+	document.addEventListener('espejo:crown-transfer', () => {
+		requestCrownTransfer();
+	});
 }
 
 /**
