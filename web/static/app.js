@@ -6396,6 +6396,64 @@ async function removeRemoteProject(id) {
     } catch (e) { showToast('Error al quitar proyecto remoto', 'error'); }
 }
 
+// closeCreatedProject closes the create-project modal, clears the fields,
+// clears the storage existence mark and reloads the dashboard. Used both on
+// the fast path (201 with id) and after successful reconciliation.
+async function closeCreatedProject() {
+    closeModal('create-project-modal');
+    const nameEl = document.getElementById('project-name');
+    const descEl = document.getElementById('project-desc');
+    const storageEl = document.getElementById('project-storage');
+    if (nameEl) nameEl.value = '';
+    if (descEl) descEl.value = '';
+    if (storageEl) storageEl.value = '';
+    markProjectStorageExists(null);
+    await loadDashboard();
+}
+
+// matchCreatedProject reconciles a locally-aborted project creation against
+// the server's project list. id is preferred; otherwise exactly one project
+// matching normalized name+storage_path (trim, /<->\, case-insensitive).
+// Returns null on zero or multiple matches (never name-only, never description).
+function matchCreatedProject(list, { name, storage_path: storage, id } = {}) {
+    const norm = (s) => String(s || '').trim().replace(/\\/g, '/').toLowerCase();
+    const targetStorage = norm(storage);
+    const targetName = norm(name);
+    if (id) {
+        const byId = list.filter(p => p && (p.id === id || p.Id === id || String(p.id) === String(id)));
+        return byId.length === 1 ? byId[0] : null;
+    }
+    const matches = list.filter(p => p && norm(p.name) === targetName && norm(p.storage_path) === targetStorage);
+    return matches.length === 1 ? matches[0] : null;
+}
+
+// reconcileCreatedProject is called on local timeout/abort/network/malformed
+// error. It shows `Está tardando; verificando…`, fetches GET /api/projects,
+// matches exactly one project, and only then confirms creation. Honest error
+// otherwise: `No se pudo confirmar; revisa si se creó` when the server answered
+// but nothing matches, `Error de conexión` only when the server is unreachable.
+async function reconcileCreatedProject(name, storage, id) {
+    showToast('Está tardando; verificando…', 'warning');
+    let serverReachable = false;
+    let matched = null;
+    try {
+        const listResp = await api('/api/projects');
+        serverReachable = true;
+        const list = await listResp.json().catch(() => []);
+        matched = matchCreatedProject(list, { name, storage_path: storage, id });
+    } catch { /* server unreachable -> serverReachable stays false */ }
+    if (matched) {
+        await closeCreatedProject();
+        showToast('Proyecto creado; ha tardado más de lo esperado', 'success');
+        return;
+    }
+    if (serverReachable) {
+        showToast('No se pudo confirmar; revisa si se creó', 'error');
+    } else {
+        showToast('Error de conexión', 'error');
+    }
+}
+
 async function createProject() {
     const name = document.getElementById('project-name').value;
     const desc = document.getElementById('project-desc').value;
@@ -6408,31 +6466,34 @@ async function createProject() {
     const btn = document.querySelector('#create-project-modal [data-testid="create-project-btn"]');
     if (btn && btn.disabled) return;
     if (btn) { btn.disabled = true; btn.textContent = 'Creando…'; }
+    let createdId = null;
     try {
         const response = await api('/api/projects', {
             method: 'POST',
             body: JSON.stringify({ name, description: desc, storage_path: storage }),
         });
         if (response.ok) {
-            closeModal('create-project-modal');
-            document.getElementById('project-name').value = '';
-            document.getElementById('project-desc').value = '';
-            document.getElementById('project-storage').value = '';
-            markProjectStorageExists(null);
-            await loadDashboard();
-        } else {
-            const body = await response.json().catch(() => ({}));
-            // 22.11-01 (D-10): the server rejection string IS the UI-SPEC
-            // save-time copy — toast it verbatim, never prefixed.
-            if (response.status === 400 && body.error && body.error.indexOf('no existe en el servidor') !== -1) {
-                showToast(body.error, 'error');
-            } else {
-                showToast('Error al crear proyecto: ' + (body.error || response.status), 'error');
+            try { createdId = (await response.json()).id || null; } catch { createdId = null; }
+            if (createdId) {
+                await closeCreatedProject();
+                return; // fast path: server confirmed creation
             }
+            // body parsed but no id: reconcile against server list
+            await reconcileCreatedProject(name, storage, null);
+            return;
+        }
+        // real server error (400/403/409/500): keep modal open with server error
+        const body = await response.json().catch(() => ({}));
+        // 22.11-01 (D-10): the server rejection string IS the UI-SPEC
+        // save-time copy — toast it verbatim, never prefixed.
+        if (response.status === 400 && body.error && body.error.indexOf('no existe en el servidor') !== -1) {
+            showToast(body.error, 'error');
+        } else {
+            showToast('Error al crear proyecto: ' + (body.error || response.status), 'error');
         }
     } catch (e) {
-        console.error('createProject error:', e);
-        showToast('Error de conexión: ' + e.message, 'error');
+        // local error: timeout/abort/network/malformed -> reconcile with server
+        await reconcileCreatedProject(name, storage, createdId);
     } finally {
         if (btn) { btn.disabled = false; btn.textContent = 'Crear'; }
     }

@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 /**
- * RED commit (24.9-07): createProject reconciliation tests — intentionally failing
- * before the createProject rewrite (GREEN commit).
+ * GREEN (24.9-07): createProject reconciliation tests.
+ *
+ * Exercises the real createProject, closeCreatedProject, matchCreatedProject
+ * and reconcileCreatedProject extracted from web/static/app.js, with the
+ * outer deps (api/showToast/closeModal/loadDashboard/markProjectStorageExists)
+ * mocked and the DOM stubbed.
  *
  * Covers: slow-scan eventual success, real failure (400/403/409/500),
  * abort+reconciliation, GET match name+storage_path, normalization,
@@ -47,8 +51,6 @@ interface Ctx {
 	markCalled: Array<unknown>;
 	dashboardCalls: number;
 	matchCalls: Array<{ list: unknown[]; criteria: unknown }>;
-	btnDisabled: boolean | null;
-	btnText: string | null;
 }
 
 function makeCreateProject(handlers: Record<string, (path: string, opts?: unknown) => Promise<unknown>>): Ctx {
@@ -59,8 +61,6 @@ function makeCreateProject(handlers: Record<string, (path: string, opts?: unknow
 	let closed = false;
 	let cleared = false;
 	let dashboardCalls = 0;
-	let btnDisabled = false;
-	let btnText = 'Crear';
 
 	const api = async (path: string, opts?: unknown) => {
 		calls.push({ path, method: (opts as { method?: string })?.method, body: (opts as { body?: unknown })?.body });
@@ -68,52 +68,67 @@ function makeCreateProject(handlers: Record<string, (path: string, opts?: unknow
 		if (h) return h(path, opts);
 		return jsonResponse({});
 	};
-
 	const showToast = (msg: string, kind: string) => { toasts.push({ msg, kind }); };
 	const closeModal = (id: string) => { if (id === 'create-project-modal') closed = true; };
 	const markProjectStorageExists = (state: unknown) => { markCalled.push(state); };
 	const loadDashboard = async () => { dashboardCalls++; };
-	const matchCreatedProject = (list: unknown[], criteria: unknown) => { matchCalls.push({ list, criteria }); return null; };
+
+	// Real matchCreatedProject extracted from app.js, wrapped to record calls.
+	const realMatchCreatedProject = new Function(
+		`${extractFunction(appSource, 'matchCreatedProject')}; return matchCreatedProject;`,
+	)();
+	const matchCreatedProject = (list: unknown[], criteria: unknown) => {
+		matchCalls.push({ list, criteria });
+		return realMatchCreatedProject(list, criteria);
+	};
+
+	// Real closeCreatedProject behavior (close + clear + mark(null) + dashboard), tracked.
 	const closeCreatedProject = async () => {
 		closeModal('create-project-modal');
-		document.getElementById('project-name')!.value = '';
-		document.getElementById('project-desc')!.value = '';
-		document.getElementById('project-storage')!.value = '';
+		const n = document.getElementById('project-name'); if (n) n.value = '';
+		const d = document.getElementById('project-desc'); if (d) d.value = '';
+		const s = document.getElementById('project-storage'); if (s) s.value = '';
 		markProjectStorageExists(null);
 		await loadDashboard();
 		cleared = true;
 	};
 
+	// Real reconcileCreatedProject extracted from app.js, wired to the mocked
+	// showToast/api and the harness closeCreatedProject + wrapped match.
+	const realReconcileCreatedProject = new Function(
+		'showToast', 'api', 'closeCreatedProject', 'matchCreatedProject',
+		`${extractFunction(appSource, 'reconcileCreatedProject')}; return reconcileCreatedProject;`,
+	)(showToast, api, closeCreatedProject, matchCreatedProject);
+
+	// Real createProject extracted from app.js, wired to all deps.
 	const createProject = new Function(
 		'api', 'showToast', 'closeModal', 'markProjectStorageExists', 'loadDashboard',
-		'matchCreatedProject', 'closeCreatedProject', 'document',
+		'matchCreatedProject', 'closeCreatedProject', 'reconcileCreatedProject', 'document',
 		`${extractFunction(appSource, 'createProject')}; return createProject;`,
 	)(
 		api, showToast, closeModal, markProjectStorageExists, loadDashboard,
-		matchCreatedProject, closeCreatedProject, document,
+		matchCreatedProject, closeCreatedProject, realReconcileCreatedProject, document,
 	) as () => Promise<void>;
 
 	return {
 		createProject,
 		calls,
 		toasts,
-		closed,
+		get closed() { return closed; },
 		get cleared() { return cleared; },
+		get dashboardCalls() { return dashboardCalls; },
 		markCalled,
-		dashboardCalls,
 		matchCalls,
-		get btnDisabled() { return btnDisabled; },
-		get btnText() { return btnText; },
 	};
 }
 
-describe('createProject reconciliation (RED)', () => {
+describe('createProject reconciliation (GREEN)', () => {
 	beforeEach(() => {
 		document.body.innerHTML = `
 			<div id="create-project-modal" class="modal">
 				<input id="project-name" value="Mi Proyecto" />
 				<input id="project-desc" value="desc" />
-				<input id="project-storage" value="C:\Proyectos\MiProyecto" />
+				<input id="project-storage" value="C:\\Proyectos\\MiProyecto" />
 				<button data-testid="create-project-btn">Crear</button>
 			</div>
 		`;
@@ -122,20 +137,21 @@ describe('createProject reconciliation (RED)', () => {
 
 	afterEach(() => { vi.useRealTimers(); });
 
-	it('POSTs once with trimmed storage_path on happy path', async () => {
+	it('POSTs once with trimmed storage_path on happy path (201 + id)', async () => {
 		const ctx = makeCreateProject({
 			'/api/projects': async () => jsonResponse({ id: 42 }),
 		});
 		await ctx.createProject();
-		expect(ctx.calls.filter(c => c.path === '/api/projects' && c.method === 'POST')).toHaveLength(1);
-		const body = JSON.parse(String(ctx.calls[0].body));
-		expect(body.storage_path).toBe('C:\Proyectos\MiProyecto');
+		const posts = ctx.calls.filter(c => c.path === '/api/projects' && c.method === 'POST');
+		expect(posts).toHaveLength(1);
+		expect(JSON.parse(String(posts[0].body)).storage_path).toBe('C:\\Proyectos\\MiProyecto');
 		expect(ctx.closed).toBe(true);
 		expect(ctx.cleared).toBe(true);
 		expect(ctx.dashboardCalls).toBe(1);
+		expect(ctx.toasts.some(t => t.msg === 'Error de conexión')).toBe(false);
 	});
 
-	it('reconciles by id after abort: shows `Está tardando; verificando…` then GET /api/projects', async () => {
+	it('reconciles by id after abort: `Está tardando; verificando…` then GET /api/projects', async () => {
 		const ctx = makeCreateProject({
 			'/api/projects': async () => { throw new Error('aborted'); },
 		});
@@ -147,28 +163,44 @@ describe('createProject reconciliation (RED)', () => {
 	it('closes + dashboard + `Proyecto creado; ha tardado más de lo esperado` when match by id', async () => {
 		let getCalls = 0;
 		const ctx = makeCreateProject({
-			'/api/projects': async (path) => {
+			'/api/projects': async () => {
 				getCalls++;
 				if (getCalls === 1) throw new Error('aborted');
-				return jsonResponse([{ id: 42, name: 'Mi Proyecto', storage_path: 'C:\Proyectos\MiProyecto' }]);
+				return jsonResponse([{ id: 42, name: 'Mi Proyecto', storage_path: 'C:/Proyectos/MiProyecto' }]);
 			},
 		});
 		await ctx.createProject();
 		expect(ctx.closed).toBe(true);
 		expect(ctx.toasts.some(t => t.msg === 'Proyecto creado; ha tardado más de lo esperado')).toBe(true);
 		expect(ctx.dashboardCalls).toBe(1);
+		expect(getCalls).toBe(2);
+	});
+
+	it('matches by normalized name+storage_path (backslash -> slash, case-insensitive)', async () => {
+		let getCalls = 0;
+		const ctx = makeCreateProject({
+			'/api/projects': async () => {
+				getCalls++;
+				if (getCalls === 1) throw new Error('aborted');
+				return jsonResponse([{ id: 9, name: 'mi proyecto', storage_path: 'C:/Proyectos/MiProyecto' }]);
+			},
+		});
+		await ctx.createProject();
+		expect(ctx.closed).toBe(true);
+		expect(ctx.toasts.some(t => t.msg === 'Proyecto creado; ha tardado más de lo esperado')).toBe(true);
 	});
 
 	it('keeps modal open + `No se pudo confirmar; revisa si se creó` when no match', async () => {
 		const ctx = makeCreateProject({
 			'/api/projects': async (path) => {
-				if (ctx.calls.length === 0) throw new Error('aborted');
-				return jsonResponse([]);
+				if (ctx.calls.filter(c => c.path === '/api/projects' && !c.method).length > 0) return jsonResponse([]);
+				throw new Error('aborted');
 			},
 		});
 		await ctx.createProject();
 		expect(ctx.closed).toBe(false);
 		expect(ctx.toasts.some(t => t.msg === 'No se pudo confirmar; revisa si se creó')).toBe(true);
+		expect(ctx.toasts.some(t => t.msg === 'Error de conexión')).toBe(false);
 	});
 
 	it('`Error de conexión` only when server unreachable and unconfirmed', async () => {
@@ -180,35 +212,45 @@ describe('createProject reconciliation (RED)', () => {
 		expect(ctx.closed).toBe(false);
 	});
 
-	it('real 400/403/409/500 keeps modal open with server error, no false success', async () => {
-		for (const status of [400, 403, 409, 500]) {
-			const c = makeCreateProject({
+	[400, 403, 409, 500].forEach((status) => {
+		it(`real ${status} keeps modal open with server error, no false success`, async () => {
+			const ctx = makeCreateProject({
 				'/api/projects': async () => jsonResponse({ error: 'duplicado' }, { ok: false, status }),
 			});
-			await c.createProject();
-			expect(c.closed).toBe(false);
-			expect(c.toasts.some(t => t.kind === 'error')).toBe(true);
-		}
+			await ctx.createProject();
+			expect(ctx.closed).toBe(false);
+			expect(ctx.toasts.some(t => t.kind === 'error')).toBe(true);
+			expect(ctx.toasts.some(t => t.msg === 'Está tardando; verificando…')).toBe(false);
+		});
 	});
 
-	it('finally restores button (disabled=false, textContent=Crear); button may be null', async () => {
+	it('finally restores button (disabled=false, textContent=Crear)', async () => {
 		const ctx = makeCreateProject({
 			'/api/projects': async () => { throw new Error('x'); },
 		});
 		await ctx.createProject();
-		expect(ctx.btnDisabled).toBe(false);
-		expect(ctx.btnText).toBe('Crear');
+		const btn = document.querySelector('#create-project-modal [data-testid="create-project-btn"]') as HTMLButtonElement;
+		expect(btn.disabled).toBe(false);
+		expect(btn.textContent).toBe('Crear');
 	});
 
 	it('in-flight guard: disabled btn returns early without duplicate POST', async () => {
 		const ctx = makeCreateProject({
 			'/api/projects': async () => jsonResponse({ id: 42 }),
 		});
-		// Simulate an in-flight click: mark the button disabled the way createProject does.
 		const btn = document.querySelector('#create-project-modal [data-testid="create-project-btn"]') as HTMLButtonElement;
 		btn.disabled = true;
 		await ctx.createProject();
-		// With btn.disabled already true, createProject returns before POSTing.
 		expect(ctx.calls.filter(c => c.path === '/api/projects' && c.method === 'POST')).toHaveLength(0);
+	});
+
+	it('name required: no POST, modal stays open', async () => {
+		document.getElementById('project-name')!.value = '';
+		const ctx = makeCreateProject({
+			'/api/projects': async () => jsonResponse({ id: 42 }),
+		});
+		await ctx.createProject();
+		expect(ctx.calls.filter(c => c.path === '/api/projects' && c.method === 'POST')).toHaveLength(0);
+		expect(ctx.closed).toBe(false);
 	});
 });

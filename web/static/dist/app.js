@@ -10434,6 +10434,50 @@ async function removeRemoteProject(id) {
     showToast2("Error al quitar proyecto remoto", "error");
   }
 }
+async function closeCreatedProject() {
+  closeModal2("create-project-modal");
+  const nameEl = document.getElementById("project-name");
+  const descEl = document.getElementById("project-desc");
+  const storageEl = document.getElementById("project-storage");
+  if (nameEl) nameEl.value = "";
+  if (descEl) descEl.value = "";
+  if (storageEl) storageEl.value = "";
+  markProjectStorageExists(null);
+  await loadDashboard();
+}
+function matchCreatedProject(list, { name, storage_path: storage, id } = {}) {
+  const norm = (s) => String(s || "").trim().replace(/\\/g, "/").toLowerCase();
+  const targetStorage = norm(storage);
+  const targetName = norm(name);
+  if (id) {
+    const byId = list.filter((p) => p && (p.id === id || p.Id === id || String(p.id) === String(id)));
+    return byId.length === 1 ? byId[0] : null;
+  }
+  const matches = list.filter((p) => p && norm(p.name) === targetName && norm(p.storage_path) === targetStorage);
+  return matches.length === 1 ? matches[0] : null;
+}
+async function reconcileCreatedProject(name, storage, id) {
+  showToast2("Est\xE1 tardando; verificando\u2026", "warning");
+  let serverReachable = false;
+  let matched = null;
+  try {
+    const listResp = await api2("/api/projects");
+    serverReachable = true;
+    const list = await listResp.json().catch(() => []);
+    matched = matchCreatedProject(list, { name, storage_path: storage, id });
+  } catch {
+  }
+  if (matched) {
+    await closeCreatedProject();
+    showToast2("Proyecto creado; ha tardado m\xE1s de lo esperado", "success");
+    return;
+  }
+  if (serverReachable) {
+    showToast2("No se pudo confirmar; revisa si se cre\xF3", "error");
+  } else {
+    showToast2("Error de conexi\xF3n", "error");
+  }
+}
 async function createProject() {
   const name = document.getElementById("project-name").value;
   const desc = document.getElementById("project-desc").value;
@@ -10452,29 +10496,33 @@ async function createProject() {
     btn.disabled = true;
     btn.textContent = "Creando\u2026";
   }
+  let createdId = null;
   try {
     const response = await api2("/api/projects", {
       method: "POST",
       body: JSON.stringify({ name, description: desc, storage_path: storage })
     });
     if (response.ok) {
-      closeModal2("create-project-modal");
-      document.getElementById("project-name").value = "";
-      document.getElementById("project-desc").value = "";
-      document.getElementById("project-storage").value = "";
-      markProjectStorageExists(null);
-      await loadDashboard();
-    } else {
-      const body = await response.json().catch(() => ({}));
-      if (response.status === 400 && body.error && body.error.indexOf("no existe en el servidor") !== -1) {
-        showToast2(body.error, "error");
-      } else {
-        showToast2("Error al crear proyecto: " + (body.error || response.status), "error");
+      try {
+        createdId = (await response.json()).id || null;
+      } catch {
+        createdId = null;
       }
+      if (createdId) {
+        await closeCreatedProject();
+        return;
+      }
+      await reconcileCreatedProject(name, storage, null);
+      return;
+    }
+    const body = await response.json().catch(() => ({}));
+    if (response.status === 400 && body.error && body.error.indexOf("no existe en el servidor") !== -1) {
+      showToast2(body.error, "error");
+    } else {
+      showToast2("Error al crear proyecto: " + (body.error || response.status), "error");
     }
   } catch (e) {
-    console.error("createProject error:", e);
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    await reconcileCreatedProject(name, storage, createdId);
   } finally {
     if (btn) {
       btn.disabled = false;
