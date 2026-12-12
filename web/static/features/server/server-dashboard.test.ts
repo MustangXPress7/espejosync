@@ -18,6 +18,11 @@ import {
     updateServerModeUI,
     serverPanelForbidden,
     serverPanelAllowed,
+    loadServerDashboard,
+    loadServerDataFolder,
+    renderConnectionBlocks,
+    renderConnectionBlocksState,
+    _resetServerDashboardForTests,
 } from './server-dashboard.js';
 
 function makeDeps(overrides: {
@@ -265,5 +270,314 @@ describe('updateServerModeUI', () => {
         expect(() => updateServerModeUI(makeDeps({ serverMode: true }))).not.toThrow();
         expect(() => updateServerModeUI(makeDeps({ serverMode: false }))).not.toThrow();
         expect(() => updateServerModeUI()).not.toThrow();
+    });
+});
+
+// ---------------------------------------------------------------------------
+// 24.11-01: connection blocks + dashboard data loading moved from app.js.
+// Fakes mirror the seams app.js serverDashboardDeps() fills: api/fetch, pure
+// helpers, app.js actions, and LIVE getters over a mutable state object (the
+// WR-01 contract). No real network.
+
+function jsonOk(body: unknown) {
+    return { ok: true, status: 200, json: async () => body } as unknown as Response;
+}
+
+function makeLoaderState(overrides: {
+    serverMode?: boolean;
+    serverModeKnown?: boolean;
+    transfer?: Record<string, unknown>;
+    remoteProjects?: unknown[];
+    contacts?: unknown[];
+} = {}) {
+    return {
+        serverMode: overrides.serverMode ?? true,
+        serverModeKnown: overrides.serverModeKnown ?? true,
+        outgoing: new Set<unknown>(),
+        lastContacts: [] as unknown[],
+        pendingShares: { incoming: [], outgoing: [] },
+        transfer: (overrides.transfer ?? {}) as Record<string, unknown>,
+        remoteProjects: overrides.remoteProjects ?? [],
+        contacts: overrides.contacts ?? [],
+    };
+}
+
+function makeLoaderDeps(state: ReturnType<typeof makeLoaderState>) {
+    const calls: string[] = [];
+    const api = vi.fn(async (url: string) => {
+        calls.push(url);
+        if (url === '/api/remote-projects') return jsonOk(state.remoteProjects);
+        if (url === '/api/db/integrity') return jsonOk({ findings: [] });
+        if (url === '/api/contacts/') return jsonOk(state.contacts);
+        if (url === '/api/server/data-folder') {
+            return jsonOk({ path: '/data/espejosync', total_bytes: 3000000000, free_bytes: 2000000000, writable: true });
+        }
+        if (url.startsWith('/api/projects/exclusions')) return { ok: false, json: async () => [] } as unknown as Response;
+        if (url.includes('/shared-projects')) return jsonOk({});
+        return jsonOk({});
+    });
+    const deps = {
+        // Live getters over mutable state (WR-01): flipping state fields must
+        // be visible to the next call without rebuilding the bag by value.
+        getServerMode: () => state.serverMode,
+        getServerModeKnown: () => state.serverModeKnown,
+        getOutgoingContactInvites: () => state.outgoing,
+        getLastContactsCache: () => state.lastContacts,
+        getPendingSharesState: () => state.pendingShares,
+        getTransferState: () => state.transfer,
+        PRESENCE_WINDOW_MS: 60000,
+        api,
+        escapeHtml: (s: unknown) => String(s ?? ''),
+        shortContactURL: (s: string) => s,
+        shortContactDID: (s: string) => s,
+        formatBytes: (b: number) => `${b} B`,
+        displayContactName: (c: { display_name?: string }) => c.display_name || '',
+        contactStateLabel: () => 'Verificado',
+        contactTypeLabel: () => 'Usuario',
+        contactDetailStateLabel: () => 'Verificado',
+        isAcceptedContact: (c: { verified_at?: string }) => !!c.verified_at,
+        buildCollaboratorModel: vi.fn(() => []),
+        renderSharedProjects: () => '',
+        hasActiveInlineEdit: () => false,
+        captureDashboardDetails: () => null,
+        restoreDashboardDetails: vi.fn(),
+        renderConnectionPresence: vi.fn(),
+        dejarDeAlojar: vi.fn(),
+        forzarSync: vi.fn(),
+        inviteContact: vi.fn(),
+        showCollaboratorLogs: vi.fn(),
+        deleteContactMutual: vi.fn(),
+        loadPendingInboxPanel: vi.fn(),
+        startInboxPolling: vi.fn(),
+        renderPendingSharesInConexiones: vi.fn(),
+        renderPendingProjectShares: vi.fn(),
+        hubCapacityReason: (d: { message?: string }) => d.message || '',
+        renderCapacityWarning: () => '',
+        setFieldErrorState: vi.fn(),
+    };
+    return { deps, calls, api };
+}
+
+function mountLoaderDom() {
+    document.getElementById('dashboard-server-mgmt')!.insertAdjacentHTML('beforeend', `
+        <div id="server-rules-list"></div>
+        <div id="servidor-projects"></div>
+        <div id="servidor-contacts"></div>
+        <div><span id="servidor-integrity-text"></span></div>
+        <span id="stat-server-projects"></span>
+        <span id="stat-server-contacts"></span>`);
+}
+
+function mountPillDom() {
+    document.body.insertAdjacentHTML('beforeend', `
+        <div id="dash-projects">
+            <div class="project-card" data-role="remote" data-remote-id="7">
+                <span id="conn-progress-remote-7">Sin actividad</span>
+                <span id="conn-bar-remote-7" class="progress-ring"></span>
+            </div>
+            <div class="project-card" data-role="owner" data-project-id="3">
+                <span id="conn-presence-owner-3"></span>
+                <span id="conn-progress-owner-3"></span>
+                <span id="conn-bar-owner-3"></span>
+            </div>
+        </div>`);
+}
+
+describe('24.11-01 renderConnectionBlocks / renderConnectionBlocksState', () => {
+    beforeEach(() => {
+        _resetServerDashboardForTests();
+        mountPillDom();
+    });
+
+    it('with a matching remote project: paints presence and registers the pill slot (idle = Sin actividad)', () => {
+        const state = makeLoaderState({ transfer: {} });
+        const { deps } = makeLoaderDeps(state);
+        const rp = { id: 7, last_seen_at: new Date().toISOString() };
+
+        renderConnectionBlocks([rp], deps);
+
+        expect(deps.renderConnectionPresence).toHaveBeenCalledWith(rp);
+        const line = document.getElementById('conn-progress-remote-7') as HTMLElement;
+        expect(line.textContent).toBe('Sin actividad');
+        expect(line.dataset.direction).toBe('');
+        // Owner pill: neutral local slot, no invented presence.
+        expect((document.getElementById('conn-presence-owner-3') as HTMLElement).textContent).toBe('Local');
+    });
+
+    it('without a matching remote project (no connections): no presence paint, slot still registered idle', () => {
+        const state = makeLoaderState({ transfer: {} });
+        const { deps } = makeLoaderDeps(state);
+
+        renderConnectionBlocks([{ id: 99 }], deps);
+
+        expect(deps.renderConnectionPresence).not.toHaveBeenCalled();
+        expect((document.getElementById('conn-progress-remote-7') as HTMLElement).textContent).toBe('Sin actividad');
+    });
+
+    it("active push phase shows 'Enviando (P2P)' with percent and bytes; settled attempt returns to 'Sin actividad'", () => {
+        const state = makeLoaderState({ transfer: { '7': { phase: 'push', active: true, bytes: 50, total: 100, transport: 'p2p' } } });
+        const { deps } = makeLoaderDeps(state);
+        renderConnectionBlocks([{ id: 7 }], deps);
+
+        const line = document.getElementById('conn-progress-remote-7') as HTMLElement;
+        expect(line.textContent).toBe('↑ Enviando (P2P) · 50% · 50 B / 100 B');
+        expect(line.dataset.direction).toBe('push');
+        expect((document.getElementById('conn-bar-remote-7') as HTMLElement).classList.contains('is-push')).toBe(true);
+
+        // Settled/idle attempt (24.5-GAP): never a fake in-progress line again.
+        renderConnectionBlocksState({ '7': { phase: 'push', active: true, idle: true, bytes: 50, total: 100 } }, deps);
+        expect(line.textContent).toBe('Sin actividad');
+        expect(line.dataset.direction).toBe('');
+    });
+
+    it("active pull phase shows 'Recibiendo' with the down arrow", () => {
+        const state = makeLoaderState({ transfer: { '7': { phase: 'pull', active: true, bytes: 10, total: 0 } } });
+        const { deps } = makeLoaderDeps(state);
+
+        renderConnectionBlocks([{ id: 7 }], deps);
+
+        const line = document.getElementById('conn-progress-remote-7') as HTMLElement;
+        expect(line.textContent).toContain('↓ Recibiendo');
+        expect(line.dataset.direction).toBe('pull');
+    });
+
+    it('WR-03: a partial bag fails fast with TypeError before painting anything', () => {
+        const line = document.getElementById('conn-progress-remote-7') as HTMLElement;
+
+        expect(() => renderConnectionBlocksState({ '7': { phase: 'push' } }, {})).toThrow(TypeError);
+        expect(() => renderConnectionBlocks([{ id: 7 }], { getTransferState: () => ({}) } as never)).toThrow(TypeError);
+        expect(line.textContent).toBe('Sin actividad');
+    });
+});
+
+describe('24.11-01 loadServerDataFolder', () => {
+    beforeEach(() => {
+        _resetServerDashboardForTests();
+        document.body.insertAdjacentHTML('beforeend', `
+            <input id="data-folder-path">
+            <span id="data-folder-usage"></span>
+            <div id="data-folder-capacity"></div>
+            <span id="data-folder-error"></span>`);
+    });
+
+    it('loads the server data folder: paints path, usage and clears the field error', async () => {
+        const { deps, calls } = makeLoaderDeps(makeLoaderState());
+
+        await loadServerDataFolder(deps);
+
+        expect(calls).toContain('/api/server/data-folder');
+        const input = document.getElementById('data-folder-path') as HTMLInputElement;
+        expect(input.value).toBe('/data/espejosync');
+        expect(input.title).toBe('/data/espejosync');
+        expect((document.getElementById('data-folder-usage') as HTMLElement).textContent).toBe('Uso: 1000000000 B de 3000000000 B');
+        expect(deps.setFieldErrorState).toHaveBeenCalledWith('data-folder-path', 'data-folder-error', '');
+    });
+
+    it('a non-writable folder marks the field with the Spanish warning', async () => {
+        const { deps, api } = makeLoaderDeps(makeLoaderState());
+        api.mockImplementation(async () => jsonOk({ path: '/data/x', total_bytes: 0, free_bytes: 0, writable: false }));
+
+        await loadServerDataFolder(deps);
+
+        expect(deps.setFieldErrorState).toHaveBeenCalledWith('data-folder-path', 'data-folder-error', 'La ruta no es escribible');
+    });
+
+    it('WR-03: missing deps throw TypeError before any fetch', async () => {
+        const { deps, api } = makeLoaderDeps(makeLoaderState());
+        const partial = { ...deps, formatBytes: undefined };
+
+        await expect(loadServerDataFolder(partial as never)).rejects.toThrow(TypeError);
+        expect(api).not.toHaveBeenCalled();
+    });
+});
+
+describe('24.11-01 loadServerDashboard (gate -> fetch -> render)', () => {
+    beforeEach(() => {
+        _resetServerDashboardForTests();
+        mountLoaderDom();
+    });
+
+    it('non-operator (forbidden): hides the panel and fetches NO dashboard data', async () => {
+        setDatasetMode('off');
+        const { deps, calls } = makeLoaderDeps(makeLoaderState({ serverMode: false, serverModeKnown: true }));
+        const mgmt = document.getElementById('dashboard-server-mgmt') as HTMLElement;
+        mgmt.classList.remove('hidden');
+
+        await loadServerDashboard(deps);
+
+        expect(calls).toEqual([]);
+        expect(mgmt.classList.contains('hidden')).toBe(true);
+        expect((document.getElementById('servidor-loading') as HTMLElement).style.display).toBe('');
+    });
+
+    it('role not resolved yet (known false): not forbidden, data loads but the panel stays hidden (not allowed)', async () => {
+        setDatasetMode(undefined);
+        const { deps, calls } = makeLoaderDeps(makeLoaderState({ serverMode: false, serverModeKnown: false }));
+        const mgmt = document.getElementById('dashboard-server-mgmt') as HTMLElement;
+
+        await loadServerDashboard(deps);
+
+        expect(calls).toContain('/api/remote-projects');
+        expect(calls).toContain('/api/db/integrity');
+        expect(mgmt.classList.contains('hidden')).toBe(true);
+        // Rendered behind the gate: loading state replaced by ready rows.
+        expect((document.getElementById('servidor-uptime') as HTMLElement).style.display).toBe('');
+    });
+
+    it('operator (allowed): fetches, unhides, renders projects, wires blocks/panels and the data folder', async () => {
+        setDatasetMode('on');
+        const rp = { id: 7, project_id: 11, name: 'Proyecto custodiado', member_count: 2, last_seen_at: new Date().toISOString(), has_files: true };
+        const { deps, calls } = makeLoaderDeps(makeLoaderState({ serverMode: true, serverModeKnown: true, remoteProjects: [rp] }));
+        const mgmt = document.getElementById('dashboard-server-mgmt') as HTMLElement;
+
+        await loadServerDashboard(deps);
+
+        expect(calls).toContain('/api/remote-projects');
+        expect(calls).toContain('/api/db/integrity');
+        expect(calls).toContain('/api/contacts/');
+        expect(mgmt.classList.contains('hidden')).toBe(false);
+        expect(document.getElementById('servidor-projects')!.textContent).toContain('Proyecto custodiado');
+        expect(document.getElementById('stat-server-projects')!.textContent).toBe('1');
+        expect((document.getElementById('servidor-integrity-text') as HTMLElement).textContent).toBe('Sin hallazgos');
+        expect((document.getElementById('server-rules-list') as HTMLElement).textContent).toContain('Sin reglas por extensión');
+        // Connection blocks rendered for the hosted project (idle slot).
+        expect(deps.renderConnectionPresence).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
+        expect((document.getElementById('conn-progress-remote-7') as HTMLElement).textContent).toBe('Sin actividad');
+        // Pending panel + polling + data folder ride along after ready.
+        expect(deps.loadPendingInboxPanel).toHaveBeenCalledTimes(1);
+        expect(deps.startInboxPolling).toHaveBeenCalledTimes(1);
+        expect(deps.renderPendingSharesInConexiones).toHaveBeenCalledTimes(1);
+        expect(deps.renderPendingProjectShares).toHaveBeenCalledTimes(1);
+        await vi.waitFor(() => expect(calls).toContain('/api/server/data-folder'));
+    });
+
+    it('WR-01 regression: flipping serverMode in the backing state is seen live by the same bag', async () => {
+        const state = makeLoaderState({ serverMode: false, serverModeKnown: true });
+        const { deps, calls } = makeLoaderDeps(state);
+        setDatasetMode('off');
+
+        await loadServerDashboard(deps);
+        expect(calls).toEqual([]);
+
+        // Runtime toggle (setServerMode in app.js): flip the backing value and
+        // the published dataset, exactly as production does - no bag rebuild.
+        state.serverMode = true;
+        setDatasetMode('on');
+        expect(deps.getServerMode()).toBe(true);
+
+        await loadServerDashboard(deps);
+        expect(calls).toContain('/api/remote-projects');
+    });
+
+    it('WR-03: a partial bag rejects with TypeError before gate paint or fetch', async () => {
+        setDatasetMode('on');
+        const { deps, api } = makeLoaderDeps(makeLoaderState());
+        const mgmt = document.getElementById('dashboard-server-mgmt') as HTMLElement;
+
+        await expect(loadServerDashboard({ ...deps, api: undefined } as never)).rejects.toThrow(TypeError);
+
+        expect(api).not.toHaveBeenCalled();
+        expect(mgmt.classList.contains('hidden')).toBe(true);
+        expect((document.getElementById('servidor-loading') as HTMLElement).style.display).toBe('');
     });
 });
