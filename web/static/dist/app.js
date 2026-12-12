@@ -9225,7 +9225,7 @@ function interruptTransfers(active, deps) {
     }
     if (interrupted) continue;
     if (cancelParkingEntry3 && t.parked) {
-      const stored = transferStore.state[String(t.id)];
+      const stored = typeof transferStore !== "undefined" && transferStore.state ? transferStore.state[String(t.id)] : void 0;
       const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
       if (Number.isFinite(parkingId) && parkingId > 0) {
         try {
