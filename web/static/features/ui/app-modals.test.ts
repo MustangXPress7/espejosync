@@ -526,12 +526,18 @@ describe('renderInviteLinkModal', () => {
         expect(deps.trapFocus).toHaveBeenCalledWith(modal);
     });
 
-    it('falls back to the server URL, then to the bare URL-encoded token without any URL', () => {
+    it('falls back to the server URL, then to the bare (unencoded) token without any URL', () => {
         const { url } = seedLinkDom();
         const deps = makeProjectDeps();
 
         modals.renderInviteLinkModal({ token: 'abc', server_url: 'http://propietario:9091' }, deps);
         expect(url.value).toBe('http://propietario:9091/join?join_token=abc');
+
+        // D-03: with a URL the token is encodeURIComponent-encoded in
+        // the query (base64 tokens may contain +/=&) — contrast with
+        // the bare fallback below, where the same token stays raw.
+        modals.renderInviteLinkModal({ token: 'a+b=&', custodian_url: 'http://c:9091' }, deps);
+        expect(url.value).toBe('http://c:9091/join?join_token=a%2Bb%3D%26');
 
         modals.renderInviteLinkModal({ token: 'a+b=&' }, deps);
         expect(url.value).toBe('a+b=&');
