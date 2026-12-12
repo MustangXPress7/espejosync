@@ -86,12 +86,12 @@ func TestCustodianIdentitySingleDialer(t *testing.T) {
 				if !errors.Is(err, errTunnelExhausted) {
 					t.Fatalf("dial error = %v, want errTunnelExhausted", err)
 				}
-				if attempts != 1 {
-					t.Errorf("tunnel attempts = %d, want 1 (unreachable identity must not be retried)", attempts)
+				if attempts != 2 {
+					t.Errorf("tunnel attempts = %d, want 2 (evict cached client + one fresh retry on unreachable identity)", attempts)
 				}
 				want := fmt.Sprintf("%s:%d", custodianTransportAddr, custodianTransportPort)
-				if len(dialed) != 1 || dialed[0] != want {
-					t.Errorf("dialed identities = %v, want exactly [%s]", dialed, want)
+				if len(dialed) != 2 || dialed[0] != want || dialed[1] != want {
+					t.Errorf("dialed identities = %v, want exactly [%s, %s] (cached eviction + fresh retry of the same identity)", dialed, want, want)
 				}
 				if elapsed >= 2*time.Second {
 					t.Errorf("unreachable identity took %v, want well below the 2x12s retry window", elapsed)

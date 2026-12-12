@@ -578,10 +578,14 @@ func (c *SyncClient) dialTailcat(ctx context.Context, rp *db.RemoteProject, port
 	// poison the cached client; keeping it would make the failure permanent
 	// until process restart.
 	if isUnreachableIdentity(err) {
-		slog.Error("clientFor: custodian tunnel identity unreachable (timeout), evicting cached client for next dial",
+		slog.Warn("clientFor: custodian tunnel identity unreachable (timeout), retrying fresh once",
 			"addr", addr, "error", err, "elapsed_ms", time.Since(start).Milliseconds())
-		c.replaceTailcatClient(addr)
-		return nil, fmt.Errorf("%w: %v", errTunnelExhausted, err)
+		freshRetry := c.replaceTailcatClient(addr)
+		retryConn, retryErr := attempt(freshRetry)
+		if retryErr != nil {
+			return nil, fmt.Errorf("%w: %v", errTunnelExhausted, retryErr)
+		}
+		return retryConn, nil
 	}
 	// A cached client with upDone=true is expected to fail after an identity
 	// change. Debug, not Warn/Error: the fresh-client retry below is part of
