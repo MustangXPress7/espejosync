@@ -182,15 +182,12 @@ import {
     RemotePurgeModal as _RemotePurgeModal,
 } from './features/ui/app-modals.js';
 // D-24.10-04 (tracer): auth/session helpers live in auth-session.js.
-// checkAuth/logout/updateUserDisplay/getAuthHeader arrive _-prefixed and
-// are exposed through the authDeps() wrappers further down (getAuthHeader
-// is a pure pass-through, kept as a 1-line wrapper so the symbol stays in
-// app.js scope exactly as before). lock() stays in app.js — the mobile
+// checkAuth/logout/updateUserDisplay arrive _-prefixed and
+// are exposed through the authDeps() wrappers further down. lock() stays in app.js — the mobile
 // menu action and window.lock use it directly; logout crosses via the bag.
 import {
     checkAuth as _checkAuth,
     logout as _logout,
-    getAuthHeader as _getAuthHeader,
     updateUserDisplay as _updateUserDisplay,
 } from './features/auth/auth-session.js';
 // D-24.10-03: server dashboard/panel helpers live in server-dashboard.js.
@@ -456,8 +453,6 @@ async function lock() {
     currentUser = null;
     window.location.href = '/gate';
 }
-
-function getAuthHeader() { return _getAuthHeader(); }
 
 // INV-12 (no false success / stuck state): every call is time-boxed. A fetch
 // that neither resolves nor rejects (slow/asleep LAN peer, stalled socket)
@@ -10311,7 +10306,6 @@ window.openPendingPanel = openPendingPanel;
 window.closePendingPanel = closePendingPanel;
 window.openParkingPanel = openParkingPanel;
 window.cancelParkingEntry = cancelParkingEntry;
-window.lock = lock;
 window.networkAction = networkAction;
 window.onCancel = onCancel;
 window.openProjectTab = openProjectTab;

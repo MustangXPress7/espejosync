@@ -7395,9 +7395,6 @@ async function lock() {
   currentUser = null;
   window.location.href = "/gate";
 }
-function getAuthHeader2() {
-  return getAuthHeader();
-}
 var API_TIMEOUT_MS = 3e4;
 async function api2(url, options = {}) {
   const { signal: externalSignal, timeout, ...rest } = options;
@@ -15643,7 +15640,6 @@ window.openPendingPanel = openPendingPanel2;
 window.closePendingPanel = closePendingPanel2;
 window.openParkingPanel = openParkingPanel2;
 window.cancelParkingEntry = cancelParkingEntry2;
-window.lock = lock;
 window.networkAction = networkAction;
 window.onCancel = onCancel;
 window.openProjectTab = openProjectTab2;

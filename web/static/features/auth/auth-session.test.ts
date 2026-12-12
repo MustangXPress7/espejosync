@@ -20,6 +20,10 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { checkAuth, logout, getAuthHeader, updateUserDisplay } from './auth-session.js';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+const root = resolve(process.cwd());
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -226,5 +230,61 @@ describe('updateUserDisplay', () => {
 
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('---');
         expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('Z');
+    });
+});
+
+describe('D-24.13 static wiring gate (auth/session)', () => {
+    const countDecl = (source: string, name: string) =>
+        (source.match(new RegExp('function ' + name, 'g')) || []).length;
+
+    it('single-home: four bodies declared once in auth-session.js; retained wrappers once in app.js, getAuthHeader zero and no alias', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const authSession = readFileSync(resolve(root, 'web/static/features/auth/auth-session.js'), 'utf8');
+
+        for (const name of ['checkAuth', 'logout', 'getAuthHeader', 'updateUserDisplay']) {
+            expect(countDecl(authSession, name)).toBe(1);
+        }
+        expect(countDecl(app, 'checkAuth')).toBe(1);
+        expect(countDecl(app, 'logout')).toBe(1);
+        expect(countDecl(app, 'updateUserDisplay')).toBe(1);
+        expect(countDecl(app, 'getAuthHeader')).toBe(0);
+        expect(app).not.toContain('_getAuthHeader');
+        expect(app).toContain('_checkAuth');
+        expect(app).toContain('_logout');
+        expect(app).toContain('_updateUserDisplay');
+    });
+
+    it('authDeps is live: segment to the checkAuth wrapper contains the live getter/setter literals', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const seg = app.split('function authDeps()')[1].split('function checkAuth()')[0];
+        expect(seg).toContain('getCurrentUser: () => currentUser');
+        expect(seg).toContain('setCurrentUser: (user) => { currentUser = user; }');
+    });
+
+    it('exposures: window.logout present, window.lock exactly once, no new window exposures for the other three', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        expect(app).toContain('window.logout = logout;');
+        expect((app.match(/window\.lock = lock;/g) || []).length).toBe(1);
+        expect(app).not.toContain('window.getAuthHeader');
+        expect(app).not.toContain('window.checkAuth');
+        expect(app).not.toContain('window.updateUserDisplay');
+    });
+
+    it('live wiring: act_2 calls lock() then closes the mobile menu, lock() literals intact, gate status precedes the checkAuth boot guard', () => {
+        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const act2 = app.split('"act_2"')[1].split('act_3')[0];
+        expect(act2).toContain('lock(); closeMobileUserMenu();');
+
+        const lockSeg = app.split('async function lock()')[1].split('const API_TIMEOUT_MS')[0];
+        expect(lockSeg).toContain("fetch('/api/gate/lock'");
+        expect(lockSeg).toContain("localStorage.removeItem('user')");
+        expect(lockSeg).toContain('currentUser = null;');
+        expect(lockSeg).toContain("window.location.href = '/gate';");
+
+        const statusIdx = app.indexOf('/api/gate/status');
+        const guardIdx = app.indexOf('if (!checkAuth()) return;');
+        expect(statusIdx).toBeGreaterThan(-1);
+        expect(guardIdx).toBeGreaterThan(-1);
+        expect(statusIdx).toBeLessThan(guardIdx);
     });
 });
