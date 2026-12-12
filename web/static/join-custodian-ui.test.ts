@@ -98,7 +98,9 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
     });
 
     it('el texto de Tailcat activo describe una ruta automática y no pide marcar nada', () => {
-        const app = appSource();
+        // 24.14-04 Task 1: the Tailcat status hint moved to network-polling.js;
+        // pins read shell + owning module together (same strings).
+        const app = appSource() + '\n' + readFileSync(resolve(root, 'web/static/features/network/network-polling.js'), 'utf8');
         expect(app).toContain('la ruta se elige automáticamente desde la invitación firmada');
         expect(app).not.toContain('deben marcar');
         expect(app).not.toContain('Conectar vía Tailcat');

@@ -54,3 +54,42 @@ export function renderSkeletonList(items = 5) {
     }
     return html;
 }
+
+// 24.14-04: pure contact format helpers lowered here (single home) from
+// projects-dashboard.js, where they had landed in 24.14-03 — the contacts
+// domain now imports them from this shared UI module instead of keeping a
+// feature-to-feature edge. Bodies verbatim.
+
+export function formatLastChecked(iso) {
+    if (!iso) return '';
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) return '';
+    const secs = Math.max(0, Math.floor((Date.now() - t) / 1000));
+    if (secs < 60) return 'hace ' + secs + ' s';
+    if (secs < 3600) return 'hace ' + Math.floor(secs / 60) + ' min';
+    return 'hace ' + Math.floor(secs / 3600) + ' h';
+}
+
+const CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
+
+export function formatContactActivity(lastPingAt) {
+    if (!lastPingAt) return { text: 'Sin datos', active: false };
+    const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 60000);
+    if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: 'activo ahora', active: true };
+    if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
+    const diffHours = Math.floor(diffMinutes / 60);
+    if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
+    return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
+}
+
+export function shortContactDID(did) {
+    const d = did || '';
+    if (d.length <= 28) return d;
+    return d.slice(0, 20) + '…' + d.slice(-6);
+}
+
+export function shortContactURL(url) {
+    const u = url || '';
+    if (u.length <= 28) return u;
+    return u.slice(0, 20) + '…' + u.slice(-6);
+}

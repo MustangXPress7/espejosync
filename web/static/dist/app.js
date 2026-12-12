@@ -1,216 +1,3 @@
-// web/static/lib/escape.js
-function escapeText(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-function escapeAttr(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-function escapeHtml(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-// web/static/ui/modal.js
-var openModals = [];
-function createModalElement(options) {
-  const modal = document.createElement("dialog");
-  const modalId = "modal-" + Date.now() + "-" + Math.random().toString(36).slice(2);
-  const titleId = `${modalId}-title`;
-  modal.className = "modal";
-  modal.setAttribute("aria-labelledby", titleId);
-  const sizeClass = options.size ? `modal-${options.size}` : "modal-md";
-  modal.innerHTML = `
-		<div class="modal-content ${sizeClass}" role="document">
-			<div class="modal-header">
-				<h3 id="${titleId}" class="modal-title">${escapeHtml(options.title)}</h3>
-				<button type="button" class="modal-close" aria-label="Cerrar">\u2715</button>
-			</div>
-			<div class="modal-body"></div>
-			<div class="modal-footer"></div>
-		</div>
-	`;
-  const body = modal.querySelector(".modal-body");
-  if (typeof options.content === "string") {
-    body.innerHTML = options.content;
-  } else {
-    body.appendChild(options.content);
-  }
-  const footer = modal.querySelector(".modal-footer");
-  if (options.actions && options.actions.length > 0) {
-    for (const action of options.actions) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = `btn btn-${action.variant}`;
-      btn.textContent = action.label;
-      btn.addEventListener("click", () => {
-        action.onClick();
-      });
-      footer.appendChild(btn);
-    }
-  }
-  if ("closedby" in modal) modal.setAttribute("closedby", "any");
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) removeModal(modal, true);
-  });
-  modal.querySelector(".modal-close")?.addEventListener("click", () => removeModal(modal, true));
-  const handle = {
-    userOnClose: options.onClose,
-    notifyClose: true,
-    cleaned: false,
-    // Escape fires `cancel` before `close`. Keep the user-close default in
-    // case a platform closes without emitting `close` only after `cancel`.
-    cancel: () => {
-      handle.notifyClose = true;
-    },
-    closeEvent: () => finalizeModal(modal)
-  };
-  modal.__handle = handle;
-  modal.addEventListener("cancel", handle.cancel);
-  modal.addEventListener("close", handle.closeEvent);
-  openModals.push({ id: modalId, close: () => removeModal(modal, true), modal });
-  return modal;
-}
-function finalizeModal(modal) {
-  const handle = modal.__handle;
-  if (!handle || handle.cleaned) return;
-  handle.cleaned = true;
-  modal.removeEventListener("cancel", handle.cancel);
-  modal.removeEventListener("close", handle.closeEvent);
-  if (modal.parentNode) modal.remove();
-  const idx = openModals.findIndex((m) => m.modal === modal);
-  if (idx >= 0) openModals.splice(idx, 1);
-  if (handle.notifyClose && typeof handle.userOnClose === "function") handle.userOnClose();
-}
-function removeModal(modal, notifyClose) {
-  const handle = modal.__handle;
-  if (handle) handle.notifyClose = notifyClose;
-  if (modal.open) {
-    modal.close();
-  } else {
-    finalizeModal(modal);
-  }
-}
-var closeModal = (modal) => {
-  const target = modal || openModals[openModals.length - 1]?.modal;
-  if (target) removeModal(target, false);
-};
-function openModal2(options) {
-  const modal = createModalElement(options);
-  document.body.appendChild(modal);
-  modal.showModal();
-  const firstFocusable = modal.querySelector(
-    '.modal-content button, .modal-content [href], .modal-content input, .modal-content select, .modal-content textarea, .modal-content [tabindex]:not([tabindex="-1"])'
-  );
-  (firstFocusable || modal).focus();
-  return {
-    close: () => removeModal(modal, true)
-  };
-}
-function closeAllModals() {
-  for (const { close } of [...openModals]) close();
-}
-function isModalOpen() {
-  return openModals.length > 0;
-}
-function alertModal(title, message) {
-  return new Promise((resolve) => {
-    openModal2({
-      title,
-      content: message,
-      actions: [{ label: "OK", variant: "primary", onClick: resolve }]
-    });
-  });
-}
-function confirmModal(title, message, options = {}) {
-  return new Promise((resolve) => {
-    openModal2({
-      title,
-      content: message,
-      actions: [
-        { label: options.cancelLabel || "Cancelar", variant: "secondary", onClick: () => resolve(false) },
-        { label: options.confirmLabel || "Confirmar", variant: "primary", onClick: () => resolve(true) }
-      ]
-    });
-  });
-}
-
-// web/static/ui/confirm.ts
-function confirm2(options) {
-  return new Promise((resolve) => {
-    openModal2({
-      title: options.title,
-      content: options.message,
-      actions: [
-        {
-          label: options.cancelLabel || "Cancelar",
-          variant: "secondary",
-          onClick: () => {
-            closeModal();
-            resolve(false);
-          }
-        },
-        {
-          label: options.confirmLabel || "Confirmar",
-          variant: options.variant === "danger" ? "danger" : "primary",
-          onClick: () => {
-            closeModal();
-            resolve(true);
-          }
-        }
-      ],
-      onClose: () => resolve(false)
-    });
-  });
-}
-function confirmDangerous(options) {
-  return new Promise((resolve) => {
-    openModal2({
-      title: options.title,
-      content: options.message,
-      actions: [
-        {
-          label: options.cancelLabel || "Cancelar",
-          variant: "secondary",
-          onClick: () => {
-            closeModal();
-            resolve(false);
-          }
-        },
-        {
-          label: "Continuar",
-          variant: "danger",
-          onClick: () => {
-            closeModal();
-            openModal2({
-              title: options.step2Title || "\xBFEst\xE1s completamente seguro?",
-              content: options.step2Message,
-              actions: [
-                {
-                  label: options.cancelLabel || "Cancelar",
-                  variant: "secondary",
-                  onClick: () => {
-                    closeModal();
-                    resolve(false);
-                  }
-                },
-                {
-                  label: options.confirmLabel || "S\xED, confirmar",
-                  variant: "danger",
-                  onClick: () => {
-                    closeModal();
-                    resolve(true);
-                  }
-                }
-              ],
-              onClose: () => resolve(false)
-            });
-          }
-        }
-      ],
-      onClose: () => resolve(false)
-    });
-  });
-}
-
 // web/static/ui/dashboard-state.js
 function detailKey(el, index) {
   const card = el.closest("[data-project-id], [data-contact-id], [data-peer-key]");
@@ -755,6 +542,2527 @@ function copyToClipboard(text) {
     return Promise.reject(new Error("Portapapeles no disponible"));
   }
   return navigator.clipboard.writeText(text);
+}
+
+// web/static/features/sync/shares-store.js
+function stableShareFields(s) {
+  const share = s || {};
+  return {
+    id: share.id,
+    status: share.status,
+    project_name: share.project_name || "",
+    from_name: share.from_name || "",
+    folder_path: share.folder_path || ""
+  };
+}
+function canonicalSharesKey(pending) {
+  const list = Array.isArray(pending) ? pending : [];
+  const rows = list.map(stableShareFields).sort((a, b) => {
+    const ai = Number(a.id);
+    const bi = Number(b.id);
+    if (!Number.isNaN(ai) && !Number.isNaN(bi)) return ai - bi;
+    return String(a.id) < String(b.id) ? -1 : 1;
+  });
+  return JSON.stringify(rows);
+}
+function sharesEqual(a, b) {
+  return canonicalSharesKey(a) === canonicalSharesKey(b);
+}
+var pendingSharesStore2 = {
+  state: [],
+  // pending shares from GET /api/network/shares
+  subscribers: [],
+  seenIds: /* @__PURE__ */ new Set(),
+  // share ids already notified (badge/toast fired)
+  primed: false,
+  // first poll is the baseline: no badge, no toast
+  _lastKey: null,
+  // canonical key of the last PUBLISHED payload
+  subscribe(fn) {
+    if (typeof fn === "function" && !this.subscribers.includes(fn)) this.subscribers.push(fn);
+  },
+  /**
+   * Publish only when the fetched state differs from the last published
+   * one. Returns true when subscribers ran, false when the poll was
+   * identical and correctly swallowed.
+   */
+  setShares(pending) {
+    const key = canonicalSharesKey(pending);
+    if (key === this._lastKey) return false;
+    this._lastKey = key;
+    this.state = pending || [];
+    this.subscribers.forEach((fn) => fn(this.state));
+    return true;
+  }
+};
+
+// web/static/features/sync/sync-toast.js
+var TTL_MS = 5e3;
+var serverMode = false;
+var silenced = false;
+var seen = /* @__PURE__ */ new Set();
+function setServerMode(value) {
+  serverMode = !!value;
+}
+function isSyncToastSilenced() {
+  return silenced;
+}
+function setSyncToastSilenced(value) {
+  silenced = !!value;
+}
+function showSyncCompletedToast(operation, projectId) {
+  if (serverMode && silenced) return false;
+  const key = `${operation}:${projectId}`;
+  if (seen.has(key)) return false;
+  seen.add(key);
+  setTimeout(() => seen.delete(key), TTL_MS);
+  const msg = "Sincronizaci\xF3n completada";
+  const toastFn = typeof showToast === "function" && showToast || typeof globalThis !== "undefined" && typeof globalThis.showToast === "function" && globalThis.showToast || typeof window !== "undefined" && typeof window.showToast === "function" && window.showToast;
+  if (typeof toastFn === "function") {
+    toastFn(msg, "success");
+  }
+  return true;
+}
+function _resetSyncToastForTests() {
+  seen.clear();
+  silenced = false;
+  serverMode = false;
+}
+
+// web/static/features/sync/transfer-panel.js
+var STATUS_LABELS = {
+  subiendo: "subiendo",
+  bajando: "bajando",
+  reintentando: "reintentando",
+  iniciando: "iniciando",
+  completado: "completado",
+  fallido: "fallido",
+  // Estados terminales o sin bytes en vuelo: nunca se renderizan como
+  // transferencia activa (subiendo/bajando). `parked`/`applied` no son
+  // `completado`/`fallido` y no se confunden con ellos (INV-12).
+  parked: "parked",
+  applied: "applied",
+  rejected: "rejected",
+  expired: "expired",
+  dismissed: "dismissed",
+  idle: "idle",
+  neutral: "sin estado"
+};
+var NEUTRAL_SPEED = "\u2014";
+var PUSH_PHASE = "push";
+var PULL_PHASE = "pull";
+var FALLBACK_CAUSE = "No se pudo completar la transferencia.";
+var CAUSE_MAX_LENGTH = 120;
+var dismissed = /* @__PURE__ */ new Set();
+function toFiniteNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function safeProjectName(raw, rpId) {
+  let name = typeof raw === "string" ? raw.trim() : "";
+  const fallback = "Proyecto " + rpId;
+  if (!name) return fallback;
+  const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
+  let pathStart = -1;
+  if (driveMatch && typeof driveMatch.index === "number") pathStart = driveMatch.index;
+  const uncIndex = name.indexOf("\\\\");
+  if (pathStart < 0 && uncIndex >= 0) pathStart = uncIndex;
+  if (pathStart < 0 && name.startsWith("/")) pathStart = 0;
+  if (pathStart < 0) return name;
+  let rest = name.slice(pathStart);
+  rest = rest.replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "");
+  let trimmed = rest.trim();
+  if (/^[a-zA-Z]:[\\/]$/.test(trimmed)) return fallback;
+  if (trimmed === "/" || trimmed === "\\") return fallback;
+  if (trimmed === "\\\\") return fallback;
+  let trimmedRest = trimmed.replace(/[\\/]+$/, "");
+  if (!trimmedRest || /^[a-zA-Z]:$/.test(trimmedRest)) return fallback;
+  const lastSeparator = Math.max(trimmedRest.lastIndexOf("/"), trimmedRest.lastIndexOf("\\"));
+  let last = lastSeparator >= 0 ? trimmedRest.slice(lastSeparator + 1) : trimmedRest;
+  last = last.trim().replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "").trim();
+  if (!last) {
+    const withoutTrailing = rest.trim();
+    const sep = Math.max(withoutTrailing.lastIndexOf("/"), withoutTrailing.lastIndexOf("\\"));
+    last = (sep >= 0 ? withoutTrailing.slice(0, sep) : withoutTrailing).trim();
+    const previousSep = Math.max(last.lastIndexOf("/"), last.lastIndexOf("\\"));
+    last = previousSep >= 0 ? last.slice(previousSep + 1) : last;
+  }
+  last = last.trim();
+  return last || fallback;
+}
+function findProject(rpKey, projects2) {
+  const list = Array.isArray(projects2) ? projects2 : [];
+  for (const p of list) {
+    if (!p) continue;
+    if (String(p.id) === rpKey) return p;
+    if (p.project_id != null && String(p.project_id) === rpKey) return p;
+  }
+  return null;
+}
+function projectNameFor(rpKey, projects2) {
+  const p = findProject(rpKey, projects2);
+  if (!p) return "Proyecto " + rpKey;
+  return safeProjectName(p.project_name || p.name, rpKey);
+}
+function idIsDismissed(rpKey, rpId, dismissedSet) {
+  if (!dismissedSet) return false;
+  const has = typeof dismissedSet.has === "function" ? dismissedSet.has.bind(dismissedSet) : null;
+  if (!has) return false;
+  return has(rpKey) || has(rpId) || has(String(rpKey));
+}
+function result(status, cause = "") {
+  return { status, cause: typeof cause === "string" ? cause : String(cause || "") };
+}
+function activityList(activity) {
+  return Array.isArray(activity) ? activity.filter(Boolean) : [];
+}
+function activityType(entry) {
+  const raw = entry?.action ?? entry?.type ?? "";
+  return typeof raw === "string" ? raw : String(raw || "");
+}
+function detailsText(entryOrDetails) {
+  const raw = typeof entryOrDetails === "object" && entryOrDetails !== null ? entryOrDetails.details ?? entryOrDetails.detail ?? entryOrDetails.message ?? "" : entryOrDetails;
+  if (raw == null) return "";
+  if (typeof raw === "string") return raw;
+  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
+  return "";
+}
+function createdAtMs(entry) {
+  const raw = entry?.created_at ?? entry?.createdAt ?? entry?.created ?? entry?.timestamp ?? "";
+  if (raw == null || raw === "") return 0;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  const ms = Date.parse(String(raw));
+  return Number.isFinite(ms) ? ms : 0;
+}
+function latestMatching(activity, types) {
+  let best = null;
+  let bestAt = -1;
+  for (const entry of activityList(activity)) {
+    if (!types.includes(activityType(entry))) continue;
+    const at = createdAtMs(entry);
+    if (!best || at >= bestAt) {
+      best = entry;
+      bestAt = at;
+    }
+  }
+  return best;
+}
+function errorText(value) {
+  if (!value) return "";
+  if (value === true) return "";
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.message || "";
+  if (typeof value === "object") {
+    const raw = value.message ?? value.error ?? value.details ?? value.cause ?? "";
+    if (typeof raw === "string") return raw;
+    if (raw instanceof Error) return raw.message || "";
+    return "";
+  }
+  return String(value);
+}
+function actionResultError(actionResult) {
+  if (!actionResult || typeof actionResult !== "object" || !actionResult.error) return "";
+  if (actionResult.error === true) {
+    return errorText(actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "");
+  }
+  return errorText(actionResult.error);
+}
+function hasPositiveAck(actionResult, numeric2xxMeansCompletion = false) {
+  if (actionResult === true) return true;
+  if (!actionResult || typeof actionResult !== "object") return false;
+  if (actionResult.error) return false;
+  if (actionResult.ok === true) return true;
+  if (actionResult.success === true) return true;
+  if (actionResult.ack === true) return true;
+  if (actionResult.acknowledged === true) return true;
+  if (!numeric2xxMeansCompletion) return false;
+  const httpStatus = Number(
+    actionResult.status ?? actionResult.statusCode ?? actionResult.httpStatus ?? actionResult.responseStatus ?? 0
+  );
+  return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
+}
+function resultAtMs(actionResult) {
+  if (!actionResult || typeof actionResult !== "object") return null;
+  const at = createdAtMs(actionResult);
+  return at > 0 ? at : null;
+}
+function successTypes(phase) {
+  const names = phaseNames(phase);
+  return names ? names.success : [];
+}
+function latestFailure(activity, phase) {
+  if (phase) {
+    const names = phaseNames(phase);
+    if (!names) return null;
+    return latestMatching(activity, [names.failed]);
+  }
+  return latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
+}
+function latestSuccessAtMs(activity, phase) {
+  let best = null;
+  for (const type of successTypes(phase)) {
+    const entry = latestMatching(activity, [type]);
+    if (!entry) continue;
+    const at = createdAtMs(entry);
+    if (best === null || at > best) best = at;
+  }
+  return best;
+}
+function hasContradictingFailure(activity, phase, evidenceAtMs) {
+  const failed = latestFailure(activity, phase);
+  if (!failed) return false;
+  const failedAt = createdAtMs(failed);
+  const evidenceAt = evidenceAtMs ?? -1;
+  return failedAt > evidenceAt;
+}
+var KNOWN_ABBREVIATIONS = /* @__PURE__ */ new Set([
+  "etc",
+  "ej",
+  "p.ej",
+  "pej",
+  "p",
+  "sr",
+  "sra",
+  "srta",
+  "dr",
+  "dra",
+  "vs",
+  "cf",
+  "i.e",
+  "e.g",
+  "pag",
+  "p\xE1g",
+  "n\xFAm",
+  "num",
+  "art",
+  "vol",
+  "cap",
+  "fig",
+  "tel",
+  "aprox",
+  "no",
+  "sig",
+  "ant",
+  "izq",
+  "der"
+]);
+function tokenBeforePeriod(text, index) {
+  const before = text.slice(0, index);
+  const match = before.match(/([\p{L}\p{N}_.-]+)$/u);
+  return match ? match[1].toLowerCase() : "";
+}
+function canEndSentence(text, index, punctuation) {
+  const next = text[index + 1];
+  if (next !== void 0 && !/\s/.test(next)) return false;
+  if (punctuation !== ".") return true;
+  const token = tokenBeforePeriod(text, index);
+  if (KNOWN_ABBREVIATIONS.has(token)) return false;
+  if (KNOWN_ABBREVIATIONS.has(token.replace(/^\.+/, ""))) return false;
+  if (KNOWN_ABBREVIATIONS.has(token.replace(/\.+$/, ""))) return false;
+  return true;
+}
+function firstSentenceBoundary(text) {
+  for (let i = 0; i < text.length; i++) {
+    const punctuation = text[i];
+    if (punctuation !== "." && punctuation !== "!" && punctuation !== "?") continue;
+    if (!canEndSentence(text, i, punctuation)) continue;
+    return i + 1;
+  }
+  return -1;
+}
+function shortCause(raw, fallback = FALLBACK_CAUSE) {
+  let text = typeof raw === "string" ? raw : detailsText(raw);
+  if (!text && raw && typeof raw === "object") text = errorText(raw);
+  if (!text || !text.trim()) return fallback;
+  let phrase = text.replace(/\s+/g, " ").trim();
+  phrase = phrase.replace(
+    /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
+    ""
+  );
+  phrase = phrase.trim();
+  if (!phrase) return fallback;
+  const boundary = firstSentenceBoundary(phrase);
+  if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
+  if (!phrase) return fallback;
+  if (phrase.length > CAUSE_MAX_LENGTH) {
+    let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
+    const lastSpace = clipped.lastIndexOf(" ");
+    if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
+    phrase = clipped.trimEnd() + "\u2026";
+  }
+  return phrase || fallback;
+}
+function phaseNames(phase) {
+  if (phase === PUSH_PHASE) {
+    return {
+      started: "sync_push_started",
+      failed: "sync_push_failed",
+      success: ["sync_push_received", "sync_push_success", "sync_push_completed"]
+    };
+  }
+  if (phase === PULL_PHASE) {
+    return {
+      started: "sync_pull_started",
+      failed: "sync_pull_failed",
+      success: ["sync_pull_received", "sync_pull_success", "sync_pull_completed"]
+    };
+  }
+  return null;
+}
+function hasStartedSuccessEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return false;
+  const started = latestMatching(activity, [names.started]);
+  const success = latestMatching(activity, names.success);
+  if (!started || !success) return false;
+  return createdAtMs(success) > createdAtMs(started);
+}
+function reintentandoEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return null;
+  const started = latestMatching(activity, [names.started]);
+  const failed = latestMatching(activity, [names.failed]);
+  if (!started || !failed) return null;
+  if (!(createdAtMs(started) > createdAtMs(failed))) return null;
+  return { started, failed, cause: shortCause(detailsText(failed)) };
+}
+function failedEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return null;
+  const failed = latestMatching(activity, [names.failed]);
+  if (!failed) return null;
+  const started = latestMatching(activity, [names.started]);
+  const startedAt = started ? createdAtMs(started) : -1;
+  const failedAt = createdAtMs(failed);
+  if (started && startedAt > failedAt) return null;
+  const success = latestMatching(activity, names.success);
+  if (success && createdAtMs(success) > failedAt) return null;
+  return { failed, cause: shortCause(detailsText(failed)) };
+}
+function activityForRp(activity, rpKey, projectName) {
+  if (!activity) return [];
+  const key = String(rpKey);
+  if (Array.isArray(activity)) {
+    const list = activity.filter(Boolean);
+    if (list.length === 0) return [];
+    const explicitlyScoped = list.filter((entry) => hasExplicitRpMatch(entry, key));
+    if (explicitlyScoped.length > 0) return explicitlyScoped;
+    const hasScopeFields = list.some((entry) => hasAnyScopeField(entry));
+    if (!hasScopeFields) return list;
+    if (!projectName) return [];
+    return list.filter((entry) => {
+      if (typeof entry.path === "string" && entry.path.length > 0) return entry.path === projectName;
+      if (typeof entry.project_name === "string" && entry.project_name.length > 0) return entry.project_name === projectName;
+      return false;
+    });
+  }
+  if (typeof activity === "object") {
+    const scoped = activity[key] ?? activity[rpKey];
+    return Array.isArray(scoped) ? scoped.filter(Boolean) : [];
+  }
+  return [];
+}
+function hasExplicitRpMatch(entry, key) {
+  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of fields) {
+    const value = entry?.[field];
+    if (value != null && String(value) === key) return true;
+  }
+  return false;
+}
+function hasAnyScopeField(entry) {
+  if (!entry) return false;
+  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of fields) {
+    if (entry[field] != null) return true;
+  }
+  return Boolean(entry.path || entry.project_name);
+}
+function resolveRowStatus(status, activity, actionResult) {
+  if (status === "subiendo") return result("subiendo");
+  if (status === "bajando") return result("bajando");
+  if (status === "reintentando") {
+    return result("reintentando", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+  }
+  if (status === "completado") return result("completado");
+  if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+  if (status === "neutral") return result("neutral");
+  if (status === "iniciando") return result("iniciando");
+  if (status === "parked") return result("parked");
+  if (status === "applied") return result("applied");
+  if (status === "rejected") return result("rejected");
+  if (status === "expired") return result("expired");
+  if (status === "dismissed") return result("dismissed");
+  if (status === "idle") return result("idle");
+  const st = status && typeof status === "object" ? status : { phase: status };
+  const phase = st.phase;
+  const phaseSupported2 = phase === PUSH_PHASE || phase === PULL_PHASE;
+  const phaseExplicitlyUnsupported = phase != null && phase !== "" && !phaseSupported2;
+  const relevantActivity = activityList(activity);
+  const TERMINAL_STATUSES = /* @__PURE__ */ new Set([
+    "iniciando",
+    "parked",
+    "applied",
+    "rejected",
+    "expired",
+    "dismissed",
+    "idle"
+  ]);
+  if (typeof st.status === "string" && TERMINAL_STATUSES.has(st.status)) return result(st.status);
+  if (phaseExplicitlyUnsupported) return result("neutral");
+  if (st.active === true) {
+    if (!phaseSupported2) return result("neutral");
+    const retry = reintentandoEvidence(relevantActivity, phase);
+    if (retry) return result("reintentando", retry.cause);
+    const failed = failedEvidence(relevantActivity, phase);
+    if (failed) return result("fallido", failed.cause);
+    return result(phase === PUSH_PHASE ? "subiendo" : "bajando");
+  }
+  if (st.active === false) {
+    const phaseForEvidence = phaseSupported2 ? phase : null;
+    const resultPositiveAck = hasPositiveAck(
+      actionResult,
+      Boolean(actionResult && typeof actionResult === "object" && actionResult.numeric2xxMeansCompletion === true)
+    );
+    const ackAtMs = resultAtMs(actionResult);
+    const successAtMs = phaseForEvidence ? latestSuccessAtMs(relevantActivity, phaseForEvidence) : null;
+    if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
+      return result("completado");
+    }
+    if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+      if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
+        return result("completado");
+      }
+    }
+    if (phaseForEvidence) {
+      const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
+      if (retry) return result("reintentando", retry.cause);
+      const failed = failedEvidence(relevantActivity, phaseForEvidence);
+      if (failed) return result("fallido", failed.cause);
+    } else {
+      const failed = latestFailureAnyPhase(relevantActivity);
+      if (failed) return result("fallido", failed.cause);
+    }
+    return result("fallido", transferFailureCause(st, actionResult));
+  }
+  if (actionResult && actionResult.error && st.active !== false) {
+    return result("fallido", transferFailureCause(st, actionResult));
+  }
+  return result("neutral");
+}
+function actionResultCause(actionResult) {
+  if (!actionResult || typeof actionResult !== "object") return FALLBACK_CAUSE;
+  const raw = actionResultError(actionResult) || actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "";
+  return shortCause(raw, FALLBACK_CAUSE);
+}
+function statusPayloadCause(status) {
+  if (!status || typeof status !== "object") return "";
+  const raw = status.cause ?? status.error ?? status.message ?? status.reason ?? status.detail ?? status.details ?? "";
+  if (typeof raw === "boolean" || typeof raw === "number") return "";
+  return shortCause(raw, "");
+}
+function transferFailureCause(status, actionResult) {
+  return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
+}
+function latestFailureAnyPhase(activity) {
+  const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
+  if (!failed) return null;
+  return { failed, cause: shortCause(detailsText(failed)) };
+}
+function buildTransferRows(state, projects2, activity, dismissedSet) {
+  const source = state && typeof state === "object" ? state : {};
+  const rows = [];
+  const hidden = dismissedSet === void 0 ? dismissed : dismissedSet;
+  for (const [rpKey, st] of Object.entries(source)) {
+    if (!st) continue;
+    if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
+    const parsed = parseTransferStoreKey(rpKey);
+    const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
+    const src = parsed.source || st.source || "";
+    const dirRaw = parsed.direction || st.direction || "";
+    const sessionID = parsed.session_id || st.session_id || "";
+    let phase = st.phase;
+    if (!phase && dirRaw === "upload") phase = PUSH_PHASE;
+    else if (!phase && dirRaw === "download") phase = PULL_PHASE;
+    let direction = "neutral";
+    if (phase === PUSH_PHASE || dirRaw === "push" || dirRaw === "upload") direction = "subiendo";
+    else if (phase === PULL_PHASE || dirRaw === "pull" || dirRaw === "download") direction = "bajando";
+    const bytes = toFiniteNumber(st.bytes);
+    const total = toFiniteNumber(st.total);
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
+    const name = st.project_name || projectNameFor(parsed.rpId, projects2) || "";
+    const scopedActivity = activityForRp(activity, parsed.rpId, name);
+    const actionResult = st.actionResult || st.action_result || null;
+    const resolved = resolveRowStatus(st, scopedActivity, actionResult);
+    if (st.active === false && resolved.status === "completado") {
+    }
+    const renderedStatus = resolved.status;
+    const renderedCause = resolved.cause;
+    const isActive = st.active === true;
+    const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
+      "parked",
+      "applied",
+      "rejected",
+      "expired",
+      "completado",
+      "fallido",
+      "dismissed",
+      "idle"
+    ]);
+    const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
+    rows.push({
+      id: rpKey,
+      rpId,
+      name,
+      source: src,
+      direction,
+      // 'subiendo' | 'bajando' | 'neutral'; dirección cruda en session metadata no se inventa
+      session_id: sessionID,
+      transport: st.transport || "",
+      project_name: name,
+      origin: st.origin || "",
+      destination: st.destination || "",
+      server: st.server || "",
+      kind: st.kind || "",
+      staged: Boolean(st.staged),
+      parked: Boolean(st.parked),
+      real_ack: Boolean(st.real_ack),
+      bytes,
+      total,
+      pct,
+      speed: activeByteTransfer ? sampleTransferSpeed(rpKey, st) : NEUTRAL_SPEED,
+      status: renderedStatus,
+      cause: renderedCause,
+      phase: phaseSupported(phase) ? phase : null,
+      active: isActive
+    });
+  }
+  return rows;
+}
+function phaseSupported(phase) {
+  return phase === PUSH_PHASE || phase === PULL_PHASE;
+}
+function parseTransferStoreKey(key) {
+  const parts = String(key).split("|");
+  return {
+    rpId: parts[0],
+    source: parts[1] || "",
+    direction: parts[2] || "",
+    session_id: parts[3] || ""
+  };
+}
+function sourceDisplayLabel(source) {
+  const labels = {
+    server_push: "servidor",
+    bridge: "bridge",
+    sync: "sync",
+    inbox: "bandeja",
+    upload: "carga",
+    download: "descarga"
+  };
+  return labels[source] || source;
+}
+function formatSpeed(current, previous, nowMs) {
+  void nowMs;
+  if (!current || !previous || typeof current !== "object" || typeof previous !== "object") {
+    return NEUTRAL_SPEED;
+  }
+  const currentBytes = finiteNumberOrNull(current.bytes);
+  const previousBytes = finiteNumberOrNull(previous.bytes);
+  if (currentBytes === null || previousBytes === null) return NEUTRAL_SPEED;
+  const currentUpdatedMs = sampleUpdatedMs(current);
+  const previousUpdatedMs = sampleUpdatedMs(previous);
+  if (currentUpdatedMs === null || previousUpdatedMs === null) return NEUTRAL_SPEED;
+  const dtMs = currentUpdatedMs - previousUpdatedMs;
+  const deltaBytes = currentBytes - previousBytes;
+  if (!Number.isFinite(dtMs) || !Number.isFinite(deltaBytes)) return NEUTRAL_SPEED;
+  if (dtMs <= 0 || deltaBytes < 0) return NEUTRAL_SPEED;
+  if (samplePhase(current) !== samplePhase(previous)) return NEUTRAL_SPEED;
+  if (sampleStarted(current) !== sampleStarted(previous)) return NEUTRAL_SPEED;
+  const rateBytesPerSecond = deltaBytes / (dtMs / 1e3);
+  if (!Number.isFinite(rateBytesPerSecond) || rateBytesPerSecond < 0) return NEUTRAL_SPEED;
+  return formatSpeedBytes(rateBytesPerSecond) + "/s";
+}
+var speedSamples = /* @__PURE__ */ new Map();
+function sampleTransferSpeed(rpId, currentStatus) {
+  const key = String(rpId);
+  const current = speedSampleFromStatus(currentStatus);
+  if (!current) {
+    speedSamples.delete(key);
+    return NEUTRAL_SPEED;
+  }
+  const previous = speedSamples.get(key) || null;
+  if (previous && current.updatedMs === previous.updatedMs && current.bytes === previous.bytes && current.phase === previous.phase && current.started === previous.started) {
+    return previous.speed || NEUTRAL_SPEED;
+  }
+  const resetConditions = Boolean(previous && (current.updatedMs - previous.updatedMs < 0 || current.bytes - previous.bytes < 0 || current.phase !== previous.phase || current.started !== previous.started));
+  if (resetConditions) speedSamples.delete(key);
+  const speed = formatSpeed(current, previous, void 0);
+  speedSamples.set(key, { ...current, speed });
+  return speed;
+}
+function speedSampleFromStatus(status) {
+  if (!status || typeof status !== "object") return null;
+  const bytes = finiteNumberOrNull(status.bytes);
+  const updatedMs = sampleUpdatedMs(status);
+  if (bytes === null || updatedMs === null) return null;
+  return {
+    bytes,
+    updatedMs,
+    phase: samplePhase(status),
+    started: sampleStarted(status),
+    speed: NEUTRAL_SPEED
+  };
+}
+function finiteNumberOrNull(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+function sampleUpdatedMs(sample) {
+  if (!sample || typeof sample !== "object") return null;
+  const explicit = sample.updatedMs ?? sample.updated_ms ?? sample.updatedAtMs ?? sample.updated_at_ms;
+  if (explicit != null && explicit !== "") {
+    const explicitNumber = Number(explicit);
+    if (Number.isFinite(explicitNumber)) return explicitNumber;
+  }
+  const raw = sample.updatedMs ?? sample.updated ?? sample.updated_at ?? sample.updatedAt;
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const text = String(raw).trim();
+  if (!text) return null;
+  if (/^[+-]?(?:\d+|\d*\.\d+)$/.test(text)) {
+    const numeric = Number(text);
+    return Number.isFinite(numeric) ? numeric : null;
+  }
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function samplePhase(sample) {
+  return sample && sample.phase != null ? String(sample.phase) : "";
+}
+function sampleStarted(sample) {
+  if (!sample || typeof sample !== "object") return "";
+  const raw = sample.started ?? sample.started_at ?? sample.startedAt ?? sample.startedMs ?? "";
+  if (raw == null || raw === "") return "";
+  return String(raw);
+}
+function formatSpeedBytes(bytesPerSecond) {
+  if (bytesPerSecond === 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
+  if (!Number.isFinite(i)) i = 0;
+  i = Math.max(0, Math.min(i, sizes.length - 1));
+  const scaled = bytesPerSecond / Math.pow(k, i);
+  const value = parseFloat(scaled.toFixed(2));
+  if (value === 0 && scaled > 0) return "< 1 B";
+  return value + " " + sizes[i];
+}
+function _resetTransferPanelForTests() {
+  dismissed.clear();
+  speedSamples.clear();
+}
+
+// web/static/features/sync/transfer-actions.js
+async function pushRemoteChanges(id, deps) {
+  const ok = await deps.ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
+  if (!ok) {
+    deps.renderTransferPanelState(deps.transferStore.state);
+    return;
+  }
+  deps.showTransferToast(id, "push");
+  let transferResult = null;
+  try {
+    const changes = await collectLocalChanges(id, deps);
+    const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: deps.abortSignal });
+    if (pushResp.ok) {
+      const data = await pushResp.json().catch(() => ({}));
+      const count = data.count != null ? data.count : changes ? changes.length : 0;
+      const stateLabel = deps.getParkingStateLabel({ ...data, state: data.state || "parked" });
+      deps.showToast(`${count} cambios: ${stateLabel}`, "info");
+      transferResult = {
+        status: pushResp.status,
+        httpStatus: pushResp.status,
+        phase: "push",
+        responseStatus: typeof data.status === "string" ? data.status : ""
+      };
+      if ((deps.pushResponseIndicatesCompletion || pushResponseIndicatesCompletion)(pushResp, data)) transferResult.ok = true;
+      await deps.loadRemoteProjects();
+      await deps.refreshPendingState();
+    } else {
+      const err = await pushResp.json().catch(() => ({}));
+      transferResult = {
+        error: err.error || pushResp.statusText || String(pushResp.status || ""),
+        status: pushResp.status,
+        httpStatus: pushResp.status,
+        phase: "push"
+      };
+      deps.showToast("Error al enviar: " + (err.error || pushResp.status), "error");
+    }
+  } catch (e) {
+    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  } finally {
+    await deps.hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
+  }
+}
+async function pullRemoteChanges(id, deps) {
+  deps.showTransferToast(id, "pull");
+  let transferResult = null;
+  try {
+    const resp = await deps.api(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0, signal: deps.abortSignal });
+    if (resp.ok) {
+      transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
+      const data = await resp.json();
+      deps.showToast(data.message || "Proyecto actualizado", "success");
+      if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
+        deps.showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
+      }
+      try {
+        deps.showSyncCompletedToast("pull", id);
+      } catch (e) {
+      }
+      await deps.loadRemoteProjects();
+      deps.emitIncomingChanges(id, []);
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      transferResult = {
+        error: err.error || resp.statusText || String(resp.status || ""),
+        status: resp.status,
+        httpStatus: resp.status,
+        phase: "pull"
+      };
+      deps.showToast("Error al actualizar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  } finally {
+    deps.hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
+  }
+}
+async function restoreBackup(id, projectId, deps) {
+  if (!await deps.ConfirmationModal.show("Restaurar esta copia sobre el archivo actual?")) return;
+  try {
+    const resp = await deps.api("/api/remote-projects/backups/restore", {
+      method: "POST",
+      body: JSON.stringify({ id })
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      deps.showToast(data.message || "Copia restaurada", "success");
+      await deps.loadBackupList(projectId);
+      await deps.loadRemoteProjects();
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      deps.showToast("Error al restaurar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function downloadBackup(id, deps) {
+  try {
+    const resp = await deps.api(`/api/remote-projects/backups/download?id=${id}`);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      deps.showToast("Error al descargar: " + (err.error || resp.status), "error");
+      return;
+    }
+    const blob = await resp.blob();
+    const disposition = resp.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^";]+)"?/);
+    const filename = match ? match[1] : `backup-${id}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function cancelParkingEntry(id, source, deps) {
+  const numericId = typeof id === "number" ? id : parseInt(id, 10);
+  if (!Number.isFinite(numericId) || numericId <= 0) {
+    deps.showToast("No se pudo cancelar el env\xEDo", "error");
+    return;
+  }
+  try {
+    const resp = await deps.api("/api/parking/cancel", {
+      method: "POST",
+      body: JSON.stringify({ id: numericId, source })
+    });
+    if (!resp || !resp.ok) {
+      const err = resp ? await resp.json().catch(() => ({})) : {};
+      deps.showToast(err.error || "No se pudo cancelar el env\xEDo", "error");
+      return;
+    }
+    deps.showToast("Env\xEDo cancelado", "success");
+    deps.loadPendingShipments();
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n al cancelar", "error");
+  }
+}
+async function deleteBackup(id, projectId, deps) {
+  if (!await deps.ConfirmationModal.show("Borrar esta copia de seguridad?")) return;
+  try {
+    const resp = await deps.api("/api/remote-projects/backups/delete", {
+      method: "POST",
+      body: JSON.stringify({ id })
+    });
+    if (resp.ok) {
+      deps.showToast("Copia borrada", "success");
+      await deps.loadBackupList(projectId);
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      deps.showToast("Error al borrar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+function pushResponseIndicatesCompletion(pushResp, data) {
+  if (!pushResp || pushResp.ok !== true) return false;
+  const responseStatus = Number(pushResp.status || 0);
+  if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
+  if (responseStatus === 202) return false;
+  const payload = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  if (payload.status === "queued") return false;
+  if (payload.error) return false;
+  if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
+  if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
+  if (payload.push_completed === true || payload.completed === true) return true;
+  if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
+  return responseStatus === 200;
+}
+async function collectLocalChanges(remoteId, deps = {}) {
+  if (!deps || typeof deps.api !== "function") {
+    throw new TypeError("[transfer-actions] missing required dep: api");
+  }
+  try {
+    const resp = await deps.api(`/api/remote-projects/${remoteId}/local-changes`);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return data.changes || [];
+  } catch (e) {
+    console.warn("[collectLocalChanges] failed:", e);
+    return [];
+  }
+}
+
+// web/static/features/sync/sync-toast-setting.js
+function parseSilencedResponse(data) {
+  if (!data) return false;
+  if (data.silenced === true) return true;
+  const v = data.value;
+  if (typeof v === "string") {
+    return v === "1" || v.toLowerCase() === "true";
+  }
+  if (typeof v === "boolean") return v === true;
+  return false;
+}
+function buildSilencedBody(enabled) {
+  if (typeof enabled === "string") {
+    return { silenced: enabled === "1" || enabled.toLowerCase() === "true" };
+  }
+  return { silenced: !!enabled };
+}
+function mergeSilencedState(current, response) {
+  return parseSilencedResponse(response);
+}
+
+// web/static/features/projects/extension-rules-settings.js
+var EXTENSION_RULES_ENDPOINT = "/api/settings/extension-rules";
+var APP_RULES = ["persistent", "project"];
+var APP_RULE_LABELS = {
+  persistent: "Persistente",
+  project: "Proyecto"
+};
+var VALID_EXT = /^\.[A-Za-z0-9_-]{1,15}$/;
+function normalizeExt(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  return VALID_EXT.test(value) ? value : null;
+}
+function normalizeAppRule(raw) {
+  return APP_RULES.includes(raw) ? raw : null;
+}
+function parseRulesResponse(data) {
+  const source = data && data.rules || data || {};
+  const rules = {};
+  Object.keys(source).forEach((rawExt) => {
+    const rule = normalizeAppRule(source[rawExt]);
+    const ext = normalizeExt(rawExt);
+    if (rule && ext) rules[ext] = rule;
+  });
+  return rules;
+}
+function buildRulesBody(rules) {
+  return { rules: parseRulesResponse(rules) };
+}
+function escapeHtml(value) {
+  const div = document.createElement("div");
+  div.textContent = String(value ?? "");
+  return div.innerHTML;
+}
+function extensionRulesControlHtml(rules = {}) {
+  const entries = parseRulesResponse(rules);
+  const rows = Object.keys(entries).sort().map((ext) => `
+        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
+            <code>${escapeHtml(ext)}</code>
+            <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[entries[ext]])}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
+        </li>`).join("");
+  return `<div class="net-status-block" id="app-extension-rules-block">
+    <div class="net-status-row"><span class="net-status-label">Reglas por extensi\xF3n (aplicaci\xF3n)</span></div>
+    <div class="net-status-detail u-flex-wrap u-gap-2">
+        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="Extensi\xF3n (por ejemplo .MP4)" maxlength="16">
+        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="Regla">
+            ${APP_RULES.map((rule) => `<option value="${rule}">${APP_RULE_LABELS[rule]}</option>`).join("")}
+        </select>
+        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">A\xF1adir regla</button>
+    </div>
+    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || '<li class="text-secondary">Sin reglas globales</li>'}</ul>
+    <p class="text-secondary text-xs mt-1">Ejemplo: <code>.MP4</code> \u2192 Persistente hace que todos los v\xEDdeos de esa extensi\xF3n se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.</p>
+</div>`;
+}
+function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
+  let confirmed = parseRulesResponse(initial);
+  function paint(rules) {
+    confirmed = parseRulesResponse(rules);
+    const list = root && root.querySelector("#app-rules-list");
+    if (!list) return;
+    const entries = Object.keys(confirmed).sort();
+    list.innerHTML = entries.length ? entries.map((ext) => `
+                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
+                    <code>${escapeHtml(ext)}</code>
+                    <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[confirmed[ext]])}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
+                </li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+  }
+  async function save(next) {
+    try {
+      const resp = await api2(EXTENSION_RULES_ENDPOINT, {
+        method: "POST",
+        body: JSON.stringify(buildRulesBody(next))
+      });
+      if (!resp || !resp.ok) {
+        paint(confirmed);
+        if (onError) onError("save");
+        return null;
+      }
+      paint(parseRulesResponse(await resp.json()));
+      if (onSaved) onSaved();
+      return confirmed;
+    } catch (e) {
+      paint(confirmed);
+      if (onError) onError("save");
+      return null;
+    }
+  }
+  return {
+    async load() {
+      try {
+        const resp = await api2(EXTENSION_RULES_ENDPOINT);
+        if (!resp || !resp.ok) return confirmed;
+        paint(parseRulesResponse(await resp.json()));
+        return confirmed;
+      } catch (e) {
+        if (onError) onError("load");
+        return confirmed;
+      }
+    },
+    add(rawExt, rawRule) {
+      const ext = normalizeExt(rawExt);
+      const rule = normalizeAppRule(rawRule);
+      if (!ext || !rule) {
+        if (onError) onError("invalid");
+        return Promise.resolve(null);
+      }
+      const next = { ...confirmed, [ext]: rule };
+      return save(next);
+    },
+    remove(ext) {
+      const next = { ...confirmed };
+      delete next[normalizeExt(ext) || ext];
+      return save(next);
+    },
+    get confirmed() {
+      return confirmed;
+    }
+  };
+}
+
+// web/static/lib/escape.js
+function escapeText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeHtml2(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// web/static/features/sync/parking-view.js
+var CANCELLABLE_SOURCES = /* @__PURE__ */ new Set(["pending_inbox", "bridge_queues", "owner_push", "server_pending"]);
+var CANCELLABLE_STATES = /* @__PURE__ */ new Set(["parked", "delivered"]);
+var COLLAB_PIPELINE_LABELS = {
+  // Etapa 1: server_pending (to_authority)
+  "server_pending:to_authority": "Enviando al servidor...",
+  // Etapa 2: bridge_queues (to_authority)
+  "bridge_queues:to_authority": "En servidor, enviando al propietario",
+  // Etapa 3: incoming_changes (pending/review)
+  "incoming_changes:pending": "Preparado para revisi\xF3n por el propietario",
+  // Etapa 4: incoming_changes (accepted/rejected/superseded)
+  "incoming_changes:done": "Aprobado/Rechazado por el propietario"
+};
+var COLLAB_PIPELINE_BADGES = {
+  "server_pending:to_authority": "badge-warning",
+  "bridge_queues:to_authority": "badge-success",
+  "incoming_changes:pending": "badge-primary",
+  "incoming_changes:done": "badge-success"
+};
+var MEMBER_ADDED_LABEL = "Se ha unido un miembro";
+function memberAddedLabel(memberName) {
+  const nombre = typeof memberName === "string" ? memberName.trim() : "";
+  if (!nombre) return MEMBER_ADDED_LABEL;
+  return `${escapeHtml2(nombre)} se ha unido a tu proyecto`;
+}
+function isCancellableCollabStage(entry) {
+  if (!entry || !entry.source) return false;
+  const source = entry.source;
+  const direction = entry.direction;
+  const status = entry.review_status || entry.raw_status || entry.state;
+  if (source === "server_pending" && direction === "to_authority") return true;
+  if (source === "bridge_queues" && direction === "to_authority") return true;
+  return false;
+}
+function parkingCancelButtonHtml(entry, escapeHtml3) {
+  if (!entry || !isCancellableCollabStage(entry)) return "";
+  const id = entry.raw_id ?? entry.id ?? "";
+  const numericId = Number(id);
+  if (!Number.isFinite(numericId) || numericId <= 0) return "";
+  const source = escapeHtml3(String(entry.source));
+  const stage = entry.source === "server_pending" ? "server_pending" : "bridge_queues";
+  const stageAttr = escapeHtml3(stage);
+  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="Cancelar env\xEDo en etapa ${stage}">Cancelar</button>`;
+}
+function isCancellableParkingEntry(source, state) {
+  return CANCELLABLE_SOURCES.has(source) && CANCELLABLE_STATES.has(state);
+}
+function getParkingDirectionLabel(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  if (entry.direction === "to_authority") return "Hacia la autoridad";
+  if (entry.direction === "to_collaborator") return "Hacia el colaborador";
+  return "";
+}
+function getParkingEntryLabel(entry) {
+  const direction = getParkingDirectionLabel(entry);
+  const state = getParkingStateLabel(entry);
+  return [direction, state].filter(Boolean).join(" \xB7 ");
+}
+function getParkingSourceBadge(entry) {
+  if (!entry || typeof entry !== "object") return "badge-secondary";
+  const state = canonicalState(entry);
+  if (!state) return entry.source ? "badge-warning" : "badge-secondary";
+  if (state === "applied") return "badge-success";
+  if (state === "rejected" || state === "expired") return "badge-danger";
+  return "badge-warning";
+}
+var CHANGE_STATE_LABELS = Object.freeze({
+  draft: "Borrador en el espacio de trabajo",
+  parked: "En la cola del custodio, pendiente de decisi\xF3n",
+  approved: "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
+  applied: "En el \xE1rbol can\xF3nico del custodio",
+  rejected: "Rechazado por la autoridad; el workspace conserva la copia",
+  expired: "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n"
+});
+var DELIVERY_QUALIFIER = "enviado";
+var APPLYING_QUALIFIER = "en aplicaci\xF3n";
+function canonicalState(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  const raw = typeof entry.state === "string" ? entry.state : typeof entry.status === "string" ? entry.status : "";
+  return Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, raw) ? raw : "";
+}
+function isDeliveryAck(entry) {
+  return entry.status === 202 || entry.httpStatus === 202 || entry.state === "delivered" || entry.acked === true;
+}
+function isApplyingAck(entry) {
+  if (canonicalState(entry) !== "applied") return false;
+  const appliedAt = entry.applied_at ?? entry.appliedAt;
+  const hasAppliedAt = appliedAt != null && String(appliedAt).trim() !== "";
+  return hasAppliedAt || entry.appliedAck === true || entry.applying === true || entry.applied === true;
+}
+function getParkingStateLabel(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  const state = canonicalState(entry);
+  const acked = isDeliveryAck(entry);
+  const effective = state || (acked ? "parked" : "");
+  if (!effective) return "";
+  const label = CHANGE_STATE_LABELS[effective];
+  let result2 = label;
+  if (effective === "applied" && isApplyingAck(entry)) result2 += ` \xB7 ${APPLYING_QUALIFIER}`;
+  if (acked) result2 += ` \xB7 ${DELIVERY_QUALIFIER}`;
+  return result2;
+}
+function resolveAuthorLabel(change) {
+  if (!change || typeof change !== "object") return "Colaborador";
+  const pick = (v) => typeof v === "string" ? v.trim() : "";
+  return pick(change.author_display_name) || pick(change.author_did) || "Colaborador";
+}
+function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs) {
+  const list = Array.isArray(pendingMemberships) ? pendingMemberships : [];
+  const approved = new Set((Array.isArray(approvedDIDs) ? approvedDIDs : []).map((d) => normalizeDidKey(String(d))));
+  const norm = (v) => normalizeDidKey(typeof v === "string" ? v : "");
+  const recompute = Array.isArray(parkingRows);
+  const parked = recompute ? parkingRows.filter(Boolean) : [];
+  const result2 = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== "object") continue;
+    const did = typeof entry.did === "string" ? entry.did : "";
+    const key = norm(did);
+    if (!key || approved.has(key)) continue;
+    let count = Number(entry.pending_count);
+    let changeIds = Array.isArray(entry.change_ids) ? entry.change_ids : [];
+    if (recompute) {
+      const ids = parked.filter((p) => norm(p.author_did || p.authorDID || "") === key).map((p) => p.change_id ?? p.id ?? p.ChangeID).filter((v) => v != null);
+      count = ids.length;
+      changeIds = ids;
+    }
+    if (!Number.isFinite(count) || count <= 0) {
+      count = Number(entry.pending_count) || 0;
+    }
+    if (count <= 0 && changeIds.length === 0) continue;
+    result2.push({
+      did,
+      count: count || changeIds.length,
+      changeIds,
+      label: `${count || changeIds.length} cambios pendientes`.replace(/^1 cambios/, "1 cambio")
+    });
+  }
+  return result2;
+}
+function normalizeDidKey(s) {
+  const t = (s || "").trim();
+  const m = t.match(/^did_ed25519_(.*)$/i);
+  return (m ? "did:ed25519:" + m[1] : t).toLowerCase();
+}
+function membershipPendingLinkHtml(summary, escapeHtmlFn) {
+  const esc = escapeHtmlFn || ((s) => String(s));
+  if (!summary || typeof summary !== "object" || !(summary.count > 0)) return "";
+  const label = `${summary.count} cambio${summary.count === 1 ? "" : "s"} pendiente${summary.count === 1 ? "" : "s"}`;
+  const did = typeof summary.did === "string" ? summary.did : "";
+  const title = did ? `Ver membres\xEDa pendiente para ${did}` : "Ver membres\xEDa pendiente";
+  return `<a href="#" class="membership-pending-link" data-did="${esc(did)}" title="${esc(title)}">${esc(label)}</a>`;
+}
+var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
+function getCapacityWarningText(info) {
+  if (!info || typeof info !== "object") return "";
+  if (info.capacity_warning === true || info.can_host === false) return CAPACITY_WARNING_TEXT;
+  return "";
+}
+function renderCapacityWarning(info, escapeFn) {
+  const text = getCapacityWarningText(info);
+  if (!text) return "";
+  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml2;
+  const rawDetail = info && typeof info.message === "string" ? info.message.trim() : "";
+  const detail = rawDetail ? `<span class="capacity-warning-detail">${esc(rawDetail)}</span>` : "";
+  return `<div class="capacity-warning" role="status" data-capacity-warning="true">${esc(text)}${detail}</div>`;
+}
+function renderCancelButton(entry) {
+  if (!entry || !isCancellableParkingEntry(entry.source, entry.state)) {
+    return "";
+  }
+  const id = escapeHtml2(String(entry.raw_id ?? entry.id ?? ""));
+  const source = escapeHtml2(String(entry.source ?? ""));
+  const stage = escapeHtml2(String(entry.source ?? ""));
+  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="Cancelar este envio">Cancelar</button>`;
+}
+var WORKSPACE_COPY_LABELS = Object.freeze({
+  copy: "Copia",
+  pending: "Pendiente de decisi\xF3n de la autoridad",
+  sent: "enviado",
+  applied: "aplicado"
+});
+function isWorkspaceCopia(entry) {
+  if (!entry || typeof entry !== "object") return false;
+  return entry.rejected === true || entry.state === "rejected" || entry.decision === "cancel" || entry.decision === "rejected";
+}
+function getWorkspaceCopyLabel(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  if (isWorkspaceCopia(entry)) return WORKSPACE_COPY_LABELS.copy;
+  if (entry.state === "applied") return WORKSPACE_COPY_LABELS.applied;
+  if (entry.state === "delivered" || entry.acked === true) return WORKSPACE_COPY_LABELS.sent;
+  return WORKSPACE_COPY_LABELS.pending;
+}
+function renderWorkspaceCopiaRow(entry, escapeFn) {
+  if (!isWorkspaceCopia(entry)) return "";
+  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml2;
+  const id = esc(String(entry.raw_id ?? entry.id ?? ""));
+  const path = esc(String(entry.path ?? entry.original_path ?? ""));
+  const label = esc(getWorkspaceCopyLabel(entry));
+  return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-id="${id}" data-path="${path}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
+}
+
+// web/static/features/server/join-mode-check.js
+function decideJoinMode(payload, targetHealth) {
+  if (!payload?.server_url) {
+    return { allow: true, message: null };
+  }
+  if (!targetHealth) {
+    return { allow: true, message: null };
+  }
+  if (targetHealth.server_mode !== true) {
+    return { allow: true, message: null };
+  }
+  const projectId = Number(payload?.project_id);
+  if (projectId > 0) {
+    return { allow: true, level: "info", message: "Destino en modo servidor. Continuando con la uni\xF3n al proyecto..." };
+  }
+  return { allow: false, level: "warning", message: "Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto." };
+}
+
+// web/static/ui/toast.js
+var ICONS = {
+  success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
+  error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+};
+var TITLES = {
+  success: "\xC9xito",
+  error: "Error",
+  warning: "Advertencia",
+  info: "Informaci\xF3n"
+};
+function showToast2(message, type = "info", title = "", duration = 4e3) {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  const resolvedType = ICONS[type] ? type : "info";
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${resolvedType}`;
+  if (resolvedType === "error") {
+    toast.setAttribute("role", "alert");
+    toast.setAttribute("aria-live", "assertive");
+  } else {
+    toast.setAttribute("aria-live", "polite");
+  }
+  toast.innerHTML = `
+        <span class="toast-icon" aria-hidden="true">${ICONS[resolvedType]}</span>
+        <div class="toast-content">
+            <div class="toast-title">${escapeText(title || TITLES[resolvedType])}</div>
+            <div class="toast-message">${escapeText(message)}</div>
+        </div>
+        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
+    `;
+  container.appendChild(toast);
+  if (duration > 0) {
+    setTimeout(() => {
+      toast.style.animation = "toast-out 0.3s ease forwards";
+      setTimeout(() => toast.remove(), 300);
+    }, duration);
+  }
+}
+var showSuccess = (message, title = "", duration = 4e3) => showToast2(message, "success", title, duration);
+var showError = (message, title = "", duration = 4e3) => showToast2(message, "error", title, duration);
+var showWarning = (message, title = "", duration = 4e3) => showToast2(message, "warning", title, duration);
+var showInfo = (message, title = "", duration = 4e3) => showToast2(message, "info", title, duration);
+function dismissToasts() {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  container.querySelectorAll(".toast").forEach((t) => t.remove());
+}
+
+// web/static/ui/modal-dropdown.js
+var previousActiveElement = null;
+function trapFocus(element) {
+  previousActiveElement = document.activeElement;
+  const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+  const focusable = Array.from(element.querySelectorAll(focusableSelectors));
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  function handler(e) {
+    if (e.key === "Tab") {
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+    if (e.key === "Escape") {
+      closeModalFromElement(element);
+    }
+  }
+  element._trapHandler = handler;
+  element.addEventListener("keydown", handler);
+  if (!element.contains(document.activeElement)) {
+    try {
+      first.focus();
+    } catch (e) {
+    }
+  }
+}
+function releaseFocusTrap(element) {
+  if (element && element._trapHandler) {
+    element.removeEventListener("keydown", element._trapHandler);
+    element._trapHandler = null;
+  }
+}
+function restoreFocus() {
+  if (previousActiveElement && typeof previousActiveElement.focus === "function") {
+    try {
+      previousActiveElement.focus();
+    } catch (e) {
+    }
+  }
+  previousActiveElement = null;
+}
+function closeModalFromElement(modal) {
+  releaseFocusTrap(modal);
+  modal.classList.remove("active");
+  const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
+  const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
+  if (triggerId) {
+    const trigger = document.getElementById(triggerId);
+    if (trigger) {
+      trigger.focus();
+      return;
+    }
+  }
+  restoreFocus();
+}
+function closeModal(id) {
+  const modal = document.getElementById(id);
+  if (!modal) return;
+  closeModalFromElement(modal);
+}
+function toggleDropdown(id) {
+  const container = document.getElementById(id);
+  if (!container) return;
+  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
+  if (!menu || typeof menu.showPopover !== "function") return;
+  const trigger = container.querySelector('[aria-controls="' + menu.id + '"]');
+  const opening = !menu.matches(":popover-open");
+  document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => {
+    if (m !== menu) m.hidePopover();
+  });
+  if (opening) {
+    if (trigger) menu.showPopover({ source: trigger });
+    else menu.showPopover();
+    if (trigger) trigger.setAttribute("aria-expanded", "true");
+    if (id === "new-project-dropdown") syncMenuConnectionState();
+  } else {
+    menu.hidePopover();
+    if (trigger) trigger.setAttribute("aria-expanded", "false");
+  }
+}
+function setupDropdowns() {
+  document.querySelectorAll(".dropdown-menu[popover]").forEach((menu) => {
+    const trigger = document.querySelector('[aria-controls="' + menu.id + '"]');
+    if (!trigger) return;
+    menu.addEventListener("beforetoggle", (e) => {
+      if (e.newState === "open") trigger.setAttribute("aria-expanded", "true");
+    });
+    menu.addEventListener("toggle", (e) => {
+      if (e.newState === "closed") {
+        trigger.setAttribute("aria-expanded", "false");
+        trigger.focus();
+      }
+    });
+  });
+}
+function syncMenuConnectionState() {
+  const menuState = document.getElementById("menu-connection-state");
+  const topText = document.getElementById("topbar-net-status-text");
+  if (!menuState || !topText) return;
+  menuState.textContent = topText.textContent;
+}
+function closeDropdown(id) {
+  const container = document.getElementById(id);
+  if (!container) return;
+  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
+  if (menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
+    menu.hidePopover();
+  }
+}
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".dropdown")) {
+    document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => m.hidePopover());
+  }
+});
+
+// web/static/ui/render-helpers.js
+function formatBytes(bytes) {
+  if (bytes === 0) return "0 B";
+  const k = 1024, sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+function renderEmptyState(options = {}) {
+  const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
+  let html = '<div class="empty-state">';
+  if (icon) html += `<span class="empty-state-icon">${icon}</span>`;
+  html += `<span>${message}</span>`;
+  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${hint}</span>`;
+  if (action) {
+    const cls = action.variant === "primary" ? "btn btn-primary" : "btn btn-outline";
+    const actionAttr = action.dataAction ? ` data-action="${action.dataAction}"` : ` onclick="${action.onclick}"`;
+    html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${action.text}</button></span>`;
+  }
+  html += "</div>";
+  if (colspan) return `<tr><td colspan="${colspan}">${html}</td></tr>`;
+  return html;
+}
+function renderSkeletonTable(rows = 5, cols = 4) {
+  let html = "";
+  for (let r = 0; r < rows; r++) {
+    html += '<tr class="skeleton-table-row">';
+    for (let c = 0; c < cols; c++) {
+      html += `<td><div class="skeleton skeleton-text" style="width:${60 + Math.random() * 30}%"></div></td>`;
+    }
+    html += "</tr>";
+  }
+  return html;
+}
+function renderSkeletonCards(count = 3) {
+  let html = "";
+  for (let i = 0; i < count; i++) {
+    html += '<div class="dash-card skeleton-card"><div class="skeleton skeleton-text" style="width:70%;height:1.2rem;margin-bottom:var(--space-3);"></div><div class="skeleton skeleton-text" style="width:90%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
+  }
+  return html;
+}
+function renderSkeletonList(items = 5) {
+  let html = "";
+  for (let i = 0; i < items; i++) {
+    html += '<div style="padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border)"><div class="skeleton skeleton-text" style="width:80%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
+  }
+  return html;
+}
+function formatLastChecked(iso) {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const secs = Math.max(0, Math.floor((Date.now() - t) / 1e3));
+  if (secs < 60) return "hace " + secs + " s";
+  if (secs < 3600) return "hace " + Math.floor(secs / 60) + " min";
+  return "hace " + Math.floor(secs / 3600) + " h";
+}
+var CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
+function formatContactActivity(lastPingAt) {
+  if (!lastPingAt) return { text: "Sin datos", active: false };
+  const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 6e4);
+  if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: "activo ahora", active: true };
+  if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
+  return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
+}
+function shortContactDID(did) {
+  const d = did || "";
+  if (d.length <= 28) return d;
+  return d.slice(0, 20) + "\u2026" + d.slice(-6);
+}
+function shortContactURL(url) {
+  const u = url || "";
+  if (u.length <= 28) return u;
+  return u.slice(0, 20) + "\u2026" + u.slice(-6);
+}
+
+// web/static/ui/dialogs.js
+var PromptModal = {
+  _resolve: null,
+  _overlay: null,
+  _triggerId: null,
+  show(message, options = {}) {
+    return new Promise((resolve) => {
+      const { title = "Entrada requerida", placeholder = "", defaultValue = "", confirmText = "Aceptar", cancelText = "Cancelar", inputType = "text" } = options;
+      this.hide();
+      const active = document.activeElement;
+      if (active && active.id) this._triggerId = active.id;
+      else this._triggerId = null;
+      this._resolve = resolve;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal";
+      this._overlay.style.zIndex = "200";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "prompt-title");
+      const contentEl = document.createElement("div");
+      contentEl.className = "modal-content";
+      contentEl.innerHTML = `
+                <h3 id="prompt-title">${escapeHtml2(message)}</h3>
+                <div class="form-group" style="margin-top:var(--space-4);">
+                    <input type="${inputType}" id="prompt-input" class="w-full" placeholder="${escapeHtml2(placeholder)}" value="${escapeHtml2(defaultValue)}" autocomplete="off">
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml2(cancelText)}</button>
+                    <button class="btn btn-primary" data-action="confirm">${escapeHtml2(confirmText)}</button>
+                </div>
+            `;
+      this._overlay.appendChild(contentEl);
+      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
+      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
+      confirmBtn.addEventListener("click", () => {
+        const val = this._overlay.querySelector("#prompt-input").value;
+        this.hide(val);
+      });
+      cancelBtn.addEventListener("click", () => this.hide(null));
+      this._overlay.addEventListener("click", (e) => {
+        if (e.target === this._overlay) this.hide(null);
+      });
+      document.body.appendChild(this._overlay);
+      requestAnimationFrame(() => this._overlay.classList.add("active"));
+      const input = this._overlay.querySelector("#prompt-input");
+      input.focus();
+      input.select();
+      input.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") confirmBtn.click();
+        if (e.key === "Escape") this.hide(null);
+      });
+      trapFocus(this._overlay);
+    });
+  },
+  hide(result2) {
+    if (this._overlay) {
+      releaseFocusTrap(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    if (this._triggerId) {
+      const trigger = document.getElementById(this._triggerId);
+      if (trigger) trigger.focus();
+      this._triggerId = null;
+    }
+    if (this._resolve) {
+      this._resolve(result2 !== void 0 ? result2 : null);
+      this._resolve = null;
+    }
+  }
+};
+var ConfirmationModal = {
+  _resolve: null,
+  _overlay: null,
+  _triggerId: null,
+  show(message, options = {}) {
+    return new Promise((resolve) => {
+      const { title = "Confirmar", confirmText = "Confirmar", cancelText = "Cancelar", variant = "danger", requireInput, inputPlaceholder } = options;
+      this.hide();
+      const active = document.activeElement;
+      if (active && active.id) this._triggerId = active.id;
+      else this._triggerId = null;
+      this._resolve = resolve;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal";
+      this._overlay.style.zIndex = "200";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "confirm-title");
+      const titleEl = document.createElement("div");
+      titleEl.className = "modal-content";
+      let inputHtml = "";
+      if (requireInput) {
+        inputHtml = `
+                    <div class="form-group" style="margin-top:var(--space-4);">
+                        <input type="text" id="confirm-input" class="w-full" placeholder="${escapeHtml2(inputPlaceholder || "")}" autocomplete="off" aria-describedby="confirm-input-hint">
+                        <p id="confirm-input-hint" class="text-secondary text-xs mt-1">Debes escribir exactamente "${escapeHtml2(requireInput)}" para confirmar</p>
+                    </div>
+                `;
+      }
+      titleEl.innerHTML = `
+                <h3 id="confirm-title">${escapeHtml2(title)}</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml2(message)}</p>
+                ${inputHtml}
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml2(cancelText)}</button>
+                    <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? "disabled" : ""}>${escapeHtml2(confirmText)}</button>
+                </div>
+            `;
+      this._overlay.appendChild(titleEl);
+      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
+      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
+      if (!confirmBtn || !cancelBtn) {
+        this._overlay = null;
+        this._resolve(false);
+        this._resolve = null;
+        showToast2("El modal de confirmaci\xF3n fall\xF3 al renderizar", "error");
+        return;
+      }
+      if (requireInput) {
+        const input = this._overlay.querySelector("#confirm-input");
+        input.addEventListener("input", () => {
+          confirmBtn.disabled = input.value !== requireInput;
+        });
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter" && !confirmBtn.disabled) confirmBtn.click();
+          if (e.key === "Escape") this.hide(false);
+        });
+      }
+      confirmBtn.addEventListener("click", () => this.hide(true));
+      cancelBtn.addEventListener("click", () => this.hide(false));
+      this._overlay.addEventListener("click", (e) => {
+        if (e.target === this._overlay) this.hide(false);
+      });
+      document.body.appendChild(this._overlay);
+      requestAnimationFrame(() => {
+        if (this._overlay) this._overlay.classList.add("active");
+      });
+      this._overlay._confirmTimer = setTimeout(() => {
+        if (this._resolve) {
+          showToast2("El modal de confirmaci\xF3n no obtuvo respuesta; se cancel\xF3.", "warning");
+          this.hide(false);
+        }
+      }, 15e3);
+      if (requireInput) {
+        const input = this._overlay.querySelector("#confirm-input");
+        input.focus();
+      } else {
+        confirmBtn.focus();
+      }
+      trapFocus(this._overlay);
+    });
+  },
+  hide(result2) {
+    if (this._overlay) {
+      if (this._overlay._confirmTimer) {
+        clearTimeout(this._overlay._confirmTimer);
+        this._overlay._confirmTimer = null;
+      }
+      releaseFocusTrap(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    if (this._triggerId) {
+      const trigger = document.getElementById(this._triggerId);
+      if (trigger) trigger.focus();
+      this._triggerId = null;
+    }
+    if (this._resolve) {
+      this._resolve(!!result2);
+      this._resolve = null;
+    }
+  }
+};
+
+// web/static/features/sync/pending-invites.js
+function isContactRequestShare(share) {
+  return !!share && Number(share.project_id) === 0 && share.project_name === "Contacto";
+}
+function isOutgoingShare(share) {
+  return !!share && share.direction === "out";
+}
+function isPendingShare(share) {
+  return !!share && (share.status || "pending") === "pending";
+}
+function partitionPendingShares(shares) {
+  const list = Array.isArray(shares) ? shares : [];
+  const pending = list.filter(isPendingShare);
+  return {
+    contactRequests: pending.filter((s) => !isOutgoingShare(s) && isContactRequestShare(s)),
+    incomingProjects: pending.filter((s) => !isOutgoingShare(s) && !isContactRequestShare(s)),
+    outgoing: pending.filter(isOutgoingShare)
+  };
+}
+function outgoingRequestForDid2(shares, did) {
+  const target = String(did || "").trim();
+  if (!target) return null;
+  const list = Array.isArray(shares) ? shares : [];
+  for (const s of list) {
+    if (!isOutgoingShare(s) || !isPendingShare(s)) continue;
+    if (String(s && s.to_did || "").trim() === target) return s;
+  }
+  return null;
+}
+function outgoingStatusChanges(previous, next) {
+  const prev = /* @__PURE__ */ new Map();
+  for (const s of Array.isArray(previous) ? previous : []) {
+    if (isOutgoingShare(s)) prev.set(Number(s.id), s.status || "pending");
+  }
+  const changed = [];
+  for (const s of Array.isArray(next) ? next : []) {
+    if (!isOutgoingShare(s)) continue;
+    const before = prev.get(Number(s.id));
+    const after = s.status || "pending";
+    if (before === "pending" && after !== "pending") changed.push(s);
+  }
+  return changed;
+}
+
+// web/static/features/network/share-card.js
+function pendingShareCardHtml(s, _legacyUnknownSender) {
+  const id = Number(s && s.id || 0) || 0;
+  const fromRaw = String(s && s.from_name || "").trim();
+  const from = escapeText(fromRaw);
+  const senderUnknown = !fromRaw;
+  const isContactRequest = s && (s.isContactRequest || s.project_id === 0 && s.project_name === "Contacto");
+  if (isContactRequest) {
+    const status = String(s && s.status || "pending").toLowerCase();
+    let stateLabel = "Pendiente";
+    let showActions = true;
+    if (status === "accepted") {
+      stateLabel = "Aceptado";
+      showActions = false;
+    } else if (status === "rejected") {
+      stateLabel = "Rechazado";
+      showActions = false;
+    } else if (status === "sent") {
+      stateLabel = "Solicitud enviada";
+      showActions = false;
+    }
+    const fromHtml = senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from;
+    const actions = showActions ? `
+                <div class="dash-card-actions">
+                    <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr(s && s.from_name || "")}" title="Aceptar solicitud" aria-label="Aceptar solicitud">\u2713</button>
+                    <span class="dash-action-sep" aria-hidden="true"></span>
+                    <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar solicitud" aria-label="Rechazar solicitud">\u2717</button>
+                </div>` : "";
+    return `
+            <div class="contact-pending-share contact-request dash-card-head" data-share-id="${id}" style="padding:4px 0;">
+                <div class="dash-card-head-main">
+                    <div class="dash-card-identity">
+                        <span class="contact-pending-share-title" style="font-weight:600;">Solicitud de contacto</span>
+                    </div>
+                    <div class="dash-card-status">
+                        <span>De: ${fromHtml}</span>
+                        <span class="contact-request-state">${escapeText(stateLabel)}</span>
+                    </div>
+                </div>
+                ${actions}
+            </div>`;
+  }
+  const project = escapeText(s && s.project_name || "Proyecto");
+  const folder = escapeText(s && s.folder_path || "");
+  return `
+        <div class="contact-pending-share dash-card-head" data-share-id="${id}" style="padding:4px 0;">
+            <div class="dash-card-head-main">
+                <div class="dash-card-identity">
+                    <span class="contact-pending-share-title" style="font-weight:600;" title="${project}">${project}</span>
+                </div>
+                <div class="dash-card-status">
+                    <span>De: ${senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from}</span>
+                    ${folder ? `<span title="${folder}">${folder}</span>` : ""}
+                </div>
+            </div>
+            <div class="dash-card-actions">
+                <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr(s && s.project_name || "")}" data-from-name="${escapeAttr(s && s.from_name || "")}" title="Aceptar invitaci\xF3n" aria-label="Aceptar invitaci\xF3n">\u2713</button>
+                <span class="dash-action-sep" aria-hidden="true"></span>
+                <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar invitaci\xF3n" aria-label="Rechazar invitaci\xF3n">\u2717</button>
+            </div>
+        </div>`;
+}
+function bindShareCardActions(root, onAccept, onReject) {
+  if (!root || typeof root.querySelectorAll !== "function") return;
+  root.querySelectorAll("[data-accept-share]").forEach((btn) => {
+    btn.addEventListener(
+      "click",
+      () => onAccept(
+        parseInt(btn.dataset.acceptShare, 10) || 0,
+        btn.dataset.projectName || "",
+        btn.dataset.fromName || ""
+      )
+    );
+  });
+  root.querySelectorAll("[data-reject-share]").forEach((btn) => {
+    btn.addEventListener(
+      "click",
+      () => onReject(parseInt(btn.dataset.rejectShare, 10) || 0)
+    );
+  });
+}
+
+// web/static/features/sync/inbox-parking.js
+var inboxPanelLoading = false;
+var inboxPollingStarted = false;
+var parkingPollingStarted = false;
+function inboxEntryValue(entry, names) {
+  if (!entry) return void 0;
+  for (let i = 0; i < names.length; i++) {
+    const value = entry[names[i]];
+    if (value !== void 0 && value !== null) return value;
+  }
+  return void 0;
+}
+function formatInboxTimestamp(value) {
+  if (!value) return "---";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+  return d.toLocaleString("es-ES");
+}
+function renderPendingInboxEntries(entries, targetId = "pending-inbox-list", deps = {}) {
+  const listEl = document.getElementById(targetId);
+  if (!listEl) return;
+  if (!Array.isArray(entries) || entries.length === 0) {
+    listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
+    return;
+  }
+  const escapeHtml3 = deps.escapeHtml;
+  const rows = entries.map((entry) => {
+    const id = inboxEntryValue(entry, ["ID", "id"]);
+    const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
+    const kind = inboxEntryValue(entry, ["Kind", "kind"]);
+    const status = inboxEntryValue(entry, ["Status", "status"]);
+    const attempts = inboxEntryValue(entry, ["Attempts", "attempts"]);
+    const createdAt = formatInboxTimestamp(inboxEntryValue(entry, ["CreatedAt", "created_at"]));
+    return `<tr>
+            <td>${escapeHtml3(String(id !== void 0 ? id : "---"))}</td>
+            <td>${escapeHtml3(String(projectId !== void 0 ? projectId : "---"))}</td>
+            <td>${escapeHtml3(String(kind !== void 0 ? kind : "---"))}</td>
+            <td>${escapeHtml3(String(status !== void 0 ? status : "queued"))}</td>
+            <td>${escapeHtml3(String(attempts !== void 0 ? attempts : 0))}</td>
+            <td>${escapeHtml3(createdAt)}</td>
+        </tr>`;
+  }).join("");
+  listEl.innerHTML = `<div class="table-wrap"><table class="table">
+        <thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Creado</th></tr></thead>
+        <tbody>${rows}</tbody>
+    </table></div>`;
+}
+async function loadPendingInboxPanel(deps = {}) {
+  if (inboxPanelLoading) return;
+  inboxPanelLoading = true;
+  const listEl = document.getElementById("pending-inbox-list");
+  try {
+    const resp = await deps.api("/api/sync/inbox?all=1");
+    if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
+    const entries = await resp.json().catch(() => null);
+    renderPendingInboxEntries(entries, "pending-inbox-list", deps);
+  } catch (e) {
+    console.warn("[loadPendingInboxPanel]", e);
+    if (listEl) {
+      listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">No se pudieron cargar las peticiones pendientes.</div>';
+    }
+  } finally {
+    inboxPanelLoading = false;
+    refreshInboxBadge(deps).catch(() => {
+    });
+  }
+}
+function startInboxPolling(deps = {}) {
+  if (inboxPollingStarted) return;
+  inboxPollingStarted = true;
+  try {
+    setInterval(() => {
+      loadPendingInboxPanel(deps).catch(() => {
+      });
+      refreshInboxBadge(deps).catch(() => {
+      });
+    }, 3e4);
+  } catch (e) {
+    inboxPollingStarted = false;
+    console.warn("[startInboxPolling]", e);
+  }
+}
+function formatParkingTime(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+}
+var DEFERRED_PARKING_KIND_LABELS = Object.freeze({
+  project_invite: "Invitaci\xF3n de proyecto",
+  contact_request: "Solicitud de contacto",
+  hosted_copy_revoked: "Copia alojada revocada",
+  member_added: "Se ha unido un miembro"
+});
+function normalizeParkingKind(kind) {
+  if (!kind) return "cambio";
+  const label = DEFERRED_PARKING_KIND_LABELS[String(kind)];
+  return label || String(kind);
+}
+function renderParkingEntry(e, options = {}, deps = {}) {
+  const escapeHtml3 = deps.escapeHtml;
+  const project = e.project_name || "Proyecto " + e.project_id;
+  const sourceLabel = deps.getParkingSourceLabel(e);
+  const sourceBadge = deps.getParkingSourceBadge(e);
+  const kind = normalizeParkingKind(e.kind);
+  const path = e.path ? " \xB7 " + escapeHtml3(e.path) : "";
+  const origin = e.origin ? " \xB7 " + escapeHtml3(e.origin) : "";
+  const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
+  const dest = e.dest_did || e.recipient || "";
+  const destText = dest ? " \xB7 Para: " + escapeHtml3(deps.shortContactDID(String(dest))) : "";
+  const cancel = options.allowCancel !== false && deps.isCancellableParkingEntry(e.source, e.state) ? deps.renderCancelButton(e) : "";
+  return `<div class="parking-row">
+        <div class="parking-row-main">
+            <div class="parking-row-title">${escapeHtml3(project)} \xB7 ${escapeHtml3(kind)}${path}</div>
+            <div class="parking-row-meta">${escapeHtml3(sourceLabel)}${origin}${destText}${attempts} \xB7 ${escapeHtml3(formatParkingTime(e.created_at))}</div>
+        </div>
+        <div class="parking-side">
+            <span class="badge ${sourceBadge}">${escapeHtml3(deps.getParkingStateLabel(e))}</span>
+            ${cancel}
+        </div>
+    </div>`;
+}
+function setPendingShipmentsSummary(entries) {
+  const panel = document.getElementById("pending-panel-modal");
+  if (!panel) return;
+  const toolbarText = panel.querySelector(".alerts-panel-toolbar p");
+  if (!toolbarText) return;
+  let summary = document.getElementById("pending-shipments-summary");
+  if (!summary) {
+    summary = document.createElement("span");
+    summary.id = "pending-shipments-summary";
+    summary.className = "text-secondary text-xs";
+    toolbarText.appendChild(summary);
+  }
+  const rows = Array.isArray(entries) ? entries : [];
+  const projects2 = new Set(rows.map((e) => {
+    if (!e) return null;
+    const projectId = e.project_id !== void 0 ? e.project_id : e.ProjectID;
+    return e.project_name || e.ProjectName || (projectId !== void 0 ? "Proyecto " + projectId : null);
+  }).filter(Boolean));
+  summary.textContent = rows.length ? ` \xB7 ${rows.length} cambio(s) pendiente(s) en ${projects2.size} proyecto(s)` : "";
+}
+async function fetchPendingShipmentSource(url, deps = {}) {
+  const resp = await deps.api(url);
+  if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
+  const data = await resp.json().catch(() => ({}));
+  return Array.isArray(data) ? data : Array.isArray(data && data.entries) ? data.entries : [];
+}
+function normalizeInboxShipment(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const id = inboxEntryValue(entry, ["ID", "id", "raw_id"]);
+  const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
+  return {
+    id: id !== void 0 && id !== null ? "inbox:" + id : void 0,
+    raw_id: id,
+    source: "pending_inbox",
+    direction: "to_authority",
+    state: inboxEntryValue(entry, ["Status", "status", "state"]),
+    project_id: projectId,
+    kind: inboxEntryValue(entry, ["Kind", "kind"]),
+    attempts: inboxEntryValue(entry, ["Attempts", "attempts"]),
+    created_at: inboxEntryValue(entry, ["CreatedAt", "created_at"]),
+    dest_did: inboxEntryValue(entry, ["DestDID", "dest_did"]),
+    origin: inboxEntryValue(entry, ["Actor", "MemberDID", "OriginDID", "origin"])
+  };
+}
+function pendingShipmentKey(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const source = entry.source !== void 0 && entry.source !== null ? String(entry.source) : "";
+  const id = entry.id !== void 0 && entry.id !== null ? String(entry.id) : entry.raw_id !== void 0 && entry.raw_id !== null ? String(entry.raw_id) : "";
+  return source || id ? source + "\0" + id : null;
+}
+function dedupePendingShipments(entries) {
+  const seen2 = /* @__PURE__ */ new Set();
+  const merged = [];
+  for (const entry of entries) {
+    const key = pendingShipmentKey(entry);
+    if (key !== null && seen2.has(key)) continue;
+    if (key !== null) seen2.add(key);
+    merged.push(entry);
+  }
+  return merged;
+}
+async function loadPendingShipments(deps = {}) {
+  const list = document.getElementById("pending-shipments-list");
+  if (!list) return;
+  const serverMode3 = document.body.dataset.serverMode === "on";
+  try {
+    let entries;
+    if (serverMode3) {
+      const [inbox, parking] = await Promise.allSettled([
+        fetchPendingShipmentSource("/api/sync/inbox?all=1", deps),
+        fetchPendingShipmentSource("/api/parking?view=pending", deps)
+      ]);
+      if (inbox.status === "rejected") console.warn("[loadPendingShipments] inbox", inbox.reason);
+      if (parking.status === "rejected") console.warn("[loadPendingShipments] parking", parking.reason);
+      if (inbox.status === "rejected" && parking.status === "rejected") {
+        throw new Error("both pending sources failed");
+      }
+      const merged = [];
+      if (inbox.status === "fulfilled") {
+        for (const row of inbox.value) {
+          const normalized = normalizeInboxShipment(row);
+          if (normalized) merged.push(normalized);
+        }
+      }
+      if (parking.status === "fulfilled") merged.push(...parking.value);
+      entries = dedupePendingShipments(merged);
+    } else {
+      entries = await fetchPendingShipmentSource("/api/parking?view=pending", deps);
+    }
+    const badge = document.getElementById("parking-badge");
+    if (badge) {
+      badge.textContent = String(entries.length);
+      badge.classList.toggle("hidden", entries.length === 0);
+    }
+    setPendingShipmentsSummary(entries);
+    if (!entries.length) {
+      list.innerHTML = '<div class="empty-state"><span>No hay env\xEDos pendientes.</span></div>';
+      return;
+    }
+    list.innerHTML = serverMode3 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false }, deps)).join("") : entries.map((e) => renderParkingEntry(e, {}, deps)).join("");
+    if (!serverMode3) {
+      list.querySelectorAll(".parking-cancel-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          deps.cancelParkingEntry(btn.dataset.id, btn.dataset.source);
+        });
+      });
+    }
+  } catch (e) {
+    console.warn("[loadPendingShipments]", e);
+    setPendingShipmentsSummary([]);
+    list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los env\xEDos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
+  }
+}
+async function loadParkingInTransitPanel(deps = {}) {
+  return loadPendingShipments(deps);
+}
+async function refreshPendingState(deps = {}) {
+  try {
+    await loadPendingShipments(deps);
+  } catch (e) {
+  }
+  try {
+    await deps.loadDashboard();
+  } catch (e) {
+  }
+}
+function startParkingInTransitPolling(deps = {}) {
+  if (parkingPollingStarted) return;
+  parkingPollingStarted = true;
+  try {
+    setInterval(() => {
+      loadPendingShipments(deps).catch(() => {
+      });
+    }, 3e4);
+  } catch (e) {
+    parkingPollingStarted = false;
+    console.warn("[startParkingInTransitPolling]", e);
+  }
+}
+function openPendingPanel(deps = {}) {
+  const panel = document.getElementById("pending-panel-modal");
+  if (!panel) return;
+  panel.dataset.triggerId = "btn-pendientes";
+  panel.classList.remove("hidden");
+  deps.bindDialogClose("pending-panel-modal", handlePendingPanelClose);
+  if (!panel.open) panel.showModal();
+  loadPendingShipments(deps);
+  startParkingInTransitPolling(deps);
+  const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
+  if (closeBtn) closeBtn.focus();
+}
+function closePendingPanel() {
+  const panel = document.getElementById("pending-panel-modal");
+  if (panel && panel.open) panel.close();
+}
+function handlePendingPanelClose() {
+  const panel = document.getElementById("pending-panel-modal");
+  if (!panel) return;
+  panel.classList.add("hidden");
+  const triggerId = panel.dataset.triggerId;
+  if (triggerId) {
+    const trigger = document.getElementById(triggerId);
+    if (trigger) trigger.focus();
+  }
+}
+function openParkingPanel(deps = {}) {
+  openPendingPanel(deps);
+}
+function matchShareToContact(share, contacts) {
+  const norm = (v) => (v || "").trim().toLowerCase();
+  const sender = norm(share && share.from_name);
+  if (!sender) return null;
+  return (contacts || []).find((c) => norm(c.display_name) === sender) || null;
+}
+function renderPendingSharesInConexiones2(pending, deps = {}) {
+  const pend = partitionPendingShares(pending).contactRequests;
+  const serverMode3 = typeof deps.getServerMode === "function" ? deps.getServerMode() : document.body.dataset.serverMode === "on";
+  const lastContactsCache2 = typeof deps.getLastContactsCache === "function" ? deps.getLastContactsCache() : [];
+  const colEl = document.getElementById("dash-peers");
+  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode3) {
+  }
+  document.querySelectorAll(".contact-pending-share, .conexiones-pending-entry").forEach((el) => el.remove());
+  if (pend.length === 0) return;
+  if (serverMode3) {
+    const srvContacts = document.getElementById("servidor-contacts");
+    if (srvContacts) {
+      pend.forEach((s) => {
+        const c = matchShareToContact(s, lastContactsCache2);
+        const row = document.createElement("div");
+        row.className = "dash-card connection-card contact-pending-share";
+        row.dataset.shareId = s.id || 0;
+        row.innerHTML = pendingShareCardHtml(s, !c);
+        srvContacts.appendChild(row);
+      });
+      bindShareCardActions(
+        srvContacts,
+        (id, projectName, fromName) => {
+          if (projectName === "Contacto") {
+            deps.acceptShareDirect(id, "");
+          } else {
+            deps.showAcceptShareModal(id, projectName, fromName);
+          }
+        },
+        (id) => deps.rejectShareDirect(id)
+      );
+      return;
+    }
+    const srvDash = document.getElementById("dashboard-server-mode");
+    if (srvDash && !srvDash.classList.contains("hidden")) {
+      const srvContacts2 = document.getElementById("servidor-contacts");
+      if (srvContacts2) {
+        pend.forEach((s) => {
+          const c = matchShareToContact(s, lastContactsCache2);
+          const row = document.createElement("div");
+          row.className = "dash-card connection-card contact-pending-share";
+          row.dataset.shareId = s.id || 0;
+          row.innerHTML = pendingShareCardHtml(s, !c);
+          srvContacts2.appendChild(row);
+        });
+        bindShareCardActions(
+          srvContacts2,
+          (id, projectName, fromName) => {
+            if (projectName === "Contacto") {
+              deps.acceptShareDirect(id, "");
+            } else {
+              deps.showAcceptShareModal(id, projectName, fromName);
+            }
+          },
+          (id) => deps.rejectShareDirect(id)
+        );
+        return;
+      }
+    }
+  }
+  if (colEl) {
+    pend.forEach((s) => {
+      const c = matchShareToContact(s, lastContactsCache2);
+      const card = document.createElement("div");
+      card.className = "dash-card connection-card contact-pending-share";
+      card.dataset.shareId = s.id || 0;
+      card.innerHTML = pendingShareCardHtml(s, !c);
+      colEl.appendChild(card);
+    });
+    bindShareCardActions(
+      colEl,
+      (id, projectName, fromName) => {
+        if (projectName === "Contacto") {
+          deps.acceptShareDirect(id, "");
+        } else {
+          deps.showAcceptShareModal(id, projectName, fromName);
+        }
+      },
+      (id) => deps.rejectShare(id)
+    );
+    return;
+  }
+  const srvContacts3 = document.getElementById("servidor-contacts");
+  if (srvContacts3) {
+    pend.forEach((s) => {
+      const c = matchShareToContact(s, lastContactsCache2);
+      const row = document.createElement("div");
+      row.className = "dash-card connection-card contact-pending-share";
+      row.dataset.shareId = s.id || 0;
+      row.innerHTML = pendingShareCardHtml(s, !c);
+      srvContacts3.appendChild(row);
+    });
+    bindShareCardActions(
+      srvContacts3,
+      (id, projectName, fromName) => {
+        if (projectName === "Contacto") {
+          deps.acceptShareDirect(id, "");
+        } else {
+          deps.showAcceptShareModal(id, projectName, fromName);
+        }
+      },
+      (id) => deps.rejectShareDirect(id)
+    );
+  }
+}
+function renderPendingProjectShares2(pending, deps = {}) {
+  document.querySelectorAll(".pending-project-share").forEach((el) => el.remove());
+  const incoming = partitionPendingShares(pending).incomingProjects;
+  if (incoming.length === 0) return;
+  const serverMode3 = typeof deps.getServerMode === "function" ? deps.getServerMode() : document.body.dataset.serverMode === "on";
+  const lastContactsCache2 = typeof deps.getLastContactsCache === "function" ? deps.getLastContactsCache() : [];
+  const targetId = serverMode3 ? "servidor-projects" : "dash-projects";
+  const colEl = document.getElementById(targetId) || document.getElementById(serverMode3 ? "dash-projects" : "servidor-projects");
+  if (!colEl) return;
+  const heading = document.createElement("div");
+  heading.className = "dash-column-group-title pending-project-share";
+  heading.textContent = "Invitaciones de proyecto";
+  colEl.prepend(heading);
+  let anchor = heading;
+  incoming.forEach((s) => {
+    const card = document.createElement("div");
+    card.className = "dash-card connection-card pending-project-share";
+    card.dataset.shareId = s.id || 0;
+    card.innerHTML = pendingShareCardHtml(s, false);
+    anchor.after(card);
+    anchor = card;
+  });
+  bindShareCardActions(
+    colEl,
+    (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
+    (id) => serverMode3 ? deps.rejectShareDirect(id) : deps.rejectShare(id)
+  );
+}
+async function refreshInboxBadge(deps = {}) {
+  if (typeof deps.api !== "function") {
+    throw new TypeError("[inbox-parking] missing required dep: api");
+  }
+  try {
+    const resp = await deps.api("/api/sync/inbox?count=1");
+    if (resp && resp.ok) {
+      const data = await resp.json();
+      const badge = document.getElementById("inbox-pending-badge");
+      if (badge) {
+        const n = data && typeof data.count === "number" ? data.count : 0;
+        badge.textContent = n > 0 ? "Inbox " + n : "";
+        badge.classList.toggle("hidden", n === 0);
+      }
+    }
+  } catch (e) {
+  }
+}
+
+// web/static/features/shell/app-state.js
+var currentProject = null;
+function setCurrentProject(v) {
+  currentProject = v;
+}
+var filesCurrentPath = "/";
+function setFilesCurrentPath(v) {
+  filesCurrentPath = v;
+}
+var currentUser = null;
+function setCurrentUser(v) {
+  currentUser = v;
+}
+var serverMode2 = false;
+function setServerModeState(v) {
+  serverMode2 = v;
+}
+var serverModeKnown = false;
+function setServerModeKnownState(v) {
+  serverModeKnown = v;
+}
+var dashboardProjectsCache = [];
+function setDashboardProjectsCache(v) {
+  dashboardProjectsCache = v;
+}
+var lastContactsCache = [];
+function setLastContactsCache(v) {
+  lastContactsCache = v;
+}
+var lastConnectionsCache = /* @__PURE__ */ new Map();
+function setLastConnectionsCache(v) {
+  lastConnectionsCache = v;
+}
+
+// web/static/ui/modal.js
+var openModals = [];
+function createModalElement(options) {
+  const modal = document.createElement("dialog");
+  const modalId = "modal-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+  const titleId = `${modalId}-title`;
+  modal.className = "modal";
+  modal.setAttribute("aria-labelledby", titleId);
+  const sizeClass = options.size ? `modal-${options.size}` : "modal-md";
+  modal.innerHTML = `
+		<div class="modal-content ${sizeClass}" role="document">
+			<div class="modal-header">
+				<h3 id="${titleId}" class="modal-title">${escapeHtml2(options.title)}</h3>
+				<button type="button" class="modal-close" aria-label="Cerrar">\u2715</button>
+			</div>
+			<div class="modal-body"></div>
+			<div class="modal-footer"></div>
+		</div>
+	`;
+  const body = modal.querySelector(".modal-body");
+  if (typeof options.content === "string") {
+    body.innerHTML = options.content;
+  } else {
+    body.appendChild(options.content);
+  }
+  const footer = modal.querySelector(".modal-footer");
+  if (options.actions && options.actions.length > 0) {
+    for (const action of options.actions) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `btn btn-${action.variant}`;
+      btn.textContent = action.label;
+      btn.addEventListener("click", () => {
+        action.onClick();
+      });
+      footer.appendChild(btn);
+    }
+  }
+  if ("closedby" in modal) modal.setAttribute("closedby", "any");
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) removeModal(modal, true);
+  });
+  modal.querySelector(".modal-close")?.addEventListener("click", () => removeModal(modal, true));
+  const handle = {
+    userOnClose: options.onClose,
+    notifyClose: true,
+    cleaned: false,
+    // Escape fires `cancel` before `close`. Keep the user-close default in
+    // case a platform closes without emitting `close` only after `cancel`.
+    cancel: () => {
+      handle.notifyClose = true;
+    },
+    closeEvent: () => finalizeModal(modal)
+  };
+  modal.__handle = handle;
+  modal.addEventListener("cancel", handle.cancel);
+  modal.addEventListener("close", handle.closeEvent);
+  openModals.push({ id: modalId, close: () => removeModal(modal, true), modal });
+  return modal;
+}
+function finalizeModal(modal) {
+  const handle = modal.__handle;
+  if (!handle || handle.cleaned) return;
+  handle.cleaned = true;
+  modal.removeEventListener("cancel", handle.cancel);
+  modal.removeEventListener("close", handle.closeEvent);
+  if (modal.parentNode) modal.remove();
+  const idx = openModals.findIndex((m) => m.modal === modal);
+  if (idx >= 0) openModals.splice(idx, 1);
+  if (handle.notifyClose && typeof handle.userOnClose === "function") handle.userOnClose();
+}
+function removeModal(modal, notifyClose) {
+  const handle = modal.__handle;
+  if (handle) handle.notifyClose = notifyClose;
+  if (modal.open) {
+    modal.close();
+  } else {
+    finalizeModal(modal);
+  }
+}
+var closeModal2 = (modal) => {
+  const target = modal || openModals[openModals.length - 1]?.modal;
+  if (target) removeModal(target, false);
+};
+function openModal2(options) {
+  const modal = createModalElement(options);
+  document.body.appendChild(modal);
+  modal.showModal();
+  const firstFocusable = modal.querySelector(
+    '.modal-content button, .modal-content [href], .modal-content input, .modal-content select, .modal-content textarea, .modal-content [tabindex]:not([tabindex="-1"])'
+  );
+  (firstFocusable || modal).focus();
+  return {
+    close: () => removeModal(modal, true)
+  };
+}
+function closeAllModals() {
+  for (const { close } of [...openModals]) close();
+}
+function isModalOpen() {
+  return openModals.length > 0;
+}
+function alertModal(title, message) {
+  return new Promise((resolve) => {
+    openModal2({
+      title,
+      content: message,
+      actions: [{ label: "OK", variant: "primary", onClick: resolve }]
+    });
+  });
+}
+function confirmModal(title, message, options = {}) {
+  return new Promise((resolve) => {
+    openModal2({
+      title,
+      content: message,
+      actions: [
+        { label: options.cancelLabel || "Cancelar", variant: "secondary", onClick: () => resolve(false) },
+        { label: options.confirmLabel || "Confirmar", variant: "primary", onClick: () => resolve(true) }
+      ]
+    });
+  });
+}
+
+// web/static/ui/confirm.ts
+function confirm2(options) {
+  return new Promise((resolve) => {
+    openModal2({
+      title: options.title,
+      content: options.message,
+      actions: [
+        {
+          label: options.cancelLabel || "Cancelar",
+          variant: "secondary",
+          onClick: () => {
+            closeModal2();
+            resolve(false);
+          }
+        },
+        {
+          label: options.confirmLabel || "Confirmar",
+          variant: options.variant === "danger" ? "danger" : "primary",
+          onClick: () => {
+            closeModal2();
+            resolve(true);
+          }
+        }
+      ],
+      onClose: () => resolve(false)
+    });
+  });
+}
+function confirmDangerous(options) {
+  return new Promise((resolve) => {
+    openModal2({
+      title: options.title,
+      content: options.message,
+      actions: [
+        {
+          label: options.cancelLabel || "Cancelar",
+          variant: "secondary",
+          onClick: () => {
+            closeModal2();
+            resolve(false);
+          }
+        },
+        {
+          label: "Continuar",
+          variant: "danger",
+          onClick: () => {
+            closeModal2();
+            openModal2({
+              title: options.step2Title || "\xBFEst\xE1s completamente seguro?",
+              content: options.step2Message,
+              actions: [
+                {
+                  label: options.cancelLabel || "Cancelar",
+                  variant: "secondary",
+                  onClick: () => {
+                    closeModal2();
+                    resolve(false);
+                  }
+                },
+                {
+                  label: options.confirmLabel || "S\xED, confirmar",
+                  variant: "danger",
+                  onClick: () => {
+                    closeModal2();
+                    resolve(true);
+                  }
+                }
+              ],
+              onClose: () => resolve(false)
+            });
+          }
+        }
+      ],
+      onClose: () => resolve(false)
+    });
+  });
 }
 
 // node_modules/@noble/hashes/_u64.js
@@ -2613,2283 +4921,879 @@ async function submitDidContact2({ did, displayName, existingContacts, createCon
   return { outcome: "created", tone: "success", message: createdMessage, contactId: created && created.id || null };
 }
 
-// web/static/features/sync/shares-store.js
-function stableShareFields(s) {
-  const share = s || {};
-  return {
-    id: share.id,
-    status: share.status,
-    project_name: share.project_name || "",
-    from_name: share.from_name || "",
-    folder_path: share.folder_path || ""
-  };
+// web/static/features/users/contact-name.js
+function isUsernameShaped(name) {
+  const n = (name || "").trim();
+  if (n === "operator") return true;
+  return /^collab_\d+_\d+$/.test(n) || /^hosted_\d+$/.test(n);
 }
-function canonicalSharesKey(pending) {
-  const list = Array.isArray(pending) ? pending : [];
-  const rows = list.map(stableShareFields).sort((a, b) => {
-    const ai = Number(a.id);
-    const bi = Number(b.id);
-    if (!Number.isNaN(ai) && !Number.isNaN(bi)) return ai - bi;
-    return String(a.id) < String(b.id) ? -1 : 1;
-  });
-  return JSON.stringify(rows);
+function isDIDShaped(name) {
+  return /^did:ed25519:.+/.test((name || "").trim());
 }
-function sharesEqual(a, b) {
-  return canonicalSharesKey(a) === canonicalSharesKey(b);
-}
-var pendingSharesStore2 = {
-  state: [],
-  // pending shares from GET /api/network/shares
-  subscribers: [],
-  seenIds: /* @__PURE__ */ new Set(),
-  // share ids already notified (badge/toast fired)
-  primed: false,
-  // first poll is the baseline: no badge, no toast
-  _lastKey: null,
-  // canonical key of the last PUBLISHED payload
-  subscribe(fn) {
-    if (typeof fn === "function" && !this.subscribers.includes(fn)) this.subscribers.push(fn);
-  },
-  /**
-   * Publish only when the fetched state differs from the last published
-   * one. Returns true when subscribers ran, false when the poll was
-   * identical and correctly swallowed.
-   */
-  setShares(pending) {
-    const key = canonicalSharesKey(pending);
-    if (key === this._lastKey) return false;
-    this._lastKey = key;
-    this.state = pending || [];
-    this.subscribers.forEach((fn) => fn(this.state));
-    return true;
-  }
-};
-
-// web/static/features/sync/sync-toast.js
-var TTL_MS = 5e3;
-var serverMode = false;
-var silenced = false;
-var seen = /* @__PURE__ */ new Set();
-function setServerMode(value) {
-  serverMode = !!value;
-}
-function isSyncToastSilenced() {
-  return silenced;
-}
-function setSyncToastSilenced(value) {
-  silenced = !!value;
-}
-function showSyncCompletedToast(operation, projectId) {
-  if (serverMode && silenced) return false;
-  const key = `${operation}:${projectId}`;
-  if (seen.has(key)) return false;
-  seen.add(key);
-  setTimeout(() => seen.delete(key), TTL_MS);
-  const msg = "Sincronizaci\xF3n completada";
-  const toastFn = typeof showToast === "function" && showToast || typeof globalThis !== "undefined" && typeof globalThis.showToast === "function" && globalThis.showToast || typeof window !== "undefined" && typeof window.showToast === "function" && window.showToast;
-  if (typeof toastFn === "function") {
-    toastFn(msg, "success");
-  }
-  return true;
-}
-function _resetSyncToastForTests() {
-  seen.clear();
-  silenced = false;
-  serverMode = false;
+function displayContactName(c) {
+  const raw = (c && c.display_name || "").trim();
+  if (raw && !isUsernameShaped(raw) && !isDIDShaped(raw)) return raw;
+  const legacy = (c && c.username || "").trim();
+  if (legacy && !isUsernameShaped(legacy) && !isDIDShaped(legacy)) return legacy;
+  return "Contacto sin nombre";
 }
 
-// web/static/features/sync/transfer-panel.js
-var STATUS_LABELS = {
-  subiendo: "subiendo",
-  bajando: "bajando",
-  reintentando: "reintentando",
-  iniciando: "iniciando",
-  completado: "completado",
-  fallido: "fallido",
-  // Estados terminales o sin bytes en vuelo: nunca se renderizan como
-  // transferencia activa (subiendo/bajando). `parked`/`applied` no son
-  // `completado`/`fallido` y no se confunden con ellos (INV-12).
-  parked: "parked",
-  applied: "applied",
-  rejected: "rejected",
-  expired: "expired",
-  dismissed: "dismissed",
-  idle: "idle",
-  neutral: "sin estado"
-};
-var NEUTRAL_SPEED = "\u2014";
-var PUSH_PHASE = "push";
-var PULL_PHASE = "pull";
-var FALLBACK_CAUSE = "No se pudo completar la transferencia.";
-var CAUSE_MAX_LENGTH = 120;
-var dismissed = /* @__PURE__ */ new Set();
-function toFiniteNumber(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-function safeProjectName(raw, rpId) {
-  let name = typeof raw === "string" ? raw.trim() : "";
-  const fallback = "Proyecto " + rpId;
-  if (!name) return fallback;
-  const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
-  let pathStart = -1;
-  if (driveMatch && typeof driveMatch.index === "number") pathStart = driveMatch.index;
-  const uncIndex = name.indexOf("\\\\");
-  if (pathStart < 0 && uncIndex >= 0) pathStart = uncIndex;
-  if (pathStart < 0 && name.startsWith("/")) pathStart = 0;
-  if (pathStart < 0) return name;
-  let rest = name.slice(pathStart);
-  rest = rest.replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "");
-  let trimmed = rest.trim();
-  if (/^[a-zA-Z]:[\\/]$/.test(trimmed)) return fallback;
-  if (trimmed === "/" || trimmed === "\\") return fallback;
-  if (trimmed === "\\\\") return fallback;
-  let trimmedRest = trimmed.replace(/[\\/]+$/, "");
-  if (!trimmedRest || /^[a-zA-Z]:$/.test(trimmedRest)) return fallback;
-  const lastSeparator = Math.max(trimmedRest.lastIndexOf("/"), trimmedRest.lastIndexOf("\\"));
-  let last = lastSeparator >= 0 ? trimmedRest.slice(lastSeparator + 1) : trimmedRest;
-  last = last.trim().replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "").trim();
-  if (!last) {
-    const withoutTrailing = rest.trim();
-    const sep = Math.max(withoutTrailing.lastIndexOf("/"), withoutTrailing.lastIndexOf("\\"));
-    last = (sep >= 0 ? withoutTrailing.slice(0, sep) : withoutTrailing).trim();
-    const previousSep = Math.max(last.lastIndexOf("/"), last.lastIndexOf("\\"));
-    last = previousSep >= 0 ? last.slice(previousSep + 1) : last;
-  }
-  last = last.trim();
-  return last || fallback;
-}
-function findProject(rpKey, projects2) {
-  const list = Array.isArray(projects2) ? projects2 : [];
-  for (const p of list) {
-    if (!p) continue;
-    if (String(p.id) === rpKey) return p;
-    if (p.project_id != null && String(p.project_id) === rpKey) return p;
-  }
-  return null;
-}
-function projectNameFor(rpKey, projects2) {
-  const p = findProject(rpKey, projects2);
-  if (!p) return "Proyecto " + rpKey;
-  return safeProjectName(p.project_name || p.name, rpKey);
-}
-function idIsDismissed(rpKey, rpId, dismissedSet) {
-  if (!dismissedSet) return false;
-  const has = typeof dismissedSet.has === "function" ? dismissedSet.has.bind(dismissedSet) : null;
-  if (!has) return false;
-  return has(rpKey) || has(rpId) || has(String(rpKey));
-}
-function result(status, cause = "") {
-  return { status, cause: typeof cause === "string" ? cause : String(cause || "") };
-}
-function activityList(activity) {
-  return Array.isArray(activity) ? activity.filter(Boolean) : [];
-}
-function activityType(entry) {
-  const raw = entry?.action ?? entry?.type ?? "";
-  return typeof raw === "string" ? raw : String(raw || "");
-}
-function detailsText(entryOrDetails) {
-  const raw = typeof entryOrDetails === "object" && entryOrDetails !== null ? entryOrDetails.details ?? entryOrDetails.detail ?? entryOrDetails.message ?? "" : entryOrDetails;
-  if (raw == null) return "";
-  if (typeof raw === "string") return raw;
-  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
-  return "";
-}
-function createdAtMs(entry) {
-  const raw = entry?.created_at ?? entry?.createdAt ?? entry?.created ?? entry?.timestamp ?? "";
-  if (raw == null || raw === "") return 0;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
-  const ms = Date.parse(String(raw));
-  return Number.isFinite(ms) ? ms : 0;
-}
-function latestMatching(activity, types) {
-  let best = null;
-  let bestAt = -1;
-  for (const entry of activityList(activity)) {
-    if (!types.includes(activityType(entry))) continue;
-    const at = createdAtMs(entry);
-    if (!best || at >= bestAt) {
-      best = entry;
-      bestAt = at;
-    }
-  }
-  return best;
-}
-function errorText(value) {
+// web/static/features/users/server-url.js
+function safeServerUrl(raw) {
+  const value = String(raw ?? "").trim();
   if (!value) return "";
-  if (value === true) return "";
-  if (typeof value === "string") return value;
-  if (value instanceof Error) return value.message || "";
-  if (typeof value === "object") {
-    const raw = value.message ?? value.error ?? value.details ?? value.cause ?? "";
-    if (typeof raw === "string") return raw;
-    if (raw instanceof Error) return raw.message || "";
+  let url;
+  try {
+    url = new URL(value);
+  } catch (e) {
     return "";
   }
-  return String(value);
+  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+  if (!url.hostname) return "";
+  return value;
 }
-function actionResultError(actionResult) {
-  if (!actionResult || typeof actionResult !== "object" || !actionResult.error) return "";
-  if (actionResult.error === true) {
-    return errorText(actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "");
-  }
-  return errorText(actionResult.error);
-}
-function hasPositiveAck(actionResult, numeric2xxMeansCompletion = false) {
-  if (actionResult === true) return true;
-  if (!actionResult || typeof actionResult !== "object") return false;
-  if (actionResult.error) return false;
-  if (actionResult.ok === true) return true;
-  if (actionResult.success === true) return true;
-  if (actionResult.ack === true) return true;
-  if (actionResult.acknowledged === true) return true;
-  if (!numeric2xxMeansCompletion) return false;
-  const httpStatus = Number(
-    actionResult.status ?? actionResult.statusCode ?? actionResult.httpStatus ?? actionResult.responseStatus ?? 0
-  );
-  return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
-}
-function resultAtMs(actionResult) {
-  if (!actionResult || typeof actionResult !== "object") return null;
-  const at = createdAtMs(actionResult);
-  return at > 0 ? at : null;
-}
-function successTypes(phase) {
-  const names = phaseNames(phase);
-  return names ? names.success : [];
-}
-function latestFailure(activity, phase) {
-  if (phase) {
-    const names = phaseNames(phase);
-    if (!names) return null;
-    return latestMatching(activity, [names.failed]);
-  }
-  return latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
-}
-function latestSuccessAtMs(activity, phase) {
-  let best = null;
-  for (const type of successTypes(phase)) {
-    const entry = latestMatching(activity, [type]);
-    if (!entry) continue;
-    const at = createdAtMs(entry);
-    if (best === null || at > best) best = at;
-  }
-  return best;
-}
-function hasContradictingFailure(activity, phase, evidenceAtMs) {
-  const failed = latestFailure(activity, phase);
-  if (!failed) return false;
-  const failedAt = createdAtMs(failed);
-  const evidenceAt = evidenceAtMs ?? -1;
-  return failedAt > evidenceAt;
-}
-var KNOWN_ABBREVIATIONS = /* @__PURE__ */ new Set([
-  "etc",
-  "ej",
-  "p.ej",
-  "pej",
-  "p",
-  "sr",
-  "sra",
-  "srta",
-  "dr",
-  "dra",
-  "vs",
-  "cf",
-  "i.e",
-  "e.g",
-  "pag",
-  "p\xE1g",
-  "n\xFAm",
-  "num",
-  "art",
-  "vol",
-  "cap",
-  "fig",
-  "tel",
-  "aprox",
-  "no",
-  "sig",
-  "ant",
-  "izq",
-  "der"
-]);
-function tokenBeforePeriod(text, index) {
-  const before = text.slice(0, index);
-  const match = before.match(/([\p{L}\p{N}_.-]+)$/u);
-  return match ? match[1].toLowerCase() : "";
-}
-function canEndSentence(text, index, punctuation) {
-  const next = text[index + 1];
-  if (next !== void 0 && !/\s/.test(next)) return false;
-  if (punctuation !== ".") return true;
-  const token = tokenBeforePeriod(text, index);
-  if (KNOWN_ABBREVIATIONS.has(token)) return false;
-  if (KNOWN_ABBREVIATIONS.has(token.replace(/^\.+/, ""))) return false;
-  if (KNOWN_ABBREVIATIONS.has(token.replace(/\.+$/, ""))) return false;
-  return true;
-}
-function firstSentenceBoundary(text) {
-  for (let i = 0; i < text.length; i++) {
-    const punctuation = text[i];
-    if (punctuation !== "." && punctuation !== "!" && punctuation !== "?") continue;
-    if (!canEndSentence(text, i, punctuation)) continue;
-    return i + 1;
-  }
-  return -1;
-}
-function shortCause(raw, fallback = FALLBACK_CAUSE) {
-  let text = typeof raw === "string" ? raw : detailsText(raw);
-  if (!text && raw && typeof raw === "object") text = errorText(raw);
-  if (!text || !text.trim()) return fallback;
-  let phrase = text.replace(/\s+/g, " ").trim();
-  phrase = phrase.replace(
-    /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
-    ""
-  );
-  phrase = phrase.trim();
-  if (!phrase) return fallback;
-  const boundary = firstSentenceBoundary(phrase);
-  if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
-  if (!phrase) return fallback;
-  if (phrase.length > CAUSE_MAX_LENGTH) {
-    let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
-    const lastSpace = clipped.lastIndexOf(" ");
-    if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
-    phrase = clipped.trimEnd() + "\u2026";
-  }
-  return phrase || fallback;
-}
-function phaseNames(phase) {
-  if (phase === PUSH_PHASE) {
-    return {
-      started: "sync_push_started",
-      failed: "sync_push_failed",
-      success: ["sync_push_received", "sync_push_success", "sync_push_completed"]
-    };
-  }
-  if (phase === PULL_PHASE) {
-    return {
-      started: "sync_pull_started",
-      failed: "sync_pull_failed",
-      success: ["sync_pull_received", "sync_pull_success", "sync_pull_completed"]
-    };
-  }
-  return null;
-}
-function hasStartedSuccessEvidence(activity, phase) {
-  const names = phaseNames(phase);
-  if (!names) return false;
-  const started = latestMatching(activity, [names.started]);
-  const success = latestMatching(activity, names.success);
-  if (!started || !success) return false;
-  return createdAtMs(success) > createdAtMs(started);
-}
-function reintentandoEvidence(activity, phase) {
-  const names = phaseNames(phase);
-  if (!names) return null;
-  const started = latestMatching(activity, [names.started]);
-  const failed = latestMatching(activity, [names.failed]);
-  if (!started || !failed) return null;
-  if (!(createdAtMs(started) > createdAtMs(failed))) return null;
-  return { started, failed, cause: shortCause(detailsText(failed)) };
-}
-function failedEvidence(activity, phase) {
-  const names = phaseNames(phase);
-  if (!names) return null;
-  const failed = latestMatching(activity, [names.failed]);
-  if (!failed) return null;
-  const started = latestMatching(activity, [names.started]);
-  const startedAt = started ? createdAtMs(started) : -1;
-  const failedAt = createdAtMs(failed);
-  if (started && startedAt > failedAt) return null;
-  const success = latestMatching(activity, names.success);
-  if (success && createdAtMs(success) > failedAt) return null;
-  return { failed, cause: shortCause(detailsText(failed)) };
-}
-function activityForRp(activity, rpKey, projectName) {
-  if (!activity) return [];
-  const key = String(rpKey);
-  if (Array.isArray(activity)) {
-    const list = activity.filter(Boolean);
-    if (list.length === 0) return [];
-    const explicitlyScoped = list.filter((entry) => hasExplicitRpMatch(entry, key));
-    if (explicitlyScoped.length > 0) return explicitlyScoped;
-    const hasScopeFields = list.some((entry) => hasAnyScopeField(entry));
-    if (!hasScopeFields) return list;
-    if (!projectName) return [];
-    return list.filter((entry) => {
-      if (typeof entry.path === "string" && entry.path.length > 0) return entry.path === projectName;
-      if (typeof entry.project_name === "string" && entry.project_name.length > 0) return entry.project_name === projectName;
-      return false;
-    });
-  }
-  if (typeof activity === "object") {
-    const scoped = activity[key] ?? activity[rpKey];
-    return Array.isArray(scoped) ? scoped.filter(Boolean) : [];
-  }
-  return [];
-}
-function hasExplicitRpMatch(entry, key) {
-  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
-  for (const field of fields) {
-    const value = entry?.[field];
-    if (value != null && String(value) === key) return true;
-  }
-  return false;
-}
-function hasAnyScopeField(entry) {
-  if (!entry) return false;
-  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
-  for (const field of fields) {
-    if (entry[field] != null) return true;
-  }
-  return Boolean(entry.path || entry.project_name);
-}
-function resolveRowStatus(status, activity, actionResult) {
-  if (status === "subiendo") return result("subiendo");
-  if (status === "bajando") return result("bajando");
-  if (status === "reintentando") {
-    return result("reintentando", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
-  }
-  if (status === "completado") return result("completado");
-  if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
-  if (status === "neutral") return result("neutral");
-  if (status === "iniciando") return result("iniciando");
-  if (status === "parked") return result("parked");
-  if (status === "applied") return result("applied");
-  if (status === "rejected") return result("rejected");
-  if (status === "expired") return result("expired");
-  if (status === "dismissed") return result("dismissed");
-  if (status === "idle") return result("idle");
-  const st = status && typeof status === "object" ? status : { phase: status };
-  const phase = st.phase;
-  const phaseSupported2 = phase === PUSH_PHASE || phase === PULL_PHASE;
-  const phaseExplicitlyUnsupported = phase != null && phase !== "" && !phaseSupported2;
-  const relevantActivity = activityList(activity);
-  const TERMINAL_STATUSES = /* @__PURE__ */ new Set([
-    "iniciando",
-    "parked",
-    "applied",
-    "rejected",
-    "expired",
-    "dismissed",
-    "idle"
-  ]);
-  if (typeof st.status === "string" && TERMINAL_STATUSES.has(st.status)) return result(st.status);
-  if (phaseExplicitlyUnsupported) return result("neutral");
-  if (st.active === true) {
-    if (!phaseSupported2) return result("neutral");
-    const retry = reintentandoEvidence(relevantActivity, phase);
-    if (retry) return result("reintentando", retry.cause);
-    const failed = failedEvidence(relevantActivity, phase);
-    if (failed) return result("fallido", failed.cause);
-    return result(phase === PUSH_PHASE ? "subiendo" : "bajando");
-  }
-  if (st.active === false) {
-    const phaseForEvidence = phaseSupported2 ? phase : null;
-    const resultPositiveAck = hasPositiveAck(
-      actionResult,
-      Boolean(actionResult && typeof actionResult === "object" && actionResult.numeric2xxMeansCompletion === true)
-    );
-    const ackAtMs = resultAtMs(actionResult);
-    const successAtMs = phaseForEvidence ? latestSuccessAtMs(relevantActivity, phaseForEvidence) : null;
-    if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
-      return result("completado");
-    }
-    if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
-      if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
-        return result("completado");
-      }
-    }
-    if (phaseForEvidence) {
-      const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
-      if (retry) return result("reintentando", retry.cause);
-      const failed = failedEvidence(relevantActivity, phaseForEvidence);
-      if (failed) return result("fallido", failed.cause);
-    } else {
-      const failed = latestFailureAnyPhase(relevantActivity);
-      if (failed) return result("fallido", failed.cause);
-    }
-    return result("fallido", transferFailureCause(st, actionResult));
-  }
-  if (actionResult && actionResult.error && st.active !== false) {
-    return result("fallido", transferFailureCause(st, actionResult));
-  }
-  return result("neutral");
-}
-function actionResultCause(actionResult) {
-  if (!actionResult || typeof actionResult !== "object") return FALLBACK_CAUSE;
-  const raw = actionResultError(actionResult) || actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "";
-  return shortCause(raw, FALLBACK_CAUSE);
-}
-function statusPayloadCause(status) {
-  if (!status || typeof status !== "object") return "";
-  const raw = status.cause ?? status.error ?? status.message ?? status.reason ?? status.detail ?? status.details ?? "";
-  if (typeof raw === "boolean" || typeof raw === "number") return "";
-  return shortCause(raw, "");
-}
-function transferFailureCause(status, actionResult) {
-  return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
-}
-function latestFailureAnyPhase(activity) {
-  const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
-  if (!failed) return null;
-  return { failed, cause: shortCause(detailsText(failed)) };
-}
-function buildTransferRows(state, projects2, activity, dismissedSet) {
-  const source = state && typeof state === "object" ? state : {};
-  const rows = [];
-  const hidden = dismissedSet === void 0 ? dismissed : dismissedSet;
-  for (const [rpKey, st] of Object.entries(source)) {
-    if (!st) continue;
-    if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
-    const parsed = parseTransferStoreKey(rpKey);
-    const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
-    const src = parsed.source || st.source || "";
-    const dirRaw = parsed.direction || st.direction || "";
-    const sessionID = parsed.session_id || st.session_id || "";
-    let phase = st.phase;
-    if (!phase && dirRaw === "upload") phase = PUSH_PHASE;
-    else if (!phase && dirRaw === "download") phase = PULL_PHASE;
-    let direction = "neutral";
-    if (phase === PUSH_PHASE || dirRaw === "push" || dirRaw === "upload") direction = "subiendo";
-    else if (phase === PULL_PHASE || dirRaw === "pull" || dirRaw === "download") direction = "bajando";
-    const bytes = toFiniteNumber(st.bytes);
-    const total = toFiniteNumber(st.total);
-    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
-    const name = st.project_name || projectNameFor(parsed.rpId, projects2) || "";
-    const scopedActivity = activityForRp(activity, parsed.rpId, name);
-    const actionResult = st.actionResult || st.action_result || null;
-    const resolved = resolveRowStatus(st, scopedActivity, actionResult);
-    if (st.active === false && resolved.status === "completado") {
-    }
-    const renderedStatus = resolved.status;
-    const renderedCause = resolved.cause;
-    const isActive = st.active === true;
-    const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
-      "parked",
-      "applied",
-      "rejected",
-      "expired",
-      "completado",
-      "fallido",
-      "dismissed",
-      "idle"
-    ]);
-    const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
-    rows.push({
-      id: rpKey,
-      rpId,
-      name,
-      source: src,
-      direction,
-      // 'subiendo' | 'bajando' | 'neutral'; dirección cruda en session metadata no se inventa
-      session_id: sessionID,
-      transport: st.transport || "",
-      project_name: name,
-      origin: st.origin || "",
-      destination: st.destination || "",
-      server: st.server || "",
-      kind: st.kind || "",
-      staged: Boolean(st.staged),
-      parked: Boolean(st.parked),
-      real_ack: Boolean(st.real_ack),
-      bytes,
-      total,
-      pct,
-      speed: activeByteTransfer ? sampleTransferSpeed(rpKey, st) : NEUTRAL_SPEED,
-      status: renderedStatus,
-      cause: renderedCause,
-      phase: phaseSupported(phase) ? phase : null,
-      active: isActive
-    });
-  }
-  return rows;
-}
-function phaseSupported(phase) {
-  return phase === PUSH_PHASE || phase === PULL_PHASE;
-}
-function parseTransferStoreKey(key) {
-  const parts = String(key).split("|");
-  return {
-    rpId: parts[0],
-    source: parts[1] || "",
-    direction: parts[2] || "",
-    session_id: parts[3] || ""
-  };
-}
-function sourceDisplayLabel(source) {
-  const labels = {
-    server_push: "servidor",
-    bridge: "bridge",
-    sync: "sync",
-    inbox: "bandeja",
-    upload: "carga",
-    download: "descarga"
-  };
-  return labels[source] || source;
-}
-function formatSpeed(current, previous, nowMs) {
-  void nowMs;
-  if (!current || !previous || typeof current !== "object" || typeof previous !== "object") {
-    return NEUTRAL_SPEED;
-  }
-  const currentBytes = finiteNumberOrNull(current.bytes);
-  const previousBytes = finiteNumberOrNull(previous.bytes);
-  if (currentBytes === null || previousBytes === null) return NEUTRAL_SPEED;
-  const currentUpdatedMs = sampleUpdatedMs(current);
-  const previousUpdatedMs = sampleUpdatedMs(previous);
-  if (currentUpdatedMs === null || previousUpdatedMs === null) return NEUTRAL_SPEED;
-  const dtMs = currentUpdatedMs - previousUpdatedMs;
-  const deltaBytes = currentBytes - previousBytes;
-  if (!Number.isFinite(dtMs) || !Number.isFinite(deltaBytes)) return NEUTRAL_SPEED;
-  if (dtMs <= 0 || deltaBytes < 0) return NEUTRAL_SPEED;
-  if (samplePhase(current) !== samplePhase(previous)) return NEUTRAL_SPEED;
-  if (sampleStarted(current) !== sampleStarted(previous)) return NEUTRAL_SPEED;
-  const rateBytesPerSecond = deltaBytes / (dtMs / 1e3);
-  if (!Number.isFinite(rateBytesPerSecond) || rateBytesPerSecond < 0) return NEUTRAL_SPEED;
-  return formatSpeedBytes(rateBytesPerSecond) + "/s";
-}
-var speedSamples = /* @__PURE__ */ new Map();
-function sampleTransferSpeed(rpId, currentStatus) {
-  const key = String(rpId);
-  const current = speedSampleFromStatus(currentStatus);
-  if (!current) {
-    speedSamples.delete(key);
-    return NEUTRAL_SPEED;
-  }
-  const previous = speedSamples.get(key) || null;
-  if (previous && current.updatedMs === previous.updatedMs && current.bytes === previous.bytes && current.phase === previous.phase && current.started === previous.started) {
-    return previous.speed || NEUTRAL_SPEED;
-  }
-  const resetConditions = Boolean(previous && (current.updatedMs - previous.updatedMs < 0 || current.bytes - previous.bytes < 0 || current.phase !== previous.phase || current.started !== previous.started));
-  if (resetConditions) speedSamples.delete(key);
-  const speed = formatSpeed(current, previous, void 0);
-  speedSamples.set(key, { ...current, speed });
-  return speed;
-}
-function speedSampleFromStatus(status) {
-  if (!status || typeof status !== "object") return null;
-  const bytes = finiteNumberOrNull(status.bytes);
-  const updatedMs = sampleUpdatedMs(status);
-  if (bytes === null || updatedMs === null) return null;
-  return {
-    bytes,
-    updatedMs,
-    phase: samplePhase(status),
-    started: sampleStarted(status),
-    speed: NEUTRAL_SPEED
-  };
-}
-function finiteNumberOrNull(value) {
-  if (value == null || value === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-function sampleUpdatedMs(sample) {
-  if (!sample || typeof sample !== "object") return null;
-  const explicit = sample.updatedMs ?? sample.updated_ms ?? sample.updatedAtMs ?? sample.updated_at_ms;
-  if (explicit != null && explicit !== "") {
-    const explicitNumber = Number(explicit);
-    if (Number.isFinite(explicitNumber)) return explicitNumber;
-  }
-  const raw = sample.updatedMs ?? sample.updated ?? sample.updated_at ?? sample.updatedAt;
-  if (raw == null || raw === "") return null;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
-  const text = String(raw).trim();
-  if (!text) return null;
-  if (/^[+-]?(?:\d+|\d*\.\d+)$/.test(text)) {
-    const numeric = Number(text);
-    return Number.isFinite(numeric) ? numeric : null;
-  }
-  const parsed = Date.parse(text);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-function samplePhase(sample) {
-  return sample && sample.phase != null ? String(sample.phase) : "";
-}
-function sampleStarted(sample) {
-  if (!sample || typeof sample !== "object") return "";
-  const raw = sample.started ?? sample.started_at ?? sample.startedAt ?? sample.startedMs ?? "";
-  if (raw == null || raw === "") return "";
-  return String(raw);
-}
-function formatSpeedBytes(bytesPerSecond) {
-  if (bytesPerSecond === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB", "TB"];
-  let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
-  if (!Number.isFinite(i)) i = 0;
-  i = Math.max(0, Math.min(i, sizes.length - 1));
-  const scaled = bytesPerSecond / Math.pow(k, i);
-  const value = parseFloat(scaled.toFixed(2));
-  if (value === 0 && scaled > 0) return "< 1 B";
-  return value + " " + sizes[i];
-}
-function _resetTransferPanelForTests() {
-  dismissed.clear();
-  speedSamples.clear();
+function serverOptionHtml(contact) {
+  const id = escapeAttr(String((contact && contact.id) ?? ""));
+  const name = escapeText(contact && contact.display_name || "Servidor");
+  const url = escapeAttr(safeServerUrl(contact && contact.server_url));
+  return `<option value="${id}">${name} (${url})</option>`;
 }
 
-// web/static/features/sync/transfer-actions.js
-async function pushRemoteChanges(id, deps) {
-  const ok = await deps.ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
-  if (!ok) {
-    deps.renderTransferPanelState(deps.transferStore.state);
-    return;
+// web/static/features/server/server-connections.js
+function requireConnectionsDeps(deps, keys) {
+  for (const key of keys) {
+    if (!deps || typeof deps[key] !== "function") {
+      throw new TypeError(`[server-connections] missing required dep: ${key}`);
+    }
   }
-  deps.showTransferToast(id, "push");
-  let transferResult = null;
+}
+async function setServerMode2(enabled, deps = {}) {
+  requireConnectionsDeps(deps, ["api", "showToast", "confirm", "setServerModeState", "setServerModeKnownState", "updateServerModeUI"]);
+  const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
+  if (!deps.confirm(msg)) return false;
   try {
-    const changes = await collectLocalChanges(id, deps);
-    const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: deps.abortSignal });
-    if (pushResp.ok) {
-      const data = await pushResp.json().catch(() => ({}));
-      const count = data.count != null ? data.count : changes ? changes.length : 0;
-      const stateLabel = deps.getParkingStateLabel({ ...data, state: data.state || "parked" });
-      deps.showToast(`${count} cambios: ${stateLabel}`, "info");
-      transferResult = {
-        status: pushResp.status,
-        httpStatus: pushResp.status,
-        phase: "push",
-        responseStatus: typeof data.status === "string" ? data.status : ""
-      };
-      if ((deps.pushResponseIndicatesCompletion || pushResponseIndicatesCompletion)(pushResp, data)) transferResult.ok = true;
-      await deps.loadRemoteProjects();
-      await deps.refreshPendingState();
+    const resp = await deps.api("/api/network?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
+    if (resp && resp.ok) {
+      deps.showToast("Cambio guardado: reinicia para aplicar", "info");
+      deps.setServerModeState(enabled);
+      deps.setServerModeKnownState(true);
+      document.body.dataset.serverMode = enabled ? "on" : "off";
+      deps.updateServerModeUI();
     } else {
-      const err = await pushResp.json().catch(() => ({}));
-      transferResult = {
-        error: err.error || pushResp.statusText || String(pushResp.status || ""),
-        status: pushResp.status,
-        httpStatus: pushResp.status,
-        phase: "push"
-      };
-      deps.showToast("Error al enviar: " + (err.error || pushResp.status), "error");
+      deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
     }
   } catch (e) {
-    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
-    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
-  } finally {
-    await deps.hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
+    console.error("[setServerMode] Error:", e);
+    deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
   }
+  return enabled;
 }
-async function pullRemoteChanges(id, deps) {
-  deps.showTransferToast(id, "pull");
-  let transferResult = null;
+async function syncServerMode(deps = {}) {
+  requireConnectionsDeps(deps, ["api", "setServerModeState", "setServerModeKnownState", "setSyncToastServerMode", "updateServerModeUI", "loadAutostartSetting", "loadAutoSyncIntervalSetting", "loadSyncToastSilenced"]);
   try {
-    const resp = await deps.api(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0, signal: deps.abortSignal });
-    if (resp.ok) {
-      transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
-      const data = await resp.json();
-      deps.showToast(data.message || "Proyecto actualizado", "success");
-      if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
-        deps.showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
-      }
-      try {
-        deps.showSyncCompletedToast("pull", id);
-      } catch (e) {
-      }
-      await deps.loadRemoteProjects();
-      deps.emitIncomingChanges(id, []);
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      transferResult = {
-        error: err.error || resp.statusText || String(resp.status || ""),
-        status: resp.status,
-        httpStatus: resp.status,
-        phase: "pull"
-      };
-      deps.showToast("Error al actualizar: " + (err.error || resp.status), "error");
+    const statusResp = await deps.api("/api/network/status");
+    if (statusResp.ok) {
+      const status = await statusResp.json();
+      const serverMode3 = status.server_mode === true;
+      deps.setServerModeState(serverMode3);
+      deps.setServerModeKnownState(true);
+      document.body.dataset.serverMode = serverMode3 ? "on" : "off";
+      deps.setSyncToastServerMode(serverMode3);
+      deps.updateServerModeUI();
+      deps.loadAutostartSetting();
+      deps.loadAutoSyncIntervalSetting();
+      if (serverMode3) deps.loadSyncToastSilenced();
     }
   } catch (e) {
-    transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
-    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
-  } finally {
-    deps.hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
+    console.error("[syncServerMode] server mode check failed:", e);
   }
 }
-async function restoreBackup(id, projectId, deps) {
-  if (!await deps.ConfirmationModal.show("Restaurar esta copia sobre el archivo actual?")) return;
-  try {
-    const resp = await deps.api("/api/remote-projects/backups/restore", {
-      method: "POST",
-      body: JSON.stringify({ id })
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      deps.showToast(data.message || "Copia restaurada", "success");
-      await deps.loadBackupList(projectId);
-      await deps.loadRemoteProjects();
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      deps.showToast("Error al restaurar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+function setupServerPathPicker(inputId, listId, markId, opts, deps = {}) {
+  const input = document.getElementById(inputId);
+  if (!input || input.dataset.pickerWired) return;
+  if (!deps || !deps.browsePickerState || typeof deps.browsePickerState !== "object") {
+    throw new TypeError("[server-connections] missing required dep: browsePickerState");
   }
-}
-async function downloadBackup(id, deps) {
-  try {
-    const resp = await deps.api(`/api/remote-projects/backups/download?id=${id}`);
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      deps.showToast("Error al descargar: " + (err.error || resp.status), "error");
-      return;
-    }
-    const blob = await resp.blob();
-    const disposition = resp.headers.get("Content-Disposition") || "";
-    const match = disposition.match(/filename="?([^";]+)"?/);
-    const filename = match ? match[1] : `backup-${id}`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function cancelParkingEntry(id, source, deps) {
-  const numericId = typeof id === "number" ? id : parseInt(id, 10);
-  if (!Number.isFinite(numericId) || numericId <= 0) {
-    deps.showToast("No se pudo cancelar el env\xEDo", "error");
-    return;
-  }
-  try {
-    const resp = await deps.api("/api/parking/cancel", {
-      method: "POST",
-      body: JSON.stringify({ id: numericId, source })
-    });
-    if (!resp || !resp.ok) {
-      const err = resp ? await resp.json().catch(() => ({})) : {};
-      deps.showToast(err.error || "No se pudo cancelar el env\xEDo", "error");
-      return;
-    }
-    deps.showToast("Env\xEDo cancelado", "success");
-    deps.loadPendingShipments();
-  } catch (e) {
-    deps.showToast("Error de conexi\xF3n al cancelar", "error");
-  }
-}
-async function deleteBackup(id, projectId, deps) {
-  if (!await deps.ConfirmationModal.show("Borrar esta copia de seguridad?")) return;
-  try {
-    const resp = await deps.api("/api/remote-projects/backups/delete", {
-      method: "POST",
-      body: JSON.stringify({ id })
-    });
-    if (resp.ok) {
-      deps.showToast("Copia borrada", "success");
-      await deps.loadBackupList(projectId);
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      deps.showToast("Error al borrar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-function pushResponseIndicatesCompletion(pushResp, data) {
-  if (!pushResp || pushResp.ok !== true) return false;
-  const responseStatus = Number(pushResp.status || 0);
-  if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
-  if (responseStatus === 202) return false;
-  const payload = data && typeof data === "object" && !Array.isArray(data) ? data : {};
-  if (payload.status === "queued") return false;
-  if (payload.error) return false;
-  if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
-  if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
-  if (payload.push_completed === true || payload.completed === true) return true;
-  if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
-  return responseStatus === 200;
-}
-async function collectLocalChanges(remoteId, deps = {}) {
-  if (!deps || typeof deps.api !== "function") {
-    throw new TypeError("[transfer-actions] missing required dep: api");
-  }
-  try {
-    const resp = await deps.api(`/api/remote-projects/${remoteId}/local-changes`);
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    return data.changes || [];
-  } catch (e) {
-    console.warn("[collectLocalChanges] failed:", e);
-    return [];
-  }
-}
-
-// web/static/features/sync/sync-toast-setting.js
-function parseSilencedResponse(data) {
-  if (!data) return false;
-  if (data.silenced === true) return true;
-  const v = data.value;
-  if (typeof v === "string") {
-    return v === "1" || v.toLowerCase() === "true";
-  }
-  if (typeof v === "boolean") return v === true;
-  return false;
-}
-function buildSilencedBody(enabled) {
-  if (typeof enabled === "string") {
-    return { silenced: enabled === "1" || enabled.toLowerCase() === "true" };
-  }
-  return { silenced: !!enabled };
-}
-function mergeSilencedState(current, response) {
-  return parseSilencedResponse(response);
-}
-
-// web/static/features/projects/extension-rules-settings.js
-var EXTENSION_RULES_ENDPOINT = "/api/settings/extension-rules";
-var APP_RULES = ["persistent", "project"];
-var APP_RULE_LABELS = {
-  persistent: "Persistente",
-  project: "Proyecto"
-};
-var VALID_EXT = /^\.[A-Za-z0-9_-]{1,15}$/;
-function normalizeExt(raw) {
-  const value = String(raw || "").trim().toLowerCase();
-  return VALID_EXT.test(value) ? value : null;
-}
-function normalizeAppRule(raw) {
-  return APP_RULES.includes(raw) ? raw : null;
-}
-function parseRulesResponse(data) {
-  const source = data && data.rules || data || {};
-  const rules = {};
-  Object.keys(source).forEach((rawExt) => {
-    const rule = normalizeAppRule(source[rawExt]);
-    const ext = normalizeExt(rawExt);
-    if (rule && ext) rules[ext] = rule;
+  requireConnectionsDeps(deps, ["refreshBrowseSuggestions"]);
+  input.dataset.pickerWired = "1";
+  deps.browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
+  input.addEventListener("input", () => {
+    const st = deps.browsePickerState[inputId];
+    clearTimeout(st.t);
+    st.t = setTimeout(() => deps.refreshBrowseSuggestions(inputId, listId, markId), 180);
   });
-  return rules;
 }
-function buildRulesBody(rules) {
-  return { rules: parseRulesResponse(rules) };
-}
-function escapeHtml2(value) {
-  const div = document.createElement("div");
-  div.textContent = String(value ?? "");
-  return div.innerHTML;
-}
-function extensionRulesControlHtml(rules = {}) {
-  const entries = parseRulesResponse(rules);
-  const rows = Object.keys(entries).sort().map((ext) => `
-        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
-            <code>${escapeHtml2(ext)}</code>
-            <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[entries[ext]])}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
-        </li>`).join("");
-  return `<div class="net-status-block" id="app-extension-rules-block">
-    <div class="net-status-row"><span class="net-status-label">Reglas por extensi\xF3n (aplicaci\xF3n)</span></div>
-    <div class="net-status-detail u-flex-wrap u-gap-2">
-        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="Extensi\xF3n (por ejemplo .MP4)" maxlength="16">
-        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="Regla">
-            ${APP_RULES.map((rule) => `<option value="${rule}">${APP_RULE_LABELS[rule]}</option>`).join("")}
-        </select>
-        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">A\xF1adir regla</button>
-    </div>
-    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || '<li class="text-secondary">Sin reglas globales</li>'}</ul>
-    <p class="text-secondary text-xs mt-1">Ejemplo: <code>.MP4</code> \u2192 Persistente hace que todos los v\xEDdeos de esa extensi\xF3n se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.</p>
-</div>`;
-}
-function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
-  let confirmed = parseRulesResponse(initial);
-  function paint(rules) {
-    confirmed = parseRulesResponse(rules);
-    const list = root && root.querySelector("#app-rules-list");
-    if (!list) return;
-    const entries = Object.keys(confirmed).sort();
-    list.innerHTML = entries.length ? entries.map((ext) => `
-                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
-                    <code>${escapeHtml2(ext)}</code>
-                    <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[confirmed[ext]])}</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
-                </li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+async function probeServerHealth(serverUrl, deps = {}) {
+  const fetchImpl = deps && deps.fetchImpl || ((url, opts) => fetch(url, opts));
+  const base = String(serverUrl || "").trim().replace(/\/+$/, "");
+  if (!base) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 1e4);
+  try {
+    const resp = await fetchImpl(base + "/api/health", { credentials: "omit", signal: ctl.signal });
+    if (!resp.ok) return null;
+    return await resp.json().catch(() => null);
+  } catch (e) {
+    console.warn("[probeServerHealth] failed:", e && e.message ? e.message : e);
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
-  async function save(next) {
+}
+var SERVER_SHARE_PREFIX = "espejosync://server/";
+function encodeBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodeBase64Url(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function parseServerShareLink(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  if (value.indexOf(SERVER_SHARE_PREFIX) === 0) {
     try {
-      const resp = await api2(EXTENSION_RULES_ENDPOINT, {
-        method: "POST",
-        body: JSON.stringify(buildRulesBody(next))
-      });
-      if (!resp || !resp.ok) {
-        paint(confirmed);
-        if (onError) onError("save");
-        return null;
-      }
-      paint(parseRulesResponse(await resp.json()));
-      if (onSaved) onSaved();
-      return confirmed;
+      const parsed = JSON.parse(decodeBase64Url(value.slice(SERVER_SHARE_PREFIX.length)));
+      return parsed && typeof parsed === "object" ? parsed : null;
     } catch (e) {
-      paint(confirmed);
-      if (onError) onError("save");
       return null;
     }
   }
-  return {
-    async load() {
-      try {
-        const resp = await api2(EXTENSION_RULES_ENDPOINT);
-        if (!resp || !resp.ok) return confirmed;
-        paint(parseRulesResponse(await resp.json()));
-        return confirmed;
-      } catch (e) {
-        if (onError) onError("load");
-        return confirmed;
-      }
-    },
-    add(rawExt, rawRule) {
-      const ext = normalizeExt(rawExt);
-      const rule = normalizeAppRule(rawRule);
-      if (!ext || !rule) {
-        if (onError) onError("invalid");
-        return Promise.resolve(null);
-      }
-      const next = { ...confirmed, [ext]: rule };
-      return save(next);
-    },
-    remove(ext) {
-      const next = { ...confirmed };
-      delete next[normalizeExt(ext) || ext];
-      return save(next);
-    },
-    get confirmed() {
-      return confirmed;
-    }
-  };
-}
-
-// web/static/features/sync/parking-view.js
-var CANCELLABLE_SOURCES = /* @__PURE__ */ new Set(["pending_inbox", "bridge_queues", "owner_push", "server_pending"]);
-var CANCELLABLE_STATES = /* @__PURE__ */ new Set(["parked", "delivered"]);
-var COLLAB_PIPELINE_LABELS = {
-  // Etapa 1: server_pending (to_authority)
-  "server_pending:to_authority": "Enviando al servidor...",
-  // Etapa 2: bridge_queues (to_authority)
-  "bridge_queues:to_authority": "En servidor, enviando al propietario",
-  // Etapa 3: incoming_changes (pending/review)
-  "incoming_changes:pending": "Preparado para revisi\xF3n por el propietario",
-  // Etapa 4: incoming_changes (accepted/rejected/superseded)
-  "incoming_changes:done": "Aprobado/Rechazado por el propietario"
-};
-var COLLAB_PIPELINE_BADGES = {
-  "server_pending:to_authority": "badge-warning",
-  "bridge_queues:to_authority": "badge-success",
-  "incoming_changes:pending": "badge-primary",
-  "incoming_changes:done": "badge-success"
-};
-var MEMBER_ADDED_LABEL = "Se ha unido un miembro";
-function memberAddedLabel(memberName) {
-  const nombre = typeof memberName === "string" ? memberName.trim() : "";
-  if (!nombre) return MEMBER_ADDED_LABEL;
-  return `${escapeHtml(nombre)} se ha unido a tu proyecto`;
-}
-function isCancellableCollabStage(entry) {
-  if (!entry || !entry.source) return false;
-  const source = entry.source;
-  const direction = entry.direction;
-  const status = entry.review_status || entry.raw_status || entry.state;
-  if (source === "server_pending" && direction === "to_authority") return true;
-  if (source === "bridge_queues" && direction === "to_authority") return true;
-  return false;
-}
-function parkingCancelButtonHtml(entry, escapeHtml3) {
-  if (!entry || !isCancellableCollabStage(entry)) return "";
-  const id = entry.raw_id ?? entry.id ?? "";
-  const numericId = Number(id);
-  if (!Number.isFinite(numericId) || numericId <= 0) return "";
-  const source = escapeHtml3(String(entry.source));
-  const stage = entry.source === "server_pending" ? "server_pending" : "bridge_queues";
-  const stageAttr = escapeHtml3(stage);
-  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="Cancelar env\xEDo en etapa ${stage}">Cancelar</button>`;
-}
-function isCancellableParkingEntry(source, state) {
-  return CANCELLABLE_SOURCES.has(source) && CANCELLABLE_STATES.has(state);
-}
-function getParkingDirectionLabel(entry) {
-  if (!entry || typeof entry !== "object") return "";
-  if (entry.direction === "to_authority") return "Hacia la autoridad";
-  if (entry.direction === "to_collaborator") return "Hacia el colaborador";
-  return "";
-}
-function getParkingEntryLabel(entry) {
-  const direction = getParkingDirectionLabel(entry);
-  const state = getParkingStateLabel(entry);
-  return [direction, state].filter(Boolean).join(" \xB7 ");
-}
-function getParkingSourceBadge(entry) {
-  if (!entry || typeof entry !== "object") return "badge-secondary";
-  const state = canonicalState(entry);
-  if (!state) return entry.source ? "badge-warning" : "badge-secondary";
-  if (state === "applied") return "badge-success";
-  if (state === "rejected" || state === "expired") return "badge-danger";
-  return "badge-warning";
-}
-var CHANGE_STATE_LABELS = Object.freeze({
-  draft: "Borrador en el espacio de trabajo",
-  parked: "En la cola del custodio, pendiente de decisi\xF3n",
-  approved: "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
-  applied: "En el \xE1rbol can\xF3nico del custodio",
-  rejected: "Rechazado por la autoridad; el workspace conserva la copia",
-  expired: "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n"
-});
-var DELIVERY_QUALIFIER = "enviado";
-var APPLYING_QUALIFIER = "en aplicaci\xF3n";
-function canonicalState(entry) {
-  if (!entry || typeof entry !== "object") return "";
-  const raw = typeof entry.state === "string" ? entry.state : typeof entry.status === "string" ? entry.status : "";
-  return Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, raw) ? raw : "";
-}
-function isDeliveryAck(entry) {
-  return entry.status === 202 || entry.httpStatus === 202 || entry.state === "delivered" || entry.acked === true;
-}
-function isApplyingAck(entry) {
-  if (canonicalState(entry) !== "applied") return false;
-  const appliedAt = entry.applied_at ?? entry.appliedAt;
-  const hasAppliedAt = appliedAt != null && String(appliedAt).trim() !== "";
-  return hasAppliedAt || entry.appliedAck === true || entry.applying === true || entry.applied === true;
-}
-function getParkingStateLabel(entry) {
-  if (!entry || typeof entry !== "object") return "";
-  const state = canonicalState(entry);
-  const acked = isDeliveryAck(entry);
-  const effective = state || (acked ? "parked" : "");
-  if (!effective) return "";
-  const label = CHANGE_STATE_LABELS[effective];
-  let result2 = label;
-  if (effective === "applied" && isApplyingAck(entry)) result2 += ` \xB7 ${APPLYING_QUALIFIER}`;
-  if (acked) result2 += ` \xB7 ${DELIVERY_QUALIFIER}`;
-  return result2;
-}
-function resolveAuthorLabel(change) {
-  if (!change || typeof change !== "object") return "Colaborador";
-  const pick = (v) => typeof v === "string" ? v.trim() : "";
-  return pick(change.author_display_name) || pick(change.author_did) || "Colaborador";
-}
-function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs) {
-  const list = Array.isArray(pendingMemberships) ? pendingMemberships : [];
-  const approved = new Set((Array.isArray(approvedDIDs) ? approvedDIDs : []).map((d) => normalizeDidKey(String(d))));
-  const norm = (v) => normalizeDidKey(typeof v === "string" ? v : "");
-  const recompute = Array.isArray(parkingRows);
-  const parked = recompute ? parkingRows.filter(Boolean) : [];
-  const result2 = [];
-  for (const entry of list) {
-    if (!entry || typeof entry !== "object") continue;
-    const did = typeof entry.did === "string" ? entry.did : "";
-    const key = norm(did);
-    if (!key || approved.has(key)) continue;
-    let count = Number(entry.pending_count);
-    let changeIds = Array.isArray(entry.change_ids) ? entry.change_ids : [];
-    if (recompute) {
-      const ids = parked.filter((p) => norm(p.author_did || p.authorDID || "") === key).map((p) => p.change_id ?? p.id ?? p.ChangeID).filter((v) => v != null);
-      count = ids.length;
-      changeIds = ids;
-    }
-    if (!Number.isFinite(count) || count <= 0) {
-      count = Number(entry.pending_count) || 0;
-    }
-    if (count <= 0 && changeIds.length === 0) continue;
-    result2.push({
-      did,
-      count: count || changeIds.length,
-      changeIds,
-      label: `${count || changeIds.length} cambios pendientes`.replace(/^1 cambios/, "1 cambio")
-    });
-  }
-  return result2;
-}
-function normalizeDidKey(s) {
-  const t = (s || "").trim();
-  const m = t.match(/^did_ed25519_(.*)$/i);
-  return (m ? "did:ed25519:" + m[1] : t).toLowerCase();
-}
-function membershipPendingLinkHtml(summary, escapeHtmlFn) {
-  const esc = escapeHtmlFn || ((s) => String(s));
-  if (!summary || typeof summary !== "object" || !(summary.count > 0)) return "";
-  const label = `${summary.count} cambio${summary.count === 1 ? "" : "s"} pendiente${summary.count === 1 ? "" : "s"}`;
-  const did = typeof summary.did === "string" ? summary.did : "";
-  const title = did ? `Ver membres\xEDa pendiente para ${did}` : "Ver membres\xEDa pendiente";
-  return `<a href="#" class="membership-pending-link" data-did="${esc(did)}" title="${esc(title)}">${esc(label)}</a>`;
-}
-var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
-function getCapacityWarningText(info) {
-  if (!info || typeof info !== "object") return "";
-  if (info.capacity_warning === true || info.can_host === false) return CAPACITY_WARNING_TEXT;
-  return "";
-}
-function renderCapacityWarning(info, escapeFn) {
-  const text = getCapacityWarningText(info);
-  if (!text) return "";
-  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
-  const rawDetail = info && typeof info.message === "string" ? info.message.trim() : "";
-  const detail = rawDetail ? `<span class="capacity-warning-detail">${esc(rawDetail)}</span>` : "";
-  return `<div class="capacity-warning" role="status" data-capacity-warning="true">${esc(text)}${detail}</div>`;
-}
-function renderCancelButton(entry) {
-  if (!entry || !isCancellableParkingEntry(entry.source, entry.state)) {
-    return "";
-  }
-  const id = escapeHtml(String(entry.raw_id ?? entry.id ?? ""));
-  const source = escapeHtml(String(entry.source ?? ""));
-  const stage = escapeHtml(String(entry.source ?? ""));
-  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="Cancelar este envio">Cancelar</button>`;
-}
-var WORKSPACE_COPY_LABELS = Object.freeze({
-  copy: "Copia",
-  pending: "Pendiente de decisi\xF3n de la autoridad",
-  sent: "enviado",
-  applied: "aplicado"
-});
-function isWorkspaceCopia(entry) {
-  if (!entry || typeof entry !== "object") return false;
-  return entry.rejected === true || entry.state === "rejected" || entry.decision === "cancel" || entry.decision === "rejected";
-}
-function getWorkspaceCopyLabel(entry) {
-  if (!entry || typeof entry !== "object") return "";
-  if (isWorkspaceCopia(entry)) return WORKSPACE_COPY_LABELS.copy;
-  if (entry.state === "applied") return WORKSPACE_COPY_LABELS.applied;
-  if (entry.state === "delivered" || entry.acked === true) return WORKSPACE_COPY_LABELS.sent;
-  return WORKSPACE_COPY_LABELS.pending;
-}
-function renderWorkspaceCopiaRow(entry, escapeFn) {
-  if (!isWorkspaceCopia(entry)) return "";
-  const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
-  const id = esc(String(entry.raw_id ?? entry.id ?? ""));
-  const path = esc(String(entry.path ?? entry.original_path ?? ""));
-  const label = esc(getWorkspaceCopyLabel(entry));
-  return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-id="${id}" data-path="${path}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
-}
-
-// web/static/features/server/join-mode-check.js
-function decideJoinMode(payload, targetHealth) {
-  if (!payload?.server_url) {
-    return { allow: true, message: null };
-  }
-  if (!targetHealth) {
-    return { allow: true, message: null };
-  }
-  if (targetHealth.server_mode !== true) {
-    return { allow: true, message: null };
-  }
-  const projectId = Number(payload?.project_id);
-  if (projectId > 0) {
-    return { allow: true, level: "info", message: "Destino en modo servidor. Continuando con la uni\xF3n al proyecto..." };
-  }
-  return { allow: false, level: "warning", message: "Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto." };
-}
-
-// web/static/ui/toast.js
-var ICONS = {
-  success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
-  error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
-  warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
-};
-var TITLES = {
-  success: "\xC9xito",
-  error: "Error",
-  warning: "Advertencia",
-  info: "Informaci\xF3n"
-};
-function showToast2(message, type = "info", title = "", duration = 4e3) {
-  const container = document.getElementById("toast-container");
-  if (!container) return;
-  const resolvedType = ICONS[type] ? type : "info";
-  const toast = document.createElement("div");
-  toast.className = `toast toast-${resolvedType}`;
-  if (resolvedType === "error") {
-    toast.setAttribute("role", "alert");
-    toast.setAttribute("aria-live", "assertive");
-  } else {
-    toast.setAttribute("aria-live", "polite");
-  }
-  toast.innerHTML = `
-        <span class="toast-icon" aria-hidden="true">${ICONS[resolvedType]}</span>
-        <div class="toast-content">
-            <div class="toast-title">${escapeText(title || TITLES[resolvedType])}</div>
-            <div class="toast-message">${escapeText(message)}</div>
-        </div>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
-    `;
-  container.appendChild(toast);
-  if (duration > 0) {
-    setTimeout(() => {
-      toast.style.animation = "toast-out 0.3s ease forwards";
-      setTimeout(() => toast.remove(), 300);
-    }, duration);
-  }
-}
-var showSuccess = (message, title = "", duration = 4e3) => showToast2(message, "success", title, duration);
-var showError = (message, title = "", duration = 4e3) => showToast2(message, "error", title, duration);
-var showWarning = (message, title = "", duration = 4e3) => showToast2(message, "warning", title, duration);
-var showInfo = (message, title = "", duration = 4e3) => showToast2(message, "info", title, duration);
-function dismissToasts() {
-  const container = document.getElementById("toast-container");
-  if (!container) return;
-  container.querySelectorAll(".toast").forEach((t) => t.remove());
-}
-
-// web/static/ui/modal-dropdown.js
-var previousActiveElement = null;
-function trapFocus(element) {
-  previousActiveElement = document.activeElement;
-  const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
-  const focusable = Array.from(element.querySelectorAll(focusableSelectors));
-  if (!focusable.length) return;
-  const first = focusable[0];
-  const last = focusable[focusable.length - 1];
-  function handler(e) {
-    if (e.key === "Tab") {
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-    if (e.key === "Escape") {
-      closeModalFromElement(element);
-    }
-  }
-  element._trapHandler = handler;
-  element.addEventListener("keydown", handler);
-  if (!element.contains(document.activeElement)) {
-    try {
-      first.focus();
-    } catch (e) {
-    }
-  }
-}
-function releaseFocusTrap(element) {
-  if (element && element._trapHandler) {
-    element.removeEventListener("keydown", element._trapHandler);
-    element._trapHandler = null;
-  }
-}
-function restoreFocus() {
-  if (previousActiveElement && typeof previousActiveElement.focus === "function") {
-    try {
-      previousActiveElement.focus();
-    } catch (e) {
-    }
-  }
-  previousActiveElement = null;
-}
-function closeModalFromElement(modal) {
-  releaseFocusTrap(modal);
-  modal.classList.remove("active");
-  const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
-  const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
-  if (triggerId) {
-    const trigger = document.getElementById(triggerId);
-    if (trigger) {
-      trigger.focus();
-      return;
-    }
-  }
-  restoreFocus();
-}
-function closeModal2(id) {
-  const modal = document.getElementById(id);
-  if (!modal) return;
-  closeModalFromElement(modal);
-}
-function toggleDropdown(id) {
-  const container = document.getElementById(id);
-  if (!container) return;
-  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
-  if (!menu || typeof menu.showPopover !== "function") return;
-  const trigger = container.querySelector('[aria-controls="' + menu.id + '"]');
-  const opening = !menu.matches(":popover-open");
-  document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => {
-    if (m !== menu) m.hidePopover();
-  });
-  if (opening) {
-    if (trigger) menu.showPopover({ source: trigger });
-    else menu.showPopover();
-    if (trigger) trigger.setAttribute("aria-expanded", "true");
-    if (id === "new-project-dropdown") syncMenuConnectionState();
-  } else {
-    menu.hidePopover();
-    if (trigger) trigger.setAttribute("aria-expanded", "false");
-  }
-}
-function setupDropdowns() {
-  document.querySelectorAll(".dropdown-menu[popover]").forEach((menu) => {
-    const trigger = document.querySelector('[aria-controls="' + menu.id + '"]');
-    if (!trigger) return;
-    menu.addEventListener("beforetoggle", (e) => {
-      if (e.newState === "open") trigger.setAttribute("aria-expanded", "true");
-    });
-    menu.addEventListener("toggle", (e) => {
-      if (e.newState === "closed") {
-        trigger.setAttribute("aria-expanded", "false");
-        trigger.focus();
-      }
-    });
-  });
-}
-function syncMenuConnectionState() {
-  const menuState = document.getElementById("menu-connection-state");
-  const topText = document.getElementById("topbar-net-status-text");
-  if (!menuState || !topText) return;
-  menuState.textContent = topText.textContent;
-}
-function closeDropdown(id) {
-  const container = document.getElementById(id);
-  if (!container) return;
-  const menu = container.querySelector(".dropdown-menu[popover]") || container.querySelector(".dropdown-menu");
-  if (menu && typeof menu.hidePopover === "function" && menu.matches(":popover-open")) {
-    menu.hidePopover();
-  }
-}
-document.addEventListener("click", (e) => {
-  if (!e.target.closest(".dropdown")) {
-    document.querySelectorAll(".dropdown-menu[popover]:popover-open").forEach((m) => m.hidePopover());
-  }
-});
-
-// web/static/ui/render-helpers.js
-function formatBytes(bytes) {
-  if (bytes === 0) return "0 B";
-  const k = 1024, sizes = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-}
-function renderEmptyState(options = {}) {
-  const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
-  let html = '<div class="empty-state">';
-  if (icon) html += `<span class="empty-state-icon">${icon}</span>`;
-  html += `<span>${message}</span>`;
-  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${hint}</span>`;
-  if (action) {
-    const cls = action.variant === "primary" ? "btn btn-primary" : "btn btn-outline";
-    const actionAttr = action.dataAction ? ` data-action="${action.dataAction}"` : ` onclick="${action.onclick}"`;
-    html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${action.text}</button></span>`;
-  }
-  html += "</div>";
-  if (colspan) return `<tr><td colspan="${colspan}">${html}</td></tr>`;
-  return html;
-}
-function renderSkeletonTable(rows = 5, cols = 4) {
-  let html = "";
-  for (let r = 0; r < rows; r++) {
-    html += '<tr class="skeleton-table-row">';
-    for (let c = 0; c < cols; c++) {
-      html += `<td><div class="skeleton skeleton-text" style="width:${60 + Math.random() * 30}%"></div></td>`;
-    }
-    html += "</tr>";
-  }
-  return html;
-}
-function renderSkeletonCards(count = 3) {
-  let html = "";
-  for (let i = 0; i < count; i++) {
-    html += '<div class="dash-card skeleton-card"><div class="skeleton skeleton-text" style="width:70%;height:1.2rem;margin-bottom:var(--space-3);"></div><div class="skeleton skeleton-text" style="width:90%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-  }
-  return html;
-}
-function renderSkeletonList(items = 5) {
-  let html = "";
-  for (let i = 0; i < items; i++) {
-    html += '<div style="padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border)"><div class="skeleton skeleton-text" style="width:80%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-  }
-  return html;
-}
-
-// web/static/ui/dialogs.js
-var PromptModal = {
-  _resolve: null,
-  _overlay: null,
-  _triggerId: null,
-  show(message, options = {}) {
-    return new Promise((resolve) => {
-      const { title = "Entrada requerida", placeholder = "", defaultValue = "", confirmText = "Aceptar", cancelText = "Cancelar", inputType = "text" } = options;
-      this.hide();
-      const active = document.activeElement;
-      if (active && active.id) this._triggerId = active.id;
-      else this._triggerId = null;
-      this._resolve = resolve;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal";
-      this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "prompt-title");
-      const contentEl = document.createElement("div");
-      contentEl.className = "modal-content";
-      contentEl.innerHTML = `
-                <h3 id="prompt-title">${escapeHtml(message)}</h3>
-                <div class="form-group" style="margin-top:var(--space-4);">
-                    <input type="${inputType}" id="prompt-input" class="w-full" placeholder="${escapeHtml(placeholder)}" value="${escapeHtml(defaultValue)}" autocomplete="off">
-                </div>
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
-                    <button class="btn btn-primary" data-action="confirm">${escapeHtml(confirmText)}</button>
-                </div>
-            `;
-      this._overlay.appendChild(contentEl);
-      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
-      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-      confirmBtn.addEventListener("click", () => {
-        const val = this._overlay.querySelector("#prompt-input").value;
-        this.hide(val);
-      });
-      cancelBtn.addEventListener("click", () => this.hide(null));
-      this._overlay.addEventListener("click", (e) => {
-        if (e.target === this._overlay) this.hide(null);
-      });
-      document.body.appendChild(this._overlay);
-      requestAnimationFrame(() => this._overlay.classList.add("active"));
-      const input = this._overlay.querySelector("#prompt-input");
-      input.focus();
-      input.select();
-      input.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") confirmBtn.click();
-        if (e.key === "Escape") this.hide(null);
-      });
-      trapFocus(this._overlay);
-    });
-  },
-  hide(result2) {
-    if (this._overlay) {
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    if (this._triggerId) {
-      const trigger = document.getElementById(this._triggerId);
-      if (trigger) trigger.focus();
-      this._triggerId = null;
-    }
-    if (this._resolve) {
-      this._resolve(result2 !== void 0 ? result2 : null);
-      this._resolve = null;
-    }
-  }
-};
-var ConfirmationModal = {
-  _resolve: null,
-  _overlay: null,
-  _triggerId: null,
-  show(message, options = {}) {
-    return new Promise((resolve) => {
-      const { title = "Confirmar", confirmText = "Confirmar", cancelText = "Cancelar", variant = "danger", requireInput, inputPlaceholder } = options;
-      this.hide();
-      const active = document.activeElement;
-      if (active && active.id) this._triggerId = active.id;
-      else this._triggerId = null;
-      this._resolve = resolve;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal";
-      this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "confirm-title");
-      const titleEl = document.createElement("div");
-      titleEl.className = "modal-content";
-      let inputHtml = "";
-      if (requireInput) {
-        inputHtml = `
-                    <div class="form-group" style="margin-top:var(--space-4);">
-                        <input type="text" id="confirm-input" class="w-full" placeholder="${escapeHtml(inputPlaceholder || "")}" autocomplete="off" aria-describedby="confirm-input-hint">
-                        <p id="confirm-input-hint" class="text-secondary text-xs mt-1">Debes escribir exactamente "${escapeHtml(requireInput)}" para confirmar</p>
-                    </div>
-                `;
-      }
-      titleEl.innerHTML = `
-                <h3 id="confirm-title">${escapeHtml(title)}</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml(message)}</p>
-                ${inputHtml}
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
-                    <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? "disabled" : ""}>${escapeHtml(confirmText)}</button>
-                </div>
-            `;
-      this._overlay.appendChild(titleEl);
-      const confirmBtn = this._overlay.querySelector('[data-action="confirm"]');
-      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-      if (!confirmBtn || !cancelBtn) {
-        this._overlay = null;
-        this._resolve(false);
-        this._resolve = null;
-        showToast2("El modal de confirmaci\xF3n fall\xF3 al renderizar", "error");
-        return;
-      }
-      if (requireInput) {
-        const input = this._overlay.querySelector("#confirm-input");
-        input.addEventListener("input", () => {
-          confirmBtn.disabled = input.value !== requireInput;
-        });
-        input.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" && !confirmBtn.disabled) confirmBtn.click();
-          if (e.key === "Escape") this.hide(false);
-        });
-      }
-      confirmBtn.addEventListener("click", () => this.hide(true));
-      cancelBtn.addEventListener("click", () => this.hide(false));
-      this._overlay.addEventListener("click", (e) => {
-        if (e.target === this._overlay) this.hide(false);
-      });
-      document.body.appendChild(this._overlay);
-      requestAnimationFrame(() => {
-        if (this._overlay) this._overlay.classList.add("active");
-      });
-      this._overlay._confirmTimer = setTimeout(() => {
-        if (this._resolve) {
-          showToast2("El modal de confirmaci\xF3n no obtuvo respuesta; se cancel\xF3.", "warning");
-          this.hide(false);
-        }
-      }, 15e3);
-      if (requireInput) {
-        const input = this._overlay.querySelector("#confirm-input");
-        input.focus();
-      } else {
-        confirmBtn.focus();
-      }
-      trapFocus(this._overlay);
-    });
-  },
-  hide(result2) {
-    if (this._overlay) {
-      if (this._overlay._confirmTimer) {
-        clearTimeout(this._overlay._confirmTimer);
-        this._overlay._confirmTimer = null;
-      }
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    if (this._triggerId) {
-      const trigger = document.getElementById(this._triggerId);
-      if (trigger) trigger.focus();
-      this._triggerId = null;
-    }
-    if (this._resolve) {
-      this._resolve(!!result2);
-      this._resolve = null;
-    }
-  }
-};
-
-// web/static/features/sync/pending-invites.js
-function isContactRequestShare(share) {
-  return !!share && Number(share.project_id) === 0 && share.project_name === "Contacto";
-}
-function isOutgoingShare(share) {
-  return !!share && share.direction === "out";
-}
-function isPendingShare(share) {
-  return !!share && (share.status || "pending") === "pending";
-}
-function partitionPendingShares(shares) {
-  const list = Array.isArray(shares) ? shares : [];
-  const pending = list.filter(isPendingShare);
-  return {
-    contactRequests: pending.filter((s) => !isOutgoingShare(s) && isContactRequestShare(s)),
-    incomingProjects: pending.filter((s) => !isOutgoingShare(s) && !isContactRequestShare(s)),
-    outgoing: pending.filter(isOutgoingShare)
-  };
-}
-function outgoingRequestForDid2(shares, did) {
-  const target = String(did || "").trim();
-  if (!target) return null;
-  const list = Array.isArray(shares) ? shares : [];
-  for (const s of list) {
-    if (!isOutgoingShare(s) || !isPendingShare(s)) continue;
-    if (String(s && s.to_did || "").trim() === target) return s;
+  if (/^https?:\/\//i.test(value)) {
+    return { role: "Servidor", server_url: value, did: "", name: "" };
   }
   return null;
 }
-function outgoingStatusChanges(previous, next) {
-  const prev = /* @__PURE__ */ new Map();
-  for (const s of Array.isArray(previous) ? previous : []) {
-    if (isOutgoingShare(s)) prev.set(Number(s.id), s.status || "pending");
+function showAddServerModal(deps = {}) {
+  const modal = document.getElementById("add-server-modal");
+  if (!modal) return;
+  requireConnectionsDeps(deps, ["trapFocus"]);
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  const input = document.getElementById("add-server-link");
+  if (input) input.value = "";
+  const err = document.getElementById("add-server-error");
+  if (err) {
+    err.textContent = "";
+    err.classList.add("hidden");
   }
-  const changed = [];
-  for (const s of Array.isArray(next) ? next : []) {
-    if (!isOutgoingShare(s)) continue;
-    const before = prev.get(Number(s.id));
-    const after = s.status || "pending";
-    if (before === "pending" && after !== "pending") changed.push(s);
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+  if (input) input.focus();
+}
+async function addServerFromLink(deps = {}) {
+  requireConnectionsDeps(deps, ["api", "showToast", "closeModal", "loadContacts", "loadDashboard"]);
+  if (!deps || !deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
+    throw new TypeError("[server-connections] missing required dep: ConfirmationModal");
   }
-  return changed;
-}
-
-// web/static/features/network/share-card.js
-function pendingShareCardHtml(s, _legacyUnknownSender) {
-  const id = Number(s && s.id || 0) || 0;
-  const fromRaw = String(s && s.from_name || "").trim();
-  const from = escapeText(fromRaw);
-  const senderUnknown = !fromRaw;
-  const isContactRequest = s && (s.isContactRequest || s.project_id === 0 && s.project_name === "Contacto");
-  if (isContactRequest) {
-    const status = String(s && s.status || "pending").toLowerCase();
-    let stateLabel = "Pendiente";
-    let showActions = true;
-    if (status === "accepted") {
-      stateLabel = "Aceptado";
-      showActions = false;
-    } else if (status === "rejected") {
-      stateLabel = "Rechazado";
-      showActions = false;
-    } else if (status === "sent") {
-      stateLabel = "Solicitud enviada";
-      showActions = false;
-    }
-    const fromHtml = senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from;
-    const actions = showActions ? `
-                <div class="dash-card-actions">
-                    <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr(s && s.from_name || "")}" title="Aceptar solicitud" aria-label="Aceptar solicitud">\u2713</button>
-                    <span class="dash-action-sep" aria-hidden="true"></span>
-                    <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar solicitud" aria-label="Rechazar solicitud">\u2717</button>
-                </div>` : "";
-    return `
-            <div class="contact-pending-share contact-request dash-card-head" data-share-id="${id}" style="padding:4px 0;">
-                <div class="dash-card-head-main">
-                    <div class="dash-card-identity">
-                        <span class="contact-pending-share-title" style="font-weight:600;">Solicitud de contacto</span>
-                    </div>
-                    <div class="dash-card-status">
-                        <span>De: ${fromHtml}</span>
-                        <span class="contact-request-state">${escapeText(stateLabel)}</span>
-                    </div>
-                </div>
-                ${actions}
-            </div>`;
-  }
-  const project = escapeText(s && s.project_name || "Proyecto");
-  const folder = escapeText(s && s.folder_path || "");
-  return `
-        <div class="contact-pending-share dash-card-head" data-share-id="${id}" style="padding:4px 0;">
-            <div class="dash-card-head-main">
-                <div class="dash-card-identity">
-                    <span class="contact-pending-share-title" style="font-weight:600;" title="${project}">${project}</span>
-                </div>
-                <div class="dash-card-status">
-                    <span>De: ${senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from}</span>
-                    ${folder ? `<span title="${folder}">${folder}</span>` : ""}
-                </div>
-            </div>
-            <div class="dash-card-actions">
-                <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr(s && s.project_name || "")}" data-from-name="${escapeAttr(s && s.from_name || "")}" title="Aceptar invitaci\xF3n" aria-label="Aceptar invitaci\xF3n">\u2713</button>
-                <span class="dash-action-sep" aria-hidden="true"></span>
-                <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar invitaci\xF3n" aria-label="Rechazar invitaci\xF3n">\u2717</button>
-            </div>
-        </div>`;
-}
-function bindShareCardActions(root, onAccept, onReject) {
-  if (!root || typeof root.querySelectorAll !== "function") return;
-  root.querySelectorAll("[data-accept-share]").forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => onAccept(
-        parseInt(btn.dataset.acceptShare, 10) || 0,
-        btn.dataset.projectName || "",
-        btn.dataset.fromName || ""
-      )
-    );
-  });
-  root.querySelectorAll("[data-reject-share]").forEach((btn) => {
-    btn.addEventListener(
-      "click",
-      () => onReject(parseInt(btn.dataset.rejectShare, 10) || 0)
-    );
-  });
-}
-
-// web/static/features/sync/inbox-parking.js
-var inboxPanelLoading = false;
-var inboxPollingStarted = false;
-var parkingPollingStarted = false;
-function inboxEntryValue(entry, names) {
-  if (!entry) return void 0;
-  for (let i = 0; i < names.length; i++) {
-    const value = entry[names[i]];
-    if (value !== void 0 && value !== null) return value;
-  }
-  return void 0;
-}
-function formatInboxTimestamp(value) {
-  if (!value) return "---";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString("es-ES");
-}
-function renderPendingInboxEntries(entries, targetId = "pending-inbox-list", deps = {}) {
-  const listEl = document.getElementById(targetId);
-  if (!listEl) return;
-  if (!Array.isArray(entries) || entries.length === 0) {
-    listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
+  const errEl = document.getElementById("add-server-error");
+  const setError = (message) => {
+    if (!errEl) return;
+    errEl.textContent = message || "";
+    errEl.classList.toggle("hidden", !message);
+  };
+  setError("");
+  const input = document.getElementById("add-server-link");
+  const payload = parseServerShareLink(input ? input.value : "");
+  if (!payload || !payload.server_url) {
+    setError("Pega un enlace de servidor v\xE1lido.");
     return;
   }
-  const escapeHtml3 = deps.escapeHtml;
-  const rows = entries.map((entry) => {
-    const id = inboxEntryValue(entry, ["ID", "id"]);
-    const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
-    const kind = inboxEntryValue(entry, ["Kind", "kind"]);
-    const status = inboxEntryValue(entry, ["Status", "status"]);
-    const attempts = inboxEntryValue(entry, ["Attempts", "attempts"]);
-    const createdAt = formatInboxTimestamp(inboxEntryValue(entry, ["CreatedAt", "created_at"]));
-    return `<tr>
-            <td>${escapeHtml3(String(id !== void 0 ? id : "---"))}</td>
-            <td>${escapeHtml3(String(projectId !== void 0 ? projectId : "---"))}</td>
-            <td>${escapeHtml3(String(kind !== void 0 ? kind : "---"))}</td>
-            <td>${escapeHtml3(String(status !== void 0 ? status : "queued"))}</td>
-            <td>${escapeHtml3(String(attempts !== void 0 ? attempts : 0))}</td>
-            <td>${escapeHtml3(createdAt)}</td>
-        </tr>`;
-  }).join("");
-  listEl.innerHTML = `<div class="table-wrap"><table class="table">
-        <thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Creado</th></tr></thead>
-        <tbody>${rows}</tbody>
-    </table></div>`;
-}
-async function loadPendingInboxPanel(deps = {}) {
-  if (inboxPanelLoading) return;
-  inboxPanelLoading = true;
-  const listEl = document.getElementById("pending-inbox-list");
-  try {
-    const resp = await deps.api("/api/sync/inbox?all=1");
-    if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
-    const entries = await resp.json().catch(() => null);
-    renderPendingInboxEntries(entries, "pending-inbox-list", deps);
-  } catch (e) {
-    console.warn("[loadPendingInboxPanel]", e);
-    if (listEl) {
-      listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">No se pudieron cargar las peticiones pendientes.</div>';
+  const serverUrl = safeServerUrl(payload.server_url);
+  if (!serverUrl) {
+    setError("La URL del servidor no es v\xE1lida: usa http:// o https://.");
+    return;
+  }
+  let health = null;
+  let usedTailcat = false;
+  if (payload.tailcat_addr) {
+    usedTailcat = true;
+  } else {
+    const probe = typeof deps.probeServerHealth === "function" ? deps.probeServerHealth : (url) => probeServerHealth(url, deps);
+    health = await probe(serverUrl);
+    if (!health) {
+      setError("No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.");
+      return;
     }
-  } finally {
-    inboxPanelLoading = false;
-    refreshInboxBadge(deps).catch(() => {
-    });
+    if (health.server_mode !== true) {
+      setError("El destino no es un servidor EspejoSync en modo servidor.");
+      return;
+    }
   }
-}
-function startInboxPolling(deps = {}) {
-  if (inboxPollingStarted) return;
-  inboxPollingStarted = true;
+  const did = String(payload.did || "").trim();
+  if (!did) {
+    setError("El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.");
+    return;
+  }
+  const name = String(payload.name || "Servidor").trim() || "Servidor";
+  const serverIp = (() => {
+    try {
+      const url = new URL(serverUrl);
+      return url.hostname;
+    } catch (e) {
+      return serverUrl;
+    }
+  })();
+  const confirmMsg = `\xBFA\xF1adir el servidor "${name}" (${serverIp}) a tus contactos?
+
+DID: ${did}`;
+  const confirmed = await deps.ConfirmationModal.show(confirmMsg, {
+    title: "Confirmar a\xF1adir servidor",
+    confirmText: "A\xF1adir",
+    variant: "primary"
+  });
+  if (!confirmed) {
+    return;
+  }
   try {
-    setInterval(() => {
-      loadPendingInboxPanel(deps).catch(() => {
-      });
-      refreshInboxBadge(deps).catch(() => {
-      });
-    }, 3e4);
+    const resp = await deps.api("/api/contacts", {
+      method: "POST",
+      body: JSON.stringify({
+        did,
+        display_name: name,
+        server_url: serverUrl,
+        tailcat_addr: payload.tailcat_addr || "",
+        kind: "server"
+      })
+    });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      setError(body.error || "No se pudo enviar la solicitud (" + resp.status + ")");
+      return;
+    }
+    const data = await resp.json().catch(() => ({}));
+    deps.closeModal("add-server-modal");
+    if (data.merged) {
+      deps.showToast("Servidor ya a\xF1adido: solicitud reenviada al servidor", "info");
+    } else if (data.delivery === "deferred") {
+      deps.showToast("Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.", "warning");
+    } else {
+      deps.showToast("Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.", "success");
+    }
+    try {
+      await deps.loadContacts();
+    } catch (e) {
+    }
+    try {
+      await deps.loadDashboard();
+    } catch (e) {
+    }
   } catch (e) {
-    inboxPollingStarted = false;
-    console.warn("[startInboxPolling]", e);
+    setError("Error de conexi\xF3n: " + e.message);
   }
 }
-function formatParkingTime(value) {
-  if (!value) return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+
+// web/static/features/users/contact-link.js
+var CONTACT_SHARE_PREFIX = "espejosync://contacto/";
+function parseContactLink(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  if (value.indexOf(CONTACT_SHARE_PREFIX) === 0) {
+    try {
+      const parsed = JSON.parse(decodeBase64Url(value.slice(CONTACT_SHARE_PREFIX.length)));
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
 }
-var DEFERRED_PARKING_KIND_LABELS = Object.freeze({
-  project_invite: "Invitaci\xF3n de proyecto",
-  contact_request: "Solicitud de contacto",
-  hosted_copy_revoked: "Copia alojada revocada",
-  member_added: "Se ha unido un miembro"
-});
-function normalizeParkingKind(kind) {
-  if (!kind) return "cambio";
-  const label = DEFERRED_PARKING_KIND_LABELS[String(kind)];
-  return label || String(kind);
+
+// web/static/features/users/users-contacts.js
+function loadDashboardBridge() {
+  document.dispatchEvent(new CustomEvent("espejo:load-dashboard"));
 }
-function renderParkingEntry(e, options = {}, deps = {}) {
-  const escapeHtml3 = deps.escapeHtml;
-  const project = e.project_name || "Proyecto " + e.project_id;
-  const sourceLabel = deps.getParkingSourceLabel(e);
-  const sourceBadge = deps.getParkingSourceBadge(e);
-  const kind = normalizeParkingKind(e.kind);
-  const path = e.path ? " \xB7 " + escapeHtml3(e.path) : "";
-  const origin = e.origin ? " \xB7 " + escapeHtml3(e.origin) : "";
-  const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
-  const dest = e.dest_did || e.recipient || "";
-  const destText = dest ? " \xB7 Para: " + escapeHtml3(deps.shortContactDID(String(dest))) : "";
-  const cancel = options.allowCancel !== false && deps.isCancellableParkingEntry(e.source, e.state) ? deps.renderCancelButton(e) : "";
-  return `<div class="parking-row">
-        <div class="parking-row-main">
-            <div class="parking-row-title">${escapeHtml3(project)} \xB7 ${escapeHtml3(kind)}${path}</div>
-            <div class="parking-row-meta">${escapeHtml3(sourceLabel)}${origin}${destText}${attempts} \xB7 ${escapeHtml3(formatParkingTime(e.created_at))}</div>
-        </div>
-        <div class="parking-side">
-            <span class="badge ${sourceBadge}">${escapeHtml3(deps.getParkingStateLabel(e))}</span>
-            ${cancel}
-        </div>
+function loadServerDashboardBridge() {
+  document.dispatchEvent(new CustomEvent("espejo:load-server-dashboard"));
+}
+function removeRemoteProjectBridge(id) {
+  const w = typeof window !== "undefined" ? window : null;
+  return w && typeof w.removeRemoteProject === "function" ? w.removeRemoteProject(id) : Promise.resolve();
+}
+var users = [];
+function showContactShareModal() {
+  const modal = document.getElementById("contact-share-modal");
+  if (!modal) return;
+  const trigger = document.activeElement;
+  const content = modal.querySelector(".modal-content");
+  if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
+  const optIn = document.getElementById("contact-share-optin");
+  const cta = document.getElementById("contact-share-generate");
+  const output = document.getElementById("contact-share-output");
+  const copyBtn = document.getElementById("contact-share-copy");
+  const link = document.getElementById("contact-share-link");
+  if (optIn) optIn.checked = false;
+  if (cta) cta.disabled = true;
+  if (output) output.style.display = "none";
+  if (copyBtn) copyBtn.style.display = "none";
+  if (link) link.value = "";
+  modal.classList.add("active");
+  trapFocus(modal);
+}
+function toggleContactShareOptIn(checked) {
+  const cta = document.getElementById("contact-share-generate");
+  if (cta) cta.disabled = !checked;
+}
+async function generateContactLink() {
+  const optIn = document.getElementById("contact-share-optin");
+  if (!optIn || !optIn.checked) return;
+  let did = "";
+  let name = "";
+  try {
+    const ir = await apiRaw("/api/identity");
+    if (ir.ok) {
+      const ij = await ir.json().catch(() => ({}));
+      did = ij.user_id || "";
+      name = ij.display_name || ij.name || "";
+    }
+  } catch (e) {
+  }
+  if (!did) {
+    showToast2("No se pudo leer la identidad", "error");
+    return;
+  }
+  let tailcatAddr = "";
+  let serverUrl = window.location.origin;
+  try {
+    const nr = await apiRaw("/api/network/status");
+    if (nr.ok) {
+      const nj = await nr.json().catch(() => ({}));
+      tailcatAddr = nj.details && nj.details.tailcat_addr || nj.tailcat_addr || "";
+      const lanIp = nj.lan_ip || nj.details && nj.details.lan_ip || "";
+      const port = window.location.port || "9091";
+      if (lanIp) {
+        serverUrl = window.location.protocol + "//" + lanIp + ":" + port;
+      }
+    }
+  } catch (e) {
+  }
+  if (!tailcatAddr) {
+    showToast2("Activa Tailcat antes de generar el enlace de contacto", "error");
+    return;
+  }
+  const tailcatPort = window.location.port || "9091";
+  const payload = {
+    v: 1,
+    role: "Contacto",
+    did,
+    name,
+    server_url: serverUrl,
+    tailcat_addr: tailcatAddr,
+    tailcat_port: tailcatPort
+  };
+  const linkValue = CONTACT_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
+  const link = document.getElementById("contact-share-link");
+  if (link) link.value = linkValue;
+  const output = document.getElementById("contact-share-output");
+  if (output) output.classList.remove("u-js-hidden");
+  output.style.display = "";
+  const copyBtn = document.getElementById("contact-share-copy");
+  if (copyBtn) copyBtn.classList.remove("u-js-hidden");
+  copyBtn.style.display = "";
+  const cta = document.getElementById("contact-share-generate");
+  if (cta) cta.disabled = true;
+}
+function copyContactLink() {
+  const input = document.getElementById("contact-share-link");
+  if (!input || !input.value) return;
+  const doClose = () => {
+    setTimeout(() => closeModal("contact-share-modal"), 300);
+  };
+  copyToClipboard(input.value).then(() => {
+    showToast2("Enlace de contacto copiado", "success");
+    doClose();
+  }).catch(() => {
+    input.select();
+    showToast2("No se pudo copiar el enlace", "error");
+  });
+}
+async function loadUsers() {
+  try {
+    const myGrid = document.getElementById("my-users-grid");
+    const allGrid = document.getElementById("all-users-grid");
+    if (myGrid) myGrid.innerHTML = renderSkeletonCards(3);
+    if (allGrid) allGrid.innerHTML = renderSkeletonCards(3);
+    const [allRes, contactsRes] = await Promise.all([apiRaw("/api/users"), apiRaw("/api/contacts")]);
+    users = await allRes.json();
+    const contacts = await contactsRes.json();
+    renderMyUsers(contacts);
+    renderAllUsers();
+  } catch (e) {
+    console.error("Users error:", e);
+  }
+}
+function renderMyUsers(contacts) {
+  const grid = document.getElementById("my-users-grid");
+  if (!grid) return;
+  if (!contacts || contacts.length === 0) {
+    grid.innerHTML = renderEmptyState({ message: "A\xFAn no tienes usuarios conectados" });
+    return;
+  }
+  grid.innerHTML = contacts.map(
+    (c) => `<div class="dash-card">
+            <div class="dash-card-title">${escapeHtml2(String(c.display_name || c.username || ""))}</div>
+            <div class="dash-card-meta">Contacto directo</div>
+        </div>`
+  ).join("");
+}
+function renderAllUsers() {
+  const grid = document.getElementById("all-users-grid");
+  if (!grid) return;
+  if (!users || users.length === 0) {
+    grid.innerHTML = renderEmptyState({ message: "No hay usuarios registrados" });
+    return;
+  }
+  grid.innerHTML = users.map(
+    (u) => `<div class="dash-card">
+            <div class="dash-card-title">${escapeHtml2(String(u.username || ""))}</div>
+            <div class="dash-card-meta"><span class="badge ${u.confirmed ? "badge-success" : "badge-warning"}">${u.confirmed ? "Activo" : "Pendiente"}</span></div>
+            <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
+                <button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml2(String(u.id))}">Eliminar</button>
+            </div>
+        </div>`
+  ).join("");
+}
+async function createUser() {
+  const username = document.getElementById("new-username").value;
+  const password = document.getElementById("new-password").value;
+  if (!username || !password) {
+    showToast2("Nombre y contrase\xF1a requeridos", "warning");
+    return;
+  }
+  try {
+    const response = await apiRaw("/api/users/create", {
+      method: "POST",
+      body: JSON.stringify({ username, password })
+    });
+    if (response.ok) {
+      closeModal("create-user-modal");
+      document.getElementById("new-username").value = "";
+      document.getElementById("new-password").value = "";
+      await loadUsers();
+    } else {
+      const error = await response.json();
+      showToast2(error.error || "Error al crear usuario", "error");
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n", "error");
+  }
+}
+async function deleteUser(id) {
+  if (!await ConfirmationModal.show("Eliminar este usuario?")) return;
+  try {
+    const response = await apiRaw(`/api/users/delete?id=${id}`, { method: "DELETE" });
+    if (response.ok) await loadUsers();
+    else showToast2("Error al eliminar", "error");
+  } catch (e) {
+    showToast2("Error de conexi\xF3n", "error");
+  }
+}
+function renderSharedProjects(data, contact) {
+  const theirs = data && data.their_projects_where_i_collaborate || [];
+  const mine = data && data.my_projects_where_they_collaborate || [];
+  const isServer = !!(contact && contact.kind === "server");
+  if (theirs.length === 0 && mine.length === 0) {
+    return '<div class="contact-shared-projects-empty"><em>Sin proyectos</em></div>';
+  }
+  const section = (title, items, role, actionFor) => `
+        <div class="shared-projects-section">
+            <div class="shared-projects-section-title">${title}</div>
+            <ul class="shared-projects-list">
+                ${items.length === 0 ? '<li class="shared-project-item"><span class="shared-project-name text-secondary">Ninguno</span></li>' : items.map((p) => {
+    const activity = formatContactActivity(p.last_ping_at);
+    const action = actionFor ? actionFor(p) : "";
+    return `
+                            <li class="shared-project-item" data-project-id="${p.id}">
+                                <span class="shared-project-name">${escapeHtml2(p.name || "Proyecto #" + p.id)}</span>
+                                ${role ? `<span class="shared-project-role">${escapeHtml2(role)}</span>` : ""}
+                                <span class="shared-project-status${activity.active ? " active" : ""}">${escapeHtml2(activity.text)}</span>
+                                ${action}
+                            </li>`;
+  }).join("")}
+            </ul>
+        </div>`;
+  const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-contact-id="${escapeHtml2(String(contact.id || ""))}" data-project-name="${escapeHtml2(p.name || "")}" title="Desvincularse de este proyecto (el contacto se conserva)">Desvincularse</button>`;
+  if (isServer) {
+    const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-contact-id="${escapeHtml2(String(contact.id || ""))}" data-project-name="${escapeHtml2(p.name || "")}" title="Quitar este proyecto del servidor">Quitar del servidor</button>`;
+    return `<div class="contact-shared-projects">
+            ${section("Proyectos de los que es propietario", theirs, "propietario", revokeHostedAction)}
+            ${section("Proyectos a los que tiene acceso", mine, "colaborador")}
+        </div>`;
+  }
+  return `<div class="contact-shared-projects">
+        ${section("Propietario de (colaboro en ellos)", theirs, "propietario", leaveAction)}
+        ${section("Colaborador en (sus proyectos)", mine, "colaborador")}
     </div>`;
 }
-function setPendingShipmentsSummary(entries) {
-  const panel = document.getElementById("pending-panel-modal");
-  if (!panel) return;
-  const toolbarText = panel.querySelector(".alerts-panel-toolbar p");
-  if (!toolbarText) return;
-  let summary = document.getElementById("pending-shipments-summary");
-  if (!summary) {
-    summary = document.createElement("span");
-    summary.id = "pending-shipments-summary";
-    summary.className = "text-secondary text-xs";
-    toolbarText.appendChild(summary);
+function renderContactHub(contact, shared) {
+  if (!contact) return "";
+  const verifyBadge = contact.did ? contact.verified_at ? ' <span class="badge-verified">verificado</span>' : ' <span class="badge-pending">sin verificar</span>' : "";
+  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml2(contact.did)}">${escapeHtml2(shortContactDID(contact.did))}</code>${verifyBadge}</div>` : "";
+  const serverRow = contact.server_url ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml2(contact.server_url)}">${escapeHtml2(shortContactURL(contact.server_url))}</code></div>` : "";
+  const tailcatRow = contact.tailcat_addr ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml2(contact.tailcat_addr)}">${escapeHtml2(shortContactURL(contact.tailcat_addr))}</code></div>` : "";
+  const conn = contact.remote_user_id > 0 ? lastConnectionsCache.get(contact.remote_user_id) : void 0;
+  let connRows = "";
+  if (conn) {
+    const origins = (conn.origin_projects || []).map((p) => escapeHtml2(p.name));
+    const targets = (conn.targets || []).map((p) => escapeHtml2(p.name));
+    if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">Colabora en:</span> ${origins.join(", ")}</div>`;
+    if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">Invitable a:</span> ${targets.join(", ")}</div>`;
+    if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">\xDAltima actividad:</span> ${escapeHtml2(formatLastChecked(conn.last_activity))}</div>`;
   }
-  const rows = Array.isArray(entries) ? entries : [];
-  const projects2 = new Set(rows.map((e) => {
-    if (!e) return null;
-    const projectId = e.project_id !== void 0 ? e.project_id : e.ProjectID;
-    return e.project_name || e.ProjectName || (projectId !== void 0 ? "Proyecto " + projectId : null);
-  }).filter(Boolean));
-  summary.textContent = rows.length ? ` \xB7 ${rows.length} cambio(s) pendiente(s) en ${projects2.size} proyecto(s)` : "";
-}
-async function fetchPendingShipmentSource(url, deps = {}) {
-  const resp = await deps.api(url);
-  if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
-  const data = await resp.json().catch(() => ({}));
-  return Array.isArray(data) ? data : Array.isArray(data && data.entries) ? data.entries : [];
-}
-function normalizeInboxShipment(entry) {
-  if (!entry || typeof entry !== "object") return null;
-  const id = inboxEntryValue(entry, ["ID", "id", "raw_id"]);
-  const projectId = inboxEntryValue(entry, ["ProjectID", "project_id"]);
-  return {
-    id: id !== void 0 && id !== null ? "inbox:" + id : void 0,
-    raw_id: id,
-    source: "pending_inbox",
-    direction: "to_authority",
-    state: inboxEntryValue(entry, ["Status", "status", "state"]),
-    project_id: projectId,
-    kind: inboxEntryValue(entry, ["Kind", "kind"]),
-    attempts: inboxEntryValue(entry, ["Attempts", "attempts"]),
-    created_at: inboxEntryValue(entry, ["CreatedAt", "created_at"]),
-    dest_did: inboxEntryValue(entry, ["DestDID", "dest_did"]),
-    origin: inboxEntryValue(entry, ["Actor", "MemberDID", "OriginDID", "origin"])
-  };
-}
-function pendingShipmentKey(entry) {
-  if (!entry || typeof entry !== "object") return null;
-  const source = entry.source !== void 0 && entry.source !== null ? String(entry.source) : "";
-  const id = entry.id !== void 0 && entry.id !== null ? String(entry.id) : entry.raw_id !== void 0 && entry.raw_id !== null ? String(entry.raw_id) : "";
-  return source || id ? source + "\0" + id : null;
-}
-function dedupePendingShipments(entries) {
-  const seen2 = /* @__PURE__ */ new Set();
-  const merged = [];
-  for (const entry of entries) {
-    const key = pendingShipmentKey(entry);
-    if (key !== null && seen2.has(key)) continue;
-    if (key !== null) seen2.add(key);
-    merged.push(entry);
+  const isServerContact2 = !!(contact && contact.kind === "server");
+  let projectsHtml = "";
+  if (shared && typeof shared === "object") {
+    projectsHtml = renderSharedProjects(shared, contact);
   }
-  return merged;
-}
-async function loadPendingShipments(deps = {}) {
-  const list = document.getElementById("pending-shipments-list");
-  if (!list) return;
-  const serverMode3 = document.body.dataset.serverMode === "on";
-  try {
-    let entries;
-    if (serverMode3) {
-      const [inbox, parking] = await Promise.allSettled([
-        fetchPendingShipmentSource("/api/sync/inbox?all=1", deps),
-        fetchPendingShipmentSource("/api/parking?view=pending", deps)
-      ]);
-      if (inbox.status === "rejected") console.warn("[loadPendingShipments] inbox", inbox.reason);
-      if (parking.status === "rejected") console.warn("[loadPendingShipments] parking", parking.reason);
-      if (inbox.status === "rejected" && parking.status === "rejected") {
-        throw new Error("both pending sources failed");
-      }
-      const merged = [];
-      if (inbox.status === "fulfilled") {
-        for (const row of inbox.value) {
-          const normalized = normalizeInboxShipment(row);
-          if (normalized) merged.push(normalized);
-        }
-      }
-      if (parking.status === "fulfilled") merged.push(...parking.value);
-      entries = dedupePendingShipments(merged);
-    } else {
-      entries = await fetchPendingShipmentSource("/api/parking?view=pending", deps);
-    }
-    const badge = document.getElementById("parking-badge");
-    if (badge) {
-      badge.textContent = String(entries.length);
-      badge.classList.toggle("hidden", entries.length === 0);
-    }
-    setPendingShipmentsSummary(entries);
-    if (!entries.length) {
-      list.innerHTML = '<div class="empty-state"><span>No hay env\xEDos pendientes.</span></div>';
-      return;
-    }
-    list.innerHTML = serverMode3 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false }, deps)).join("") : entries.map((e) => renderParkingEntry(e, {}, deps)).join("");
-    if (!serverMode3) {
-      list.querySelectorAll(".parking-cancel-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          deps.cancelParkingEntry(btn.dataset.id, btn.dataset.source);
-        });
-      });
-    }
-  } catch (e) {
-    console.warn("[loadPendingShipments]", e);
-    setPendingShipmentsSummary([]);
-    list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los env\xEDos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
+  const proyectosContent = [connRows, projectsHtml].filter(Boolean).join("");
+  const redContent = [didRow, serverRow, tailcatRow].filter(Boolean).join("");
+  const projectsTitle = isServerContact2 ? "Proyectos alojados" : "Proyectos en com\xFAn";
+  let out = "";
+  if (proyectosContent) {
+    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${projectsTitle}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
   }
-}
-async function loadParkingInTransitPanel(deps = {}) {
-  return loadPendingShipments(deps);
-}
-async function refreshPendingState(deps = {}) {
-  try {
-    await loadPendingShipments(deps);
-  } catch (e) {
+  if (redContent) {
+    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Red y direcci\xF3n</summary><div style="margin-top:2px;">${redContent}</div></details>`;
   }
-  try {
-    await deps.loadDashboard();
-  } catch (e) {
-  }
+  return out;
 }
-function startParkingInTransitPolling(deps = {}) {
-  if (parkingPollingStarted) return;
-  parkingPollingStarted = true;
-  try {
-    setInterval(() => {
-      loadPendingShipments(deps).catch(() => {
-      });
-    }, 3e4);
-  } catch (e) {
-    parkingPollingStarted = false;
-    console.warn("[startParkingInTransitPolling]", e);
-  }
-}
-function openPendingPanel(deps = {}) {
-  const panel = document.getElementById("pending-panel-modal");
-  if (!panel) return;
-  panel.dataset.triggerId = "btn-pendientes";
-  panel.classList.remove("hidden");
-  deps.bindDialogClose("pending-panel-modal", handlePendingPanelClose);
-  if (!panel.open) panel.showModal();
-  loadPendingShipments(deps);
-  startParkingInTransitPolling(deps);
-  const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
-  if (closeBtn) closeBtn.focus();
-}
-function closePendingPanel() {
-  const panel = document.getElementById("pending-panel-modal");
-  if (panel && panel.open) panel.close();
-}
-function handlePendingPanelClose() {
-  const panel = document.getElementById("pending-panel-modal");
-  if (!panel) return;
-  panel.classList.add("hidden");
-  const triggerId = panel.dataset.triggerId;
-  if (triggerId) {
-    const trigger = document.getElementById(triggerId);
-    if (trigger) trigger.focus();
-  }
-}
-function openParkingPanel(deps = {}) {
-  openPendingPanel(deps);
-}
-function matchShareToContact(share, contacts) {
-  const norm = (v) => (v || "").trim().toLowerCase();
-  const sender = norm(share && share.from_name);
-  if (!sender) return null;
-  return (contacts || []).find((c) => norm(c.display_name) === sender) || null;
-}
-function renderPendingSharesInConexiones2(pending, deps = {}) {
-  const pend = partitionPendingShares(pending).contactRequests;
-  const serverMode3 = typeof deps.getServerMode === "function" ? deps.getServerMode() : document.body.dataset.serverMode === "on";
-  const lastContactsCache2 = typeof deps.getLastContactsCache === "function" ? deps.getLastContactsCache() : [];
-  const colEl = document.getElementById("dash-peers");
-  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode3) {
-  }
-  document.querySelectorAll(".contact-pending-share, .conexiones-pending-entry").forEach((el) => el.remove());
-  if (pend.length === 0) return;
-  if (serverMode3) {
-    const srvContacts = document.getElementById("servidor-contacts");
-    if (srvContacts) {
-      pend.forEach((s) => {
-        const c = matchShareToContact(s, lastContactsCache2);
-        const row = document.createElement("div");
-        row.className = "dash-card connection-card contact-pending-share";
-        row.dataset.shareId = s.id || 0;
-        row.innerHTML = pendingShareCardHtml(s, !c);
-        srvContacts.appendChild(row);
-      });
-      bindShareCardActions(
-        srvContacts,
-        (id, projectName, fromName) => {
-          if (projectName === "Contacto") {
-            deps.acceptShareDirect(id, "");
-          } else {
-            deps.showAcceptShareModal(id, projectName, fromName);
-          }
-        },
-        (id) => deps.rejectShareDirect(id)
-      );
-      return;
-    }
-    const srvDash = document.getElementById("dashboard-server-mode");
-    if (srvDash && !srvDash.classList.contains("hidden")) {
-      const srvContacts2 = document.getElementById("servidor-contacts");
-      if (srvContacts2) {
-        pend.forEach((s) => {
-          const c = matchShareToContact(s, lastContactsCache2);
-          const row = document.createElement("div");
-          row.className = "dash-card connection-card contact-pending-share";
-          row.dataset.shareId = s.id || 0;
-          row.innerHTML = pendingShareCardHtml(s, !c);
-          srvContacts2.appendChild(row);
-        });
-        bindShareCardActions(
-          srvContacts2,
-          (id, projectName, fromName) => {
-            if (projectName === "Contacto") {
-              deps.acceptShareDirect(id, "");
-            } else {
-              deps.showAcceptShareModal(id, projectName, fromName);
-            }
-          },
-          (id) => deps.rejectShareDirect(id)
-        );
-        return;
-      }
-    }
-  }
-  if (colEl) {
-    pend.forEach((s) => {
-      const c = matchShareToContact(s, lastContactsCache2);
-      const card = document.createElement("div");
-      card.className = "dash-card connection-card contact-pending-share";
-      card.dataset.shareId = s.id || 0;
-      card.innerHTML = pendingShareCardHtml(s, !c);
-      colEl.appendChild(card);
+function bindLeaveSharedProjectButtons(root, contactId) {
+  root.querySelectorAll('[data-action="leave-shared-project"]').forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      leaveSharedProject(contactId, e.currentTarget);
     });
-    bindShareCardActions(
-      colEl,
-      (id, projectName, fromName) => {
-        if (projectName === "Contacto") {
-          deps.acceptShareDirect(id, "");
-        } else {
-          deps.showAcceptShareModal(id, projectName, fromName);
-        }
-      },
-      (id) => deps.rejectShare(id)
-    );
+  });
+  root.querySelectorAll('[data-action="revoke-hosted-project"]').forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const projectId = parseInt(e.currentTarget.dataset.projectId, 10);
+      const projectName = e.currentTarget.dataset.projectName || "este proyecto";
+      if (isNaN(projectId)) return;
+      if (!await ConfirmationModal.show(
+        `Quitar \xAB${projectName}\xBB del servidor?`,
+        { title: "Quitar del servidor", confirmText: "Quitar", variant: "danger" }
+      )) return;
+      document.dispatchEvent(new CustomEvent("espejo:revoke-from-server", { detail: { projectId } }));
+    });
+  });
+}
+async function leaveSharedProject(contactId, btn) {
+  const ownerProjectId = parseInt(btn.dataset.projectId, 10);
+  const projectName = btn.dataset.projectName || "este proyecto";
+  if (isNaN(ownerProjectId)) return;
+  if (!await ConfirmationModal.show(
+    `Desvincularse de \xAB${projectName}\xBB? Dejar\xE1s de colaborar en este proyecto. El contacto se conserva.`,
+    { title: "Desvincularse", confirmText: "Desvincularse", variant: "primary" }
+  )) return;
+  const contact = (lastContactsCache || []).find((c) => c.id === contactId);
+  const contactTailcat = contact ? contact.tailcat_addr || "" : "";
+  if (!contactTailcat) {
+    showToast2("Sin direcci\xF3n de contacto: nada se ha tocado", "warning");
     return;
   }
-  const srvContacts3 = document.getElementById("servidor-contacts");
-  if (srvContacts3) {
-    pend.forEach((s) => {
-      const c = matchShareToContact(s, lastContactsCache2);
-      const row = document.createElement("div");
-      row.className = "dash-card connection-card contact-pending-share";
-      row.dataset.shareId = s.id || 0;
-      row.innerHTML = pendingShareCardHtml(s, !c);
-      srvContacts3.appendChild(row);
-    });
-    bindShareCardActions(
-      srvContacts3,
-      (id, projectName, fromName) => {
-        if (projectName === "Contacto") {
-          deps.acceptShareDirect(id, "");
-        } else {
-          deps.showAcceptShareModal(id, projectName, fromName);
-        }
-      },
-      (id) => deps.rejectShareDirect(id)
-    );
-  }
-}
-function renderPendingProjectShares2(pending, deps = {}) {
-  document.querySelectorAll(".pending-project-share").forEach((el) => el.remove());
-  const incoming = partitionPendingShares(pending).incomingProjects;
-  if (incoming.length === 0) return;
-  const serverMode3 = typeof deps.getServerMode === "function" ? deps.getServerMode() : document.body.dataset.serverMode === "on";
-  const lastContactsCache2 = typeof deps.getLastContactsCache === "function" ? deps.getLastContactsCache() : [];
-  const targetId = serverMode3 ? "servidor-projects" : "dash-projects";
-  const colEl = document.getElementById(targetId) || document.getElementById(serverMode3 ? "dash-projects" : "servidor-projects");
-  if (!colEl) return;
-  const heading = document.createElement("div");
-  heading.className = "dash-column-group-title pending-project-share";
-  heading.textContent = "Invitaciones de proyecto";
-  colEl.prepend(heading);
-  let anchor = heading;
-  incoming.forEach((s) => {
-    const card = document.createElement("div");
-    card.className = "dash-card connection-card pending-project-share";
-    card.dataset.shareId = s.id || 0;
-    card.innerHTML = pendingShareCardHtml(s, false);
-    anchor.after(card);
-    anchor = card;
-  });
-  bindShareCardActions(
-    colEl,
-    (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
-    (id) => serverMode3 ? deps.rejectShareDirect(id) : deps.rejectShare(id)
-  );
-}
-async function refreshInboxBadge(deps = {}) {
-  if (typeof deps.api !== "function") {
-    throw new TypeError("[inbox-parking] missing required dep: api");
-  }
+  let rows = [];
   try {
-    const resp = await deps.api("/api/sync/inbox?count=1");
-    if (resp && resp.ok) {
-      const data = await resp.json();
-      const badge = document.getElementById("inbox-pending-badge");
-      if (badge) {
-        const n = data && typeof data.count === "number" ? data.count : 0;
-        badge.textContent = n > 0 ? "Inbox " + n : "";
-        badge.classList.toggle("hidden", n === 0);
-      }
-    }
+    const resp = await apiRaw("/api/remote-projects");
+    if (resp.ok) rows = await resp.json().catch(() => []);
+  } catch (e) {
+  }
+  const matches = (rows || []).filter((rp) => !rp.revoked_at && rp.project_id === ownerProjectId && rp.tailcat_addr === contactTailcat);
+  if (matches.length === 0) {
+    showToast2("No se encontr\xF3 el proyecto remoto en esta instancia; nada se ha tocado", "warning");
+    return;
+  }
+  if (matches.length > 1) {
+    showToast2("Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos", "warning");
+    return;
+  }
+  await removeRemoteProjectBridge(matches[0].id);
+  try {
+    loadDashboardBridge();
   } catch (e) {
   }
 }
-
-// web/static/features/shell/app-state.js
-var currentProject = null;
-function setCurrentProject(v) {
-  currentProject = v;
+async function loadContacts() {
+  const listEl = document.getElementById("contacts-list");
+  const countEl = document.getElementById("contacts-count");
+  if (!listEl) return;
+  try {
+    const response = await apiRaw("/api/contacts");
+    if (!response.ok) throw new Error("Failed to load contacts");
+    const contacts = await response.json();
+    setLastContactsCache(contacts || []);
+    try {
+      document.dispatchEvent(new CustomEvent("espejo:refresh-server-toggles"));
+    } catch (e) {
+    }
+    if (countEl) countEl.textContent = contacts.length + " contacto" + (contacts.length !== 1 ? "s" : "");
+    if (!contacts || contacts.length === 0) {
+      listEl.innerHTML = renderEmptyState({ message: "No hay contactos todav\xEDa", hint: "Se crean autom\xE1ticamente al aceptar invitaciones o unirse a proyectos." });
+      return;
+    }
+    let connByUser = /* @__PURE__ */ new Map();
+    try {
+      const connResp = await apiRaw("/api/projects/connections");
+      if (connResp.ok) {
+        const conns = await connResp.json().catch(() => []);
+        (conns || []).forEach((cn) => {
+          connByUser.set(cn.user_id, cn);
+        });
+      }
+    } catch (e) {
+    }
+    setLastConnectionsCache(connByUser);
+    listEl.innerHTML = contacts.map((c) => {
+      const displayName = displayContactName(c);
+      return `
+                <div class="contact-card" data-contact-id="${c.id}">
+                    <div class="contact-header">
+                        <input type="text" class="contact-name-input" value="${escapeHtml2(displayName)}" readonly data-original="${escapeHtml2(displayName)}" />
+                        <button class="btn btn-danger btn-sm contact-delete-btn" data-action="contact-delete-mutual" data-contact-id="${escapeHtml2(String(c.id))}" title="Eliminar contacto mutuo">\u{1F5D1}</button>
+                    </div>
+                </div>
+            `;
+    }).join("");
+    renderPendingSharesInConexiones2(pendingSharesStore2.state);
+    renderPendingProjectShares2(pendingSharesStore2.state);
+  } catch (e) {
+    console.error("Load contacts error:", e);
+    listEl.innerHTML = renderEmptyState({ message: "Error al cargar contactos", hint: "Puede ser un problema temporal de conexi\xF3n.", action: { variant: "outline", dataAction: "act_30", text: "Reintentar" } });
+  }
 }
-var filesCurrentPath = "/";
-function setFilesCurrentPath(v) {
-  filesCurrentPath = v;
+function contactCardOf2(btn) {
+  return btn ? btn.closest(".contact-card, .connection-card") : null;
 }
-var currentUser = null;
-function setCurrentUser(v) {
-  currentUser = v;
+function setCardBtnHidden(card, sel, hidden) {
+  if (!card) return;
+  const el = card.querySelector(sel);
+  if (el) el.classList.toggle("hidden", hidden);
 }
-var serverMode2 = false;
-function setServerModeState(v) {
-  serverMode2 = v;
+function editContactName(contactId, btn) {
+  const card = contactCardOf2(btn);
+  if (!card) return;
+  const input = card.querySelector(".contact-name-input");
+  const saveBtns = card.querySelector(".contact-save-btns");
+  if (!input || !saveBtns) return;
+  input.readOnly = false;
+  input.focus();
+  btn.classList.add("hidden");
+  setCardBtnHidden(card, ".contact-alerts-btn", true);
+  setCardBtnHidden(card, ".contact-delete-btn", true);
+  saveBtns.classList.remove("hidden");
 }
-var serverModeKnown = false;
-function setServerModeKnownState(v) {
-  serverModeKnown = v;
+function cancelContactEdit(contactId, btn) {
+  const card = contactCardOf2(btn);
+  if (!card) return;
+  const input = card.querySelector(".contact-name-input");
+  const saveBtns = card.querySelector(".contact-save-btns");
+  const editBtn = card.querySelector(".contact-edit-btn");
+  if (!input || !saveBtns || !editBtn) return;
+  input.value = input.dataset.original;
+  input.readOnly = true;
+  saveBtns.classList.add("hidden");
+  editBtn.classList.remove("hidden");
+  setCardBtnHidden(card, ".contact-alerts-btn", false);
+  setCardBtnHidden(card, ".contact-delete-btn", false);
 }
-var dashboardProjectsCache = [];
-function setDashboardProjectsCache(v) {
-  dashboardProjectsCache = v;
+async function saveContactName(contactId, btn) {
+  const card = contactCardOf2(btn);
+  if (!card) return;
+  const input = card.querySelector(".contact-name-input");
+  if (!input) return;
+  const newName = input.value.trim();
+  if (!newName) {
+    showToast2("El nombre no puede estar vac\xEDo", "warning");
+    return;
+  }
+  try {
+    const response = await apiRaw(`/api/contacts/${contactId}/name`, {
+      method: "PUT",
+      body: JSON.stringify({ display_name: newName })
+    });
+    if (response.ok) {
+      input.dataset.original = newName;
+      input.readOnly = true;
+      card.querySelector(".contact-save-btns").classList.add("hidden");
+      setCardBtnHidden(card, ".contact-edit-btn", false);
+      setCardBtnHidden(card, ".contact-alerts-btn", false);
+      setCardBtnHidden(card, ".contact-delete-btn", false);
+      showToast2("Nombre actualizado", "success");
+    } else {
+      const err = await response.json();
+      showToast2(err.error || "Error al guardar", "error");
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n", "error");
+  }
 }
-var lastContactsCache = [];
-function setLastContactsCache(v) {
-  lastContactsCache = v;
+function showAddContactDidModal() {
+  const modal = document.getElementById("add-contact-did-modal");
+  if (!modal) return;
+  const didEl = document.getElementById("add-contact-did");
+  const errEl = document.getElementById("add-contact-did-error");
+  if (didEl) didEl.value = "";
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+  }
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  trapFocus(modal);
+  if (didEl) didEl.focus();
 }
-var lastConnectionsCache = /* @__PURE__ */ new Map();
-function setLastConnectionsCache(v) {
-  lastConnectionsCache = v;
+async function submitAddContactDid() {
+  const didEl = document.getElementById("add-contact-did");
+  const errEl = document.getElementById("add-contact-did-error");
+  const fail = (msg) => {
+    if (errEl) {
+      errEl.textContent = msg;
+      errEl.classList.remove("hidden");
+    }
+    showToast2(msg, "error");
+  };
+  let contacts = typeof lastContactsCache !== "undefined" && lastContactsCache || [];
+  try {
+    const fresh = await contactsApi2.list();
+    if (Array.isArray(fresh)) {
+      setLastContactsCache(fresh);
+      contacts = fresh;
+    }
+  } catch (e) {
+  }
+  let result2;
+  try {
+    const rawDid = didEl ? didEl.value : "";
+    const linkData = parseContactLink(rawDid);
+    const did = linkData ? linkData.did : rawDid;
+    const displayName = linkData ? linkData.name || "" : "";
+    result2 = await submitDidContact2({
+      did,
+      displayName,
+      existingContacts: contacts,
+      createContact: (payload) => contactsApi2.create(
+        payload.remote_user_id,
+        payload.display_name,
+        linkData ? linkData.tailcat_addr : payload.tailcat_addr,
+        payload.did,
+        linkData ? linkData.server_url : "",
+        linkData && linkData.tailcat_port ? parseInt(linkData.tailcat_port, 10) : 0
+      ),
+      inviteContact: async (created) => {
+        if (created && created.id) {
+          try {
+            await loadContacts();
+          } catch (e) {
+          }
+        }
+        if (created && created.delivery === "deferred") {
+          return {
+            ok: false,
+            delivered: false,
+            message: "Contacto guardado. A\xFAn no hay una direcci\xF3n alcanzable: la solicitud se enviar\xE1 cuando el contacto aparezca en tu red; para otra red, a\xF1\xE1delo con su enlace de servidor (incluye URL y t\xFAnel)."
+          };
+        }
+        return { ok: true, delivered: true };
+      }
+    });
+  } catch (e) {
+    const msg = e && e.data && e.data.error || "Error de conexi\xF3n";
+    fail(msg);
+    return;
+  }
+  if (result2.outcome === "invalid") {
+    fail(result2.message);
+    return;
+  }
+  closeModal("add-contact-did-modal");
+  showToast2(result2.message, result2.tone || "info");
+  try {
+    await loadContacts();
+  } catch (e) {
+  }
+  if (serverMode2) {
+    try {
+      loadServerDashboardBridge();
+    } catch (e) {
+    }
+  }
+}
+async function deleteContact(contactId) {
+  let shared = null;
+  try {
+    const resp = await apiRaw("/api/contacts/" + contactId + "/shared-projects");
+    if (resp.ok) shared = await resp.json();
+  } catch (e) {
+  }
+  const names = shared ? [...shared.my_projects_where_they_collaborate || [], ...shared.their_projects_where_i_collaborate || []].map((p) => escapeHtml2(p.name)) : [];
+  const affected = names.length ? ` Proyectos afectados: ${names.join(", ")}.` : "";
+  const confirmed = await confirmDangerous({
+    title: "Eliminar contacto",
+    message: "\xBFQuieres eliminar este contacto de tu lista?",
+    step2Title: "Confirmar eliminaci\xF3n",
+    step2Message: `Eliminar este contacto cortar\xE1 la conexi\xF3n con TODOS los proyectos remotos compartidos con \xE9l.${affected}`,
+    confirmLabel: "S\xED, eliminar",
+    cancelLabel: "Cancelar"
+  });
+  if (!confirmed) return;
+  try {
+    const response = await apiRaw(`/api/contacts?id=${contactId}`, { method: "DELETE" });
+    if (response.ok) {
+      let msg = "Contacto eliminado";
+      try {
+        const body = await response.json();
+        if (body && body.message) msg = body.message;
+      } catch (e) {
+      }
+      showToast2(msg, "success");
+      await loadContacts();
+    } else {
+      showToast2("Error al eliminar", "error");
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n", "error");
+  }
+}
+async function deleteContactMutual(contactId) {
+  let contact = null;
+  try {
+    const contacts = (await apiRaw("/api/contacts/")).ok ? await (await apiRaw("/api/contacts/")).json() : [];
+    contact = contacts.find((c) => c.id === contactId);
+  } catch (e) {
+  }
+  const serverName = contact ? escapeHtml2(contact.display_name || "este servidor") : "este contacto";
+  const hasServerUrl = contact && contact.server_url;
+  const confirmed = await ConfirmationModal.show(
+    `Eliminar contacto en AMBOS lados? Se borrar\xE1n los proyectos sincronizados.${hasServerUrl ? " (Servidor: " + serverName + ")" : ""}`,
+    { title: "Eliminar contacto mutuo", confirmText: "Eliminar", requireInput: "ELIMINAR" }
+  );
+  if (!confirmed) return;
+  try {
+    const response = await apiRaw("/api/contacts?id=" + contactId, { method: "DELETE" });
+    if (response.ok) {
+      let msg = "Contacto y proyectos sincronizados eliminados";
+      try {
+        const body = await response.json();
+        if (body && body.message) msg = body.message;
+      } catch (e) {
+      }
+      showToast2(msg, "success");
+      await loadContacts();
+      loadDashboardBridge();
+      loadServerDashboardBridge();
+    } else {
+      showToast2("Error al eliminar", "error");
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n", "error");
+  }
 }
 
 // web/static/features/files/files.js
@@ -4934,9 +5838,9 @@ function filesLoadDir() {
       const dblclick = f.is_dir ? ' data-file-dir="1"' : "";
       const date = new Date(f.modified).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
       const isSelected = selectedFiles.has(f.path);
-      return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
-                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
+      return `<tr ${dblclick} data-file-path="${escapeHtml2(f.path)}">
+                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml2(f.path)}"></td>
+                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml2(f.name)}</span></td>
                     <td>${(() => {
         const kind = f.persistent_kind === "project_file" ? "Proyecto" : f.persistent_kind ? "Persistente" : "";
         return kind ? `${getFileType(f)} \xB7 ${kind}` : getFileType(f);
@@ -4949,15 +5853,15 @@ function filesLoadDir() {
                     <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
                     <td>
-                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">Bajar</button>` : ""}
-                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">X</button>
+                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml2(f.path)}" data-name="${escapeHtml2(f.name)}">Bajar</button>` : ""}
+                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml2(f.path)}" data-name="${escapeHtml2(f.name)}">X</button>
                     </td>
                 </tr>`;
     }).join("");
     filesUpdateBulkBar();
   }).catch((e) => {
     console.error("filesLoadDir error:", e);
-    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + escapeHtml(e.message || e), action: { variant: "outline", dataAction: "files-retry", text: "Reintentar" }, colspan: 6 });
+    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + escapeHtml2(e.message || e), action: { variant: "outline", dataAction: "files-retry", text: "Reintentar" }, colspan: 6 });
   });
   filesUpdateBreadcrumb();
 }
@@ -5111,11 +6015,11 @@ function filesUpdateBreadcrumb() {
     cumulative += "/" + part;
     const p = cumulative;
     html += '<span class="breadcrumb-sep" style="margin:0 2px;">&rsaquo;</span>';
-    html += `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="${escapeHtml(p)}" style="padding:2px 6px;">${escapeHtml(part)}</button>`;
+    html += `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="${escapeHtml2(p)}" style="padding:2px 6px;">${escapeHtml2(part)}</button>`;
   }
   if (filesCurrentPath !== "/") {
     const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf("/")) || "/";
-    html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml(parentPath)}" title="Subir a carpeta padre" aria-label="Subir">\u2191 Subir</button>` + html;
+    html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml2(parentPath)}" title="Subir a carpeta padre" aria-label="Subir">\u2191 Subir</button>` + html;
   }
   container.innerHTML = html;
 }
@@ -5384,11 +6288,11 @@ function showBulkEditModal(tabId) {
   if (list) {
     list.innerHTML = candidates.map((p) => {
       const name = p.split("/").pop() || p;
-      const attrPath = escapeHtml(p);
+      const attrPath = escapeHtml2(p);
       return `<label style="display:flex;align-items:center;gap:var(--space-2);cursor:pointer;">
                 <input type="checkbox" class="bulk-edit-file" value="${attrPath}" checked style="width:auto;">
-                <span>${escapeHtml(name)}</span>
-                <span class="text-secondary text-xs">${escapeHtml(p)}</span>
+                <span>${escapeHtml2(name)}</span>
+                <span class="text-secondary text-xs">${escapeHtml2(p)}</span>
             </label>`;
     }).join("");
   }
@@ -5447,7 +6351,7 @@ async function submitBulkEdit() {
       const rest = failed.length > MAX_SHOWN ? `; y ${failed.length - MAX_SHOWN} m\xE1s` : "";
       showToast2(`${failed.length} sin editar: ${shown}${rest}`, "error");
     }
-    closeModal2("bulk-edit-modal");
+    closeModal("bulk-edit-modal");
     filesClearSelection();
     filesLoadDir();
   } catch (e) {
@@ -5622,23 +6526,6 @@ function buildLanCardAction2(contact, lanPeer) {
   const hasLan = !!lanPeer;
   const title = hasLan ? "Invitar o compartir un proyecto con este contacto en la red local" : "Invitar a esta persona a un proyecto (elegir\xE1s el proyecto despu\xE9s)";
   return `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}">\u2709</button>`;
-}
-
-// web/static/features/users/contact-name.js
-function isUsernameShaped(name) {
-  const n = (name || "").trim();
-  if (n === "operator") return true;
-  return /^collab_\d+_\d+$/.test(n) || /^hosted_\d+$/.test(n);
-}
-function isDIDShaped(name) {
-  return /^did:ed25519:.+/.test((name || "").trim());
-}
-function displayContactName(c) {
-  const raw = (c && c.display_name || "").trim();
-  if (raw && !isUsernameShaped(raw) && !isDIDShaped(raw)) return raw;
-  const legacy = (c && c.username || "").trim();
-  if (legacy && !isUsernameShaped(legacy) && !isDIDShaped(legacy)) return legacy;
-  return "Contacto sin nombre";
 }
 
 // web/static/features/server/contact-state.js
@@ -6087,258 +6974,6 @@ var RemotePurgeModal = {
     if (resolve) resolve(scope);
   }
 };
-
-// web/static/features/users/server-url.js
-function safeServerUrl(raw) {
-  const value = String(raw ?? "").trim();
-  if (!value) return "";
-  let url;
-  try {
-    url = new URL(value);
-  } catch (e) {
-    return "";
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return "";
-  if (!url.hostname) return "";
-  return value;
-}
-function serverOptionHtml(contact) {
-  const id = escapeAttr(String((contact && contact.id) ?? ""));
-  const name = escapeText(contact && contact.display_name || "Servidor");
-  const url = escapeAttr(safeServerUrl(contact && contact.server_url));
-  return `<option value="${id}">${name} (${url})</option>`;
-}
-
-// web/static/features/server/server-connections.js
-function requireConnectionsDeps(deps, keys) {
-  for (const key of keys) {
-    if (!deps || typeof deps[key] !== "function") {
-      throw new TypeError(`[server-connections] missing required dep: ${key}`);
-    }
-  }
-}
-async function setServerMode2(enabled, deps = {}) {
-  requireConnectionsDeps(deps, ["api", "showToast", "confirm", "setServerModeState", "setServerModeKnownState", "updateServerModeUI"]);
-  const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
-  if (!deps.confirm(msg)) return false;
-  try {
-    const resp = await deps.api("/api/network?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
-    if (resp && resp.ok) {
-      deps.showToast("Cambio guardado: reinicia para aplicar", "info");
-      deps.setServerModeState(enabled);
-      deps.setServerModeKnownState(true);
-      document.body.dataset.serverMode = enabled ? "on" : "off";
-      deps.updateServerModeUI();
-    } else {
-      deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-    }
-  } catch (e) {
-    console.error("[setServerMode] Error:", e);
-    deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-  }
-  return enabled;
-}
-async function syncServerMode(deps = {}) {
-  requireConnectionsDeps(deps, ["api", "setServerModeState", "setServerModeKnownState", "setSyncToastServerMode", "updateServerModeUI", "loadAutostartSetting", "loadAutoSyncIntervalSetting", "loadSyncToastSilenced"]);
-  try {
-    const statusResp = await deps.api("/api/network/status");
-    if (statusResp.ok) {
-      const status = await statusResp.json();
-      const serverMode3 = status.server_mode === true;
-      deps.setServerModeState(serverMode3);
-      deps.setServerModeKnownState(true);
-      document.body.dataset.serverMode = serverMode3 ? "on" : "off";
-      deps.setSyncToastServerMode(serverMode3);
-      deps.updateServerModeUI();
-      deps.loadAutostartSetting();
-      deps.loadAutoSyncIntervalSetting();
-      if (serverMode3) deps.loadSyncToastSilenced();
-    }
-  } catch (e) {
-    console.error("[syncServerMode] server mode check failed:", e);
-  }
-}
-function setupServerPathPicker(inputId, listId, markId, opts, deps = {}) {
-  const input = document.getElementById(inputId);
-  if (!input || input.dataset.pickerWired) return;
-  if (!deps || !deps.browsePickerState || typeof deps.browsePickerState !== "object") {
-    throw new TypeError("[server-connections] missing required dep: browsePickerState");
-  }
-  requireConnectionsDeps(deps, ["refreshBrowseSuggestions"]);
-  input.dataset.pickerWired = "1";
-  deps.browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
-  input.addEventListener("input", () => {
-    const st = deps.browsePickerState[inputId];
-    clearTimeout(st.t);
-    st.t = setTimeout(() => deps.refreshBrowseSuggestions(inputId, listId, markId), 180);
-  });
-}
-async function probeServerHealth(serverUrl, deps = {}) {
-  const fetchImpl = deps && deps.fetchImpl || ((url, opts) => fetch(url, opts));
-  const base = String(serverUrl || "").trim().replace(/\/+$/, "");
-  if (!base) return null;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 1e4);
-  try {
-    const resp = await fetchImpl(base + "/api/health", { credentials: "omit", signal: ctl.signal });
-    if (!resp.ok) return null;
-    return await resp.json().catch(() => null);
-  } catch (e) {
-    console.warn("[probeServerHealth] failed:", e && e.message ? e.message : e);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-var SERVER_SHARE_PREFIX = "espejosync://server/";
-function encodeBase64Url(text) {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  bytes.forEach((b) => {
-    binary += String.fromCharCode(b);
-  });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function decodeBase64Url(value) {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
-  const binary = atob(padded);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-function parseServerShareLink(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return null;
-  if (value.indexOf(SERVER_SHARE_PREFIX) === 0) {
-    try {
-      const parsed = JSON.parse(decodeBase64Url(value.slice(SERVER_SHARE_PREFIX.length)));
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  if (/^https?:\/\//i.test(value)) {
-    return { role: "Servidor", server_url: value, did: "", name: "" };
-  }
-  return null;
-}
-function showAddServerModal(deps = {}) {
-  const modal = document.getElementById("add-server-modal");
-  if (!modal) return;
-  requireConnectionsDeps(deps, ["trapFocus"]);
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  const input = document.getElementById("add-server-link");
-  if (input) input.value = "";
-  const err = document.getElementById("add-server-error");
-  if (err) {
-    err.textContent = "";
-    err.classList.add("hidden");
-  }
-  modal.classList.add("active");
-  deps.trapFocus(modal);
-  if (input) input.focus();
-}
-async function addServerFromLink(deps = {}) {
-  requireConnectionsDeps(deps, ["api", "showToast", "closeModal", "loadContacts", "loadDashboard"]);
-  if (!deps || !deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
-    throw new TypeError("[server-connections] missing required dep: ConfirmationModal");
-  }
-  const errEl = document.getElementById("add-server-error");
-  const setError = (message) => {
-    if (!errEl) return;
-    errEl.textContent = message || "";
-    errEl.classList.toggle("hidden", !message);
-  };
-  setError("");
-  const input = document.getElementById("add-server-link");
-  const payload = parseServerShareLink(input ? input.value : "");
-  if (!payload || !payload.server_url) {
-    setError("Pega un enlace de servidor v\xE1lido.");
-    return;
-  }
-  const serverUrl = safeServerUrl(payload.server_url);
-  if (!serverUrl) {
-    setError("La URL del servidor no es v\xE1lida: usa http:// o https://.");
-    return;
-  }
-  let health = null;
-  let usedTailcat = false;
-  if (payload.tailcat_addr) {
-    usedTailcat = true;
-  } else {
-    const probe = typeof deps.probeServerHealth === "function" ? deps.probeServerHealth : (url) => probeServerHealth(url, deps);
-    health = await probe(serverUrl);
-    if (!health) {
-      setError("No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.");
-      return;
-    }
-    if (health.server_mode !== true) {
-      setError("El destino no es un servidor EspejoSync en modo servidor.");
-      return;
-    }
-  }
-  const did = String(payload.did || "").trim();
-  if (!did) {
-    setError("El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.");
-    return;
-  }
-  const name = String(payload.name || "Servidor").trim() || "Servidor";
-  const serverIp = (() => {
-    try {
-      const url = new URL(serverUrl);
-      return url.hostname;
-    } catch (e) {
-      return serverUrl;
-    }
-  })();
-  const confirmMsg = `\xBFA\xF1adir el servidor "${name}" (${serverIp}) a tus contactos?
-
-DID: ${did}`;
-  const confirmed = await deps.ConfirmationModal.show(confirmMsg, {
-    title: "Confirmar a\xF1adir servidor",
-    confirmText: "A\xF1adir",
-    variant: "primary"
-  });
-  if (!confirmed) {
-    return;
-  }
-  try {
-    const resp = await deps.api("/api/contacts", {
-      method: "POST",
-      body: JSON.stringify({
-        did,
-        display_name: name,
-        server_url: serverUrl,
-        tailcat_addr: payload.tailcat_addr || "",
-        kind: "server"
-      })
-    });
-    if (!resp.ok) {
-      const body = await resp.json().catch(() => ({}));
-      setError(body.error || "No se pudo enviar la solicitud (" + resp.status + ")");
-      return;
-    }
-    const data = await resp.json().catch(() => ({}));
-    deps.closeModal("add-server-modal");
-    if (data.merged) {
-      deps.showToast("Servidor ya a\xF1adido: solicitud reenviada al servidor", "info");
-    } else if (data.delivery === "deferred") {
-      deps.showToast("Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.", "warning");
-    } else {
-      deps.showToast("Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.", "success");
-    }
-    try {
-      await deps.loadContacts();
-    } catch (e) {
-    }
-    try {
-      await deps.loadDashboard();
-    } catch (e) {
-    }
-  } catch (e) {
-    setError("Error de conexi\xF3n: " + e.message);
-  }
-}
 
 // web/static/features/server/server-share.js
 function requireShareDeps(deps, keys) {
@@ -6878,25 +7513,21 @@ async function pollForServerAcceptAndSync(projectId, serverContactId, deps = {})
 }
 
 // web/static/features/projects/projects-dashboard.js
-function loadContactsBridge() {
-  const w = typeof window !== "undefined" ? window : null;
-  return w && typeof w.loadContacts === "function" ? w.loadContacts() : Promise.resolve();
-}
 function serverShareDepsLocal() {
   return {
     api: apiRaw,
     showToast: showToast2,
     ConfirmationModal,
-    escapeHtml,
+    escapeHtml: escapeHtml2,
     isProjectLockedState,
     hubAdmissionCapabilities,
     hubCapacityReason,
     trapFocus,
     releaseFocusTrap,
     restoreFocus,
-    closeModal: closeModal2,
+    closeModal,
     loadDashboard,
-    loadContacts: loadContactsBridge,
+    loadContacts,
     getCurrentUser: () => currentUser,
     getLastContactsCache: () => lastContactsCache,
     setLastContactsCache,
@@ -6923,7 +7554,7 @@ function inboxDepsLocal() {
   return {
     api: apiRaw,
     showToast: showToast2,
-    escapeHtml,
+    escapeHtml: escapeHtml2,
     shortContactDID,
     bindDialogClose,
     renderCancelButton,
@@ -6974,15 +7605,6 @@ function dispatchCrownTransfer(projectId) {
   dispatchOpenChanges(projectId, "owner");
   document.dispatchEvent(new CustomEvent("espejo:crown-transfer", { detail: { projectId } }));
 }
-function formatLastChecked(iso) {
-  if (!iso) return "";
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return "";
-  const secs = Math.max(0, Math.floor((Date.now() - t) / 1e3));
-  if (secs < 60) return "hace " + secs + " s";
-  if (secs < 3600) return "hace " + Math.floor(secs / 60) + " min";
-  return "hace " + Math.floor(secs / 3600) + " h";
-}
 var revokeTarget = null;
 var pingStatusPollInterval = null;
 var lastKnownPingAt = null;
@@ -7000,7 +7622,6 @@ var _inviteServerUrl = "";
 var _inviteTailcatAddr = "";
 var pendingGeneralInvite = null;
 var outgoingContactInvites = /* @__PURE__ */ new Set();
-var CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
 function hubCapacityReason(info) {
   if (!info || typeof info !== "object") return "";
   if (info.capacity && typeof info.capacity.message === "string" && info.capacity.message.trim()) {
@@ -7093,7 +7714,7 @@ async function loadProjectTabData(tabId) {
         const { storage_path: storagePath } = project || {};
         const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
         const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicaci\xF3n" style="padding:1px 4px;font-size:var(--fs-xs);">\u{1F4C1}</button>';
-        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span> ${changeBtn}`;
+        storageEl.innerHTML = folderName ? `<span>${escapeHtml2(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span> ${changeBtn}`;
         storageEl.classList.remove("u-js-hidden");
         storageEl.style.display = "";
       }
@@ -7214,7 +7835,7 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
       return;
     }
     const data = await resp.json();
-    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
+    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml2(d.path)}">`).join("");
     markBrowsePath(markId, !!data.exists, st.allowMissing);
   } catch (e) {
     if (e && e.name === "AbortError") return;
@@ -7279,11 +7900,11 @@ async function loadDashboard() {
         });
         const isSentToServerDash = (remoteProjects || []).some((rp) => rp.project_id === p.id && !rp.revoked_at);
         const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="Proyecto en servidor: clic para pasarlo a local" aria-label="En servidor">En servidor</button>` : isLocked ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor" aria-label="Env\xEDo a servidor bloqueado">\u2601</button>` : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="Servidor disponible: clic para alojar este proyecto" aria-label="Enviar a servidor">\u2601</button>` : "";
-        return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? "true" : "false"}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name)}">
+        return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? "true" : "false"}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml2(p.name)}">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
-                                <span class="dash-card-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
+                                <span class="dash-card-name" title="${escapeHtml2(p.name)}">${escapeHtml2(p.name)}</span>
                                 ${roleBadge}
                                 ${lockBadge}
                                 ${serverToggleBtn}
@@ -7322,7 +7943,7 @@ async function loadDashboard() {
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
-                                <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
+                                <span class="dash-card-name" title="${escapeHtml2(rpTitle)}">${escapeHtml2(rpTitle)}</span>
                                 ${roleBadge}
                             </div>
                             <div class="dash-card-status">
@@ -7343,7 +7964,7 @@ async function loadDashboard() {
                             </button>
                         </div>
                     </div>
-                    <div class="dash-card-submeta">${escapeHtml(metaParts.join(" \xB7 "))}</div>
+                    <div class="dash-card-submeta">${escapeHtml2(metaParts.join(" \xB7 "))}</div>
                 </div>`;
       }).join("");
       projContainer.innerHTML = ownProjectsHtml + remoteProjectsHtml;
@@ -7371,18 +7992,18 @@ async function loadDashboard() {
         const host = (p.hostname || p.ip).replace(/'/g, "\\'");
         const peerDid = p.did || "";
         const knownContact = (peerContacts || []).find((c) => lanPeerFusesIntoContact(p, c)) || null;
-        const peerAction = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
-        const peerActionBtn = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="A\xF1adir este PC a tus contactos">A\xF1adir contacto</button>`;
+        const peerAction = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml2(peerDid)}" data-peer-name="${escapeHtml2(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
+        const peerActionBtn = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml2(peerDid)}" data-peer-name="${escapeHtml2(p.hostname || p.ip)}" data-action="projects-add-peer" title="A\xF1adir este PC a tus contactos">A\xF1adir contacto</button>`;
         return `<div class="dash-card dash-peer-lean">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
-                                <span class="dash-card-name" style="font-weight:600;" title="${escapeHtml(p.hostname || p.ip)}">${escapeHtml(p.hostname || p.ip)}</span>
-                                <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(p.ip)}:${p.port}</span>
+                                <span class="dash-card-name" style="font-weight:600;" title="${escapeHtml2(p.hostname || p.ip)}">${escapeHtml2(p.hostname || p.ip)}</span>
+                                <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml2(p.ip)}:${p.port}</span>
                             </div>
                             <div class="dash-card-status">
-                                <span>v${escapeHtml(p.version || "?")}</span>
-                                <span>Visto: ${escapeHtml(lastSeen)}</span>
+                                <span>v${escapeHtml2(p.version || "?")}</span>
+                                <span>Visto: ${escapeHtml2(lastSeen)}</span>
                             </div>
                         </div>
                         <div class="dash-card-actions">
@@ -7485,20 +8106,20 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
     const vm = vmById.get(c.id);
     const shared = sharedByContactId.get(c.id);
     const model = vm || buildConnectionCardModel(c, shared, connByUser.get(c.id), void 0, displayContactName);
-    const displayName = escapeHtml(model.displayName);
+    const displayName = escapeHtml2(model.displayName);
     let lanHtml = "";
     const lanPeer = model.peer;
     if (lanPeer) {
       const lanHost = (lanPeer.hostname || lanPeer.ip || "").replace(/'/g, "\\'");
       const lanSeen = lanPeer.last_seen ? new Date(lanPeer.last_seen).toLocaleTimeString("es-ES") : "";
-      lanHtml = `<div class="contact-lan-row"><span class="label">En la red:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || "")}<span class="text-secondary text-xs"> ${escapeHtml(lanPeer.ip || "")}${lanPeer.port ? ":" + lanPeer.port : ""}${lanSeen ? " \xB7 " + escapeHtml(lanSeen) : ""}</span> <span class="text-secondary text-xs">En contactos \u2713</span></div>`;
+      lanHtml = `<div class="contact-lan-row"><span class="label">En la red:</span> ${escapeHtml2(lanPeer.hostname || lanPeer.ip || "")}<span class="text-secondary text-xs"> ${escapeHtml2(lanPeer.ip || "")}${lanPeer.port ? ":" + lanPeer.port : ""}${lanSeen ? " \xB7 " + escapeHtml2(lanSeen) : ""}</span> <span class="text-secondary text-xs">En contactos \u2713</span></div>`;
     }
     const isServerContactCard = (c.kind || "") === "server";
     const serverBadge = isServerContactCard ? '<span class="badge badge-info dash-role-badge">Servidor</span>' : "";
     const primaryAction = isServerContactCard ? "" : buildLanCardAction(c, lanPeer);
     const outgoingReq = c.did ? outgoingRequestForDid(pendingSharesStore.state, c.did) : null;
     const inviteStateHtml = outgoingReq ? '<div class="contact-hub-row"><span class="label">Solicitud:</span> enviada \u2014 esperando que el contacto la acepte</div>' : "";
-    const activity = formatContactActivity2(c.last_seen);
+    const activity = formatContactActivity(c.last_seen);
     return `
             <div class="dash-card connection-card" data-contact-id="${c.id}">
                 <div class="dash-card-head connection-card-title">
@@ -7508,13 +8129,13 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
                             ${serverBadge}
                         </div>
                         <div class="dash-card-status">
-                            <span style="color:${activity.active ? "var(--success)" : "var(--text-secondary)"};">${escapeHtml(activity.text)}</span>
+                            <span style="color:${activity.active ? "var(--success)" : "var(--text-secondary)"};">${escapeHtml2(activity.text)}</span>
                         </div>
                     </div>
                     <div class="dash-card-actions">
                         ${primaryAction}
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" onclick="event.stopPropagation();openContactAlerts(${c.remote_user_id}, this)" title="Ver actividad de este contacto" aria-label="Ver actividad">\u{1F514}</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" onclick="editContactName(${c.id}, this)" title="Editar nombre" aria-label="Editar nombre">\u270F</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml2(String(c.remote_user_id ?? ""))}" title="Ver actividad de este contacto" aria-label="Ver actividad">\u{1F514}</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml2(String(c.id))}" title="Editar nombre" aria-label="Editar nombre">\u270F</button>
                         <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="M\xE1s informaci\xF3n" aria-label="M\xE1s informaci\xF3n" aria-expanded="false">\u25B8</button>
                     </div>
                 </div>
@@ -7524,8 +8145,8 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
                     ${inviteStateHtml ? `<div style="margin-top:4px;">${inviteStateHtml}</div>` : ""}
                 </div>
                 <div class="contact-save-btns hidden" style="margin-top:6px;display:flex;gap:4px;">
-                    <button class="btn btn-primary btn-sm" onclick="saveContactName(${c.id}, this)">Guardar</button>
-                    <button class="btn btn-secondary btn-sm" onclick="cancelContactEdit(${c.id}, this)">Cancelar</button>
+                    <button class="btn btn-primary btn-sm" data-action="contact-save" data-contact-id="${escapeHtml2(String(c.id))}">Guardar</button>
+                    <button class="btn btn-secondary btn-sm" data-action="contact-cancel" data-contact-id="${escapeHtml2(String(c.id))}">Cancelar</button>
                 </div>
             </div>
         `;
@@ -7646,7 +8267,7 @@ async function openRemoteProjectFolder(id) {
   }
 }
 async function closeCreatedProject() {
-  closeModal2("create-project-modal");
+  closeModal("create-project-modal");
   const nameEl = document.getElementById("project-name");
   const descEl = document.getElementById("project-desc");
   const storageEl = document.getElementById("project-storage");
@@ -7758,7 +8379,7 @@ async function openProject(id, name) {
     if (storageEl) {
       const { storage_path: storagePath } = project || {};
       const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
-      storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span>` : '<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span>';
+      storageEl.innerHTML = folderName ? `<span>${escapeHtml2(folderName)}</span>` : '<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span>';
       storageEl.classList.remove("u-js-hidden");
       storageEl.style.display = "";
     }
@@ -8008,16 +8629,16 @@ async function loadMembersSidebar(tabId) {
         return true;
       }).map((m) => {
         const rawName = m.display_name || m.username || "";
-        const displayName = escapeHtml(rawName);
-        const folderPath = escapeHtml(m.folder_path);
+        const displayName = escapeHtml2(rawName);
+        const folderPath = escapeHtml2(m.folder_path);
         const isOwnerRow = m.user_id === project.owner_id;
-        const accessLabel = escapeHtml(isOwnerRow ? "Propietario" : "Colaborador");
-        const avatarInitial = escapeHtml(rawName ? rawName.charAt(0).toUpperCase() : "");
+        const accessLabel = escapeHtml2(isOwnerRow ? "Propietario" : "Colaborador");
+        const avatarInitial = escapeHtml2(rawName ? rawName.charAt(0).toUpperCase() : "");
         const isCurrentUser = m.user_id === currentUser.id;
         const originInvite = (invites2 || []).find((inv) => inv.used_by === m.user_id);
         let originChip = "";
         if (originInvite) {
-          const when = originInvite.used_at ? escapeHtml(formatLastChecked(originInvite.used_at)) : "";
+          const when = originInvite.used_at ? escapeHtml2(formatLastChecked(originInvite.used_at)) : "";
           originChip = `<div class="member-origin">De invitaci\xF3n${when ? ` \xB7 usada ${when}` : ""}</div>`;
         }
         let actionHtml = "";
@@ -8051,9 +8672,9 @@ async function loadMembersSidebar(tabId) {
         const token = inv.token;
         const serverUrl = inv.server_url || "";
         const shareLink = serverUrl ? `${serverUrl}/join?join_token=${encodeURIComponent(token)}` : token;
-        const folderPath = escapeHtml(inv.folder_path);
+        const folderPath = escapeHtml2(inv.folder_path);
         const accessLabel = "Colaborador";
-        const expires = escapeHtml(formatLastChecked(inv.expires_at));
+        const expires = escapeHtml2(formatLastChecked(inv.expires_at));
         const pending = !inv.used && new Date(inv.expires_at) > /* @__PURE__ */ new Date();
         let stateChip = '<span class="text-muted">Usada</span>';
         if (pending) {
@@ -8061,13 +8682,13 @@ async function loadMembersSidebar(tabId) {
         } else if (!inv.used) {
           stateChip = '<span class="badge-pending">Vencida</span>';
         }
-        const copyBtn = pending ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="Copiar enlace de invitaci\xF3n">Copiar enlace</button>` : "";
+        const copyBtn = pending ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml2(shareLink)}" title="Copiar enlace de invitaci\xF3n">Copiar enlace</button>` : "";
         const deleteBtn = pending ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="Borrar esta invitaci\xF3n pendiente">Borrar</button>` : "";
         let usedTrail = "";
         if (inv.used && (inv.used_by || inv.used_at)) {
           const consumer = inv.used_by ? (members2 || []).find((m) => m.user_id === inv.used_by) : null;
-          const who = consumer ? escapeHtml(consumer.display_name || consumer.username) : inv.used_by ? `usuario ${escapeHtml(String(inv.used_by))}` : "";
-          const when = inv.used_at ? escapeHtml(formatLastChecked(inv.used_at)) : "";
+          const who = consumer ? escapeHtml2(consumer.display_name || consumer.username) : inv.used_by ? `usuario ${escapeHtml2(String(inv.used_by))}` : "";
+          const when = inv.used_at ? escapeHtml2(formatLastChecked(inv.used_at)) : "";
           const parts = [];
           if (who) parts.push(`usada por ${who}`);
           if (when) parts.push(when);
@@ -8102,8 +8723,8 @@ async function loadMembersSidebar(tabId) {
         const firstChangeId = s.changeIds && s.changeIds[0] || 0;
         const numericChangeId = Number(firstChangeId);
         const validChangeId = Number.isInteger(numericChangeId) && numericChangeId > 0 ? numericChangeId : 0;
-        const label = membershipPendingLinkHtml(s, escapeHtml);
-        const displayName = escapeHtml(shortContactDID(s.did) || s.did);
+        const label = membershipPendingLinkHtml(s, escapeHtml2);
+        const displayName = escapeHtml2(shortContactDID(s.did) || s.did);
         html += `
                 <div class="member-row membership-pending-row" data-change-id="${validChangeId}">
                     <div class="member-info">
@@ -8111,8 +8732,8 @@ async function loadMembersSidebar(tabId) {
                         <div class="member-folder">${label}</div>
                     </div>
                     <div class="invite-actions">
-                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
-                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
+                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml2(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
+                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml2(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
                     </div>
                 </div>
                 `;
@@ -8121,8 +8742,8 @@ async function loadMembersSidebar(tabId) {
     if (authorityMembers && known && known.length > 0) {
       html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Conexiones viables</h4>';
       html += known.map((m) => {
-        const displayName = escapeHtml(m.display_name || m.username);
-        const origin = escapeHtml(m.project_name || "");
+        const displayName = escapeHtml2(m.display_name || m.username);
+        const origin = escapeHtml2(m.project_name || "");
         const avatarInitial = displayName ? displayName.charAt(0).toUpperCase() : "";
         return `
                 <div class="member-row">
@@ -8257,14 +8878,14 @@ async function loadMembersSidebar(tabId) {
 async function confirmRevokeMember() {
   const target = revokeTarget;
   if (!target || !currentProject) {
-    closeModal2("revoke-member-modal");
+    closeModal("revoke-member-modal");
     return;
   }
   const cleanupPending = document.getElementById("revoke-cleanup-pending").checked;
   const cleanupIncoming = document.getElementById("revoke-cleanup-incoming").checked;
   const cleanupExclusions = document.getElementById("revoke-cleanup-exclusions").checked;
   const forceSync = document.getElementById("revoke-force-sync").checked;
-  closeModal2("revoke-member-modal");
+  closeModal("revoke-member-modal");
   try {
     const params = new URLSearchParams({
       project_id: target.projectId,
@@ -8316,9 +8937,9 @@ async function loadProjectExclusions() {
     const capsExclusions = await projectActionCapabilities(currentProject.id);
     const authorityExclusions = hasMatrixAuthority(capsExclusions, currentProject.id);
     listEl.innerHTML = exclusions.map((ex) => {
-      const path = escapeHtml(ex.resource_path || "");
-      const reason = ex.reason ? `<span class="pd-exclusion-reason">${escapeHtml(ex.reason)}</span> \xB7 ` : "";
-      const when = escapeHtml(formatLastChecked(ex.created_at));
+      const path = escapeHtml2(ex.resource_path || "");
+      const reason = ex.reason ? `<span class="pd-exclusion-reason">${escapeHtml2(ex.reason)}</span> \xB7 ` : "";
+      const when = escapeHtml2(formatLastChecked(ex.created_at));
       const undo = authorityExclusions && matrixActionAllowed(capsExclusions, "exclude") ? `<button class="btn btn-secondary btn-sm" data-action="projects-revert-exclusion" data-exclusion-id="${ex.id}">Re-incluir</button>` : "";
       return `
                 <div class="pd-exclusion-row">
@@ -8380,14 +9001,14 @@ async function loadProjectTrash() {
     }
     const days = payload.retention_days || 7;
     listEl.innerHTML = items.map((it) => {
-      const path = escapeHtml(it.original_path || "");
-      const when = escapeHtml(formatLastChecked(it.trashed_at));
-      const size = it.size ? `<span class="pd-trash-size">${escapeHtml(formatBytes(it.size))}</span> \xB7 ` : "";
+      const path = escapeHtml2(it.original_path || "");
+      const when = escapeHtml2(formatLastChecked(it.trashed_at));
+      const size = it.size ? `<span class="pd-trash-size">${escapeHtml2(formatBytes(it.size))}</span> \xB7 ` : "";
       return `
                 <div class="pd-trash-row">
                     <div class="pd-trash-info">
                         <div class="pd-trash-path">${path}</div>
-                        <div class="pd-trash-meta">${size}<span class="pd-trash-time">${when}</span> \xB7 se elimina en ${escapeHtml(String(days))} d\xEDas</div>
+                        <div class="pd-trash-meta">${size}<span class="pd-trash-time">${when}</span> \xB7 se elimina en ${escapeHtml2(String(days))} d\xEDas</div>
                     </div>
                     <div class="pd-trash-actions">
                         <button class="btn btn-secondary btn-sm" data-action="projects-restore-trash" data-item-id="${it.id}">Restaurar</button>
@@ -8535,14 +9156,14 @@ async function confirmGeneralInvite() {
   }
   const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : "Proyecto " + pid;
   pendingGeneralInvite = null;
-  closeModal2("invite-pick-project-modal");
+  closeModal("invite-pick-project-modal");
   openProjectTab(pid, pname);
   await waitForProject(pid);
   openInviteKnownMember(target.userId, target.name, target.did, target.peer || null, target.serverUrl || "", target.tailcatAddr || "");
 }
 function cancelGeneralInvite() {
   pendingGeneralInvite = null;
-  closeModal2("invite-pick-project-modal");
+  closeModal("invite-pick-project-modal");
 }
 async function inviteContact(contactId) {
   const contact = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.id === contactId);
@@ -8678,7 +9299,7 @@ async function inviteToProject() {
       const parked = response.ok && data && data.parked === true;
       const directDelivered = response.ok && data && data.directDelivered === true;
       if (response.ok) {
-        closeModal2("invite-project-modal");
+        closeModal("invite-project-modal");
         resetInviteKnownMember();
         if (directDelivered) {
           showToast2("Invitaci\xF3n entregada al colaborador; aparecer\xE1 en sus Pendientes al despertar.", "success");
@@ -8709,7 +9330,7 @@ async function inviteToProject() {
     });
     if (response.ok) {
       const invite = await response.json();
-      closeModal2("invite-project-modal");
+      closeModal("invite-project-modal");
       renderInviteLinkModal2(invite);
     } else {
       const body = await response.json().catch(() => ({}));
@@ -8726,29 +9347,10 @@ async function inviteToProject() {
 function copyInviteLink() {
   const input = document.getElementById("invite-link-url");
   if (!input) return;
-  copyToClipboard(input.value).then(() => closeModal2("invite-link-modal")).catch(() => {
+  copyToClipboard(input.value).then(() => closeModal("invite-link-modal")).catch(() => {
     input.select();
     showToast2("No se pudo copiar el enlace", "error");
   });
-}
-function formatContactActivity2(lastPingAt) {
-  if (!lastPingAt) return { text: "Sin datos", active: false };
-  const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 6e4);
-  if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: "activo ahora", active: true };
-  if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
-  return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
-}
-function shortContactDID(did) {
-  const d = did || "";
-  if (d.length <= 28) return d;
-  return d.slice(0, 20) + "\u2026" + d.slice(-6);
-}
-function shortContactURL(url) {
-  const u = url || "";
-  if (u.length <= 28) return u;
-  return u.slice(0, 20) + "\u2026" + u.slice(-6);
 }
 function updateActivityBadge(count) {
   const badge = document.getElementById("activity-badge");
@@ -8850,7 +9452,7 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
   if (authorityPersistent) {
     markSection.hidden = !showMarkForm;
     if (showMarkForm) {
-      document.getElementById("persistent-mark-path").textContent = escapeHtml(pathToUse);
+      document.getElementById("persistent-mark-path").textContent = escapeHtml2(pathToUse);
       document.getElementById("persistent-kind").value = "persistent";
     }
   } else {
@@ -8870,12 +9472,12 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
         const kindLabel = r.kind === "project_file" ? "Archivo de proyecto" : "Persistente";
         const kindClass = r.kind === "project_file" ? " persistent-kind--project" : "";
         const autoLabel = ' \xB7 <span class="persistent-autosync-on">Auto-sincronizaci\xF3n activada</span>';
-        const attrPath = escapeHtml(r.resource_path);
+        const attrPath = escapeHtml2(r.resource_path);
         return `
                 <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">
                     <div class="member-info">
-                        <div class="member-name"><code style="color:var(--accent)">${escapeHtml(r.resource_path)}</code> <span class="persistent-kind${kindClass}">${kindLabel}</span></div>
-                        <div class="member-folder">Protegido por ${escapeHtml(r.username)} desde ${new Date(r.created_at).toLocaleDateString("es-ES")}${autoLabel}</div>
+                        <div class="member-name"><code style="color:var(--accent)">${escapeHtml2(r.resource_path)}</code> <span class="persistent-kind${kindClass}">${kindLabel}</span></div>
+                        <div class="member-folder">Protegido por ${escapeHtml2(r.username)} desde ${new Date(r.created_at).toLocaleDateString("es-ES")}${autoLabel}</div>
                     </div>
                     <button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">Quitar</button>
                 </div>
@@ -9574,7 +10176,7 @@ var tabStates = {};
 function inboxDeps() {
   return {
     api: apiRaw,
-    escapeHtml,
+    escapeHtml: escapeHtml2,
     shortContactDID,
     cancelParkingEntry: cancelParkingEntry2,
     renderCancelButton,
@@ -9922,7 +10524,7 @@ function actionEl(ev) {
 function initFilesActions() {
   delegateActions(/* @__PURE__ */ new Map([
     ["act_102", () => filesBulkEditKindChanged()],
-    ["act_103", () => closeModal2("bulk-edit-modal")],
+    ["act_103", () => closeModal("bulk-edit-modal")],
     ["act_104", () => {
       submitBulkEdit();
     }],
@@ -10230,7 +10832,7 @@ function updateNetworkStatusIndicator(data) {
   const view = activeRouteView(data);
   const cssClass = ["lan", "tailcat", "relay"].includes(view.id) ? view.id : "error";
   indicator.classList.add(cssClass);
-  text.innerHTML = escapeHtml(view.label);
+  text.innerHTML = escapeHtml2(view.label);
   indicator.setAttribute("title", view.reason || view.label);
   lastUnifiedStatus = data;
 }
@@ -10276,10 +10878,6 @@ function paintSecurityWarnings(data) {
 }
 
 // web/static/features/network/network-polling.js
-function loadContactsBridge2() {
-  const w = typeof window !== "undefined" ? window : null;
-  return w && typeof w.loadContacts === "function" ? w.loadContacts() : Promise.resolve();
-}
 var readinessPollInterval = null;
 var networkStatusPollInterval = null;
 var dashboardPollInterval = null;
@@ -10369,7 +10967,7 @@ async function loadNetwork() {
   loadFirewallDiagnostics();
   loadReadiness();
   loadUnifiedStatus();
-  loadContactsBridge2();
+  loadContacts();
 }
 async function loadUnifiedStatus() {
   try {
@@ -10403,8 +11001,8 @@ function showNetworkStatusModal() {
   const fallbacksEl = document.getElementById("net-modal-fallbacks");
   const detailsEl = document.getElementById("net-modal-details");
   if (modeEl) {
-    modeEl.textContent = escapeHtml(active_route.label || "Desconocido");
-    if (active_route.reason) modeEl.title = escapeHtml(active_route.reason);
+    modeEl.textContent = escapeHtml2(active_route.label || "Desconocido");
+    if (active_route.reason) modeEl.title = escapeHtml2(active_route.reason);
   }
   if (healthyEl) {
     healthyEl.textContent = data.healthy ? "Saludable" : "Con problemas";
@@ -10884,46 +11482,115 @@ function initNetworkActions() {
     ["act_58", (ev) => saveCustomTLSCerts(ev && ev.target)],
     ["act_120", () => refreshNetworkStatus()],
     ["act_121", () => forceNetworkReconnect()],
-    ["act_123", () => closeModal2("network-status-modal")]
+    ["act_123", () => closeModal("network-status-modal")]
   ]));
 }
 
 // web/static/features/auth/auth-session.js
-function checkAuth(deps = {}) {
-  if (typeof deps.setCurrentUser !== "function" || typeof deps.updateUserDisplay !== "function") {
-    throw new TypeError("checkAuth requires a complete auth deps bag (setCurrentUser, updateUserDisplay)");
-  }
-  deps.setCurrentUser({ id: 1, username: "Operador" });
+function checkAuth() {
+  setCurrentUser({ id: 1, username: "Operador" });
   fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
     if (data && data.id) {
-      deps.setCurrentUser({
+      setCurrentUser({
         id: data.id,
         username: data.username,
         display_name: data.display_name || data.visible_name || data.username
       });
-      deps.updateUserDisplay();
+      updateUserDisplay();
     }
   }).catch(() => {
   });
-  deps.updateUserDisplay();
+  updateUserDisplay();
   return true;
 }
-function logout(deps = {}) {
-  deps.lock();
+function logout() {
+  lock();
+}
+async function lock() {
+  try {
+    await fetch("/api/gate/lock", { method: "POST", credentials: "same-origin" });
+  } catch (e) {
+  }
+  localStorage.removeItem("user");
+  setCurrentUser(null);
+  location.href = "/gate";
 }
 function getAuthHeader() {
   return {};
 }
-function updateUserDisplay(deps = {}) {
-  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
+function updateUserDisplay() {
   const avatar = document.getElementById("user-avatar");
   const name = document.getElementById("user-name");
-  if (currentUser2) {
-    avatar.textContent = (currentUser2.username || "?").charAt(0).toUpperCase();
-    name.textContent = currentUser2.display_name || currentUser2.username;
+  if (currentUser) {
+    avatar.textContent = (currentUser.username || "?").charAt(0).toUpperCase();
+    name.textContent = currentUser.display_name || currentUser.username;
   }
   const mobileAvatar = document.getElementById("mobile-user-avatar");
   if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
+}
+
+// web/static/features/users/users-actions.js
+function actionEl3(ev) {
+  const t = ev && ev.target;
+  return t && t.closest ? t.closest("[data-action]") : null;
+}
+function intDataset2(el, key) {
+  const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
+  return Number.isInteger(n) && n > 0 ? n : void 0;
+}
+function initUsersActions() {
+  delegateActions(/* @__PURE__ */ new Map([
+    ["act_2", () => {
+      lock();
+      closeMobileUserMenu();
+    }],
+    ["act_10", () => {
+      closeDropdown("new-project-dropdown");
+      showAddContactDidModal();
+    }],
+    ["act_15", () => showContactShareModal()],
+    ["act_24", () => showContactShareModal()],
+    ["act_30", () => loadContacts()],
+    ["act_77", () => createUser()],
+    ["act_83", () => submitAddContactDid()],
+    // Checkbox: the real ev.target carries checked (single change
+    // dispatch via the helper guard, exactly as the central entry did).
+    ["act_90", (ev) => toggleContactShareOptIn(ev && ev.target ? ev.target.checked : false)],
+    ["act_92", () => generateContactLink()],
+    ["act_93", () => copyContactLink()],
+    ["user-delete", (ev) => {
+      const el = actionEl3(ev);
+      const id = intDataset2(el, "userId");
+      if (el && id) deleteUser(id);
+    }],
+    ["contact-delete-mutual", (ev) => {
+      const el = actionEl3(ev);
+      const id = intDataset2(el, "contactId");
+      if (el && id) deleteContactMutual(id);
+    }],
+    ["contact-edit", (ev) => {
+      const el = actionEl3(ev);
+      const id = intDataset2(el, "contactId");
+      if (el && id) editContactName(id, el);
+    }],
+    ["contact-save", (ev) => {
+      const el = actionEl3(ev);
+      const id = intDataset2(el, "contactId");
+      if (el && id) saveContactName(id, el);
+    }],
+    ["contact-cancel", (ev) => {
+      const el = actionEl3(ev);
+      const id = intDataset2(el, "contactId");
+      if (el && id) cancelContactEdit(id, el);
+    }],
+    ["contact-alerts", (ev) => {
+      if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+      const el = actionEl3(ev);
+      if (!el) return;
+      const remoteUserId = parseInt(el.dataset.remoteUserId || "", 10) || 0;
+      document.dispatchEvent(new CustomEvent("espejo:open-contact-alerts", { detail: { remoteUserId, btnId: el.id || "" } }));
+    }]
+  ]));
 }
 
 // web/static/features/server/server-dashboard.js
@@ -11687,29 +12354,14 @@ window.trapFocus = trapFocus;
 window.releaseFocusTrap = releaseFocusTrap;
 window.restoreFocus = restoreFocus;
 window.closeModalFromElement = closeModalFromElement;
-window.closeModal = closeModal2;
+window.closeModal = closeModal;
 window.toggleDropdown = toggleDropdown;
 window.setupDropdowns = setupDropdowns;
 window.syncMenuConnectionState = syncMenuConnectionState;
 window.closeDropdown = closeDropdown;
 var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking";
-var users = [];
 var projects = [];
 var activityStaleTimer = null;
-function authDeps() {
-  return {
-    getCurrentUser: () => currentUser,
-    setCurrentUser,
-    updateUserDisplay: updateUserDisplay2,
-    lock
-  };
-}
-function checkAuth2() {
-  return checkAuth(authDeps());
-}
-function updateUserDisplay2() {
-  return updateUserDisplay(authDeps());
-}
 function modalsDeps() {
   return {
     getCurrentUser: () => currentUser,
@@ -11721,7 +12373,7 @@ function modalsDeps() {
     getCurrentProject: () => currentProject,
     resetInviteKnownMember,
     refreshProjectStorageSuggestions,
-    escapeHtml,
+    escapeHtml: escapeHtml2,
     releaseFocusTrap
   };
 }
@@ -11753,8 +12405,8 @@ async function updateProfile() {
     });
     if (resp.ok) {
       currentUser.display_name = name;
-      updateUserDisplay2();
-      closeModal2("profile-modal");
+      updateUserDisplay();
+      closeModal("profile-modal");
       loadIdentityCard();
     }
   } catch (e) {
@@ -11816,18 +12468,6 @@ async function loadAcercaDe() {
   } catch (e) {
     versionEl.textContent = "---";
   }
-}
-function logout2() {
-  return logout(authDeps());
-}
-async function lock() {
-  try {
-    await fetch("/api/gate/lock", { method: "POST", credentials: "same-origin" });
-  } catch (e) {
-  }
-  localStorage.removeItem("user");
-  setCurrentUser(null);
-  window.location.href = "/gate";
 }
 async function waitForBackendReady() {
   const splash = document.getElementById("splash-screen");
@@ -11941,11 +12581,6 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     showProfileModal2();
     closeMobileUserMenu();
   }],
-  ["act_2", function invoke_lock_2(ev) {
-    const _this = ev && ev.target;
-    lock();
-    closeMobileUserMenu();
-  }],
   ["act_3", function invoke_closeMobileUserMenu_3(ev) {
     const _this = ev && ev.target;
     closeMobileUserMenu();
@@ -11969,11 +12604,6 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     closeDropdown("new-project-dropdown");
     showAddServerModal2();
   }],
-  ["act_10", function invoke_closeDropdown_10(ev) {
-    const _this = ev && ev.target;
-    closeDropdown("new-project-dropdown");
-    showAddContactDidModal();
-  }],
   ["act_11", function invoke_openAlertsPanel_11(ev) {
     const _this = ev && ev.target;
     openAlertsPanel();
@@ -11985,12 +12615,6 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   ["act_14", function invoke_showProfileModal_14(ev) {
     const _this = ev && ev.target;
     showProfileModal2();
-  }],
-  // D-32: identity sharing is merged into the existing contact-share modal.
-  // The former settings shortcut is retired; no new action or dialog is added.
-  ["act_15", function invoke_showContactShareModal_15(ev) {
-    const _this = ev && ev.target;
-    showContactShareModal();
   }],
   ["act_16", function invoke_loadServerDashboard_16(ev) {
     const _this = ev && ev.target;
@@ -12028,17 +12652,9 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     const _this = ev && ev.target;
     copyIdentityToken(ev);
   }],
-  ["act_24", function invoke_showContactShareModal_24(ev) {
-    const _this = ev && ev.target;
-    showContactShareModal();
-  }],
   ["act_25", function invoke_changeAlertsFilter_25(ev) {
     const _this = ev && ev.target;
     changeAlertsFilter(_this.value);
-  }],
-  ["act_30", function invoke_loadContacts_30(ev) {
-    const _this = ev && ev.target;
-    loadContacts();
   }],
   ["act_50", function invoke_setServerMode_50(ev) {
     const _this = ev && ev.target;
@@ -12054,7 +12670,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_62", function invoke_closeModal_62(ev) {
     const _this = ev && ev.target;
-    closeModal2("share-modal");
+    closeModal("share-modal");
   }],
   ["act_63", function invoke_confirmShare_63(ev) {
     const _this = ev && ev.target;
@@ -12062,7 +12678,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_72", function invoke_closeModal_72(ev) {
     const _this = ev && ev.target;
-    closeModal2("accept-share-modal");
+    closeModal("accept-share-modal");
   }],
   ["act_73", function invoke_acceptShare_73(ev) {
     const _this = ev && ev.target;
@@ -12070,7 +12686,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_74", function invoke_closeModal_74(ev) {
     const _this = ev && ev.target;
-    closeModal2("profile-modal");
+    closeModal("profile-modal");
   }],
   ["act_75", function invoke_updateProfile_75(ev) {
     const _this = ev && ev.target;
@@ -12078,19 +12694,15 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_76", function invoke_closeModal_76(ev) {
     const _this = ev && ev.target;
-    closeModal2("create-user-modal");
-  }],
-  ["act_77", function invoke_createUser_77(ev) {
-    const _this = ev && ev.target;
-    createUser();
+    closeModal("create-user-modal");
   }],
   ["act_78", function invoke_closeModal_78(ev) {
     const _this = ev && ev.target;
-    closeModal2("create-project-modal");
+    closeModal("create-project-modal");
   }],
   ["act_80", function invoke_closeModal_80(ev) {
     const _this = ev && ev.target;
-    closeModal2("join-project-modal");
+    closeModal("join-project-modal");
   }],
   ["act_81", function invoke_joinProjectWithToken_81(ev) {
     const _this = ev && ev.target;
@@ -12098,15 +12710,11 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_82", function invoke_closeModal_82(ev) {
     const _this = ev && ev.target;
-    closeModal2("add-contact-did-modal");
-  }],
-  ["act_83", function invoke_submitAddContactDid_83(ev) {
-    const _this = ev && ev.target;
-    submitAddContactDid();
+    closeModal("add-contact-did-modal");
   }],
   ["act_84", function invoke_closeModal_84(ev) {
     const _this = ev && ev.target;
-    closeModal2("add-server-modal");
+    closeModal("add-server-modal");
   }],
   ["act_85", function invoke_addServerFromLink_85(ev) {
     const _this = ev && ev.target;
@@ -12118,7 +12726,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_87", function invoke_closeModal_87(ev) {
     const _this = ev && ev.target;
-    closeModal2("server-share-modal");
+    closeModal("server-share-modal");
   }],
   ["act_88", function invoke_generateServerShareLink_88(ev) {
     const _this = ev && ev.target;
@@ -12128,45 +12736,33 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     const _this = ev && ev.target;
     copyServerShareLink2();
   }],
-  ["act_90", function invoke_toggleContactShareOptIn_90(ev) {
-    const _this = ev && ev.target;
-    toggleContactShareOptIn(_this.checked);
-  }],
   ["act_91", function invoke_closeModal_91(ev) {
     const _this = ev && ev.target;
-    closeModal2("contact-share-modal");
-  }],
-  ["act_92", function invoke_generateContactLink_92(ev) {
-    const _this = ev && ev.target;
-    generateContactLink();
-  }],
-  ["act_93", function invoke_copyContactLink_93(ev) {
-    const _this = ev && ev.target;
-    copyContactLink();
+    closeModal("contact-share-modal");
   }],
   ["act_96", function invoke_closeModal_96(ev) {
     const _this = ev && ev.target;
-    closeModal2("invite-project-modal");
+    closeModal("invite-project-modal");
   }],
   ["act_98", function invoke_closeModal_98(ev) {
     const _this = ev && ev.target;
-    closeModal2("invite-link-modal");
+    closeModal("invite-link-modal");
   }],
   ["act_100", function invoke_closeModal_100(ev) {
     const _this = ev && ev.target;
-    closeModal2("revoke-member-modal");
+    closeModal("revoke-member-modal");
   }],
   ["act_106", function invoke_closeModal_106(ev) {
     const _this = ev && ev.target;
-    closeModal2("persistent-modal");
+    closeModal("persistent-modal");
   }],
   ["act_107", function invoke_closeModal_107(ev) {
     const _this = ev && ev.target;
-    closeModal2("exclusions-modal");
+    closeModal("exclusions-modal");
   }],
   ["act_108", function invoke_closeModal_108(ev) {
     const _this = ev && ev.target;
-    closeModal2("trash-modal");
+    closeModal("trash-modal");
   }],
   ["act_109", function invoke_closeBackupWindow_109(ev) {
     const _this = ev && ev.target;
@@ -12174,7 +12770,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_110", function invoke_closeModal_110(ev) {
     const _this = ev && ev.target;
-    closeModal2("relocate-modal");
+    closeModal("relocate-modal");
   }],
   ["act_111", function invoke_confirmRelocate_111(ev) {
     const _this = ev && ev.target;
@@ -12330,6 +12926,7 @@ document.addEventListener("change", dispatchDomEvent);
 initFilesActions();
 initProjectsActions();
 initNetworkActions();
+initUsersActions();
 document.addEventListener("espejo:load-server-dashboard", () => {
   loadServerDashboard3();
 });
@@ -12339,6 +12936,29 @@ document.addEventListener("espejo:render-connection-blocks", (ev) => {
 document.addEventListener("espejo:load-incoming-shares", () => {
   loadIncomingShares2().catch(() => {
   });
+});
+document.addEventListener("espejo:load-dashboard", () => {
+  loadDashboard().catch(() => {
+  });
+});
+document.addEventListener("espejo:revoke-from-server", async (ev) => {
+  const projectId = ev && ev.detail ? ev.detail.projectId : void 0;
+  if (!projectId) return;
+  await revokeFromServer3(projectId);
+  try {
+    await loadDashboard();
+  } catch (_) {
+  }
+});
+document.addEventListener("espejo:refresh-server-toggles", () => {
+  try {
+    refreshOpenProjectServerToggles2();
+  } catch (e) {
+  }
+});
+document.addEventListener("espejo:open-contact-alerts", (ev) => {
+  const detail = ev && ev.detail || {};
+  openContactAlerts(detail.remoteUserId, detail.btnId ? document.getElementById(detail.btnId) : null);
 });
 document.addEventListener("espejo:load-connections-data", () => {
   loadNetwork();
@@ -12383,7 +13003,7 @@ function serverConnectionsDeps() {
     browsePickerState,
     refreshBrowseSuggestions,
     trapFocus,
-    closeModal: closeModal2,
+    closeModal,
     ConfirmationModal,
     loadContacts,
     loadDashboard,
@@ -12539,7 +13159,7 @@ function renderAppRulesList(rules) {
   if (!list) return;
   const labels = { persistent: "Persistente", project: "Proyecto" };
   const entries = Object.keys(rules || {}).sort();
-  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button></li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}"><code>${escapeHtml2(ext)}</code><span class="text-secondary">${escapeHtml2(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button></li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
 }
 async function resetInstance() {
   const msg = "Resetear instancia: escribe RESET para confirmar. Se borrar\xE1n las copias custodiadas; se conservan las conexiones. Se crear\xE1 un backup en .espejosync/backup/pre-reset-<ts>.db.";
@@ -12574,7 +13194,7 @@ function serverDashboardDeps() {
     getTransferState: () => transferStore.state,
     loadServerDashboard: loadServerDashboard3,
     api: apiRaw,
-    escapeHtml,
+    escapeHtml: escapeHtml2,
     shortContactURL,
     shortContactDID,
     formatBytes,
@@ -12736,7 +13356,7 @@ function inboxParkingDeps() {
   return {
     api: apiRaw,
     showToast: showToast2,
-    escapeHtml,
+    escapeHtml: escapeHtml2,
     shortContactDID,
     bindDialogClose,
     renderCancelButton,
@@ -12836,7 +13456,7 @@ async function refreshProjectStorageSuggestions() {
       return;
     }
     const data = await resp.json();
-    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
+    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml2(d.path)}">`).join("");
     markProjectStorageExists(!!data.exists);
   } catch (e) {
     if (e && e.name === "AbortError") return;
@@ -12915,7 +13535,7 @@ async function performJoinProjectWithToken() {
         return;
       }
       const data = await resp.json();
-      closeModal2("join-project-modal");
+      closeModal("join-project-modal");
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
       showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
       const saveResp = await apiRaw("/api/remote-projects", {
@@ -13004,7 +13624,7 @@ async function performJoinProjectWithToken() {
         showToast2("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
         return;
       }
-      closeModal2("join-project-modal");
+      closeModal("join-project-modal");
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
       showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
       if (crossInstance) {
@@ -13072,20 +13692,6 @@ async function startOwnerReachabilityRetry(serverUrl) {
     console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
   }
 }
-var CONTACT_SHARE_PREFIX = "espejosync://contacto/";
-function parseContactLink(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return null;
-  if (value.indexOf(CONTACT_SHARE_PREFIX) === 0) {
-    try {
-      const parsed = JSON.parse(decodeBase64Url(value.slice(CONTACT_SHARE_PREFIX.length)));
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  return null;
-}
 function showAddServerModal2() {
   return showAddServerModal(serverConnectionsDeps());
 }
@@ -13097,14 +13703,14 @@ function serverShareDeps() {
     api: apiRaw,
     showToast: showToast2,
     ConfirmationModal,
-    escapeHtml,
+    escapeHtml: escapeHtml2,
     hubAdmissionCapabilities,
     hubCapacityReason,
     isProjectLockedState,
     trapFocus,
     releaseFocusTrap,
     restoreFocus,
-    closeModal: closeModal2,
+    closeModal,
     loadContacts,
     loadDashboard,
     getCurrentUser: () => currentUser,
@@ -13136,183 +13742,6 @@ async function generateServerShareLink2() {
 }
 function copyServerShareLink2() {
   return copyServerShareLink(serverShareDeps());
-}
-function showContactShareModal() {
-  const modal = document.getElementById("contact-share-modal");
-  if (!modal) return;
-  const trigger = document.activeElement;
-  const content = modal.querySelector(".modal-content");
-  if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-  const optIn = document.getElementById("contact-share-optin");
-  const cta = document.getElementById("contact-share-generate");
-  const output = document.getElementById("contact-share-output");
-  const copyBtn = document.getElementById("contact-share-copy");
-  const link = document.getElementById("contact-share-link");
-  if (optIn) optIn.checked = false;
-  if (cta) cta.disabled = true;
-  if (output) output.style.display = "none";
-  if (copyBtn) copyBtn.style.display = "none";
-  if (link) link.value = "";
-  modal.classList.add("active");
-  trapFocus(modal);
-}
-function toggleContactShareOptIn(checked) {
-  const cta = document.getElementById("contact-share-generate");
-  if (cta) cta.disabled = !checked;
-}
-async function generateContactLink() {
-  const optIn = document.getElementById("contact-share-optin");
-  if (!optIn || !optIn.checked) return;
-  let did = "";
-  let name = "";
-  try {
-    const ir = await apiRaw("/api/identity");
-    if (ir.ok) {
-      const ij = await ir.json().catch(() => ({}));
-      did = ij.user_id || "";
-      name = ij.display_name || ij.name || "";
-    }
-  } catch (e) {
-  }
-  if (!did) {
-    showToast2("No se pudo leer la identidad", "error");
-    return;
-  }
-  let tailcatAddr = "";
-  let serverUrl = window.location.origin;
-  try {
-    const nr = await apiRaw("/api/network/status");
-    if (nr.ok) {
-      const nj = await nr.json().catch(() => ({}));
-      tailcatAddr = nj.details && nj.details.tailcat_addr || nj.tailcat_addr || "";
-      const lanIp = nj.lan_ip || nj.details && nj.details.lan_ip || "";
-      const port = window.location.port || "9091";
-      if (lanIp) {
-        serverUrl = window.location.protocol + "//" + lanIp + ":" + port;
-      }
-    }
-  } catch (e) {
-  }
-  if (!tailcatAddr) {
-    showToast2("Activa Tailcat antes de generar el enlace de contacto", "error");
-    return;
-  }
-  const tailcatPort = window.location.port || "9091";
-  const payload = {
-    v: 1,
-    role: "Contacto",
-    did,
-    name,
-    server_url: serverUrl,
-    tailcat_addr: tailcatAddr,
-    tailcat_port: tailcatPort
-  };
-  const linkValue = CONTACT_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
-  const link = document.getElementById("contact-share-link");
-  if (link) link.value = linkValue;
-  const output = document.getElementById("contact-share-output");
-  if (output) output.classList.remove("u-js-hidden");
-  output.style.display = "";
-  const copyBtn = document.getElementById("contact-share-copy");
-  if (copyBtn) copyBtn.classList.remove("u-js-hidden");
-  copyBtn.style.display = "";
-  const cta = document.getElementById("contact-share-generate");
-  if (cta) cta.disabled = true;
-}
-function copyContactLink() {
-  const input = document.getElementById("contact-share-link");
-  if (!input || !input.value) return;
-  const doClose = () => {
-    setTimeout(() => closeModal2("contact-share-modal"), 300);
-  };
-  copyToClipboard(input.value).then(() => {
-    showToast2("Enlace de contacto copiado", "success");
-    doClose();
-  }).catch(() => {
-    input.select();
-    showToast2("No se pudo copiar el enlace", "error");
-  });
-}
-async function loadUsers() {
-  try {
-    const myGrid = document.getElementById("my-users-grid");
-    const allGrid = document.getElementById("all-users-grid");
-    if (myGrid) myGrid.innerHTML = renderSkeletonCards(3);
-    if (allGrid) allGrid.innerHTML = renderSkeletonCards(3);
-    const [allRes, contactsRes] = await Promise.all([apiRaw("/api/users"), apiRaw("/api/contacts")]);
-    users = await allRes.json();
-    const contacts = await contactsRes.json();
-    renderMyUsers(contacts);
-    renderAllUsers();
-  } catch (e) {
-    console.error("Users error:", e);
-  }
-}
-function renderMyUsers(contacts) {
-  const grid = document.getElementById("my-users-grid");
-  if (!grid) return;
-  if (!contacts || contacts.length === 0) {
-    grid.innerHTML = renderEmptyState({ message: "A\xFAn no tienes usuarios conectados" });
-    return;
-  }
-  grid.innerHTML = contacts.map(
-    (c) => `<div class="dash-card">
-            <div class="dash-card-title">${escapeHtml(String(c.display_name || c.username || ""))}</div>
-            <div class="dash-card-meta">Contacto directo</div>
-        </div>`
-  ).join("");
-}
-function renderAllUsers() {
-  const grid = document.getElementById("all-users-grid");
-  if (!grid) return;
-  if (!users || users.length === 0) {
-    grid.innerHTML = renderEmptyState({ message: "No hay usuarios registrados" });
-    return;
-  }
-  grid.innerHTML = users.map(
-    (u) => `<div class="dash-card">
-            <div class="dash-card-title">${escapeHtml(String(u.username || ""))}</div>
-            <div class="dash-card-meta"><span class="badge ${u.confirmed ? "badge-success" : "badge-warning"}">${u.confirmed ? "Activo" : "Pendiente"}</span></div>
-            <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
-                <button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id})">Eliminar</button>
-            </div>
-        </div>`
-  ).join("");
-}
-async function createUser() {
-  const username = document.getElementById("new-username").value;
-  const password = document.getElementById("new-password").value;
-  if (!username || !password) {
-    showToast2("Nombre y contrase\xF1a requeridos", "warning");
-    return;
-  }
-  try {
-    const response = await apiRaw("/api/users/create", {
-      method: "POST",
-      body: JSON.stringify({ username, password })
-    });
-    if (response.ok) {
-      closeModal2("create-user-modal");
-      document.getElementById("new-username").value = "";
-      document.getElementById("new-password").value = "";
-      await loadUsers();
-    } else {
-      const error = await response.json();
-      showToast2(error.error || "Error al crear usuario", "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
-  }
-}
-async function deleteUser(id) {
-  if (!await ConfirmationModal.show("Eliminar este usuario?")) return;
-  try {
-    const response = await apiRaw(`/api/users/delete?id=${id}`, { method: "DELETE" });
-    if (response.ok) await loadUsers();
-    else showToast2("Error al eliminar", "error");
-  } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
-  }
 }
 async function loadRemoteProjects2() {
   try {
@@ -14515,14 +14944,14 @@ async function loadBackupList(id) {
       listEl.innerHTML = renderEmptyState({ message: "Sin copias en el espacio de trabajo." });
       return;
     }
-    const workspaceRows = (data.workspace_copies || []).map((c) => renderWorkspaceCopiaRow(c, escapeHtml)).join("");
+    const workspaceRows = (data.workspace_copies || []).map((c) => renderWorkspaceCopiaRow(c, escapeHtml2)).join("");
     listEl.innerHTML = workspaceRows + backups.map((b) => {
       const restoredBadge = b.decision === "restored" ? '<span class="badge-ready">Restaurado</span>' : "";
       const keepBothBadge = b.decision === "keep_both" ? '<span class="badge-conflict">local</span>' : "";
       return `<div class="incoming-item">
                     <div class="incoming-item-info">
-                        <span class="incoming-item-label">${escapeHtml(b.original_path)}${b.size ? " \xB7 " + humanSize(b.size) : ""}${restoredBadge}${keepBothBadge} \xB7 <span class="badge badge-secondary">${escapeHtml(copyLabel)}</span></span>
-                        <span style="font-size:var(--fs-sm);color:var(--text-secondary);">${escapeHtml(b.category || "")}${b.created_at ? " \xB7 " + new Date(b.created_at).toLocaleString() : ""}</span>
+                        <span class="incoming-item-label">${escapeHtml2(b.original_path)}${b.size ? " \xB7 " + humanSize(b.size) : ""}${restoredBadge}${keepBothBadge} \xB7 <span class="badge badge-secondary">${escapeHtml2(copyLabel)}</span></span>
+                        <span style="font-size:var(--fs-sm);color:var(--text-secondary);">${escapeHtml2(b.category || "")}${b.created_at ? " \xB7 " + new Date(b.created_at).toLocaleString() : ""}</span>
                     </div>
                     <span class="incoming-item-actions">
                         <button class="btn btn-primary btn-sm" onclick="restoreBackup(${b.id}, ${id})">Restaurar</button>
@@ -14613,7 +15042,7 @@ function renderDiffInto(container, data) {
     container.innerHTML = '<div class="diff-container">' + inner.diff.map((line) => {
       const cls = line.type === "delete" ? "diff-line delete" : line.type === "insert" ? "diff-line insert" : "diff-line";
       const prefix = line.type === "delete" ? "\u2212" : line.type === "insert" ? "+" : " ";
-      return `<div class="${cls}"><span class="diff-line-prefix">${prefix}</span>${escapeHtml(line.value)}</div>`;
+      return `<div class="${cls}"><span class="diff-line-prefix">${prefix}</span>${escapeHtml2(line.value)}</div>`;
     }).join("") + "</div>";
     return;
   }
@@ -14627,7 +15056,7 @@ function renderDiffInto(container, data) {
                     <tr><td>Existe</td><td>${l.exists ? "S\xED" : "No"}</td><td>${o.exists === false ? "No" : "S\xED"}</td></tr>
                     <tr><td>Tama\xF1o</td><td>${l.exists ? humanSize(l.size) : "N/A"}</td><td>${o.size != null ? humanSize(o.size) : "N/A"}</td></tr>
                     <tr><td>Hash (SHA-256)</td><td style="font-family:monospace;font-size:var(--fs-xs);">${l.hash || "N/A"}</td><td style="font-family:monospace;font-size:var(--fs-xs);">${o.hash || "N/A"}</td></tr>
-                    <tr><td>Acci\xF3n</td><td>\u2014</td><td>${escapeHtml(o.action || "")}</td></tr>
+                    <tr><td>Acci\xF3n</td><td>\u2014</td><td>${escapeHtml2(o.action || "")}</td></tr>
                 </tbody>
             </table>
         `;
@@ -14643,7 +15072,7 @@ async function loadConflictDiff(changeId, projectId) {
     if (!resp.ok) throw new Error("Failed to load diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml2(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadConflictDiff(changeId, projectId);
   }
@@ -14656,7 +15085,7 @@ async function loadPendingDiff(changeId, containerId) {
     if (!resp.ok) throw new Error("No se pudo cargar el diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml2(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadPendingDiff(changeId, containerId);
   }
@@ -14693,7 +15122,7 @@ async function resolveConflict(changeId, projectId, resolution, btn) {
   }
 }
 function showOwnerConflictModal(changeId, projectId, path) {
-  const safePath = escapeHtml(path);
+  const safePath = escapeHtml2(path);
   const overlay = document.createElement("div");
   overlay.setAttribute("role", "dialog");
   overlay.setAttribute("aria-modal", "true");
@@ -14943,7 +15372,7 @@ function showRelocationWarning(location2) {
   overlay.innerHTML = `
         <div class="modal-content">
             <h3 id="reloc-warn-title">Cambiar ubicaci\xF3n del proyecto</h3>
-            <p class="text-secondary text-sm">Se apuntar\xE1 ${escapeHtml(name)} a <code class="font-mono text-xs">${escapeHtml(location2)}</code>. <strong>No se mueve ning\xFAn fichero</strong>: solo cambia la ruta servida.</p>
+            <p class="text-secondary text-sm">Se apuntar\xE1 ${escapeHtml2(name)} a <code class="font-mono text-xs">${escapeHtml2(location2)}</code>. <strong>No se mueve ning\xFAn fichero</strong>: solo cambia la ruta servida.</p>
             <p class="text-secondary text-sm"><strong>La app se va a cerrar. Mueve la carpeta a mano a la nueva ruta y vuelve a abrir EspejoSync.</strong></p>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" data-action="cancel">Cancelar</button>
@@ -14985,7 +15414,7 @@ async function doRelocate(location2) {
       showToast2(err.error || "Error: " + resp.status, "error");
       return;
     }
-    closeModal2("relocate-modal");
+    closeModal("relocate-modal");
     if (kind === "own" && currentProject && currentProject.id === id) {
       const data = await resp.json().catch(() => ({}));
       if (data.storage_path) currentProject.storage_path = data.storage_path;
@@ -15146,14 +15575,14 @@ async function showCollaboratorLogs(userId) {
     const activities = data.activities || [];
     const rows = activities.map((a) => {
       const ts = a.created_at ? new Date(a.created_at).toLocaleString("es-ES") : "\u2014";
-      const action = escapeHtml(a.action || "");
-      const path = escapeHtml(a.path || "");
-      const details = escapeHtml(a.details || "");
+      const action = escapeHtml2(a.action || "");
+      const path = escapeHtml2(a.path || "");
+      const details = escapeHtml2(a.details || "");
       return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${ts}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${action}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${path}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);font-size:var(--fs-xs);color:var(--text-secondary);">${details}</td></tr>`;
     }).join("");
     const content = `
             <div style="padding:var(--space-2);">
-                <div style="margin-bottom:var(--space-1);font-weight:600;">Actividad de <span style="font-weight:normal;">${escapeHtml(userName)}</span></div>
+                <div style="margin-bottom:var(--space-1);font-weight:600;">Actividad de <span style="font-weight:normal;">${escapeHtml2(userName)}</span></div>
                 <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
                     <thead>
                         <tr style="text-align:left;color:var(--text-secondary);border-bottom:1px solid var(--border);">
@@ -15167,416 +15596,12 @@ async function showCollaboratorLogs(userId) {
                 </table>
             </div>`;
     openModal({
-      title: "Logs \u2014 " + escapeHtml(userName),
+      title: "Logs \u2014 " + escapeHtml2(userName),
       content,
       size: "lg"
     });
   } catch (e) {
     showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-function renderSharedProjects(data, contact) {
-  const theirs = data && data.their_projects_where_i_collaborate || [];
-  const mine = data && data.my_projects_where_they_collaborate || [];
-  const isServer = !!(contact && contact.kind === "server");
-  if (theirs.length === 0 && mine.length === 0) {
-    return '<div class="contact-shared-projects-empty"><em>Sin proyectos</em></div>';
-  }
-  const section = (title, items, role, actionFor) => `
-        <div class="shared-projects-section">
-            <div class="shared-projects-section-title">${title}</div>
-            <ul class="shared-projects-list">
-                ${items.length === 0 ? '<li class="shared-project-item"><span class="shared-project-name text-secondary">Ninguno</span></li>' : items.map((p) => {
-    const activity = formatContactActivity(p.last_ping_at);
-    const action = actionFor ? actionFor(p) : "";
-    return `
-                            <li class="shared-project-item" data-project-id="${p.id}">
-                                <span class="shared-project-name">${escapeHtml(p.name || "Proyecto #" + p.id)}</span>
-                                ${role ? `<span class="shared-project-role">${escapeHtml(role)}</span>` : ""}
-                                <span class="shared-project-status${activity.active ? " active" : ""}">${escapeHtml(activity.text)}</span>
-                                ${action}
-                            </li>`;
-  }).join("")}
-            </ul>
-        </div>`;
-  const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name || "")}" title="Desvincularse de este proyecto (el contacto se conserva)">Desvincularse</button>`;
-  if (isServer) {
-    const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name || "")}" title="Quitar este proyecto del servidor">Quitar del servidor</button>`;
-    return `<div class="contact-shared-projects">
-            ${section("Proyectos de los que es propietario", theirs, "propietario", revokeHostedAction)}
-            ${section("Proyectos a los que tiene acceso", mine, "colaborador")}
-        </div>`;
-  }
-  return `<div class="contact-shared-projects">
-        ${section("Propietario de (colaboro en ellos)", theirs, "propietario", leaveAction)}
-        ${section("Colaborador en (sus proyectos)", mine, "colaborador")}
-    </div>`;
-}
-function renderContactHub2(contact, shared) {
-  if (!contact) return "";
-  const verifyBadge = contact.did ? contact.verified_at ? ' <span class="badge-verified">verificado</span>' : ' <span class="badge-pending">sin verificar</span>' : "";
-  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>` : "";
-  const serverRow = contact.server_url ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>` : "";
-  const tailcatRow = contact.tailcat_addr ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>` : "";
-  const conn = contact.remote_user_id > 0 ? lastConnectionsCache.get(contact.remote_user_id) : void 0;
-  let connRows = "";
-  if (conn) {
-    const origins = (conn.origin_projects || []).map((p) => escapeHtml(p.name));
-    const targets = (conn.targets || []).map((p) => escapeHtml(p.name));
-    if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">Colabora en:</span> ${origins.join(", ")}</div>`;
-    if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">Invitable a:</span> ${targets.join(", ")}</div>`;
-    if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">\xDAltima actividad:</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
-  }
-  const isServerContact2 = !!(contact && contact.kind === "server");
-  let projectsHtml = "";
-  if (shared && typeof shared === "object") {
-    projectsHtml = renderSharedProjects(shared, contact);
-  }
-  const proyectosContent = [connRows, projectsHtml].filter(Boolean).join("");
-  const redContent = [didRow, serverRow, tailcatRow].filter(Boolean).join("");
-  const projectsTitle = isServerContact2 ? "Proyectos alojados" : "Proyectos en com\xFAn";
-  let out = "";
-  if (proyectosContent) {
-    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${projectsTitle}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
-  }
-  if (redContent) {
-    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Red y direcci\xF3n</summary><div style="margin-top:2px;">${redContent}</div></details>`;
-  }
-  return out;
-}
-function bindLeaveSharedProjectButtons2(root, contactId) {
-  root.querySelectorAll('[data-action="leave-shared-project"]').forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      leaveSharedProject(contactId, e.currentTarget);
-    });
-  });
-  root.querySelectorAll('[data-action="revoke-hosted-project"]').forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const projectId = parseInt(e.currentTarget.dataset.projectId, 10);
-      const projectName = e.currentTarget.dataset.projectName || "este proyecto";
-      if (isNaN(projectId)) return;
-      if (!await ConfirmationModal.show(
-        `Quitar \xAB${projectName}\xBB del servidor?`,
-        { title: "Quitar del servidor", confirmText: "Quitar", variant: "danger" }
-      )) return;
-      await revokeFromServer3(projectId);
-      try {
-        await loadDashboard();
-      } catch (_) {
-      }
-    });
-  });
-}
-async function leaveSharedProject(contactId, btn) {
-  const ownerProjectId = parseInt(btn.dataset.projectId, 10);
-  const projectName = btn.dataset.projectName || "este proyecto";
-  if (isNaN(ownerProjectId)) return;
-  if (!await ConfirmationModal.show(
-    `Desvincularse de \xAB${projectName}\xBB? Dejar\xE1s de colaborar en este proyecto. El contacto se conserva.`,
-    { title: "Desvincularse", confirmText: "Desvincularse", variant: "primary" }
-  )) return;
-  const contact = (lastContactsCache || []).find((c) => c.id === contactId);
-  const contactTailcat = contact ? contact.tailcat_addr || "" : "";
-  if (!contactTailcat) {
-    showToast2("Sin direcci\xF3n de contacto: nada se ha tocado", "warning");
-    return;
-  }
-  let rows = [];
-  try {
-    const resp = await apiRaw("/api/remote-projects");
-    if (resp.ok) rows = await resp.json().catch(() => []);
-  } catch (e) {
-  }
-  const matches = (rows || []).filter((rp) => !rp.revoked_at && rp.project_id === ownerProjectId && rp.tailcat_addr === contactTailcat);
-  if (matches.length === 0) {
-    showToast2("No se encontr\xF3 el proyecto remoto en esta instancia; nada se ha tocado", "warning");
-    return;
-  }
-  if (matches.length > 1) {
-    showToast2("Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos", "warning");
-    return;
-  }
-  await removeRemoteProject(matches[0].id);
-  try {
-    await loadDashboard();
-  } catch (e) {
-  }
-}
-async function loadContacts() {
-  const listEl = document.getElementById("contacts-list");
-  const countEl = document.getElementById("contacts-count");
-  if (!listEl) return;
-  try {
-    const response = await apiRaw("/api/contacts");
-    if (!response.ok) throw new Error("Failed to load contacts");
-    const contacts = await response.json();
-    setLastContactsCache(contacts || []);
-    try {
-      refreshOpenProjectServerToggles2();
-    } catch (e) {
-    }
-    if (countEl) countEl.textContent = contacts.length + " contacto" + (contacts.length !== 1 ? "s" : "");
-    if (!contacts || contacts.length === 0) {
-      listEl.innerHTML = renderEmptyState({ message: "No hay contactos todav\xEDa", hint: "Se crean autom\xE1ticamente al aceptar invitaciones o unirse a proyectos." });
-      return;
-    }
-    let connByUser = /* @__PURE__ */ new Map();
-    try {
-      const connResp = await apiRaw("/api/projects/connections");
-      if (connResp.ok) {
-        const conns = await connResp.json().catch(() => []);
-        (conns || []).forEach((cn) => {
-          connByUser.set(cn.user_id, cn);
-        });
-      }
-    } catch (e) {
-    }
-    setLastConnectionsCache(connByUser);
-    listEl.innerHTML = contacts.map((c) => {
-      const displayName = displayContactName(c);
-      return `
-                <div class="contact-card" data-contact-id="${c.id}">
-                    <div class="contact-header">
-                        <input type="text" class="contact-name-input" value="${escapeHtml(displayName)}" readonly data-original="${escapeHtml(displayName)}" />
-                        <button class="btn btn-danger btn-sm contact-delete-btn" onclick="deleteContactMutual(${c.id})" title="Eliminar contacto mutuo">\u{1F5D1}</button>
-                    </div>
-                </div>
-            `;
-    }).join("");
-    renderPendingSharesInConexiones3(pendingSharesStore2.state);
-    renderPendingProjectShares3(pendingSharesStore2.state);
-  } catch (e) {
-    console.error("Load contacts error:", e);
-    listEl.innerHTML = renderEmptyState({ message: "Error al cargar contactos", hint: "Puede ser un problema temporal de conexi\xF3n.", action: { variant: "outline", onclick: "loadContacts()", text: "Reintentar" } });
-  }
-}
-function contactCardOf(btn) {
-  return btn ? btn.closest(".contact-card, .connection-card") : null;
-}
-function setCardBtnHidden(card, sel, hidden) {
-  if (!card) return;
-  const el = card.querySelector(sel);
-  if (el) el.classList.toggle("hidden", hidden);
-}
-function editContactName(contactId, btn) {
-  const card = contactCardOf(btn);
-  if (!card) return;
-  const input = card.querySelector(".contact-name-input");
-  const saveBtns = card.querySelector(".contact-save-btns");
-  if (!input || !saveBtns) return;
-  input.readOnly = false;
-  input.focus();
-  btn.classList.add("hidden");
-  setCardBtnHidden(card, ".contact-alerts-btn", true);
-  setCardBtnHidden(card, ".contact-delete-btn", true);
-  saveBtns.classList.remove("hidden");
-}
-function cancelContactEdit(contactId, btn) {
-  const card = contactCardOf(btn);
-  if (!card) return;
-  const input = card.querySelector(".contact-name-input");
-  const saveBtns = card.querySelector(".contact-save-btns");
-  const editBtn = card.querySelector(".contact-edit-btn");
-  if (!input || !saveBtns || !editBtn) return;
-  input.value = input.dataset.original;
-  input.readOnly = true;
-  saveBtns.classList.add("hidden");
-  editBtn.classList.remove("hidden");
-  setCardBtnHidden(card, ".contact-alerts-btn", false);
-  setCardBtnHidden(card, ".contact-delete-btn", false);
-}
-async function saveContactName(contactId, btn) {
-  const card = contactCardOf(btn);
-  if (!card) return;
-  const input = card.querySelector(".contact-name-input");
-  if (!input) return;
-  const newName = input.value.trim();
-  if (!newName) {
-    showToast2("El nombre no puede estar vac\xEDo", "warning");
-    return;
-  }
-  try {
-    const response = await apiRaw(`/api/contacts/${contactId}/name`, {
-      method: "PUT",
-      body: JSON.stringify({ display_name: newName })
-    });
-    if (response.ok) {
-      input.dataset.original = newName;
-      input.readOnly = true;
-      card.querySelector(".contact-save-btns").classList.add("hidden");
-      setCardBtnHidden(card, ".contact-edit-btn", false);
-      setCardBtnHidden(card, ".contact-alerts-btn", false);
-      setCardBtnHidden(card, ".contact-delete-btn", false);
-      showToast2("Nombre actualizado", "success");
-    } else {
-      const err = await response.json();
-      showToast2(err.error || "Error al guardar", "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
-  }
-}
-function showAddContactDidModal() {
-  const modal = document.getElementById("add-contact-did-modal");
-  if (!modal) return;
-  const didEl = document.getElementById("add-contact-did");
-  const errEl = document.getElementById("add-contact-did-error");
-  if (didEl) didEl.value = "";
-  if (errEl) {
-    errEl.textContent = "";
-    errEl.classList.add("hidden");
-  }
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
-  if (didEl) didEl.focus();
-}
-async function submitAddContactDid() {
-  const didEl = document.getElementById("add-contact-did");
-  const errEl = document.getElementById("add-contact-did-error");
-  const fail = (msg) => {
-    if (errEl) {
-      errEl.textContent = msg;
-      errEl.classList.remove("hidden");
-    }
-    showToast2(msg, "error");
-  };
-  let contacts = typeof lastContactsCache !== "undefined" && lastContactsCache || [];
-  try {
-    const fresh = await contactsApi2.list();
-    if (Array.isArray(fresh)) {
-      setLastContactsCache(fresh);
-      contacts = fresh;
-    }
-  } catch (e) {
-  }
-  let result2;
-  try {
-    const rawDid = didEl ? didEl.value : "";
-    const linkData = parseContactLink(rawDid);
-    const did = linkData ? linkData.did : rawDid;
-    const displayName = linkData ? linkData.name || "" : "";
-    result2 = await submitDidContact2({
-      did,
-      displayName,
-      existingContacts: contacts,
-      createContact: (payload) => contactsApi2.create(
-        payload.remote_user_id,
-        payload.display_name,
-        linkData ? linkData.tailcat_addr : payload.tailcat_addr,
-        payload.did,
-        linkData ? linkData.server_url : "",
-        linkData && linkData.tailcat_port ? parseInt(linkData.tailcat_port, 10) : 0
-      ),
-      inviteContact: async (created) => {
-        if (created && created.id) {
-          try {
-            await loadContacts();
-          } catch (e) {
-          }
-        }
-        if (created && created.delivery === "deferred") {
-          return {
-            ok: false,
-            delivered: false,
-            message: "Contacto guardado. A\xFAn no hay una direcci\xF3n alcanzable: la solicitud se enviar\xE1 cuando el contacto aparezca en tu red; para otra red, a\xF1\xE1delo con su enlace de servidor (incluye URL y t\xFAnel)."
-          };
-        }
-        return { ok: true, delivered: true };
-      }
-    });
-  } catch (e) {
-    const msg = e && e.data && e.data.error || "Error de conexi\xF3n";
-    fail(msg);
-    return;
-  }
-  if (result2.outcome === "invalid") {
-    fail(result2.message);
-    return;
-  }
-  closeModal2("add-contact-did-modal");
-  showToast2(result2.message, result2.tone || "info");
-  try {
-    await loadContacts();
-  } catch (e) {
-  }
-  if (serverMode2) {
-    try {
-      await loadServerDashboard3();
-    } catch (e) {
-    }
-  }
-}
-async function deleteContact(contactId) {
-  let shared = null;
-  try {
-    const resp = await apiRaw("/api/contacts/" + contactId + "/shared-projects");
-    if (resp.ok) shared = await resp.json();
-  } catch (e) {
-  }
-  const names = shared ? [...shared.my_projects_where_they_collaborate || [], ...shared.their_projects_where_i_collaborate || []].map((p) => escapeHtml(p.name)) : [];
-  const affected = names.length ? ` Proyectos afectados: ${names.join(", ")}.` : "";
-  const confirmed = await confirmDangerous({
-    title: "Eliminar contacto",
-    message: "\xBFQuieres eliminar este contacto de tu lista?",
-    step2Title: "Confirmar eliminaci\xF3n",
-    step2Message: `Eliminar este contacto cortar\xE1 la conexi\xF3n con TODOS los proyectos remotos compartidos con \xE9l.${affected}`,
-    confirmLabel: "S\xED, eliminar",
-    cancelLabel: "Cancelar"
-  });
-  if (!confirmed) return;
-  try {
-    const response = await apiRaw(`/api/contacts?id=${contactId}`, { method: "DELETE" });
-    if (response.ok) {
-      let msg = "Contacto eliminado";
-      try {
-        const body = await response.json();
-        if (body && body.message) msg = body.message;
-      } catch (e) {
-      }
-      showToast2(msg, "success");
-      await loadContacts();
-    } else {
-      showToast2("Error al eliminar", "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
-  }
-}
-async function deleteContactMutual(contactId) {
-  let contact = null;
-  try {
-    const contacts = (await apiRaw("/api/contacts/")).ok ? await (await apiRaw("/api/contacts/")).json() : [];
-    contact = contacts.find((c) => c.id === contactId);
-  } catch (e) {
-  }
-  const serverName = contact ? escapeHtml(contact.display_name || "este servidor") : "este contacto";
-  const hasServerUrl = contact && contact.server_url;
-  const confirmed = await ConfirmationModal.show(
-    `Eliminar contacto en AMBOS lados? Se borrar\xE1n los proyectos sincronizados.${hasServerUrl ? " (Servidor: " + serverName + ")" : ""}`,
-    { title: "Eliminar contacto mutuo", confirmText: "Eliminar", requireInput: "ELIMINAR" }
-  );
-  if (!confirmed) return;
-  try {
-    const response = await apiRaw("/api/contacts?id=" + contactId, { method: "DELETE" });
-    if (response.ok) {
-      let msg = "Contacto y proyectos sincronizados eliminados";
-      try {
-        const body = await response.json();
-        if (body && body.message) msg = body.message;
-      } catch (e) {
-      }
-      showToast2(msg, "success");
-      await loadContacts();
-      await loadDashboard();
-      if (typeof loadServerDashboard3 === "function") await loadServerDashboard3();
-    } else {
-      showToast2("Error al eliminar", "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
   }
 }
 async function refreshShareFolderSuggestions() {
@@ -15592,7 +15617,7 @@ async function refreshShareFolderSuggestions() {
     const resp = await apiRaw(`/api/files?action=list&project_id=${projectId}&path=${encodeURIComponent("/")}`);
     if (!resp.ok) return;
     const files = await resp.json().catch(() => []);
-    list.innerHTML = '<option value="/">' + (files || []).filter((f) => f && f.is_dir).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
+    list.innerHTML = '<option value="/">' + (files || []).filter((f) => f && f.is_dir).map((d) => `<option value="${escapeHtml2(d.path)}">`).join("");
   } catch (e) {
   }
 }
@@ -15609,7 +15634,7 @@ async function showShareModal(ip, port, hostname) {
     return;
   }
   const select = document.getElementById("share-project");
-  select.innerHTML = owned.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
+  select.innerHTML = owned.map((p) => `<option value="${p.id}">${escapeHtml2(p.name)}</option>`).join("");
   select.onchange = refreshShareFolderSuggestions;
   document.getElementById("share-modal-title").textContent = "Compartir proyecto";
   document.getElementById("share-modal-peer").textContent = `Enviar invitaci\xF3n a: ${hostname} (${ip}:${port})`;
@@ -15652,7 +15677,7 @@ async function confirmShare() {
     });
     if (response.ok) {
       const data = await response.json();
-      closeModal2("share-modal");
+      closeModal("share-modal");
       if (data && data.server_url && data.token) {
         renderInviteLinkModal3(data);
       } else {
@@ -15882,7 +15907,7 @@ async function acceptShare() {
     });
     if (resp.ok) {
       const data = await resp.json();
-      closeModal2("accept-share-modal");
+      closeModal("accept-share-modal");
       for (const w of data.warnings || []) {
         showToast2(w, "warning");
       }
@@ -16194,7 +16219,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.location.href = "/gate";
     return;
   }
-  if (!checkAuth2()) return;
+  if (!checkAuth()) return;
   setupNavigation();
   setupDropdowns();
   setupFileExplorer();
@@ -16348,13 +16373,13 @@ var FileBrowserModal = {
       breadcrumb.textContent = data.path;
       let html = "";
       if (data.parent) {
-        html += `<div class="browse-item" data-path="${escapeHtml(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+        html += `<div class="browse-item" data-path="${escapeHtml2(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
                     <span style="opacity:0.5;">\u{1F4C2}</span><span>...</span>
                 </div>`;
       }
       for (const dir of data.directories || []) {
-        html += `<div class="browse-item" data-path="${escapeHtml(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml(dir.name)}</span>
+        html += `<div class="browse-item" data-path="${escapeHtml2(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml2(dir.name)}</span>
                 </div>`;
       }
       if (!data.directories || data.directories.length === 0) {
@@ -16374,7 +16399,7 @@ var FileBrowserModal = {
         item.addEventListener("mouseleave", () => item.style.background = "");
       });
     } catch (e) {
-      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml2(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
       const retryBtn = list.querySelector(".empty-state-action button");
       if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
     }
@@ -16404,13 +16429,11 @@ window.copyToken = copyToClipboard;
 window.toggleDropdown = toggleDropdown;
 window.showToast = showToast2;
 window.__espejoToastRenderer = (message, type) => showToast2(message, type);
-window.closeModal = closeModal2;
+window.closeModal = closeModal;
 window.showCreateProjectModal = showCreateProjectModal2;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal2;
 window.updateProfile = updateProfile;
-window.logout = logout2;
-window.lock = lock;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;
 window.acceptShare = acceptShare;
@@ -16425,28 +16448,16 @@ window.changeAlertsFilter = changeAlertsFilter;
 window.copyIdentityToken = copyIdentityToken;
 window.closeDropdown = closeDropdown;
 window.closeMobileUserMenu = closeMobileUserMenu;
-window.closeModal = closeModal2;
+window.closeModal = closeModal;
 window.confirmShare = confirmShare;
 window.copyToClipboard = copyToClipboard;
-window.cancelContactEdit = cancelContactEdit;
-window.createUser = createUser;
-window.deleteContact = deleteContact;
-window.deleteContactMutual = deleteContactMutual;
-window.showAddContactDidModal = showAddContactDidModal;
-window.submitAddContactDid = submitAddContactDid;
 window.showAddServerModal = showAddServerModal2;
 window.addServerFromLink = addServerFromLink2;
 window.showServerShareModal = showServerShareModal2;
 window.toggleServerShareOptIn = toggleServerShareOptIn2;
 window.generateServerShareLink = generateServerShareLink2;
 window.copyServerShareLink = copyServerShareLink2;
-window.showContactShareModal = showContactShareModal;
-window.toggleContactShareOptIn = toggleContactShareOptIn;
-window.generateContactLink = generateContactLink;
-window.copyContactLink = copyContactLink;
-window.editContactName = editContactName;
 window.joinProjectWithToken = joinProjectWithToken;
-window.loadContacts = loadContacts;
 window.renderPendingInboxEntries = renderPendingInboxEntries2;
 window.loadPendingInboxPanel = loadPendingInboxPanel2;
 window.startInboxPolling = startInboxPolling2;
@@ -16458,7 +16469,6 @@ window.closePendingPanel = closePendingPanel2;
 window.openParkingPanel = openParkingPanel2;
 window.cancelParkingEntry = cancelParkingEntry3;
 window.onCancel = onCancel;
-window.saveContactName = saveContactName;
 window.showCreateProjectModal = showCreateProjectModal2;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal2;
@@ -16479,7 +16489,6 @@ window.changeRemoteLocation = changeRemoteLocation;
 window.decideAllIncoming = decideAllIncoming;
 window.decideIncoming = decideIncoming;
 window.deleteBackup = deleteBackup2;
-window.deleteUser = deleteUser;
 window.downloadBackup = downloadBackup2;
 window.downloadIncoming = downloadIncoming;
 window.pullRemoteChanges = pullRemoteChanges2;

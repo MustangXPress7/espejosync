@@ -21,7 +21,6 @@ vi.mock('../projects/projects-dashboard.js', () => ({
     loadProjectTabData: vi.fn(),
     loadRemoteProjectTabData: vi.fn(),
     stopPingStatusPolling: vi.fn(),
-    shortContactDID: vi.fn((d: unknown) => String(d ?? '')),
     cancelParkingEntry: vi.fn(),
 }));
 

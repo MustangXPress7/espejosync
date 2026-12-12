@@ -10,9 +10,12 @@ import { escapeHtml } from '../../lib/escape.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus, releaseFocusTrap, restoreFocus } from '../../ui/modal-dropdown.js';
-import { renderEmptyState, renderSkeletonList, formatBytes } from '../../ui/render-helpers.js';
+import { renderEmptyState, renderSkeletonList, formatBytes, formatLastChecked, formatContactActivity, shortContactDID, shortContactURL } from '../../ui/render-helpers.js';
 import { captureDashboardDetails, restoreDashboardDetails } from '../../ui/dashboard-state.js';
 import { currentUser, currentProject, filesCurrentPath, serverMode, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentProject, setFilesCurrentPath, setDashboardProjectsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
+// 24.14-04: the contacts hub/binder bodies live in the users domain;
+// imported directly (no cycle: users-contacts.js imports no dashboard code).
+import { renderContactHub, bindLeaveSharedProjectButtons, loadContacts } from '../users/users-contacts.js';
 import { openTabs, activeTabId, tabStates, closeTab, openProjectTab, renderRemoteProjectTab, loadProjectExtensionRules } from '../ui/app-tabs.js';
 import { filesLoadDir } from '../files/files.js';
 import { buildCardInviteBody, cardInviteFeedback, resolveCardInvitePeer } from '../users/card-invite.js';
@@ -29,23 +32,18 @@ import { cancelParkingEntry as _cancelParkingEntry } from '../sync/transfer-acti
 
 // 24.14-03: local seams formerly injected by app.js wrappers/bags. The
 // server-share and inbox-parking modules keep their deps signatures until
-// P6; these builders supply them from real imports. Two callees still live
-// in app.js until their owning plans move them: loadContacts crosses via
-// the pre-existing window.loadContacts assignment (users domain, P4), and
-// loadServerDashboard / renderConnectionBlocks cross via synchronous
-// document CustomEvents listened to by the shell (server domain, P6).
-// Both are transitional bridges, not new contracts.
-function loadContactsBridge() {
-    const w = (typeof window !== 'undefined') ? window : null;
-    return (w && typeof w.loadContacts === 'function') ? w.loadContacts() : Promise.resolve();
-}
+// P6; these builders supply them from real imports. loadContacts is now a
+// direct users-domain import (24.14-04); loadServerDashboard /
+// renderConnectionBlocks still cross via synchronous document CustomEvents
+// listened to by the shell (server domain, P6). Transitional bridge, not a
+// new contract.
 
 function serverShareDepsLocal() {
     return {
         api: apiRaw, showToast, ConfirmationModal, escapeHtml,
         isProjectLockedState, hubAdmissionCapabilities, hubCapacityReason,
         trapFocus, releaseFocusTrap, restoreFocus, closeModal,
-        loadDashboard, loadContacts: loadContactsBridge,
+        loadDashboard, loadContacts,
         getCurrentUser: () => currentUser,
         getLastContactsCache: () => lastContactsCache,
         setLastContactsCache,
@@ -121,18 +119,6 @@ export function dispatchCrownTransfer(projectId) {
     document.dispatchEvent(new CustomEvent('espejo:crown-transfer', { detail: { projectId } }));
 }
 
-// Pure relative-time helper moved verbatim from app.js (24.14-03); the
-// shell imports it back for its remaining contact/server templates.
-export function formatLastChecked(iso) {
-    if (!iso) return '';
-    const t = Date.parse(iso);
-    if (Number.isNaN(t)) return '';
-    const secs = Math.max(0, Math.floor((Date.now() - t) / 1000));
-    if (secs < 60) return 'hace ' + secs + ' s';
-    if (secs < 3600) return 'hace ' + Math.floor(secs / 60) + ' min';
-    return 'hace ' + Math.floor(secs / 3600) + ' h';
-}
-
 // Member-revoke confirm target: module state handed from the sidebar
 // revoke click binder to confirmRevokeMember (24.14-03; formerly a
 // window.* slot, now that both sides live in this module).
@@ -156,7 +142,6 @@ let _inviteServerUrl = '';
 let _inviteTailcatAddr = '';
 let pendingGeneralInvite = null;
 export let outgoingContactInvites = new Set();
-const CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
 
 export function hubCapacityReason(info) {
     if (!info || typeof info !== 'object') return '';
@@ -816,8 +801,8 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
                     </div>
                     <div class="dash-card-actions">
                         ${primaryAction}
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" onclick="event.stopPropagation();openContactAlerts(${c.remote_user_id}, this)" title="Ver actividad de este contacto" aria-label="Ver actividad">🔔</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" onclick="editContactName(${c.id}, this)" title="Editar nombre" aria-label="Editar nombre">✏</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ''))}" title="Ver actividad de este contacto" aria-label="Ver actividad">🔔</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="Editar nombre" aria-label="Editar nombre">✏</button>
                         <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="Más información" aria-label="Más información" aria-expanded="false">▸</button>
                     </div>
                 </div>
@@ -827,8 +812,8 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
                     ${inviteStateHtml ? `<div style="margin-top:4px;">${inviteStateHtml}</div>` : ''}
                 </div>
                 <div class="contact-save-btns hidden" style="margin-top:6px;display:flex;gap:4px;">
-                    <button class="btn btn-primary btn-sm" onclick="saveContactName(${c.id}, this)">Guardar</button>
-                    <button class="btn btn-secondary btn-sm" onclick="cancelContactEdit(${c.id}, this)">Cancelar</button>
+                    <button class="btn btn-primary btn-sm" data-action="contact-save" data-contact-id="${escapeHtml(String(c.id))}">Guardar</button>
+                    <button class="btn btn-secondary btn-sm" data-action="contact-cancel" data-contact-id="${escapeHtml(String(c.id))}">Cancelar</button>
                 </div>
             </div>
         `;
@@ -2186,28 +2171,6 @@ export function copyInviteLink() {
     copyToClipboard(input.value)
         .then(() => closeModal('invite-link-modal'))
         .catch(() => { input.select(); showToast('No se pudo copiar el enlace', 'error'); });
-}
-
-export function formatContactActivity(lastPingAt) {
-    if (!lastPingAt) return { text: 'Sin datos', active: false };
-    const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 60000);
-    if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: 'activo ahora', active: true };
-    if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
-    const diffHours = Math.floor(diffMinutes / 60);
-    if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
-    return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
-}
-
-export function shortContactDID(did) {
-    const d = did || '';
-    if (d.length <= 28) return d;
-    return d.slice(0, 20) + '…' + d.slice(-6);
-}
-
-export function shortContactURL(url) {
-    const u = url || '';
-    if (u.length <= 28) return u;
-    return u.slice(0, 20) + '…' + u.slice(-6);
 }
 
 export function updateActivityBadge(count) {

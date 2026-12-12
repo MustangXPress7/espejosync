@@ -1,28 +1,55 @@
 // @vitest-environment jsdom
 /**
- * D-24.10-04: auth/session helpers moved out of app.js into this module
- * (updateUserDisplay relocated here from app-modals.js). These tests pin
- * the extracted contracts directly against the module, with state and
- * services crossing via the same deps bag app.js builds in authDeps():
+ * 24.14-04: retargeted D-24.13 gate for auth/session. The session bodies
+ * no longer take a dependency bag — state is imported from
+ * features/shell/app-state.js — so the bag doubles are replaced by a
+ * vi.mock of that module (stateful setter spy + live currentUser getter)
+ * plus fetch/location stubs. Behavior pins are equivalent to the old
+ * gate; only bag-plumbing pins (factory, shell wrappers, partial-bag
+ * fail-fast) are dropped, replaced by the no-bag surface assertion.
  *
  * - checkAuth: legacy contract preserved EXACTLY (T-24.10-04) — seeds the
  *   optimistic operator user, repaints synchronously, loads the profile
  *   with same-origin credentials and returns true synchronously. The boot
- *   gate decision is the caller's /api/status unlock check in app.js
- *   init(), not checkAuth; a failed/absent profile simply keeps the
- *   optimistic user. Do not "fix" this into a gate without a plan change.
- * - logout: defers to app.js lock() (POST /api/gate/lock, stored user
- *   removed, currentUser nulled, /gate redirect — untouched there) and
- *   fails loudly without it instead of silently leaving the session.
- * - getAuthHeader: empty object — UI auth is the espejosync_gate cookie.
- * - updateUserDisplay: topbar/mobile painting (relocated from
- *   app-modals.test.ts in this plan, assertions unchanged).
+ *   gate decision is the caller's /api/status unlock check in the shell
+ *   init(), not checkAuth; a failed/absent profile simply keeps the seed.
+ * - lock/logout: POST /api/gate/lock, stored user removed, currentUser
+ *   nulled, /gate redirect — same order, same observables; logout
+ *   delegates to the module-local lock primitive.
+ * - getAuthHeader: fresh empty object per call — UI auth is the
+ *   espejosync_gate cookie.
+ * - updateUserDisplay: topbar/mobile painting from the imported state.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { checkAuth, logout, getAuthHeader, updateUserDisplay } from './auth-session.js';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+type FakeUser = { id?: number; username?: string; display_name?: string } | null;
+
+// Stateful app-state double: the setter spy really stores the user and
+// the live getter reads it back, mirroring the real module's binding.
+const state = vi.hoisted(() => {
+    let currentUser: { id?: number; username?: string; display_name?: string } | null = null;
+    return {
+        getCurrentUser: () => currentUser,
+        setCurrentUser: vi.fn((user: { id?: number; username?: string; display_name?: string } | null) => {
+            currentUser = user;
+        }),
+        reset: () => {
+            currentUser = null;
+        },
+    };
+});
+
+vi.mock('../shell/app-state.js', () => ({
+    get currentUser() {
+        return state.getCurrentUser();
+    },
+    setCurrentUser: state.setCurrentUser,
+}));
+
+import { checkAuth, logout, lock, getAuthHeader, updateUserDisplay } from './auth-session.js';
 
 // IN-01 (24.13 review): resolve the repo root from this file's own
 // location (web/static/features/auth/ up four levels), not the launch
@@ -38,42 +65,23 @@ async function flushChain() {
     await flush();
 }
 
-type FakeUser = { id?: number; username?: string; display_name?: string } | null;
-
-function makeDisplayDeps(user: FakeUser) {
-    return { getCurrentUser: () => user };
-}
-
-function makeCheckAuthDeps() {
-    // IN-03 (24.10 review): stateful fake mirroring app.js authDeps() —
-    // setCurrentUser really stores the user and the paint callback reads it
-    // back, recording what it observed. This pins the set-before-paint
-    // ordering (optimistic seed painted synchronously; adopted profile
-    // painted after the fetch) instead of only counting calls.
-    let currentUser: FakeUser = null;
-    const painted: FakeUser[] = [];
-    const setCurrentUser = vi.fn((user: Exclude<FakeUser, null>) => { currentUser = user; });
-    const paint = vi.fn(() => { painted.push(currentUser ? { ...currentUser } : null); });
-    const deps = { setCurrentUser, updateUserDisplay: paint };
-    return { deps, setCurrentUser, paint, painted, getCurrentUser: () => currentUser };
-}
-
 beforeEach(() => {
     document.body.innerHTML = `
         <div class="user-avatar" id="user-avatar">?</div>
         <span id="user-name">---</span>
         <div class="user-avatar" id="mobile-user-avatar">?</div>`;
+    state.reset();
+    state.setCurrentUser.mockClear();
+    localStorage.clear();
 });
 
 afterEach(() => {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
 });
 
 describe('getAuthHeader', () => {
     it('returns a fresh empty header even with a gate cookie / stored token present (UI auth is the same-origin cookie)', () => {
-        // IN-03: not a restatement of the one-line body — pins that no
-        // Authorization-style header is ever derived from stored state or
-        // from the gate cookie itself; same-origin credentials carry auth.
         document.cookie = 'espejosync_gate=test-token';
         localStorage.setItem('token', 'stored-token');
 
@@ -85,20 +93,98 @@ describe('getAuthHeader', () => {
     });
 });
 
-describe('logout', () => {
-    it('defers to lock() exactly once — lock() is the session-clearing primitive in app.js', () => {
-        const lock = vi.fn();
+describe('no-bag surface (24.14-04)', () => {
+    it('session entry points declare zero parameters', () => {
+        expect(checkAuth.length).toBe(0);
+        expect(logout.length).toBe(0);
+        expect(updateUserDisplay.length).toBe(0);
+        expect(lock.length).toBe(0);
+        expect(getAuthHeader.length).toBe(0);
+    });
+});
 
-        const result = logout({ lock });
+describe('lock', () => {
+    it('clears the session with the legacy observables in order: POST lock, stored user removed, currentUser null, /gate redirect', async () => {
+        const fetchMock = vi.fn(async () => ({ ok: true }));
+        vi.stubGlobal('fetch', fetchMock);
+        vi.stubGlobal('location', { href: '/' });
+        // Fake Storage: spying the real jsdom Storage does not record
+        // calls in this environment, so the stored-user removal is pinned
+        // against a stubbed global with the same observable contract.
+        const backing = new Map<string, string>([['user', '{"id":1}']]);
+        const removeSpy = vi.fn((key: string) => { backing.delete(key); });
+        vi.stubGlobal('localStorage', {
+            getItem: (key: string) => (backing.has(key) ? backing.get(key) as string : null),
+            setItem: (key: string, value: string) => { backing.set(key, value); },
+            removeItem: removeSpy,
+        });
+        state.setCurrentUser({ id: 1, username: 'Operador' });
+        state.setCurrentUser.mockClear();
 
-        expect(lock).toHaveBeenCalledTimes(1);
-        // Legacy fire-and-forget: logout() discards lock()'s promise.
-        expect(result).toBeUndefined();
+        await lock();
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledWith('/api/gate/lock', { method: 'POST', credentials: 'same-origin' });
+        expect(removeSpy).toHaveBeenCalledWith('user');
+        expect(localStorage.getItem('user')).toBeNull();
+        expect(state.setCurrentUser).toHaveBeenCalledWith(null);
+        expect(state.getCurrentUser()).toBeNull();
+        expect(String(window.location.href)).toContain('/gate');
+        const fetchOrder = fetchMock.mock.invocationCallOrder[0];
+        const removeOrder = removeSpy.mock.invocationCallOrder[0];
+        const nullOrder = state.setCurrentUser.mock.invocationCallOrder[0];
+        expect(fetchOrder).toBeLessThan(removeOrder);
+        expect(removeOrder).toBeLessThan(nullOrder);
     });
 
-    it('fails loudly without a lock in the bag instead of leaving the session alive', () => {
-        expect(() => logout({})).toThrow();
-        expect(() => logout()).toThrow();
+    it('still clears the session when the lock POST rejects', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down'); }));
+        vi.stubGlobal('location', { href: '/' });
+        localStorage.setItem('user', '{"id":1}');
+        state.setCurrentUser({ id: 1, username: 'Operador' });
+        state.setCurrentUser.mockClear();
+
+        await lock();
+
+        expect(localStorage.getItem('user')).toBeNull();
+        expect(state.setCurrentUser).toHaveBeenCalledWith(null);
+        expect(state.getCurrentUser()).toBeNull();
+        expect(String(window.location.href)).toContain('/gate');
+    });
+});
+
+describe('logout', () => {
+    it('delegates to the module-local lock primitive exactly once with its observables intact', async () => {
+        const fetchMock = vi.fn(async () => ({ ok: true }));
+        vi.stubGlobal('fetch', fetchMock);
+        vi.stubGlobal('location', { href: '/' });
+        localStorage.setItem('user', '{"id":1}');
+        state.setCurrentUser({ id: 1, username: 'Operador' });
+        state.setCurrentUser.mockClear();
+
+        const result = logout();
+
+        // Legacy fire-and-forget: logout() discards lock()'s promise.
+        expect(result).toBeUndefined();
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(fetchMock).toHaveBeenCalledWith('/api/gate/lock', { method: 'POST', credentials: 'same-origin' });
+
+        await flushChain();
+
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem('user')).toBeNull();
+        expect(state.setCurrentUser).toHaveBeenCalledWith(null);
+        expect(state.getCurrentUser()).toBeNull();
+        expect(String(window.location.href)).toContain('/gate');
+    });
+
+    it('needs no argument bag: calling it bare never throws', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true })));
+        vi.stubGlobal('location', { href: '/' });
+
+        expect(() => logout()).not.toThrow();
+        await flushChain();
+        expect(state.getCurrentUser()).toBeNull();
     });
 });
 
@@ -109,31 +195,28 @@ describe('checkAuth', () => {
             json: async () => ({ id: 7, username: 'ada', display_name: 'Ada L.' }),
         }));
         vi.stubGlobal('fetch', fetchMock);
-        const { deps, setCurrentUser, paint, painted } = makeCheckAuthDeps();
 
-        const result = checkAuth(deps);
+        const result = checkAuth();
 
         // Synchronous legacy contract, before any promise settles.
         expect(result).toBe(true);
-        expect(setCurrentUser).toHaveBeenCalledTimes(1);
-        expect(setCurrentUser).toHaveBeenCalledWith({ id: 1, username: 'Operador' });
-        expect(paint).toHaveBeenCalledTimes(1);
-        // The synchronous paint OBSERVED the optimistic seed: set ran before
-        // paint (a reorder would record null here).
-        expect(painted).toEqual([{ id: 1, username: 'Operador' }]);
+        expect(state.setCurrentUser).toHaveBeenCalledTimes(1);
+        expect(state.setCurrentUser).toHaveBeenCalledWith({ id: 1, username: 'Operador' });
+        expect(state.getCurrentUser()).toEqual({ id: 1, username: 'Operador' });
+        // The synchronous paint OBSERVED the optimistic seed (setter ran
+        // before the repaint inside the same call).
+        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('O');
+        expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Operador');
         expect(fetchMock).toHaveBeenCalledWith('/api/user/profile', { credentials: 'same-origin' });
 
         await flushChain();
 
         // The fetched profile replaces the optimistic user and repaints.
-        expect(setCurrentUser).toHaveBeenCalledTimes(2);
-        expect(setCurrentUser).toHaveBeenLastCalledWith({ id: 7, username: 'ada', display_name: 'Ada L.' });
-        expect(paint).toHaveBeenCalledTimes(2);
-        // Second paint observed the ADOPTED profile, not the optimistic seed.
-        expect(painted).toEqual([
-            { id: 1, username: 'Operador' },
-            { id: 7, username: 'ada', display_name: 'Ada L.' },
-        ]);
+        expect(state.setCurrentUser).toHaveBeenCalledTimes(2);
+        expect(state.setCurrentUser).toHaveBeenLastCalledWith({ id: 7, username: 'ada', display_name: 'Ada L.' });
+        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('A');
+        expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Ada L.');
+        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('A');
     });
 
     it('falls back display_name -> visible_name -> username when adopting the profile', async () => {
@@ -141,19 +224,19 @@ describe('checkAuth', () => {
             ok: true,
             json: async () => ({ id: 9, username: 'beto', visible_name: 'Beto V.' }),
         })));
-        const first = makeCheckAuthDeps();
-        checkAuth(first.deps);
+        checkAuth();
         await flushChain();
-        expect(first.setCurrentUser).toHaveBeenLastCalledWith({ id: 9, username: 'beto', display_name: 'Beto V.' });
+        expect(state.setCurrentUser).toHaveBeenLastCalledWith({ id: 9, username: 'beto', display_name: 'Beto V.' });
 
+        state.reset();
+        state.setCurrentUser.mockClear();
         vi.stubGlobal('fetch', vi.fn(async () => ({
             ok: true,
             json: async () => ({ id: 10, username: 'cora' }),
         })));
-        const second = makeCheckAuthDeps();
-        checkAuth(second.deps);
+        checkAuth();
         await flushChain();
-        expect(second.setCurrentUser).toHaveBeenLastCalledWith({ id: 10, username: 'cora', display_name: 'cora' });
+        expect(state.setCurrentUser).toHaveBeenLastCalledWith({ id: 10, username: 'cora', display_name: 'cora' });
     });
 
     it('unauthenticated profile (non-ok response): keeps the optimistic user, still returns true, never throws', async () => {
@@ -162,14 +245,13 @@ describe('checkAuth', () => {
             json: async () => { throw new Error('json must not be read on a non-ok response'); },
         }));
         vi.stubGlobal('fetch', fetchMock);
-        const { deps, setCurrentUser, paint } = makeCheckAuthDeps();
 
-        expect(checkAuth(deps)).toBe(true);
+        expect(checkAuth()).toBe(true);
         await flushChain();
 
-        expect(setCurrentUser).toHaveBeenCalledTimes(1);
-        expect(setCurrentUser).toHaveBeenCalledWith({ id: 1, username: 'Operador' });
-        expect(paint).toHaveBeenCalledTimes(1);
+        expect(state.setCurrentUser).toHaveBeenCalledTimes(1);
+        expect(state.setCurrentUser).toHaveBeenCalledWith({ id: 1, username: 'Operador' });
+        expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Operador');
     });
 
     it('profile without an id is not adopted', async () => {
@@ -177,43 +259,30 @@ describe('checkAuth', () => {
             ok: true,
             json: async () => ({ username: 'sin-id' }),
         })));
-        const { deps, setCurrentUser, paint } = makeCheckAuthDeps();
 
-        expect(checkAuth(deps)).toBe(true);
+        expect(checkAuth()).toBe(true);
         await flushChain();
 
-        expect(setCurrentUser).toHaveBeenCalledTimes(1);
-        expect(paint).toHaveBeenCalledTimes(1);
-    });
-
-    it('WR-03: a partial bag fails fast before seeding, painting or fetching', () => {
-        const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({}) }));
-        vi.stubGlobal('fetch', fetchMock);
-        const setCurrentUser = vi.fn();
-
-        expect(() => checkAuth({ setCurrentUser })).toThrow(TypeError);
-        expect(() => checkAuth({ updateUserDisplay: vi.fn() })).toThrow(TypeError);
-        expect(() => checkAuth()).toThrow(TypeError);
-
-        expect(setCurrentUser).not.toHaveBeenCalled();
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(state.setCurrentUser).toHaveBeenCalledTimes(1);
+        expect(state.getCurrentUser()).toEqual({ id: 1, username: 'Operador' });
     });
 
     it('a rejected profile fetch is swallowed (optimistic user kept, no unhandled rejection)', async () => {
         vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('network down'); }));
-        const { deps, setCurrentUser, paint } = makeCheckAuthDeps();
 
-        expect(checkAuth(deps)).toBe(true);
+        expect(checkAuth()).toBe(true);
         await flushChain();
 
-        expect(setCurrentUser).toHaveBeenCalledTimes(1);
-        expect(paint).toHaveBeenCalledTimes(1);
+        expect(state.setCurrentUser).toHaveBeenCalledTimes(1);
+        expect(state.getCurrentUser()).toEqual({ id: 1, username: 'Operador' });
     });
 });
 
 describe('updateUserDisplay', () => {
     it('paints avatar initial, visible name and the mobile avatar from the current user', () => {
-        updateUserDisplay(makeDisplayDeps({ id: 1, username: 'ada', display_name: 'Ada L.' }));
+        state.setCurrentUser({ id: 1, username: 'ada', display_name: 'Ada L.' } as FakeUser);
+
+        updateUserDisplay();
 
         expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('A');
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Ada L.');
@@ -221,7 +290,9 @@ describe('updateUserDisplay', () => {
     });
 
     it('falls back to username (uppercased initial) without a display name', () => {
-        updateUserDisplay(makeDisplayDeps({ username: 'beto' }));
+        state.setCurrentUser({ username: 'beto' } as FakeUser);
+
+        updateUserDisplay();
 
         expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('B');
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('beto');
@@ -229,15 +300,16 @@ describe('updateUserDisplay', () => {
 
     it('leaves the topbar text untouched without a current user, still syncing the mobile avatar', () => {
         (document.getElementById('user-avatar') as HTMLElement).textContent = 'Z';
+        state.setCurrentUser(null);
 
-        updateUserDisplay(makeDisplayDeps(null));
+        updateUserDisplay();
 
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('---');
         expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('Z');
     });
 });
 
-describe('D-24.13 static wiring gate (auth/session)', () => {
+describe('D-24.13 static wiring gate (auth/session), retargeted in 24.14-04', () => {
     // WR-02 (24.13 review): match any declaration form with a word
     // boundary — `const getAuthHeader = …` is a second home the old
     // `function NAME` substring missed, and `function checkAuthDiagnostics`
@@ -245,95 +317,78 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
     const countDecl = (source: string, name: string) =>
         (source.match(new RegExp('(?:function|const|let|var)\\s+' + name + '\\b', 'g')) || []).length;
 
-    it('single-home: four bodies declared once in auth-session.js; retained wrappers once in app.js, getAuthHeader zero and no alias', () => {
+    it('single-home: five bodies declared once in auth-session.js and zero times in app.js; no bag aliases remain', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
         const authSession = readFileSync(resolve(root, 'web/static/features/auth/auth-session.js'), 'utf8');
 
-        for (const name of ['checkAuth', 'logout', 'getAuthHeader', 'updateUserDisplay']) {
+        for (const name of ['checkAuth', 'logout', 'getAuthHeader', 'updateUserDisplay', 'lock']) {
             expect(countDecl(authSession, name)).toBe(1);
         }
-        expect(countDecl(app, 'checkAuth')).toBe(1);
-        expect(countDecl(app, 'logout')).toBe(1);
-        expect(countDecl(app, 'updateUserDisplay')).toBe(1);
-        expect(countDecl(app, 'getAuthHeader')).toBe(0);
-        expect(app).not.toContain('_getAuthHeader');
-        expect(app).toContain('_checkAuth');
-        expect(app).toContain('_logout');
-        expect(app).toContain('_updateUserDisplay');
-        // WR-01 (24.13 review): pin the exact delegation lines, not just
-        // the import aliases — an empty/no-op wrapper body would otherwise
-        // keep this gate green while deadening window.logout and the boot.
-        expect(app).toContain('function checkAuth() { return _checkAuth(authDeps()); }');
-        expect(app).toContain('function logout() { return _logout(authDeps()); }');
-        expect(app).toContain('function updateUserDisplay() { return _updateUserDisplay(authDeps()); }');
-        // IN-02 (24.13 review): pin the comment rewrite — the stale
-        // "pure pass-through" claim (D-24.10-04c rationale) must not return.
+        for (const name of ['checkAuth', 'logout', 'updateUserDisplay', 'lock', 'getAuthHeader']) {
+            expect(countDecl(app, name)).toBe(0);
+        }
+        expect(app).not.toContain('_checkAuth');
+        expect(app).not.toContain('_logout');
+        expect(app).not.toContain('_updateUserDisplay');
+        expect(app).not.toContain('authDeps');
+        expect(authSession).not.toContain('authDeps');
+        expect(/(checkAuth|logout|updateUserDisplay|lock|getAuthHeader)\(deps/.test(authSession)).toBe(false);
+        // The shell imports the bodies under their original names.
+        expect(app).toContain("import { checkAuth, updateUserDisplay } from './features/auth/auth-session.js';");
         expect(app).not.toContain('pure pass-through');
     });
 
-    it('authDeps is live: segment to the checkAuth wrapper contains the live getter/setter literals', () => {
-        const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-        // WR-04 (24.13 review): guard anchors before slicing so a renamed
-        // signature fails on the wiring assertion, not an opaque
-        // split(...)[1] TypeError.
-        const authDepsIdx = app.indexOf('function authDeps()');
-        expect(authDepsIdx).toBeGreaterThan(-1);
-        const checkAuthIdx = app.indexOf('function checkAuth()', authDepsIdx);
-        expect(checkAuthIdx).toBeGreaterThan(-1);
-        const seg = app.slice(authDepsIdx, checkAuthIdx);
-        expect(seg).toContain('getCurrentUser: () => currentUser');
-        // 24.14-03: currentUser lowered to app-state.js; the bag passes the
-        // imported setter by shorthand and the live body is pinned there.
-        expect(seg).toContain('setCurrentUser,');
+    it('session state home: app-state.js owns the live currentUser binding and its setter', () => {
         const appState = readFileSync(resolve(root, 'web/static/features/shell/app-state.js'), 'utf8');
+        expect(appState).toContain('export let currentUser');
         expect(appState).toContain('export function setCurrentUser(v) {');
         expect(appState).toContain('currentUser = v;');
-        // WR-01: the two fields the module contract actually requires —
-        // checkAuth fails fast without updateUserDisplay, logout calls
-        // deps.lock() unguarded — dropping either silently kills boot /
-        // window.logout while every getter literal above stays green.
-        expect(seg).toContain('updateUserDisplay,');
-        expect(seg).toContain('lock,');
     });
 
-    it('exposures: window.logout present, window.lock exactly once, no new window exposures for the other three', () => {
+    it('exposures: no window exposure for any session body remains in app.js', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-        expect(app).toContain('window.logout = logout;');
-        expect((app.match(/window\.lock = lock;/g) || []).length).toBe(1);
+        expect(app).not.toContain('window.logout = logout;');
+        expect(app).not.toContain('window.lock = lock;');
         expect(app).not.toContain('window.getAuthHeader');
         expect(app).not.toContain("window['getAuthHeader']");
         expect(app).not.toContain('window.checkAuth');
         expect(app).not.toContain('window.updateUserDisplay');
     });
 
-    it('live wiring: act_2 calls lock() then closes the mobile menu, lock() literals intact, gate status precedes the checkAuth boot guard', () => {
+    it('live wiring: act_2 calls lock() then closes the mobile menu, lock() literals intact in auth-session.js, gate status precedes the checkAuth boot guard', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-        const act2Idx = app.indexOf('"act_2"');
+        const usersActions = readFileSync(resolve(root, 'web/static/features/users/users-actions.js'), 'utf8');
+        const act2Idx = usersActions.indexOf("'act_2'");
         expect(act2Idx).toBeGreaterThan(-1);
-        const act3Idx = app.indexOf('"act_3"', act2Idx);
-        expect(act3Idx).toBeGreaterThan(-1);
-        const act2 = app.slice(act2Idx, act3Idx);
+        const act10Idx = usersActions.indexOf("'act_10'", act2Idx);
+        expect(act10Idx).toBeGreaterThan(-1);
+        const act2 = usersActions.slice(act2Idx, act10Idx);
         expect(act2).toContain('lock(); closeMobileUserMenu();');
 
-        const lockIdx = app.indexOf('async function lock()');
+        const authSession = readFileSync(resolve(root, 'web/static/features/auth/auth-session.js'), 'utf8');
+        const lockIdx = authSession.indexOf('export async function lock()');
         expect(lockIdx).toBeGreaterThan(-1);
-        const nextFnIdx = app.indexOf('async function waitForBackendReady', lockIdx);
+        const nextFnIdx = authSession.indexOf('export function getAuthHeader', lockIdx);
         expect(nextFnIdx).toBeGreaterThan(-1);
-        const lockSeg = app.slice(lockIdx, nextFnIdx);
+        const lockSeg = authSession.slice(lockIdx, nextFnIdx);
         // WR-03 (24.13 review): pin the full clearing request — the POST
         // is the server-side session-clearing primitive; a bare
         // `fetch('/api/gate/lock'` prefix let a GET/no-credentials
         // regression pass while the gate session stayed alive.
         expect(lockSeg).toContain("fetch('/api/gate/lock', { method: 'POST', credentials: 'same-origin' })");
         expect(lockSeg).toContain("localStorage.removeItem('user')");
-        // 24.14-03: the state let lives in app-state.js; lock() clears it
-        // through the imported setter (same clearing request above).
         expect(lockSeg).toContain('setCurrentUser(null);');
-        expect(lockSeg).toContain("window.location.href = '/gate';");
-        // Operation order: stored user removed before the redirect makes
-        // the remaining statements unreachable.
+        // Bare `location.href`: same navigation observable, and it keeps the
+        // features window-assignment ratchet from counting a redirect as a
+        // window.* exposure (24.14-04).
+        expect(lockSeg).toContain("location.href = '/gate';");
+        // Operation order: fetch, stored-user removal, state null, redirect.
+        expect(lockSeg.indexOf("fetch('/api/gate/lock'"))
+            .toBeLessThan(lockSeg.indexOf("localStorage.removeItem('user')"));
         expect(lockSeg.indexOf("localStorage.removeItem('user')"))
-            .toBeLessThan(lockSeg.indexOf("window.location.href = '/gate';"));
+            .toBeLessThan(lockSeg.indexOf('setCurrentUser(null);'));
+        expect(lockSeg.indexOf('setCurrentUser(null);'))
+            .toBeLessThan(lockSeg.indexOf("location.href = '/gate';"));
 
         const statusIdx = app.indexOf('/api/gate/status');
         const guardIdx = app.indexOf('if (!checkAuth()) return;');

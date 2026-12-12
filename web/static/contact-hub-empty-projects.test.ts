@@ -3,6 +3,10 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const source = () => readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+// 24.14-04: renderSharedProjects/renderContactHub moved to
+// users-contacts.js; their slices now read the owning module (identical
+// assertions below).
+const usersModule = () => readFileSync(resolve(process.cwd(), 'web/static/features/users/users-contacts.js'), 'utf8');
 // D-24.11-01: loadServerDashboard moved to server-dashboard.js; its body
 // assertions now read that module (same pinned strings at the deps seam).
 const dashboardModule = () => readFileSync(resolve(process.cwd(), 'web/static/features/server/server-dashboard.js'), 'utf8');
@@ -13,7 +17,7 @@ const projectsModule = () => readFileSync(resolve(process.cwd(), 'web/static/fea
 
 describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () => {
     it('renderSharedProjects states the absence instead of omitting the section', () => {
-        const app = source();
+        const app = usersModule();
         const start = app.indexOf('function renderSharedProjects');
         const end = app.indexOf('function renderContactHub');
         expect(start).toBeGreaterThan(-1);
@@ -26,7 +30,7 @@ describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () =>
     });
 
     it('renderContactHub keeps using the single shared-projects renderer', () => {
-        const app = source();
+        const app = usersModule();
         const hub = app.slice(app.indexOf('function renderContactHub'));
         expect(hub).toContain('renderSharedProjects(shared, contact)');
         expect(bundle()).toContain('<em>Sin proyectos</em>');

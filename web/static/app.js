@@ -98,7 +98,7 @@ import {
 } from './ui/modal-dropdown.js';
 // 24.14-02: shared render helpers + async dialogs live in ui/ (imported, no
 // second copy here); files.js imports the same modules directly.
-import { formatBytes, renderEmptyState, renderSkeletonTable, renderSkeletonCards, renderSkeletonList } from './ui/render-helpers.js';
+import { formatBytes, renderEmptyState, renderSkeletonTable, renderSkeletonCards, renderSkeletonList, formatLastChecked, shortContactDID, shortContactURL } from './ui/render-helpers.js';
 import { ConfirmationModal, PromptModal } from './ui/dialogs.js';
 window.trapFocus = trapFocus;
 window.releaseFocusTrap = releaseFocusTrap;
@@ -163,10 +163,10 @@ import { initFilesActions } from './features/files/files-actions.js';
 // members sidebar, capability helpers for the server bags) — never the
 // reverse. State crosses through app-state.js live bindings above.
 import {
-    loadDashboard, loadMembersSidebar, formatLastChecked, outgoingContactInvites,
+    loadDashboard, loadMembersSidebar, outgoingContactInvites,
     dispatchOpenChanges, isOwnedByMe, hubCapacityReason, hubAdmissionCapabilities,
     isProjectLockedState, resetInviteKnownMember, browsePickerState,
-    markBrowsePath, refreshBrowseSuggestions, shortContactDID, shortContactURL, inviteContact,
+    markBrowsePath, refreshBrowseSuggestions, inviteContact,
     updateActivityBadge,
 } from './features/projects/projects-dashboard.js';
 import { initProjectsActions } from './features/projects/projects-actions.js';
@@ -201,15 +201,15 @@ import {
     renderInviteLinkModal as _renderInviteLinkModal,
     RemotePurgeModal as _RemotePurgeModal,
 } from './features/ui/app-modals.js';
-// D-24.10-04 (tracer): auth/session helpers live in auth-session.js.
-// checkAuth/logout/updateUserDisplay arrive _-prefixed and
-// are exposed through the authDeps() wrappers further down. lock() stays in app.js — the mobile
-// menu action and window.lock use it directly; logout crosses via the bag.
-import {
-    checkAuth as _checkAuth,
-    logout as _logout,
-    updateUserDisplay as _updateUserDisplay,
-} from './features/auth/auth-session.js';
+// 24.14-04: auth/session bodies live in auth-session.js — checkAuth and
+// updateUserDisplay are imported under their original names (lock/logout
+// are module-internal there now; the shell no longer delegates through bags).
+import { checkAuth, updateUserDisplay } from './features/auth/auth-session.js';
+// 24.14-04: contacts/users bodies live in users-contacts.js; the shell
+// imports the loaders it coordinates with (bags/listeners) — never the reverse.
+import { loadContacts, renderSharedProjects, deleteContactMutual } from './features/users/users-contacts.js';
+import { initUsersActions } from './features/users/users-actions.js';
+export { parseContactLink } from './features/users/contact-link.js';
 // D-24.10-03: server dashboard/panel helpers live in server-dashboard.js.
 // renderServerDashboardState is pure DOM and imported under its original
 // name; the stateful ones arrive _-prefixed and are exposed through the
@@ -290,7 +290,6 @@ import { loadViews, bindActions } from './core/view-loader.js';
 // change waits in the custodian's parking; no toast claims it was applied.
 const AUTHORITY_NO_SIGNAL_TEXT = 'autoridad sin señal — cambios en parking';
 
-let users = [];
 let projects = [];
 let activityStaleTimer = null;
 // 23-Servidor: server mode tracking + the last painted project list live
@@ -300,25 +299,6 @@ let activityStaleTimer = null;
 // "off", ninguna llamada de invitación/reintento puede volver a mostrarlo.
 
 
-// D-24.10-04: auth/session live in features/auth/auth-session.js. app.js
-// keeps only coordination: the authDeps() bag (built at call time so
-// currentUser stays live) plus thin wrappers preserving the original
-// zero-arg signatures used by boot, updateProfile and window.*. The moved
-// bodies live only in the module (INV-18); semantics unchanged
-// (T-24.10-04): checkAuth still seeds the optimistic user, loads the
-// profile and returns true synchronously; logout still defers to lock().
-function authDeps() {
-    return {
-        getCurrentUser: () => currentUser,
-        setCurrentUser,
-        updateUserDisplay,
-        lock,
-    };
-}
-
-function checkAuth() { return _checkAuth(authDeps()); }
-
-function updateUserDisplay() { return _updateUserDisplay(authDeps()); }
 
 // D-24.10-02: profile modal lives in features/ui/app-modals.js. app.js
 // keeps only coordination: the modalsDeps() bag (built at call time so
@@ -449,14 +429,6 @@ async function loadAcercaDe() {
     }
 }
 
-function logout() { return _logout(authDeps()); }
-
-async function lock() {
-    try { await fetch('/api/gate/lock', { method: 'POST', credentials: 'same-origin' }); } catch (e) {}
-    localStorage.removeItem('user');
-    setCurrentUser(null);
-    window.location.href = '/gate';
-}
 
 // ============ Backend Readiness Polling (29-gap-04, hardened 22.7-08) ============
 // Polls /api/health with exponential backoff until 200 (all subsystems ready).
@@ -594,10 +566,6 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         showProfileModal(); closeMobileUserMenu();
     }],
-    ["act_2", function invoke_lock_2(ev) {
-        const _this = ev && ev.target;
-        lock(); closeMobileUserMenu();
-    }],
     ["act_3", function invoke_closeMobileUserMenu_3(ev) {
         const _this = ev && ev.target;
         closeMobileUserMenu();
@@ -618,10 +586,6 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         closeDropdown('new-project-dropdown');showAddServerModal();
     }],
-    ["act_10", function invoke_closeDropdown_10(ev) {
-        const _this = ev && ev.target;
-        closeDropdown('new-project-dropdown');showAddContactDidModal();
-    }],
     ["act_11", function invoke_openAlertsPanel_11(ev) {
         const _this = ev && ev.target;
         openAlertsPanel();
@@ -633,12 +597,6 @@ const DOM_ACTIONS = new Map([
     ["act_14", function invoke_showProfileModal_14(ev) {
         const _this = ev && ev.target;
         showProfileModal();
-    }],
-    // D-32: identity sharing is merged into the existing contact-share modal.
-    // The former settings shortcut is retired; no new action or dialog is added.
-    ["act_15", function invoke_showContactShareModal_15(ev) {
-        const _this = ev && ev.target;
-        showContactShareModal();
     }],
     ["act_16", function invoke_loadServerDashboard_16(ev) {
         const _this = ev && ev.target;
@@ -676,17 +634,9 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         copyIdentityToken(ev);
     }],
-    ["act_24", function invoke_showContactShareModal_24(ev) {
-        const _this = ev && ev.target;
-        showContactShareModal();
-    }],
     ["act_25", function invoke_changeAlertsFilter_25(ev) {
         const _this = ev && ev.target;
         changeAlertsFilter(_this.value);
-    }],
-    ["act_30", function invoke_loadContacts_30(ev) {
-        const _this = ev && ev.target;
-        loadContacts();
     }],
     ["act_50", function invoke_setServerMode_50(ev) {
         const _this = ev && ev.target;
@@ -728,10 +678,6 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         closeModal('create-user-modal');
     }],
-    ["act_77", function invoke_createUser_77(ev) {
-        const _this = ev && ev.target;
-        createUser();
-    }],
     ["act_78", function invoke_closeModal_78(ev) {
         const _this = ev && ev.target;
         closeModal('create-project-modal');
@@ -747,10 +693,6 @@ const DOM_ACTIONS = new Map([
     ["act_82", function invoke_closeModal_82(ev) {
         const _this = ev && ev.target;
         closeModal('add-contact-did-modal');
-    }],
-    ["act_83", function invoke_submitAddContactDid_83(ev) {
-        const _this = ev && ev.target;
-        submitAddContactDid();
     }],
     ["act_84", function invoke_closeModal_84(ev) {
         const _this = ev && ev.target;
@@ -776,21 +718,9 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         copyServerShareLink();
     }],
-    ["act_90", function invoke_toggleContactShareOptIn_90(ev) {
-        const _this = ev && ev.target;
-        toggleContactShareOptIn(_this.checked);
-    }],
     ["act_91", function invoke_closeModal_91(ev) {
         const _this = ev && ev.target;
         closeModal('contact-share-modal');
-    }],
-    ["act_92", function invoke_generateContactLink_92(ev) {
-        const _this = ev && ev.target;
-        generateContactLink();
-    }],
-    ["act_93", function invoke_copyContactLink_93(ev) {
-        const _this = ev && ev.target;
-        copyContactLink();
     }],
     ["act_96", function invoke_closeModal_96(ev) {
         const _this = ev && ev.target;
@@ -994,6 +924,9 @@ initProjectsActions();
 // 24.14-04: the network domain registers its own delegated actions here too
 // (act_5/27/28/52-58/120/121/123 left the central registry above).
 initNetworkActions();
+// 24.14-04: the contacts/users domain registers its own delegated actions
+// here too (act_2/10/15/24/30/77/83/90/92/93 left the central registry above).
+initUsersActions();
 // 24.14-03 transitional bridges: the dashboard bodies in
 // projects-dashboard.js still call two shell-resident server loaders. They
 // cross through synchronous document CustomEvents (the shell answers in
@@ -1007,6 +940,22 @@ document.addEventListener('espejo:render-connection-blocks', (ev) => {
 // still needs loadIncomingShares, which stays shell-resident until the
 // shares domain moves (P6).
 document.addEventListener('espejo:load-incoming-shares', () => { loadIncomingShares().catch(() => {}); });
+// 24.14-04 transitional bridges: the contacts/users bodies in
+// users-contacts.js cross to still shell-resident loaders through
+// synchronous document CustomEvents; 24.14-06 moves the bodies and
+// the bridges die.
+document.addEventListener('espejo:load-dashboard', () => { loadDashboard().catch(() => {}); });
+document.addEventListener('espejo:revoke-from-server', async (ev) => {
+    const projectId = ev && ev.detail ? ev.detail.projectId : undefined;
+    if (!projectId) return;
+    await revokeFromServer(projectId);
+    try { await loadDashboard(); } catch (_) { /* best effort */ }
+});
+document.addEventListener('espejo:refresh-server-toggles', () => { try { refreshOpenProjectServerToggles(); } catch (e) { /* best effort */ } });
+document.addEventListener('espejo:open-contact-alerts', (ev) => {
+    const detail = (ev && ev.detail) || {};
+    openContactAlerts(detail.remoteUserId, detail.btnId ? document.getElementById(detail.btnId) : null);
+});
 document.addEventListener('espejo:load-connections-data', () => {
     loadNetwork();
     loadAcercaDe();
@@ -1898,25 +1847,6 @@ async function startOwnerReachabilityRetry(serverUrl) {
 // parseServerShareLink moved to server-connections.js (single home; app.js
 // imports encode/decode/prefix back above). parseServerShareLink has no
 // wrapper here: its only caller (addServerFromLink) moved with it.
-// 23.10-02 T1: enlace de contacto personal (paralelo al enlace de servidor,
-// mismo formato base64url, prefijo distinto para distinguirlo al parsear).
-const CONTACT_SHARE_PREFIX = 'espejosync://contacto/';
-
-// 23.10-02 T1: parsea un enlace de contacto espejosync://contacto/<base64url>
-// y devuelve {v, role:'Contacto', did, name, server_url, tailcat_addr, tailcat_port}.
-export function parseContactLink(raw) {
-    const value = String(raw || '').trim();
-    if (!value) return null;
-    if (value.indexOf(CONTACT_SHARE_PREFIX) === 0) {
-        try {
-            const parsed = JSON.parse(decodeBase64Url(value.slice(CONTACT_SHARE_PREFIX.length)));
-            return parsed && typeof parsed === 'object' ? parsed : null;
-        } catch (e) {
-            return null;
-        }
-    }
-    return null;
-}
 
 // 24.11-02: add-server-by-link flow in server-connections.js (not a light
 // app-modals modal); 1-line delegations preserve window.*/data-action names.
@@ -1962,108 +1892,6 @@ function toggleServerShareOptIn(checked) { return _toggleServerShareOptIn(checke
 async function generateServerShareLink() { return _generateServerShareLink(serverShareDeps()); }
 
 function copyServerShareLink() { return _copyServerShareLink(serverShareDeps()); }
-// 23.10-02 T1: generar/copiar el enlace de contacto personal desde la tarjeta
-// de identidad. Solo se genera tras opt-in del usuario (no se publica la
-// dirección sin consentimiento).
-function showContactShareModal() {
-    const modal = document.getElementById('contact-share-modal');
-    if (!modal) return;
-    const trigger = document.activeElement;
-    const content = modal.querySelector('.modal-content');
-    if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    const optIn = document.getElementById('contact-share-optin');
-    const cta = document.getElementById('contact-share-generate');
-    const output = document.getElementById('contact-share-output');
-    const copyBtn = document.getElementById('contact-share-copy');
-    const link = document.getElementById('contact-share-link');
-    if (optIn) optIn.checked = false;
-    if (cta) cta.disabled = true;
-    if (output) output.style.display = 'none';
-    if (copyBtn) copyBtn.style.display = 'none';
-    if (link) link.value = '';
-    modal.classList.add('active');
-    trapFocus(modal);
-}
-
-function toggleContactShareOptIn(checked) {
-    const cta = document.getElementById('contact-share-generate');
-    if (cta) cta.disabled = !checked;
-}
-
-async function generateContactLink() {
-    const optIn = document.getElementById('contact-share-optin');
-    if (!optIn || !optIn.checked) return;
-
-    let did = '';
-    let name = '';
-    try {
-        const ir = await apiRaw('/api/identity');
-        if (ir.ok) {
-            const ij = await ir.json().catch(() => ({}));
-            did = ij.user_id || '';
-            name = ij.display_name || ij.name || '';
-        }
-    } catch (e) { /* handled below */ }
-    if (!did) {
-        showToast('No se pudo leer la identidad', 'error');
-        return;
-    }
-
-    let tailcatAddr = '';
-    let serverUrl = window.location.origin;
-    try {
-        const nr = await apiRaw('/api/network/status');
-        if (nr.ok) {
-            const nj = await nr.json().catch(() => ({}));
-            tailcatAddr = (nj.details && nj.details.tailcat_addr) || nj.tailcat_addr || '';
-            // Usa la IP de LAN para que el enlace sea alcanzable desde otros equipos.
-            const lanIp = nj.lan_ip || (nj.details && nj.details.lan_ip) || '';
-            const port = window.location.port || '9091';
-            if (lanIp) {
-                serverUrl = window.location.protocol + '//' + lanIp + ':' + port;
-            }
-        }
-    } catch (e) { /* optional */ }
-
-    // Tailcat debe estar activo para que el enlace lleve una dirección alcanzable
-    // entre redes distintas. Sin tailcat_addr, el enlace no sirve fuera de LAN.
-    if (!tailcatAddr) {
-        showToast('Activa Tailcat antes de generar el enlace de contacto', 'error');
-        return;
-    }
-
-    // tailcat_port: puerto real al que sirve el servidor HTTP de esta app
-    // (el túnel tailcat reenvía a este mismo puerto).
-    const tailcatPort = window.location.port || '9091';
-
-    const payload = {
-        v: 1,
-        role: 'Contacto',
-        did,
-        name,
-        server_url: serverUrl,
-        tailcat_addr: tailcatAddr,
-        tailcat_port: tailcatPort,
-    };
-    const linkValue = CONTACT_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
-    const link = document.getElementById('contact-share-link');
-    if (link) link.value = linkValue;
-    const output = document.getElementById('contact-share-output');
-    if (output) output.classList.remove('u-js-hidden'); output.style.display = '';
-    const copyBtn = document.getElementById('contact-share-copy');
-    if (copyBtn) copyBtn.classList.remove('u-js-hidden'); copyBtn.style.display = '';
-    const cta = document.getElementById('contact-share-generate');
-    if (cta) cta.disabled = true;
-}
-
-function copyContactLink() {
-    const input = document.getElementById('contact-share-link');
-    if (!input || !input.value) return;
-    const doClose = () => { setTimeout(() => closeModal('contact-share-modal'), 300); };
-    copyToClipboard(input.value)
-        .then(() => { showToast('Enlace de contacto copiado', 'success'); doClose(); })
-        .catch(() => { input.select(); showToast('No se pudo copiar el enlace', 'error'); });
-}
 
 // 24.14-02: formatBytes/renderEmptyState/renderSkeleton* live in ui/render-helpers.js (imported above).
 
@@ -2110,83 +1938,6 @@ function copyContactLink() {
 // name, so the hostname suggests the display name and name-match stays a
 // fallback-only suggestion, never the key.
 
-// Users (unified: my contacts + all users)
-async function loadUsers() {
-    try {
-        const myGrid = document.getElementById('my-users-grid');
-        const allGrid = document.getElementById('all-users-grid');
-        if (myGrid) myGrid.innerHTML = renderSkeletonCards(3);
-        if (allGrid) allGrid.innerHTML = renderSkeletonCards(3);
-        const [allRes, contactsRes] = await Promise.all([apiRaw('/api/users'), apiRaw('/api/contacts')]);
-        users = await allRes.json();
-        const contacts = await contactsRes.json();
-        renderMyUsers(contacts);
-        renderAllUsers();
-    } catch (e) { console.error('Users error:', e); }
-}
-
-function renderMyUsers(contacts) {
-    const grid = document.getElementById('my-users-grid');
-    if (!grid) return;
-    if (!contacts || contacts.length === 0) {
-        grid.innerHTML = renderEmptyState({ message: 'Aún no tienes usuarios conectados' });
-        return;
-    }
-    grid.innerHTML = contacts.map(c =>
-        `<div class="dash-card">
-            <div class="dash-card-title">${escapeHtml(String(c.display_name || c.username || ''))}</div>
-            <div class="dash-card-meta">Contacto directo</div>
-        </div>`
-    ).join('');
-}
-
-function renderAllUsers() {
-    const grid = document.getElementById('all-users-grid');
-    if (!grid) return;
-    if (!users || users.length === 0) {
-        grid.innerHTML = renderEmptyState({ message: 'No hay usuarios registrados' });
-        return;
-    }
-    grid.innerHTML = users.map(u =>
-        `<div class="dash-card">
-            <div class="dash-card-title">${escapeHtml(String(u.username || ''))}</div>
-            <div class="dash-card-meta"><span class="badge ${u.confirmed ? 'badge-success' : 'badge-warning'}">${u.confirmed ? 'Activo' : 'Pendiente'}</span></div>
-            <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
-                <button class="btn btn-danger btn-sm" onclick="deleteUser(${u.id})">Eliminar</button>
-            </div>
-        </div>`
-    ).join('');
-}
-
-async function createUser() {
-    const username = document.getElementById('new-username').value;
-    const password = document.getElementById('new-password').value;
-    if (!username || !password) { showToast('Nombre y contraseña requeridos', 'warning'); return; }
-    try {
-        const response = await apiRaw('/api/users/create', {
-            method: 'POST',
-            body: JSON.stringify({ username, password }),
-        });
-        if (response.ok) {
-            closeModal('create-user-modal');
-            document.getElementById('new-username').value = '';
-            document.getElementById('new-password').value = '';
-            await loadUsers();
-        } else {
-            const error = await response.json();
-            showToast(error.error || 'Error al crear usuario', 'error');
-        }
-    } catch (e) { showToast('Error de conexión', 'error'); }
-}
-
-async function deleteUser(id) {
-    if (!await ConfirmationModal.show('Eliminar este usuario?')) return;
-    try {
-        const response = await apiRaw(`/api/users/delete?id=${id}`, { method: 'DELETE' });
-        if (response.ok) await loadUsers();
-        else showToast('Error al eliminar', 'error');
-    } catch (e) { showToast('Error de conexión', 'error'); }
-}
 
 // Projects
 //
@@ -4548,544 +4299,6 @@ async function showCollaboratorLogs(userId) {
 // below). No files wrapper remains here (INV-18).
 
 
-// 22.8-02 R4: umbral con nombre para considerar a alguien "activo ahora".
-// El dato de cada proyecto sale de Project.LastPingAt; el del contacto, de
-// last_seen. Un solo umbral para los dos, para que "activo" signifique lo mismo
-// en la tarjeta y dentro del desplegable.
-
-
-// 22.10-03 (E2): short user-identity label — prefix plus head…tail.
-
-// 22.12-3-13: short URL/address label — prefix plus head…tail for server_url/tailcat_addr.
-
-// 22.8-02 R4: los dos lados de lo que compartís con un contacto.
-function renderSharedProjects(data, contact) {
-    const theirs = (data && data.their_projects_where_i_collaborate) || [];
-    const mine = (data && data.my_projects_where_they_collaborate) || [];
-    const isServer = !!(contact && (contact.kind === 'server'));
-
-    // D-10: absence is stated explicitly instead of omitting the section.
-    // One canonical label replaces the two former per-kind empty messages.
-    if (theirs.length === 0 && mine.length === 0) {
-        return '<div class="contact-shared-projects-empty"><em>Sin proyectos</em></div>';
-    }
-
-    const section = (title, items, role, actionFor) => `
-        <div class="shared-projects-section">
-            <div class="shared-projects-section-title">${title}</div>
-            <ul class="shared-projects-list">
-                ${items.length === 0
-                    ? '<li class="shared-project-item"><span class="shared-project-name text-secondary">Ninguno</span></li>'
-                    : items.map(p => {
-                        const activity = formatContactActivity(p.last_ping_at);
-                        const action = actionFor ? actionFor(p) : '';
-                        return `
-                            <li class="shared-project-item" data-project-id="${p.id}">
-                                <span class="shared-project-name">${escapeHtml(p.name || ('Proyecto #' + p.id))}</span>
-                                ${role ? `<span class="shared-project-role">${escapeHtml(role)}</span>` : ''}
-                                <span class="shared-project-status${activity.active ? ' active' : ''}">${escapeHtml(activity.text)}</span>
-                                ${action}
-                            </li>`;
-                    }).join('')}
-            </ul>
-        </div>`;
-
-    // 22.10-03 (F-11, D-13): Desvincularse lives only on the contact-as-owner
-    // side. Mine-side rows keep no button (that's Revocar's surface, F-17).
-    // data-project-name is attribute-escaped at write and decoded back to raw
-    // on read; every consumer re-escapes for its own sink.
-    const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name || '')}" title="Desvincularse de este proyecto (el contacto se conserva)">Desvincularse</button>`;
-
-    if (isServer) {
-        // 23.19-10 (Task 2): el servidor distingue entre proyectos que aloja
-        // (el contacto es propietario) y proyectos a los que damos acceso.
-        const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name || '')}" title="Quitar este proyecto del servidor">Quitar del servidor</button>`;
-        return `<div class="contact-shared-projects">
-            ${section('Proyectos de los que es propietario', theirs, 'propietario', revokeHostedAction)}
-            ${section('Proyectos a los que tiene acceso', mine, 'colaborador')}
-        </div>`;
-    }
-
-    // 23.19-10 (Task 2): nombres de sección explícitos — pertenencia y propiedad
-    // se dicen, no se infieren del orden de las listas.
-    return `<div class="contact-shared-projects">
-        ${section('Propietario de (colaboro en ellos)', theirs, 'propietario', leaveAction)}
-        ${section('Colaborador en (sus proyectos)', mine, 'colaborador')}
-    </div>`;
-}
-
-// 22.11-05 (D-15 render, D-16): Mis conexiones inside the contact
-// card/dropdown — no separate section. Dropdown content: the connection hub
-// (shared projects via renderSharedProjects, pending Aceptar/Rechazar rows
-// matched to this contact, connection origins/invite targets when the
-// connections endpoint knows them) plus the info block (DID, tunnel
-// server_url/tailcat, presence/last-seen, status with sin verificar until
-// verified_at is set). Renders for every contact, including for a
-// collaborator without own projects — bound to their contacts, never gated
-// on ownership. Backend-carried fields only, escapeHtml on every string,
-// full values in titles (T-22.11-11).
-// 22.12-02 (D-05): the single hub paints the union Identidad/Servidor/
-// Tailcat/Estado + proyectos on both sides. `shared` is the
-// GET /api/contacts/:id/shared-projects payload (or null when the caller
-// has none yet); the owner field set prevails with the Tailcat row always
-// present when a tailcat address exists.
-function renderContactHub(contact, shared) {
-    if (!contact) return '';
-    const verifyBadge = contact.did
-        ? (contact.verified_at
-            ? ' <span class="badge-verified">verificado</span>'
-            : ' <span class="badge-pending">sin verificar</span>')
-        : '';
-    const didRow = contact.did
-        ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>`
-        : '';
-    const serverRow = contact.server_url
-        ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>`
-        : '';
-    const tailcatRow = contact.tailcat_addr
-        ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>`
-        : '';
-    // presence is rendered inline in the card title row (compact single-line base)
-    // Connections endpoint match is by real user id. Negative placeholder
-    // remote_user_id rows (DID-pasted contacts) never match a local user —
-    // their DID reconciliation is the LAN peer auto-cross, not this lookup.
-    const conn = (contact.remote_user_id > 0) ? lastConnectionsCache.get(contact.remote_user_id) : undefined;
-    let connRows = '';
-    if (conn) {
-        const origins = (conn.origin_projects || []).map(p => escapeHtml(p.name));
-        const targets = (conn.targets || []).map(p => escapeHtml(p.name));
-        if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">Colabora en:</span> ${origins.join(', ')}</div>`;
-        if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">Invitable a:</span> ${targets.join(', ')}</div>`;
-        if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">Última actividad:</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
-    }
-    // 22.12-02 (D-05): the projects section is part of the hub union, not a
-    // second render. Absent payload (caller has none yet) renders no section.
-    const isServerContact = !!(contact && (contact.kind === 'server'));
-    let projectsHtml = '';
-    if (shared && typeof shared === 'object') {
-        projectsHtml = renderSharedProjects(shared, contact);
-    }
-    // "Doble desplegador": proyectos en común/alojados y red/dirección son dos
-    // secciones colapsables independientes, cada una con su título.
-    const proyectosContent = [connRows, projectsHtml].filter(Boolean).join('');
-    const redContent = [didRow, serverRow, tailcatRow].filter(Boolean).join('');
-    const projectsTitle = isServerContact ? 'Proyectos alojados' : 'Proyectos en común';
-    let out = '';
-    if (proyectosContent) {
-        out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${projectsTitle}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
-    }
-    if (redContent) {
-        out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Red y dirección</summary><div style="margin-top:2px;">${redContent}</div></details>`;
-    }
-    return out;
-}
-
-// 22.12-02 (D-18): the config-card dropdown (toggleContactSharedProjects /
-// refreshContactSharedProjects / renderContactPendingRows) is retired with
-// the trim — Configuración>Contactos is list + delete, and the Conexiones
-// column cards render hub + projects inline (no expandable dropdown).
-
-// 22.8-02 R4: Contacts management
-
-function bindLeaveSharedProjectButtons(root, contactId) {
-    root.querySelectorAll('[data-action="leave-shared-project"]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            leaveSharedProject(contactId, e.currentTarget);
-        });
-    });
-    root.querySelectorAll('[data-action="revoke-hosted-project"]').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            const projectId = parseInt(e.currentTarget.dataset.projectId, 10);
-            const projectName = e.currentTarget.dataset.projectName || 'este proyecto';
-            if (isNaN(projectId)) return;
-            if (!await ConfirmationModal.show(
-                `Quitar «${projectName}» del servidor?`,
-                { title: 'Quitar del servidor', confirmText: 'Quitar', variant: 'danger' }
-            )) return;
-            await revokeFromServer(projectId);
-            try { await loadDashboard(); } catch (_) { /* best effort */ }
-        });
-    });
-}
-
-// 22.10-03 (F-11, D-13/D-14): collaborator leave from the contact card.
-// F-28 guard: theirs p.id is the OWNER's project id — it must NEVER travel
-// as project_id to /api/projects/members (local table). The local handle is
-// the hosted row, resolved with the backend's own match rule
-// (project_id + tailcat_addr). Membership rows are untouched and the contact
-// row is never deleted (two-level rule); the unlink reuses the existing
-// removeRemoteProject flow (preview + purge modal + DELETE), no new endpoint.
-async function leaveSharedProject(contactId, btn) {
-    const ownerProjectId = parseInt(btn.dataset.projectId, 10);
-    const projectName = btn.dataset.projectName || 'este proyecto';
-    if (isNaN(ownerProjectId)) return;
-    if (!await ConfirmationModal.show(
-        `Desvincularse de «${projectName}»? Dejarás de colaborar en este proyecto. El contacto se conserva.`,
-        { title: 'Desvincularse', confirmText: 'Desvincularse', variant: 'primary' }
-    )) return;
-    const contact = (lastContactsCache || []).find(c => c.id === contactId);
-    const contactTailcat = contact ? (contact.tailcat_addr || '') : '';
-    if (!contactTailcat) {
-        showToast('Sin dirección de contacto: nada se ha tocado', 'warning');
-        return;
-    }
-    let rows = [];
-    try {
-        const resp = await apiRaw('/api/remote-projects');
-        if (resp.ok) rows = await resp.json().catch(() => []);
-    } catch (e) { /* fall through to the no-match toast */ }
-    const matches = (rows || []).filter(rp => !rp.revoked_at && rp.project_id === ownerProjectId && rp.tailcat_addr === contactTailcat);
-    if (matches.length === 0) {
-        showToast('No se encontró el proyecto remoto en esta instancia; nada se ha tocado', 'warning');
-        return;
-    }
-    if (matches.length > 1) {
-        showToast('Varios proyectos coinciden; por seguridad, quítalo desde Proyectos remotos', 'warning');
-        return;
-    }
-    await removeRemoteProject(matches[0].id);
-    // Repaint the column: the row is gone (or the user cancelled, in
-    // which case the repaint is a harmless no-op). The contact row stays —
-    // deletion is a separate explicit action (two-level rule, D-14).
-    try {
-        await loadDashboard();
-    } catch (e) { /* column refresh is best-effort */ }
-}
-
-// 22.8-02 R4: Contacts management
-async function loadContacts() {
-    const listEl = document.getElementById('contacts-list');
-    const countEl = document.getElementById('contacts-count');
-    if (!listEl) return;
-
-    try {
-        const response = await apiRaw('/api/contacts');
-        if (!response.ok) throw new Error('Failed to load contacts');
-        const contacts = await response.json();
-        // 22.10-03: share→contact matching renders from this payload.
-        setLastContactsCache(contacts || []);
-        try { refreshOpenProjectServerToggles(); } catch (e) { /* best effort */ }
-
-        if (countEl) countEl.textContent = contacts.length + ' contacto' + (contacts.length !== 1 ? 's' : '');
-
-        if (!contacts || contacts.length === 0) {
-            listEl.innerHTML = renderEmptyState({ message: 'No hay contactos todavía', hint: 'Se crean automáticamente al aceptar invitaciones o unirse a proyectos.' });
-            return;
-        }
-
-        // 22.12-02 (D-18): Configuración>Contactos is list + delete ONLY.
-        // Every operational action (hub, invite, accept/reject, rename,
-        // alerts) lives in the Conexiones column. The connections fetch
-        // below only keeps the shared hub cache warm for that column.
-        let connByUser = new Map();
-        try {
-            const connResp = await apiRaw('/api/projects/connections');
-            if (connResp.ok) {
-                const conns = await connResp.json().catch(() => []);
-                (conns || []).forEach(cn => {
-                    connByUser.set(cn.user_id, cn);
-                });
-            }
-        } catch (e) { /* cache stays as-is; the column refetches anyway */ }
-        setLastConnectionsCache(connByUser);
-
-        listEl.innerHTML = contacts.map(c => {
-            // 22.12-02 (D-06): one clean user-identity name — a set human
-            // name wins, a username-shaped or empty one falls back to the
-            // short DID, never to a bare operator/collab id.
-            const displayName = displayContactName(c);
-            // 23.4-04 (D-6.1): use mutual delete with ConfirmationModal requiring typed input
-            return `
-                <div class="contact-card" data-contact-id="${c.id}">
-                    <div class="contact-header">
-                        <input type="text" class="contact-name-input" value="${escapeHtml(displayName)}" readonly data-original="${escapeHtml(displayName)}" />
-                        <button class="btn btn-danger btn-sm contact-delete-btn" onclick="deleteContactMutual(${c.id})" title="Eliminar contacto mutuo">🗑</button>
-                    </div>
-                </div>
-            `;
-        }).join('');
-
-        // 22.10-03: paint pending shares from the store after the cards
-        // exist (the card paint above wipes previously injected nodes).
-        renderPendingSharesInConexiones(pendingSharesStore.state);
-        renderPendingProjectShares(pendingSharesStore.state);
-    } catch (e) {
-        console.error('Load contacts error:', e);
-        listEl.innerHTML = renderEmptyState({ message: 'Error al cargar contactos', hint: 'Puede ser un problema temporal de conexión.', action: { variant: 'outline', onclick: 'loadContacts()', text: 'Reintentar' } });
-    }
-}
-
-// 22.12-02 (D-18): rename lives on the Conexiones card now — the helpers
-// below work on both card kinds (config list keeps no edit button, but the
-// functions stay shared). Every optional button is null-guarded: the
-// dashboard card has no delete button and the config list has no edit one.
-function contactCardOf(btn) {
-    return btn ? btn.closest('.contact-card, .connection-card') : null;
-}
-
-function setCardBtnHidden(card, sel, hidden) {
-    if (!card) return;
-    const el = card.querySelector(sel);
-    if (el) el.classList.toggle('hidden', hidden);
-}
-
-function editContactName(contactId, btn) {
-    const card = contactCardOf(btn);
-    if (!card) return;
-    const input = card.querySelector('.contact-name-input');
-    const saveBtns = card.querySelector('.contact-save-btns');
-    if (!input || !saveBtns) return;
-    input.readOnly = false;
-    input.focus();
-    btn.classList.add('hidden');
-    setCardBtnHidden(card, '.contact-alerts-btn', true);
-    setCardBtnHidden(card, '.contact-delete-btn', true);
-    saveBtns.classList.remove('hidden');
-}
-
-function cancelContactEdit(contactId, btn) {
-    const card = contactCardOf(btn);
-    if (!card) return;
-    const input = card.querySelector('.contact-name-input');
-    const saveBtns = card.querySelector('.contact-save-btns');
-    const editBtn = card.querySelector('.contact-edit-btn');
-    if (!input || !saveBtns || !editBtn) return;
-    input.value = input.dataset.original;
-    input.readOnly = true;
-    saveBtns.classList.add('hidden');
-    editBtn.classList.remove('hidden');
-    setCardBtnHidden(card, '.contact-alerts-btn', false);
-    setCardBtnHidden(card, '.contact-delete-btn', false);
-}
-
-async function saveContactName(contactId, btn) {
-    const card = contactCardOf(btn);
-    if (!card) return;
-    const input = card.querySelector('.contact-name-input');
-    if (!input) return;
-    const newName = input.value.trim();
-    if (!newName) {
-        showToast('El nombre no puede estar vacío', 'warning');
-        return;
-    }
-    try {
-        const response = await apiRaw(`/api/contacts/${contactId}/name`, {
-            method: 'PUT',
-            body: JSON.stringify({ display_name: newName }),
-        });
-        if (response.ok) {
-            input.dataset.original = newName;
-            input.readOnly = true;
-            card.querySelector('.contact-save-btns').classList.add('hidden');
-            // HIGH-02 (code review): al guardar el nombre, editContactName()
-            // habia ocultado el boton de alertas y solo cancelContactEdit() lo
-            // restauraba. El flujo feliz del guardado dejaba el 🔔 invisible
-            // hasta recargar. Mismo patron que cancelContactEdit: restaurarlo.
-            setCardBtnHidden(card, '.contact-edit-btn', false);
-            setCardBtnHidden(card, '.contact-alerts-btn', false);
-            setCardBtnHidden(card, '.contact-delete-btn', false);
-            showToast('Nombre actualizado', 'success');
-        } else {
-            const err = await response.json();
-            showToast(err.error || 'Error al guardar', 'error');
-        }
-    } catch (e) {
-        showToast('Error de conexión', 'error');
-    }
-}
-
-// 22.10-04 (F-20, D-04/D-25): +Nuevo Contacto DID paste dialog.
-// 22.12-14 (G-22.12-2-2): the dialog is now DID-only — the name field was
-// removed (rename stays on the contact itself via the existing PUT path), so
-// the create payload carries no name key and the server derives the stored
-// name itself (D-06 guard / DID-suffix default). Offline verifyUserId gate
-// first — zero network calls before local validation. Creation goes through
-// contactsApi (never raw api) on the Conexiones surface.
-function showAddContactDidModal() {
-    const modal = document.getElementById('add-contact-did-modal');
-    if (!modal) return;
-    const didEl = document.getElementById('add-contact-did');
-    const errEl = document.getElementById('add-contact-did-error');
-    if (didEl) didEl.value = '';
-    if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    if (didEl) didEl.focus();
-}
-
-async function submitAddContactDid() {
-    const didEl = document.getElementById('add-contact-did');
-    const errEl = document.getElementById('add-contact-did-error');
-    const fail = (msg) => {
-        if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
-        showToast(msg, 'error');
-    };
-    // 22.12-14: refresh the pre-check cache before merging — a stale list used
-    // to pre-warn (or worse, miss) a duplicate the server had already merged.
-    let contacts = (typeof lastContactsCache !== 'undefined' && lastContactsCache) || [];
-    try {
-        const fresh = await contactsApi.list();
-        if (Array.isArray(fresh)) {
-            setLastContactsCache(fresh);
-            contacts = fresh;
-        }
-    } catch (e) { /* refresh is best-effort; fall back to the cache */ }
-    let result;
-    try {
-        const rawDid = didEl ? didEl.value : '';
-        // 23.10-02 T2: un enlace de contacto (espejosync://contacto/...) lleva
-        // DID + nombre + server_url + tailcat_addr + tailcat_port; un DID suelto
-        // sigue yendo por el camino de Capa 1 sin cambios.
-        const linkData = parseContactLink(rawDid);
-        const did = linkData ? linkData.did : rawDid;
-        const displayName = linkData ? (linkData.name || '') : '';
-        result = await submitDidContact({
-            did,
-            displayName,
-            existingContacts: contacts,
-            createContact: (payload) => contactsApi.create(
-                payload.remote_user_id,
-                payload.display_name,
-                linkData ? linkData.tailcat_addr : payload.tailcat_addr,
-                payload.did,
-                linkData ? linkData.server_url : '',
-                linkData && linkData.tailcat_port ? parseInt(linkData.tailcat_port, 10) : 0
-            ),
-            inviteContact: async (created) => {
-                if (created && created.id) {
-                    try { await loadContacts(); } catch (e) { /* best effort */ }
-                }
-                // R3 (D-23.5-08): the backend delivers the contact request
-                // (best-effort, async) — never call the project-invite
-                // inviteContact() here: it requires an open project, so for
-                // DID-only adds it was a silent no-op whose swallowed error
-                // also defeated the dialog's honest-warning branch. Surface
-                // the backend's own verdict instead: 'deferred' means no
-                // reachable address is known yet.
-                if (created && created.delivery === 'deferred') {
-                    return {
-                        ok: false,
-                        delivered: false,
-                        message: 'Contacto guardado. Aún no hay una dirección alcanzable: la solicitud se enviará cuando el contacto aparezca en tu red; para otra red, añádelo con su enlace de servidor (incluye URL y túnel).',
-                    };
-                }
-                return { ok: true, delivered: true };
-            },
-        });
-    } catch (e) {
-        const msg = (e && e.data && e.data.error) || 'Error de conexión';
-        fail(msg);
-        return;
-    }
-    if (result.outcome === 'invalid') {
-        // D-24: rejected with message plus example, nothing stored.
-        fail(result.message);
-        return;
-    }
-    closeModal('add-contact-did-modal');
-    // 22.12-14: tone comes from the pure core (duplicate-merged is a notice,
-    // never an error) so the copy and its styling cannot drift apart.
-    showToast(result.message, result.tone || 'info');
-    try {
-        await loadContacts();
-    } catch (e) { /* repaint is best-effort */ }
-    // In server mode the dashboard owns the contact column; repaint it so a
-    // DID added from the +Nuevo menu is visible and can be invited.
-    if (serverMode) {
-        try { await loadServerDashboard(); } catch (e) { /* best-effort */ }
-    }
-}
-
-async function deleteContact(contactId) {
-    // La advertencia tiene que nombrar lo que se rompe de verdad, así que antes
-    // de preguntar se le piden al backend los proyectos que comparten.
-    let shared = null;
-    try {
-        const resp = await apiRaw('/api/contacts/' + contactId + '/shared-projects');
-        if (resp.ok) shared = await resp.json();
-    } catch (e) {
-        // Sin el listado la advertencia sigue siendo explícita, solo menos concreta.
-    }
-
-    const names = shared
-        ? [...(shared.my_projects_where_they_collaborate || []), ...(shared.their_projects_where_i_collaborate || [])].map(p => escapeHtml(p.name))
-        : [];
-    const affected = names.length ? ` Proyectos afectados: ${names.join(', ')}.` : '';
-
-    const confirmed = await confirmDangerous({
-        title: 'Eliminar contacto',
-        message: '¿Quieres eliminar este contacto de tu lista?',
-        step2Title: 'Confirmar eliminación',
-        step2Message: `Eliminar este contacto cortará la conexión con TODOS los proyectos remotos compartidos con él.${affected}`,
-        confirmLabel: 'Sí, eliminar',
-        cancelLabel: 'Cancelar',
-    });
-    if (!confirmed) return;
-
-    try {
-        const response = await apiRaw(`/api/contacts?id=${contactId}`, { method: 'DELETE' });
-        if (response.ok) {
-            // 22.12-13 (G-22.12-2-5): el backend devuelve ahora la verdad por
-            // superficie (proyectos remotos desvinculados, miembros revocados,
-            // invitaciones canceladas); se muestra SU mensaje en lugar de un
-            // texto de éxito fijo.
-            let msg = 'Contacto eliminado';
-            try {
-                const body = await response.json();
-                if (body && body.message) msg = body.message;
-            } catch (e) { /* sin cuerpo JSON: texto por defecto */ }
-            showToast(msg, 'success');
-            await loadContacts();
-        } else {
-            showToast('Error al eliminar', 'error');
-        }
-    } catch (e) {
-        showToast('Error de conexión', 'error');
-    }
-}
-
-// 23.4-04 (D-6.1): Mutual contact deletion with confirmation modal requiring typed input.
-async function deleteContactMutual(contactId) {
-    // Fetch contact details for the confirmation message
-    let contact = null;
-    try {
-        const contacts = (await apiRaw('/api/contacts/')).ok ? await (await apiRaw('/api/contacts/')).json() : [];
-        contact = contacts.find(c => c.id === contactId);
-    } catch (e) {
-        // Continue without contact details
-    }
-
-    const serverName = contact ? escapeHtml(contact.display_name || 'este servidor') : 'este contacto';
-    const hasServerUrl = contact && contact.server_url;
-
-    const confirmed = await ConfirmationModal.show(
-        `Eliminar contacto en AMBOS lados? Se borrarán los proyectos sincronizados.${hasServerUrl ? ' (Servidor: ' + serverName + ')' : ''}`,
-        { title: 'Eliminar contacto mutuo', confirmText: 'Eliminar', requireInput: 'ELIMINAR' }
-    );
-    if (!confirmed) return;
-
-    try {
-        const response = await apiRaw('/api/contacts?id=' + contactId, { method: 'DELETE' });
-        if (response.ok) {
-            let msg = 'Contacto y proyectos sincronizados eliminados';
-            try {
-                const body = await response.json();
-                if (body && body.message) msg = body.message;
-            } catch (e) { /* sin cuerpo JSON: texto por defecto */ }
-            showToast(msg, 'success');
-            await loadContacts();
-            await loadDashboard();
-            if (typeof loadServerDashboard === 'function') await loadServerDashboard();
-        } else {
-            showToast('Error al eliminar', 'error');
-        }
-    } catch (e) {
-        showToast('Error de conexión', 'error');
-    }
-}
 
 
 
@@ -6193,8 +5406,6 @@ window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal;
 window.updateProfile = updateProfile;
-window.logout = logout;
-window.lock = lock;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;
 
@@ -6216,25 +5427,13 @@ window.closeMobileUserMenu = closeMobileUserMenu;
 window.closeModal = closeModal;
 window.confirmShare = confirmShare;
 window.copyToClipboard = copyToClipboard;
-window.cancelContactEdit = cancelContactEdit;
-window.createUser = createUser;
-window.deleteContact = deleteContact;
-window.deleteContactMutual = deleteContactMutual;
-window.showAddContactDidModal = showAddContactDidModal;
-window.submitAddContactDid = submitAddContactDid;
 window.showAddServerModal = showAddServerModal;
 window.addServerFromLink = addServerFromLink;
 window.showServerShareModal = showServerShareModal;
 window.toggleServerShareOptIn = toggleServerShareOptIn;
 window.generateServerShareLink = generateServerShareLink;
 window.copyServerShareLink = copyServerShareLink;
-window.showContactShareModal = showContactShareModal;
-window.toggleContactShareOptIn = toggleContactShareOptIn;
-window.generateContactLink = generateContactLink;
-window.copyContactLink = copyContactLink;
-window.editContactName = editContactName;
 window.joinProjectWithToken = joinProjectWithToken;
-window.loadContacts = loadContacts;
 // 23.8-05: handler del botón "Reintentar" del panel de peticiones pendientes
 // (index.html usa onclick, que solo resuelve contra el scope global).
 window.renderPendingInboxEntries = renderPendingInboxEntries;
@@ -6249,7 +5448,6 @@ window.closePendingPanel = closePendingPanel;
 window.openParkingPanel = openParkingPanel;
 window.cancelParkingEntry = cancelParkingEntry;
 window.onCancel = onCancel;
-window.saveContactName = saveContactName;
 window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal;
@@ -6288,7 +5486,6 @@ window.changeRemoteLocation = changeRemoteLocation;
 window.decideAllIncoming = decideAllIncoming;
 window.decideIncoming = decideIncoming;
 window.deleteBackup = deleteBackup;
-window.deleteUser = deleteUser;
 window.downloadBackup = downloadBackup;
 window.downloadIncoming = downloadIncoming;
 window.pullRemoteChanges = pullRemoteChanges;

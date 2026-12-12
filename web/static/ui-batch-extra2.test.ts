@@ -12,6 +12,10 @@ import { forceSyncProject } from './features/projects/projects-dashboard.js';
 // TypeScript-flavoured detail.js (only esbuild's loader transpiles it);
 // the force-sync flow never opens detail rules, so stub that seam.
 vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+// 24.14-04: projects-dashboard now imports users-contacts.js, whose chain
+// reaches the TypeScript-flavoured ui/modal.js via ui/confirm; stub that
+// seam too (the force-sync flow never opens a modal here).
+vi.mock('./ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

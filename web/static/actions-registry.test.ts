@@ -81,11 +81,14 @@ describe('delegated data-action registry', () => {
 	// second dialog and not a settings shortcut. Slice the act_15 handler only,
 	// so a negative assertion cannot be satisfied by another handler's body.
 	it('Conectar opens the merged contact-share surface, not the settings shortcut', () => {
-		const idx = app.indexOf('["act_15"');
+		// 24.14-04: act_15 left the central registry with the users domain;
+		// its handler now lives in features/users/users-actions.js.
+		const usersActions = readFileSync(resolve(root, 'web/static/features/users/users-actions.js'), 'utf8');
+		const idx = usersActions.indexOf("['act_15'");
 		expect(idx).toBeGreaterThan(-1);
-		const next = app.indexOf('["act_16"', idx);
+		const next = usersActions.indexOf("['act_24'", idx);
 		expect(next).toBeGreaterThan(idx);
-		const block = app.slice(idx, next);
+		const block = usersActions.slice(idx, next);
 		expect(block, 'act_15 debe abrir la superficie de compartir contacto').toContain('showContactShareModal()');
 		expect(block, 'act_15 no debe abrir el modal de servidor').not.toContain('showServerShareModal()');
 		expect(block, 'act_15 no debe cambiar de pestaña').not.toContain('switchTab');

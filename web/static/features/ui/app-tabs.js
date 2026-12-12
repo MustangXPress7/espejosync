@@ -15,7 +15,8 @@
 // openTabs/activeTabId are only reassigned by this module, tabStates is only
 // mutated in place, so importers always see current values.
 import { currentProject, filesCurrentPath, setCurrentProject, setFilesCurrentPath, serverMode, lastContactsCache } from '../shell/app-state.js';
-import { loadDashboard, loadProjectTabData, loadRemoteProjectTabData, stopPingStatusPolling, shortContactDID, cancelParkingEntry } from '../projects/projects-dashboard.js';
+import { loadDashboard, loadProjectTabData, loadRemoteProjectTabData, stopPingStatusPolling, cancelParkingEntry } from '../projects/projects-dashboard.js';
+import { shortContactDID } from '../../ui/render-helpers.js';
 import {
     loadPendingInboxPanel as _loadPendingInboxPanel,
     startInboxPolling as _startInboxPolling,

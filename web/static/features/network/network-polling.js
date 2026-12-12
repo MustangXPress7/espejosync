@@ -15,14 +15,9 @@ import { renderRelay } from './relay.js';
 import { updateNetworkStatusIndicator, getLastUnifiedStatus, formatStatusLastCheck, paintSecurityWarnings } from './status.js';
 import { activeTabId } from '../ui/app-tabs.js';
 import { loadDashboard } from '../projects/projects-dashboard.js';
-
-// 24.14-04 Task 1 transitional bridge: loadContacts still lives in app.js
-// until Task 2 moves the users domain; it crosses via the pre-existing
-// window.loadContacts assignment (dies with that slice in Task 2).
-function loadContactsBridge() {
-    const w = (typeof window !== 'undefined') ? window : null;
-    return (w && typeof w.loadContacts === 'function') ? w.loadContacts() : Promise.resolve();
-}
+// 24.14-04 Task 2: the contacts loader now lives in the users domain and
+// is imported directly (the Task 1 window bridge died with its slice).
+import { loadContacts } from '../users/users-contacts.js';
 
 let readinessPollInterval = null;
 let networkStatusPollInterval = null;
@@ -139,7 +134,7 @@ export async function loadNetwork() {
 
 
     // 22.5-A1: load contacts in the Conexiones tab
-    loadContactsBridge();
+    loadContacts();
 
     // D-17: the role sync runs once at boot after the views are mounted, never
     // here. Re-running it from loadNetwork() repainted owner columns mid-flight.
