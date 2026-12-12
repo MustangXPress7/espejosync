@@ -23,6 +23,7 @@ import {
     NEUTRAL_SPEED,
     dismissed as transferDismissed,
     transferFailureCause,
+    sourceDisplayLabel,
 } from './features/sync/transfer-panel.js';
 // D-24.8-02 (wave 4): transfer actions extracted to their own module.
 // The imported pure actions receive their app.js dependencies via `transferDeps`
@@ -49,8 +50,24 @@ function transferActionDeps() {
 }
 // Wrappers keep the original (id) / (id, projectId) signatures used by both
 // inline onclick handlers and JS call sites; the extracted modules get deps.
-function pushRemoteChanges(id) { return _pushRemoteChanges(id, transferActionDeps()); }
-function pullRemoteChanges(id) { return _pullRemoteChanges(id, transferActionDeps()); }
+function pushRemoteChanges(id) {
+    const ctl = new AbortController();
+    transferAborts.set(String(id), ctl);
+    const deps = transferActionDeps();
+    deps.abortSignal = ctl.signal;
+    return _pushRemoteChanges(id, deps).finally(() => {
+        if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+    });
+}
+function pullRemoteChanges(id) {
+    const ctl = new AbortController();
+    transferAborts.set(String(id), ctl);
+    const deps = transferActionDeps();
+    deps.abortSignal = ctl.signal;
+    return _pullRemoteChanges(id, deps).finally(() => {
+        if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+    });
+}
 function restoreBackup(id, projectId) { return _restoreBackup(id, projectId, transferActionDeps()); }
 function downloadBackup(id) { return _downloadBackup(id, transferActionDeps()); }
 function deleteBackup(id, projectId) { return _deleteBackup(id, projectId, transferActionDeps()); }
@@ -994,6 +1011,14 @@ const DOM_ACTIONS = new Map([
         if (rawId != null && rawId !== '' && /^\d+$/.test(String(rawId))) {
             const parsedId = Number.parseInt(String(rawId), 10);
             if (Number.isInteger(parsedId)) id = parsedId;
+        }
+
+        if (op === 'cancel') {
+            // `data-id` puede ser una clave compuesta (id|source|direction|session_id);
+            // cancelTransfer la resuelve contra transferStore.state.
+            if (rawId == null || rawId === '') return;
+            cancelTransfer(rawId, transferActionDeps());
+            return;
         }
 
         if (op === 'toggle') {
@@ -4681,6 +4706,10 @@ const transferStore = {
 
 // Toast subscriber: renders from the shared state. It never fetches.
 let activeToastTransferId = null;
+// Abort controllers for in-flight push/pull/upload transfers, keyed by
+// transferStore key (rpId or compound id|source|direction|session_id).
+// Lets close-guard and per-row cancel interrupt real requests.
+const transferAborts = new Map();
 
 function renderTransferToastState(state) {
     const toast = document.getElementById('transfer-toast');
@@ -4722,6 +4751,187 @@ function hideTransferToast(id, transferResult = null, phase = null) {
     renderTransferPanelState(transferStore.state);
     return Promise.resolve();
 }
+
+// Interrumpe una transferencia en curso de forma honesta:
+// 1. Petición en vuelo (push/pull/upload): aborta el AbortController local.
+// 2. Entrada aparcada (parked): cancelación real vía POST /api/parking/cancel.
+// 3. Sin medio de interrupción: avisa honestamente que el servidor sigue
+//    ejecutando la transferencia (sin inventar éxito). No hay toast de éxito.
+function cancelTransfer(key, deps) {
+    const k = String(key);
+    const st = transferStore.state[k];
+    if (!st) {
+        if (deps.showToast) deps.showToast('No se encontró la transferencia', 'error');
+        return;
+    }
+    const ctl = transferAborts.get(k);
+    if (ctl && !ctl.signal.aborted) {
+        ctl.abort();
+        transferAborts.delete(k);
+        if (deps.showToast) deps.showToast('Transferencia interrumpida', 'info');
+        renderTransferPanelState(transferStore.state);
+        return;
+    }
+    if (st.parked) {
+        const parkingId = /^\d+$/.test(k) ? Number(k) : (st.rpId != null ? Number(st.rpId) : null);
+        if (Number.isFinite(parkingId) && parkingId > 0) {
+            cancelParkingEntry(parkingId, st.source || '');
+            renderTransferPanelState(transferStore.state);
+            return;
+        }
+    }
+    if (deps.showToast) deps.showToast('No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.', 'warning');
+}
+
+// ==== Guardia de cierre: transferencias activas con bytes en vuelo ====
+
+// Mensaje de confirmación al cerrar con transferencias en curso (español).
+const CLOSE_GUARD_MESSAGE = 'Hay transferencias en curso. Si cierras, se intentará interrumpirlas. ¿Cerrar?';
+
+// Devuelve solo las transferencias con bytes en vuelo que un cierre interrumpiría:
+// subida/bajada real (phase push|pull|upload|download, active === true) con
+// evidencia real de progreso (bytes > 0, ya se vio active, o hay resultado de acción).
+// Nunca: parked/applied/rejected/expired/completado/fallido/dismissed/idle,
+// aunque active sea true o la fase sea push|pull.
+function activeTransfersForClose(state) {
+    const source = state && typeof state === 'object' ? state : {};
+    const out = [];
+    const NON_BYTE_STATUSES = new Set([
+        'parked', 'applied', 'rejected', 'expired', 'completado', 'fallido', 'dismissed', 'idle',
+    ]);
+    for (const [key, st] of Object.entries(source)) {
+        if (!st || st.active !== true) continue;
+        if (typeof st.status === 'string' && NON_BYTE_STATUSES.has(st.status)) continue;
+        const phase = st.phase;
+        if (phase !== 'push' && phase !== 'pull' && phase !== 'upload' && phase !== 'download') continue;
+        const hasEvidence = (Number(st.bytes) || 0) > 0 || Boolean(st.sawActive) || Boolean(st.actionResult);
+        if (!hasEvidence) continue;
+        out.push({
+            id: key,
+            rpId: st.rpId,
+            source: st.source || '',
+            direction: st.direction || '',
+            session_id: st.session_id || '',
+            phase,
+            project_name: st.project_name || '',
+            parked: Boolean(st.parked),
+        });
+    }
+    return out;
+}
+
+function buildCloseGuardMessage(active) {
+    const up = active.filter(t => t.direction === 'subiendo' || t.phase === 'push' || t.phase === 'upload').length;
+    const down = active.filter(t => t.direction === 'bajando' || t.phase === 'pull' || t.phase === 'download').length;
+    let msg = CLOSE_GUARD_MESSAGE;
+    if (up || down) {
+        msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentará interrumpirlas. ¿Cerrar?`;
+    }
+    return msg;
+}
+
+// Interrumpe cada transferencia activa de forma honesta. `deps` se inyecta para
+// poder probar la lógica sin tocar el DOM ni la red (INV-12: no se afirma éxito
+// sin acierto real; si no se puede interrumpir, se avisa honestamente).
+function interruptTransfers(active, deps) {
+    const { abortTransfer, cancelParkingEntry, showToast } = deps || {};
+    for (const t of active) {
+        const key = String(t.id);
+        let interrupted = false;
+        if (abortTransfer) {
+            try { interrupted = Boolean(abortTransfer(key)); } catch (_) { interrupted = false; }
+        }
+        if (interrupted) continue;
+        if (cancelParkingEntry && t.parked) {
+            try { cancelParkingEntry(t.rpId || key, t.source || ''); } catch (_) { /* best effort */ }
+            continue;
+        }
+        if (showToast) showToast('No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.', 'warning');
+    }
+}
+
+// Pide confirmación al usuario antes de cerrar. Devuelve promesa que resuelve
+// true si se puede proceder al cierre, false si el usuario cancela (sin toast,
+// app + transferencias intactas).
+function requestAppClose(message, deps) {
+    const { state, ConfirmationModal, interrupt, cancelParkingEntry, showToast } = deps || {};
+    const active = activeTransfersForClose(state);
+    if (!active || active.length === 0) return Promise.resolve(true);
+    return ConfirmationModal.show(message || buildCloseGuardMessage(active), {
+        title: 'Cerrar con transferencias en curso',
+        confirmText: 'Cerrar e interrumpir',
+        cancelText: 'Cancelar',
+        variant: 'danger',
+    }).then((ok) => {
+        if (!ok) return false;   // Cancelar: app + transferencias sin cambios, sin toast
+        interrupt(active, {
+            abortTransfer: (key) => {
+                const ctl = transferAborts.get(key);
+                if (ctl && !ctl.signal.aborted) {
+                    ctl.abort();
+                    transferAborts.delete(key);
+                    return true;
+                }
+                return false;
+            },
+            cancelParkingEntry,
+            showToast,
+        });
+        return true;
+    });
+}
+
+// Intento sincrónico de cierre (beforeunload/pagehide): no hay promesa que
+// esperar, solo se abortan las peticiones en vuelo y se avisa al navegador.
+function guardCloseIntent() {
+    const active = activeTransfersForClose(transferStore.state);
+    if (!active || active.length === 0) return;
+    for (const t of active) {
+        const ctl = transferAborts.get(String(t.id));
+        if (ctl && !ctl.signal.aborted) ctl.abort();
+    }
+}
+
+// Cierre controlado de la app: guardia + confirmación + window.close cuando
+// el usuario acepta. Se expone para los caminos de cierre controlados.
+function closeApp() {
+    return requestAppClose(CLOSE_GUARD_MESSAGE, {
+        state: transferStore.state,
+        ConfirmationModal,
+        interrupt: (active, d) => interruptTransfers(active, {
+            abortTransfer: (key) => {
+                const ctl = transferAborts.get(key);
+                if (ctl && !ctl.signal.aborted) {
+                    ctl.abort();
+                    transferAborts.delete(key);
+                    return true;
+                }
+                return false;
+            },
+            cancelParkingEntry: (id, source) => cancelParkingEntry(id, source),
+            showToast,
+        }),
+    }).then((ok) => {
+        if (ok) window.close();
+        return ok;
+    });
+}
+window.closeApp = closeApp;
+
+// beforeunload: el navegador muestra su propio diálogo; si el usuario se queda,
+// la página no se descarga. Si se va, se intentó abortar las peticiones en vuelo.
+window.addEventListener('beforeunload', (e) => {
+    if (activeTransfersForClose(transferStore.state).length === 0) return;
+    const message = CLOSE_GUARD_MESSAGE;
+    e.returnValue = message;
+    e.preventDefault();
+    return message;
+});
+
+// pagehide: fallback cuando el navegador no permite bloquear la descarga.
+window.addEventListener('pagehide', () => {
+    guardCloseIntent();
+});
 
 function setTransferBar(pct, phase) {
     const fill = document.getElementById('transfer-bar-fill');
@@ -4944,6 +5154,25 @@ function updateTransferPanelRow(li, row) {
     li.querySelector('.transfer-panel-direction').textContent = panelDirectionText(row.direction);
     li.querySelector('.transfer-panel-row-status').textContent = panelStatusLabel(row.status);
 
+    // Origen de la transferencia (servidor / bridge / sync / bandeja / carga / descarga)
+    // cuando el backend lo reporta; nunca una ruta absoluta ni dato inventado.
+    const sourceEl = li.querySelector('.transfer-panel-source');
+    if (row.source) {
+        if (!sourceEl) {
+            const s = document.createElement('span');
+            s.className = 'transfer-panel-source';
+            const head = li.querySelector('.transfer-panel-row-head');
+            if (head) head.appendChild(s);
+        }
+        li.querySelector('.transfer-panel-source').textContent = sourceDisplayLabel(row.source);
+    } else if (sourceEl) {
+        sourceEl.remove();
+    }
+    if (row.session_id) {
+        li.setAttribute('title', `Transferencia ${row.id} · sesión ${row.session_id}`);
+        li.setAttribute('aria-label', `${row.name} · ${panelDirectionText(row.direction)} · ${panelStatusLabel(row.status)}`);
+    }
+
     const progress = li.querySelector('.transfer-panel-progress');
     progress.max = 100;
     progress.setAttribute('max', '100');
@@ -5055,6 +5284,51 @@ function updateTransferPanelRow(li, row) {
         dismiss.textContent = 'Ocultar aviso';
         dismiss.setAttribute('aria-label', `Ocultar aviso de ${row.name}`);
         dismiss.title = 'Ocultar este aviso; no borra datos.';
+    }
+
+    // Interrumpir: sólo para transferencias activas con bytes en vuelo y un
+    // medio real de interrupción (petición en vuelo o entrada aparcada).
+    // INV-13: cuando no hay medio, el botón se renderiza deshabilitado con
+    // motivo, nunca se oculta silenciosamente ni se promete lo que no se cumple.
+    let cancelBtn = actions ? actions.querySelector('.transfer-panel-cancel') : null;
+    const byteStatuses = ['subiendo', 'bajando', 'reintentando', 'iniciando'];
+    const renderCancel = row.active === true && byteStatuses.includes(row.status);
+    const cancellable = renderCancel && (transferAborts.has(String(row.id)) || row.parked);
+    if (renderCancel && !cancelBtn) {
+        cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'transfer-panel-cancel';
+        actions.appendChild(cancelBtn);
+    } else if (!renderCancel && cancelBtn) {
+        cancelBtn.remove();
+        cancelBtn = null;
+    }
+    if (cancelBtn) {
+        cancelBtn.dataset.action = 'act_136';
+        cancelBtn.dataset.op = 'cancel';
+        cancelBtn.dataset.id = idText;
+        cancelBtn.textContent = 'Interrumpir';
+        cancelBtn.setAttribute('aria-label', `Interrumpir transferencia de ${row.name}`);
+        cancelBtn.disabled = !cancellable;
+        cancelBtn.title = cancellable
+            ? 'Interrumpir esta transferencia'
+            : 'No se puede interrumpir esta transferencia desde aquí.';
+        if (!cancellable) {
+            const reasonId = `transfer-cancel-reason-${idKey}`;
+            let reason = actions.querySelector('.transfer-panel-cancel-reason');
+            if (!reason) {
+                reason = document.createElement('span');
+                reason.className = 'transfer-panel-cancel-reason';
+                actions.appendChild(reason);
+            }
+            reason.id = reasonId;
+            reason.textContent = cancelBtn.title;
+            cancelBtn.setAttribute('aria-describedby', reasonId);
+        } else {
+            const reason = actions.querySelector('.transfer-panel-cancel-reason');
+            if (reason) reason.remove();
+            cancelBtn.removeAttribute('aria-describedby');
+        }
     }
 
     // 24.5-GAP: a finished transfer can be removed for real (row + status),
@@ -6308,6 +6582,28 @@ async function doRelocate(location) {
             const data = await resp.json().catch(() => ({}));
             if (data.storage_path) currentProject.storage_path = data.storage_path;
         }
+        // Guardia de cierre: nunca se cierra con transferencias activas sin
+        // confirmación, ni siquiera en el flujo de relocación. Cuando no hay
+        // transferencias activas no hay segundo aviso (la advertencia de
+        // relocación ya se mostró).
+        const mayClose = await requestAppClose(CLOSE_GUARD_MESSAGE, {
+            state: transferStore.state,
+            ConfirmationModal,
+            interrupt: (active, d) => interruptTransfers(active, {
+                abortTransfer: (key) => {
+                    const ctl = transferAborts.get(key);
+                    if (ctl && !ctl.signal.aborted) {
+                        ctl.abort();
+                        transferAborts.delete(key);
+                        return true;
+                    }
+                    return false;
+                },
+                cancelParkingEntry: (id, source) => cancelParkingEntry(id, source),
+                showToast,
+            }),
+        });
+        if (!mayClose) return;   // el usuario canceló: la app no se cierra
         // Fire-and-forget: the server answers 200 first and exits right
         // after, so the fetch racing the shutdown may reject — either way
         // the app is closing as warned.

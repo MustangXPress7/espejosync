@@ -496,6 +496,23 @@ func Run(srv *server.Server, dashboardURL string, minimized bool, webFS embed.FS
 		onExit: func() error {
 			return srv.Stop()
 		},
+		// Guardia de cierre del bandeja: "Salir" pide confirmación antes de
+		// detener el servidor, para no matar el proceso (y cualquier transferencia
+		// en curso) sin que el usuario lo haya pedido explícitamente.
+		confirmExit: func() (bool, error) {
+			text := "Hay transferencias en curso. Si sales, se detendrá el servidor y cualquier transferencia en curso. ¿Salir de EspejoSync?"
+			caption := "Salir de EspejoSync"
+			textPtr, err := windows.UTF16PtrFromString(text)
+			if err != nil {
+				return false, err
+			}
+			captionPtr, err := windows.UTF16PtrFromString(caption)
+			if err != nil {
+				return false, err
+			}
+			ret, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(textPtr)), uintptr(unsafe.Pointer(captionPtr)), mbYesNo|mbIconQuestion)
+			return ret == idYes, nil
+		},
 		checkUpdates: func(ctx context.Context) (server.UpdateInfo, error) {
 			if strings.TrimSpace(manifestURL) == "" {
 				return server.UpdateInfo{}, fmt.Errorf("URL de manifiesto no configurada")

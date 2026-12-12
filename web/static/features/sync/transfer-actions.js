@@ -18,7 +18,7 @@ export async function pushRemoteChanges(id, deps) {
     let transferResult = null;
     try {
         const changes = await deps.collectLocalChanges(id);
-        const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: 'POST', timeout: 0 });
+        const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: 'POST', timeout: 0, signal: deps.abortSignal });
 
         if (pushResp.ok) {
             const data = await pushResp.json().catch(() => ({}));
@@ -59,7 +59,7 @@ export async function pullRemoteChanges(id, deps) {
     deps.showTransferToast(id, 'pull');
     let transferResult = null;
     try {
-        const resp = await deps.api(`/api/remote-projects/pull?id=${id}&force=1`, { method: 'POST', timeout: 0 });
+        const resp = await deps.api(`/api/remote-projects/pull?id=${id}&force=1`, { method: 'POST', timeout: 0, signal: deps.abortSignal });
         if (resp.ok) {
             transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: 'pull' };
             const data = await resp.json();

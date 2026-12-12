@@ -82,6 +82,10 @@ type loopConfig struct {
 	url           string
 	snapshot      func() trayState
 	onExit        func() error
+	// confirmExit, cuando no es nil, se consulta antes de salir por "Salir".
+	// Devuelve false (o error) para abortar la salida y seguir ejecutando;
+	// así la guardia de cierre protege el proceso aunque el usuario pulse Salir.
+	confirmExit   func() (bool, error)
 	checkUpdates  func(ctx context.Context) (server.UpdateInfo, error)
 	applyUpdate   func(ctx context.Context, info server.UpdateInfo) error
 	confirmUpdate func(info server.UpdateInfo) bool
@@ -167,6 +171,15 @@ func runLoop(be backend, cfg loopConfig) error {
 					}
 				}()
 			case actionExit:
+				// Guardia de cierre: si el usuario pide Salir y hay una confirmExit
+				// definida, se consulta antes de detener el servidor. Un `false` (o error)
+				// aborta la salida y el bucle de mensajes sigue ejecutando.
+				if cfg.confirmExit != nil {
+					proceed, err := cfg.confirmExit()
+					if err != nil || !proceed {
+						continue
+					}
+				}
 				if err := be.notify(nimDelete, "", false); err != nil {
 					return err
 				}

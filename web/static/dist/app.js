@@ -2806,8 +2806,18 @@ var STATUS_LABELS = {
   subiendo: "subiendo",
   bajando: "bajando",
   reintentando: "reintentando",
+  iniciando: "iniciando",
   completado: "completado",
   fallido: "fallido",
+  // Estados terminales o sin bytes en vuelo: nunca se renderizan como
+  // transferencia activa (subiendo/bajando). `parked`/`applied` no son
+  // `completado`/`fallido` y no se confunden con ellos (INV-12).
+  parked: "parked",
+  applied: "applied",
+  rejected: "rejected",
+  expired: "expired",
+  dismissed: "dismissed",
+  idle: "idle",
   neutral: "sin estado"
 };
 var NEUTRAL_SPEED = "\u2014";
@@ -3149,11 +3159,28 @@ function resolveRowStatus(status, activity, actionResult) {
   if (status === "completado") return result("completado");
   if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
   if (status === "neutral") return result("neutral");
+  if (status === "iniciando") return result("iniciando");
+  if (status === "parked") return result("parked");
+  if (status === "applied") return result("applied");
+  if (status === "rejected") return result("rejected");
+  if (status === "expired") return result("expired");
+  if (status === "dismissed") return result("dismissed");
+  if (status === "idle") return result("idle");
   const st = status && typeof status === "object" ? status : { phase: status };
   const phase = st.phase;
   const phaseSupported2 = phase === PUSH_PHASE || phase === PULL_PHASE;
   const phaseExplicitlyUnsupported = phase != null && phase !== "" && !phaseSupported2;
   const relevantActivity = activityList(activity);
+  const TERMINAL_STATUSES = /* @__PURE__ */ new Set([
+    "iniciando",
+    "parked",
+    "applied",
+    "rejected",
+    "expired",
+    "dismissed",
+    "idle"
+  ]);
+  if (typeof st.status === "string" && TERMINAL_STATUSES.has(st.status)) return result(st.status);
   if (phaseExplicitlyUnsupported) return result("neutral");
   if (st.active === true) {
     if (!phaseSupported2) return result("neutral");
@@ -3221,39 +3248,91 @@ function buildTransferRows(state, projects2, activity, dismissedSet) {
   for (const [rpKey, st] of Object.entries(source)) {
     if (!st) continue;
     if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
-    const rpId = /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey;
-    const phase = st.phase;
+    const parsed = parseTransferStoreKey(rpKey);
+    const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
+    const src = parsed.source || st.source || "";
+    const dirRaw = parsed.direction || st.direction || "";
+    const sessionID = parsed.session_id || st.session_id || "";
+    let phase = st.phase;
+    if (!phase && dirRaw === "upload") phase = PUSH_PHASE;
+    else if (!phase && dirRaw === "download") phase = PULL_PHASE;
     let direction = "neutral";
-    if (phase === PUSH_PHASE) direction = "subiendo";
-    else if (phase === PULL_PHASE) direction = "bajando";
+    if (phase === PUSH_PHASE || dirRaw === "push" || dirRaw === "upload") direction = "subiendo";
+    else if (phase === PULL_PHASE || dirRaw === "pull" || dirRaw === "download") direction = "bajando";
     const bytes = toFiniteNumber(st.bytes);
     const total = toFiniteNumber(st.total);
     const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
-    const name = projectNameFor(rpKey, projects2);
-    const scopedActivity = activityForRp(activity, rpKey, name);
+    const name = st.project_name || projectNameFor(parsed.rpId, projects2) || "";
+    const scopedActivity = activityForRp(activity, parsed.rpId, name);
     const actionResult = st.actionResult || st.action_result || null;
     const resolved = resolveRowStatus(st, scopedActivity, actionResult);
     if (st.active === false && resolved.status === "completado") {
     }
     const renderedStatus = resolved.status;
     const renderedCause = resolved.cause;
+    const isActive = st.active === true;
+    const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
+      "parked",
+      "applied",
+      "rejected",
+      "expired",
+      "completado",
+      "fallido",
+      "dismissed",
+      "idle"
+    ]);
+    const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
     rows.push({
+      id: rpKey,
       rpId,
       name,
+      source: src,
       direction,
+      // 'subiendo' | 'bajando' | 'neutral'; dirección cruda en session metadata no se inventa
+      session_id: sessionID,
+      transport: st.transport || "",
+      project_name: name,
+      origin: st.origin || "",
+      destination: st.destination || "",
+      server: st.server || "",
+      kind: st.kind || "",
+      staged: Boolean(st.staged),
+      parked: Boolean(st.parked),
+      real_ack: Boolean(st.real_ack),
       bytes,
       total,
       pct,
-      speed: sampleTransferSpeed(rpKey, st),
+      speed: activeByteTransfer ? sampleTransferSpeed(rpKey, st) : NEUTRAL_SPEED,
       status: renderedStatus,
       cause: renderedCause,
-      phase: phaseSupported(phase) ? phase : null
+      phase: phaseSupported(phase) ? phase : null,
+      active: isActive
     });
   }
   return rows;
 }
 function phaseSupported(phase) {
   return phase === PUSH_PHASE || phase === PULL_PHASE;
+}
+function parseTransferStoreKey(key) {
+  const parts = String(key).split("|");
+  return {
+    rpId: parts[0],
+    source: parts[1] || "",
+    direction: parts[2] || "",
+    session_id: parts[3] || ""
+  };
+}
+function sourceDisplayLabel(source) {
+  const labels = {
+    server_push: "servidor",
+    bridge: "bridge",
+    sync: "sync",
+    inbox: "bandeja",
+    upload: "carga",
+    download: "descarga"
+  };
+  return labels[source] || source;
 }
 function formatSpeed(current, previous, nowMs) {
   void nowMs;
@@ -3368,7 +3447,7 @@ async function pushRemoteChanges(id, deps) {
   let transferResult = null;
   try {
     const changes = await deps.collectLocalChanges(id);
-    const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0 });
+    const pushResp = await deps.api(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: deps.abortSignal });
     if (pushResp.ok) {
       const data = await pushResp.json().catch(() => ({}));
       const count = data.count != null ? data.count : changes ? changes.length : 0;
@@ -3404,7 +3483,7 @@ async function pullRemoteChanges(id, deps) {
   deps.showTransferToast(id, "pull");
   let transferResult = null;
   try {
-    const resp = await deps.api(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0 });
+    const resp = await deps.api(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0, signal: deps.abortSignal });
     if (resp.ok) {
       transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
       const data = await resp.json();
@@ -5148,10 +5227,22 @@ function transferActionDeps() {
   };
 }
 function pushRemoteChanges2(id) {
-  return pushRemoteChanges(id, transferActionDeps());
+  const ctl = new AbortController();
+  transferAborts.set(String(id), ctl);
+  const deps = transferActionDeps();
+  deps.abortSignal = ctl.signal;
+  return pushRemoteChanges(id, deps).finally(() => {
+    if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+  });
 }
 function pullRemoteChanges2(id) {
-  return pullRemoteChanges(id, transferActionDeps());
+  const ctl = new AbortController();
+  transferAborts.set(String(id), ctl);
+  const deps = transferActionDeps();
+  deps.abortSignal = ctl.signal;
+  return pullRemoteChanges(id, deps).finally(() => {
+    if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+  });
 }
 function restoreBackup2(id, projectId) {
   return restoreBackup(id, projectId, transferActionDeps());
@@ -5926,6 +6017,11 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     if (rawId != null && rawId !== "" && /^\d+$/.test(String(rawId))) {
       const parsedId = Number.parseInt(String(rawId), 10);
       if (Number.isInteger(parsedId)) id = parsedId;
+    }
+    if (op === "cancel") {
+      if (rawId == null || rawId === "") return;
+      cancelTransfer(rawId, transferActionDeps());
+      return;
     }
     if (op === "toggle") {
       const expanded = btn.getAttribute("aria-expanded") === "true";
@@ -9007,6 +9103,7 @@ var transferStore = {
   }
 };
 var activeToastTransferId = null;
+var transferAborts = /* @__PURE__ */ new Map();
 function renderTransferToastState(state) {
   const toast = document.getElementById("transfer-toast");
   if (!toast || activeToastTransferId === null) return;
@@ -9045,6 +9142,165 @@ function hideTransferToast(id, transferResult = null, phase = null) {
   renderTransferPanelState(transferStore.state);
   return Promise.resolve();
 }
+function cancelTransfer(key, deps) {
+  const k = String(key);
+  const st = transferStore.state[k];
+  if (!st) {
+    if (deps.showToast) deps.showToast("No se encontr\xF3 la transferencia", "error");
+    return;
+  }
+  const ctl = transferAborts.get(k);
+  if (ctl && !ctl.signal.aborted) {
+    ctl.abort();
+    transferAborts.delete(k);
+    if (deps.showToast) deps.showToast("Transferencia interrumpida", "info");
+    renderTransferPanelState(transferStore.state);
+    return;
+  }
+  if (st.parked) {
+    const parkingId = /^\d+$/.test(k) ? Number(k) : st.rpId != null ? Number(st.rpId) : null;
+    if (Number.isFinite(parkingId) && parkingId > 0) {
+      cancelParkingEntry2(parkingId, st.source || "");
+      renderTransferPanelState(transferStore.state);
+      return;
+    }
+  }
+  if (deps.showToast) deps.showToast("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+}
+var CLOSE_GUARD_MESSAGE = "Hay transferencias en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?";
+function activeTransfersForClose(state) {
+  const source = state && typeof state === "object" ? state : {};
+  const out = [];
+  const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
+    "parked",
+    "applied",
+    "rejected",
+    "expired",
+    "completado",
+    "fallido",
+    "dismissed",
+    "idle"
+  ]);
+  for (const [key, st] of Object.entries(source)) {
+    if (!st || st.active !== true) continue;
+    if (typeof st.status === "string" && NON_BYTE_STATUSES.has(st.status)) continue;
+    const phase = st.phase;
+    if (phase !== "push" && phase !== "pull" && phase !== "upload" && phase !== "download") continue;
+    const hasEvidence = (Number(st.bytes) || 0) > 0 || Boolean(st.sawActive) || Boolean(st.actionResult);
+    if (!hasEvidence) continue;
+    out.push({
+      id: key,
+      rpId: st.rpId,
+      source: st.source || "",
+      direction: st.direction || "",
+      session_id: st.session_id || "",
+      phase,
+      project_name: st.project_name || "",
+      parked: Boolean(st.parked)
+    });
+  }
+  return out;
+}
+function buildCloseGuardMessage(active) {
+  const up = active.filter((t) => t.direction === "subiendo" || t.phase === "push" || t.phase === "upload").length;
+  const down = active.filter((t) => t.direction === "bajando" || t.phase === "pull" || t.phase === "download").length;
+  let msg = CLOSE_GUARD_MESSAGE;
+  if (up || down) {
+    msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?`;
+  }
+  return msg;
+}
+function interruptTransfers(active, deps) {
+  const { abortTransfer, cancelParkingEntry: cancelParkingEntry3, showToast: showToast3 } = deps || {};
+  for (const t of active) {
+    const key = String(t.id);
+    let interrupted = false;
+    if (abortTransfer) {
+      try {
+        interrupted = Boolean(abortTransfer(key));
+      } catch (_) {
+        interrupted = false;
+      }
+    }
+    if (interrupted) continue;
+    if (cancelParkingEntry3 && t.parked) {
+      try {
+        cancelParkingEntry3(t.rpId || key, t.source || "");
+      } catch (_) {
+      }
+      continue;
+    }
+    if (showToast3) showToast3("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+  }
+}
+function requestAppClose(message, deps) {
+  const { state, ConfirmationModal: ConfirmationModal2, interrupt, cancelParkingEntry: cancelParkingEntry3, showToast: showToast3 } = deps || {};
+  const active = activeTransfersForClose(state);
+  if (!active || active.length === 0) return Promise.resolve(true);
+  return ConfirmationModal2.show(message || buildCloseGuardMessage(active), {
+    title: "Cerrar con transferencias en curso",
+    confirmText: "Cerrar e interrumpir",
+    cancelText: "Cancelar",
+    variant: "danger"
+  }).then((ok) => {
+    if (!ok) return false;
+    interrupt(active, {
+      abortTransfer: (key) => {
+        const ctl = transferAborts.get(key);
+        if (ctl && !ctl.signal.aborted) {
+          ctl.abort();
+          transferAborts.delete(key);
+          return true;
+        }
+        return false;
+      },
+      cancelParkingEntry: cancelParkingEntry3,
+      showToast: showToast3
+    });
+    return true;
+  });
+}
+function guardCloseIntent() {
+  const active = activeTransfersForClose(transferStore.state);
+  if (!active || active.length === 0) return;
+  for (const t of active) {
+    const ctl = transferAborts.get(String(t.id));
+    if (ctl && !ctl.signal.aborted) ctl.abort();
+  }
+}
+function closeApp() {
+  return requestAppClose(CLOSE_GUARD_MESSAGE, {
+    state: transferStore.state,
+    ConfirmationModal,
+    interrupt: (active, d) => interruptTransfers(active, {
+      abortTransfer: (key) => {
+        const ctl = transferAborts.get(key);
+        if (ctl && !ctl.signal.aborted) {
+          ctl.abort();
+          transferAborts.delete(key);
+          return true;
+        }
+        return false;
+      },
+      cancelParkingEntry: (id, source) => cancelParkingEntry2(id, source),
+      showToast: showToast2
+    })
+  }).then((ok) => {
+    if (ok) window.close();
+    return ok;
+  });
+}
+window.closeApp = closeApp;
+window.addEventListener("beforeunload", (e) => {
+  if (activeTransfersForClose(transferStore.state).length === 0) return;
+  const message = CLOSE_GUARD_MESSAGE;
+  e.returnValue = message;
+  e.preventDefault();
+  return message;
+});
+window.addEventListener("pagehide", () => {
+  guardCloseIntent();
+});
 function setTransferBar(pct, phase) {
   const fill = document.getElementById("transfer-bar-fill");
   if (!fill) return;
@@ -9225,6 +9481,22 @@ function updateTransferPanelRow(li, row) {
   li.querySelector(".transfer-panel-name").textContent = row.name == null ? "" : String(row.name);
   li.querySelector(".transfer-panel-direction").textContent = panelDirectionText(row.direction);
   li.querySelector(".transfer-panel-row-status").textContent = panelStatusLabel(row.status);
+  const sourceEl = li.querySelector(".transfer-panel-source");
+  if (row.source) {
+    if (!sourceEl) {
+      const s = document.createElement("span");
+      s.className = "transfer-panel-source";
+      const head = li.querySelector(".transfer-panel-row-head");
+      if (head) head.appendChild(s);
+    }
+    li.querySelector(".transfer-panel-source").textContent = sourceDisplayLabel(row.source);
+  } else if (sourceEl) {
+    sourceEl.remove();
+  }
+  if (row.session_id) {
+    li.setAttribute("title", `Transferencia ${row.id} \xB7 sesi\xF3n ${row.session_id}`);
+    li.setAttribute("aria-label", `${row.name} \xB7 ${panelDirectionText(row.direction)} \xB7 ${panelStatusLabel(row.status)}`);
+  }
   const progress = li.querySelector(".transfer-panel-progress");
   progress.max = 100;
   progress.setAttribute("max", "100");
@@ -9327,6 +9599,44 @@ function updateTransferPanelRow(li, row) {
     dismiss.textContent = "Ocultar aviso";
     dismiss.setAttribute("aria-label", `Ocultar aviso de ${row.name}`);
     dismiss.title = "Ocultar este aviso; no borra datos.";
+  }
+  let cancelBtn = actions ? actions.querySelector(".transfer-panel-cancel") : null;
+  const byteStatuses = ["subiendo", "bajando", "reintentando", "iniciando"];
+  const renderCancel = row.active === true && byteStatuses.includes(row.status);
+  const cancellable = renderCancel && (transferAborts.has(String(row.id)) || row.parked);
+  if (renderCancel && !cancelBtn) {
+    cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "transfer-panel-cancel";
+    actions.appendChild(cancelBtn);
+  } else if (!renderCancel && cancelBtn) {
+    cancelBtn.remove();
+    cancelBtn = null;
+  }
+  if (cancelBtn) {
+    cancelBtn.dataset.action = "act_136";
+    cancelBtn.dataset.op = "cancel";
+    cancelBtn.dataset.id = idText;
+    cancelBtn.textContent = "Interrumpir";
+    cancelBtn.setAttribute("aria-label", `Interrumpir transferencia de ${row.name}`);
+    cancelBtn.disabled = !cancellable;
+    cancelBtn.title = cancellable ? "Interrumpir esta transferencia" : "No se puede interrumpir esta transferencia desde aqu\xED.";
+    if (!cancellable) {
+      const reasonId = `transfer-cancel-reason-${idKey}`;
+      let reason2 = actions.querySelector(".transfer-panel-cancel-reason");
+      if (!reason2) {
+        reason2 = document.createElement("span");
+        reason2.className = "transfer-panel-cancel-reason";
+        actions.appendChild(reason2);
+      }
+      reason2.id = reasonId;
+      reason2.textContent = cancelBtn.title;
+      cancelBtn.setAttribute("aria-describedby", reasonId);
+    } else {
+      const reason2 = actions.querySelector(".transfer-panel-cancel-reason");
+      if (reason2) reason2.remove();
+      cancelBtn.removeAttribute("aria-describedby");
+    }
   }
   let clearBtn = actions ? actions.querySelector(".transfer-panel-clear") : null;
   const renderClear = row.status === "completado" || row.status === "fallido";
@@ -10364,6 +10674,24 @@ async function doRelocate(location2) {
       const data = await resp.json().catch(() => ({}));
       if (data.storage_path) currentProject.storage_path = data.storage_path;
     }
+    const mayClose = await requestAppClose(CLOSE_GUARD_MESSAGE, {
+      state: transferStore.state,
+      ConfirmationModal,
+      interrupt: (active, d) => interruptTransfers(active, {
+        abortTransfer: (key) => {
+          const ctl = transferAborts.get(key);
+          if (ctl && !ctl.signal.aborted) {
+            ctl.abort();
+            transferAborts.delete(key);
+            return true;
+          }
+          return false;
+        },
+        cancelParkingEntry: (id2, source) => cancelParkingEntry2(id2, source),
+        showToast: showToast2
+      })
+    });
+    if (!mayClose) return;
     try {
       await api2("/api/app/close", { method: "POST", body: "{}" });
     } catch (e) {
