@@ -85,3 +85,116 @@ describe('transferStore compound keying (24.9-03)', () => {
 		expect(Number(store.state['1|server_push|upload|s1'].bytes)).toBe(50);
 	});
 });
+
+describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR-02/IN-01)', () => {
+	// cancelTransfer calls the *global* cancelParkingEntry / renderTransferPanelState
+	// (factory scope), not deps.cancelParkingEntry; interruptTransfers uses deps.*.
+	// Thread the test impls as factory arguments so cancelTransfer's global calls are
+	// observable.
+	function makeTransferActions(impls: {
+		cancelParkingEntry: (id: number, source: string) => void;
+		renderTransferPanelState: (state: unknown) => void;
+		showToast: (msg: string, kind: string) => void;
+		abortTransfer: () => boolean;
+		transferAborts: Map<string, unknown>;
+	}) {
+		const appSource = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+		const resetSource = sliceBetween(appSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+		const transferStoreSource = sliceBetween(appSource, 'const transferStore = {', '// Toast subscriber');
+		const cancelSource = sliceBetween(appSource, 'function cancelTransfer(key, deps) {', '// ==== Guardia de cierre');
+		const interruptSource = sliceBetween(appSource, 'function interruptTransfers(active, deps) {', '// Pide confirmación al usuario');
+		const factory = new Function(
+			'setInterval',
+			'clearInterval',
+			'transferActionResults',
+			'transferActivityCache',
+			'transferActivityLoaded',
+			'transferAborts',
+			'cancelParkingEntry',
+			'renderTransferPanelState',
+			'showToast',
+			'abortTransfer',
+			`${resetSource}\n${transferStoreSource}\n${cancelSource}\n${interruptSource}\nreturn {cancelTransfer, interruptTransfers, transferStore};`,
+		);
+		return factory(
+			() => 1,
+			() => {},
+			{},
+			{},
+			new Set(),
+			impls.transferAborts,
+			impls.cancelParkingEntry,
+			impls.renderTransferPanelState,
+			impls.showToast,
+			impls.abortTransfer,
+		) as {
+			cancelTransfer: (key: string, deps: { showToast?: () => void }) => void;
+			interruptTransfers: (active: Array<{ id: string | number; parked: boolean; rpId?: number; source?: string }>, deps: {
+				abortTransfer?: () => boolean;
+				cancelParkingEntry?: (id: number, source: string) => void;
+				showToast?: (msg: string, kind: string) => void;
+			}) => void;
+			transferStore: { state: Record<string, Record<string, unknown>> };
+		};
+	}
+
+	function baseImpls() {
+		return {
+			cancelParkingEntry: vi.fn(),
+			renderTransferPanelState: () => {},
+			showToast: vi.fn(),
+			abortTransfer: () => false,
+			transferAborts: new Map<string, unknown>(),
+		};
+	}
+
+	it('cancelTransfer finds a compound-keyed entry via row.id (full store key), not row.rpId', () => {
+		const impls = baseImpls();
+		const { cancelTransfer, transferStore } = makeTransferActions(impls);
+		transferStore.startPolling(7, 'pull', 'bridge', 'download', 's9');
+		const key = '7|bridge|download|s9';
+		expect(transferStore.state[key]).toBeDefined();
+		expect(transferStore.state[key]!.rpId).toBe(7);   // IN-01: rpId stored on entry
+		(transferStore.state[key] as Record<string, unknown>).parked = true;
+		cancelTransfer(key, { showToast: impls.showToast } as never);
+		// Compound key resolves to its stored rpId and cancels the parking entry.
+		expect(impls.cancelParkingEntry).toHaveBeenCalledWith(7, 'bridge');
+		expect(impls.showToast).not.toHaveBeenCalled();
+	});
+
+	it('cancelTransfer on an unknown compound key reports not found, no garbage parking call', () => {
+		const impls = baseImpls();
+		const { cancelTransfer, transferStore } = makeTransferActions(impls);
+		transferStore.startPolling(7, 'pull', 'bridge', 'download', 's9');
+		cancelTransfer('9|bridge|pull|s9', { showToast: impls.showToast } as never);
+		expect(impls.cancelParkingEntry).not.toHaveBeenCalled();
+		expect(impls.showToast).toHaveBeenCalledWith('No se encontró la transferencia', 'error');
+	});
+
+	it('interruptTransfers resolves the parking id from the stored entry (rpId), not t.rpId/key', () => {
+		const impls = baseImpls();
+		const { interruptTransfers, transferStore } = makeTransferActions(impls);
+		transferStore.startPolling(7, 'pull', 'bridge', 'download', 's9');
+		interruptTransfers(
+			[{ id: '7|bridge|download|s9', parked: true, rpId: undefined as unknown as number, source: 'bridge' }],
+			{ abortTransfer: impls.abortTransfer, cancelParkingEntry: impls.cancelParkingEntry, showToast: impls.showToast } as never,
+		);
+		// Parking id resolved from the stored entry's rpId (7), not from the compound key.
+		expect(impls.cancelParkingEntry).toHaveBeenCalledWith(7, 'bridge');
+		expect(impls.showToast).not.toHaveBeenCalled();
+	});
+
+	it('interruptTransfers with no resolvable rpId does not call cancelParkingEntry and warns honestly', () => {
+		const impls = baseImpls();
+		const { interruptTransfers } = makeTransferActions(impls);
+		interruptTransfers(
+			[{ id: '7|bridge|download|s9', parked: true, source: 'bridge' }],
+			{ abortTransfer: impls.abortTransfer, cancelParkingEntry: impls.cancelParkingEntry, showToast: impls.showToast } as never,
+		);
+		expect(impls.cancelParkingEntry).not.toHaveBeenCalled();
+		expect(impls.showToast).toHaveBeenCalledWith(
+			'No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.',
+			'warning',
+		);
+	});
+});
