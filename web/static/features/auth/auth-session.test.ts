@@ -252,6 +252,12 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
         expect(app).toContain('_checkAuth');
         expect(app).toContain('_logout');
         expect(app).toContain('_updateUserDisplay');
+        // WR-01 (24.13 review): pin the exact delegation lines, not just
+        // the import aliases — an empty/no-op wrapper body would otherwise
+        // keep this gate green while deadening window.logout and the boot.
+        expect(app).toContain('function checkAuth() { return _checkAuth(authDeps()); }');
+        expect(app).toContain('function logout() { return _logout(authDeps()); }');
+        expect(app).toContain('function updateUserDisplay() { return _updateUserDisplay(authDeps()); }');
     });
 
     it('authDeps is live: segment to the checkAuth wrapper contains the live getter/setter literals', () => {
@@ -259,6 +265,12 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
         const seg = app.split('function authDeps()')[1].split('function checkAuth()')[0];
         expect(seg).toContain('getCurrentUser: () => currentUser');
         expect(seg).toContain('setCurrentUser: (user) => { currentUser = user; }');
+        // WR-01: the two fields the module contract actually requires —
+        // checkAuth fails fast without updateUserDisplay, logout calls
+        // deps.lock() unguarded — dropping either silently kills boot /
+        // window.logout while every getter literal above stays green.
+        expect(seg).toContain('updateUserDisplay,');
+        expect(seg).toContain('lock,');
     });
 
     it('exposures: window.logout present, window.lock exactly once, no new window exposures for the other three', () => {
