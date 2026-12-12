@@ -234,8 +234,12 @@ describe('updateUserDisplay', () => {
 });
 
 describe('D-24.13 static wiring gate (auth/session)', () => {
+    // WR-02 (24.13 review): match any declaration form with a word
+    // boundary — `const getAuthHeader = …` is a second home the old
+    // `function NAME` substring missed, and `function checkAuthDiagnostics`
+    // must not count as a checkAuth home.
     const countDecl = (source: string, name: string) =>
-        (source.match(new RegExp('function ' + name, 'g')) || []).length;
+        (source.match(new RegExp('(?:function|const|let|var)\\s+' + name + '\\b', 'g')) || []).length;
 
     it('single-home: four bodies declared once in auth-session.js; retained wrappers once in app.js, getAuthHeader zero and no alias', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
@@ -278,6 +282,7 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
         expect(app).toContain('window.logout = logout;');
         expect((app.match(/window\.lock = lock;/g) || []).length).toBe(1);
         expect(app).not.toContain('window.getAuthHeader');
+        expect(app).not.toContain("window['getAuthHeader']");
         expect(app).not.toContain('window.checkAuth');
         expect(app).not.toContain('window.updateUserDisplay');
     });
