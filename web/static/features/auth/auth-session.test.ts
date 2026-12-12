@@ -37,9 +37,17 @@ function makeDisplayDeps(user: FakeUser) {
 }
 
 function makeCheckAuthDeps() {
-    const setCurrentUser = vi.fn();
-    const paint = vi.fn();
-    return { deps: { setCurrentUser, updateUserDisplay: paint }, setCurrentUser, paint };
+    // IN-03 (24.10 review): stateful fake mirroring app.js authDeps() —
+    // setCurrentUser really stores the user and the paint callback reads it
+    // back, recording what it observed. This pins the set-before-paint
+    // ordering (optimistic seed painted synchronously; adopted profile
+    // painted after the fetch) instead of only counting calls.
+    let currentUser: FakeUser = null;
+    const painted: FakeUser[] = [];
+    const setCurrentUser = vi.fn((user: Exclude<FakeUser, null>) => { currentUser = user; });
+    const paint = vi.fn(() => { painted.push(currentUser ? { ...currentUser } : null); });
+    const deps = { setCurrentUser, updateUserDisplay: paint };
+    return { deps, setCurrentUser, paint, painted, getCurrentUser: () => currentUser };
 }
 
 beforeEach(() => {
@@ -54,8 +62,18 @@ afterEach(() => {
 });
 
 describe('getAuthHeader', () => {
-    it('returns an empty header object (UI auth is the same-origin cookie)', () => {
-        expect(getAuthHeader()).toEqual({});
+    it('returns a fresh empty header even with a gate cookie / stored token present (UI auth is the same-origin cookie)', () => {
+        // IN-03: not a restatement of the one-line body — pins that no
+        // Authorization-style header is ever derived from stored state or
+        // from the gate cookie itself; same-origin credentials carry auth.
+        document.cookie = 'espejosync_gate=test-token';
+        localStorage.setItem('token', 'stored-token');
+
+        const header = getAuthHeader();
+
+        expect(header).toEqual({});
+        expect(Object.keys(header)).toHaveLength(0);
+        expect(getAuthHeader()).not.toBe(header);
     });
 });
 
@@ -83,7 +101,7 @@ describe('checkAuth', () => {
             json: async () => ({ id: 7, username: 'ada', display_name: 'Ada L.' }),
         }));
         vi.stubGlobal('fetch', fetchMock);
-        const { deps, setCurrentUser, paint } = makeCheckAuthDeps();
+        const { deps, setCurrentUser, paint, painted } = makeCheckAuthDeps();
 
         const result = checkAuth(deps);
 
@@ -92,6 +110,9 @@ describe('checkAuth', () => {
         expect(setCurrentUser).toHaveBeenCalledTimes(1);
         expect(setCurrentUser).toHaveBeenCalledWith({ id: 1, username: 'Operador' });
         expect(paint).toHaveBeenCalledTimes(1);
+        // The synchronous paint OBSERVED the optimistic seed: set ran before
+        // paint (a reorder would record null here).
+        expect(painted).toEqual([{ id: 1, username: 'Operador' }]);
         expect(fetchMock).toHaveBeenCalledWith('/api/user/profile', { credentials: 'same-origin' });
 
         await flushChain();
@@ -100,6 +121,11 @@ describe('checkAuth', () => {
         expect(setCurrentUser).toHaveBeenCalledTimes(2);
         expect(setCurrentUser).toHaveBeenLastCalledWith({ id: 7, username: 'ada', display_name: 'Ada L.' });
         expect(paint).toHaveBeenCalledTimes(2);
+        // Second paint observed the ADOPTED profile, not the optimistic seed.
+        expect(painted).toEqual([
+            { id: 1, username: 'Operador' },
+            { id: 7, username: 'ada', display_name: 'Ada L.' },
+        ]);
     });
 
     it('falls back display_name -> visible_name -> username when adopting the profile', async () => {
