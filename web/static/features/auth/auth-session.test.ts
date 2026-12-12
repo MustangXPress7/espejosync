@@ -266,7 +266,14 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
 
     it('authDeps is live: segment to the checkAuth wrapper contains the live getter/setter literals', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-        const seg = app.split('function authDeps()')[1].split('function checkAuth()')[0];
+        // WR-04 (24.13 review): guard anchors before slicing so a renamed
+        // signature fails on the wiring assertion, not an opaque
+        // split(...)[1] TypeError.
+        const authDepsIdx = app.indexOf('function authDeps()');
+        expect(authDepsIdx).toBeGreaterThan(-1);
+        const checkAuthIdx = app.indexOf('function checkAuth()', authDepsIdx);
+        expect(checkAuthIdx).toBeGreaterThan(-1);
+        const seg = app.slice(authDepsIdx, checkAuthIdx);
         expect(seg).toContain('getCurrentUser: () => currentUser');
         expect(seg).toContain('setCurrentUser: (user) => { currentUser = user; }');
         // WR-01: the two fields the module contract actually requires —
@@ -289,10 +296,18 @@ describe('D-24.13 static wiring gate (auth/session)', () => {
 
     it('live wiring: act_2 calls lock() then closes the mobile menu, lock() literals intact, gate status precedes the checkAuth boot guard', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-        const act2 = app.split('"act_2"')[1].split('act_3')[0];
+        const act2Idx = app.indexOf('"act_2"');
+        expect(act2Idx).toBeGreaterThan(-1);
+        const act3Idx = app.indexOf('"act_3"', act2Idx);
+        expect(act3Idx).toBeGreaterThan(-1);
+        const act2 = app.slice(act2Idx, act3Idx);
         expect(act2).toContain('lock(); closeMobileUserMenu();');
 
-        const lockSeg = app.split('async function lock()')[1].split('const API_TIMEOUT_MS')[0];
+        const lockIdx = app.indexOf('async function lock()');
+        expect(lockIdx).toBeGreaterThan(-1);
+        const timeoutIdx = app.indexOf('const API_TIMEOUT_MS', lockIdx);
+        expect(timeoutIdx).toBeGreaterThan(-1);
+        const lockSeg = app.slice(lockIdx, timeoutIdx);
         // WR-03 (24.13 review): pin the full clearing request — the POST
         // is the server-side session-clearing primitive; a bare
         // `fetch('/api/gate/lock'` prefix let a GET/no-credentials
