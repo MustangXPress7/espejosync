@@ -5012,17 +5012,6 @@ function loadPageData(page, deps = {}) {
 }
 
 // web/static/features/ui/app-modals.js
-function updateUserDisplay(deps = {}) {
-  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
-  const avatar = document.getElementById("user-avatar");
-  const name = document.getElementById("user-name");
-  if (currentUser2) {
-    avatar.textContent = (currentUser2.username || "?").charAt(0).toUpperCase();
-    name.textContent = currentUser2.display_name || currentUser2.username;
-  }
-  const mobileAvatar = document.getElementById("mobile-user-avatar");
-  if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
-}
 function bindDialogClose(panelId, onClose) {
   const panel = document.getElementById(panelId);
   if (!panel) return;
@@ -5079,6 +5068,41 @@ function showProfileModal(deps = {}) {
 function getCurrentUserName(deps = {}) {
   const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
   return currentUser2 ? currentUser2.display_name || currentUser2.username : "";
+}
+
+// web/static/features/auth/auth-session.js
+function checkAuth(deps = {}) {
+  deps.setCurrentUser({ id: 1, username: "Operador" });
+  fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
+    if (data && data.id) {
+      deps.setCurrentUser({
+        id: data.id,
+        username: data.username,
+        display_name: data.display_name || data.visible_name || data.username
+      });
+      deps.updateUserDisplay();
+    }
+  }).catch(() => {
+  });
+  deps.updateUserDisplay();
+  return true;
+}
+function logout(deps = {}) {
+  deps.lock();
+}
+function getAuthHeader() {
+  return {};
+}
+function updateUserDisplay(deps = {}) {
+  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
+  const avatar = document.getElementById("user-avatar");
+  const name = document.getElementById("user-name");
+  if (currentUser2) {
+    avatar.textContent = (currentUser2.username || "?").charAt(0).toUpperCase();
+    name.textContent = currentUser2.display_name || currentUser2.username;
+  }
+  const mobileAvatar = document.getElementById("mobile-user-avatar");
+  if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
 }
 
 // web/static/features/server/server-dashboard.js
@@ -5743,21 +5767,21 @@ var serverMode2 = false;
 var serverModeKnown = false;
 var dashboardProjectsCache = [];
 var originalDocumentTitle = document.title;
-function checkAuth() {
-  currentUser = { id: 1, username: "Operador" };
-  fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
-    if (data && data.id) {
-      currentUser = {
-        id: data.id,
-        username: data.username,
-        display_name: data.display_name || data.visible_name || data.username
-      };
-      updateUserDisplay2();
-    }
-  }).catch(() => {
-  });
-  updateUserDisplay2();
-  return true;
+function authDeps() {
+  return {
+    getCurrentUser: () => currentUser,
+    setCurrentUser: (user) => {
+      currentUser = user;
+    },
+    updateUserDisplay: updateUserDisplay2,
+    lock
+  };
+}
+function checkAuth2() {
+  return checkAuth(authDeps());
+}
+function updateUserDisplay2() {
+  return updateUserDisplay(authDeps());
 }
 function modalsDeps() {
   return {
@@ -5765,9 +5789,6 @@ function modalsDeps() {
     trapFocus,
     fetchIdentity
   };
-}
-function updateUserDisplay2() {
-  return updateUserDisplay(modalsDeps());
 }
 function showProfileModal2() {
   return showProfileModal(modalsDeps());
@@ -5857,8 +5878,8 @@ async function loadAcercaDe() {
     versionEl.textContent = "---";
   }
 }
-function logout() {
-  lock();
+function logout2() {
+  return logout(authDeps());
 }
 async function lock() {
   try {
@@ -5869,8 +5890,8 @@ async function lock() {
   currentUser = null;
   window.location.href = "/gate";
 }
-function getAuthHeader() {
-  return {};
+function getAuthHeader2() {
+  return getAuthHeader();
 }
 var API_TIMEOUT_MS = 3e4;
 async function api2(url, options = {}) {
@@ -14747,7 +14768,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     window.location.href = "/gate";
     return;
   }
-  if (!checkAuth()) return;
+  if (!checkAuth2()) return;
   setupNavigation();
   setupDropdowns();
   setupFileExplorer();
@@ -15211,7 +15232,7 @@ window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showProfileModal = showProfileModal2;
 window.updateProfile = updateProfile;
-window.logout = logout;
+window.logout = logout2;
 window.lock = lock;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;

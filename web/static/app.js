@@ -155,17 +155,29 @@ import {
 } from './features/ui/app-tabs.js';
 // D-24.10-02: profile modal + mobile user menu + dialog-close helpers live in
 // app-modals.js. Pure DOM helpers are imported under their original names;
-// the stateful ones (updateUserDisplay, showProfileModal) arrive _-prefixed
-// and are exposed through the modalsDeps() wrappers further down.
+// the stateful one (showProfileModal) arrives _-prefixed and is exposed
+// through the modalsDeps() wrapper further down. updateUserDisplay lived
+// here until 24.10-04 relocated it to auth-session.js (single home).
 // handleDialogBackdropClick/handleMobileUserMenuClose/getCurrentUserName
 // have no app.js caller and live only in the module (INV-18).
 import {
     bindDialogClose,
     toggleMobileUserMenu,
     closeMobileUserMenu,
-    updateUserDisplay as _updateUserDisplay,
     showProfileModal as _showProfileModal,
 } from './features/ui/app-modals.js';
+// D-24.10-04 (tracer): auth/session helpers live in auth-session.js.
+// checkAuth/logout/updateUserDisplay/getAuthHeader arrive _-prefixed and
+// are exposed through the authDeps() wrappers further down (getAuthHeader
+// is a pure pass-through, kept as a 1-line wrapper so the symbol stays in
+// app.js scope exactly as before). lock() stays in app.js — the mobile
+// menu action and window.lock use it directly; logout crosses via the bag.
+import {
+    checkAuth as _checkAuth,
+    logout as _logout,
+    getAuthHeader as _getAuthHeader,
+    updateUserDisplay as _updateUserDisplay,
+} from './features/auth/auth-session.js';
 // D-24.10-03: server dashboard/panel helpers live in server-dashboard.js.
 // renderServerDashboardState is pure DOM and imported under its original
 // name; the stateful ones arrive _-prefixed and are exposed through the
@@ -233,31 +245,31 @@ let dashboardProjectsCache = [];
 let originalDocumentTitle = document.title;
 
 
-function checkAuth() {
-    currentUser = { id: 1, username: 'Operador' };
-    fetch('/api/user/profile', { credentials: 'same-origin' })
-        .then(r => r.ok ? r.json() : null)
-        .then(data => {
-            if (data && data.id) {
-                currentUser = { 
-                    id: data.id, 
-                    username: data.username, 
-                    display_name: data.display_name || data.visible_name || data.username 
-                };
-                updateUserDisplay();
-            }
-        })
-        .catch(() => {});
-    updateUserDisplay();
-    return true;
+// D-24.10-04: auth/session live in features/auth/auth-session.js. app.js
+// keeps only coordination: the authDeps() bag (built at call time so
+// currentUser stays live) plus thin wrappers preserving the original
+// zero-arg signatures used by boot, updateProfile and window.*. The moved
+// bodies live only in the module (INV-18); semantics unchanged
+// (T-24.10-04): checkAuth still seeds the optimistic user, loads the
+// profile and returns true synchronously; logout still defers to lock().
+function authDeps() {
+    return {
+        getCurrentUser: () => currentUser,
+        setCurrentUser: (user) => { currentUser = user; },
+        updateUserDisplay,
+        lock,
+    };
 }
 
-// D-24.10-02: user display + profile modal live in features/ui/app-modals.js.
-// app.js keeps only coordination: the modalsDeps() bag (built at call time so
-// currentUser stays live) plus thin wrappers preserving the original
-// signatures used by checkAuth, updateProfile, DOM_ACTIONS and window.*.
-// updateUserDisplay is hosted in app-modals.js until 24.10-04 relocates it
-// to auth-session.js. No modal/menu logic remains here (INV-18).
+function checkAuth() { return _checkAuth(authDeps()); }
+
+function updateUserDisplay() { return _updateUserDisplay(authDeps()); }
+
+// D-24.10-02: profile modal lives in features/ui/app-modals.js. app.js
+// keeps only coordination: the modalsDeps() bag (built at call time so
+// currentUser stays live) plus the showProfileModal wrapper preserving
+// its original signature. No modal/menu logic remains here (INV-18).
+// (updateUserDisplay moved to auth-session.js in 24.10-04.)
 function modalsDeps() {
     return {
         getCurrentUser: () => currentUser,
@@ -265,8 +277,6 @@ function modalsDeps() {
         fetchIdentity,
     };
 }
-
-function updateUserDisplay() { return _updateUserDisplay(modalsDeps()); }
 
 function showProfileModal() { return _showProfileModal(modalsDeps()); }
 
@@ -372,9 +382,7 @@ async function loadAcercaDe() {
     }
 }
 
-function logout() {
-    lock();
-}
+function logout() { return _logout(authDeps()); }
 
 async function lock() {
     try { await fetch('/api/gate/lock', { method: 'POST', credentials: 'same-origin' }); } catch (e) {}
@@ -383,9 +391,7 @@ async function lock() {
     window.location.href = '/gate';
 }
 
-function getAuthHeader() {
-    return {};
-}
+function getAuthHeader() { return _getAuthHeader(); }
 
 // INV-12 (no false success / stuck state): every call is time-boxed. A fetch
 // that neither resolves nor rejects (slow/asleep LAN peer, stalled socket)

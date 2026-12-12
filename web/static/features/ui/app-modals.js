@@ -10,28 +10,9 @@
 // and no empty wrapper stubs. esbuild inlines this module into app.js's
 // bundle, so window.* / data-action contracts are unchanged.
 //
-// Note (24.10-04 overlap): updateUserDisplay is hosted here for now; the
-// auth plan will relocate it from this module to auth-session.js. The
-// profile modal itself stays here.
-
-/**
- * Paint the current user on the topbar avatar/name and the mobile menu
- * avatar. `currentUser` is app.js-owned, so it crosses via the bag.
- * @param {{getCurrentUser?: () => ({username?: string, display_name?: string}|null)}} deps
- */
-export function updateUserDisplay(deps = {}) {
-    const currentUser = deps.getCurrentUser ? deps.getCurrentUser() : null;
-    const avatar = document.getElementById('user-avatar');
-    const name = document.getElementById('user-name');
-    if (currentUser) {
-        // Avatar uses username first char (fallback), name uses display_name (fallback to username)
-        avatar.textContent = (currentUser.username || '?').charAt(0).toUpperCase();
-        name.textContent = currentUser.display_name || currentUser.username;
-    }
-    // Also update mobile user menu avatar
-    const mobileAvatar = document.getElementById('mobile-user-avatar');
-    if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
-}
+// Note (24.10-04): updateUserDisplay was relocated to
+// features/auth/auth-session.js, its single auth home. The profile modal
+// and the remaining helpers stay here (7 exported functions).
 
 // 23.17-02: native <dialog> panels share the close contract of ui/modal.js.
 // `cancel` (Escape) and `close` (Escape / backdrop / .close()) both route to

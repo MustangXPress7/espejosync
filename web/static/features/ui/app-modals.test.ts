@@ -5,9 +5,11 @@
  * directly against the module: showProfileModal open/close (including the
  * trigger-focus return consumed by ui/modal-dropdown.js closeModal),
  * bindDialogClose cancel/close/backdrop routing, toggleMobileUserMenu
- * open/close with topbar sync, and getCurrentUserName/updateUserDisplay
- * fallbacks. State and services cross via the same deps bag app.js builds
- * in modalsDeps(), so a fresh module instance with an explicit bag is the
+ * open/close with topbar sync, and getCurrentUserName fallbacks.
+ * (updateUserDisplay moved to auth-session.js in 24.10-04; its tests live
+ * in features/auth/auth-session.test.ts.) State and services cross via
+ * the same deps bag app.js builds in modalsDeps(), so a fresh module
+ * instance with an explicit bag is the
  * real surface.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -224,32 +226,6 @@ describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
         expect(() => modals.toggleMobileUserMenu()).not.toThrow();
         expect(() => modals.closeMobileUserMenu()).not.toThrow();
         expect(() => modals.handleMobileUserMenuClose()).not.toThrow();
-    });
-});
-
-describe('updateUserDisplay', () => {
-    it('paints avatar initial, visible name and the mobile avatar from the current user', () => {
-        modals.updateUserDisplay(makeDeps());
-
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('A');
-        expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Ada L.');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('A');
-    });
-
-    it('falls back to username (uppercased initial) without a display name', () => {
-        modals.updateUserDisplay(makeDeps({ username: 'beto' }));
-
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('B');
-        expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('beto');
-    });
-
-    it('leaves the topbar text untouched without a current user, still syncing the mobile avatar', () => {
-        (document.getElementById('user-avatar') as HTMLElement).textContent = 'Z';
-
-        modals.updateUserDisplay(makeDeps(null));
-
-        expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('---');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('Z');
     });
 });
 
