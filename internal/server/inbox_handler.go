@@ -408,6 +408,8 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		return
 	}
 	// Report real bytes received via push-to-server (inbox push).
+	// The change count is NOT a byte count: report 0 until a real byte count
+	// is available (INV-12 / transfer.go contract: no fabricated bytes).
 	// real_ack=false (parked in inbox; authority applies at review).
 	if count > 0 {
 		var projectName string
@@ -415,7 +417,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 			projectName = p.Name
 		}
 		ReportTransferDetailed(
-			req.ProjectID, "push", "http", int64(count), int64(count),
+			req.ProjectID, "push", "http", 0, 0,
 			"inbox", "push", projectName, "", "", "",
 			strconv.FormatInt(req.ProjectID, 10), "transfer", "",
 			false, false, false,
