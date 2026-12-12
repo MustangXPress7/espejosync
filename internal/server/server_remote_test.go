@@ -427,3 +427,125 @@ func TestRemoteProjectPullReportsRealBytesNotOpCount(t *testing.T) {
 		t.Errorf("alpha.bin not delivered to custodian tree: %v", err)
 	}
 }
+
+// TestRemoteProjectPullDownloadDeleteReportZeroBytes: CR-01 coverage. A pull
+// whose ops are only download/delete reports 0 bytes — no transfer report is
+// emitted because no upload/move bytes were served.
+func TestRemoteProjectPullDownloadDeleteReportZeroBytes(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	if _, err := d.CreateUser("user", "pass", "user", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("server_mode", "1"); err != nil {
+		t.Fatal(err)
+	}
+
+	ops := []sync.Op{
+		{Type: "download", Path: "ignore.txt", Size: 50},
+		{Type: "delete", Path: "old.txt"},
+	}
+	manifest := sync.Manifest{"old.txt": sync.FileMeta{Hash: "deadbeef", Size: 10}}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/sync/pull", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"manifest": manifest.Marshal(),
+			"ops":      ops,
+		})
+	})
+	mux.HandleFunc("/api/sync/file", func(w http.ResponseWriter, r *http.Request) {})
+	owner := httptest.NewServer(mux)
+	t.Cleanup(owner.Close)
+
+	localDir := t.TempDir()
+	rpID := addRemoteProjectRow(t, d, owner.URL, 42, localDir)
+	if err := d.SetRemoteProjectOutgoingManifest(rpID, "{}"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{database: d, syncClient: &SyncClient{Database: d}}
+
+	called := false
+	testHookReportTransferDetailed = func(st TransferState) { called = true }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	req := httptest.NewRequest("POST", "/api/remote-projects/pull?id="+strconv.FormatInt(rpID, 10), nil)
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjectPull(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pull status = %d, want 200", rec.Code)
+	}
+	if called {
+		t.Errorf("ReportTransferDetailed called, want no report (0 upload/move bytes served)")
+	}
+}
+
+// TestRemoteProjectPullMixedOpsCountsOnlyUploadMove: CR-01 coverage. A pull
+// with mixed op types reports only the upload/move sizes as bytes.
+func TestRemoteProjectPullMixedOpsCountsOnlyUploadMove(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	if _, err := d.CreateUser("user", "pass", "user", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("server_mode", "1"); err != nil {
+		t.Fatal(err)
+	}
+
+	sum := sha256.Sum256(bytes.Repeat([]byte("B"), 500))
+	ops := []sync.Op{
+		{Type: "upload", Path: "big.bin", Size: 500},
+		{Type: "delete", Path: "old.txt"},
+		{Type: "download", Path: "ignore.txt"},
+	}
+	manifest := sync.Manifest{
+		"big.bin":  sync.FileMeta{Hash: hex.EncodeToString(sum[:]), Size: 500},
+		"old.txt":  sync.FileMeta{Hash: "deadbeef", Size: 10},
+		"ignore.txt": sync.FileMeta{Hash: "cafebabe", Size: 7},
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/sync/pull", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"manifest": manifest.Marshal(),
+			"ops":      ops,
+		})
+	})
+	mux.HandleFunc("/api/sync/file", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(bytes.Repeat([]byte("B"), 500))
+	})
+	owner := httptest.NewServer(mux)
+	t.Cleanup(owner.Close)
+
+	localDir := t.TempDir()
+	rpID := addRemoteProjectRow(t, d, owner.URL, 42, localDir)
+	if err := d.SetRemoteProjectOutgoingManifest(rpID, "{}"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{database: d, syncClient: &SyncClient{Database: d}}
+
+	var captured TransferState
+	testHookReportTransferDetailed = func(st TransferState) { captured = st }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	req := httptest.NewRequest("POST", "/api/remote-projects/pull?id="+strconv.FormatInt(rpID, 10), nil)
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjectPull(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pull status = %d, want 200", rec.Code)
+	}
+
+	if captured.Bytes != 500 {
+		t.Errorf("bytes = %d, want 500 (only the 500-byte upload counted)", captured.Bytes)
+	}
+	if captured.Total != 500 {
+		t.Errorf("total = %d, want 500", captured.Total)
+	}
+	if captured.Phase != "pull" {
+		t.Errorf("phase = %q, want pull", captured.Phase)
+	}
+}
