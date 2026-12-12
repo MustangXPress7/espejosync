@@ -1,21 +1,56 @@
+// @vitest-environment jsdom
 import { describe, it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { delegateActions } from './core/actions.js';
 
 const root = process.cwd();
 const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
 const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
 
+// 24.14-02 (D-24.14-05/06, VALIDATION Wave 0): the registry is no longer
+// app.js-only. Handler keys are scanned in app.js (central registry that
+// remains) AND in every features/**/*.js source (per-domain init*Actions
+// maps), so a domain migrated out of the shell keeps resolving here.
+function readTree(dir: string): string[] {
+	const out: string[] = [];
+	if (!existsSync(dir)) return out;
+	for (const entry of readdirSync(dir, { withFileTypes: true })) {
+		const p = resolve(dir, entry.name);
+		if (entry.isDirectory()) out.push(...readTree(p));
+		else if (/\.(js|ts)$/.test(entry.name) && !entry.name.includes('.test.')) out.push(readFileSync(p, 'utf8'));
+	}
+	return out;
+}
+
+const featureSources = readTree(resolve(root, 'web/static/features'));
+const featureText = featureSources.join('\n');
+const filesDomainText = readTree(resolve(root, 'web/static/features/files')).join('\n');
+
 const htmlActions = [...new Set([...html.matchAll(/data-action="([^"]+)"/g)].map(m => m[1]))];
 const handlerKeys = new Set([
-    ...[...app.matchAll(/\["(act_\d+)",/g)].map(m => m[1]),
-    ...[...app.matchAll(/DOM_ACTIONS\.set\("(act_\d+)"/g)].map(m => m[1]),
+	...[...app.matchAll(/\["(act_\d+)",/g)].map(m => m[1]),
+	...[...app.matchAll(/DOM_ACTIONS\.set\("(act_\d+)"/g)].map(m => m[1]),
+	...[...featureText.matchAll(/\["(act_\d+)",/g)].map(m => m[1]),
+	...[...featureText.matchAll(/\['([a-zA-Z][\w-]*)'\s*,\s*(async\s*)?(?:\(|function)/g)].map(m => m[1]),
+	...[...featureText.matchAll(/\["([a-zA-Z][\w-]*)"\s*,\s*(async\s*)?(?:\(|function)/g)].map(m => m[1]),
+	...[...featureText.matchAll(/\.set\(['"]([\w-]+)['"]/g)].map(m => m[1]),
 ]);
 
 describe('delegated data-action registry', () => {
-	it('every static data-action in index.html has a handler in app.js', () => {
+	it('every static data-action in index.html has a handler in app.js or features/**', () => {
 		const orphans = htmlActions.filter(action => !handlerKeys.has(action));
 		expect(orphans, `acciones sin handler: ${orphans.join(', ')}`).toEqual([]);
+	});
+
+	// 24.14-02: the files domain (first vertical migrated without wrapper)
+	// registers its own keys; every data-action its templates render must
+	// resolve in the multi-file scan — a lost registration is a red test
+	// here, not a silent ghost button (INV-13).
+	it('every files-domain template data-action resolves in the multi-file scan', () => {
+		const domainKeys = [...new Set([...filesDomainText.matchAll(/data-action="([^"]+)"/g)].map(m => m[1]))];
+		const orphans = domainKeys.filter(action => !handlerKeys.has(action));
+		expect(orphans, `acciones sin handler en features/files: ${orphans.join(', ')}`).toEqual([]);
 	});
 
 	// 24.6-02: membership resolution registers two additive delegated actions.
@@ -85,38 +120,60 @@ describe('delegated data-action registry', () => {
 
 	// Bug A (UAT 2026-11-25): activar el modo servidor pedía confirmación dos
 	// veces. El delegado vive en `click` y `change`; un checkbox dispara ambos.
-	// Ejecutamos el cuerpo REAL de dispatchDomEvent extraído de app.js para
-	// comprobar que un acto del usuario produce exactamente una llamada.
+	// 24.14-02: ya no se extrae el cuerpo de dispatchDomEvent de app.js — se
+	// ejecuta el helper real de core (delegateActions) en un DOM jsdom y se
+	// comprueba que un acto del usuario produce exactamente una llamada.
 	it('dispatches a checkbox action once, on change, never on click', () => {
-		const start = app.indexOf('function dispatchDomEvent(ev) {');
-		const end = app.indexOf('const DOM_ACTIONS = new Map', start);
-		expect(start).toBeGreaterThan(-1);
-		expect(end).toBeGreaterThan(start);
-		const fnSource = app.slice(start, end);
+		const calls: any[] = [];
+		const handlers = new Map<string, (ev: any) => void>([
+			['act_50', (ev) => { calls.push(ev); }],
+		]);
+		delegateActions(handlers);
 
-		let calls = 0;
-		const DOM_ACTIONS = new Map<string, () => void>([['act_50', () => { calls++; }]]);
-		// eslint-disable-next-line no-new-func
-		const dispatch = new Function('DOM_ACTIONS', `${fnSource}\nreturn dispatchDomEvent;`)(DOM_ACTIONS) as (ev: any) => void;
+		const checkbox = document.createElement('input');
+		checkbox.type = 'checkbox';
+		checkbox.dataset.action = 'act_50';
+		checkbox.checked = true;
+		document.body.appendChild(checkbox);
 
-		const checkbox: any = {
-			tagName: 'INPUT',
-			dataset: { action: 'act_50' },
-			matches: (sel: string) => sel.includes('checkbox'),
-			closest: () => checkbox,
-		};
-		dispatch({ type: 'click', target: checkbox });
-		expect(calls, 'click en checkbox no debe despachar').toBe(0);
-		dispatch({ type: 'change', target: checkbox });
-		expect(calls, 'change en checkbox debe despachar una sola vez').toBe(1);
+		checkbox.dispatchEvent(new Event('click', { bubbles: true }));
+		expect(calls.length, 'click en checkbox no debe despachar').toBe(0);
+		checkbox.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(calls.length, 'change en checkbox debe despachar una sola vez').toBe(1);
+		// ev.target llega intacto al handler: el control real, con checked legible.
+		expect(calls[0].target, 'ev.target debe ser el checkbox').toBe(checkbox);
+		expect(calls[0].target.checked, 'checked debe ser legible desde el handler').toBe(true);
+	});
 
-		const button: any = {
-			tagName: 'BUTTON',
-			dataset: { action: 'act_50' },
-			matches: () => false,
-			closest: () => button,
-		};
-		dispatch({ type: 'click', target: button });
-		expect(calls, 'los botones siguen despachando en click').toBe(2);
+	it('dispatches normal buttons on click with ev.target intact and start is idempotent', () => {
+		const targets: any[] = [];
+		const handlers = new Map<string, (ev: any) => void>([
+			['files-test-btn', (ev) => { targets.push(ev.target); }],
+		]);
+		delegateActions(handlers);
+		// Segunda llamada al arranque: no debe duplicar listeners ni despachos.
+		delegateActions(handlers);
+
+		const button = document.createElement('button');
+		button.dataset.action = 'files-test-btn';
+		const inner = document.createElement('span');
+		button.appendChild(inner);
+		document.body.appendChild(button);
+
+		inner.dispatchEvent(new Event('click', { bubbles: true }));
+		expect(targets.length, 'un click en botón despacha exactamente una vez').toBe(1);
+		// ev.target es el nodo real del evento (el span interno), no el
+		// elemento [data-action] resuelto por closest().
+		expect(targets[0], 'ev.target debe llegar intacto al handler').toBe(inner);
+
+		// El mapa se pasa por referencia: una clave añadida tras el arranque
+		// (precedente act_138/139 con set tardío) resuelve sin re-registrar.
+		let lateCalls = 0;
+		handlers.set('files-test-late', () => { lateCalls++; });
+		const late = document.createElement('button');
+		late.dataset.action = 'files-test-late';
+		document.body.appendChild(late);
+		late.dispatchEvent(new Event('click', { bubbles: true }));
+		expect(lateCalls, 'una clave añadida tras el arranque debe resolver').toBe(1);
 	});
 });
