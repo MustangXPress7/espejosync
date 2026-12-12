@@ -24,3 +24,45 @@ export let filesCurrentPath = '/';
 export function setFilesCurrentPath(v) {
 	filesCurrentPath = v;
 }
+
+// 24.14-03: projects/tabs/dashboard state lowered here with its domain.
+// currentUser/serverMode/serverModeKnown were app.js module lets consumed
+// through getters in several *_Deps bags; dashboardProjectsCache and the
+// contacts caches are written by the dashboard/contacts loaders. All
+// cross through these live bindings + setters (no bag rebuilt for them).
+// serverModeKnown tracks whether syncServerMode has published a verdict.
+export let currentUser = null;
+
+export function setCurrentUser(v) {
+	currentUser = v;
+}
+
+export let serverMode = false;
+
+export function setServerModeState(v) {
+	serverMode = v;
+}
+
+export let serverModeKnown = false;
+
+export function setServerModeKnownState(v) {
+	serverModeKnown = v;
+}
+
+export let dashboardProjectsCache = [];
+
+export function setDashboardProjectsCache(v) {
+	dashboardProjectsCache = v;
+}
+
+export let lastContactsCache = [];
+
+export function setLastContactsCache(v) {
+	lastContactsCache = v;
+}
+
+export let lastConnectionsCache = new Map();
+
+export function setLastConnectionsCache(v) {
+	lastConnectionsCache = v;
+}

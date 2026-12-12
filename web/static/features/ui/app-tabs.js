@@ -1,52 +1,49 @@
 // 24.10-01 (tracer): project-tab management + navigation moved out of app.js.
-// Pure DOM/tab-state functions stay pure; functions that must reach app.js-owned
-// state (currentProject/filesCurrentPath) or app.js loaders take an explicit
-// dependency bag at call time so this module never imports app.js (no cycle).
-// app.js keeps only coordination: one tabsDeps() bag + thin delegating wrappers;
-// the moved bodies live only here (INV-18). esbuild inlines this module into
-// app.js's bundle, so window.* / data-action contracts are unchanged.
+// 24.14-03: the former dependency-bag parameter is gone — every exported
+// signature reads shared state from features/shell/app-state.js (live
+// bindings) and page loaders from their owning modules (projects-dashboard
+// for project/dashboard data, inbox-parking for the inbox panels). This
+// module never imports app.js (no cycle through the shell; the bundle-local
+// cycle with projects-dashboard is function-declaration-only and verified
+// by build + tests). The conexion loaders still live in app.js until the
+// network/users plan (24.14-04) moves them, so that one branch crosses via
+// a synchronous document CustomEvent the shell listens to — a transitional
+// bridge, not a contract. esbuild inlines this module into the app.js
+// bundle, so the data-action contracts are unchanged.
 //
-// Tab state is owned here and imported back by app.js as live bindings:
+// Tab state is owned here and imported back as live bindings:
 // openTabs/activeTabId are only reassigned by this module, tabStates is only
-// mutated in place, so app.js readers always see current values.
+// mutated in place, so importers always see current values.
+import { currentProject, filesCurrentPath, setCurrentProject, setFilesCurrentPath, serverMode, lastContactsCache } from '../shell/app-state.js';
+import { loadDashboard, loadProjectTabData, loadRemoteProjectTabData, stopPingStatusPolling, shortContactDID, cancelParkingEntry } from '../projects/projects-dashboard.js';
+import {
+    loadPendingInboxPanel as _loadPendingInboxPanel,
+    startInboxPolling as _startInboxPolling,
+    loadParkingInTransitPanel as _loadParkingInTransitPanel,
+    startParkingInTransitPolling as _startParkingInTransitPolling,
+    refreshInboxBadge as _refreshInboxBadge,
+} from '../sync/inbox-parking.js';
+import { apiRaw } from '../../core/api.js';
+import { escapeHtml } from '../../lib/escape.js';
+import { initProjectDetailRules } from '../projects/detail.js';
+import { renderCancelButton, isCancellableParkingEntry, getParkingStateLabel, getParkingSourceLabel, getParkingSourceBadge, renderCapacityWarning } from '../sync/parking-view.js';
+
 export let openTabs = [];       // [{id, type, label, projectId|remoteId}]
 export let activeTabId = null;  // 'dashboard' | 'conexion' | projectId | project-remote-<id>
 export const tabStates = {};    // { [tabId]: { currentProject, filesCurrentPath, ... } }
 
-
-// WR-03 (24.10 review) deps contract, applied uniformly in this module:
-// required accessors/loaders FAIL FAST (TypeError) before any DOM or tab-state
-// mutation; the only optional member is stopPingStatusPolling (guarded at its
-// call sites). Production bags (app.js tabsDeps()) are always complete, so
-// complete-bag behavior is unchanged.
-function requireDeps(deps, names, owner) {
-    for (const name of names) {
-        if (typeof deps[name] !== 'function') {
-            throw new TypeError(`${owner} requires a complete deps bag (missing ${name})`);
-        }
-    }
-}
-
-function isServerMode(deps) {
-    return deps.getServerMode ? deps.getServerMode() : deps.serverMode;
-}
-
-function requiredLoadersFor(tabId, deps) {
-    if (tabId === 'dashboard') {
-        const loaders = ['loadDashboard', 'refreshInboxBadge', 'loadParkingInTransitPanel', 'startParkingInTransitPolling'];
-        if (isServerMode(deps)) loaders.push('loadPendingInboxPanel', 'startInboxPolling');
-        return loaders;
-    }
-    if (tabId === 'conexion') return ['loadNetwork', 'loadAcercaDe', 'loadIdentityCard', 'loadContacts', 'loadIncomingShares'];
-    if (tabId === 'actividad') return [];
-    if (tabId.startsWith('project-remote-')) return ['loadRemoteProjectTabData'];
-    return ['loadProjectTabData'];
-}
-
-function requireServerModeSource(deps, owner) {
-    if (typeof deps.getServerMode !== 'function' && !('serverMode' in deps)) {
-        throw new TypeError(`${owner} requires a complete deps bag (missing getServerMode/serverMode)`);
-    }
+// Inbox/parking loaders keep their deps signature until 24.14-06; the bag
+// is built here from real imports at call time (live server-mode getter,
+// never a by-value snapshot — a runtime mode flip must be seen on the next
+// load, WR-01).
+function inboxDeps() {
+    return {
+        api: apiRaw, escapeHtml, shortContactDID, cancelParkingEntry,
+        renderCancelButton, isCancellableParkingEntry, getParkingStateLabel,
+        getParkingSourceLabel, getParkingSourceBadge, renderCapacityWarning,
+        loadDashboard,
+        getServerMode: () => serverMode, getLastContactsCache: () => lastContactsCache,
+    };
 }
 
 // 23.17-05 (ARIA tabs decision, in English per repo convention): switchTab only
@@ -55,17 +52,12 @@ function requireServerModeSource(deps, owner) {
 // (role=tablist/tab + aria-selected), NOT <nav aria-label> + aria-current=page.
 // The discarded alternative was the navigation pattern, rejected because this
 // is an in-place panel switch, no route change.
-export function switchTab(tabId, deps = {}) {
-    // Validate BEFORE touching tab state or the DOM (WR-03): a partial bag
-    // must never leave the UI half-switched.
-    requireDeps(deps, ['getCurrentProject', 'setCurrentProject', 'getFilesCurrentPath', 'setFilesCurrentPath', ...requiredLoadersFor(tabId, deps)], 'switchTab');
-    if (tabId === 'dashboard') requireServerModeSource(deps, 'switchTab');
-
+export function switchTab(tabId) {
     const prevTabId = activeTabId;
 
     if (prevTabId && tabStates[prevTabId] && prevTabId !== 'dashboard' && prevTabId !== 'conexion') {
-        tabStates[prevTabId].currentProject = deps.getCurrentProject();
-        tabStates[prevTabId].filesCurrentPath = deps.getFilesCurrentPath();
+        tabStates[prevTabId].currentProject = currentProject;
+        tabStates[prevTabId].filesCurrentPath = filesCurrentPath;
     }
 
     // Keep the `hidden` attribute in sync with `active` so the ARIA state and
@@ -100,75 +92,64 @@ export function switchTab(tabId, deps = {}) {
 
     // Stop ping polling when leaving a project tab
     if (prevTabId && prevTabId.startsWith('project-') && (!tabId.startsWith('project-'))) {
-        if (deps.stopPingStatusPolling) deps.stopPingStatusPolling();
+        stopPingStatusPolling();
     }
 
     activeTabId = tabId;
 
     if (tabStates[tabId]) {
-        deps.setCurrentProject(tabStates[tabId].currentProject);
-        deps.setFilesCurrentPath(tabStates[tabId].filesCurrentPath);
+        setCurrentProject(tabStates[tabId].currentProject);
+        setFilesCurrentPath(tabStates[tabId].filesCurrentPath);
     } else {
-        deps.setCurrentProject(null);
-        deps.setFilesCurrentPath('/');
+        setCurrentProject(null);
+        setFilesCurrentPath('/');
     }
 
-    loadTabData(tabId, deps);
+    loadTabData(tabId);
     saveTabs();
 }
 
-export function loadTabData(tabId, deps = {}) {
-    // Fail fast before invoking any loader (WR-03), so a partial bag cannot
-    // run half the branch's loaders and then throw.
-    requireDeps(deps, requiredLoadersFor(tabId, deps), 'loadTabData');
-    if (tabId === 'dashboard') requireServerModeSource(deps, 'loadTabData');
-
+export function loadTabData(tabId) {
     if (tabId === 'dashboard') {
         // 23.1-02: loadDashboard dispara loadServerDashboard cuando serverMode,
         // evitando la carga doble de antes (aquí + dentro de loadDashboard).
-        deps.loadDashboard();
-        deps.refreshInboxBadge();
-        deps.loadParkingInTransitPanel();
-        deps.startParkingInTransitPolling();
+        loadDashboard();
+        _refreshInboxBadge(inboxDeps());
+        _loadParkingInTransitPanel(inboxDeps());
+        _startParkingInTransitPolling(inboxDeps());
         // 23.8-05: en modo servidor el panel del inbox se refresca al entrar al
         // dashboard (el polling vive detrás de inboxPollingStarted, sin duplicar).
-        if (isServerMode(deps)) {
-            deps.loadPendingInboxPanel();
-            deps.startInboxPolling();
+        if (serverMode) {
+            _loadPendingInboxPanel(inboxDeps());
+            _startInboxPolling(inboxDeps());
         }
     } else if (tabId === 'conexion') {
-        deps.loadNetwork();
-        // 22.8-05: sections with live backend data (R10 version/build, R11 identity).
-        deps.loadAcercaDe();
-        deps.loadIdentityCard();
-        // 22.10-03: Conexiones is the single contact surface — repaint cards
-        // and pending shares on every entry.
-        deps.loadContacts();
-        deps.loadIncomingShares().catch(() => {});
+        // Transitional bridge (24.14-03): the conexion loaders still live in
+        // app.js; the shell listener runs them synchronously in this same
+        // dispatch. 24.14-04 moves the bodies and this branch imports them.
+        document.dispatchEvent(new CustomEvent('espejo:load-conexion-data'));
     } else if (tabId === 'actividad') {
         // 23.17.1-07 (E-4): la pestaña no vuelve a consultar /api/activity;
         // las alertas se ven en el único panel del bus.
     } else if (tabId.startsWith('project-remote-')) {
         // F-22.10-28: datos desde /api/remote-projects por id remoto, NUNCA
         // /api/projects?id= (colision de ids con proyectos locales).
-        deps.loadRemoteProjectTabData(tabId);
+        loadRemoteProjectTabData(tabId);
     } else {
-        deps.loadProjectTabData(tabId);
+        loadProjectTabData(tabId);
     }
 }
 
-// 23.19-06 (D-07): the rule chips module is loaded as a separate bundle by
-// index.html; app.js only invokes its window bridge, never imports a second
-// copy of the module.
+// 23.19-06 (D-07): the rule chips live in the merged «Reglas» window. The
+// container is shared by every tab and is reinitialised for the active
+// project each time the window opens. 24.14-03: direct import from the
+// owning module (same app bundle) instead of the former window bridge read.
 export function loadProjectExtensionRules(tabId) {
-    // 23.19-fix: the chips now live inside the merged «Reglas» window, not in
-    // the project sidebar. The container is shared by every tab and is
-    // reinitialised for the active project each time the window opens.
     const container = document.getElementById('rules-extension-content');
-    if (!container || typeof window === 'undefined' || typeof window.initProjectDetailRules !== 'function') return;
+    if (!container) return;
     const projectId = parseInt(String(tabId).replace('project-', ''), 10);
     if (!Number.isFinite(projectId)) return;
-    window.initProjectDetailRules(projectId, container);
+    initProjectDetailRules(projectId, container);
 }
 
 export function createProjectTabContent(tabId) {
@@ -194,6 +175,10 @@ export function createProjectTabContent(tabId) {
     // aloja a los miembros (R6: ya no viven en un modal) y el acceso a
     // "Cambios" (el antiguo Sentenciador, que la onda 22.8-04 convierte en
     // modal). La barra de acciones de fichero sube a `.explorer-toolbar`.
+    // 24.14-03: every formerly-inline handler is now a data-action whose
+    // context (project id / tab id) travels in escaped data-* attributes
+    // and is read from the dataset by the projects-actions handlers — no
+    // id is interpolated into executable handler code.
     div.innerHTML = `
         <div class="project-detail-layout">
             <div class="pd-explorer">
@@ -201,15 +186,15 @@ export function createProjectTabContent(tabId) {
                     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
                         <h2 id="pd-name-${tabId}" style="margin:0;font-size:var(--fs-lg);"></h2>
                         <span style="display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" role="switch" aria-checked="false" onclick="lockProject(undefined, this)" title="Bloquear hasta sincronizar" style="padding:2px 8px;">🔒 Bloquear</button>
-                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" onclick="forceSyncProject()" title="Enviar cambios" style="padding:2px 8px;">Enviar</button>
+                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" data-action="projects-lock" data-project-id="${project ? project.id : ''}" role="switch" aria-checked="false" title="Bloquear hasta sincronizar" style="padding:2px 8px;">🔒 Bloquear</button>
+                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="Enviar cambios" style="padding:2px 8px;">Enviar</button>
                             <div style="display:flex;align-items:center;gap:var(--space-2);" title="Enviar o quitar del servidor">
                                 <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ''}" data-locked="false" title="Enviar/Quitar del servidor" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
                                 <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">Servidor</span>
                             </div>
                         </span>
                         <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" onclick="deleteProject()" style="padding:2px 8px;">Eliminar</button>
+                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" data-action="projects-delete" title="Eliminar" style="padding:2px 8px;">Eliminar</button>
                         </span>
                     </div>
                     <div id="pd-meta-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;">
@@ -222,9 +207,9 @@ export function createProjectTabContent(tabId) {
                     <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
                     <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px 6px;">
                         <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Opciones</span>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" onclick="showExclusionsWindow()" style="padding:2px 8px;">Exclusiones</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" onclick="showTrashWindow()" style="padding:2px 8px;">Papelera</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" onclick="showPersistentPanel(true)" style="padding:2px 8px;">Reglas</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" style="padding:2px 8px;">Exclusiones</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" data-action="projects-trash" style="padding:2px 8px;">Papelera</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">Reglas</button>
                     </span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
@@ -251,14 +236,14 @@ export function createProjectTabContent(tabId) {
             </div>
             <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
                 <h3>Miembros</h3>
-                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" onclick="showInviteToProjectModal()" style="padding:2px 8px;margin-bottom:6px;">Invitar miembro</button>
+                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" data-action="projects-invite" style="padding:2px 8px;margin-bottom:6px;">Invitar miembro</button>
                 <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="Miembros del proyecto"></div>
                 <!-- 23.19-fix (owner 2026-11-29): las reglas por extensión se
                      funden en la ventana «Reglas» junto a los archivos
                      persistentes. La sidebar conserva solo miembros y cambios. -->
                 <div class="pd-sidebar-cambios">
-                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" onclick="openChangesModal(${projectId})">⚖️ Cambios</button>
-                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" onclick="openCrownTransfer(${projectId})" title="Transferir la propiedad a un colaborador">👑 Corona</button>
+                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" data-action="projects-open-changes" data-project-id="${projectId}">⚖️ Cambios</button>
+                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" title="Transferir la propiedad a un colaborador">👑 Corona</button>
                 </div>
             </aside>
         </div>
@@ -296,14 +281,14 @@ export function createRemoteProjectTabContent(tabId) {
                 <p id="rp-local-${tabId}" class="dash-card-meta"></p>
                 <div id="rp-conn-${tabId}" class="dash-card-meta">Estado de conexión: ver bloques de conexión del dashboard.</div>
                 <div class="toolbar">
-                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" onclick="pushRemoteChanges(${remoteId})">Enviar cambios</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" onclick="pullRemoteChanges(${remoteId})">Actualizar / Recibir</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" onclick="openRemoteChangesModal(${remoteId})" title="Revisar cambios con el propietario en el sentenciador">⚖️ Revisar</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" onclick="showBackupWindow(${remoteId})">Copias</button>
+                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" data-action="projects-remote-push" data-remote-id="${remoteId}">Enviar cambios</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" data-action="projects-remote-pull" data-remote-id="${remoteId}">Actualizar / Recibir</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" data-action="projects-remote-review" data-remote-id="${remoteId}" title="Revisar cambios con el propietario en el sentenciador">⚖️ Revisar</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" data-action="projects-remote-backup" data-remote-id="${remoteId}">Copias</button>
                 </div>
                 <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);flex-wrap:wrap;">
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" onclick="changeRemoteLocation(${remoteId})">Cambiar ubicación</button>
-                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" onclick="removeRemoteProject(${remoteId})">Quitar conexión</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" data-action="projects-remote-relocate" data-remote-id="${remoteId}">Cambiar ubicación</button>
+                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" data-action="projects-remote-remove" data-remote-id="${remoteId}">Quitar conexión</button>
                 </div>
             </div>
         </div>
@@ -328,7 +313,7 @@ export function renderRemoteProjectTab(tabId, rp) {
     });
 }
 
-export function addTabToBar(tab, deps = {}) {
+export function addTabToBar(tab) {
     const bar = document.getElementById('tab-bar');
     if (!bar || document.querySelector(`.tab[data-tab="${tab.id}"]`)) return;
 
@@ -341,7 +326,7 @@ export function addTabToBar(tab, deps = {}) {
     btn.setAttribute('role', 'tab');
     btn.setAttribute('aria-controls', `tab-content-${tab.id}`);
     btn.setAttribute('aria-selected', 'false');
-    btn.onclick = () => switchTab(tab.id, deps);
+    btn.onclick = () => switchTab(tab.id);
 
     const label = document.createElement('span');
     label.textContent = tab.label;
@@ -352,7 +337,7 @@ export function addTabToBar(tab, deps = {}) {
         const close = document.createElement('button');
         close.className = 'tab-close';
         close.innerHTML = '&times;';
-        close.onclick = (e) => { e.stopPropagation(); closeTab(tab.id, deps); };
+        close.onclick = (e) => { e.stopPropagation(); closeTab(tab.id); };
         btn.appendChild(close);
     }
 
@@ -364,18 +349,18 @@ export function removeTabFromBar(tabId) {
     if (btn) btn.remove();
 }
 
-export function openProjectTab(id, name, deps = {}) {
+export function openProjectTab(id, name) {
     const existing = openTabs.find(t => t.type === 'project' && t.projectId === id);
     if (existing) {
-        switchTab(existing.id, deps);
+        switchTab(existing.id);
         return;
     }
 
     const tab = { id: `project-${id}`, type: 'project', label: name, projectId: id };
     openTabs.push(tab);
     tabStates[tab.id] = { currentProject: null, filesCurrentPath: '/' };
-    addTabToBar(tab, deps);
-    switchTab(tab.id, deps);
+    addTabToBar(tab);
+    switchTab(tab.id);
     saveTabs();
 }
 
@@ -384,22 +369,22 @@ export function openProjectTab(id, name, deps = {}) {
 // tabla remota) NUNCA debe entrar en openProjectTab ni en /api/projects?id=:
 // los ids pequenos colisionan con proyectos locales y el colaborador veria (y
 // podria destruir) un proyecto ajeno con UI de propietario.
-export function openRemoteProjectTab(id, name, deps = {}) {
+export function openRemoteProjectTab(id, name) {
     const existing = openTabs.find(t => t.type === 'remote-project' && t.remoteId === id);
     if (existing) {
-        switchTab(existing.id, deps);
+        switchTab(existing.id);
         return;
     }
 
     const tab = { id: `project-remote-${id}`, type: 'remote-project', label: name, remoteId: id };
     openTabs.push(tab);
     tabStates[tab.id] = { remoteProject: null, filesCurrentPath: '/' };
-    addTabToBar(tab, deps);
-    switchTab(tab.id, deps);
+    addTabToBar(tab);
+    switchTab(tab.id);
     saveTabs();
 }
 
-export function closeTab(tabId, deps = {}) {
+export function closeTab(tabId) {
     if (tabId === 'dashboard' || tabId === 'conexion') return;
 
     openTabs = openTabs.filter(t => t.id !== tabId);
@@ -411,11 +396,11 @@ export function closeTab(tabId, deps = {}) {
 
     if (activeTabId === tabId) {
         const last = openTabs[openTabs.length - 1];
-        switchTab(last ? last.id : 'dashboard', deps);
+        switchTab(last ? last.id : 'dashboard');
     }
     // Stop ping polling if the closed tab was a project tab
     if (tabId.startsWith('project-')) {
-        if (deps.stopPingStatusPolling) deps.stopPingStatusPolling();
+        stopPingStatusPolling();
     }
     saveTabs();
 }
@@ -428,7 +413,7 @@ export function saveTabs() {
     } catch (_) {}
 }
 
-export function loadTabs(deps = {}) {
+export function loadTabs() {
     try {
         const raw = localStorage.getItem('espejosync_tabs');
         const savedActive = localStorage.getItem('espejosync_active_tab');
@@ -445,7 +430,7 @@ export function loadTabs(deps = {}) {
             const KNOWN_TAB_TYPES = ['project', 'remote-project', 'dashboard', 'conexion', 'actividad'];
             openTabs = JSON.parse(raw).filter(t => t && KNOWN_TAB_TYPES.includes(t.type));
             openTabs.forEach(tab => {
-                addTabToBar(tab, deps);
+                addTabToBar(tab);
                 if (tab.type === 'project') {
                     tabStates[tab.id] = { currentProject: null, filesCurrentPath: '/' };
                 } else if (tab.type === 'remote-project') {
@@ -457,10 +442,10 @@ export function loadTabs(deps = {}) {
     } catch (_) { return 'dashboard'; }
 }
 
-export function navigateTo(page, deps = {}) {
-    switchTab(page, deps);
+export function navigateTo(page) {
+    switchTab(page);
 }
 
-export function loadPageData(page, deps = {}) {
-    loadTabData(page, deps);
+export function loadPageData(page) {
+    loadTabData(page);
 }

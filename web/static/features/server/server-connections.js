@@ -10,12 +10,13 @@
 // only caller (addServerFromLink) moved with it (toggleClientSurfaces /
 // setupProjectStoragePicker precedent).
 //
-// Mode state keeps a SINGLE home in app.js (decision 24.11-02): this module
-// never owns serverMode/serverModeKnown copies. The bag carries live
-// setters (setServerModeState / setServerModeKnownState) closing over the
-// app.js variables, so after a flip through this module's API the existing
-// live getters in serverDashboardDeps() and tabsDeps() (WR-01) read the new
-// value on their next call - pinned by the flip test in
+// Mode state keeps a SINGLE home in features/shell/app-state.js (decision
+// 24.11-02, lowered in 24.14-03): this module never owns
+// serverMode/serverModeKnown copies. The bag carries live setters
+// (setServerModeState / setServerModeKnownState), so after a flip through
+// this module's API the existing live getters in serverDashboardDeps()
+// and the app-tabs live-binding readers (WR-01) read the new value on
+// their next call - pinned by the flip test in
 // server-connections.test.ts. Required deps FAIL FAST with TypeError before
 // any confirm prompt, DOM mutation or fetch (WR-03).
 //

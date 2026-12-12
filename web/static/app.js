@@ -147,24 +147,30 @@ import {
     refreshInboxBadge,
 } from './features/sync/inbox-parking.js';
 // D-24.10-01 (tracer): project tabs + navigation extracted to app-tabs.js.
-// app.js imports the live tab-state bindings (openTabs/activeTabId/tabStates)
-// plus the tab functions; delegating wrappers + tabsDeps() live further down.
+// 24.14-03: app.js imports the live tab-state bindings
+// (openTabs/activeTabId/tabStates) plus switchTab/loadTabs directly — the
+// tab bodies own their deps now, so no delegating wrapper remains here.
 import {
     openTabs, activeTabId, tabStates,
-    switchTab as _switchTab,
-    openProjectTab as _openProjectTab,
-    openRemoteProjectTab as _openRemoteProjectTab,
-    closeTab as _closeTab,
-    loadTabs as _loadTabs,
-    renderRemoteProjectTab as _renderRemoteProjectTab,
-    loadProjectExtensionRules as _loadProjectExtensionRules,
+    switchTab, loadTabs,
 } from './features/ui/app-tabs.js';
 // 24.14-02: bundle-shared state (currentProject/filesCurrentPath) and the
 // files domain live outside the shell; app.js imports bodies, never the
 // reverse (no cycle, no deps bag rebuilt for the moved state).
-import { currentProject, filesCurrentPath, setCurrentProject, setFilesCurrentPath } from './features/shell/app-state.js';
+import { currentProject, filesCurrentPath, setCurrentProject, setFilesCurrentPath, currentUser, serverMode, serverModeKnown, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentUser, setServerModeState, setServerModeKnownState, setLastContactsCache, setLastConnectionsCache } from './features/shell/app-state.js';
 import { setupFileExplorer, filesLoadDir } from './features/files/files.js';
 import { initFilesActions } from './features/files/files-actions.js';
+// 24.14-03: projects/tabs/dashboard bodies live in projects-dashboard.js;
+// the shell imports the few it still coordinates with (dashboard reloads,
+// members sidebar, capability helpers for the server bags) — never the
+// reverse. State crosses through app-state.js live bindings above.
+import {
+    loadDashboard, loadMembersSidebar, formatLastChecked, outgoingContactInvites,
+    dispatchOpenChanges, isOwnedByMe, hubCapacityReason, hubAdmissionCapabilities,
+    isProjectLockedState, resetInviteKnownMember, browsePickerState,
+    refreshBrowseSuggestions, shortContactDID, shortContactURL, inviteContact,
+} from './features/projects/projects-dashboard.js';
+import { initProjectsActions } from './features/projects/projects-actions.js';
 // D-24.10-02: profile modal + mobile user menu + dialog-close helpers live in
 // app-modals.js. Pure DOM helpers are imported under their original names;
 // the stateful one (showProfileModal) arrives _-prefixed and is exposed
@@ -280,28 +286,19 @@ import { loadViews, bindActions } from './core/view-loader.js';
 // change waits in the custodian's parking; no toast claims it was applied.
 const AUTHORITY_NO_SIGNAL_TEXT = 'autoridad sin señal — cambios en parking';
 
-let currentUser = null;
 let users = [];
 let projects = [];
 let readinessPollInterval = null;
 let activityStaleTimer = null;
-// 22-23: ping status polling for owner→collaborator notifications
-let pingStatusPollInterval = null;
-let lastKnownPingAt = null;
 // 27c-gap: network status polling for topbar indicator
 let networkStatusPollInterval = null;
 // 22.5-C1: dashboard polling for reactive UI
 let dashboardPollInterval = null;
-// 23-Servidor: server mode tracking
-let serverMode = false;
-// B7: el rol se resuelve una sola vez (syncServerMode). Mientras no se sabe,
-// el panel de servidor no se publica; una vez resuelto como "off", ninguna
-// llamada de invitación/reintento puede volver a mostrarlo.
-let serverModeKnown = false;
-// EXTRA3: última lista de proyectos pintada, para hidratar el estado de lock
-// sin depender de la variable local de loadDashboard.
-let dashboardProjectsCache = [];
-let originalDocumentTitle = document.title;
+// 23-Servidor: server mode tracking + the last painted project list live
+// in features/shell/app-state.js since 24.14-03 (live bindings imported
+// above). B7: el rol se resuelve una sola vez (syncServerMode). Mientras no
+// se sabe, el panel de servidor no se publica; una vez resuelto como
+// "off", ninguna llamada de invitación/reintento puede volver a mostrarlo.
 
 
 // D-24.10-04: auth/session live in features/auth/auth-session.js. app.js
@@ -314,7 +311,7 @@ let originalDocumentTitle = document.title;
 function authDeps() {
     return {
         getCurrentUser: () => currentUser,
-        setCurrentUser: (user) => { currentUser = user; },
+        setCurrentUser,
         updateUserDisplay,
         lock,
     };
@@ -458,7 +455,7 @@ function logout() { return _logout(authDeps()); }
 async function lock() {
     try { await fetch('/api/gate/lock', { method: 'POST', credentials: 'same-origin' }); } catch (e) {}
     localStorage.removeItem('user');
-    currentUser = null;
+    setCurrentUser(null);
     window.location.href = '/gate';
 }
 
@@ -606,10 +603,6 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         closeMobileUserMenu();
     }],
-    ["act_4", function invoke_switchTab_4(ev) {
-        const _this = ev && ev.target;
-        switchTab('dashboard');
-    }],
     ["act_5", function invoke_showNetworkStatusModal_5(ev) {
         const _this = ev && ev.target;
         showNetworkStatusModal();
@@ -641,14 +634,6 @@ const DOM_ACTIONS = new Map([
     ["act_12", function invoke_openPendingPanel_12(ev) {
         const _this = ev && ev.target;
         openPendingPanel();
-    }],
-    // D-15/D-17: the settings live in the Conexión view (General/Rol/Red), so
-    // the gear button keeps reaching them through the same in-place tab switch.
-    // 23.17.1-04 removed this handler but left the button in index.html, which
-    // made it dead (INV-13). Keep the button and its action in sync.
-    ["act_13", function invoke_switchTab_13(ev) {
-        const _this = ev && ev.target;
-        switchTab('conexion');
     }],
     ["act_14", function invoke_showProfileModal_14(ev) {
         const _this = ev && ev.target;
@@ -792,10 +777,6 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         closeModal('create-project-modal');
     }],
-    ["act_79", function invoke_createProject_79(ev) {
-        const _this = ev && ev.target;
-        createProject();
-    }],
     ["act_80", function invoke_closeModal_80(ev) {
         const _this = ev && ev.target;
         closeModal('join-project-modal');
@@ -852,41 +833,17 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         copyContactLink();
     }],
-    ["act_94", function invoke_cancelGeneralInvite_94(ev) {
-        const _this = ev && ev.target;
-        cancelGeneralInvite();
-    }],
-    ["act_95", function invoke_confirmGeneralInvite_95(ev) {
-        const _this = ev && ev.target;
-        confirmGeneralInvite();
-    }],
     ["act_96", function invoke_closeModal_96(ev) {
         const _this = ev && ev.target;
         closeModal('invite-project-modal');
-    }],
-    ["act_97", function invoke_inviteToProject_97(ev) {
-        const _this = ev && ev.target;
-        inviteToProject();
     }],
     ["act_98", function invoke_closeModal_98(ev) {
         const _this = ev && ev.target;
         closeModal('invite-link-modal');
     }],
-    ["act_99", function invoke_copyInviteLink_99(ev) {
-        const _this = ev && ev.target;
-        copyInviteLink();
-    }],
     ["act_100", function invoke_closeModal_100(ev) {
         const _this = ev && ev.target;
         closeModal('revoke-member-modal');
-    }],
-    ["act_101", function invoke_confirmRevokeMember_101(ev) {
-        const _this = ev && ev.target;
-        confirmRevokeMember();
-    }],
-    ["act_105", function invoke_confirmMarkPersistent_105(ev) {
-        const _this = ev && ev.target;
-        confirmMarkPersistent();
     }],
     ["act_106", function invoke_closeModal_106(ev) {
         const _this = ev && ev.target;
@@ -1072,7 +1029,7 @@ async function resolveMembershipFromButton(ev, decision) {
     const container = btn.closest ? btn.closest('[id^="pd-members-"]') : null;
     const tabId = container && container.id ? container.id.slice('pd-members-'.length) : activeTabId;
     try { await loadMembersSidebar(tabId); } catch (e) { /* render reload best effort */ }
-    try { if (typeof window !== 'undefined' && typeof window.openChangesModal === 'function') window.openChangesModal(projectId); } catch (e) { /* matrix reload best effort */ }
+    try { dispatchOpenChanges(projectId); } catch (e) { /* matrix reload best effort */ }
 }
 
 DOM_ACTIONS.set("act_138", async function invokeMembershipInclude_138(ev) { await resolveMembershipFromButton(ev, 'include'); });
@@ -1083,6 +1040,26 @@ document.addEventListener("change", dispatchDomEvent);
 // 24.14-02: the files domain registers its own delegated actions here (its
 // act_N keys left the central registry above; no central entries remain for it).
 initFilesActions();
+// 24.14-03: the projects/tabs/dashboard domain registers its own delegated
+// actions here too (act_4/13/79/94/95/97/99/101/105 left the central
+// registry; the bodies live in projects-dashboard.js, no wrapper here).
+initProjectsActions();
+// 24.14-03 transitional bridges: the dashboard bodies in
+// projects-dashboard.js still call two shell-resident server loaders. They
+// cross through synchronous document CustomEvents (the shell answers in
+// this same dispatch); 24.14-06 moves the bodies and the bridges die.
+// The conexion loaders likewise stay in the shell until 24.14-04.
+document.addEventListener('espejo:load-server-dashboard', () => { loadServerDashboard(); });
+document.addEventListener('espejo:render-connection-blocks', (ev) => {
+    renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
+});
+document.addEventListener('espejo:load-conexion-data', () => {
+    loadNetwork();
+    loadAcercaDe();
+    loadIdentityCard();
+    loadContacts();
+    loadIncomingShares().catch(() => {});
+});
 // ===== end delegated data-action registry =====
 
 // ============ Tab System ============
@@ -1116,15 +1093,16 @@ document.addEventListener('DOMContentLoaded', () => {
 // features/server/server-connections.js. app.js keeps only coordination:
 // the serverConnectionsDeps() bag built at call time plus 1-line delegating
 // wrappers preserving every original signature (window.*, data-action
-// act_50/act_85, boot). Decision (24.11-02): the mode state
-// (serverMode/serverModeKnown) keeps its SINGLE home in app.js; the module
-// writes through the live setters below, so serverDashboardDeps()/tabsDeps()
-// getters (WR-01) see a flip on their next call. Required members fail fast
+// act_50/act_85, boot). Decision (24.11-02, lowered in 24.14-03): the mode
+// state (serverMode/serverModeKnown) lives in features/shell/app-state.js;
+// the module writes through the live setters below, so the
+// serverDashboardDeps() getters (WR-01) see a flip on their next call.
+// Required members fail fast
 // in the module with TypeError before any prompt/mutation/fetch (WR-03).
 function serverConnectionsDeps() {
     return {
-        setServerModeState: (v) => { serverMode = v; },
-        setServerModeKnownState: (v) => { serverModeKnown = v; },
+        setServerModeState,
+        setServerModeKnownState,
         api: apiRaw, showToast,
         confirm: (msg) => confirm(msg),
         updateServerModeUI,
@@ -1433,72 +1411,21 @@ function setFieldErrorState(inputId, errorId, message) {
 // D-13/D-28: the hub is the only source of the capacity reason. It may arrive
 // in the data-folder payload or the decision matrix; the operator-only capacity
 // endpoint is never called from the client.
-function hubCapacityReason(info) {
-    if (!info || typeof info !== 'object') return '';
-    if (info.capacity && typeof info.capacity.message === 'string' && info.capacity.message.trim()) {
-        return info.capacity.message.trim();
-    }
-    if (typeof info.message === 'string' && info.message.trim()) return info.message.trim();
-    return '';
-}
 
-async function hubAdmissionCapabilities(projectId) {
-    try {
-        const resp = await apiRaw(`/api/sync/decision-matrix?project_id=${projectId}&role=owner`);
-        if (resp && resp.ok) {
-            const data = await resp.json();
-            const capabilities = (data && data.capabilities) ? { ...data.capabilities } : {};
-            // project_id/role are backend fields: a 200 for role=owner is the
-            // server's own ownership verdict, used below instead of a local
-            // ownership comparison. No second capability object is derived.
-            if (data && data.project_id != null) capabilities.project_id = data.project_id;
-            if (data && data.role) capabilities.role = data.role;
-            if (data && data.capacity && data.capacity.message) capabilities.message = data.capacity.message;
-            return capabilities;
-        }
-    } catch (e) { /* the backend still enforces the 403 admission guard */ }
-    return {};
-}
 
 // 23.17.1-05 (D-22/INV-11): action visibility now comes only from the backend.
 // The decision matrix requested with role=owner answers 403 unless the caller
 // really owns the project, so a response carrying project_id + role=owner is
 // the server's own verdict. No client-side ownership or role comparison is
 // used any more to show or hide an action button.
-function isOwnedByMe(project) {
-    if (!project || !currentUser) return false;
-    const owner = project.owner_id;
-    const mine = currentUser.id;
-    return owner != null && mine != null && owner === mine;
-}
 
-// Explicit action -> capability map published by /api/sync/decision-matrix.
-// Only these actions carry an extra capability gate; the rest rely on the
-// owner-verified matrix response above. No invented capability names.
-const MATRIX_ACTION_CAPABILITIES = {
-    exclude: 'can_exclude',
-    host: 'can_host',
-    rules: 'can_manage_rules',
-};
+// Explicit action -> capability map published by /api/sync/decision-matrix:
+// it lives with the projects domain in projects-dashboard.js since
+// 24.14-03. Only these actions carry an extra capability gate; the rest
+// rely on the owner-verified matrix response above.
 
-async function projectActionCapabilities(projectId) {
-    // Prefer the exact object changes.js loaded, so both modules consume one
-    // backend response instead of a second copy derived in the client.
-    const shared = (typeof window !== 'undefined' && typeof window.getDecisionMatrixCapabilities === 'function')
-        ? window.getDecisionMatrixCapabilities() : null;
-    if (shared && Number(shared.project_id) === Number(projectId) && shared.role === 'owner') return shared;
-    return hubAdmissionCapabilities(projectId);
-}
 
-function hasMatrixAuthority(caps, projectId) {
-    return !!caps && Number(caps.project_id) === Number(projectId) && caps.role === 'owner';
-}
 
-function matrixActionAllowed(caps, action) {
-    if (!caps) return false;
-    const needed = MATRIX_ACTION_CAPABILITIES[action];
-    return !needed || caps[needed] === true;
-}
 
 // 23.2: data folder pill (server mode) — body moved to server-dashboard.js
 // (24.11-01); the 1-line loadServerDataFolder() delegation over
@@ -1622,133 +1549,14 @@ function openParkingPanel() { return _openParkingPanel(inboxParkingDeps()); }
 async function cancelParkingEntry(id, source) { return _cancelParkingEntry(id, source, transferActionDeps()); }
 
 // D-24.10-01 (tracer): project-tab management + navigation live in
-// features/ui/app-tabs.js. app.js keeps only coordination: the dependency bag
-// below (built at call time, so app-owned state stays live) plus thin wrappers
-// preserving the original signatures used by window.*, DOM_ACTIONS, the ARIA
-// keyboard handler and the startup sequence. No tab logic remains here.
-
-function tabsDeps() {
-    return {
-        getCurrentProject: () => currentProject,
-        setCurrentProject,
-        getFilesCurrentPath: () => filesCurrentPath,
-        setFilesCurrentPath,
-        stopPingStatusPolling,
-        // WR-01 (24.10 review): live getter, not a by-value snapshot — tab
-        // buttons capture this bag in long-lived closures, and serverMode can
-        // toggle at runtime (setServerMode). Same pattern as serverDashboardDeps().
-        getServerMode: () => serverMode,
-        loadDashboard, refreshInboxBadge: () => refreshInboxBadge({ api: apiRaw }), loadParkingInTransitPanel,
-        startParkingInTransitPolling, loadPendingInboxPanel, startInboxPolling,
-        loadNetwork, loadAcercaDe, loadIdentityCard, loadContacts,
-        loadIncomingShares, loadRemoteProjectTabData, loadProjectTabData,
-    };
-}
-
-function switchTab(tabId) { return _switchTab(tabId, tabsDeps()); }
-function openProjectTab(id, name) { return _openProjectTab(id, name, tabsDeps()); }
-function openRemoteProjectTab(id, name) { return _openRemoteProjectTab(id, name, tabsDeps()); }
-function closeTab(tabId) { return _closeTab(tabId, tabsDeps()); }
-function loadTabs() { return _loadTabs(tabsDeps()); }
-function renderRemoteProjectTab(tabId, rp) { return _renderRemoteProjectTab(tabId, rp); }
-function loadProjectExtensionRules(tabId) { return _loadProjectExtensionRules(tabId); }
+// features/ui/app-tabs.js. 24.14-03: the tab functions take no dependency
+// bag any more and read app-state.js live bindings directly; app.js imports
+// switchTab/loadTabs for the ARIA keyboard handler and startup only. No tab
+// logic remains here.
 
 
-async function loadProjectTabData(tabId) {
-    const state = tabStates[tabId];
-    if (!state) return;
-    // F-22.10-28: cinturon de seguridad — un tab remoto jamas resuelve contra
-    // la tabla local de proyectos. El dispatch de loadTabData ya lo impide;
-    // este guard cubre llamadas directas futuras.
-    if (tabId.startsWith('project-remote-')) return;
-    const projectId = tabId.replace('project-', '');
-    if (state.currentProject) {
-        setCurrentProject(state.currentProject);
-        setFilesCurrentPath(state.filesCurrentPath || '/');
-        filesLoadDir();
-        // 22.11-05 (D-06/D-07): Exclusiones/Papelera cargan bajo demanda en
-        // sus ventanas; Pendientes ya no existe (el sentenciador absorbe).
-        const capsCached = await projectActionCapabilities(projectId);
-        const authorityCached = hasMatrixAuthority(capsCached, projectId);
-        if (authorityCached) {
-            stopPingStatusPolling(); // Owner doesn't need ping notifications
-        } else {
-            startPingStatusPolling(); // Collaborator gets ping notifications
-        }
-        const btnForceSyncCached = document.getElementById(`pd-btn-force-sync-${tabId}`);
-        if (btnForceSyncCached) btnForceSyncCached.style.display = authorityCached ? '' : 'none';
-        const btnSendServerCached = document.getElementById(`pd-btn-send-server-${tabId}`);
-        if (btnSendServerCached) {
-            btnSendServerCached.style.display = (authorityCached && matrixActionAllowed(capsCached, 'host')) ? '' : 'none';
-            if (authorityCached) {
-                try { updateProjectServerToggle(tabId, currentProject.id); } catch (e) {}
-            }
-        } else if (authorityCached) {
-            try { updateProjectServerToggle(tabId, currentProject.id); } catch (e) {}
-        }
-        loadProjectExtensionRules(tabId);
-    } else {
-        try {
-            const response = await apiRaw(`/api/projects?id=${projectId}`);
-            const project = await response.json();
-            state.currentProject = project;
-            setCurrentProject(project);
-            setFilesCurrentPath(state.filesCurrentPath || '/');
-
-            const nameEl = document.getElementById(`pd-name-${tabId}`);
-            const descEl = document.getElementById(`pd-desc-${tabId}`);
-            const storageEl = document.getElementById(`pd-storage-${tabId}`);
-            if (nameEl) nameEl.textContent = project.name;
-            if (descEl) descEl.textContent = project.description || '';
-            if (storageEl) {
-                // F-1/INV-16: solo el nombre final de la carpeta, escapado.
-                // La ruta absoluta nunca se interpola en innerHTML.
-                const { storage_path: storagePath } = project || {};
-                const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : '';
-                const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicación" style="padding:1px 4px;font-size:var(--fs-xs);">📁</button>';
-                storageEl.innerHTML = folderName
-                    ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}`
-                    : `<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span> ${changeBtn}`;
-                storageEl.classList.remove('u-js-hidden'); storageEl.style.display = '';
-            }
 
 
-            const capsLoaded = await projectActionCapabilities(projectId);
-            const authorityLoaded = hasMatrixAuthority(capsLoaded, projectId);
-            const btnInvite = document.getElementById(`pd-btn-invite-${tabId}`);
-            if (btnInvite) btnInvite.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, 'invite') ? '' : 'none';
-            // 22.11-05 (D-05): the crown button is an owner affordance like
-            // Invitar/Eliminar; Exclusiones/Papelera stay visible to every
-            // member (row-level actions gate themselves).
-            const btnCorona = document.getElementById(`pd-btn-corona-${tabId}`);
-            if (btnCorona) btnCorona.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, 'corona') ? '' : 'none';
-            const btnDelete = document.getElementById(`pd-btn-delete-${tabId}`);
-            if (btnDelete) btnDelete.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, 'delete') ? '' : 'none';
-            const btnForceSyncLoaded = document.getElementById(`pd-btn-force-sync-${tabId}`);
-            if (btnForceSyncLoaded) btnForceSyncLoaded.style.display = authorityLoaded ? '' : 'none';
-
-            filesLoadDir();
-            // 22.11-05 (D-06/D-07): Exclusiones/Papelera cargan bajo demanda en
-            // sus ventanas; Pendientes ya no existe (el sentenciador absorbe).
-            loadMembersSidebar(tabId);
-            if (authorityLoaded) {
-                stopPingStatusPolling();
-            } else {
-                startPingStatusPolling();
-            }
-            const btnSendServerLoaded = document.getElementById(`pd-btn-send-server-${tabId}`);
-            if (btnSendServerLoaded) {
-                btnSendServerLoaded.style.display = (authorityLoaded && matrixActionAllowed(capsLoaded, 'host')) ? '' : 'none';
-                if (authorityLoaded) {
-                    try { updateProjectServerToggle(tabId, project.id); } catch (e) {}
-                }
-            } else if (authorityLoaded) {
-                try { updateProjectServerToggle(tabId, project.id); } catch (e) {}
-            }
-            loadProjectExtensionRules(tabId);
-        } catch (e) { showToast('Error al cargar proyecto', 'error'); }
-    }
-}
 
 
 
@@ -1756,27 +1564,6 @@ async function loadProjectTabData(tabId) {
 // F-22.10-28: carga el detalle remoto desde GET /api/remote-projects (lista y
 // filtro por id remoto en cliente — el handler no expone GET por id). Jamas
 // toca /api/projects?id=.
-async function loadRemoteProjectTabData(tabId) {
-    const state = tabStates[tabId];
-    if (!state) return;
-    const remoteId = parseInt(tabId.replace('project-remote-', ''), 10);
-    if (state.remoteProject) {
-        renderRemoteProjectTab(tabId, state.remoteProject);
-        return;
-    }
-    try {
-        const response = await apiRaw('/api/remote-projects');
-        if (!response.ok) throw new Error('status ' + response.status);
-        const list = await response.json();
-        const rp = (list || []).find(r => r.id === remoteId);
-        if (!rp) {
-            showToast('Proyecto remoto no encontrado', 'error');
-            return;
-        }
-        state.remoteProject = rp;
-        renderRemoteProjectTab(tabId, rp);
-    } catch (e) { showToast('Error al cargar proyecto remoto', 'error'); }
-}
 
 
 // 22.12-03 (D-11): la revision remota abre el MISMO sentenciador que el
@@ -1787,26 +1574,6 @@ async function loadRemoteProjectTabData(tabId) {
 // Las columnas Propietario/Tu las adapta el modulo (changes.js, isOwner) y
 // el cierre hereda el repaint + auto-cierre con toast de D-15 sin codigo
 // extra aqui: todo vive en executeAction/closeChangesModal.
-async function openRemoteChangesModal(remoteId) {
-    try {
-        const tabId = `project-remote-${remoteId}`;
-        let rp = (typeof tabStates !== 'undefined' && tabStates[tabId] && tabStates[tabId].remoteProject) || null;
-        if (!rp) {
-            const resp = await apiRaw('/api/remote-projects');
-            if (!resp.ok) throw new Error('status ' + resp.status);
-            const list = await resp.json();
-            rp = (list || []).find(r => r.id === remoteId);
-            if (rp && typeof tabStates !== 'undefined' && tabStates[tabId]) tabStates[tabId].remoteProject = rp;
-        }
-        if (!rp) {
-            showToast('Proyecto remoto no encontrado', 'error');
-            return;
-        }
-        openChangesModal(rp.project_id, 'collaborator');
-    } catch (e) {
-        showToast('Error al abrir la revisión', 'error');
-    }
-}
 
 // 22.8-04 (R9): el Sentenciador vive ahora dentro del modal definitivo
 // #changes-modal (index.html), no en una pestana ni en el overlay provisional
@@ -1816,58 +1583,6 @@ async function openRemoteChangesModal(remoteId) {
 // El rol se deriva del proyecto activo (owner por owner_id) o se pasa explicito
 // desde la tarjeta del dashboard (las propias son 'owner'). Cerrar destruye el
 // estado del panel via destroyChangesPanel() para no colgar el proyecto previo.
-function openChangesModal(projectId, explicitRole) {
-    const modal = document.getElementById('changes-modal');
-    if (!modal) return;
-    const content = modal.querySelector('.modal-content');
-    const trigger = document.activeElement;
-    if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-
-    const project = (currentProject && currentProject.id === projectId) ? currentProject : null;
-    // currentUser es un `let` de modulo: no existe window.currentUser. La derivacion
-    // de rol por la sidebar depende de este guard (owner_id === id de la sesion).
-    const role = explicitRole || (isOwnedByMe(project) ? 'owner' : 'collaborator');
-
-    const roleEl = document.getElementById('changes-modal-role');
-    if (roleEl) {
-        roleEl.textContent = role === 'owner' ? 'Propietario' : 'Colaborador';
-        roleEl.dataset.role = role;
-    }
-
-    // Cerrar al pulsar fuera (el fondo del modal es el propio #changes-modal).
-    if (!modal.dataset.backdropBound) {
-        modal.addEventListener('click', (e) => {
-            if (e.target === modal) closeChangesModal();
-        });
-        modal.dataset.backdropBound = '1';
-    }
-
-    // Escape: el handler generico de trapFocus solo hace closeModalFromElement
-    // (oculta el modal) y no destruiria el Sentenciador. Este se registra ANTES
-    // de trapFocus: cierra por completo (closeChangesModal -> destroyChangesPanel
-    // -> releaseFocusTrap), asi el handler de trapFocus —que ya no existe al
-    // disparar el evento— no llega a correr.
-    if (!modal.dataset.escBound) {
-        modal.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeChangesModal();
-        });
-        modal.dataset.escBound = '1';
-    }
-
-    modal.classList.add('active');
-    trapFocus(modal);
-
-    if (typeof window.initSentenciador === 'function') {
-        // El contrato del modulo: initSentenciador(projectId, role) pinta el
-        // panel izquierdo (entrantes) y el derecho (tus cambios) del modal.
-        window.initSentenciador(projectId, role).catch(err => {
-            console.error('initSentenciador error:', err);
-            showToast('Error: Panel de Cambios no disponible', 'error');
-        });
-    } else {
-        showToast('Error: Panel de Cambios no disponible', 'error');
-    }
-}
 
 function closeChangesModal() {
     const modal = document.getElementById('changes-modal');
@@ -1896,19 +1611,6 @@ function closeChangesModal() {
 // transferir through the existing transfer chain (verified backend contract:
 // owner-initiated, collaborator with rw only). Owner-only: the button itself
 // is hidden for collaborators.
-async function openCrownTransfer(projectId) {
-    if (!currentProject || currentProject.id !== projectId) return;
-    if (!currentUser || currentProject.owner_id !== currentUser.id) {
-        showToast('Solo el propietario puede transferir la corona', 'warning');
-        return;
-    }
-    openChangesModal(projectId, 'owner');
-    // initSentenciador runs async inside openChangesModal; the on-demand flag
-    // survives its trailing render, so setting it now still paints the row.
-    if (typeof window.requestCrownTransfer === 'function') {
-        window.requestCrownTransfer();
-    }
-}
 
 
 function setupNavigation() {
@@ -1978,55 +1680,12 @@ function showJoinProjectModal() {
 // exception: its destination does not exist yet (manual move after the app
 // closes), so allowMissing renders the mark informational and the save goes
 // through the relocate flag (containment still enforced server-side).
-const browsePickerState = {};
 
 // 24.11-02: wiring body in server-connections.js; browsePickerState (by
 // reference) and refreshBrowseSuggestions cross via serverConnectionsDeps().
 function setupServerPathPicker(inputId, listId, markId, opts) { return _setupServerPathPicker(inputId, listId, markId, opts, serverConnectionsDeps()); }
 
-function markBrowsePath(markId, state, allowMissing) {
-    const mark = document.getElementById(markId);
-    if (!mark) return;
-    if (state === null) {
-        mark.textContent = '';
-        return;
-    }
-    if (state) {
-        mark.textContent = '✓ existe';
-        mark.style.color = 'var(--success,#059669)';
-        return;
-    }
-    if (allowMissing) {
-        mark.textContent = 'Todavía no existe: la crearás al mover la carpeta a mano.';
-        mark.style.color = 'var(--text-secondary)';
-        return;
-    }
-    // UI-SPEC copywriting contract, verbatim.
-    mark.textContent = 'Esa ruta no existe en este equipo. Elige una sugerencia de la lista.';
-    mark.style.color = 'var(--error,#ef4444)';
-}
 
-async function refreshBrowseSuggestions(inputId, listId, markId) {
-    const input = document.getElementById(inputId);
-    const list = document.getElementById(listId);
-    if (!input || !list) return;
-    const st = browsePickerState[inputId] || { ctl: null };
-    const value = input.value;
-    if (st.ctl) st.ctl.abort();
-    st.ctl = new AbortController();
-    browsePickerState[inputId] = st;
-    try {
-        const resp = await apiRaw('/api/browse?current=' + encodeURIComponent(value), { signal: st.ctl.signal });
-        if (!resp.ok) { markBrowsePath(markId, false, st.allowMissing); return; }
-        const data = await resp.json();
-        list.innerHTML = (data.directories || []).map(d =>
-            `<option value="${escapeHtml(d.path)}">`).join('');
-        markBrowsePath(markId, !!data.exists, st.allowMissing);
-    } catch (e) {
-        if (e && e.name === 'AbortError') return; // superseded flight, stay silent
-        markBrowsePath(markId, false, st.allowMissing);
-    }
-}
 
 // 22.11-05 (D-12): the native folder pickers are gone — every location
 // field is a server-validated text+datalist field (setupServerPathPicker).
@@ -2329,7 +1988,7 @@ function serverShareDeps() {
         loadContacts, loadDashboard,
         getCurrentUser: () => currentUser,
         getLastContactsCache: () => lastContactsCache,
-        setLastContactsCache: (v) => { lastContactsCache = v; },
+        setLastContactsCache,
         getOpenTabs: () => openTabs,
         getActiveTabId: () => activeTabId,
         getTabStates: () => tabStates,
@@ -2455,304 +2114,6 @@ function copyContactLink() {
 // 24.14-02: formatBytes/renderEmptyState/renderSkeleton* live in ui/render-helpers.js (imported above).
 
 // Dashboard
-async function loadDashboard() {
-    // 23.1-02 (D-04): vista adaptativa — en modo servidor el panel de gestión
-    // se carga junto al dashboard normal (que queda oculto) con sus estados.
-    if (serverMode) loadServerDashboard();
-    try {
-        const [projectsRes, peersRes, activityRes, remoteProjectsRes, peerContactsRes] = await Promise.all([
-            apiRaw('/api/projects'),
-            apiRaw('/api/network/peers'),
-            apiRaw('/api/activity?limit=20'),
-            apiRaw('/api/remote-projects'),
-            // 22.11-05 (D-16): contacts for the LAN peer DID auto-cross below.
-            apiRaw('/api/contacts'),
-        ]);
-        const projects = await projectsRes.json().catch(() => []) || [];
-        // EXTRA3: espejo del estado de lock para hidratar badges e iconos
-        // justo después de una decisión, sin esperar al próximo poll.
-        dashboardProjectsCache = Array.isArray(projects) ? projects : [];
-        const peers = await peersRes.json().catch(() => []) || [];
-        const activityData = await activityRes.json().catch(() => ({ activities: [], unread: 0 })) || {};
-        const remoteProjects = await remoteProjectsRes.json().catch(() => []) || [];
-        let peerContacts = [];
-        try {
-            if (peerContactsRes && peerContactsRes.ok) peerContacts = await peerContactsRes.json().catch(() => []) || [];
-        } catch (e) { /* without contacts every DID peer reads as addable */ }
-        // 23.4: keep lastContactsCache in sync so "Enviar a servidor" button
-        // reflects persisted server contacts even after a page refresh.
-        if (peerContactsRes && peerContactsRes.ok) lastContactsCache = peerContacts || [];
-
-        const greeting = document.getElementById('dash-greeting');
-        if (greeting) {
-            const name = currentUser ? (currentUser.display_name || currentUser.username) : '';
-            const greetingText = greeting.querySelector('.dash-greeting-text');
-            if (greetingText) {
-                greetingText.textContent = name ? `Bienvenido, ${name}` : 'Bienvenido';
-            } else {
-                greeting.textContent = name ? `Bienvenido, ${name}` : 'Bienvenido';
-            }
-        }
-
-        // 22.11-04 (D-03): the readiness banner is gone — readiness state
-        // lives in the Conexión tab panel (#readiness-panel, loadReadiness)
-        // and the connected state in the +Nuevo menu. No dashboard fetch.
-
-        // 23.4 fix: hosted rows created by owner for "sent to server" tracking
-        // must NOT appear as "remote joined projects" cards.
-        const ownerProjectIdSet = new Set((projects || []).filter(p => isOwnedByMe(p)).map(p => p.id));
-        const remoteJoinedProjects = (remoteProjects || []).filter(rp => !ownerProjectIdSet.has(rp.project_id));
-
-        const totalProjects = projects.length + remoteJoinedProjects.length;
-        document.getElementById('stat-projects').textContent = totalProjects;
-        document.getElementById('stat-peers').textContent = peers.length;
-        // 22-04 + 22.8-GAPS G1: la carga de actividad del dashboard es la unica
-        // fuente del badge no leido (la ruta de contador dedicada se elimino en
-        // 22-03); la unica superficie de alertas es el panel flotante
-        // (#alerts-panel), la columna #notification-widget ya no existe.
-        updateActivityBadge(activityData.unread || 0);
-
-        const projContainer = document.getElementById('dash-projects');
-        // 23.17-P5: preserve expanded details across the 10s poll repaint.
-        const projectDetails = captureDashboardDetails(projContainer);
-
-        if (projects.length === 0 && remoteJoinedProjects.length === 0) {
-            projContainer.innerHTML = renderEmptyState({ message: 'Sin proyectos todavía', hint: 'Crea un proyecto local o únete a uno remoto con un token de invitación.', action: { variant: 'primary', onclick: 'showCreateProjectModal()', text: 'Nuevo proyecto' } });
-        } else {
-            const ownProjectsHtml = projects.map(p => {
-                const date = new Date(p.created_at).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
-                const pendingCount = p.pending_count || 0;
-                // Hydrate the persisted lock state (D-14/BL-01): projects.locked_until_synced
-                // is now selected by ListProjects and scanned into p.LockedUntilSynced.
-                const isLocked = p.locked_until_synced || p.LockedUntilSynced;
-                const lockAria = isLocked ? 'true' : 'false';
-                const lockTitle = isLocked ? 'Desbloquear proyecto' : 'Bloquear proyecto';
-                // EXTRA3: el icono de bloqueo lleva la clase que el tema pinta
-                // en lila; el botón de envío pierde su realce mientras bloqueado.
-                const lockClass = isLocked ? 'btn-secondary dash-lock-locked is-locked' : 'btn-outline';
-                // Etiqueta de rol: propio (badge en cada pastilla, D-01)
-                const roleBadge = `<span class="badge badge-info dash-role-badge">propio</span>`;
-                // El bloqueo del propietario debe verse en el dashboard, no solo
-                // cambiar el color del candado (los pushes llegan como 423).
-                const lockBadge = isLocked
-                    ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="Los colaboradores no pueden enviar cambios hasta que sincronices">Bloqueado</span></span>`
-                    : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
-                // 23.4: "Enviar a servidor" pill — unify with project tab toggle
-                // D-08 metadata strings (e.g. "share_id:99|origen:...") are not real
-                // hosting relationships; base the decision on real server URLs only.
-                const hasServerContactsDash = (lastContactsCache || []).some(c => {
-                    const su = String(c && c.server_url ? c.server_url : '').trim();
-                    return su !== '' && /:\/\//.test(su);
-                });
-                const isSentToServerDash = (remoteProjects || []).some(rp => rp.project_id === p.id && !rp.revoked_at);
-                // E19-UI/EXTRA3: "En servidor" es un hecho del custodio, no un
-                // envío local: se decide ANTES del bloqueo para que un proyecto
-                // alojado siga ofreciendo "En servidor" y su revocación.
-                const serverToggleBtn = hasServerContactsDash
-                    ? (isSentToServerDash
-                        ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" onclick="event.stopPropagation(); revokeFromServer(${p.id})" title="Proyecto en servidor: clic para pasarlo a local" aria-label="En servidor">En servidor</button>`
-                        : isLocked
-                            // EXTRA3/INV-13: bloqueado = botón deshabilitado con motivo visible.
-                            ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloquéalo para enviarlo al servidor" aria-label="Envío a servidor bloqueado">☁</button>`
-                            : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" onclick="event.stopPropagation(); sendToServer(${p.id})" title="Servidor disponible: clic para alojar este proyecto" aria-label="Enviar a servidor">☁</button>`)
-                    : '';
-                return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? 'true' : 'false'}" onclick="openProjectTab(${p.id}, '${p.name.replace(/'/g, "\\'")}')">
-                    <div class="dash-card-head">
-                        <div class="dash-card-head-main">
-                            <div class="dash-card-identity">
-                                <span class="dash-card-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
-                                ${roleBadge}
-                                ${lockBadge}
-                                ${serverToggleBtn}
-                            </div>
-                            <div class="dash-card-status">
-                                <span class="conn-presence" id="conn-presence-owner-${p.id}"></span>
-                                <span id="conn-progress-owner-${p.id}">Sin actividad</span>
-                            </div>
-                        </div>
-                        <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" onclick="event.stopPropagation(); forceSyncProject(${p.id})" title="Forzar envío" aria-label="Forzar envío">📤</button>
-                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" onclick="event.stopPropagation(); openProjectFolder(${p.id})" title="Abrir carpeta" aria-label="Abrir carpeta">📁</button>` : ''}
-                            <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" role="switch" aria-checked="${lockAria}" onclick="event.stopPropagation(); lockProject(${p.id}, this)" title="${lockTitle}" aria-label="${lockTitle}">🔒</button>
-                            <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${p.id}" data-cambios-role="owner" onclick="event.stopPropagation(); openChangesModal(${p.id}, 'owner')" title="${pendingCount > 0 ? `Revisar ${pendingCount} cambio${pendingCount === 1 ? '' : 's'}` : 'Sin cambios pendientes'}" aria-label="${pendingCount > 0 ? `Cambios pendientes: ${pendingCount}` : 'Sin cambios pendientes'}">
-                                <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
-                                <span class="dash-changes-core">${pendingCount > 0 ? pendingCount : ''}</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>`;
-            }).join('');
-
-            const remoteProjectsHtml = remoteJoinedProjects.map(rp => {
-                const lockBanner = rp.locked_until_synced
-                    ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
-                        <span>🔒</span>
-                        <strong>Proyecto bloqueado por el propietario</strong> — debes sincronizar para continuar.
-                        <button class="btn btn-primary btn-sm ml-auto" onclick="event.stopPropagation(); pullRemoteChanges(${rp.id})">Sincronizar ahora</button>
-                      </div>`
-                    : '';
-                // 22.6-B3: a card with an empty title was the "mystery project"
-                // complaint — only the IP was visible, so the row could not be told
-                // apart from a leftover. Name it by its own id while the owner has
-                // not told us the real name; the next sync fills it in.
-                const rpName = (rp.project_name || '').trim();
-                const rpTitle = rpName || `Proyecto remoto #${rp.project_id}`;
-                // Etiqueta de rol: remoto (badge en cada pastilla, D-01)
-                const roleBadge = `<span class="badge badge-secondary dash-role-badge">remoto</span>`;
-                // 22.12-11 (task 3): incoming-changes badge on remote cards,
-                // same surface the owner gets for pending_count (payload now
-                // carries incoming_count from ListRemoteProjects).
-                const incomingCount = rp.incoming_count || 0;
-                const canSync = rp.local_path && !rp.revoked_at;
-                const metaParts = [rp.server_url || '', rp.revoked_at ? 'Revocado' : '', rpName ? '' : 'sin nombre'].filter(Boolean);
-                return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" onclick="openRemoteProjectFolder(${rp.id})">
-                    ${lockBanner}
-                    <div class="dash-card-head">
-                        <div class="dash-card-head-main">
-                            <div class="dash-card-identity">
-                                <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
-                                ${roleBadge}
-                            </div>
-                            <div class="dash-card-status">
-                                <span class="conn-presence" id="conn-presence-remote-${rp.id}"></span>
-                                <span id="conn-progress-remote-${rp.id}">Sin actividad</span>
-                            </div>
-                        </div>
-                        <div class="dash-card-actions">
-                            ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" onclick="event.stopPropagation(); pushRemoteChanges(${rp.id})" title="Enviar cambios" aria-label="Enviar cambios">📤</button>` : ''}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" onclick="event.stopPropagation(); pullRemoteChanges(${rp.id})" title="Recibir cambios" aria-label="Recibir cambios">📥</button>` : ''}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" onclick="event.stopPropagation(); showBackupWindow(${rp.id})" title="Copias de seguridad" aria-label="Copias de seguridad">💾</button>` : ''}
-                            <button class="btn btn-secondary btn-sm dash-icon-btn" onclick="event.stopPropagation(); changeRemoteLocation(${rp.id}, '${(rp.local_path || '').replace(/'/g, "\\'")}')" title="Cambiar ubicación" aria-label="Cambiar ubicación">📁</button>
-                            <span class="dash-action-sep" aria-hidden="true"></span>
-                            <button class="btn btn-danger btn-sm dash-icon-btn" onclick="event.stopPropagation(); removeRemoteProject(${rp.id})" title="Quitar proyecto remoto" aria-label="Quitar proyecto remoto">✗</button>
-                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" onclick="event.stopPropagation(); openRemoteChangesModal(${rp.id})" title="${incomingCount > 0 ? `Revisar ${incomingCount} cambio${incomingCount === 1 ? '' : 's'} entrante${incomingCount === 1 ? '' : 's'}` : 'Sin cambios entrantes'}" aria-label="${incomingCount > 0 ? `Cambios entrantes: ${incomingCount}` : 'Sin cambios entrantes'}">
-                                <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
-                                <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ''}</span>
-                            </button>
-                        </div>
-                    </div>
-                    <div class="dash-card-submeta">${escapeHtml(metaParts.join(' · '))}</div>
-                </div>`;
-            }).join('');
-
-            projContainer.innerHTML = ownProjectsHtml + remoteProjectsHtml;
-
-            // Render connection blocks for remote projects (network status)
-            renderConnectionBlocks(remoteJoinedProjects);
-        }
-        restoreDashboardDetails(projContainer, projectDetails);
-
-        // WR-03: hydrate the mutually-exclusive lock accent on EVERY repaint,
-        // not only after a lock/unlock round trip. The unlocked template now
-        // emits dash-send-accent, and this keeps it honest for persisted locks
-        // on the very first render (EXTRA3 / INV-13).
-        dashboardProjectsCache.forEach(p => syncLockedUi(p.id, isProjectLockedState(p.id)));
-
-        const peersContainer = document.getElementById('dash-peers');
-        const peersStat = document.getElementById('stat-peers');
-        // F-UAT-02 (owner amendment 2026-10-12): the Conexiones column hosts
-        // BOTH groups — per-contact connection cards (shared projects both
-        // ways + invite) and the LAN peers — in one column, no separate
-        // Mis conexiones section.
-        // 22.12-02 (D-17): LAN→card fusion. A peer whose DID matches a
-        // contact folds INTO that contact's connection card (built below) —
-        // one person is never two identities (peer + contact). Only
-        // unmatched peers render here, as lean rows with no duplicate
-        // identity. Address-less DID rows join their peer by DID and show
-        // the LAN address in the card (D-10).
-        // 22.12-09 (G-22.12-1-3): strict DID equality first, IP-match
-        // fallback when either side is DID-less (mid-session identity).
-        // peersByDid keeps DID-keyed matches for the card paint;
-        // peerByContactId covers fallback matches against DID-less
-        // contacts. Differing non-empty DIDs never fuse.
-        const peersByDid = new Map();
-        const peerByContactId = new Map();
-        const unmatchedPeers = (peers || []).filter(p => {
-            const match = (peerContacts || []).find(c => lanPeerFusesIntoContact(p, c));
-            if (!match) return true;
-            if (match.did) peersByDid.set(match.did, p);
-            peerByContactId.set(match.id, p);
-            return false;
-        });
-        let peersHtml = '';
-        if (unmatchedPeers.length === 0 && peers.length === 0) {
-            peersHtml = renderEmptyState({ message: 'No hay otros PCs detectados en la red.', hint: 'Asegúrate de que los otros equipos estén encendidos y en la misma red local.' });
-        } else {
-            peersHtml = unmatchedPeers.map(p => {
-                const lastSeen = new Date(p.last_seen).toLocaleTimeString('es-ES');
-                const host = (p.hostname || p.ip).replace(/'/g, "\\'");
-                // 22.11-05 (D-16, F-22.11-03): the LAN peer row offers
-                // "añadir como contacto" with DID auto-cross against
-                // contacts.did (plan-03 peer feed). DID-less peers keep only
-                // Compartir; an already-known DID reads as En contactos.
-                const peerDid = p.did || '';
-                // 22.12-09: same fusion predicate as the lean-row filter —
-                // an IP-matched peer reads as En contactos even when one
-                // side is DID-less.
-                const knownContact = (peerContacts || []).find(c => lanPeerFusesIntoContact(p, c)) || null;
-                const peerAction = !peerDid ? '' : knownContact
-                    ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos ✓</span>'
-                    : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" onclick="addPeerAsContact(this)" title="Agregar este PC a tus contactos">Añadir contacto</button>`;
-                const peerActionBtn = !peerDid ? '' : knownContact
-                    ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos ✓</span>'
-                    : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" onclick="addPeerAsContact(this)" title="Añadir este PC a tus contactos">Añadir contacto</button>`;
-                return `<div class="dash-card dash-peer-lean">
-                    <div class="dash-card-head">
-                        <div class="dash-card-head-main">
-                            <div class="dash-card-identity">
-                                <span class="dash-card-name" style="font-weight:600;" title="${escapeHtml(p.hostname || p.ip)}">${escapeHtml(p.hostname || p.ip)}</span>
-                                <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(p.ip)}:${p.port}</span>
-                            </div>
-                            <div class="dash-card-status">
-                                <span>v${escapeHtml(p.version || '?')}</span>
-                                <span>Visto: ${escapeHtml(lastSeen)}</span>
-                            </div>
-                        </div>
-                        <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" onclick="showShareModal('${p.ip}', ${p.port || 0}, '${host}')" title="Compartir proyecto con este PC" aria-label="Compartir proyecto">✉</button>
-                            ${peerActionBtn}
-                        </div>
-                    </div>
-                </div>`;
-            }).join('');
-        }
-
-        // F-UAT-03: per-contact cards make the view bilateral — a
-        // collaborator without own projects also sees the shared projects.
-        const contactsHtml = await buildConnectionsCards(peerContacts, peersByDid, peerByContactId);
-        const groupTitle = (show, label) =>
-            show ? `<div class="dash-column-group-title">${label}</div>` : '';
-        const contactsCount = contactsHtml ? (peerContacts || lastContactsCache || []).length : 0;
-        // 23.17-P5: skip the whole container rebuild while the user is typing
-        // a contact name; otherwise focus and the typed value vanish on the
-        // next poll. Details stay open through the capture/restore below.
-        if (!hasActiveInlineEdit(peersContainer)) {
-            const peerDetails = captureDashboardDetails(peersContainer);
-            if (!contactsHtml) {
-                peersContainer.innerHTML = peersHtml;
-            } else if (!unmatchedPeers.length) {
-                peersContainer.innerHTML = contactsHtml;
-            } else {
-                peersContainer.innerHTML =
-                    groupTitle(true, 'Personas') + contactsHtml +
-                    groupTitle(true, 'En la red') + peersHtml;
-            }
-            restoreDashboardDetails(peersContainer, peerDetails);
-            bindConnectionsCards(peersContainer);
-            restoreContactExtraStates(peersContainer);
-        }
-        // G-22.12-3-3: count each contact once — peers already fused into a
-        // contact card (unmatchedPeers excludes them) must not be re-added,
-        // else a contact whose machine is also a LAN peer reads "2".
-        if (peersStat) peersStat.textContent = String(contactsCount + unmatchedPeers.length);
-        // The column assembly above wipes previously injected pending nodes.
-        renderPendingSharesInConexiones(pendingSharesStore.state);
-        renderPendingProjectShares(pendingSharesStore.state);
-
-        await loadRemoteProjects();
-        await loadIncomingShares();
-    } catch (e) { console.error('Dashboard error:', e); }
-}
 
 // 22.11-05 (D-16) is SUPERSEDED by F-UAT-02 (owner amendment 2026-10-12):
 // the hub no longer lives in the contact dropdown alone and there is no
@@ -2778,186 +2139,15 @@ async function loadDashboard() {
 // contacts (IP bridge), looked up after the DID map.
 // 23.19-10 (Task 2): el desplegable de contacto permanece abierto tras una
 // recarga. El estado vive en localStorage y se restaura después de cada render.
-const CONTACT_EXTRA_KEY = 'espejosync_contact_extra_open_';
 
-function toggleContactExtra(id, button) {
-    const el = document.getElementById('contact-extra-' + id);
-    if (!el) return;
-    el.hidden = !el.hidden;
-    const open = !el.hidden;
-    try { localStorage.setItem(CONTACT_EXTRA_KEY + id, open ? '1' : '0'); } catch (e) { /* private mode */ }
-    button.textContent = open ? '▾' : '▸';
-    button.setAttribute('aria-expanded', open ? 'true' : 'false');
-}
 // Inline onclick only sees globals; app.js is an ES module, so publish it.
-window.toggleContactExtra = toggleContactExtra;
 
-function restoreContactExtraStates(root) {
-    if (!root) return;
-    root.querySelectorAll('[id^="contact-extra-"]').forEach(el => {
-        const id = el.id.slice('contact-extra-'.length);
-        let open = false;
-        try { open = localStorage.getItem(CONTACT_EXTRA_KEY + id) === '1'; } catch (e) { /* private mode */ }
-        el.hidden = !open;
-        const button = el.parentElement?.querySelector(`[onclick*="toggleContactExtra('${id}'"]`);
-        if (button) {
-            button.textContent = open ? '▾' : '▸';
-            button.setAttribute('aria-expanded', open ? 'true' : 'false');
-        }
-    });
-}
 
-async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
-    const list = (contacts && contacts.length) ? contacts : (lastContactsCache || []);
-    if (!list.length) return '';
-
-    // One shared fetch: connection rows (origins/targets/last activity) keyed
-    // by user_id. Falls back to the cache loadContacts populated.
-    let connByUser = lastConnectionsCache;
-    try {
-        const resp = await apiRaw('/api/projects/connections');
-        if (resp.ok) {
-            const conns = await resp.json().catch(() => []);
-            const m = new Map();
-            (conns || []).forEach(cn => m.set(cn.user_id, cn));
-            connByUser = m;
-            // 22.12-02 (D-05): the hub union reads this cache on both
-            // sides — the dashboard paint refreshes it like loadContacts.
-            lastConnectionsCache = m;
-        }
-    } catch (e) { /* cards still render shared projects without it */ }
-
-    // 23.19-09: fetch shared projects for every contact FIRST, then build the
-    // pure view models once with the real payload. This column is rendered for
-    // collaborators too (not only owners/servidor), so the same DID/tailcat
-    // grouping and hostedCount must feed both the card and the dropdown.
-    // One failing contact must not sink the column.
-    const sharedByContactId = new Map();
-    await Promise.all(list.map(async c => {
-        let shared = { their_projects_where_i_collaborate: [], my_projects_where_they_collaborate: [] };
-        try {
-            const r = await apiRaw('/api/contacts/' + c.id + '/shared-projects');
-            if (r.ok) shared = await r.json().catch(() => shared) || shared;
-        } catch (e) { /* a failing contact must not sink the column */ }
-        sharedByContactId.set(c.id, shared);
-    }));
-
-    const viewModels = buildConnectionsViewModel({
-        contacts: list,
-        sharedByContactId,
-        connectionsByUserId: connByUser,
-        peersByDid,
-        peerByContactId,
-        nameFor: displayContactName,
-    });
-    const vmById = new Map(viewModels.map(m => [m.id, m]));
-
-    const cards = list.map(c => {
-        const vm = vmById.get(c.id);
-        const shared = sharedByContactId.get(c.id);
-        const model = vm || buildConnectionCardModel(c, shared, connByUser.get(c.id), undefined, displayContactName);
-        // 22.12-02 (D-06): same name guard as the config card — never a
-        // bare operator/collab id on either side.
-        const displayName = escapeHtml(model.displayName);
-        // 22.12-02 (D-17/D-10): the LAN peer matched by DID joins this
-        // card — En-la-red address display lives here. A peer without
-        // contact stays a lean row (built by loadDashboard).
-        let lanHtml = '';
-        const lanPeer = model.peer;
-        if (lanPeer) {
-            const lanHost = ((lanPeer.hostname || lanPeer.ip) || '').replace(/'/g, "\\'");
-            const lanSeen = lanPeer.last_seen ? new Date(lanPeer.last_seen).toLocaleTimeString('es-ES') : '';
-            lanHtml = `<div class="contact-lan-row"><span class="label">En la red:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || '')}`
-                + `<span class="text-secondary text-xs"> ${escapeHtml(lanPeer.ip || '')}${lanPeer.port ? ':' + lanPeer.port : ''}${lanSeen ? ' · ' + escapeHtml(lanSeen) : ''}</span>`
-                + ' <span class="text-secondary text-xs">En contactos ✓</span></div>';
-        }
-        // 22.12-15 (G-22.12-2-7): single unified LAN card action replaces the
-        // coexisting Invitar + Compartir proyecto buttons — one affordance,
-        // project picker preserved per D-08, fallback-capable submit path.
-        // 23.10: a server contact is a hosting node, not a person. It never
-        // gets the "Invitar" affordance; the badge says what it is.
-        const isServerContactCard = (c.kind || '') === 'server';
-        const serverBadge = isServerContactCard
-            ? '<span class="badge badge-info dash-role-badge">Servidor</span>'
-            : '';
-        const primaryAction = isServerContactCard
-            ? ''
-            : buildLanCardAction(c, lanPeer);
-        // 23.9: a pending outgoing contact request paints its waiting state on
-        // the card, so the requester sees the handshake in flight instead of a
-        // dead "Invitar" button or a misleading "sin verificar" chip.
-        const outgoingReq = c.did ? outgoingRequestForDid(pendingSharesStore.state, c.did) : null;
-        const inviteStateHtml = outgoingReq
-            ? '<div class="contact-hub-row"><span class="label">Solicitud:</span> enviada — esperando que el contacto la acepte</div>'
-            : '';
-        const activity = formatContactActivity(c.last_seen);
-        return `
-            <div class="dash-card connection-card" data-contact-id="${c.id}">
-                <div class="dash-card-head connection-card-title">
-                    <div class="dash-card-head-main">
-                        <div class="dash-card-identity">
-                            <input type="text" class="contact-name-input" value="${displayName}" readonly data-original="${displayName}" title="${displayName}" style="min-width:0;max-width:180px;border:none;padding:0;font-weight:600;background:transparent;" />
-                            ${serverBadge}
-                        </div>
-                        <div class="dash-card-status">
-                            <span style="color:${activity.active ? 'var(--success)' : 'var(--text-secondary)'};">${escapeHtml(activity.text)}</span>
-                        </div>
-                    </div>
-                    <div class="dash-card-actions">
-                        ${primaryAction}
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" onclick="event.stopPropagation();openContactAlerts(${c.remote_user_id}, this)" title="Ver actividad de este contacto" aria-label="Ver actividad">🔔</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" onclick="editContactName(${c.id}, this)" title="Editar nombre" aria-label="Editar nombre">✏</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn" onclick="event.stopPropagation();toggleContactExtra('${c.id}', this);" title="Más información" aria-label="Más información" aria-expanded="false">▸</button>
-                    </div>
-                </div>
-                <div id="contact-extra-${c.id}" hidden class="dash-card-submeta" style="margin-top:4px;">
-                    ${renderContactHub(c, shared)}
-                    ${lanHtml}
-                    ${inviteStateHtml ? `<div style="margin-top:4px;">${inviteStateHtml}</div>` : ''}
-                </div>
-                <div class="contact-save-btns hidden" style="margin-top:6px;display:flex;gap:4px;">
-                    <button class="btn btn-primary btn-sm" onclick="saveContactName(${c.id}, this)">Guardar</button>
-                    <button class="btn btn-secondary btn-sm" onclick="cancelContactEdit(${c.id}, this)">Cancelar</button>
-                </div>
-            </div>
-        `;
-    });
-
-    return cards.join('');
-}
 
 // Bind Desvincularse + invite buttons on the freshly painted column.
-function bindConnectionsCards(container) {
-    if (!container) return;
-    container.querySelectorAll('.connection-card').forEach(card => {
-        const id = parseInt(card.dataset.contactId, 10);
-        if (id) bindLeaveSharedProjectButtons(card, id);
-    });
-    // 22.12-02 (D-08): one general person-invite per card — the picker
-    // (no default selection) precedes the member/invite modal.
-    container.querySelectorAll('[data-action="invite-general"]').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-            openGeneralInvite(parseInt(e.currentTarget.dataset.contactId, 10));
-        });
-    });
-}
 
 // Espera a que currentProject sea el proyecto pedido. Da techo: si la carga
 // falla, mejor devolver el control que dejar el botón colgado sin feedback.
-function waitForProject(projectId) {
-    const target = String(projectId);
-    return new Promise(resolve => {
-        if (currentProject && String(currentProject.id) === target) return resolve();
-        let waited = 0;
-        const iv = setInterval(() => {
-            if ((currentProject && String(currentProject.id) === target) || waited >= 3000) {
-                clearInterval(iv);
-                resolve();
-            }
-            waited += 100;
-        }, 100);
-    });
-}
 
 // 22.11-05 (D-16, F-22.11-03): add a LAN peer as contact. DID auto-cross
 // first (a contact with this DID may have appeared since the dashboard
@@ -2965,48 +2155,6 @@ function waitForProject(projectId) {
 // duplicate-merge, never hand-rolled here). The bare peer DID carries no
 // name, so the hostname suggests the display name and name-match stays a
 // fallback-only suggestion, never the key.
-async function addPeerAsContact(btn) {
-    const did = btn && btn.dataset ? (btn.dataset.peerDid || '') : '';
-    const hostname = btn && btn.dataset ? (btn.dataset.peerName || '') : '';
-    if (!did) return;
-    if (btn) btn.disabled = true;
-    try {
-        const resp = await apiRaw('/api/contacts');
-        const contacts = resp.ok ? await resp.json().catch(() => []) : [];
-        const existing = (contacts || []).find(c => c.did && c.did === did);
-        if (existing) {
-            showToast(`Ya es contacto: ${existing.display_name || existing.username || 'contacto'}`, 'info');
-            await loadDashboard();
-            return;
-        }
-        const result = await submitDidContact({
-            did,
-            displayName: hostname,
-            existingContacts: contacts || [],
-            createContact: (payload) => contactsApi.create(payload.remote_user_id, payload.display_name, payload.tailcat_addr, payload.did),
-            updateContactName: (id, name) => contactsApi.update(id, name),
-            inviteContact: async (created) => {
-                if (created && created.id) {
-                    try { await inviteContact(created.id); } catch (e) { /* best effort */ }
-                }
-            },
-        });
-        if (result.outcome === 'invalid') {
-            showToast(result.message, 'error');
-            return;
-        }
-        showToast(
-            result.outcome === 'duplicate-merged' ? result.message : `Contacto agregado: ${hostname || 'nuevo contacto'}`,
-            result.outcome === 'duplicate-merged' ? 'warning' : (result.tone || 'success'),
-        );
-        await loadDashboard();
-    } catch (e) {
-        const msg = (e && e.data && e.data.error) || 'Error de conexión';
-        showToast(msg, 'error');
-    } finally {
-        if (btn) btn.disabled = false;
-    }
-}
 
 // Users (unified: my contacts + all users)
 async function loadUsers() {
@@ -4509,50 +3657,10 @@ function renderConnectionPresence(rp) {
     }
 }
 
-async function openProjectFolder(id) {
-    try {
-        const resp = await apiRaw(`/api/projects/open-folder?project_id=${id}`, { method: 'POST' });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'No se pudo abrir la carpeta', 'error');
-            return;
-        }
-        const data = await resp.json().catch(() => ({}));
-        // Mismo comportamiento esperado que en proyectos remotos: si el backend
-        // abre el explorador, mostrar confirmación; si solo devuelve ruta, dar
-        // feedback útil sin romper el flujo.
-        if (data && (data.opened || data.message === 'Carpeta abierta en el explorador de archivos')) {
-            showToast('Carpeta abierta en el explorador de archivos', 'success');
-            return;
-        }
-        if (data && data.path) {
-            try {
-                await copyToClipboard(data.path);
-                showToast('Ruta copiada al portapapeles: ' + data.path, 'info');
-                return;
-            } catch (_) {}
-            const copyBox = prompt('Copia esta ruta manualmente:', data.path);
-            if (copyBox !== null) showToast('Ruta lista para copiar', 'info');
-            return;
-        }
-        showToast('Carpeta del proyecto abierta', 'success');
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
 
 // G-22.12-3-6: clicking a remote project card opens Windows Explorer at the
 // remote project's local_path via the open-folder endpoint (server launches
 // explorer.exe). Replaces the redundant configuration tab.
-async function openRemoteProjectFolder(id) {
-    try {
-        const resp = await apiRaw(`/api/remote-projects/open-folder?id=${id}`, { method: 'POST' });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'No se pudo abrir la carpeta', 'error');
-            return;
-        }
-        showToast('Carpeta abierta en el explorador de archivos', 'success');
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
 
 // 22.12-04 (D-03 retarget, T-22.12-11): loadIncomingCount + el intervalo
 // incomingCountPollInterval se jubilan — ningun `incoming-count-*` existe en
@@ -5057,16 +4165,6 @@ function humanSize(bytes) {
 // 18-03 (D-18-12): relative es-ES "last checked" text for chip tooltips.
 // Parses an RFC3339 string, diffs against Date.now(), formats with plain
 // arithmetic (no Intl.RelativeTimeFormat per the repo's vanilla state).
-// Returns "" on parse failure so a missing timestamp yields an empty tooltip.
-function formatLastChecked(iso) {
-    if (!iso) return '';
-    const t = Date.parse(iso);
-    if (Number.isNaN(t)) return '';
-    const secs = Math.max(0, Math.floor((Date.now() - t) / 1000));
-    if (secs < 60) return 'hace ' + secs + ' s';
-    if (secs < 3600) return 'hace ' + Math.floor(secs / 60) + ' min';
-    return 'hace ' + Math.floor(secs / 3600) + ' h';
-}
 
 // 22.11-05 (D-11): rustic-but-safe relocation with mandatory close. Both
 // own and remote projects go paste path -> warning modal (mandatory
@@ -5301,178 +4399,16 @@ async function removeRemoteProject(id) {
     } catch (e) { showToast('Error al quitar proyecto remoto', 'error'); }
 }
 
-// closeCreatedProject closes the create-project modal, clears the fields,
-// clears the storage existence mark and reloads the dashboard. Used both on
-// the fast path (201 with id) and after successful reconciliation.
-async function closeCreatedProject() {
-    closeModal('create-project-modal');
-    const nameEl = document.getElementById('project-name');
-    const descEl = document.getElementById('project-desc');
-    const storageEl = document.getElementById('project-storage');
-    if (nameEl) nameEl.value = '';
-    if (descEl) descEl.value = '';
-    if (storageEl) storageEl.value = '';
-    markProjectStorageExists(null);
-    await loadDashboard();
-}
-
-// matchCreatedProject reconciles a locally-aborted project creation against
-// the server's project list. id is preferred; otherwise exactly one project
-// matching normalized name+storage_path (trim, /<->\, case-insensitive).
-// Returns null on zero or multiple matches (never name-only, never description).
-function matchCreatedProject(list, { name, storage_path: storage, id } = {}) {
-    const norm = (s) => String(s || '').trim().replace(/\\/g, '/').toLowerCase();
-    const targetStorage = norm(storage);
-    const targetName = norm(name);
-    if (id) {
-        const byId = list.filter(p => p && (p.id === id || p.Id === id || String(p.id) === String(id)));
-        return byId.length === 1 ? byId[0] : null;
-    }
-    const matches = list.filter(p => p && norm(p.name) === targetName && norm(p.storage_path) === targetStorage);
-    return matches.length === 1 ? matches[0] : null;
-}
+// closeCreatedProject / matchCreatedProject / reconcileCreatedProject live
+// with the projects domain in projects-dashboard.js since 24.14-03.
 
 // reconcileCreatedProject is called on local timeout/abort/network/malformed
 // error. It shows `Está tardando; verificando…`, fetches GET /api/projects,
 // matches exactly one project, and only then confirms creation. Honest error
 // otherwise: `No se pudo confirmar; revisa si se creó` when the server answered
 // but nothing matches, `Error de conexión` only when the server is unreachable.
-async function reconcileCreatedProject(name, storage, id) {
-    showToast('Está tardando; verificando…', 'warning');
-    let serverReachable = false;
-    let matched = null;
-    try {
-        const listResp = await apiRaw('/api/projects');
-        serverReachable = true;
-        const list = await listResp.json().catch(() => []);
-        matched = matchCreatedProject(list, { name, storage_path: storage, id });
-    } catch (err) {
-        // The server answered (even non-2xx) -> reachable; only a real
-        // network failure leaves serverReachable=false -> "Error de conexión".
-        if (err && typeof err.status === 'number') serverReachable = true;
-    }
-    if (matched) {
-        await closeCreatedProject();
-        showToast('Proyecto creado; ha tardado más de lo esperado', 'success');
-        return;
-    }
-    if (serverReachable) {
-        showToast('No se pudo confirmar; revisa si se creó', 'error');
-    } else {
-        showToast('Error de conexión', 'error');
-    }
-}
 
-async function createProject() {
-    const name = document.getElementById('project-name').value;
-    const desc = document.getElementById('project-desc').value;
-    const storage = document.getElementById('project-storage').value.trim();
-    if (!name) { showToast('Nombre del proyecto requerido', 'warning'); return; }
-    if (!storage) { showToast('La ubicación física es obligatoria. Indica la carpeta local donde vivirán los archivos del proyecto.', 'warning'); return; }
-    // F-UAT-08 (owner 2026-10-13): project creation scans the manifest and
-    // takes seconds — a second click while the first POST is in flight
-    // created a duplicate project. In-flight guard, restored on every exit.
-    const btn = document.querySelector('#create-project-modal [data-testid="create-project-btn"]');
-    if (btn && btn.disabled) return;
-    if (btn) { btn.disabled = true; btn.textContent = 'Creando…'; }
-    let createdId = null;
-    try {
-        const response = await apiRaw('/api/projects', {
-            method: 'POST',
-            body: JSON.stringify({ name, description: desc, storage_path: storage }),
-        });
-        if (response.ok) {
-            try { createdId = (await response.json()).id || null; } catch { createdId = null; }
-            if (createdId) {
-                await closeCreatedProject();
-                return; // fast path: server confirmed creation
-            }
-            // body parsed but no id: reconcile against server list
-            await reconcileCreatedProject(name, storage, null);
-            return;
-        }
-        // real server error (400/403/409/500): keep modal open with server error
-        const body = await response.json().catch(() => ({}));
-        // 22.11-01 (D-10): the server rejection string IS the UI-SPEC
-        // save-time copy — toast it verbatim, never prefixed.
-        if (response.status === 400 && body.error && body.error.indexOf('no existe en el servidor') !== -1) {
-            showToast(body.error, 'error');
-        } else {
-            showToast('Error al crear proyecto: ' + (body.error || response.status), 'error');
-        }
-    } catch (e) {
-        // local error: timeout/abort/network/malformed -> reconcile with server
-        await reconcileCreatedProject(name, storage, createdId);
-    } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Crear'; }
-    }
-}
 
-async function openProject(id, name) {
-    try {
-        const response = await apiRaw(`/api/projects?id=${id}`);
-        const project = await response.json();
-
-        openProjectTab(id, name);
-        tabStates[`project-${id}`].currentProject = project;
-        setCurrentProject(project);
-
-        const tabId = `project-${id}`;
-        const nameEl = document.getElementById(`pd-name-${tabId}`);
-        const descEl = document.getElementById(`pd-desc-${tabId}`);
-        const storageEl = document.getElementById(`pd-storage-${tabId}`);
-        if (nameEl) nameEl.textContent = project.name;
-        if (descEl) descEl.textContent = project.description || '';
-        if (storageEl) {
-            // F-1/INV-16: nombre final de carpeta y escapeHtml; nunca la ruta absoluta.
-            const { storage_path: storagePath } = project || {};
-            const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : '';
-            storageEl.innerHTML = folderName
-                ? `<span>${escapeHtml(folderName)}</span>`
-                : '<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span>';
-            storageEl.classList.remove('u-js-hidden'); storageEl.style.display = '';
-        }
-
-        const capsOpen = await projectActionCapabilities(id);
-        const authorityOpen = hasMatrixAuthority(capsOpen, id);
-        const btnInvite = document.getElementById(`pd-btn-invite-${tabId}`);
-        if (btnInvite) btnInvite.style.display = authorityOpen && matrixActionAllowed(capsOpen, 'invite') ? '' : 'none';
-        // 22.11-05 (D-05): owner-only crown affordance, like Invitar/Eliminar.
-        const btnCorona = document.getElementById(`pd-btn-corona-${tabId}`);
-        if (btnCorona) btnCorona.style.display = authorityOpen && matrixActionAllowed(capsOpen, 'corona') ? '' : 'none';
-        const btnDelete = document.getElementById(`pd-btn-delete-${tabId}`);
-        if (btnDelete) btnDelete.style.display = authorityOpen && matrixActionAllowed(capsOpen, 'delete') ? '' : 'none';
-        const btnLock = document.getElementById(`pd-btn-lock-${tabId}`);
-        if (btnLock) {
-            btnLock.style.display = authorityOpen && matrixActionAllowed(capsOpen, 'lock') ? '' : 'none';
-            // Hydrate persisted lock state so the toggle survives reload
-            // (currentProject.LockedUntilSynced was read by GetProjectByID).
-            const isLocked = project.LockedUntilSynced || project.locked_until_synced;
-            // EXTRA3: la etiqueta, el aria-checked y la clase del icono salen
-            // del MISMO dato hidratado; antes el texto se quedaba desfasado.
-            btnLock.setAttribute('aria-checked', isLocked ? 'true' : 'false');
-            btnLock.innerHTML = isLocked ? '🔒 Bloqueado' : '🔒 Bloquear';
-            btnLock.title = isLocked ? 'Desbloquear proyecto' : 'Bloquear hasta sincronizar';
-            btnLock.classList.toggle('is-locked', !!isLocked);
-            btnLock.classList.toggle('dash-lock-locked', !!isLocked);
-            // EXTRA3: same initialiser as syncLockedUi — locked → btn-warning,
-            // unlocked → btn-secondary. No lilac/yellow overlap on first render.
-            btnLock.className = `btn ${isLocked ? 'btn-warning dash-lock-locked is-locked' : 'btn-secondary'} btn-sm`;
-            const cachedProject = dashboardProjectsCache.find(p => p && Number(p.id) === Number(id));
-            if (cachedProject) { cachedProject.LockedUntilSynced = !!isLocked; cachedProject.locked_until_synced = !!isLocked; }
-        }
-        const btnForceSync = document.getElementById(`pd-btn-force-sync-${tabId}`);
-        if (btnForceSync) btnForceSync.style.display = authorityOpen ? '' : 'none';
-        const btnSendServer = document.getElementById(`pd-btn-send-server-${tabId}`);
-        if (btnSendServer) btnSendServer.style.display = (authorityOpen && matrixActionAllowed(capsOpen, 'host')) ? '' : 'none';
-        // 23.4 gap: server send toggle in project tab.
-        if (authorityOpen) updateProjectServerToggle(tabId, id);
-
-        setFilesCurrentPath('/');
-        tabStates[tabId].filesCurrentPath = '/';
-        filesLoadDir();
-    } catch (e) { showToast('Error al cargar proyecto', 'error'); }
-}
 
 // 22.11-05 (D-11): changeProjectLocation now opens the rustic relocation
 // modal (defined next to changeRemoteLocation above); the native-picker live
@@ -5496,165 +4432,9 @@ async function openProject(id, name) {
 // EXTRA3: estado de bloqueo compartido por el dashboard y la pestaña del
 // proyecto. Sin él, la etiqueta "Bloqueado" se quedaba con el texto previo tras
 // cada repintado (INV-13: el rótulo debía mentir menos que el botón).
-function isProjectLockedState(projectId) {
-    const pid = Number(projectId);
-    const cached = dashboardProjectsCache.find(p => p && Number(p.id) === pid);
-    if (cached) return !!(cached.LockedUntilSynced || cached.locked_until_synced);
-    if (currentProject && Number(currentProject.id) === pid) {
-        return !!(currentProject.LockedUntilSynced || currentProject.locked_until_synced);
-    }
-    return false;
-}
 
-function syncLockedUi(projectId, locked, explicitBtn) {
-    const pid = Number(projectId);
-    const cached = dashboardProjectsCache.find(p => p && Number(p.id) === pid);
-    if (cached) { cached.LockedUntilSynced = locked; cached.locked_until_synced = locked; }
-    if (currentProject && Number(currentProject.id) === pid) {
-        currentProject.LockedUntilSynced = locked;
-        currentProject.locked_until_synced = locked;
-    }
-    Object.keys(tabStates || {}).forEach(key => {
-        const st = tabStates[key];
-        if (st && st.currentProject && Number(st.currentProject.id) === pid) {
-            st.currentProject.LockedUntilSynced = locked;
-            st.currentProject.locked_until_synced = locked;
-        }
-    });
 
-    const lockButtons = [...document.querySelectorAll(`[data-lock-project="${pid}"]`)];
-    if (explicitBtn && !lockButtons.includes(explicitBtn)) lockButtons.push(explicitBtn);
-    lockButtons.forEach(btn => {
-        const card = btn.closest('.dash-card');
-        if (card) card.dataset.locked = locked ? 'true' : 'false';
-        btn.setAttribute('aria-checked', locked ? 'true' : 'false');
-        btn.classList.toggle('is-locked', locked);
-        btn.classList.toggle('dash-lock-locked', locked);
-        btn.classList.toggle('btn-warning', locked);
-        btn.classList.toggle('btn-secondary', !locked);
-        const title = locked ? 'Desbloquear proyecto' : 'Bloquear proyecto';
-        btn.title = title;
-        btn.setAttribute('aria-label', title);
-        // La pestaña del proyecto muestra texto; la tarjeta del dashboard, icono.
-        btn.innerHTML = (btn.id && btn.id.startsWith('pd-btn-lock-'))
-            ? (locked ? '🔒 Bloqueado' : '🔒 Bloquear')
-            : '🔒';
-    });
 
-    document.querySelectorAll(`[data-lock-badge="${pid}"]`).forEach(slot => {
-        slot.innerHTML = locked
-            ? '<span class="badge badge-warning dash-lock-badge" title="Los colaboradores no pueden enviar cambios hasta que sincronices">Bloqueado</span>'
-            : '';
-    });
-
-    // E19-UI/EXTRA3: "En servidor" is the custodian's own control. The lock
-    // gate only withholds the local Enviar action, mirroring the CSS
-    // :not(.dash-host-server) selectors.
-    document.querySelectorAll(`[data-send-server-project="${pid}"]:not(.dash-host-server)`).forEach(btn => {
-        btn.classList.toggle('is-lock-blocked', locked);
-        btn.classList.toggle('dash-send-accent', !locked);
-        // EXTRA3: strip every lilac-carrying presentational class at the
-        // source. A class left behind by an earlier repaint must not be able
-        // to paint the locked "Enviar" control through another selector.
-        if (locked) btn.classList.remove('dash-host-available', 'dash-host-local');
-        btn.dataset.locked = locked ? 'true' : 'false';
-        btn.setAttribute('aria-disabled', locked ? 'true' : 'false');
-        btn.disabled = locked;
-        if (locked) {
-            btn.title = 'Proyecto bloqueado: desbloquéalo para enviarlo al servidor';
-        } else if (btn.id && btn.id.startsWith('pd-btn-send-server-')) {
-            btn.title = 'Enviar proyecto a un servidor';
-        } else if ((btn.textContent || '').trim() === 'En servidor') {
-            btn.title = 'Proyecto en servidor: clic para pasarlo a local';
-        } else {
-            btn.title = 'Servidor disponible: clic para alojar este proyecto';
-        }
-    });
-
-    // 23.19-fix: "Forzar envío" stays clickable while locked — it is the way
-    // out of the lock. It must NOT be repainted as a secondary/disabled-looking
-    // button: an owner clicking it thought the control was disabled.
-    document.querySelectorAll(`[data-force-sync="${pid}"]`).forEach(btn => {
-        btn.classList.add('btn-primary');
-        btn.classList.remove('btn-secondary');
-        btn.title = 'Forzar envío (disponible aunque el proyecto esté bloqueado)';
-    });
-
-    // El switch "Enviar a servidor" de la pestaña recalcula su estado con el
-    // mismo dato; mientras esté bloqueado no se ofrece como acción disponible.
-    const tabKey = `project-${pid}`;
-    if (tabStates && Object.prototype.hasOwnProperty.call(tabStates, tabKey)) {
-        updateProjectServerToggle(tabKey, pid);
-    }
-}
-
-async function lockProject(projectId, btnEl) {
-    // 22.8-GAPS G3: parametrizado — la tarjeta del dashboard pasa su project_id;
-    // la toolbar llama sin argumento y cae al proyecto activo (comportamiento previo).
-    // 22.12-03 (D-13/D-14): el control es un switch funcional (role=switch con
-    // aria-checked). Bloquear engancha el flag del owner (el servidor rechaza
-    // los pushes del colaborador con 423); desbloquear lo libera por el
-    // endpoint explicito /api/projects/unlock (BL-01: sin esta transicion el
-    // flag quedaria puesto para siempre, ningun pull lo limpia).
-    const pid = projectId ?? currentProject?.id;
-    if (!pid) return;
-    const btn = btnEl ?? document.getElementById(`pd-btn-lock-${activeTabId}`);
-    const original = btn?.innerHTML;
-    const unlocking = btn?.getAttribute('aria-checked') === 'true';
-    let completed = false;
-    if (btn) { btn.disabled = true; btn.innerHTML = unlocking ? '<span class="spinner-sm"></span> Desbloqueando...' : '<span class="spinner-sm"></span> Bloqueando...'; }
-    try {
-        const resp = await apiRaw(unlocking ? '/api/projects/unlock' : '/api/projects/lock', {
-            method: 'POST',
-            body: JSON.stringify({ project_id: pid }),
-        });
-        if (resp.ok) {
-            completed = true;
-            showToast(unlocking ? 'Proyecto desbloqueado' : 'Proyecto bloqueado hasta sincronizar', 'success');
-            // EXTRA3: una sola fuente para badge, icono y etiqueta de la pestaña.
-            // Antes el `original` podía resucitar la etiqueta vieja al desbloquear.
-            syncLockedUi(pid, !unlocking, btn);
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || (unlocking ? 'Error al desbloquear' : 'Error al bloquear'), 'error');
-        }
-    } catch (e) { showToast('Error de conexión', 'error'); }
-    finally {
-        if (btn) {
-            btn.disabled = false;
-            if (!completed && original !== undefined) btn.innerHTML = original;
-        }
-    }
-}
-
-async function forceSyncProject(projectId) {
-    // 22.8-GAPS G3: parametrizado igual que lockProject — la tarjeta del
-    // dashboard pasa su project_id, la toolbar cae a currentProject.
-    const pid = projectId ?? currentProject?.id;
-    if (!pid) return;
-    if (!await ConfirmationModal.show('Enviar los cambios al colaborador? Los recibirá en su próxima sincronización.')) return;
-    const btn = document.getElementById(`pd-btn-force-sync-${activeTabId}`);
-    const original = btn?.innerHTML;
-    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-sm"></span> Enviando...'; }
-    try {
-        const resp = await apiRaw('/api/projects/force-sync', {
-            method: 'POST',
-            body: JSON.stringify({ project_id: pid }),
-        });
-        if (resp.ok) {
-            showToast('Envío iniciado: el colaborador recibirá los cambios en su próxima sincronización', 'success');
-            // 23.14-10: the backend now creates an owner_push marker for every
-            // collaborator, so refresh the Pendientes window/badge immediately.
-            // EXTRA2: también se repinta la tarjeta (chip has-changes) sin
-            // esperar al siguiente ciclo del dashboard.
-            await refreshPendingState();
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al enviar', 'error');
-        }
-    } catch (e) { showToast('Error de conexión', 'error'); }
-    finally { if (btn) { btn.disabled = false; btn.innerHTML = original; } }
-}
 
 // 23.4: sendToServer — body in server-share.js (24.11-03); 1-line
 // delegations over serverShareDeps(). pollForServerAcceptAndSync lives
@@ -5665,49 +4445,6 @@ async function sendToServer(projectId) { return _sendToServer(projectId, serverS
 function closeSendToServerModal() { return _closeSendToServerModal(serverShareDeps()); }
 
 async function confirmSendToServer(projectId) { return _confirmSendToServer(projectId, serverShareDeps()); }
-async function deleteProject() {
-    if (!currentProject) return;
-    if (!await ConfirmationModal.show(`Eliminar el proyecto "${currentProject.name}"? Esta acción no se puede deshacer.`)) return;
-    try {
-        // Bug 6: a hosted project must also be purged on its custodian.
-        // Enqueue the existing delete_hosted_copy command BEFORE deleting the
-        // local row: handleDeleteHostedCopy needs the project to still exist.
-        // No new endpoint or modal (INV-18); the hub drains the command from
-        // the single parking queue (INV-05/06/16).
-        let hosted = false;
-        try {
-            const rpResp = await apiRaw('/api/remote-projects');
-            if (rpResp.ok) {
-                const rows = await rpResp.json().catch(() => []);
-                hosted = (Array.isArray(rows) ? rows : []).some(rp =>
-                    rp && rp.project_id === currentProject.id && !rp.revoked_at);
-            }
-        } catch (e) { hosted = false; }
-
-        if (hosted) {
-            let revocationOK = false;
-            try {
-                revocationOK = !!(await revokeFromServer(currentProject.id, { skipConfirmation: true, silent: true }));
-            } catch (e) {
-                revocationOK = false;
-            }
-            if (!revocationOK) {
-                showToast('No se pudo quitar el proyecto del servidor; el proyecto local se conserva', 'error');
-                return;
-            }
-        }
-
-        const response = await apiRaw(`/api/projects?id=${currentProject.id}`, { method: 'DELETE' });
-        if (response.ok) {
-            closeTab(activeTabId);
-            // `revoke` removes server-side copy; no stronger ack than server returned.
-            showToast(hosted ? 'Proyecto eliminado; borrado en servidor solicitado' : 'Proyecto eliminado', 'success');
-        } else {
-            const err = await response.json();
-            showToast(err.error || 'Error al eliminar proyecto', 'error');
-        }
-    } catch (e) { showToast('Error de conexión', 'error'); }
-}
 
 // 22.8-03 R6: los miembros viven en la sidebar del proyecto, no en un modal.
 // Esta funcion pinta las mismas tres secciones que antes pintaba el modal
@@ -5715,400 +4452,8 @@ async function deleteProject() {
 // `#pd-members-<tabId>`. El render y sus handlers no cambian de clase, solo de
 // contenedor: permisos.spec.ts sigue anclando `.member-row` / `.member-folder`
 // con el markup escapado intacto.
-async function loadMembersSidebar(tabId) {
-    // 22.10-03 (F-17, D-15): resolve the project for THIS tab first. The
-    // global currentProject trails the last-loaded tab, so a sidebar keyed by
-    // tabId could otherwise derive isOwner from another tab's project and
-    // hide (or leak) Revocar. Falls back to the global exactly as before.
-    const project = (typeof tabStates !== 'undefined' && tabStates[tabId] && tabStates[tabId].currentProject) || currentProject;
-    if (!project) return;
-    try {
-        const [membersResp, invitesResp, knownResp] = await Promise.all([
-            apiRaw(`/api/projects/members?project_id=${project.id}`),
-            apiRaw(`/api/projects/invites?project_id=${project.id}`),
-            apiRaw(`/api/projects/known-members?project_id=${project.id}`)
-        ]);
-        const members = await membersResp.json();
-        const invites = invitesResp.ok ? await invitesResp.json() : [];
-        const known = knownResp.ok ? await knownResp.json() : [];
-        const container = document.getElementById(`pd-members-${tabId}`);
-        const capsMembers = await projectActionCapabilities(project.id);
-        const authorityMembers = hasMatrixAuthority(capsMembers, project.id);
-        // Ordered Revocar-visibility trace: (1) empty list, (2) backend authority in
-        // this exact view incl. remote-tab context post-F-28, (3) row
-        // exclusions below, plus the F-21 delegation exposure. Only the
-        // proven cause gets fixed; never the button markup alone.
-        console.debug('[22.10-03 members] tab=%s project=%s members=%d authority=%s owner=%s me=%s revokeExposed=%s',
-            tabId, project.id, (members || []).length, authorityMembers,
-            project.owner_id, currentUser && currentUser.id,
-            typeof window.confirmRevokeMember === 'function');
-
-        let html = '';
-
-        // Members section
-        if (!members || members.length === 0) {
-            html += renderEmptyState({ message: 'No hay miembros' });
-        } else {
-            html += (members || []).filter(m => {
-                // Never show server contacts/users as project members
-                if (m.is_server || m.type === 'server') return false;
-                const uname = (m.username || m.display_name || '').toLowerCase();
-                if (uname.includes('servidor')) return false;
-                return true;
-            }).map(m => {
-                // 22.10-03: raw once, escaped at each site (data-user-name
-                // used to carry the double-escaped name into the modal/toast).
-                const rawName = m.display_name || m.username || '';
-                const displayName = escapeHtml(rawName);
-                const folderPath = escapeHtml(m.folder_path);
-                // R7 (22.8-03): el rol en la interfaz es binario — el miembro que
-                // es el propietario del proyecto ("Propietario") y todo el resto
-                // ("Colaborador"), sea cual sea el `access` guardado en la DB:
-                // el creador se da de alta como miembro 'rw' (projects.go
-                // handleCreate), 'owner' solo aparece tras transferir la corona.
-                // El claim `access` del JWT sigue intacto para el backend y la
-                // criptografia — esto es solo la etiqueta de la interfaz.
-                const isOwnerRow = m.user_id === project.owner_id;
-                const accessLabel = escapeHtml(isOwnerRow ? 'Propietario' : 'Colaborador');
-                const avatarInitial = escapeHtml(rawName ? rawName.charAt(0).toUpperCase() : '');
-                const isCurrentUser = m.user_id === currentUser.id;
-
-                // 22.10-03 (F-02, D-07): member→invitation trail, resolved
-                // client-side as invites.find(inv.used_by === member.user_id)
-                // reusing the used_by/used_at chips the invites section owns.
-                // No server column is invented here.
-                const originInvite = (invites || []).find(inv => inv.used_by === m.user_id);
-                let originChip = '';
-                if (originInvite) {
-                    const when = originInvite.used_at ? escapeHtml(formatLastChecked(originInvite.used_at)) : '';
-                    originChip = `<div class="member-origin">De invitación${when ? ` · usada ${when}` : ''}</div>`;
-                }
-
-                let actionHtml = '';
-                if (authorityMembers && !isOwnerRow && !isCurrentUser) {
-                    // R22-04 force-sync: the owner can push this project's
-                    // non-persistent files to a member for review. Enabled
-                    // for every non-owner member; the path selection (only
-                    // non-persistent, section-filtered) is enforced
-                    // server-side by /api/sync/force-push.
-                    actionHtml = `
-                        <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="Enviar los cambios no persistentes de este proyecto a ${displayName} para su revisión">Enviar</button>
-                        <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="${m.user_id}" data-user-name="${displayName}">Revocar</button>`;
-                } else if (!authorityMembers && isCurrentUser) {
-                    actionHtml = `<button class="btn btn-secondary btn-sm" data-action="leave-project" data-user-id="${m.user_id}">Abandonar proyecto</button>`;
-                }
-
-                return `
-                <div class="member-row">
-                    <div class="member-avatar">${avatarInitial}</div>
-                    <div class="member-info">
-                        <div class="member-name">${displayName} ${isOwnerRow ? '<span style="color:var(--accent);font-size:var(--fs-xs);font-weight:600;">Propietario</span>' : ''}</div>
-                        <div class="member-folder">${folderPath} (${accessLabel})</div>
-                        ${originChip}
-                    </div>
-                    ${actionHtml}
-                </div>
-                `;
-            }).join('');
-        }
-
-        // Invitations section (owner only): share links generated by the
-        // current join-token flow AND legacy invites, each with its state
-        // (Pendiente / Vencida / Usada). Only pending ones get a share link.
-        if (authorityMembers && invites && invites.length > 0) {
-            const sortedInvites = invites.slice().sort((a, b) => {
-                const stateRank = inv => inv.used ? 2 : (new Date(inv.expires_at) > new Date() ? 0 : 1);
-                return stateRank(a) - stateRank(b) || new Date(b.expires_at) - new Date(a.expires_at);
-            });
-            html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Invitaciones generadas</h4>';
-            html += sortedInvites.map(inv => {
-                const token = inv.token;
-                const serverUrl = inv.server_url || '';
-                const shareLink = serverUrl ? `${serverUrl}/join?join_token=${encodeURIComponent(token)}` : token;
-                const folderPath = escapeHtml(inv.folder_path);
-                // R7 (22.8-03): la invitacion genera el mismo rol unico que la
-                // membresia — quien entre por ella sera Colaborador. La
-                // distincion rw/ro del claim sigue en la DB, el JWT y los
-                // selects de creacion; la etiqueta de la interfaz ya no la
-                // repite aqui (residual capitalizado fuera del contenedor:
-                // WINDOWS.md).
-                const accessLabel = 'Colaborador';
-                const expires = escapeHtml(formatLastChecked(inv.expires_at));
-                const pending = !inv.used && new Date(inv.expires_at) > new Date();
-                let stateChip = '<span class="text-muted">Usada</span>';
-                if (pending) {
-                    stateChip = '<span class="badge">Pendiente</span>';
-                } else if (!inv.used) {
-                    stateChip = '<span class="badge-pending">Vencida</span>';
-                }
-                const copyBtn = pending
-                    ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="Copiar enlace de invitación">Copiar enlace</button>`
-                    : '';
-                // 22-20: borrar una invitación pendiente es acción del owner y
-                // solo aplica a las vivas — las usadas responden 409 en el
-                // servidor, así que ni se les ofrece el botón.
-                const deleteBtn = pending
-                    ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="Borrar esta invitación pendiente">Borrar</button>`
-                    : '';
-                // Rastro de auditoría de una invitación ya usada (22-20):
-                // quién la consumió y cuándo, para que el owner sepa que ya
-                // sirvió. Sin datos, la fila queda como estaba.
-                let usedTrail = '';
-                if (inv.used && (inv.used_by || inv.used_at)) {
-                    // used_by es un id: se resuelve contra los miembros que ya
-                    // tenemos en memoria para no enseñar un número desnudo.
-                    const consumer = inv.used_by ? (members || []).find(m => m.user_id === inv.used_by) : null;
-                    const who = consumer
-                        ? escapeHtml(consumer.display_name || consumer.username)
-                        : (inv.used_by ? `usuario ${escapeHtml(String(inv.used_by))}` : '');
-                    const when = inv.used_at ? escapeHtml(formatLastChecked(inv.used_at)) : '';
-                    const parts = [];
-                    if (who) parts.push(`usada por ${who}`);
-                    if (when) parts.push(when);
-                    if (parts.length) usedTrail = `<div class="member-folder">${parts.join(' · ')}</div>`;
-                }
-                return `
-                    <div class="member-row invite-row">
-                        <div class="member-avatar">✉</div>
-                        <div class="member-info">
-                            <div class="member-name">Invitación a ${folderPath} (${accessLabel}) ${stateChip}</div>
-                            <div class="member-folder">Expira: ${expires}</div>
-                            ${usedTrail}
-                        </div>
-                        <div class="invite-actions">${copyBtn}${deleteBtn}</div>
-                    </div>
-                    `;
-            }).join('');
-        }
-
-        // Hub "conexiones viables" (R22-07): usuarios de OTROS proyectos del
-        // mismo owner que aún no son miembros de este — invitación rápida con
-        // preselección del usuario. Solo visible para el owner, que es quien
-        // puede añadir miembros.
-        // 24.6-02 pending memberships: parked changes with a real author
-        // without `approved`, grouped by DID; resolve include/exclude in this
-        // same member surface, linked to the parked change. Authority-only.
-        let pendingMemberships = [];
-        try {
-            const dmResp = await apiRaw(`/api/sync/decision-matrix?project_id=${project.id}&role=owner`);
-            if (dmResp.ok) {
-                const dm = await dmResp.json().catch(() => ({}));
-                pendingMemberships = Array.isArray(dm.pending_memberships) ? dm.pending_memberships : [];
-            }
-        } catch (e) { /* render best effort */ }
-
-        const pendingSummaries = membershipPendingSummary(pendingMemberships, null);
-        if (authorityMembers && pendingSummaries.length > 0) {
-            html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Pendientes de inclusión</h4>';
-            for (const s of pendingSummaries) {
-                const firstChangeId = (s.changeIds && s.changeIds[0]) || 0;
-                const numericChangeId = Number(firstChangeId);
-                const validChangeId = Number.isInteger(numericChangeId) && numericChangeId > 0 ? numericChangeId : 0;
-                const label = membershipPendingLinkHtml(s, escapeHtml);
-                const displayName = escapeHtml(shortContactDID(s.did) || s.did);
-                html += `
-                <div class="member-row membership-pending-row" data-change-id="${validChangeId}">
-                    <div class="member-info">
-                        <div class="member-name">${displayName}</div>
-                        <div class="member-folder">${label}</div>
-                    </div>
-                    <div class="invite-actions">
-                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
-                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
-                    </div>
-                </div>
-                `;
-            }
-        }
-
-        if (authorityMembers && known && known.length > 0) {
-            html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Conexiones viables</h4>';
-            html += known.map(m => {
-                const displayName = escapeHtml(m.display_name || m.username);
-                const origin = escapeHtml(m.project_name || '');
-                const avatarInitial = displayName ? displayName.charAt(0).toUpperCase() : '';
-                return `
-                <div class="member-row">
-                    <div class="member-avatar">${avatarInitial}</div>
-                    <div class="member-info">
-                        <div class="member-name">${displayName}</div>
-                        <div class="member-folder">${origin ? `Colabora en: ${origin}` : 'Usuario de tus proyectos'}</div>
-                    </div>
-                    <button class="btn btn-primary btn-sm" data-action="invite-known" data-user-id="${m.user_id}" data-user-name="${displayName}">Invitar a este proyecto</button>
-                </div>
-                `;
-            }).join('');
-        }
-
-        container.innerHTML = html;
-
-        // 24.6-02: the pending-membership link opens the change in the
-        // existing project/parking surface; no new screen.
-        container.querySelectorAll('.membership-pending-link').forEach(link => {
-            link.addEventListener('click', (e) => {
-                e.preventDefault();
-                try { if (typeof window !== 'undefined' && typeof window.openChangesModal === 'function') window.openChangesModal(project.id); } catch (err) { /* best effort */ }
-            });
-        });
-
-        // Event delegation for member actions
-        container.querySelectorAll('[data-action="revoke-member"]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const userId = parseInt(e.currentTarget.dataset.userId, 10);
-                const userName = e.currentTarget.dataset.userName;
-                // Store target info for the confirm handler
-                window._revokeTarget = { userId, userName, projectId: project.id };
-                // Populate modal with member name
-                const nameEl = document.getElementById('revoke-member-name');
-                if (nameEl) nameEl.textContent = userName;
-                // Reset all checkboxes to default (unchecked)
-                document.getElementById('revoke-cleanup-pending').checked = false;
-                document.getElementById('revoke-cleanup-incoming').checked = false;
-                document.getElementById('revoke-cleanup-exclusions').checked = false;
-                document.getElementById('revoke-force-sync').checked = false;
-                // Open modal
-                const revokeModal = document.getElementById('revoke-member-modal');
-                const revokeTrigger = document.activeElement;
-                if (revokeTrigger && revokeTrigger.id && revokeModal) {
-                    const rc = revokeModal.querySelector('.modal-content');
-                    if (rc) rc.dataset.triggerId = revokeTrigger.id;
-                }
-                revokeModal.classList.add('active');
-                trapFocus(revokeModal);
-            });
-        });
-        container.querySelectorAll('[data-action="leave-project"]').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                const userId = parseInt(e.currentTarget.dataset.userId, 10);
-                if (!await ConfirmationModal.show('Abandonar este proyecto? Perderás el acceso a sus archivos.')) return;
-                try {
-                    await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: 'DELETE' });
-                    await loadMembersSidebar(activeTabId);
-                } catch (err) { showToast('Error al abandonar proyecto', 'error'); }
-            });
-        });
-        // R22-04 force-sync (22-13): owner pushes the project's non-persistent
-        // files to one member for review. The endpoint resolves the actual
-        // path set (non-persistent only, filtered by the member's sections)
-        // and only enqueues the intent; the member's next pull delivers it as
-        // an incoming change awaiting their decision.
-        container.querySelectorAll('[data-action="force-sync"]').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                const userId = parseInt(e.currentTarget.dataset.userId, 10);
-                const member = (members || []).find(m => m.user_id === userId);
-                const name = member ? (member.display_name || member.username) : 'este usuario';
-                if (!await ConfirmationModal.show(
-                    `Enviar los cambios no persistentes de este proyecto a ${name} para revisión?`,
-                    { title: 'Enviar cambios', confirmText: 'Enviar', variant: 'primary' }
-                )) return;
-                try {
-                    const resp = await apiRaw('/api/sync/force-push', {
-                        method: 'POST',
-                        body: JSON.stringify({ project_id: currentProject.id, target_user_ids: [userId] })
-                    });
-                    const data = await resp.json();
-                    if (!resp.ok) {
-                        showToast(data.error || 'Error al enviar', 'error');
-                        return;
-                    }
-                    const failed = data.failed || [];
-                    if (data.enqueued > 0 && failed.length === 0) {
-                        showToast(`Envío programado: los cambios no persistentes llegarán a ${name} para revisión`, 'success');
-                    } else if (data.enqueued > 0) {
-                        showToast(`Envío parcial: ${data.enqueued} programada(s), ${failed.length} fallida(s) (${failed.map(f => f.reason).join(', ')})`, 'warning');
-                    } else {
-                        showToast(`No se pudo programar: ${failed.map(f => f.reason).join(', ')}`, 'error');
-                    }
-                } catch (err) { showToast('Error de conexión', 'error'); }
-            });
-        });
-        // 22-20: borrar invitación pendiente. El aviso explica que la acción
-        // queda registrada en el historial, pero el borrado real es un DELETE
-        // duro: nada se archiva, la fila desaparece de la lista.
-        container.querySelectorAll('[data-action="delete-invite"]').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                const inviteId = parseInt(e.currentTarget.dataset.inviteId, 10);
-                if (isNaN(inviteId)) return;
-                const ok = await ConfirmationModal.show(
-                    'Esta acción retirará la invitación de la lista. Si alguien ya la tenía, el enlace dejará de funcionar.',
-                    { title: '¿Estás seguro?', confirmText: 'Borrar invitación', variant: 'danger' }
-                );
-                if (!ok) return;
-                try {
-                    const resp = await apiRaw(
-                        `/api/projects/invites?project_id=${project.id}&invite_id=${inviteId}`,
-                        { method: 'DELETE' }
-                    );
-                    if (!resp.ok) {
-                        const data = await resp.json().catch(() => ({}));
-                        showToast(data.error || 'No se pudo borrar la invitación', 'error');
-                        return;
-                    }
-                    showToast('Invitación borrada', 'success');
-                    // Repintar la lista: el modal se recarga entero, con la
-                    // invitación ya fuera y el contador al día.
-                    await loadMembersSidebar(activeTabId);
-                } catch (err) {
-                    showToast('Error de conexión', 'error');
-                }
-            });
-        });
-        container.querySelectorAll('[data-action="copy-invite"]').forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                const link = e.currentTarget.dataset.link;
-                copyToClipboard(link)
-                    .then(() => showToast('Enlace de invitación copiado', 'success'))
-                    .catch(() => showToast('No se pudo copiar el enlace', 'error'));
-            });
-        });
-
-        container.querySelectorAll('[data-action="invite-known"]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const userId = parseInt(e.currentTarget.dataset.userId, 10);
-                const userName = e.currentTarget.dataset.userName;
-                openInviteKnownMember(userId, userName);
-            });
-        });
-    } catch (e) { showToast('Error al cargar miembros', 'error'); }
-}
 
 // Confirm revoke member with granular cleanup options (22-17)
-async function confirmRevokeMember() {
-    const target = window._revokeTarget;
-    if (!target || !currentProject) {
-        closeModal('revoke-member-modal');
-        return;
-    }
-
-    const cleanupPending = document.getElementById('revoke-cleanup-pending').checked;
-    const cleanupIncoming = document.getElementById('revoke-cleanup-incoming').checked;
-    const cleanupExclusions = document.getElementById('revoke-cleanup-exclusions').checked;
-    const forceSync = document.getElementById('revoke-force-sync').checked;
-
-    closeModal('revoke-member-modal');
-
-    try {
-        const params = new URLSearchParams({
-            project_id: target.projectId,
-            user_id: target.userId,
-            cleanup_pending: cleanupPending,
-            cleanup_incoming: cleanupIncoming,
-            cleanup_exclusions: cleanupExclusions,
-            force_sync_non_persistent: forceSync
-        });
-        const resp = await apiRaw(`/api/projects/members?${params.toString()}`, { method: 'DELETE' });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al revocar miembro', 'error');
-            return;
-        }
-        showToast(`Acceso revocado a ${target.userName || ''}`, 'success');
-        await loadMembersSidebar(activeTabId);
-    } catch (err) {
-        showToast('Error de conexión: ' + err.message, 'error');
-    }
-    window._revokeTarget = null;
-}
 
 // Exclusiones permanentes (rechazo definitivo, D-03/D-06): lista en la
 // página del proyecto. Toda interpolación pasa por escapeHtml — el motivo y
@@ -6117,155 +4462,14 @@ async function confirmRevokeMember() {
 // (#exclusions-modal), never as an inline tab section. The list paints on
 // demand when the window opens; closing goes through closeModal, which
 // returns focus to the trigger via dataset.triggerId.
-function showExclusionsWindow() {
-    if (!currentProject) return;
-    const modal = document.getElementById('exclusions-modal');
-    if (!modal) return;
-    const trigger = document.activeElement;
-    const content = modal.querySelector('.modal-content');
-    if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    loadProjectExclusions();
-}
 
-async function loadProjectExclusions() {
-    const listEl = document.getElementById('exclusions-list');
-    if (!listEl || !currentProject) return;
-    try {
-        const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}`);
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al cargar exclusiones', 'error');
-            return;
-        }
-        const exclusions = await resp.json();
-        if (!Array.isArray(exclusions) || exclusions.length === 0) {
-            listEl.innerHTML = renderEmptyState({ message: 'No hay exclusiones activas.' });
-            return;
-        }
-        const capsExclusions = await projectActionCapabilities(currentProject.id);
-        const authorityExclusions = hasMatrixAuthority(capsExclusions, currentProject.id);
-        listEl.innerHTML = exclusions.map(ex => {
-            const path = escapeHtml(ex.resource_path || '');
-            const reason = ex.reason ? `<span class="pd-exclusion-reason">${escapeHtml(ex.reason)}</span> · ` : '';
-            const when = escapeHtml(formatLastChecked(ex.created_at));
-            const undo = authorityExclusions && matrixActionAllowed(capsExclusions, 'exclude')
-                ? `<button class="btn btn-secondary btn-sm" onclick="revertProjectExclusion(${ex.id})">Re-incluir</button>`
-                : '';
-            return `
-                <div class="pd-exclusion-row">
-                    <div class="pd-exclusion-info">
-                        <div class="pd-exclusion-path">${path}</div>
-                        <div class="pd-exclusion-meta">${reason}<span class="pd-exclusion-time">${when}</span></div>
-                    </div>
-                    ${undo}
-                </div>`;
-        }).join('');
-    } catch (e) { showToast('Error al cargar exclusiones', 'error'); }
-}
 
-async function revertProjectExclusion(exclusionId) {
-    if (!currentProject) return;
-    if (!await ConfirmationModal.show('Re-incluir este contenido? Volverá a pasar por revisión en el próximo push.')) return;
-    try {
-        const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}&id=${exclusionId}`, { method: 'DELETE' });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al revertir la exclusión', 'error');
-            return;
-        }
-        showToast('Contenido re-incluido', 'success');
-        // 22.11-05 (D-06): the window list is the only surface now.
-        loadProjectExclusions();
-    } catch (e) { showToast('Error de conexión', 'error'); }
-}
 
 // 22.11-05 (D-06): Papelera lives in its own toolbar window (#trash-modal),
 // never as an inline tab section (the per-tab toggle is gone with it).
-function showTrashWindow() {
-    if (!currentProject) return;
-    const modal = document.getElementById('trash-modal');
-    if (!modal) return;
-    const trigger = document.activeElement;
-    const content = modal.querySelector('.modal-content');
-    if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    loadProjectTrash();
-}
 
-async function loadProjectTrash() {
-    const listEl = document.getElementById('trash-list');
-    const countEl = document.getElementById('trash-count');
-    if (!listEl || !currentProject) return;
-    try {
-        const resp = await apiRaw(`/api/trash?project_id=${currentProject.id}`);
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al cargar la papelera', 'error');
-            return;
-        }
-        const payload = await resp.json();
-        const items = Array.isArray(payload.items) ? payload.items : [];
-        if (countEl) countEl.textContent = items.length > 0 ? `(${items.length})` : '';
-        if (items.length === 0) {
-            listEl.innerHTML = renderEmptyState({ message: 'La papelera está vacía.' });
-            return;
-        }
-        const days = payload.retention_days || 7;
-        listEl.innerHTML = items.map(it => {
-            const path = escapeHtml(it.original_path || '');
-            const when = escapeHtml(formatLastChecked(it.trashed_at));
-            const size = it.size ? `<span class="pd-trash-size">${escapeHtml(formatBytes(it.size))}</span> · ` : '';
-            return `
-                <div class="pd-trash-row">
-                    <div class="pd-trash-info">
-                        <div class="pd-trash-path">${path}</div>
-                        <div class="pd-trash-meta">${size}<span class="pd-trash-time">${when}</span> · se elimina en ${escapeHtml(String(days))} días</div>
-                    </div>
-                    <div class="pd-trash-actions">
-                        <button class="btn btn-secondary btn-sm" onclick="restoreTrashItem(${it.id})">Restaurar</button>
-                        <button class="btn btn-danger btn-sm" onclick="purgeTrashItem(${it.id})">Eliminar ya</button>
-                    </div>
-                </div>`;
-        }).join('');
-    } catch (e) { showToast('Error al cargar la papelera', 'error'); }
-}
 
-async function restoreTrashItem(trashId) {
-    if (!currentProject) return;
-    try {
-        const resp = await apiRaw('/api/trash/restore', { method: 'POST', body: JSON.stringify({ id: trashId }) });
-        const data = await resp.json().catch(() => ({}));
-        if (!resp.ok) {
-            showToast(data.error || 'Error al restaurar el archivo', 'error');
-            return;
-        }
-        // El archivo puede aterrizar al lado del original si algo ocupa su
-        // sitio; se muestra donde quedo de verdad, no donde se pidio.
-        showToast('Restaurado en ' + (data.restored_path || 'tu carpeta'), 'success');
-        // 22.11-05 (D-06): refresh the window list, not a tab section.
-        loadProjectTrash();
-        filesLoadDir();
-    } catch (e) { showToast('Error de conexión', 'error'); }
-}
 
-async function purgeTrashItem(trashId) {
-    if (!currentProject) return;
-    if (!await ConfirmationModal.show('Eliminar este archivo definitivamente? No se puede deshacer.')) return;
-    try {
-        const resp = await apiRaw('/api/trash/purge', { method: 'POST', body: JSON.stringify({ id: trashId }) });
-        if (!resp.ok) {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al eliminar el archivo', 'error');
-            return;
-        }
-        showToast('Archivo eliminado definitivamente', 'success');
-        // 22.11-05 (D-06): refresh the window list, not a tab section.
-        loadProjectTrash();
-    } catch (e) { showToast('Error de conexión', 'error'); }
-}
 
 // El hub "Conexiones viables" invita a un usuario que YA existe en esta
 // instancia: el modal se abre con el usuario preseleccionado y al aceptar se
@@ -6274,246 +4478,30 @@ async function purgeTrashItem(trashId) {
 // 22.12-02 (D-07): the known person's DID for the invite in flight —
 // carried on the members/invites POSTs so the backend matches by DID
 // first. Set by openInviteKnownMember, cleared by resetInviteKnownMember.
-let _inviteKnownDid = '';
 // 22.12-07 (G-22.12-1-4 part 4a): the card's cross-machine dial address
 // (LAN peer matched by DID in openGeneralInvite). Null = same-instance
 // historical path. Set by openInviteKnownMember, cleared by reset.
-let _invitePeer = null;
 // 22.12-15 (G-22.12-2-6): the contact's bound server_url (LAN host source
 // for the IP fallback). Stored alongside _invitePeer so inviteToProject can
 // re-resolve against a fresh peers feed at submit time.
-let _inviteServerUrl = '';
-let _inviteTailcatAddr = '';
 
-function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAddr) {
-    if (!currentProject) return;
-    // 22.12-02 (D-07): the known person's DID travels on the members POST
-    // below so the backend matches by DID first (zero new contact rows).
-    _inviteKnownDid = (did || '').trim();
-    // 22.12-07: the contact's other-instance address rides along so the
-    // backend can push the invite to the peer; absent stays the local add.
-    _invitePeer = (peer && peer.ip && peer.port) ? { ip: peer.ip, port: peer.port } : null;
-    // 22.12-15: the contact's bound server_url — needed to re-resolve the
-    // peer at submit time against a fresh /api/network/peers read.
-    _inviteServerUrl = serverUrl || '';
-    _inviteTailcatAddr = tailcatAddr || '';
-    document.getElementById('invite-known-user').value = userId;
-    document.getElementById('invite-known-user-label').value = userName;
-    document.getElementById('invite-known-user-wrap').classList.remove('u-js-hidden'); document.getElementById('invite-known-user-wrap').style.display = '';
-    document.getElementById('invite-folder').value = '/';
-    // 22.8-GAPS G7: no hay selector de acceso en la UI; el cliente envía 'rw'
-    // por defecto (el campo sigue viajando bajo el capó en DB + JWT).
-    document.getElementById('invite-project-title').textContent = 'Invitar a ' + userName;
-    const modal = document.getElementById('invite-project-modal');
-    const trigger = document.activeElement;
-    const content = modal.querySelector('.modal-content');
-    if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-}
 
-function resetInviteKnownMember() {
-    _inviteKnownDid = '';
-    _invitePeer = null;
-    _inviteServerUrl = '';
-    _inviteTailcatAddr = '';
-    const userInput = document.getElementById('invite-known-user');
-    if (userInput) userInput.value = '';
-    const wrap = document.getElementById('invite-known-user-wrap');
-    if (wrap) wrap.style.display = 'none';
-    const title = document.getElementById('invite-project-title');
-    if (title) title.textContent = 'Invitar a Proyecto';
-}
 
 // 22.12-02 (D-08): the card invite is a general person-invite — the project
 // is chosen AFTER in a picker with no default selection, so the flow never
 // implies the not-yet-shared project (F-UAT-23). The picker's Continuar
 // reuses the existing project-tab + member/invite modal path verbatim.
-let pendingGeneralInvite = null;
 // D-23.5-08: contact IDs with an outgoing "Invitar" sent, so the invitador
 // sees "Solicitud enviada" instead of re-offering Invitar (and never an
 // Aceptar/Rechazar prompt for their own request).
-let outgoingContactInvites = new Set();
 
-async function openGeneralInvite(contactId) {
-    let contact = (typeof lastContactsCache !== 'undefined' && lastContactsCache || []).find(c => c.id === contactId);
-    if (!contact) {
-        // The dashboard column paints from its own fetch — the config cache
-        // may be stale when Conexiones was never opened.
-        try {
-            const resp = await apiRaw('/api/contacts');
-            if (resp.ok) {
-                const contacts = await resp.json().catch(() => []);
-                contact = (contacts || []).find(c => c.id === contactId);
-            }
-        } catch (e) { /* falls through to the not-found toast */ }
-    }
-    if (!contact) { showToast('Contacto no encontrado', 'error'); return; }
-    // 22.12-07 (G-22.12-1-4 part 4a): resolve the contact's other-instance
-    // address now, while the LAN peer feed is at hand — the invite modal
-    // runs later, after the project picker, when the feed is gone. A
-    // missing peer stays null: the backend then does the local add and
-    // the toast says exactly that.
-    let invitePeer = null;
-    try {
-        const peersResp = await apiRaw('/api/network/peers');
-        const peers = peersResp.ok ? await peersResp.json().catch(() => []) : [];
-        invitePeer = resolveCardInvitePeer(contact, peers || []);
-    } catch (e) { /* no address, local-add toast stays honest */ }
-    pendingGeneralInvite = {
-        contactId,
-        did: contact.did || '',
-        userId: contact.remote_user_id,
-        name: displayContactName(contact),
-        peer: invitePeer,
-        serverUrl: contact.server_url || '',
-        tailcatAddr: contact.tailcat_addr || '',
-    };
-    const sel = document.getElementById('invite-pick-project');
-    if (sel) {
-        sel.innerHTML = '';
-        const placeholder = document.createElement('option');
-        placeholder.value = '';
-        placeholder.textContent = 'Elige un proyecto…';
-        sel.appendChild(placeholder);
-        try {
-            const resp = await apiRaw('/api/projects');
-            const projects = resp.ok ? await resp.json().catch(() => []) : [];
-            (projects || []).forEach(p => {
-                const opt = document.createElement('option');
-                opt.value = String(p.id);
-                opt.textContent = p.name || ('Proyecto ' + p.id);
-                sel.appendChild(opt);
-            });
-        } catch (e) { /* the picker still opens with the placeholder */ }
-        // No default selection, ever: a preselected project would re-aim
-        // the invite at the not-yet-shared project (F-UAT-23 recurrence).
-        sel.value = '';
-    }
-    const person = document.getElementById('invite-pick-person');
-    if (person) person.textContent = pendingGeneralInvite.name;
-    const modal = document.getElementById('invite-pick-project-modal');
-    if (!modal) return;
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    if (sel) sel.focus();
-}
 
-async function confirmGeneralInvite() {
-    const target = pendingGeneralInvite;
-    if (!target) return;
-    const sel = document.getElementById('invite-pick-project');
-    const pid = sel ? parseInt(sel.value, 10) : NaN;
-    if (!pid) { showToast('Elige un proyecto para invitar a esta persona', 'warning'); return; }
-    const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : ('Proyecto ' + pid);
-    pendingGeneralInvite = null;
-    closeModal('invite-pick-project-modal');
-    // The invite modal works on currentProject: open the picked project
-    // first, then hand the known person (plus DID) to the modal.
-    openProjectTab(pid, pname);
-    await waitForProject(pid);
-    openInviteKnownMember(target.userId, target.name, target.did, target.peer || null, target.serverUrl || '', target.tailcatAddr || '');
-}
 
-function cancelGeneralInvite() {
-    pendingGeneralInvite = null;
-    closeModal('invite-pick-project-modal');
-}
 
 // D-23.5-08: persona↔persona contact invite. Resolves the destination
 // (LAN DID → fusion IP → server_url → tailcat_addr), POSTs
 // /api/network/share with project_id:0, and tells the truth when there is
 // no address (nothing sent, no local row, honest toast).
-async function inviteContact(contactId) {
-    const contact = (typeof lastContactsCache !== 'undefined' && lastContactsCache || []).find(c => c.id === contactId);
-    if (!contact) { showToast('Contacto no encontrado', 'error'); return; }
-
-    // Symptom 7 gate: never invite a peer that is already a hosted collaborator
-    // (a server contact). Derive from hosted rows, never contacts.server_url.
-    let _remoteProjectsForGate = [];
-    try {
-        const _rpResp = await apiRaw('/api/remote-projects');
-        if (_rpResp && _rpResp.ok) {
-            _remoteProjectsForGate = await _rpResp.json().catch(() => []) || [];
-        }
-    } catch (e) { /* best effort: fall through to normal flow */ }
-    if (isServerContact(contact, _remoteProjectsForGate)) {
-        showToast('Este contacto ya es un colaborador alojado en el servidor', 'info');
-        return;
-    }
-    // Symptom 4: "Invitar" sends a PROJECT invitation (project_id > 0) with
-    // accept/reject flow — never a bare contact request (project_id = 0).
-    // A project must be selected first.
-    const project = currentProject;
-    if (!project || !project.id) {
-        showToast('Selecciona un proyecto para invitar', 'warning');
-        return;
-    }
-
-    // Resolve destination: LAN DID → fusion IP → server_url → tailcat_addr.
-    let peer = null;
-    try {
-        const peersResp = await apiRaw('/api/network/peers');
-        const peers = peersResp.ok ? await peersResp.json().catch(() => []) : [];
-        peer = resolveCardInvitePeer(contact, peers || []) || null;
-        // Fallback: server_url as a direct dial address.
-        if (!peer && contact.server_url) {
-            try {
-                const u = new URL(contact.server_url);
-                const port = Number(u.port) || (u.protocol === 'https:' ? 443 : 80);
-                if (u.hostname && Number.isInteger(port) && port > 0 && port <= 65535) {
-                    peer = { ip: u.hostname, port };
-                }
-            } catch (e) { /* keep null */ }
-        }
-    } catch (e) { /* feed unreadable — honest toast below */ }
-
-    // No address at all → refuse degraded: nothing sent, no local row.
-    if (!peer && !contact.tailcat_addr && !contact.server_url) {
-        showToast('No hay dirección de red para este contacto; no se puede enviar la invitación.', 'warning');
-        return;
-    }
-
-    const body = buildCardInviteBody({
-        projectId: project.id,
-        userId: contact.remote_user_id || 0,
-        folder: '/',
-        access: 'rw',
-        joinerDid: contact.did || '',
-        peer,
-        tailcatAddr: contact.tailcat_addr || '',
-        serverUrl: contact.server_url || '',
-    });
-
-    try {
-        const response = await apiRaw('/api/network/share', {
-            method: 'POST',
-            body: JSON.stringify(body),
-        });
-        const data = await response.json().catch(() => ({}));
-        const sentPeer = !!(peer || contact.tailcat_addr || contact.server_url);
-        const fb = cardInviteFeedback({ sentPeer, ok: response.ok, data, status: response.status });
-        // 23.18 (INV-12): a parked invite is planned deferred delivery, not a
-        // failure. It still gets the ONE link; only a live delivery flips the
-        // contact row to "Solicitud enviada".
-        const delivered = response.ok && data && data.delivered === true;
-        const parked = response.ok && data && data.parked === true;
-        if (parked) {
-            if (data.token) renderInviteLinkModal(data);
-            showToast('Invitación preparada: tu contacto la verá al despertar.', 'success');
-        } else {
-            if (response.ok && fb.showLink && data && data.token) renderInviteLinkModal(data);
-            showToast(fb.text, fb.kind);
-        }
-        if (delivered) {
-            outgoingContactInvites.add(contactId);
-            // Re-paint collaborator rows so the button flips to "Solicitud enviada".
-            try { await loadServerDashboard(); } catch (e) { /* best effort */ }
-        }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
 
 // D-23.5-04: "Dejar de alojar" — siempre habilitado. ConfirmationModal →
 // gate-protected revoke-local (revoked_at + local folder delete + best-effort
@@ -6598,118 +4586,7 @@ async function showCollaboratorLogs(userId) {
     } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
 }
 
-async function inviteToProject() {
-    if (!currentProject) return;
-    const folder = document.getElementById('invite-folder').value || '/';
-    // 22.8-GAPS G7: la distinción se retira de la UI; el acceso enviado es
-    // siempre 'rw' (el campo persiste bajo el capó, backend intacto).
-    const access = 'rw';
-    const knownUserId = document.getElementById('invite-known-user').value;
-    const btn = document.querySelector('#invite-project-modal [data-action="act_97"]');
-    if (btn) { btn.disabled = true; btn.textContent = 'Creando...'; }
 
-    // Invitación a un conocido (Conexiones viables): la cuenta ya existe en
-    // esta instancia, así que la invitación ES añadirlo como miembro…
-    // salvo que el contacto viva en otra máquina (22.12-07 G-22.12-1-4
-    // parte 4a): entonces viajan DID más dirección y el backend empuja la
-    // invitación al peer por la pata de delivery; el toast cuenta la
-    // verdad (entregado al peer frente a añadido local).
-    if (knownUserId) {
-        // 22.12-15 (G-22.12-2-6): re-resolve the peer at submit time against
-        // a fresh /api/network/peers read instead of trusting the card-click
-        // snapshot — the contact may have gone DID-less/mismatched since the
-        // card was opened, and the IP fallback must have a current peer feed.
-        let peer = _invitePeer;
-        try {
-            const peersResp = await apiRaw('/api/network/peers');
-            if (peersResp.ok) {
-                const freshPeers = await peersResp.json().catch(() => []);
-                const contact = { did: _inviteKnownDid, server_url: _inviteServerUrl };
-                peer = resolveCardInvitePeer(contact, freshPeers || []) || null;
-                // Fallback for server contacts: if no LAN peer matched but the
-                // contact has a server_url, build a peer from it so the invite
-                // is pushed via the server's address (not just LAN).
-                if (!peer && _inviteServerUrl) {
-                    try {
-                        const u = new URL(_inviteServerUrl);
-                        const port = Number(u.port) || (u.protocol === 'https:' ? 443 : 80);
-                        if (u.hostname && Number.isInteger(port) && port > 0 && port <= 65535) {
-                            peer = { ip: u.hostname, port };
-                        }
-                    } catch (e) { /* keep null */ }
-                }
-            }
-        } catch (e) { /* feed unreadable — keep the snapshot peer */ }
-        const body = buildCardInviteBody({
-            projectId: currentProject.id,
-            userId: parseInt(knownUserId, 10),
-            folder,
-            access,
-            joinerDid: _inviteKnownDid || '',
-            peer,
-            tailcatAddr: _inviteTailcatAddr || '',
-            serverUrl: _inviteServerUrl || '',
-        });
-        try {
-            const response = await apiRaw('/api/projects/members', {
-                method: 'POST',
-                body: JSON.stringify(body),
-            });
-            const data = await response.json().catch(() => ({}));
-            const sentPeer = !!(peer || _inviteTailcatAddr || _inviteServerUrl);
-            const fb = cardInviteFeedback({ sentPeer, ok: response.ok, data, status: response.status });
-            // 23.18 (INV-12): parked means planned deferred delivery — the
-            // collaborator sees the invite in Pendientes when they wake. It
-            // gets the single deferred link, never a "not sent" claim.
-            const parked = response.ok && data && data.parked === true;
-            const directDelivered = response.ok && data && data.directDelivered === true;
-            if (response.ok) {
-                closeModal('invite-project-modal');
-                resetInviteKnownMember();
-                if (directDelivered) {
-                    // Entregada directamente al colaborador conectado:
-                    // no mostramos el token de invitación manual.
-                    showToast('Invitación entregada al colaborador; aparecerá en sus Pendientes al despertar.', 'success');
-                } else if (parked) {
-                    if (data.token) renderInviteLinkModal(data);
-                    showToast('Invitación preparada: tu contacto la verá al despertar.', 'success');
-                } else {
-                    if (fb.showLink && data && data.token) renderInviteLinkModal(data);
-                    showToast(fb.text, fb.kind);
-                }
-                await loadMembersSidebar(activeTabId);
-            } else {
-                showToast(fb.text, fb.kind);
-            }
-        } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-        if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
-        return;
-    }
-
-    try {
-        const response = await apiRaw('/api/projects/invites', {
-            method: 'POST',
-            body: JSON.stringify({ project_id: currentProject.id, folder_path: folder, access, joiner_did: _inviteKnownDid || '' }),
-        });
-        if (response.ok) {
-            const invite = await response.json();
-            closeModal('invite-project-modal');
-            renderInviteLinkModal(invite);
-        } else {
-            const body = await response.json().catch(() => ({}));
-            showToast('Error al invitar: ' + (body.error || response.status), 'error');
-        }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-    if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
-}
-
-function copyInviteLink() {
-    const input = document.getElementById('invite-link-url');
-    if (!input) return;
-    copyToClipboard(input.value)
-        .then(() => closeModal('invite-link-modal'))
-        .catch(() => { input.select(); showToast('No se pudo copiar el enlace', 'error'); });
-}
 
 // File Explorer
 // 24.14-02: file explorer bodies + templates live in features/files/files.js
@@ -6837,31 +4714,11 @@ async function loadNetwork() {
 // El dato de cada proyecto sale de Project.LastPingAt; el del contacto, de
 // last_seen. Un solo umbral para los dos, para que "activo" signifique lo mismo
 // en la tarjeta y dentro del desplegable.
-const CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
 
-function formatContactActivity(lastPingAt) {
-    if (!lastPingAt) return { text: 'Sin datos', active: false };
-    const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 60000);
-    if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: 'activo ahora', active: true };
-    if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
-    const diffHours = Math.floor(diffMinutes / 60);
-    if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
-    return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
-}
 
 // 22.10-03 (E2): short user-identity label — prefix plus head…tail.
-function shortContactDID(did) {
-    const d = did || '';
-    if (d.length <= 28) return d;
-    return d.slice(0, 20) + '…' + d.slice(-6);
-}
 
 // 22.12-3-13: short URL/address label — prefix plus head…tail for server_url/tailcat_addr.
-function shortContactURL(url) {
-    const u = url || '';
-    if (u.length <= 28) return u;
-    return u.slice(0, 20) + '…' + u.slice(-6);
-}
 
 // 22.8-02 R4: los dos lados de lo que compartís con un contacto.
 function renderSharedProjects(data, contact) {
@@ -7069,7 +4926,7 @@ async function loadContacts() {
         if (!response.ok) throw new Error('Failed to load contacts');
         const contacts = await response.json();
         // 22.10-03: share→contact matching renders from this payload.
-        lastContactsCache = contacts || [];
+        setLastContactsCache(contacts || []);
         try { refreshOpenProjectServerToggles(); } catch (e) { /* best effort */ }
 
         if (countEl) countEl.textContent = contacts.length + ' contacto' + (contacts.length !== 1 ? 's' : '');
@@ -7093,7 +4950,7 @@ async function loadContacts() {
                 });
             }
         } catch (e) { /* cache stays as-is; the column refetches anyway */ }
-        lastConnectionsCache = connByUser;
+        setLastConnectionsCache(connByUser);
 
         listEl.innerHTML = contacts.map(c => {
             // 22.12-02 (D-06): one clean user-identity name — a set human
@@ -7234,7 +5091,7 @@ async function submitAddContactDid() {
     try {
         const fresh = await contactsApi.list();
         if (Array.isArray(fresh)) {
-            lastContactsCache = fresh;
+            setLastContactsCache(fresh);
             contacts = fresh;
         }
     } catch (e) { /* refresh is best-effort; fall back to the cache */ }
@@ -7946,13 +5803,10 @@ async function confirmShare() {    const modal = document.getElementById('share-
 // identical polls publish nothing and the Conexiones block never flickers).
 // The old hash anti-flicker stays retired: no double source of pending truth.
 
-// Last /api/contacts payload, for share→contact matching. Refreshed by
-// loadContacts on every paint.
-let lastContactsCache = [];
-
-// Last /api/projects/connections rows by user_id, for the in-card hub.
-// Refreshed by loadContacts on every paint (22.11-05 D-16).
-let lastConnectionsCache = new Map();
+// Last /api/contacts payload + last /api/projects/connections rows by
+// user_id live in features/shell/app-state.js since 24.14-03 (live
+// bindings above); loadContacts refreshes them on every paint through the
+// setters.
 
 // D-24.9-01/08: pending-share renderers live in inbox-parking.js; app.js keeps
 // the store subscription and the dependency injection (serverMode and the
@@ -8440,19 +6294,6 @@ function getActionIcon(action) {
     return icons[action] || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>`;
 }
 
-function updateActivityBadge(count) {
-    // 22.10-05 (F-18/D-17): the badge is always visible, including zero —
-    // a hidden badge at zero reads as broken. The count still derives from
-    // the activity list as the single source (mark-seen re-drive untouched).
-    // The `hidden` class must go too: `.hidden` is `display:none !important`,
-    // which an inline style cannot override.
-    const badge = document.getElementById('activity-badge');
-    if (!badge) return;
-    const n = Number(count) || 0;
-    badge.textContent = n > 99 ? '99+' : String(n);
-    badge.classList.remove('hidden');
-    badge.classList.remove('u-js-hidden'); badge.style.display = '';
-}
 
 async function activityMarkSeen(id) {
     try {
@@ -8766,102 +6607,12 @@ function stopDashboardPolling() {
 
 // 22-23: Ping status polling for owner→collaborator notifications
 // Polls /api/projects/ping-status every 30s when a project tab is active
-function startPingStatusPolling() {
-    if (pingStatusPollInterval) clearInterval(pingStatusPollInterval);
-    // Initial check
-    checkPingStatus();
-    // Poll every 30 seconds
-    pingStatusPollInterval = setInterval(() => {
-        if (currentProject && activeTabId && activeTabId.startsWith('project-')) {
-            checkPingStatus().catch(() => {
-                // Auth errors handled by apiRaw() redirect; other errors silently ignored
-            });
-        }
-    }, 30000);
-}
 
-function stopPingStatusPolling() {
-    if (pingStatusPollInterval) {
-        clearInterval(pingStatusPollInterval);
-        pingStatusPollInterval = null;
-    }
-}
 
-async function checkPingStatus(projectId) {
-    const pid = projectId || (currentProject && currentProject.id);
-    if (!pid) return;
-    try {
-        const resp = await apiRaw(`/api/projects/ping-status?project_id=${pid}`);
-        if (!resp.ok) return;
-        const data = await resp.json();
-        const incoming = data.notified_count || 0;
-        const lastPing = data.last_ping_at;
 
-        // Update title badge
-        if (incoming > 0) {
-            if (!document.title.startsWith('● ')) {
-                document.title = '● ' + originalDocumentTitle;
-            }
-        } else {
-            if (document.title.startsWith('● ')) {
-                document.title = originalDocumentTitle;
-            }
-        }
-
-        // If there are incoming changes and we haven't notified yet (or new ping)
-        if (incoming > 0 && (!lastKnownPingAt || (lastPing && new Date(lastPing) > new Date(lastKnownPingAt)))) {
-            lastKnownPingAt = lastPing;
-            showPingToast(incoming, lastPing);
-        }
-    } catch (e) {
-        // Silently ignore polling errors
-    }
-}
-
-function showPingToast(incoming, lastPing) {
-    const message = incoming === 1
-        ? 'Cambios nuevos del propietario — 1 archivo pendiente'
-        : `Cambios nuevos del propietario — ${incoming} archivos pendientes`;
-    const toast = document.createElement('div');
-    toast.className = 'toast toast-info';
-    toast.setAttribute('role', 'alert');
-    toast.setAttribute('aria-live', 'assertive');
-    toast.innerHTML = `
-        <span class="toast-icon" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span>
-        <div class="toast-content">
-            <div class="toast-title">Información</div>
-            <div class="toast-message">${message}</div>
-        </div>
-        <button class="btn btn-primary btn-sm" onclick="refreshProject()">Actualizar</button>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">×</button>
-    `;
-    const container = document.getElementById('toast-container');
-    if (container) container.appendChild(toast);
-}
 
 // refreshProject reloads the current project's manifest and activity,
 // pulling any incoming changes from the owner.
-async function refreshProject() {
-    if (!currentProject || !activeTabId) return;
-    try {
-        showToast('Sincronizando con el propietario…', 'info');
-        // Pull remote changes if this is a remote project
-        const tabId = activeTabId;
-        if (tabId.startsWith('project-')) {
-            // For local projects, reload the project tab data
-            await loadProjectTabData(tabId);
-        }
-        // Reset ping tracking after successful sync
-        lastKnownPingAt = null;
-        if (document.title.startsWith('● ')) {
-            document.title = originalDocumentTitle;
-        }
-        // 23.17.1-07 (D-7/INV-12): recargar el manifest no confirma nada;
-        // el toast honesto lo emite `pullRemoteChanges` con su 2xx.
-    } catch (e) {
-        showToast('Error al sincronizar: ' + e.message, 'error');
-    }
-}
 
 // 22.11-05 (D-07): Pendientes deleted — the pd-btn-pending button, the
 // pending-modal, showPendingPanel, reviewChanges, decideChange,
@@ -8871,101 +6622,12 @@ async function refreshProject() {
 // the matrix allowed_actions through executeAction.
 
 // Persistent resources
-async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
-    if (!currentProject) return;
-    const modal = document.getElementById('persistent-modal');
-    const trigger = document.activeElement;
-    const content = modal.querySelector('.modal-content');
-    if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    // 23.19-fix: refresh the extension-rule chips for THIS project every time
-    // the merged window opens; the shared container was last initialised by
-    // whichever project tab was loaded before.
-    loadProjectExtensionRules(`project-${currentProject.id}`);
-    // 22-14: the kind choice is an owner decision; auto-sync is always on,
-    // so there is no control for it. The server refuses a non-owner mark,
-    // so the form stays gated by the backend's owner verdict.
-    const capsPersistent = await projectActionCapabilities(currentProject.id);
-    const authorityPersistent = hasMatrixAuthority(capsPersistent, currentProject.id);
-    const markSection = document.getElementById('persistent-mark');
-    const pathToUse = resourcePath !== null ? resourcePath : filesCurrentPath;
-    if (authorityPersistent) {
-        markSection.hidden = !showMarkForm;
-        if (showMarkForm) {
-            document.getElementById('persistent-mark-path').textContent = escapeHtml(pathToUse);
-            document.getElementById('persistent-kind').value = 'persistent';
-        }
-    } else {
-        markSection.hidden = true;
-    }
-    const container = document.getElementById('persistent-list');
-    container.setAttribute('aria-live', 'polite');
-    container.setAttribute('aria-label', 'Recursos persistentes');
-    container.innerHTML = renderSkeletonList(5);
-    try {
-        const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}`);
-        const list = await resp.json();
-        if (!list || list.length === 0) {
-            container.innerHTML = renderEmptyState({ message: 'No hay recursos protegidos. Selecciona una carpeta y usa el botón "Reglas" para marcarla.' });
-        } else {
-            container.innerHTML = list.map(r => {
-                const kindLabel = r.kind === 'project_file' ? 'Archivo de proyecto' : 'Persistente';
-                const kindClass = r.kind === 'project_file' ? ' persistent-kind--project' : '';
-                // 22-14: every persistent resource is auto-synced, so the
-                // badge is unconditional (no per-row flag to consult).
-                const autoLabel = ' · <span class="persistent-autosync-on">Auto-sincronización activada</span>';
-                const attrPath = escapeHtml(r.resource_path).replace(/&#39;/g, "\\'");
-                return `
-                <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">
-                    <div class="member-info">
-                        <div class="member-name"><code style="color:var(--accent)">${escapeHtml(r.resource_path)}</code> <span class="persistent-kind${kindClass}">${kindLabel}</span></div>
-                        <div class="member-folder">Protegido por ${escapeHtml(r.username)} desde ${new Date(r.created_at).toLocaleDateString('es-ES')}${autoLabel}</div>
-                    </div>
-                    <button class="btn btn-danger btn-sm" onclick="unmarkPersistent('${attrPath}')">Quitar</button>
-                </div>
-                `;
-            }).join('');
-        }
-    } catch (e) { container.innerHTML = renderEmptyState({ message: 'Error al cargar los recursos persistentes', hint: 'Puede ser un problema temporal de conexión.', action: { variant: 'outline', onclick: 'showPersistentPanel()', text: 'Reintentar' } }); }
-}
 
 // 22-05: one clear label (the form) and one clear confirmation message —
 // no second confirmation step. The confirmation states what will happen:
 // the content arrives automatically, without a per-file review (22-14:
 // auto-sync is always on for persistent resources, no checkbox).
-async function confirmMarkPersistent() {
-    if (!currentProject) return;
-    const resourcePath = document.getElementById('persistent-mark-path').textContent;
-    const kind = document.getElementById('persistent-kind').value;
-    const kindLabel = kind === 'project_file' ? 'Archivo de proyecto' : 'Persistente';
-    const message = `Marcar ${resourcePath} como ${kindLabel}? El contenido llegará automáticamente al colaborador, sin revisión archivo a archivo.`;
-    if (!await ConfirmationModal.show(message, { variant: 'primary' })) return;
-    try {
-        const resp = await apiRaw('/api/projects/persistent', {
-            method: 'POST',
-            body: JSON.stringify({ project_id: currentProject.id, resource_path: resourcePath, kind }),
-        });
-        if (resp.ok) {
-            await showPersistentPanel(false);
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al marcar como persistente', 'error');
-        }
-    } catch (e) { showToast('Error de conexión', 'error'); }
-}
 
-async function unmarkPersistent(resourcePath) {
-    if (!currentProject) return;
-    if (!await ConfirmationModal.show('Quitar protección de ' + resourcePath + '?')) return;
-    try {
-        await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
-            method: 'DELETE',
-        });
-        await showPersistentPanel();
-        filesLoadDir();
-    } catch (e) { showToast('Error al quitar protección', 'error'); }
-}
 
 // Init
 window.addEventListener('error', (e) => {
@@ -9266,7 +6928,6 @@ const FileBrowserModal = {
 
 
 window.isServerContact = isServerContact;
-window.copyInviteLink = copyInviteLink;
 window.networkAction = networkAction;
 window.copyToClipboard = copyToClipboard;
 // 23.17-05: stable global name for the clipboard helper, matching the contract
@@ -9305,14 +6966,10 @@ window.copyIdentityToken = copyIdentityToken;
 window.closeDropdown = closeDropdown;
 window.closeMobileUserMenu = closeMobileUserMenu;
 window.closeModal = closeModal;
-window.confirmMarkPersistent = confirmMarkPersistent;
-window.confirmRevokeMember = confirmRevokeMember;
 window.confirmShare = confirmShare;
-window.copyInviteLink = copyInviteLink;
 window.copyTailcatAddr = copyTailcatAddr;
 window.copyToClipboard = copyToClipboard;
 window.cancelContactEdit = cancelContactEdit;
-window.createProject = createProject;
 window.createUser = createUser;
 window.deleteContact = deleteContact;
 window.deleteContactMutual = deleteContactMutual;
@@ -9331,7 +6988,6 @@ window.copyContactLink = copyContactLink;
 window.downloadCACert = downloadCACert;
 window.editContactName = editContactName;
 window.forceNetworkReconnect = forceNetworkReconnect;
-window.inviteToProject = inviteToProject;
 window.joinProjectWithToken = joinProjectWithToken;
 window.loadContacts = loadContacts;
 // 23.8-05: handler del botón "Reintentar" del panel de peticiones pendientes
@@ -9349,11 +7005,6 @@ window.openParkingPanel = openParkingPanel;
 window.cancelParkingEntry = cancelParkingEntry;
 window.networkAction = networkAction;
 window.onCancel = onCancel;
-window.openProjectTab = openProjectTab;
-window.openRemoteProjectTab = openRemoteProjectTab;
-window.openRemoteProjectFolder = openRemoteProjectFolder;
-window.openChangesModal = openChangesModal;
-window.openRemoteChangesModal = openRemoteChangesModal;
 window.refreshNetworkStatus = refreshNetworkStatus;
 window.regenerateTLSCert = regenerateTLSCert;
 window.saveContactName = saveContactName;
@@ -9363,7 +7014,6 @@ window.showCreateProjectModal = showCreateProjectModal;
 window.showJoinProjectModal = showJoinProjectModal;
 window.showNetworkStatusModal = showNetworkStatusModal;
 window.showProfileModal = showProfileModal;
-window.switchTab = switchTab;
 window.toggleDropdown = toggleDropdown;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.toggleTailcat = toggleTailcat;
@@ -9377,25 +7027,9 @@ window.saveDataFolder = saveDataFolder;
 // the deleted function threw a startup ReferenceError that aborted the
 // whole exposure block below it: showShareModal, showInviteToProjectModal,
 // showExclusionsWindow, …).
-window.showExclusionsWindow = showExclusionsWindow;
-window.showTrashWindow = showTrashWindow;
-window.openCrownTransfer = openCrownTransfer;
-window.confirmRelocate = confirmRelocate;
 window.refreshShareFolderSuggestions = refreshShareFolderSuggestions;
-window.addPeerAsContact = addPeerAsContact;
-window.loadMembersSidebar = loadMembersSidebar;
-window.showInviteToProjectModal = showInviteToProjectModal;
-window.openGeneralInvite = openGeneralInvite;
-window.confirmGeneralInvite = confirmGeneralInvite;
-window.cancelGeneralInvite = cancelGeneralInvite;
-window.lockProject = lockProject;
-window.forceSyncProject = forceSyncProject;
-window.deleteProject = deleteProject;
-window.sendToServer = sendToServer;
-window.revokeFromServer = revokeFromServer;window.closeSendToServerModal = closeSendToServerModal;
+window.closeSendToServerModal = closeSendToServerModal;
 window.confirmSendToServer = confirmSendToServer;
-window.showPersistentPanel = showPersistentPanel;
-window.changeProjectLocation = changeProjectLocation;
 window.updateProfile = updateProfile;
 window.isServerContact = isServerContact;
 
@@ -9413,30 +7047,23 @@ window.isServerContact = isServerContact;
 // lanzaba ReferenceError por `type="module"`.
 window.activityMarkSeen = activityMarkSeen;
 window.changeRemoteLocation = changeRemoteLocation;
-window.closeTab = closeTab;
 window.decideAllIncoming = decideAllIncoming;
 window.decideIncoming = decideIncoming;
 window.deleteBackup = deleteBackup;
 window.deleteUser = deleteUser;
 window.downloadBackup = downloadBackup;
 window.downloadIncoming = downloadIncoming;
-window.openProjectFolder = openProjectFolder;
 window.pullRemoteChanges = pullRemoteChanges;
-window.purgeTrashItem = purgeTrashItem;
 window.pushRemoteChanges = pushRemoteChanges;
-window.refreshProject = refreshProject;
 window.rejectShare = rejectShare;
 window.releaseFocusTrap = releaseFocusTrap;
 window.restoreFocus = restoreFocus;
 window.trapFocus = trapFocus;
 window.removeRemoteProject = removeRemoteProject;
 window.restoreBackup = restoreBackup;
-window.restoreTrashItem = restoreTrashItem;
-window.revertProjectExclusion = revertProjectExclusion;
 window.showAcceptShareModal = showAcceptShareModal;
 window.showBackupWindow = showBackupWindow;
 window.closeBackupWindow = closeBackupWindow;
 window.showConflictModal = showConflictModal;
 window.showOwnerConflictModal = showOwnerConflictModal;
 window.showShareModal = showShareModal;
-window.unmarkPersistent = unmarkPersistent;

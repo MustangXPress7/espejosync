@@ -1,0 +1,236 @@
+// 24.14-03 (D-24.14-06): the projects/tabs/dashboard domain registers its
+// own delegated actions. initProjectsActions() installs the domain map
+// through the single core helper (delegateActions: one click + one change
+// listener, checkbox guard verbatim, ev.target untouched) and is invoked
+// from the shell beside initFilesActions(). The historical act_N keys of
+// the domain keep their names; the handlers ARE the bodies in
+// projects-dashboard.js — no thin wrapper stays in app.js.
+//
+// Template context travels in data-* attributes (project/tab/remote id,
+// command, escaped project name) and is read from the dataset here, never
+// interpolated into handler code. Changes/crown cross to the changes
+// bundle only through the document CustomEvents dispatched by
+// projects-dashboard (espejo:open-changes / espejo:crown-transfer); the
+// remote sync/backup/relocate/remove bodies still live in the shell until
+// their owning plans move them, so those four keys cross through the
+// pre-existing window assignments for now (transitional, not a contract).
+//
+// The bulk-search field (rendered by app-tabs.js) is not click/change
+// delegation: its input/keydown pair is installed below as a bounded
+// per-feature delegation filtered by the search control itself, keeping
+// the real ev.target/value (former inline pair). Idempotent start.
+
+import { delegateActions } from '../../core/actions.js';
+import { trapFocus } from '../../ui/modal-dropdown.js';
+import { showInviteToProjectModal as _showInviteToProjectModal } from '../ui/app-modals.js';
+import { currentProject } from '../shell/app-state.js';
+import { activeTabId, switchTab, openProjectTab } from '../ui/app-tabs.js';
+import { filesBulkSearch, filesBulkSearchKey } from '../files/files.js';
+import {
+	createProject,
+	cancelGeneralInvite,
+	confirmGeneralInvite,
+	inviteToProject,
+	copyInviteLink,
+	confirmRevokeMember,
+	confirmMarkPersistent,
+	lockProject,
+	forceSyncProject,
+	deleteProject,
+	showExclusionsWindow,
+	showTrashWindow,
+	showPersistentPanel,
+	unmarkPersistent,
+	refreshProject,
+	openProjectFolder,
+	openRemoteProjectFolder,
+	addPeerAsContact,
+	toggleContactExtra,
+	revertProjectExclusion,
+	restoreTrashItem,
+	purgeTrashItem,
+	resetInviteKnownMember,
+	openRemoteChangesModal,
+	dispatchOpenChanges,
+	dispatchCrownTransfer,
+	sendToServer,
+	revokeFromServer,
+} from './projects-dashboard.js';
+
+let bulkSearchStarted = false;
+
+function actionEl(ev) {
+	const t = ev && ev.target;
+	return t && t.closest ? t.closest('[data-action]') : null;
+}
+
+function intDataset(el, key) {
+	const n = parseInt(el && el.dataset ? el.dataset[key] : '', 10);
+	return Number.isInteger(n) && n > 0 ? n : undefined;
+}
+
+function remoteIdOf(el) {
+	if (!el) return undefined;
+	const own = intDataset(el, 'remoteId');
+	if (own) return own;
+	const card = el.closest ? el.closest('[data-remote-id]') : null;
+	return card ? intDataset(card, 'remoteId') : undefined;
+}
+
+function shellGlobal(name) {
+	const w = (typeof window !== 'undefined') ? window : null;
+	return w && typeof w[name] === 'function' ? w[name] : null;
+}
+
+export function initProjectsActions() {
+	delegateActions(new Map([
+		['act_4', () => switchTab('dashboard')],
+		['act_13', () => switchTab('conexion')],
+		['act_79', () => createProject()],
+		['act_94', () => cancelGeneralInvite()],
+		['act_95', () => confirmGeneralInvite()],
+		['act_97', () => inviteToProject()],
+		['act_99', () => copyInviteLink()],
+		['act_101', () => confirmRevokeMember()],
+		['act_105', () => confirmMarkPersistent()],
+		['projects-open', (ev) => {
+			const el = actionEl(ev);
+			if (el) {
+				const id = intDataset(el, 'projectId');
+				if (id) openProjectTab(id, el.dataset.projectName || '');
+			}
+		}],
+		['projects-lock', (ev) => {
+			const el = actionEl(ev);
+			if (el) lockProject(intDataset(el, 'projectId'), el);
+		}],
+		['projects-force-sync', (ev) => {
+			const el = actionEl(ev);
+			if (el) forceSyncProject(intDataset(el, 'projectId'));
+		}],
+		['projects-open-folder', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'projectId');
+			if (el && id) openProjectFolder(id);
+		}],
+		['projects-open-remote-folder', (ev) => {
+			const el = actionEl(ev);
+			const id = remoteIdOf(el);
+			if (el && id) openRemoteProjectFolder(id);
+		}],
+		['projects-delete', () => deleteProject()],
+		['projects-exclusions', () => showExclusionsWindow()],
+		['projects-trash', () => showTrashWindow()],
+		['projects-persistent', (ev) => {
+			const el = actionEl(ev);
+			if (el) showPersistentPanel(el.dataset.showMark === '1');
+		}],
+		['projects-unmark-persistent', (ev) => {
+			const el = actionEl(ev);
+			if (el) unmarkPersistent(el.dataset.attrPath || '');
+		}],
+		['projects-refresh', () => refreshProject()],
+		['projects-invite', () => _showInviteToProjectModal({
+			getCurrentProject: () => currentProject,
+			resetInviteKnownMember,
+			trapFocus,
+		})],
+		['projects-open-changes', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'projectId');
+			if (el && id) dispatchOpenChanges(id, el.dataset.cambiosRole === 'owner' ? 'owner' : undefined);
+		}],
+		['projects-crown', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'projectId');
+			if (el && id) dispatchCrownTransfer(id);
+		}],
+		['projects-remote-review', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'remoteId') || remoteIdOf(el);
+			if (el && id) openRemoteChangesModal(id);
+		}],
+		['projects-remote-push', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'remoteId');
+			const fn = shellGlobal('pushRemoteChanges');
+			if (el && id && fn) fn(id);
+		}],
+		['projects-remote-pull', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'remoteId');
+			const fn = shellGlobal('pullRemoteChanges');
+			if (el && id && fn) fn(id);
+		}],
+		['projects-remote-backup', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'remoteId');
+			const fn = shellGlobal('showBackupWindow');
+			if (el && id && fn) fn(id);
+		}],
+		['projects-remote-relocate', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'remoteId');
+			const fn = shellGlobal('changeRemoteLocation');
+			if (el && id && fn) fn(id);
+		}],
+		['projects-remote-remove', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'remoteId');
+			const fn = shellGlobal('removeRemoteProject');
+			if (el && id && fn) fn(id);
+		}],
+		['projects-send-server', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'projectId');
+			if (el && id) sendToServer(id);
+		}],
+		['projects-revoke-server', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'projectId');
+			if (el && id) revokeFromServer(id);
+		}],
+		['projects-add-peer', (ev) => {
+			const el = actionEl(ev);
+			if (el) addPeerAsContact(el);
+		}],
+		['projects-toggle-contact-extra', (ev) => {
+			const el = actionEl(ev);
+			if (el) toggleContactExtra(el.dataset.contactId || '', el);
+		}],
+		['projects-revert-exclusion', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'exclusionId');
+			if (el && id) revertProjectExclusion(id);
+		}],
+		['projects-restore-trash', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'itemId');
+			if (el && id) restoreTrashItem(id);
+		}],
+		['projects-purge-trash', (ev) => {
+			const el = actionEl(ev);
+			const id = intDataset(el, 'itemId');
+			if (el && id) purgeTrashItem(id);
+		}],
+	]));
+
+	if (bulkSearchStarted) return;
+	bulkSearchStarted = true;
+
+	// Bulk-search field (rendered by app-tabs.js): typing narrows the
+	// selection, Escape restores it — the former inline input/keydown
+	// pair. The delegation filters by the search control itself and
+	// keeps the real event target/value.
+	document.addEventListener('input', (ev) => {
+		const t = ev && ev.target;
+		const el = t && t.closest ? t.closest('[data-bulk-search]') : null;
+		if (el) filesBulkSearch(el.dataset.tabId || activeTabId, t.value);
+	});
+	document.addEventListener('keydown', (ev) => {
+		if (!ev || ev.key !== 'Escape') return;
+		const t = ev.target;
+		const el = t && t.closest ? t.closest('[data-bulk-search]') : null;
+		if (el) filesBulkSearchKey(ev, el.dataset.tabId || activeTabId);
+	});
+}

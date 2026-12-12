@@ -11,12 +11,11 @@
 // keys (bulk-edit kind select, modal cancel, modal submit); the actions
 // the inline handlers used to cover get semantic keys.
 //
-// Two binders sit outside click/change delegation because their event
-// types are not covered by it (generic input/keydown delegation is P3
-// scope): folder-row dblclick (single click on a row must stay a no-op,
-// exactly as the former tr ondblclick) and the bulk-search input/keydown
-// pair rendered by app-tabs.js. Both read the same data-* contract and
-// are installed once (module guard, inbox-parking pattern).
+// One binder sits outside click/change delegation because its event
+// type is not covered by it: folder-row dblclick (single click on a row
+// must stay a no-op, exactly as the former tr ondblclick). The bulk-search
+// input/keydown pair rendered by app-tabs.js moved to the projects domain
+// in 24.14-03 (initProjectsActions), beside the tab templates that own it.
 
 import { delegateActions } from '../../core/actions.js';
 import { closeModal } from '../../ui/modal-dropdown.js';
@@ -24,8 +23,6 @@ import { activeTabId } from '../ui/app-tabs.js';
 import {
 	filesBulkAction,
 	filesBulkEditKindChanged,
-	filesBulkSearch,
-	filesBulkSearchKey,
 	filesDelete,
 	filesDownload,
 	filesLoadDir,
@@ -95,19 +92,5 @@ export function initFilesActions() {
 		const t = ev && ev.target;
 		const row = t && t.closest ? t.closest('tr[data-file-dir]') : null;
 		if (row) filesNavigateTo(row.dataset.filePath || '/');
-	});
-
-	// Bulk-search field (rendered by app-tabs.js): typing narrows the
-	// selection, Escape restores it — the former inline input/keydown pair.
-	document.addEventListener('input', (ev) => {
-		const t = ev && ev.target;
-		const el = t && t.closest ? t.closest('[data-bulk-search]') : null;
-		if (el) filesBulkSearch(el.dataset.tabId || activeTabId, el.value);
-	});
-	document.addEventListener('keydown', (ev) => {
-		if (!ev || ev.key !== 'Escape') return;
-		const t = ev.target;
-		const el = t && t.closest ? t.closest('[data-bulk-search]') : null;
-		if (el) filesBulkSearchKey(ev, el.dataset.tabId || activeTabId);
 	});
 }

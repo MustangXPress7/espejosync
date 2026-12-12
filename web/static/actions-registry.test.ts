@@ -70,9 +70,11 @@ describe('delegated data-action registry', () => {
 
 	it('the settings gear opens the Conexión view where the settings live', () => {
 		expect(html).toMatch(/data-action="act_13"[^>]*aria-label="Configuración"|aria-label="Configuración"[^>]*data-action="act_13"/);
-		const idx = app.indexOf('["act_13"');
+		// 24.14-03: act_13 left the central registry with the projects
+		// domain; its handler now lives in features/projects.
+		const idx = featureText.indexOf("['act_13'");
 		expect(idx).toBeGreaterThan(-1);
-		expect(app.slice(idx, idx + 220)).toContain("switchTab('conexion')");
+		expect(featureText.slice(idx, idx + 220)).toContain("switchTab('conexion')");
 	});
 
 	// D-32 (INV-18): "Conectar" is the existing contact-share surface, not a
