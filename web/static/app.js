@@ -1983,7 +1983,10 @@ function tabsDeps() {
         getFilesCurrentPath: () => filesCurrentPath,
         setFilesCurrentPath: (v) => { filesCurrentPath = v; },
         stopPingStatusPolling,
-        serverMode,
+        // WR-01 (24.10 review): live getter, not a by-value snapshot — tab
+        // buttons capture this bag in long-lived closures, and serverMode can
+        // toggle at runtime (setServerMode). Same pattern as serverDashboardDeps().
+        getServerMode: () => serverMode,
         loadDashboard, refreshInboxBadge, loadParkingInTransitPanel,
         startParkingInTransitPolling, loadPendingInboxPanel, startInboxPolling,
         loadNetwork, loadAcercaDe, loadIdentityCard, loadContacts,

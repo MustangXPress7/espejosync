@@ -87,7 +87,7 @@ export function loadTabData(tabId, deps = {}) {
         deps.startParkingInTransitPolling();
         // 23.8-05: en modo servidor el panel del inbox se refresca al entrar al
         // dashboard (el polling vive detrás de inboxPollingStarted, sin duplicar).
-        if (deps.serverMode) {
+        if (deps.getServerMode ? deps.getServerMode() : deps.serverMode) {
             deps.loadPendingInboxPanel();
             deps.startInboxPolling();
         }

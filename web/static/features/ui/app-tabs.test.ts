@@ -14,9 +14,14 @@ type TabsModule = typeof import('./app-tabs.js');
 let tabs: TabsModule;
 
 function makeDeps(overrides: Record<string, unknown> = {}) {
-    const state: { currentProject: unknown; filesCurrentPath: string } = {
+    // A `serverMode` override seeds the backing state; the bag itself only
+    // ever ships the live getter (WR-01) — flipping `state.serverMode` after
+    // creation is exactly what a runtime setServerMode toggle does in app.js.
+    const { serverMode: initialServerMode, ...restOverrides } = overrides;
+    const state: { currentProject: unknown; filesCurrentPath: string; serverMode: boolean } = {
         currentProject: null,
         filesCurrentPath: '/',
+        serverMode: Boolean(initialServerMode),
     };
     const deps: Record<string, unknown> = {
         getCurrentProject: () => state.currentProject,
@@ -24,7 +29,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
         getFilesCurrentPath: () => state.filesCurrentPath,
         setFilesCurrentPath: (v: string) => { state.filesCurrentPath = v; },
         stopPingStatusPolling: vi.fn(),
-        serverMode: false,
+        getServerMode: () => state.serverMode,
         loadDashboard: vi.fn(),
         refreshInboxBadge: vi.fn(),
         loadParkingInTransitPanel: vi.fn(),
@@ -38,7 +43,7 @@ function makeDeps(overrides: Record<string, unknown> = {}) {
         loadIncomingShares: vi.fn(() => Promise.resolve()),
         loadRemoteProjectTabData: vi.fn(),
         loadProjectTabData: vi.fn(),
-        ...overrides,
+        ...restOverrides,
     };
     return { deps, state };
 }
@@ -138,6 +143,27 @@ describe('close', () => {
         expect(tabs.activeTabId).toBe('dashboard');
         expect(deps.stopPingStatusPolling).toHaveBeenCalled();
         expect(deps.loadDashboard).toHaveBeenCalled();
+    });
+
+    it('WR-01 regression: clicking × after a runtime mode flip falls back with the NEW serverMode', () => {
+        // Tab created under client mode (bag captured by the × button)…
+        const { deps, state } = makeDeps();
+        tabs.openProjectTab(7, 'Uno', deps);
+        expect(deps.loadPendingInboxPanel).not.toHaveBeenCalled();
+
+        // …then the mode toggles at runtime (setServerMode in app.js).
+        state.serverMode = true;
+        vi.clearAllMocks();
+
+        const close = document.querySelector('.tab[data-tab="project-7"] .tab-close') as HTMLElement;
+        expect(close, 'falta el botón × de la pestaña').not.toBeNull();
+        close.click();
+
+        // Fallback to dashboard must see the flipped mode through the same
+        // bag the long-lived button captured at creation time.
+        expect(tabs.activeTabId).toBe('dashboard');
+        expect(deps.loadPendingInboxPanel).toHaveBeenCalledTimes(1);
+        expect(deps.startInboxPolling).toHaveBeenCalledTimes(1);
     });
 
     it('closeTab ignores the fixed dashboard/conexion tabs', () => {

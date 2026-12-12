@@ -4745,7 +4745,7 @@ function loadTabData(tabId, deps = {}) {
     deps.refreshInboxBadge();
     deps.loadParkingInTransitPanel();
     deps.startParkingInTransitPolling();
-    if (deps.serverMode) {
+    if (deps.getServerMode ? deps.getServerMode() : deps.serverMode) {
       deps.loadPendingInboxPanel();
       deps.startInboxPolling();
     }
@@ -7338,7 +7338,10 @@ function tabsDeps() {
       filesCurrentPath = v;
     },
     stopPingStatusPolling,
-    serverMode: serverMode2,
+    // WR-01 (24.10 review): live getter, not a by-value snapshot — tab
+    // buttons capture this bag in long-lived closures, and serverMode can
+    // toggle at runtime (setServerMode). Same pattern as serverDashboardDeps().
+    getServerMode: () => serverMode2,
     loadDashboard,
     refreshInboxBadge,
     loadParkingInTransitPanel: loadParkingInTransitPanel2,
