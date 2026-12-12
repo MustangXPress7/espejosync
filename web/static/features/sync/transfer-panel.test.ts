@@ -777,6 +777,14 @@ describe('transfer-panel 24.9-06: una fila por transferencia con metadatos de or
 		expect(rows[0].speed).toBe(NEUTRAL_SPEED);
 	});
 
+	it('compound-keyed row.id equals the full store key so cancel resolves via row.id, not row.rpId (WR-02)', () => {
+		const state = { '7|bridge|pull|s9': makeStatus({ phase: 'pull', parked: true }) };
+		const rows = buildTransferRows(state, [], [], new Set());
+		expect(rows).toHaveLength(1);
+		expect(rows[0].id).toBe('7|bridge|pull|s9');   // full store key → cancelTransfer lookup key
+		expect(rows[0].rpId).toBe(7);                  // numeric rpId kept for legacy paths
+	});
+
 	it('parked y applied nunca se renderizan como transferencia activa de bytes', () => {
 		const parked = buildTransferRows(
 			{ '1': makeStatus({ status: 'parked', active: true }) },

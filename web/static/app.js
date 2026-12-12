@@ -4525,6 +4525,7 @@ const transferStore = {
                 initial: true,
                 sawActive: false,
                 startedAt: Date.now(),
+                rpId: id,
             };
             if (source) entry.source = source;
             if (direction) entry.direction = direction;
@@ -4843,8 +4844,18 @@ function interruptTransfers(active, deps) {
         }
         if (interrupted) continue;
         if (cancelParkingEntry && t.parked) {
-            try { cancelParkingEntry(t.rpId || key, t.source || ''); } catch (_) { /* best effort */ }
-            continue;
+            // El id de aparcamiento se resuelve de la entrada almacenada (su rpId),
+            // no de t.rpId ni de la clave: las claves compuestas
+            // (id|source|direction|session_id) no llevan rpId en la clave, y la
+            // entrada guardada por startPolling es la fuente de verdad (IN-01/WR-02).
+            const stored = transferStore.state[String(t.id)];
+            const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
+            if (Number.isFinite(parkingId) && parkingId > 0) {
+                try { cancelParkingEntry(parkingId, t.source || ''); } catch (_) { /* best effort */ }
+                continue;
+            }
+            // Sin id de aparcamiento resoluble: aviso honesto, nunca se llama al
+            // endpoint con una clave compuesta ni se inventa éxito (INV-12).
         }
         if (showToast) showToast('No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.', 'warning');
     }
@@ -5306,7 +5317,11 @@ function updateTransferPanelRow(li, row) {
     if (cancelBtn) {
         cancelBtn.dataset.action = 'act_136';
         cancelBtn.dataset.op = 'cancel';
-        cancelBtn.dataset.id = idText;
+        // `data-id` es la clave completa del store (row.id): para claves
+        // compuestas (id|source|direction|session_id) es el único valor bajo
+        // el que cancelTransfer encuentra la entrada (WR-02). row.rpId solo
+        // sirve para reintentar/ocultar, que requieren id numérico.
+        cancelBtn.dataset.id = String(row.id);
         cancelBtn.textContent = 'Interrumpir';
         cancelBtn.setAttribute('aria-label', `Interrumpir transferencia de ${row.name}`);
         cancelBtn.disabled = !cancellable;

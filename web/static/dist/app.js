@@ -8969,7 +8969,8 @@ var transferStore = {
         phase: phase || (prev.phase === "push" || prev.phase === "pull" ? prev.phase : null),
         initial: true,
         sawActive: false,
-        startedAt: Date.now()
+        startedAt: Date.now(),
+        rpId: id
       };
       if (source) entry.source = source;
       if (direction) entry.direction = direction;
@@ -9224,11 +9225,15 @@ function interruptTransfers(active, deps) {
     }
     if (interrupted) continue;
     if (cancelParkingEntry3 && t.parked) {
-      try {
-        cancelParkingEntry3(t.rpId || key, t.source || "");
-      } catch (_) {
+      const stored = transferStore.state[String(t.id)];
+      const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
+      if (Number.isFinite(parkingId) && parkingId > 0) {
+        try {
+          cancelParkingEntry3(parkingId, t.source || "");
+        } catch (_) {
+        }
+        continue;
       }
-      continue;
     }
     if (showToast3) showToast3("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
   }
@@ -9616,7 +9621,7 @@ function updateTransferPanelRow(li, row) {
   if (cancelBtn) {
     cancelBtn.dataset.action = "act_136";
     cancelBtn.dataset.op = "cancel";
-    cancelBtn.dataset.id = idText;
+    cancelBtn.dataset.id = String(row.id);
     cancelBtn.textContent = "Interrumpir";
     cancelBtn.setAttribute("aria-label", `Interrumpir transferencia de ${row.name}`);
     cancelBtn.disabled = !cancellable;
