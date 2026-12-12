@@ -46,12 +46,15 @@ const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) 
 // Budgets (staging by row, D-24.14-03): created at Q7 baseline; api-local
 // dropped in task 1 (1 -> 0), escapeHtml in task 2 (6 -> 1), lines/functions
 // lowered to the reached values in task 3 (10414/346 -> 10364/344).
+// 24.14-02 Task 3: lowered to the pre-declared P02 ceilings (lines 9900,
+// functions 320, windowApp 160, productive on* 60) after the files domain
+// migration (final measured 9442 / 309 / 159 / 52).
 const BUDGET = {
-	lines: 10364,
-	functions: 344,
-	windowApp: 172,
+	lines: 9900,
+	functions: 320,
+	windowApp: 160,
 	windowFeatures: 7,
-	onStar: 66,
+	onStar: 60,
 	escapeHtml: 1,
 	apiLocal: 0,
 	indexInline: 0,
