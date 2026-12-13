@@ -4,7 +4,7 @@
 // other functions read app.js-owned state (serverMode/serverModeKnown) or
 // trigger app.js's loadServerDashboard, so they take an explicit dependency
 // bag at call time and this module never imports app.js (no cycle). app.js
-// keeps only coordination: a serverDashboardDeps() bag + thin delegating
+// keeps only coordination: a owner-import wiring() bag + thin delegating
 // wrappers for the functions loadServerDashboard/updateServerModeUI call
 // sites still use, and a direct import under its original name for the pure
 // renderer. The moved bodies live only here (INV-18): no duplicate logic
@@ -20,6 +20,40 @@
 // serverPanelForbidden is the same B7 condition app.js used before the move.
 // Do not weaken either predicate when editing this module.
 
+import { apiRaw } from '../../core/api.js';
+import { escapeHtml } from '../../lib/escape.js';
+import { formatBytes, shortContactURL, shortContactDID } from '../../ui/render-helpers.js';
+import { captureDashboardDetails, restoreDashboardDetails, hasActiveInlineEdit } from '../../ui/dashboard-state.js';
+import { serverMode, serverModeKnown, lastContactsCache } from '../shell/app-state.js';
+import { outgoingContactInvites, hubCapacityReason, inviteContact } from '../projects/projects-dashboard.js';
+import { displayContactName } from '../users/contact-name.js';
+import { renderSharedProjects, deleteContactMutual } from '../users/users-contacts.js';
+import { contactStateLabel, contactTypeLabel, contactDetailStateLabel, isAcceptedContact } from './contact-state.js';
+import { buildCollaboratorModel, PRESENCE_WINDOW_MS } from './connections-source.js';
+import { renderCapacityWarning } from '../sync/parking-view.js';
+import { pendingSharesStore } from '../sync/shares-store.js';
+import { transferStore } from '../sync/transfer-panel-actions.js';
+import { loadPendingInboxPanel, startInboxPolling, renderPendingSharesInConexiones, renderPendingProjectShares } from '../sync/inbox-parking.js';
+import { renderConnectionPresence, setFieldErrorState } from '../ui/ui-misc-actions.js';
+import { dejarDeAlojar, forzarSync, showCollaboratorLogs } from './server-actions.js';
+// 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
+// object from tests still wins per-member (undefined members throw TypeError
+// at the call site, preserving the WR-03 fail-fast pins that pass them).
+function resolveDeps(deps) {
+    return Object.assign({
+        getServerMode: () => serverMode, getServerModeKnown: () => serverModeKnown,
+        getOutgoingContactInvites: () => outgoingContactInvites, getLastContactsCache: () => lastContactsCache,
+        getPendingSharesState: () => pendingSharesStore.state, getTransferState: () => transferStore.state,
+        loadServerDashboard, api: apiRaw, escapeHtml, shortContactURL, shortContactDID, formatBytes,
+        PRESENCE_WINDOW_MS, displayContactName, contactStateLabel, contactTypeLabel, contactDetailStateLabel,
+        isAcceptedContact, buildCollaboratorModel, renderSharedProjects, hasActiveInlineEdit,
+        captureDashboardDetails, restoreDashboardDetails, renderConnectionPresence,
+        dejarDeAlojar, forzarSync, inviteContact, showCollaboratorLogs, deleteContactMutual,
+        loadPendingInboxPanel, startInboxPolling, renderPendingSharesInConexiones, renderPendingProjectShares,
+        hubCapacityReason, renderCapacityWarning, setFieldErrorState,
+    }, deps);
+}
+
 /**
  * Paint the server-mode surfaces (badge, dashboard blocks, revert section,
  * mode toggle) from the resolved serverMode, request the management panel
@@ -27,7 +61,8 @@
  * @param {{getServerMode?: () => boolean,
  *          loadServerDashboard?: () => void}} deps
  */
-export function updateServerModeUI(deps = {}) {
+export function updateServerModeUI(deps) {
+    deps = resolveDeps(deps);
     const serverMode = deps.getServerMode ? deps.getServerMode() : false;
     const badge = document.getElementById('server-mode-badge');
     const dashboardServer = document.getElementById('dashboard-server-mode');
@@ -69,7 +104,8 @@ export function updateServerModeUI(deps = {}) {
  * mode; restore them otherwise.
  * @param {{getServerMode?: () => boolean}} deps
  */
-export function toggleClientSurfaces(deps = {}) {
+export function toggleClientSurfaces(deps) {
+    deps = resolveDeps(deps);
     const serverMode = deps.getServerMode ? deps.getServerMode() : false;
     const surfaces = document.querySelectorAll('[data-client-surface]');
     surfaces.forEach(el => {
@@ -121,7 +157,8 @@ export function renderServerDashboardState(state, errorMessage) {
  * not forbidden yet — but it is not allowed either (see serverPanelAllowed).
  * @param {{getServerMode?: () => boolean, getServerModeKnown?: () => boolean}} deps
  */
-export function serverPanelForbidden(deps = {}) {
+export function serverPanelForbidden(deps) {
+    deps = resolveDeps(deps);
     const serverModeKnown = deps.getServerModeKnown ? deps.getServerModeKnown() : false;
     const serverMode = deps.getServerMode ? deps.getServerMode() : false;
     return document.body.dataset.serverMode === 'off' || (serverModeKnown && !serverMode);
@@ -133,7 +170,8 @@ export function serverPanelForbidden(deps = {}) {
  * never satisfies this — the panel stays hidden and its data is not loaded.
  * @param {{getServerMode?: () => boolean}} deps
  */
-export function serverPanelAllowed(deps = {}) {
+export function serverPanelAllowed(deps) {
+    deps = resolveDeps(deps);
     const serverMode = deps.getServerMode ? deps.getServerMode() : false;
     return serverMode === true && document.body.dataset.serverMode !== 'off';
 }
@@ -142,7 +180,7 @@ export function serverPanelAllowed(deps = {}) {
 // 24.11-01: dashboard data loading + connection blocks, moved VERBATIM from
 // app.js (loadServerDashboard, loadServerDataFolder, renderConnectionBlocks,
 // renderConnectionBlocksState) behind the dependency bag. app.js keeps only
-// 1-line delegating wrappers over serverDashboardDeps() (INV-18: no duplicate
+// 1-line delegating wrappers over owner-import wiring() (INV-18: no duplicate
 // bodies). Rules carried over from 24.10 review:
 // - WR-01: every piece of mutable app.js state (serverMode, serverModeKnown,
 //   outgoing invites, contacts cache, pending-shares state, transfer state)
@@ -165,13 +203,6 @@ export function _resetServerDashboardForTests() {
     pillTransferSlots = [];
 }
 
-function requireDashboardDeps(deps, keys) {
-    for (const key of keys) {
-        if (!deps || typeof deps[key] !== 'function') {
-            throw new TypeError(`[server-dashboard] missing required dep: ${key}`);
-        }
-    }
-}
 
 const LOAD_SERVER_DASHBOARD_DEPS = [
     'getServerMode', 'getServerModeKnown', 'getOutgoingContactInvites',
@@ -187,8 +218,16 @@ const LOAD_SERVER_DASHBOARD_DEPS = [
 ];
 
 // 23.2: data folder pill (server mode)
-export async function loadServerDataFolder(deps = {}) {
-    requireDashboardDeps(deps, ['api', 'formatBytes', 'escapeHtml', 'hubCapacityReason', 'renderCapacityWarning', 'setFieldErrorState']);
+export async function loadServerDataFolder(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'formatBytes', 'escapeHtml', 'hubCapacityReason', 'renderCapacityWarning', 'setFieldErrorState']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-dashboard] missing required dep: ' + key);
+        }
+    }
     try {
         const resp = await deps.api('/api/server/data-folder');
         if (!resp || !resp.ok) return;
@@ -229,8 +268,16 @@ export async function loadServerDataFolder(deps = {}) {
 // per pill (remote pills keyed `remote-<id>`, owner pills `owner-<id>`); the
 // second subscriber of the same shared transfer state, so toast and pills
 // can't disagree. No fetch, no timer here — transferStore owns the only poll.
-export function renderConnectionBlocks(remoteProjects, deps = {}) {
-    requireDashboardDeps(deps, ['getTransferState', 'renderConnectionPresence', 'formatBytes']);
+export function renderConnectionBlocks(remoteProjects, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['getTransferState', 'renderConnectionPresence', 'formatBytes']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-dashboard] missing required dep: ' + key);
+        }
+    }
     // Presence paints from the last_seen_at the remote-project payload already
     // carries (22-03). Owner pills get progress + a neutral slot only: there
     // is no backend presence signal for the owner side (22.11-02 probe), so no
@@ -281,8 +328,16 @@ function paintOwnerPillSlot(id) {
 
 // Block subscriber: re-renders every pill's progress line from the shared
 // state. It never fetches.
-export function renderConnectionBlocksState(state, deps = {}) {
-    requireDashboardDeps(deps, ['formatBytes']);
+export function renderConnectionBlocksState(state, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['formatBytes']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-dashboard] missing required dep: ' + key);
+        }
+    }
     pillTransferSlots.forEach(slot => {
         const line = document.getElementById(slot.lineId);
         const fill = document.getElementById(slot.barId);
@@ -328,8 +383,16 @@ export function renderConnectionBlocksState(state, deps = {}) {
     });
 }
 // 23-Servidor: populate the server-mode dashboard (projects, contacts, integrity)
-export async function loadServerDashboard(deps = {}) {
-    requireDashboardDeps(deps, LOAD_SERVER_DASHBOARD_DEPS);
+export async function loadServerDashboard(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['getServerMode', 'getServerModeKnown', 'getOutgoingContactInvites', 'getLastContactsCache', 'getPendingSharesState', 'getTransferState', 'api', 'escapeHtml', 'shortContactURL', 'shortContactDID', 'formatBytes', 'displayContactName', 'contactStateLabel', 'contactTypeLabel', 'contactDetailStateLabel', 'isAcceptedContact', 'buildCollaboratorModel', 'renderSharedProjects', 'hasActiveInlineEdit', 'captureDashboardDetails', 'restoreDashboardDetails', 'renderConnectionPresence', 'dejarDeAlojar', 'forzarSync', 'inviteContact', 'showCollaboratorLogs']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-dashboard] missing required dep: ' + key);
+        }
+    }
     if (typeof deps.PRESENCE_WINDOW_MS !== 'number') {
         throw new TypeError('[server-dashboard] missing required dep: PRESENCE_WINDOW_MS');
     }

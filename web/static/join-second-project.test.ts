@@ -28,7 +28,8 @@ import { resolve } from 'node:path';
 import { apiRaw } from './core/api.js';
 
 const root = process.cwd();
-const appSource = () => readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-06 (etapa 1b): the join bodies moved from app.js to server-actions.js.
+const appSource = () => readFileSync(resolve(root, 'web/static/features/server/server-actions.js'), 'utf8');
 // 24.14-05: trackBackgroundSync moved verbatim to transfer-panel-actions.js.
 const panelSource = () => readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 const indexHtml = () => readFileSync(resolve(root, 'web/index.html'), 'utf8');
@@ -39,7 +40,9 @@ function slice(src: string, startMarker: string, endMarker: string): string {
     expect(s, `no aparece el inicio ${startMarker}`).toBeGreaterThan(-1);
     const e = src.indexOf(endMarker, s);
     expect(e, `no aparece el fin ${endMarker}`).toBeGreaterThan(s);
-    return src.slice(s, e);
+    // 24.14-06 (etapa 1b): bodies moved into ES modules — strip export prefixes
+    // (and a trailing partial 'export ') so extracted slices stay eval-able.
+    return src.slice(s, e).replace(/export\s+(async\s+function|function|const)/g, '$1').replace(/\bexport\s*$/, '');
 }
 
 function makeToken(payload: Record<string, unknown>): string {
@@ -109,7 +112,7 @@ describe('joinProjectWithToken + trackBackgroundSync wiring', () => {
 
 describe('showJoinProjectModal resets the join control on every open', () => {
     it('clears Uniéndose + disabled + aria-busy (second project same login)', () => {
-        const show = slice(appSource(), 'function showJoinProjectModal()', '// 22.11-05 (D-09/D-10/D-12 rollout): generic server-validated path picker');
+        const show = slice(appSource(), 'function showJoinProjectModal()', 'function setJoinSubmitting(');
         const setter = slice(appSource(), 'function setJoinSubmitting(', 'async function joinProjectWithToken()');
         document.body.innerHTML = `
             <div class="modal" id="join-project-modal"><div class="modal-content"></div>
@@ -151,7 +154,8 @@ describe('end-to-end: hanging background sync cannot strand Uniéndose', () => {
         new Function(bundle)();
 
         const btn = () => document.getElementById('join-submit') as HTMLButtonElement;
-        (window as any).showJoinProjectModal();
+        // 24.14-06 (etapa 1b): no window.* — open via the real act_8 delegation.
+        document.querySelector('[data-action="act_8"]')?.dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
         document.querySelector('#join-project-modal')?.classList.add('active');
         (document.getElementById('join-token') as HTMLInputElement).value = makeToken({ server_url: 'http://owner-a:9091', project_id: 'p1', project_name: 'A' });
         (document.getElementById('join-local') as HTMLInputElement).value = '/tmp/a';

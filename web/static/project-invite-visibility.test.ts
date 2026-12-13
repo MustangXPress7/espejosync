@@ -11,6 +11,15 @@
 
 import { describe, it, expect, beforeAll, vi } from 'vitest';
 
+// 24.14-06 (etapa 1b): inbox-parking now imports its owners directly; its
+// vitest graph reaches TS-flavoured .js seams, stubbed like other suites.
+vi.mock('./ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+vi.mock('./core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+
+type InboxParkingModule = typeof import('./features/sync/inbox-parking.js');
+let renderPendingProjectShares: InboxParkingModule['renderPendingProjectShares'];
+
 const incomingProjectInvite = {
 	id: 42,
 	token: 'firmado-por-la-autoridad',
@@ -37,15 +46,14 @@ describe('visibilidad de la invitación de proyecto en el colaborador', () => {
 			writable: true,
 			value: vi.fn(async () => ({ ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => [] })),
 		});
-		await import('./dist/app.js');
+		({ renderPendingProjectShares } = await import('./features/sync/inbox-parking.js'));
 	});
 
 	it('pinta la invitación entrante en Proyectos con Aceptar y Rechazar', () => {
 		document.body.innerHTML = '<div id="dash-projects"></div>';
-		const render = (window as any).renderPendingProjectShares;
-		expect(typeof render).toBe('function');
+		expect(typeof renderPendingProjectShares).toBe('function');
 
-		render([incomingProjectInvite]);
+		renderPendingProjectShares([incomingProjectInvite]);
 
 		const column = document.getElementById('dash-projects') as HTMLElement;
 		expect(column.textContent).toContain('Invitaciones de proyecto');
@@ -56,7 +64,7 @@ describe('visibilidad de la invitación de proyecto en el colaborador', () => {
 
 	it('no pinta nada cuando la invitación ya fue resuelta', () => {
 		document.body.innerHTML = '<div id="dash-projects"></div>';
-		(window as any).renderPendingProjectShares([{ ...incomingProjectInvite, status: 'accepted' }]);
+		renderPendingProjectShares([{ ...incomingProjectInvite, status: 'accepted' }]);
 		const column = document.getElementById('dash-projects') as HTMLElement;
 		expect(column.querySelector('.pending-project-share')).toBeNull();
 	});

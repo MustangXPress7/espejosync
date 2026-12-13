@@ -23,6 +23,10 @@ vi.mock('../../ui/confirm.js', () => ({ confirmDangerous: vi.fn(async () => true
 vi.mock('../../ui/dialogs.js', () => ({
     ConfirmationModal: { show: vi.fn(async () => true) },
 }));
+// 24.14-06 (etapa 1b): ui/modal.js and core/join-utils.js are TS-flavoured JS
+// now reached via the new owner-import edges; stub both seams.
+vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+vi.mock('../../core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 
 const root = process.cwd();
 const read = (rel: string) => readFileSync(resolve(root, rel), 'utf8');

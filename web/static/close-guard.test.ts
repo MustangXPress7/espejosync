@@ -16,6 +16,8 @@ import { resolve } from 'node:path';
 
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-06 (etapa 1a): doRelocate moved from app.js to sync-actions.js.
+const syncActionsSource = readFileSync(resolve(root, 'web/static/features/sync/sync-actions.js'), 'utf8');
 // 24.14-05: the guard moved verbatim to close-guard.js; extraction and the
 // listener wiring pins retarget there (same strength, no assertion dropped).
 const guardSource = readFileSync(resolve(root, 'web/static/features/sync/close-guard.js'), 'utf8');
@@ -263,13 +265,13 @@ describe('close-guard: cableado en close-guard.js + shell (24.14-05)', () => {
 	});
 
 	it('doRelocate consulta la guardia de cierre antes de POST /api/app/close', () => {
-		const doRelocate = sliceBetween(appSource, 'async function doRelocate(location) {', '// pullNewRemoteProject');
+		const doRelocate = sliceBetween(syncActionsSource, 'export async function doRelocate(location) {', '// pullNewRemoteProject');
 		expect(doRelocate).toContain('requestAppClose(CLOSE_GUARD_MESSAGE');
 		expect(doRelocate).toContain('if (!mayClose) return;');
 		expect(doRelocate).toContain("await apiRaw('/api/app/close', { method: 'POST', body: '{}' })");
 	});
 
 	it('no se añade endpoint ni ruta nueva: /api/app/close y /api/parking/cancel ya existían', () => {
-		expect(appSource).toContain("'/api/app/close'");
+		expect(syncActionsSource).toContain("'/api/app/close'");
 	});
 });

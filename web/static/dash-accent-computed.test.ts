@@ -18,6 +18,9 @@ vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn(
 // reaches the TypeScript-flavoured ui/modal.js via ui/confirm; stub that
 // seam too (the lock flow never opens a modal here).
 vi.mock('./ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-06 (etapa 1b): core/join-utils.js is TS-flavoured JS reached via the new server-actions
+// import edge in this suite's graph; stub it like the other TS-in-.js seams.
+vi.mock('./core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

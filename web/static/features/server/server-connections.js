@@ -3,7 +3,7 @@
 // parseServerShareLink, setupServerPathPicker, showAddServerModal,
 // addServerFromLink) behind the dependency-bag pattern established by
 // server-dashboard.js (24.11-01) and app-tabs.js (24.10-01). app.js keeps
-// only coordination: the serverConnectionsDeps() bag plus 1-line delegating
+// only coordination: the owner-import wiring() bag plus 1-line delegating
 // wrappers preserving every original signature (window.*, data-action,
 // boot). The moved bodies live only here (INV-18): no duplicate logic and
 // no empty wrapper stubs. parseServerShareLink has no app.js wrapper: its
@@ -14,7 +14,7 @@
 // 24.11-02, lowered in 24.14-03): this module never owns
 // serverMode/serverModeKnown copies. The bag carries live setters
 // (setServerModeState / setServerModeKnownState), so after a flip through
-// this module's API the existing live getters in serverDashboardDeps()
+// this module's API the existing live getters in owner-import wiring()
 // and the app-tabs live-binding readers (WR-01) read the new value on
 // their next call - pinned by the flip test in
 // server-connections.test.ts. Required deps FAIL FAST with TypeError before
@@ -33,18 +33,42 @@
 // backend (403); the frontend surface is not widened. No new packages
 // (T-24.11-SC n/a).
 import { safeServerUrl } from '../users/server-url.js';
-
-function requireConnectionsDeps(deps, keys) {
-    for (const key of keys) {
-        if (!deps || typeof deps[key] !== 'function') {
-            throw new TypeError(`[server-connections] missing required dep: ${key}`);
-        }
-    }
+import { apiRaw } from '../../core/api.js';
+import { showToast } from '../../ui/toast.js';
+import { trapFocus, closeModal } from '../../ui/modal-dropdown.js';
+import { ConfirmationModal } from '../../ui/dialogs.js';
+import { setServerModeState, setServerModeKnownState } from '../shell/app-state.js';
+import { setServerMode as setSyncToastServerMode } from '../sync/sync-toast.js';
+import { updateServerModeUI } from './server-dashboard.js';
+import { loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced } from '../ui/ui-misc-actions.js';
+import { browsePickerState, refreshBrowseSuggestions, loadDashboard } from '../projects/projects-dashboard.js';
+import { loadContacts } from '../users/users-contacts.js';
+// 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
+// object from tests still wins per-member (undefined members throw TypeError
+// at the call site, preserving the WR-03 fail-fast pins that pass them).
+function resolveDeps(deps) {
+    return Object.assign({
+        api: apiRaw, showToast, confirm: (msg) => confirm(msg),
+        setServerModeState, setServerModeKnownState, updateServerModeUI,
+        setSyncToastServerMode, loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced,
+        browsePickerState, refreshBrowseSuggestions, trapFocus, ConfirmationModal, closeModal,
+        loadContacts, loadDashboard, fetchImpl: (url, opts) => fetch(url, opts), probeServerHealth,
+    }, deps);
 }
 
+
+
 // 23-Servidor: set server mode toggle
-export async function setServerMode(enabled, deps = {}) {
-    requireConnectionsDeps(deps, ['api', 'showToast', 'confirm', 'setServerModeState', 'setServerModeKnownState', 'updateServerModeUI']);
+export async function setServerMode(enabled, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'showToast', 'confirm', 'setServerModeState', 'setServerModeKnownState', 'updateServerModeUI']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-connections] missing required dep: ' + key);
+        }
+    }
     const msg = 'Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.';
     if (!deps.confirm(msg)) return false;
     try {
@@ -68,8 +92,16 @@ export async function setServerMode(enabled, deps = {}) {
 
 // 23.1-02 (D-04): server_mode manda en el arranque y en la vista Conexión —
 // única fuente que sincroniza serverMode con el backend y repinta la UI.
-export async function syncServerMode(deps = {}) {
-    requireConnectionsDeps(deps, ['api', 'setServerModeState', 'setServerModeKnownState', 'setSyncToastServerMode', 'updateServerModeUI', 'loadAutostartSetting', 'loadAutoSyncIntervalSetting', 'loadSyncToastSilenced']);
+export async function syncServerMode(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'setServerModeState', 'setServerModeKnownState', 'setSyncToastServerMode', 'updateServerModeUI', 'loadAutostartSetting', 'loadAutoSyncIntervalSetting', 'loadSyncToastSilenced']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-connections] missing required dep: ' + key);
+        }
+    }
     try {
         const statusResp = await deps.api('/api/network/status');
         if (statusResp.ok) {
@@ -97,13 +129,21 @@ export async function syncServerMode(deps = {}) {
 // exception: its destination does not exist yet (manual move after the app
 // closes), so allowMissing renders the mark informational and the save goes
 // through the relocate flag (containment still enforced server-side).
-export function setupServerPathPicker(inputId, listId, markId, opts, deps = {}) {
+export function setupServerPathPicker(inputId, listId, markId, opts, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['refreshBrowseSuggestions']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-connections] missing required dep: ' + key);
+        }
+    }
     const input = document.getElementById(inputId);
     if (!input || input.dataset.pickerWired) return;
     if (!deps || !deps.browsePickerState || typeof deps.browsePickerState !== 'object') {
         throw new TypeError('[server-connections] missing required dep: browsePickerState');
     }
-    requireConnectionsDeps(deps, ['refreshBrowseSuggestions']);
     input.dataset.pickerWired = '1';
     deps.browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
     input.addEventListener('input', () => {
@@ -115,7 +155,8 @@ export function setupServerPathPicker(inputId, listId, markId, opts, deps = {}) 
 
 // Public health probe used by the owner retry and the G4 mode check.
 // Returns the parsed health payload or null when unreachable.
-export async function probeServerHealth(serverUrl, deps = {}) {
+export async function probeServerHealth(serverUrl, deps) {
+    deps = resolveDeps(deps);
     const fetchImpl = (deps && deps.fetchImpl) || ((url, opts) => fetch(url, opts));
     const base = String(serverUrl || '').trim().replace(/\/+$/, '');
     if (!base) return null;
@@ -172,10 +213,18 @@ export function parseServerShareLink(raw) {
     return null;
 }
 
-export function showAddServerModal(deps = {}) {
+export function showAddServerModal(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['trapFocus']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-connections] missing required dep: ' + key);
+        }
+    }
     const modal = document.getElementById('add-server-modal');
     if (!modal) return;
-    requireConnectionsDeps(deps, ['trapFocus']);
     const trigger = document.activeElement;
     if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
     const input = document.getElementById('add-server-link');
@@ -187,8 +236,16 @@ export function showAddServerModal(deps = {}) {
     if (input) input.focus();
 }
 
-export async function addServerFromLink(deps = {}) {
-    requireConnectionsDeps(deps, ['api', 'showToast', 'closeModal', 'loadContacts', 'loadDashboard']);
+export async function addServerFromLink(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'showToast', 'closeModal', 'loadContacts', 'loadDashboard']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-connections] missing required dep: ' + key);
+        }
+    }
     if (!deps || !deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== 'function') {
         throw new TypeError('[server-connections] missing required dep: ConfirmationModal');
     }
@@ -225,7 +282,7 @@ export async function addServerFromLink(deps = {}) {
         usedTailcat = true;
     } else {
         // No Tailcat — try direct LAN health check.
-        const probe = typeof deps.probeServerHealth === 'function'
+        const probe = typeof deps.probeServerHealth === 'function' && deps.probeServerHealth !== probeServerHealth
             ? deps.probeServerHealth
             : (url) => probeServerHealth(url, deps);
         health = await probe(serverUrl);

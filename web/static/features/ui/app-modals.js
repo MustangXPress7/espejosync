@@ -4,7 +4,7 @@
 // must reach app.js-owned state (currentUser) or app.js services
 // (trapFocus, fetchIdentity) take an explicit dependency bag at call time
 // so this module never imports app.js (no cycle). app.js keeps only
-// coordination: a modalsDeps() bag + thin delegating wrappers for the
+// coordination: a owner-import wiring() bag + thin delegating wrappers for the
 // stateful functions, and direct imports under the original names for the
 // pure ones. The moved bodies live only here (INV-18): no duplicate logic
 // and no empty wrapper stubs. esbuild inlines this module into app.js's
@@ -22,7 +22,7 @@
 // object. They cross app.js-owned state/services (currentProject,
 // resetInviteKnownMember, refreshProjectStorageSuggestions, escapeHtml,
 // trapFocus/releaseFocusTrap) through the same call-time deps bag
-// (modalsDeps() in app.js); required members fail fast with TypeError
+// (owner-import wiring() in app.js); required members fail fast with TypeError
 // before any mutation (WR-03 review-fix contract). Bodies are verbatim:
 // same Spanish UI strings, endpoints and guards — only the dependency
 // seams changed. setupProjectStoragePicker has no app.js wrapper: its
@@ -36,6 +36,23 @@
 // `cancel` (Escape) and `close` (Escape / backdrop / .close()) both route to
 // the panel cleanup; the browser makes the background inert and restores focus
 // to the invoker, so no manual focus trap or __returnFocusTo is needed.
+import { apiRaw } from '../../core/api.js';
+import { escapeHtml } from '../../lib/escape.js';
+import { trapFocus, releaseFocusTrap } from '../../ui/modal-dropdown.js';
+import { currentUser, currentProject } from '../shell/app-state.js';
+import { fetchIdentity } from './ui-misc-actions.js';
+import { resetInviteKnownMember } from '../projects/projects-dashboard.js';
+// 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
+// object from tests still wins per-member (undefined members throw TypeError
+// at the call site, preserving the WR-03 fail-fast pins that pass them).
+function resolveDeps(deps) {
+    return Object.assign({
+        getCurrentUser: () => currentUser, trapFocus, fetchIdentity,
+        getCurrentProject: () => currentProject, resetInviteKnownMember,
+        refreshProjectStorageSuggestions, escapeHtml, releaseFocusTrap,
+    }, deps);
+}
+
 export function bindDialogClose(panelId, onClose) {
     const panel = document.getElementById(panelId);
     if (!panel) return;
@@ -92,10 +109,11 @@ export function handleMobileUserMenuClose() {
  *          trapFocus: (el: Element) => void,
  *          fetchIdentity: () => Promise<{user_id?: string}|null>}} deps
  */
-export function showProfileModal(deps = {}) {
+export function showProfileModal(deps) {
+    deps = resolveDeps(deps);
     // WR-03 (24.10 review) deps contract: a partial bag fails fast BEFORE
     // touching the DOM — no silent skips of trapFocus/fetchIdentity and no
-    // half-open modal. The production modalsDeps() bag is always complete;
+    // half-open modal. The production owner-import wiring() bag is always complete;
     // semantics for complete bags are unchanged.
     if (typeof deps.getCurrentUser !== 'function' || typeof deps.trapFocus !== 'function' || typeof deps.fetchIdentity !== 'function') {
         throw new TypeError('showProfileModal requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)');
@@ -120,7 +138,8 @@ export function showProfileModal(deps = {}) {
  * Display name of the current user (visible name, fallback username).
  * @param {{getCurrentUser?: () => ({username?: string, display_name?: string}|null)}} deps
  */
-export function getCurrentUserName(deps = {}) {
+export function getCurrentUserName(deps) {
+    deps = resolveDeps(deps);
     const currentUser = deps.getCurrentUser ? deps.getCurrentUser() : null;
     return currentUser ? (currentUser.display_name || currentUser.username) : '';
 }
@@ -133,7 +152,8 @@ export function getCurrentUserName(deps = {}) {
  * @param {{trapFocus: (el: Element) => void,
  *          refreshProjectStorageSuggestions: () => Promise<void>}} deps
  */
-export function showCreateProjectModal(deps = {}) {
+export function showCreateProjectModal(deps) {
+    deps = resolveDeps(deps);
     // WR-03 deps contract: fail fast BEFORE touching the DOM.
     if (typeof deps.trapFocus !== 'function' || typeof deps.refreshProjectStorageSuggestions !== 'function') {
         throw new TypeError('showCreateProjectModal requires a complete modals deps bag (trapFocus, refreshProjectStorageSuggestions)');
@@ -165,7 +185,8 @@ let projectStorageBrowseT = null;
  * refresh on input, plus the initial (empty) existence mark.
  * @param {{refreshProjectStorageSuggestions: () => Promise<void>}} deps
  */
-export function setupProjectStoragePicker(deps = {}) {
+export function setupProjectStoragePicker(deps) {
+    deps = resolveDeps(deps);
     // WR-03 deps contract: fail fast BEFORE wiring/marking anything.
     if (typeof deps.refreshProjectStorageSuggestions !== 'function') {
         throw new TypeError('setupProjectStoragePicker requires a complete modals deps bag (refreshProjectStorageSuggestions)');
@@ -174,7 +195,7 @@ export function setupProjectStoragePicker(deps = {}) {
     // IN-01 (24.10-05 review): the pickerWired guard returns before any
     // rebind, so the input listener below permanently captures the
     // FIRST bag passed for this element. Inert in production only
-    // because modalsDeps() supplies the identical
+    // because owner-import wiring() supplies the identical
     // refreshProjectStorageSuggestions reference on every call — later
     // bags are never consulted but would behave the same. If that
     // stable-reference assumption ever stops holding, refresh the bag
@@ -216,7 +237,8 @@ export function markProjectStorageExists(state) {
  * generate disabled, output/copy hidden, link cleared), then trap focus.
  * @param {{trapFocus: (el: Element) => void}} deps
  */
-export function showServerShareModal(deps = {}) {
+export function showServerShareModal(deps) {
+    deps = resolveDeps(deps);
     // WR-03 deps contract: fail fast BEFORE touching the DOM.
     if (typeof deps.trapFocus !== 'function') {
         throw new TypeError('showServerShareModal requires a complete modals deps bag (trapFocus)');
@@ -246,7 +268,8 @@ export function showServerShareModal(deps = {}) {
  *          resetInviteKnownMember: () => void,
  *          trapFocus: (el: Element) => void}} deps
  */
-export async function showInviteToProjectModal(deps = {}) {
+export async function showInviteToProjectModal(deps) {
+    deps = resolveDeps(deps);
     // WR-03 deps contract: fail fast BEFORE any DOM/state mutation. This
     // is an async function, so the TypeError surfaces as a rejection.
     if (typeof deps.getCurrentProject !== 'function' || typeof deps.resetInviteKnownMember !== 'function' || typeof deps.trapFocus !== 'function') {
@@ -272,7 +295,8 @@ export async function showInviteToProjectModal(deps = {}) {
  * @param {{token?: string, custodian_url?: string, server_url?: string}} invite
  * @param {{trapFocus: (el: Element) => void}} deps
  */
-export function renderInviteLinkModal(invite, deps = {}) {
+export function renderInviteLinkModal(invite, deps) {
+    deps = resolveDeps(deps);
     // WR-03 deps contract: fail fast BEFORE touching the DOM.
     if (typeof deps.trapFocus !== 'function') {
         throw new TypeError('renderInviteLinkModal requires a complete modals deps bag (trapFocus)');
@@ -324,7 +348,8 @@ export const RemotePurgeModal = {
     _overlay: null,
     _deps: null,
 
-    show(projectName, localPath, rows, deps = {}) {
+    show(projectName, localPath, rows, deps) {
+        deps = resolveDeps(deps);
         // WR-03 deps contract: fail fast BEFORE creating the promise,
         // dismissing a previous overlay, or touching the DOM.
         if (typeof deps.trapFocus !== 'function' || typeof deps.releaseFocusTrap !== 'function' || typeof deps.escapeHtml !== 'function') {
@@ -415,3 +440,27 @@ export const RemotePurgeModal = {
         if (resolve) resolve(scope);
     }
 };
+
+// 24.14-06 (etapa 1b): suggestion refresh moved verbatim from app.js
+// (its natural owner is this modal module; tests retargeted accordingly).
+let projectStorageBrowseCtl = null;
+
+export async function refreshProjectStorageSuggestions() {
+    const input = document.getElementById('project-storage');
+    const list = document.getElementById('project-storage-list');
+    if (!input || !list) return;
+    const value = input.value;
+    if (projectStorageBrowseCtl) projectStorageBrowseCtl.abort();
+    projectStorageBrowseCtl = new AbortController();
+    try {
+        const resp = await apiRaw('/api/browse?current=' + encodeURIComponent(value), { signal: projectStorageBrowseCtl.signal });
+        if (!resp.ok) { markProjectStorageExists(false); return; }
+        const data = await resp.json();
+        list.innerHTML = (data.directories || []).map(d =>
+            `<option value="${escapeHtml(d.path)}">`).join('');
+        markProjectStorageExists(!!data.exists);
+    } catch (e) {
+        if (e && e.name === 'AbortError') return; // superseded flight, stay silent
+        markProjectStorageExists(false);
+    }
+}

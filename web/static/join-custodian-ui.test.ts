@@ -8,20 +8,28 @@
  * module. The DOM surface is pinned from source and parsed with jsdom; the one
  * self-contained renderer is extracted and exercised against a real jsdom DOM.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+// 24.14-06 (etapa 1b): app-modals.js now imports its owners directly; its
+// vitest graph reaches TS-flavoured .js seams, stubbed like other suites.
+vi.mock('./ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+vi.mock('./core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = process.cwd();
 const indexHtml = () => readFileSync(resolve(root, 'web/index.html'), 'utf8');
-const appSource = () => readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-06 (etapa 1b): the join bodies moved from app.js to server-actions.js.
+const appSource = () => readFileSync(resolve(root, 'web/static/features/server/server-actions.js'), 'utf8');
 
 function slice(src: string, startMarker: string, endMarker: string): string {
     const s = src.indexOf(startMarker);
     expect(s, `no aparece el inicio ${startMarker}`).toBeGreaterThan(-1);
     const e = src.indexOf(endMarker, s);
     expect(e, `no aparece el fin ${endMarker}`).toBeGreaterThan(s);
-    return src.slice(s, e);
+    // 24.14-06 (etapa 1b): bodies moved into ES modules — strip export prefixes
+    // (and a trailing partial 'export ') so extracted slices stay eval-able.
+    return src.slice(s, e).replace(/export\s+(async\s+function|function|const)/g, '$1').replace(/\bexport\s*$/, '');
 }
 
 describe('G-23.18-2: el modal de unión no pide transporte', () => {
@@ -29,7 +37,7 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
         const html = indexHtml();
         const app = appSource();
 
-        const dispatcher = slice(app, '["act_8"', '["act_9"');
+        const dispatcher = slice(app, "['act_8'", "['act_9'");
         expect(dispatcher).toContain('showJoinProjectModal()');
 
         const modal = slice(html, '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
@@ -88,7 +96,7 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
 
     it('la apertura y la unión ya no manipulan el control de transporte', () => {
         const app = appSource();
-        const show = slice(app, 'function showJoinProjectModal()', '// 22.11-05 (D-09/D-10/D-12 rollout): generic server-validated path picker');
+        const show = slice(app, 'function showJoinProjectModal()', 'function setJoinSubmitting(');
         expect(show).not.toContain('join-tailcat');
 
         const join = slice(app, 'async function joinProjectWithToken()', 'function sleep(');

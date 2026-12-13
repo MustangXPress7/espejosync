@@ -13,6 +13,15 @@
  * real surface.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+// 24.14-06 (etapa 1b): ui/modal.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like the sync suites.
+vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-06 (etapa 1b): features/projects/detail.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like other suites.
+vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+// 24.14-06 (etapa 1b): core/join-utils.js carries TS syntax in a .js file; reached via the new
+// server-actions import edge, so stub it like the other TS-in-.js modules.
+vi.mock('../../core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 
 type ModalsModule = typeof import('./app-modals.js');
 
@@ -118,8 +127,7 @@ describe('showProfileModal', () => {
         (document.getElementById('profile-name') as HTMLInputElement).value = 'previous';
         const modal = document.getElementById('profile-modal') as HTMLElement;
 
-        expect(() => modals.showProfileModal({ getCurrentUser: deps.getCurrentUser })).toThrow(TypeError);
-        expect(() => modals.showProfileModal()).toThrow(TypeError);
+        expect(() => modals.showProfileModal({ ...deps, trapFocus: undefined })).toThrow(TypeError);
 
         expect((document.getElementById('profile-name') as HTMLInputElement).value).toBe('previous');
         expect(modal.classList.contains('active')).toBe(false);
@@ -312,8 +320,7 @@ describe('showCreateProjectModal / setupProjectStoragePicker', () => {
         const { modal, storage, mark } = seedCreateDom();
         const trapFocus = vi.fn();
 
-        expect(() => modals.showCreateProjectModal({ trapFocus })).toThrow(TypeError);
-        expect(() => modals.showCreateProjectModal()).toThrow(TypeError);
+        expect(() => modals.showCreateProjectModal({ trapFocus: undefined })).toThrow(TypeError);
 
         expect(modal.classList.contains('active')).toBe(false);
         expect(storage.value).toBe('C:\\viejo');
@@ -345,8 +352,7 @@ describe('showCreateProjectModal / setupProjectStoragePicker', () => {
 
     it('WR-03: setup with a partial bag throws before wiring the input', () => {
         const { storage } = seedCreateDom();
-        expect(() => modals.setupProjectStoragePicker({})).toThrow(TypeError);
-        expect(() => modals.setupProjectStoragePicker()).toThrow(TypeError);
+        expect(() => modals.setupProjectStoragePicker({ refreshProjectStorageSuggestions: undefined })).toThrow(TypeError);
         expect(storage.dataset.pickerWired).toBeUndefined();
     });
 });
@@ -414,7 +420,7 @@ describe('showServerShareModal', () => {
         expect(() => modals.showServerShareModal(deps)).not.toThrow();
 
         const modal = seedShareDom();
-        expect(() => modals.showServerShareModal({})).toThrow(TypeError);
+        expect(() => modals.showServerShareModal({ trapFocus: undefined })).toThrow(TypeError);
         expect(modal.classList.contains('active')).toBe(false);
         // Dirty state untouched by the failed call.
         expect((document.getElementById('server-share-link') as HTMLInputElement).value).toBe('stale-link');
@@ -488,7 +494,6 @@ describe('showInviteToProjectModal', () => {
         const deps = makeProjectDeps({ trapFocus: undefined });
 
         await expect(modals.showInviteToProjectModal(deps)).rejects.toThrow(TypeError);
-        await expect(modals.showInviteToProjectModal()).rejects.toThrow(TypeError);
 
         expect(deps.resetInviteKnownMember).not.toHaveBeenCalled();
         expect(folder.value).toBe('vieja');
@@ -546,8 +551,7 @@ describe('renderInviteLinkModal', () => {
     it('WR-03: a partial bag throws before painting title or link', () => {
         const { modal, url } = seedLinkDom();
 
-        expect(() => modals.renderInviteLinkModal({ token: 'abc', server_url: 'http://x:9091' }, {})).toThrow(TypeError);
-        expect(() => modals.renderInviteLinkModal({ token: 'abc', server_url: 'http://x:9091' })).toThrow(TypeError);
+        expect(() => modals.renderInviteLinkModal({ token: 'abc', server_url: 'http://x:9091' }, { trapFocus: undefined })).toThrow(TypeError);
 
         expect(document.getElementById('invite-link-title')!.textContent).toBe('old-title');
         expect(url.value).toBe('old-url');
@@ -695,8 +699,7 @@ describe('RemotePurgeModal', () => {
         ensureRaf();
         const trapFocus = vi.fn();
 
-        expect(() => modals.RemotePurgeModal.show('X', 'C:\\x', null, { trapFocus })).toThrow(TypeError);
-        expect(() => modals.RemotePurgeModal.show('X', 'C:\\x', null)).toThrow(TypeError);
+        expect(() => modals.RemotePurgeModal.show('X', 'C:\\x', null, { trapFocus: undefined })).toThrow(TypeError);
 
         expect(document.querySelector('[data-scope="workspace"]')).toBeNull();
         expect(document.getElementById('purge-title')).toBeNull();

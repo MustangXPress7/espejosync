@@ -13,6 +13,15 @@
  * WR-03 fail-fast is pinned on a partial bag.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// 24.14-06 (etapa 1b): ui/modal.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like the sync suites.
+vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-06 (etapa 1b): features/projects/detail.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like other suites.
+vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+// 24.14-06 (etapa 1b): core/join-utils.js carries TS syntax in a .js file; reached via the new
+// server-actions import edge, so stub it like the other TS-in-.js modules.
+vi.mock('../../core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 import {
     updateProjectServerToggle,
     sendToServerFromProjectTab,
@@ -180,7 +189,7 @@ describe('24.11-03 updateProjectServerToggle (hosted / locked / no-server states
     it('fails fast (WR-03) on a partial bag before painting or fetching', async () => {
         const state = makeState();
         const deps = makeDeps(state);
-        delete (deps as Record<string, unknown>).api;
+        (deps as Record<string, unknown>).api = undefined;
 
         await expect(updateProjectServerToggle('project-7', 7, deps)).rejects.toThrow(TypeError);
         expect(document.getElementById('pd-send-server-label-project-7')?.textContent).toBe('');
@@ -257,7 +266,7 @@ describe('24.11-03 revokeFromServer (confirmation first, verbatim chain)', () =>
     it('fails fast (WR-03) before the confirmation modal on a partial bag', async () => {
         const state = makeState();
         const deps = makeDeps(state);
-        delete (deps as Record<string, unknown>).api;
+        (deps as Record<string, unknown>).api = undefined;
 
         await expect(revokeFromServer(7, {}, deps)).rejects.toThrow(TypeError);
         expect(deps.ConfirmationModal.show).not.toHaveBeenCalled();
@@ -381,8 +390,10 @@ describe('24.11-03 sendToServer / confirmSendToServer (accepted custodian + conf
         const select = document.getElementById('send-to-server-select') as HTMLSelectElement;
         expect(select.disabled).toBe(false);
         expect(select.innerHTML).toContain('Srv');
-        expect(modal?.innerHTML).toContain('confirmSendToServer(7)');
-        expect(modal?.innerHTML).toContain('closeSendToServerModal()');
+        // 24.14-06 (etapa 1b): inline onclick -> delegated data-action, project id carried on the button
+        expect(modal?.innerHTML).toContain('data-action="server-share-confirm"');
+        expect(modal?.innerHTML).toContain('data-project-id="7"');
+        expect(modal?.innerHTML).toContain('data-action="server-share-cancel"');
         expect(deps.trapFocus).toHaveBeenCalledWith(modal);
     });
 
@@ -559,7 +570,7 @@ describe('24.11-03 pollForServerAcceptAndSync (2000ms interval, 2min stop)', () 
     it('fails fast (WR-03) on a partial bag before any fetch or timer', async () => {
         const state = makeState();
         const deps = makeDeps(state);
-        delete (deps as Record<string, unknown>).api;
+        (deps as Record<string, unknown>).api = undefined;
 
         await expect(pollForServerAcceptAndSync(7, 5, deps)).rejects.toThrow(TypeError);
         expect(deps.setInterval).toBeUndefined();

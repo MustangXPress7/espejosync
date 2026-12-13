@@ -100,7 +100,13 @@ describe('B7 — gate de servidor por rol', () => {
     });
 
     it('sí lo revela en un nodo custodio real (setServerMode + act_16)', async () => {
-        await (window as any).setServerMode(true);
+        // 24.14-06 (etapa 1b): no window.setServerMode — flip via the real
+        // act_50 settings toggle (checkbox dispatches on change).
+        document.body.insertAdjacentHTML('beforeend', '<input type="checkbox" id="server-mode-toggle" data-action="act_50">');
+        const modeToggle = document.getElementById('server-mode-toggle') as HTMLInputElement;
+        modeToggle.checked = true;
+        modeToggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+        await flush();
         document.body.dataset.serverMode = 'on';
         clickRefresh();
         await flush();

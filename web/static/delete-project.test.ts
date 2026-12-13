@@ -136,20 +136,19 @@ describe('revokeFromServer existing server purge wiring (Bug 6)', () => {
 			loadContacts: async () => {},
 			getOpenTabs: () => [],
 		};
-		const requireShareDeps = (bag: Record<string, unknown>, keys: string[]) => {
-			for (const key of keys) {
-				if (!bag || typeof bag[key] !== 'function') throw new TypeError(`missing required dep: ${key}`);
-			}
-		};
+		// 24.14-06 (etapa 1b): the body now starts with the owner-import overlay
+		// (resolveDeps) plus the inline WR-03 guard loop; the harness supplies
+		// an identity overlay so the test's explicit bag flows through.
+		const resolveDeps = (bag: unknown) => bag;
 		const revokeFromServer = new Function(
 			'window',
 			'updateProjectServerToggle',
-			'requireShareDeps',
+			'resolveDeps',
 			`${extractFunction(shareSource, 'revokeFromServer')}; return revokeFromServer;`,
 		)(
 			{ location: { origin: 'http://owner:9091', protocol: 'http:', port: '9091' } },
 			() => {},
-			requireShareDeps,
+			resolveDeps,
 		) as (projectId: number, opts?: Record<string, unknown>, deps?: unknown) => Promise<void>;
 
 		await revokeFromServer(7, { skipConfirmation: true, silent: true }, deps);

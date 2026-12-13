@@ -25,7 +25,11 @@ import { lanPeerFusesIntoContact } from '../network/lan-fusion.js';
 import { membershipPendingLinkHtml, membershipPendingSummary } from '../sync/parking-view.js';
 import { markProjectStorageExists } from '../ui/app-modals.js';
 import { renderInviteLinkModal as _renderInviteLinkModal } from '../ui/app-modals.js';
-import { updateProjectServerToggle as _updateProjectServerToggle, revokeFromServer as _revokeFromServer, sendToServer as _sendToServer } from '../server/server-share.js';
+import { updateProjectServerToggle, revokeFromServer, sendToServer } from '../server/server-share.js';
+// 24.14-06 (etapa 1b): server-share functions imported directly above are
+// re-exported under their original names for existing callers
+// (projects-actions.js); no local wrapper remains.
+export { updateProjectServerToggle, revokeFromServer, sendToServer };
 import { refreshPendingState as _refreshPendingState } from '../sync/inbox-parking.js';
 import { cancelParkingEntry as _cancelParkingEntry } from '../sync/transfer-actions.js';
 import { transferStore, renderTransferPanelState, setTransferProjectsCache } from '../sync/transfer-panel-actions.js';
@@ -38,33 +42,6 @@ import { transferStore, renderTransferPanelState, setTransferProjectsCache } fro
 // renderConnectionBlocks still cross via synchronous document CustomEvents
 // listened to by the shell (server domain, P6). Transitional bridge, not a
 // new contract.
-
-function serverShareDepsLocal() {
-    return {
-        api: apiRaw, showToast, ConfirmationModal, escapeHtml,
-        isProjectLockedState, hubAdmissionCapabilities, hubCapacityReason,
-        trapFocus, releaseFocusTrap, restoreFocus, closeModal,
-        loadDashboard, loadContacts,
-        getCurrentUser: () => currentUser,
-        getLastContactsCache: () => lastContactsCache,
-        setLastContactsCache,
-        getOpenTabs: () => openTabs, getActiveTabId: () => activeTabId, getTabStates: () => tabStates,
-        tabStates, openTabs,
-        setInterval, clearInterval, setTimeout,
-    };
-}
-
-async function updateProjectServerToggle(tabId, projectId) {
-    return _updateProjectServerToggle(tabId, projectId, serverShareDepsLocal());
-}
-
-export async function revokeFromServer(projectId, opts = {}) {
-    return _revokeFromServer(projectId, opts, serverShareDepsLocal());
-}
-
-export async function sendToServer(projectId) {
-    return _sendToServer(projectId, serverShareDepsLocal());
-}
 
 export async function cancelParkingEntry(id, source) {
     return _cancelParkingEntry(id, source);

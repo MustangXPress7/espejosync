@@ -79,9 +79,11 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 			'setInterval(() => this.tick(), 500)',
 		);
 
-		const pollStart = app.indexOf('function pollAcceptPullProgress');
-		const pollEnd = app.indexOf('async function rejectShare', pollStart);
-		const pollBlock = app.slice(pollStart, pollEnd);
+		// 24.14-06 (etapa 1a): pollAcceptPullProgress moved to sync-actions.js.
+		const syncActions = readFileSync(resolve(root, 'web/static/features/sync/sync-actions.js'), 'utf8');
+		const pollStart = syncActions.indexOf('function pollAcceptPullProgress');
+		const pollEnd = syncActions.indexOf('async function rejectShare', pollStart);
+		const pollBlock = syncActions.slice(pollStart, pollEnd);
 		expect(pollStart, 'falta pollAcceptPullProgress').toBeGreaterThan(-1);
 
 		expect(pollBlock, 'pollAcceptPullProgress no puede tener setInterval propio').not.toContain('setInterval');

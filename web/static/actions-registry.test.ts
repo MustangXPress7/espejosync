@@ -116,9 +116,12 @@ describe('delegated data-action registry', () => {
 		const serverMode = dashboard.slice(dashboard.indexOf('id="dashboard-server-mode"'), dashboard.indexOf('id="dashboard-server-mgmt"'));
 		expect(serverMode, 'el botón debe estar en la columna Conexiones del modo servidor').toContain('data-action="act_20"');
 
-		const idx = app.indexOf('["act_20"');
-		const next = app.indexOf('["act_22"', idx);
-		const block = app.slice(idx, next);
+		// 24.14-06 (etapa 1b): act_20 registration moved from app.js DOM_ACTIONS
+		// to the server feature's own delegateActions (server-actions.js).
+		const serverActions = readFileSync(resolve(root, 'web/static/features/server/server-actions.js'), 'utf8');
+		const idx = serverActions.indexOf("['act_20'");
+		const next = serverActions.indexOf("['act_50'", idx);
+		const block = serverActions.slice(idx, next);
 		expect(block, 'act_20 debe abrir el modal de servidor').toContain('showServerShareModal()');
 		expect(block, 'act_20 no debe abrir el modal de contacto').not.toContain('showContactShareModal()');
 	});

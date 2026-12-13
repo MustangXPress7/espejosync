@@ -5,7 +5,7 @@
 // closeSendToServerModal, confirmSendToServer, pollForServerAcceptAndSync)
 // behind the dependency-bag pattern established by server-connections.js
 // (24.11-02) and server-dashboard.js (24.11-01). app.js keeps only
-// coordination: the serverShareDeps() bag plus 1-line delegating wrappers
+// coordination: the owner-import wiring() bag plus 1-line delegating wrappers
 // preserving every original signature (window.*, data-action, inline
 // onclick strings). The moved bodies live only here (INV-18): no duplicate
 // logic and no empty wrapper stubs.
@@ -49,21 +49,46 @@ import { copyToClipboard } from '../../core/clipboard.js';
 import { SERVER_SHARE_PREFIX, encodeBase64Url } from './server-connections.js';
 import { serverOptionHtml } from '../users/server-url.js';
 import { renderCapacityWarning, CAPACITY_WARNING_TEXT } from '../sync/parking-view.js';
-
-function requireShareDeps(deps, keys) {
-    for (const key of keys) {
-        if (!deps || typeof deps[key] !== 'function') {
-            throw new TypeError(`[server-share] missing required dep: ${key}`);
-        }
-    }
+import { apiRaw } from '../../core/api.js';
+import { showToast } from '../../ui/toast.js';
+import { ConfirmationModal } from '../../ui/dialogs.js';
+import { escapeHtml } from '../../lib/escape.js';
+import { trapFocus, releaseFocusTrap, restoreFocus, closeModal } from '../../ui/modal-dropdown.js';
+import { currentUser, lastContactsCache, setLastContactsCache } from '../shell/app-state.js';
+import { openTabs, activeTabId, tabStates } from '../ui/app-tabs.js';
+import { hubAdmissionCapabilities, hubCapacityReason, isProjectLockedState, loadDashboard } from '../projects/projects-dashboard.js';
+import { loadContacts } from '../users/users-contacts.js';
+import { pollAcceptPullProgress } from '../sync/sync-actions.js';
+// 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
+// object from tests still wins per-member (undefined members throw TypeError
+// at the call site, preserving the WR-03 fail-fast pins that pass them).
+function resolveDeps(deps) {
+    return Object.assign({
+        api: apiRaw, showToast, ConfirmationModal, escapeHtml,
+        hubAdmissionCapabilities, hubCapacityReason, isProjectLockedState,
+        trapFocus, releaseFocusTrap, restoreFocus, closeModal, loadContacts, loadDashboard,
+        getCurrentUser: () => currentUser, getLastContactsCache: () => lastContactsCache, setLastContactsCache,
+        getOpenTabs: () => openTabs, getActiveTabId: () => activeTabId, getTabStates: () => tabStates,
+        tabStates, openTabs, pollAcceptPullProgress, setInterval, clearInterval, setTimeout,
+    }, deps);
 }
 
+
+
 // 23.4 gap: server send toggle in project tab.
-export async function updateProjectServerToggle(tabId, projectId, deps = {}) {
+export async function updateProjectServerToggle(tabId, projectId, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'isProjectLockedState', 'getLastContactsCache', 'setLastContactsCache']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     const btn = document.getElementById(`pd-btn-send-server-${tabId}`);
     const label = document.getElementById(`pd-send-server-label-${tabId}`);
     if (!btn) return;
-    requireShareDeps(deps, ['api', 'isProjectLockedState', 'getLastContactsCache', 'setLastContactsCache']);
     const tabStates = deps.tabStates || (typeof deps.getTabStates === 'function' ? deps.getTabStates() : null);
     let lastContactsCache = deps.getLastContactsCache();
     const pid = projectId || (tabStates && tabStates[tabId] && tabStates[tabId].currentProject && tabStates[tabId].currentProject.id);
@@ -181,8 +206,16 @@ export async function updateProjectServerToggle(tabId, projectId, deps = {}) {
     btn.onclick = () => sendToServer(pid3, deps);
 }
 
-export function sendToServerFromProjectTab(deps = {}) {
-    requireShareDeps(deps, ['getOpenTabs', 'getActiveTabId']);
+export function sendToServerFromProjectTab(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['getOpenTabs', 'getActiveTabId']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     // Resolve project id from active tab.
     let pid = null;
     try {
@@ -193,8 +226,16 @@ export function sendToServerFromProjectTab(deps = {}) {
     if (pid) sendToServer(pid, deps);
 }
 
-export async function revokeFromServer(projectId, opts = {}, deps = {}) {
-    requireShareDeps(deps, ['api', 'showToast', 'loadDashboard', 'loadContacts', 'getOpenTabs']);
+export async function revokeFromServer(projectId, opts = {}, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'showToast', 'loadDashboard', 'loadContacts', 'getOpenTabs']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== 'function') {
         throw new TypeError('[server-share] missing required dep: ConfirmationModal');
     }
@@ -272,7 +313,8 @@ export async function revokeFromServer(projectId, opts = {}, deps = {}) {
     return revocationOK;
 }
 
-export function refreshOpenProjectServerToggles(deps = {}) {
+export function refreshOpenProjectServerToggles(deps) {
+    deps = resolveDeps(deps);
     try {
         const openTabs = typeof deps.getOpenTabs === 'function' ? deps.getOpenTabs() : deps.openTabs;
         if (!Array.isArray(openTabs)) return;
@@ -287,8 +329,16 @@ export function toggleServerShareOptIn(checked) {
     if (cta) cta.disabled = !checked;
 }
 
-export async function generateServerShareLink(deps = {}) {
-    requireShareDeps(deps, ['api', 'showToast', 'getCurrentUser']);
+export async function generateServerShareLink(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'showToast', 'getCurrentUser']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     const optIn = document.getElementById('server-share-optin');
     if (!optIn || !optIn.checked) return;
 
@@ -343,8 +393,16 @@ export async function generateServerShareLink(deps = {}) {
     if (cta) cta.disabled = true;
 }
 
-export function copyServerShareLink(deps = {}) {
-    requireShareDeps(deps, ['showToast', 'closeModal']);
+export function copyServerShareLink(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['showToast', 'closeModal']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     const input = document.getElementById('server-share-link');
     if (!input || !input.value) return;
     const doClose = () => { setTimeout(() => deps.closeModal('server-share-modal'), 300); };
@@ -355,8 +413,16 @@ export function copyServerShareLink(deps = {}) {
 }
 
 // 23.4: sendToServer — Owner sends project to server (explicit sync D-5.1)
-export async function sendToServer(projectId, deps = {}) {
-    requireShareDeps(deps, ['api', 'showToast', 'hubAdmissionCapabilities', 'hubCapacityReason', 'escapeHtml', 'trapFocus']);
+export async function sendToServer(projectId, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'showToast', 'hubAdmissionCapabilities', 'hubCapacityReason', 'escapeHtml', 'trapFocus']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     // Get server contacts (contacts with server_url)
     const contactsResp = await deps.api('/api/contacts/');
     if (!contactsResp.ok) {
@@ -404,8 +470,8 @@ export async function sendToServer(projectId, deps = {}) {
                     </select>
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" onclick="closeSendToServerModal()">Cancelar</button>
-                    <button class="btn btn-primary" onclick="confirmSendToServer(${projectId})" ${disabledAttr} title="${canHost ? 'Enviar proyecto' : deps.escapeHtml(reason)}">Enviar</button>
+                    <button class="btn btn-secondary" data-action="server-share-cancel">Cancelar</button>
+                    <button class="btn btn-primary" data-action="server-share-confirm" data-project-id="${projectId}" ${disabledAttr} title="${canHost ? 'Enviar proyecto' : deps.escapeHtml(reason)}">Enviar</button>
                 </div>
             </div>
         </div>
@@ -426,10 +492,18 @@ export async function sendToServer(projectId, deps = {}) {
     deps.trapFocus(modal);
 }
 
-export function closeSendToServerModal(deps = {}) {
+export function closeSendToServerModal(deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['releaseFocusTrap', 'restoreFocus']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     const modal = document.getElementById('send-to-server-modal');
     if (modal) {
-        requireShareDeps(deps, ['releaseFocusTrap', 'restoreFocus']);
         deps.releaseFocusTrap(modal);
         modal.classList.remove('active');
         const content = modal.querySelector('.modal-content');
@@ -444,8 +518,16 @@ export function closeSendToServerModal(deps = {}) {
     }
 }
 
-export async function confirmSendToServer(projectId, deps = {}) {
-    requireShareDeps(deps, ['api', 'showToast', 'hubAdmissionCapabilities', 'hubCapacityReason']);
+export async function confirmSendToServer(projectId, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'showToast', 'hubAdmissionCapabilities', 'hubCapacityReason']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== 'function') {
         throw new TypeError('[server-share] missing required dep: ConfirmationModal');
     }
@@ -519,8 +601,16 @@ export async function confirmSendToServer(projectId, deps = {}) {
     }
 }
 
-export async function pollForServerAcceptAndSync(projectId, serverContactId, deps = {}) {
-    requireShareDeps(deps, ['api', 'loadContacts']);
+export async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
+    deps = resolveDeps(deps);
+    // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
+    // owner-import defaults satisfy it in production; an explicit undefined
+    // member still throws TypeError before any side effect.
+    for (const key of ['api', 'loadContacts']) {
+        if (typeof deps[key] !== 'function') {
+            throw new TypeError('[server-share] missing required dep: ' + key);
+        }
+    }
     const setIntervalImpl = typeof deps.setInterval === 'function' ? deps.setInterval : setInterval;
     const clearIntervalImpl = typeof deps.clearInterval === 'function' ? deps.clearInterval : clearInterval;
     const setTimeoutImpl = typeof deps.setTimeout === 'function' ? deps.setTimeout : setTimeout;

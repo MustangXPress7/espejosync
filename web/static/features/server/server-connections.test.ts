@@ -12,6 +12,15 @@
  * showAddServerModal opening the flow.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+// 24.14-06 (etapa 1b): ui/modal.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like the sync suites.
+vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-06 (etapa 1b): features/projects/detail.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like other suites.
+vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+// 24.14-06 (etapa 1b): core/join-utils.js carries TS syntax in a .js file; reached via the new
+// server-actions import edge, so stub it like the other TS-in-.js modules.
+vi.mock('../../core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 import {
     setServerMode,
     syncServerMode,
@@ -303,7 +312,7 @@ describe('24.11-02 setupServerPathPicker', () => {
         expect(state.browsePickerState['no-such-input']).toBeUndefined();
 
         const input = document.getElementById('path-field') as HTMLInputElement;
-        expect(() => setupServerPathPicker('path-field', 'l', 'm', undefined, { browsePickerState: {} } as never)).toThrow(TypeError);
+        expect(() => setupServerPathPicker('path-field', 'l', 'm', undefined, { browsePickerState: {}, refreshBrowseSuggestions: undefined } as never)).toThrow(TypeError);
         expect(input.dataset.pickerWired).toBeUndefined();
     });
 });

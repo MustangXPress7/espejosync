@@ -12,6 +12,15 @@
  * join-mode-check.test.ts (verified, not duplicated).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+// 24.14-06 (etapa 1b): ui/modal.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like the sync suites.
+vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-06 (etapa 1b): features/projects/detail.js carries TS syntax in a .js file; the new
+// owner-import edges reach it under vitest, so stub it like other suites.
+vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+// 24.14-06 (etapa 1b): core/join-utils.js carries TS syntax in a .js file; reached via the new
+// server-actions import edge, so stub it like the other TS-in-.js modules.
+vi.mock('../../core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 import {
     renderServerDashboardState,
     toggleClientSurfaces,
@@ -444,8 +453,8 @@ describe('24.11-01 renderConnectionBlocks / renderConnectionBlocksState', () => 
     it('WR-03: a partial bag fails fast with TypeError before painting anything', () => {
         const line = document.getElementById('conn-progress-remote-7') as HTMLElement;
 
-        expect(() => renderConnectionBlocksState({ '7': { phase: 'push' } }, {})).toThrow(TypeError);
-        expect(() => renderConnectionBlocks([{ id: 7 }], { getTransferState: () => ({}) } as never)).toThrow(TypeError);
+        expect(() => renderConnectionBlocksState({ '7': { phase: 'push' } }, { formatBytes: undefined } as never)).toThrow(TypeError);
+        expect(() => renderConnectionBlocks([{ id: 7 }], { getTransferState: undefined } as never)).toThrow(TypeError);
         expect(line.textContent).toBe('Sin actividad');
     });
 });

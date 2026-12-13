@@ -16,8 +16,7 @@ import { humanSize, trackBackgroundSync, transferStore, renderTransferPanelState
 import { pendingSharesStore } from './shares-store.js';
 import { outgoingStatusChanges } from './pending-invites.js';
 import { refreshPendingState } from './inbox-parking.js';
-import { setupServerPathPicker as _setupServerPathPicker } from '../server/server-connections.js';
-function setupServerPathPicker(a,b,c,d){ return _setupServerPathPicker(a,b,c,d,pickerDeps()); }
+import { setupServerPathPicker } from '../server/server-connections.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
 
@@ -33,9 +32,6 @@ export function initSyncActions(){
   document.addEventListener('espejo:load-incoming-shares', () => { loadIncomingShares().catch(() => {}); });
 }
 
-// 24.14-06 etapa 1a transitional: server-connections keeps its bag until 1b;
-// the picker wiring passes the two members it required (removed in 1b).
-function pickerDeps(){ return { browsePickerState, refreshBrowseSuggestions }; }
 
 export function showConflictModal(changeId, projectId, path, size, hash) {
     const overlay = document.createElement('div');
@@ -658,8 +654,8 @@ export async function removeRemoteProject(id) {
 
 
 
-// 23.4: sendToServer — body in server-share.js (24.11-03); 1-line
-// delegations over serverShareDeps(). pollForServerAcceptAndSync lives
+// 23.4: sendToServer — body in server-share.js (24.11-03), called
+// directly since 24.14-06. pollForServerAcceptAndSync lives
 // only in the module: its only caller (confirmSendToServer) moved with it
 // (INV-18).
 let lastIncomingSharesPayload = null;

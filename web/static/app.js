@@ -127,6 +127,8 @@ import { setupFileExplorer, filesLoadDir } from './features/files/files.js';
 import { initFilesActions } from './features/files/files-actions.js';
 import { initSyncActions, loadIncomingShares, acceptShare, rejectShare, pollAcceptPullProgress, resolveOwnerConflict, changeRemoteLocation, downloadIncoming, removeRemoteProject, showAcceptShareModal } from './features/sync/sync-actions.js';
 import { initMembersTrash } from './features/sync/members-trash.js';
+import { initServerActions } from './features/server/server-actions.js';
+import { initUiMiscActions, loadIdentityCard, loadAcercaDe, mountAppExtensionRulesSetting } from './features/ui/ui-misc-actions.js';
 // 24.14-03: projects/tabs/dashboard bodies live in projects-dashboard.js;
 // the shell imports the few it still coordinates with (dashboard reloads,
 // members sidebar, capability helpers for the server bags) — never the
@@ -147,7 +149,7 @@ import { initNetworkActions } from './features/network/network-actions.js';
 // D-24.10-02: profile modal + mobile user menu + dialog-close helpers live in
 // app-modals.js. Pure DOM helpers are imported under their original names;
 // the stateful one (showProfileModal) arrives _-prefixed and is exposed
-// through the modalsDeps() wrapper further down. updateUserDisplay lived
+// through the owner-import wiring() wrapper further down. updateUserDisplay lived
 // here until 24.10-04 relocated it to auth-session.js (single home).
 // handleDialogBackdropClick/handleMobileUserMenuClose/getCurrentUserName
 // have no app.js caller and live only in the module (INV-18).
@@ -155,20 +157,20 @@ import { initNetworkActions } from './features/network/network-actions.js';
 // showCreateProjectModal, markProjectStorageExists (pure, original name),
 // showInviteToProjectModal, showServerShareModal, renderInviteLinkModal
 // and the RemotePurgeModal object arrive _-prefixed and are exposed through
-// the modalsDeps() wrappers further down. setupProjectStoragePicker has
+// the owner-import wiring() wrappers further down. setupProjectStoragePicker has
 // no wrapper: its only caller (showCreateProjectModal) moved with it, so
 // it lives only in the module (INV-18).
 import {
     bindDialogClose,
     toggleMobileUserMenu,
     closeMobileUserMenu,
-    showProfileModal as _showProfileModal,
-    showCreateProjectModal as _showCreateProjectModal,
+    showProfileModal,
+    showCreateProjectModal,
     markProjectStorageExists,
-    showInviteToProjectModal as _showInviteToProjectModal,
-    showServerShareModal as _showServerShareModal,
-    renderInviteLinkModal as _renderInviteLinkModal,
-    RemotePurgeModal as _RemotePurgeModal,
+    showInviteToProjectModal,
+    showServerShareModal,
+    renderInviteLinkModal,
+    RemotePurgeModal,
 } from './features/ui/app-modals.js';
 // 24.14-04: auth/session bodies live in auth-session.js — checkAuth and
 // updateUserDisplay are imported under their original names (lock/logout
@@ -182,54 +184,54 @@ export { parseContactLink } from './features/users/contact-link.js';
 // D-24.10-03: server dashboard/panel helpers live in server-dashboard.js.
 // renderServerDashboardState is pure DOM and imported under its original
 // name; the stateful ones arrive _-prefixed and are exposed through the
-// serverDashboardDeps() wrappers further down. toggleClientSurfaces has no
+// owner-import wiring() wrappers further down. toggleClientSurfaces has no
 // app.js caller (only updateServerModeUI's body called it, now in the
 // module) and lives only there (INV-18). decideJoinMode was already in
 // join-mode-check.js and is not duplicated here.
 import {
     renderServerDashboardState,
-    updateServerModeUI as _updateServerModeUI,
-    serverPanelForbidden as _serverPanelForbidden,
-    serverPanelAllowed as _serverPanelAllowed,
-    loadServerDashboard as _loadServerDashboard,
-    loadServerDataFolder as _loadServerDataFolder,
-    renderConnectionBlocks as _renderConnectionBlocks,
-    renderConnectionBlocksState as _renderConnectionBlocksState,
+    updateServerModeUI,
+    serverPanelForbidden,
+    serverPanelAllowed,
+    loadServerDashboard,
+    loadServerDataFolder,
+    renderConnectionBlocks,
+    renderConnectionBlocksState,
 } from './features/server/server-dashboard.js';
 // 24.11-02: server mode plumbing + add-server-by-link live in
 // server-connections.js. The _-prefixed functions are exposed through the
-// serverConnectionsDeps() wrappers further down (original signatures for
+// owner-import wiring() wrappers further down (original signatures for
 // window.*, data-action and boot). encodeBase64Url/decodeBase64Url and
 // SERVER_SHARE_PREFIX moved there with parseServerShareLink (single home)
 // and are imported back for the staying parseContactLink/generate* bodies;
 // encode/decode are re-exported so dist/app.js keeps exporting them.
 import {
-    setServerMode as _setServerMode,
-    syncServerMode as _syncServerMode,
-    probeServerHealth as _probeServerHealth,
-    setupServerPathPicker as _setupServerPathPicker,
-    showAddServerModal as _showAddServerModal,
-    addServerFromLink as _addServerFromLink,
+    setServerMode,
+    syncServerMode,
+    probeServerHealth,
+    setupServerPathPicker,
+    showAddServerModal,
+    addServerFromLink,
     encodeBase64Url, decodeBase64Url, SERVER_SHARE_PREFIX,
 } from './features/server/server-connections.js';
 export { encodeBase64Url, decodeBase64Url };
 // 24.11-03: project share-to-server + send-to-server flows live in
 // server-share.js. The _-prefixed functions are exposed through the
-// serverShareDeps() wrappers further down (original signatures for
+// owner-import wiring() wrappers further down (original signatures for
 // window.*, data-action and inline onclick strings).
 // sendToServerFromProjectTab (no caller anywhere) and
 // pollForServerAcceptAndSync (only caller confirmSendToServer moved with
 // it) have no wrapper and live only in the module (INV-18).
 import {
-    updateProjectServerToggle as _updateProjectServerToggle,
-    revokeFromServer as _revokeFromServer,
-    refreshOpenProjectServerToggles as _refreshOpenProjectServerToggles,
-    toggleServerShareOptIn as _toggleServerShareOptIn,
-    generateServerShareLink as _generateServerShareLink,
-    copyServerShareLink as _copyServerShareLink,
-    sendToServer as _sendToServer,
-    closeSendToServerModal as _closeSendToServerModal,
-    confirmSendToServer as _confirmSendToServer,
+    updateProjectServerToggle,
+    revokeFromServer,
+    refreshOpenProjectServerToggles,
+    toggleServerShareOptIn,
+    generateServerShareLink,
+    copyServerShareLink,
+    sendToServer,
+    closeSendToServerModal,
+    confirmSendToServer,
 } from './features/server/server-share.js';
 // 22.12-07 (G-22.12-1-4 part 4a): the card general-invite contract lives
 // in its own pure module (DID-plus-address body, truthful toast decision);
@@ -255,9 +257,6 @@ import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml } from './featu
 // 23.17-05: static view fragments are mounted before the first switchTab.
 import { loadViews, bindActions } from './core/view-loader.js';
 
-// D-14/B6: one honest state for a node without a live authority signal. A
-// change waits in the custodian's parking; no toast claims it was applied.
-const AUTHORITY_NO_SIGNAL_TEXT = 'autoridad sin señal — cambios en parking';
 
 let projects = [];
 let activityStaleTimer = null;
@@ -270,133 +269,7 @@ let activityStaleTimer = null;
 
 
 // D-24.10-02: profile modal lives in features/ui/app-modals.js. app.js
-// keeps only coordination: the modalsDeps() bag (built at call time so
-// currentUser stays live) plus the showProfileModal wrapper preserving
-// its original signature. No modal/menu logic remains here (INV-18).
-// (updateUserDisplay moved to auth-session.js in 24.10-04.)
-function modalsDeps() {
-    return {
-        getCurrentUser: () => currentUser,
-        trapFocus,
-        fetchIdentity,
-        // D-24.10-05: project/remote modal seams (same bag, same module).
-        // getCurrentProject stays a live getter so currentProject writes
-        // after bag construction are visible, like getCurrentUser above.
-        getCurrentProject: () => currentProject,
-        resetInviteKnownMember,
-        refreshProjectStorageSuggestions,
-        escapeHtml,
-        releaseFocusTrap,
-    };
-}
 
-function showProfileModal() { return _showProfileModal(modalsDeps()); }
-
-// D-24.10-05: project/remote modals live in features/ui/app-modals.js.
-// app.js keeps only coordination: the modalsDeps() bag above (built at
-// call time) plus thin wrappers preserving the original signatures used
-// by inline onclick handlers, window.* and internal callers. No
-// project-modal logic remains here (INV-18). RemotePurgeModal is an
-// object in both places: the adapter only appends the bag to show().
-function showCreateProjectModal() { return _showCreateProjectModal(modalsDeps()); }
-
-function showServerShareModal() { return _showServerShareModal(modalsDeps()); }
-
-async function showInviteToProjectModal() { return _showInviteToProjectModal(modalsDeps()); }
-
-function renderInviteLinkModal(invite) { return _renderInviteLinkModal(invite, modalsDeps()); }
-
-const RemotePurgeModal = {
-    show: (projectName, localPath, rows) => _RemotePurgeModal.show(projectName, localPath, rows, modalsDeps()),
-};
-
-async function updateProfile() {
-    const name = document.getElementById('profile-name').value.trim();
-    if (!name) return;
-    try {
-        const resp = await apiRaw('/api/user/profile/update', {
-            method: 'PUT',
-            body: JSON.stringify({ display_name: name }),
-        });
-        if (resp.ok) {
-            currentUser.display_name = name;
-            updateUserDisplay();
-            closeModal('profile-modal');
-            loadIdentityCard();
-        }
-    } catch (e) {}
-}
-
-// 22.8-05 R11: identity card in the "General" settings section. The token is
-// the device's DID (did:ed25519:...) served by GET /api/identity; the visible
-// name is stored per-user. Renaming MUST NOT change the token — the e2e
-// (settings.spec.ts "identidad") proves it by reading the token before and
-// after a rename.
-let cachedIdentity = null;
-async function fetchIdentity() {
-    try {
-        const resp = await apiRaw('/api/identity');
-        if (!resp.ok) return null;
-        cachedIdentity = await resp.json();
-        return cachedIdentity;
-    } catch (e) {
-        return cachedIdentity;
-    }
-}
-
-async function loadIdentityCard() {
-    const nameEl = document.getElementById('identity-display-name');
-    const tokenEl = document.getElementById('identity-token');
-    if (nameEl) {
-        nameEl.textContent = currentUser ? (currentUser.display_name || currentUser.username || '---') : '---';
-    }
-    const identity = await fetchIdentity();
-    if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : '';
-}
-
-// D-31: the credential is copied from the input value through the single
-// canonical copier. No direct clipboard API and no token in a toast.
-async function copyIdentityToken(ev) {
-    // CR-01: #identity-token is mounted at boot but stays empty until the
-    // Conexión tab loads. Resolve the clicked button's own field first, then
-    // the first NON-EMPTY credential field, then the identity endpoint. This
-    // keeps the "Mi Perfil" Copiar button honest on a fresh session (INV-12/13).
-    const group = ev && ev.target && ev.target.closest ? ev.target.closest('.form-group, .net-status-detail') : null;
-    const sibling = group && group.querySelector('input[id$="-identity-token"], #identity-token');
-    const candidates = [sibling, document.getElementById('identity-token'), document.getElementById('profile-identity-token')];
-    let token = '';
-    for (const candidate of candidates) {
-        if (candidate && candidate.value) { token = candidate.value; break; }
-    }
-    if (!token) token = ((await fetchIdentity()) || {}).user_id || '';
-    if (!token) { showToast('Token de identidad no disponible', 'warning'); return; }
-    copyToClipboard(token)
-        .then(() => showToast('Token de identidad copiado', 'success'))
-        .catch(() => showToast('No se pudo copiar el token', 'error'));
-}
-
-async function getCurrentUserDID() {
-    const identity = await fetchIdentity();
-    return identity && identity.user_id ? identity.user_id : '';
-}
-
-// 22.8-05 R10: "Acerca de" section fed by GET /api/version (real build
-// metadata, never invented — the e2e compares it against the API response).
-async function loadAcercaDe() {
-    const versionEl = document.getElementById('acerca-version');
-    const buildEl = document.getElementById('acerca-build-date');
-    const commitEl = document.getElementById('acerca-commit');
-    if (!versionEl || !buildEl || !commitEl) return;
-    try {
-        const resp = await apiRaw('/api/version');
-        const data = await resp.json();
-        versionEl.textContent = data.version || '---';
-        buildEl.textContent = data.build_date && data.build_date !== 'unknown' ? data.build_date : '—';
-        commitEl.textContent = data.commit && data.commit !== 'none' ? data.commit : '—';
-    } catch (e) {
-        versionEl.textContent = '---';
-    }
-}
 
 
 // ============ Backend Readiness Polling (29-gap-04, hardened 22.7-08) ============
@@ -531,10 +404,6 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         toggleMobileUserMenu();
     }],
-    ["act_1", function invoke_showProfileModal_1(ev) {
-        const _this = ev && ev.target;
-        showProfileModal(); closeMobileUserMenu();
-    }],
     ["act_3", function invoke_closeMobileUserMenu_3(ev) {
         const _this = ev && ev.target;
         closeMobileUserMenu();
@@ -547,180 +416,16 @@ const DOM_ACTIONS = new Map([
         const _this = ev && ev.target;
         closeDropdown('new-project-dropdown');showCreateProjectModal();
     }],
-    ["act_8", function invoke_closeDropdown_8(ev) {
-        const _this = ev && ev.target;
-        closeDropdown('new-project-dropdown');showJoinProjectModal();
-    }],
-    ["act_9", function invoke_closeDropdown_9(ev) {
-        const _this = ev && ev.target;
-        closeDropdown('new-project-dropdown');showAddServerModal();
-    }],
-    ["act_11", function invoke_openAlertsPanel_11(ev) {
-        const _this = ev && ev.target;
-        openAlertsPanel();
-    }],
     ["act_12", function invoke_openPendingPanel_12(ev) {
         const _this = ev && ev.target;
         openPendingPanel();
-    }],
-    ["act_14", function invoke_showProfileModal_14(ev) {
-        const _this = ev && ev.target;
-        showProfileModal();
-    }],
-    ["act_16", function invoke_loadServerDashboard_16(ev) {
-        const _this = ev && ev.target;
-        loadServerDashboard();
     }],
     ["act_17", function invoke_loadPendingInboxPanel_17(ev) {
         const _this = ev && ev.target;
         loadPendingInboxPanel();
     }],
-    ["act_18", function invoke_pickDataFolder_18(ev) {
-        const _this = ev && ev.target;
-        pickDataFolder();
-    }],
-    ["act_19", function invoke_saveDataFolder_19(ev) {
-        const _this = ev && ev.target;
-        saveDataFolder();
-    }],
-    ["act_20", function invoke_showServerShareModal_20(ev) {
-        const _this = ev && ev.target;
-        showServerShareModal();
-    }],
-    ["act_22", function invoke_setSyncToastSilencedTogg_22(ev) {
-        const _this = ev && ev.target;
-        setSyncToastSilencedToggle(_this.checked);
-    }],
-    ["act_autostart_toggle", function invoke_setAutostartToggle(ev) {
-        const _this = ev && ev.target;
-        setAutostartToggle(_this.checked);
-    }],
-    ["act_autosync_interval_slide", function invoke_setAutoSyncIntervalSlide(ev) {
-        const _this = ev && ev.target;
-        setAutoSyncInterval(parseInt(_this.value, 10));
-    }],
-    ["act_23", function invoke_copyIdentityToken_23(ev) {
-        const _this = ev && ev.target;
-        copyIdentityToken(ev);
-    }],
-    ["act_25", function invoke_changeAlertsFilter_25(ev) {
-        const _this = ev && ev.target;
-        changeAlertsFilter(_this.value);
-    }],
-    ["act_50", function invoke_setServerMode_50(ev) {
-        const _this = ev && ev.target;
-        setServerMode(_this.checked);
-    }],
-    ["act_51", function invoke_resetInstance_51(ev) {
-        const _this = ev && ev.target;
-        resetInstance();
-    }],
-    ["act_59", function invoke_activityMarkAllSeen_59(ev) {
-        const _this = ev && ev.target;
-        activityMarkAllSeen();
-    }],
-    ["act_62", function invoke_closeModal_62(ev) {
-        const _this = ev && ev.target;
-        closeModal('share-modal');
-    }],
-    ["act_63", function invoke_confirmShare_63(ev) {
-        const _this = ev && ev.target;
-        confirmShare();
-    }],
-    ["act_72", function invoke_closeModal_72(ev) {
-        const _this = ev && ev.target;
-        closeModal('accept-share-modal');
-    }],
     
-    ["act_74", function invoke_closeModal_74(ev) {
-        const _this = ev && ev.target;
-        closeModal('profile-modal');
-    }],
-    ["act_75", function invoke_updateProfile_75(ev) {
-        const _this = ev && ev.target;
-        updateProfile();
-    }],
-    ["act_76", function invoke_closeModal_76(ev) {
-        const _this = ev && ev.target;
-        closeModal('create-user-modal');
-    }],
-    ["act_78", function invoke_closeModal_78(ev) {
-        const _this = ev && ev.target;
-        closeModal('create-project-modal');
-    }],
-    ["act_80", function invoke_closeModal_80(ev) {
-        const _this = ev && ev.target;
-        closeModal('join-project-modal');
-    }],
-    ["act_81", function invoke_joinProjectWithToken_81(ev) {
-        const _this = ev && ev.target;
-        joinProjectWithToken();
-    }],
-    ["act_82", function invoke_closeModal_82(ev) {
-        const _this = ev && ev.target;
-        closeModal('add-contact-did-modal');
-    }],
-    ["act_84", function invoke_closeModal_84(ev) {
-        const _this = ev && ev.target;
-        closeModal('add-server-modal');
-    }],
-    ["act_85", function invoke_addServerFromLink_85(ev) {
-        const _this = ev && ev.target;
-        addServerFromLink();
-    }],
-    ["act_86", function invoke_toggleServerShareOptIn_86(ev) {
-        const _this = ev && ev.target;
-        toggleServerShareOptIn(_this.checked);
-    }],
-    ["act_87", function invoke_closeModal_87(ev) {
-        const _this = ev && ev.target;
-        closeModal('server-share-modal');
-    }],
-    ["act_88", function invoke_generateServerShareLink_88(ev) {
-        const _this = ev && ev.target;
-        generateServerShareLink();
-    }],
-    ["act_89", function invoke_copyServerShareLink_89(ev) {
-        const _this = ev && ev.target;
-        copyServerShareLink();
-    }],
-    ["act_91", function invoke_closeModal_91(ev) {
-        const _this = ev && ev.target;
-        closeModal('contact-share-modal');
-    }],
-    ["act_96", function invoke_closeModal_96(ev) {
-        const _this = ev && ev.target;
-        closeModal('invite-project-modal');
-    }],
-    ["act_98", function invoke_closeModal_98(ev) {
-        const _this = ev && ev.target;
-        closeModal('invite-link-modal');
-    }],
-    ["act_100", function invoke_closeModal_100(ev) {
-        const _this = ev && ev.target;
-        closeModal('revoke-member-modal');
-    }],
-    ["act_106", function invoke_closeModal_106(ev) {
-        const _this = ev && ev.target;
-        closeModal('persistent-modal');
-    }],
-    ["act_107", function invoke_closeModal_107(ev) {
-        const _this = ev && ev.target;
-        closeModal('exclusions-modal');
-    }],
-    ["act_108", function invoke_closeModal_108(ev) {
-        const _this = ev && ev.target;
-        closeModal('trash-modal');
-    }],
-    ["act_110", function invoke_closeModal_110(ev) {
-        const _this = ev && ev.target;
-        closeModal('relocate-modal');
-    }],
     
-    ["act_124", function invoke_closeAlertsPanel_124(ev) {
-        const _this = ev && ev.target;
-        closeAlertsPanel();
-    }],
     ["act_127", function invoke_closePendingPanel_127(ev) {
         const _this = ev && ev.target;
         closePendingPanel();
@@ -796,6 +501,8 @@ initUsersActions();
 // stay top-level in transfer-panel-actions.js, verbatim boot timing).
 initTransferActions();
 initSyncActions();
+        initServerActions();
+        initUiMiscActions();
 initMembersTrash();
 // 24.14-05: the close guard installs its beforeunload/pagehide listeners
 // (idempotent; synchronous active-transfer abort on close).
@@ -824,10 +531,6 @@ document.addEventListener('espejo:revoke-from-server', async (ev) => {
     try { await loadDashboard(); } catch (_) { /* best effort */ }
 });
 document.addEventListener('espejo:refresh-server-toggles', () => { try { refreshOpenProjectServerToggles(); } catch (e) { /* best effort */ } });
-document.addEventListener('espejo:open-contact-alerts', (ev) => {
-    const detail = (ev && ev.detail) || {};
-    openContactAlerts(detail.remoteUserId, detail.btnId ? document.getElementById(detail.btnId) : null);
-});
 document.addEventListener('espejo:load-connections-data', () => {
     loadNetwork();
     loadAcercaDe();
@@ -864,324 +567,11 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-// 24.11-02: server mode plumbing + add-server-by-link live in
-// features/server/server-connections.js. app.js keeps only coordination:
-// the serverConnectionsDeps() bag built at call time plus 1-line delegating
-// wrappers preserving every original signature (window.*, data-action
-// act_50/act_85, boot). Decision (24.11-02, lowered in 24.14-03): the mode
-// state (serverMode/serverModeKnown) lives in features/shell/app-state.js;
-// the module writes through the live setters below, so the
-// serverDashboardDeps() getters (WR-01) see a flip on their next call.
-// Required members fail fast
-// in the module with TypeError before any prompt/mutation/fetch (WR-03).
-function serverConnectionsDeps() {
-    return {
-        setServerModeState,
-        setServerModeKnownState,
-        api: apiRaw, showToast,
-        confirm: (msg) => confirm(msg),
-        updateServerModeUI,
-        setSyncToastServerMode,
-        loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced,
-        browsePickerState,
-        refreshBrowseSuggestions,
-        trapFocus, closeModal,
-        ConfirmationModal, loadContacts, loadDashboard,
-        fetchImpl: (url, opts) => fetch(url, opts),
-    };
-}
 
-// 23-Servidor: set server mode toggle (body in server-connections.js)
-async function setServerMode(enabled) { return _setServerMode(enabled, serverConnectionsDeps()); }
 
-// 23.2-06: sync-toast silenced toggle (operator-only endpoint).
-async function loadSyncToastSilenced() {
-    try {
-        const resp = await apiRaw('/api/settings/sync-toast-silenced');
-        if (resp.ok) {
-            const data = await resp.json();
-            const silenced = parseSilencedResponse(data);
-            setSyncToastSilenced(silenced);
-            const toggle = document.getElementById('sync-toast-silenced-toggle');
-            if (toggle) toggle.checked = silenced;
-        }
-    } catch (e) { console.error('[loadSyncToastSilenced]', e); }
-}
-
-async function setSyncToastSilencedToggle(enabled) {
-    try {
-        const resp = await apiRaw('/api/settings/sync-toast-silenced', {
-            method: 'POST',
-            body: JSON.stringify(buildSilencedBody(enabled)),
-        });
-        if (resp.ok) {
-            const data = await resp.json();
-            setSyncToastSilenced(mergeSilencedState(undefined, data));
-        } else {
-            showToast('No se pudo guardar la preferencia', 'error');
-        }
-    } catch (e) {
-        console.error('[setSyncToastSilencedToggle]', e);
-        showToast('No se pudo guardar la preferencia', 'error');
-    }
-}
-
-// 24-02 (Q24-03): HKCU Run autostart, merged into the existing Red settings
-// section. The registry is the source of truth; this only hydrates and mutates
-// it through the authenticated facade, with no second settings surface.
-async function loadAutostartSetting() {
-    const toggle = document.getElementById('autostart-toggle');
-    if (!toggle) return;
-    const hint = document.getElementById('autostart-hint');
-    try {
-        const resp = await apiRaw('/api/settings/autostart');
-        if (!resp.ok) {
-            // Unsupported platform or no permission: never leave a dead control.
-            toggle.checked = false;
-            toggle.disabled = true;
-            if (hint) hint.textContent = 'El arranque automático no está disponible en este equipo.';
-            return;
-        }
-        const data = await resp.json();
-        toggle.disabled = false;
-        toggle.checked = data.enabled === true;
-        if (hint) {
-            hint.textContent = data.enabled
-                ? 'EspejoSync se iniciará al entrar en el sistema, minimizado en la bandeja.'
-                : 'Actívalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.';
-        }
-    } catch (e) {
-        console.error('[loadAutostartSetting]', e);
-        toggle.checked = false;
-        toggle.disabled = true;
-        if (hint) hint.textContent = 'No se pudo consultar el arranque automático.';
-    }
-}
-
-async function setAutostartToggle(enabled) {
-    const toggle = document.getElementById('autostart-toggle');
-    try {
-        const resp = await apiRaw('/api/settings/autostart', {
-            method: 'POST',
-            body: JSON.stringify({ enabled }),
-        });
-        if (!resp.ok) throw new Error('autostart POST rejected');
-        // INV-12: tick the checkbox only after the server acknowledged.
-        if (toggle) toggle.checked = enabled;
-        showToast(enabled ? 'Arranque con el sistema activado' : 'Arranque con el sistema desactivado', 'info');
-    } catch (e) {
-        console.error('[setAutostartToggle]', e);
-        // Revert the browser's optimistic tick and keep the reason visible.
-        if (toggle) toggle.checked = !enabled;
-        showToast('No se pudo cambiar el arranque automático', 'error');
-    }
-}
-
-// Rendimiento del auto-sync: carga y guarda el intervalo (segundos) en settings.
-async function loadAutoSyncIntervalSetting() {
-    const slider = document.getElementById('autosync-interval-slider');
-    const valueEl = document.getElementById('autosync-interval-value');
-    if (!slider || !valueEl) return;
-    try {
-        const resp = await apiRaw('/api/settings/autosync-interval');
-        if (!resp.ok) return;
-        const data = await resp.json();
-        const seconds = Number(data.autosync_interval_seconds) || 5;
-        slider.value = seconds;
-        valueEl.textContent = seconds + 's';
-    } catch (e) {
-        console.error('[loadAutoSyncIntervalSetting]', e);
-    }
-}
-
-async function setAutoSyncInterval(seconds) {
-    const slider = document.getElementById('autosync-interval-slider');
-    const valueEl = document.getElementById('autosync-interval-value');
-    try {
-        const resp = await apiRaw('/api/settings/autosync-interval', {
-            method: 'POST',
-            body: JSON.stringify({ seconds }),
-        });
-        if (!resp.ok) throw new Error('autosync interval POST rejected');
-        const data = await resp.json();
-        const s = Number(data.autosync_interval_seconds) || seconds;
-        if (slider) slider.value = s;
-        if (valueEl) valueEl.textContent = s + 's';
-        showToast('Intervalo de auto-sync: ' + s + 's', 'info');
-    } catch (e) {
-        console.error('[setAutoSyncInterval]', e);
-        showToast('No se pudo guardar el intervalo de auto-sync', 'error');
-    }
-}
-
-// 23.19-10 (owner): el ajuste «Ámbito del filtro persistente/proyecto» se retira.
-// Era redundante: la regla por extensión ya es global y cualquier archivo
-// concreto se puede sobreescribir desde el proyecto, así que no hay un ámbito
-// que elegir. Queda una sola política, sin control en settings.
-
-// 23.19-10 (Task 1): menú de reglas por extensión para toda la aplicación,
-// integrado en la misma sección General del Nodo. Sin pestaña ni modal nuevo.
-let appExtensionRulesController = null;
-
-function mountAppExtensionRulesSetting() {
-    const section = document.getElementById('settings-general');
-    if (!section || document.getElementById('app-extension-rules-block')) return;
-    section.insertAdjacentHTML('beforeend', extensionRulesControlHtml());
-    const root = document.getElementById('app-extension-rules-block');
-    appExtensionRulesController = createExtensionRulesController({
-        root,
-        api: apiRaw,
-        onSaved: () => showToast('Reglas por extensión guardadas.', 'success'),
-        onError: (phase) => showToast(
-            phase === 'invalid'
-                ? 'Extensión no válida. Usa un punto y hasta 15 caracteres.'
-                : phase === 'load'
-                    ? 'No se pudieron cargar las reglas por extensión.'
-                    : 'No se pudieron guardar las reglas por extensión.',
-            'error'),
-    });
-    const add = document.getElementById('app-rule-add');
-    const extInput = document.getElementById('app-rule-ext');
-    const ruleSelect = document.getElementById('app-rule-value');
-    if (add) {
-        add.addEventListener('click', async () => {
-            const result = await appExtensionRulesController.add(extInput?.value, ruleSelect?.value);
-            if (result) {
-                if (extInput) extInput.value = '';
-                renderAppRulesList(result);
-            }
-        });
-    }
-    root?.addEventListener('click', async (event) => {
-        const button = event.target.closest('[data-app-rule-remove]');
-        if (!button) return;
-        const result = await appExtensionRulesController.remove(button.dataset.appRuleRemove);
-        if (result) renderAppRulesList(result);
-    });
-    appExtensionRulesController.load();
-}
-
-function renderAppRulesList(rules) {
-    const list = document.getElementById('app-rules-list');
-    if (!list) return;
-    const labels = { persistent: 'Persistente', project: 'Proyecto' };
-    const entries = Object.keys(rules || {}).sort();
-    list.innerHTML = entries.length
-        ? entries.map(ext => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button></li>`).join('')
-        : '<li class="text-secondary">Sin reglas globales</li>';
-}
-
-// 23.2: reset de instancia (reemplaza toggle reversible)
-async function resetInstance() {
-    const msg = 'Resetear instancia: escribe RESET para confirmar. Se borrarán las copias custodiadas; se conservan las conexiones. Se creará un backup en .espejosync/backup/pre-reset-<ts>.db.';
-    const ok = await ConfirmationModal.show(msg, { title: 'Resetear instancia', confirmText: 'Resetear instancia', variant: 'danger', requireInput: 'RESET' });
-    if (!ok) return false;
-    try {
-        const resp = await apiRaw('/api/server/reset', { method: 'POST', body: JSON.stringify({ confirm: 'RESET' }) });
-        if (resp.ok) {
-            showToast('Instancia reseteada. Reinicia la app para aplicar.', 'success');
-            setTimeout(() => { try { location.reload(); } catch (e) {} }, 1500);
-        } else {
-            showToast('No se pudo resetear la instancia. Comprueba la conexión y vuelve a intentarlo.', 'error');
-        }
-    } catch (e) {
-        console.error('[resetInstance] Error:', e);
-        showToast('No se pudo resetear la instancia. Comprueba la conexión y vuelve a intentarlo.', 'error');
-    }
-    return false;
-}
-
-// D-24.10-03: updateServerModeUI / toggleClientSurfaces /
-// renderServerDashboardState live in features/server/server-dashboard.js.
-// app.js keeps only coordination: the serverDashboardDeps() bag (built at
-// call time so serverMode/serverModeKnown stay live) plus a thin wrapper
-// preserving the zero-arg signature used by setServerMode/syncServerMode.
-// renderServerDashboardState is imported under its original name (pure DOM);
-// toggleClientSurfaces has no app.js caller and lives only in the module.
-// No server-dashboard logic remains here (INV-18).
-// 24.11-01: the bag also carries every seam the moved dashboard loaders and
-// connection blocks need. Mutable app.js state crosses ONLY through live
-// getters (WR-01 - never a by-value snapshot, so a runtime setServerMode flip
-// is seen on the next call); pure helpers and app.js actions cross by
-// reference. Required members fail fast in the module (WR-03).
-function serverDashboardDeps() {
-    return {
-        getServerMode: () => serverMode,
-        getServerModeKnown: () => serverModeKnown,
-        getOutgoingContactInvites: () => outgoingContactInvites,
-        getLastContactsCache: () => lastContactsCache,
-        getPendingSharesState: () => pendingSharesStore.state,
-        getTransferState: () => transferStore.state,
-        loadServerDashboard,
-        api: apiRaw, escapeHtml, shortContactURL, shortContactDID, formatBytes,
-        PRESENCE_WINDOW_MS,
-        displayContactName, contactStateLabel, contactTypeLabel,
-        contactDetailStateLabel, isAcceptedContact,
-        buildCollaboratorModel, renderSharedProjects,
-        hasActiveInlineEdit, captureDashboardDetails, restoreDashboardDetails,
-        renderConnectionPresence,
-        dejarDeAlojar, forzarSync, inviteContact, showCollaboratorLogs,
-        deleteContactMutual, loadPendingInboxPanel, startInboxPolling,
-        renderPendingSharesInConexiones, renderPendingProjectShares,
-        hubCapacityReason, renderCapacityWarning, setFieldErrorState,
-    };
-}
-
-function updateServerModeUI() { return _updateServerModeUI(serverDashboardDeps()); }
-
-// 24.11-01: 1-line delegations preserve every original signature (inline
-// onclick, data-action act_16, store subscriber, refreshPendingState callers)
-// while the bodies live only in server-dashboard.js (INV-18). The in-flight
-// flags (former serverDashboardLoading/serverDashboardPending) moved with
-// loadServerDashboard into the module, where their only users now live.
-async function loadServerDashboard() { return _loadServerDashboard(serverDashboardDeps()); }
-
-async function loadServerDataFolder() { return _loadServerDataFolder(serverDashboardDeps()); }
-
-function renderConnectionBlocks(remoteProjects) { return _renderConnectionBlocks(remoteProjects, serverDashboardDeps()); }
-
-function renderConnectionBlocksState(state) { return _renderConnectionBlocksState(state, serverDashboardDeps()); }
-
-// B7: el panel de servidor pertenece solo a un nodo custodio. `dataset.serverMode`
-// es la verdad publicada por syncServerMode; antes de resolver el rol tampoco se
-// publica el panel. Ninguna ruta de invitación/reintento puede saltarse este gate.
-// D-24.10-03 (T-24.10-03): the predicates live in server-dashboard.js; these
-// wrappers preserve the zero-arg signatures loadServerDashboard calls and pass
-// the gate state live via serverDashboardDeps() — the gate itself is unchanged.
-function serverPanelForbidden() { return _serverPanelForbidden(serverDashboardDeps()); }
-
-function serverPanelAllowed() { return _serverPanelAllowed(serverDashboardDeps()); }
-
-// 23-Servidor: populate the server-mode dashboard (projects, contacts,
-// integrity). Body moved VERBATIM to server-dashboard.js (24.11-01), where it
-// composes serverPanelForbidden/serverPanelAllowed internally; the 1-line
-// loadServerDashboard() delegation over serverDashboardDeps() sits above.
-        // (projects rendering moved with the body - see server-dashboard.js)
-        // (contacts fetch + collaborator model moved with the body)
         // (collaborator rows rendering moved with the body)
         // (user rows, wiring, integrity and finalize tail moved with the body)
 
-// 23.17-03: keep a field's ARIA state in sync with the real error shown in its
-// description container. Messages are written with textContent only; never
-// interpolate HTML into the error box. aria-invalid is set to false when the
-// error clears, so a field is never marked invalid before validation.
-function setFieldErrorState(inputId, errorId, message) {
-    const input = document.getElementById(inputId);
-    const errorBox = document.getElementById(errorId);
-    const hasError = Boolean(message);
-    if (errorBox) {
-        errorBox.textContent = hasError ? message : '';
-        errorBox.style.display = hasError ? '' : 'none';
-    }
-    if (!input) return;
-    if (hasError) {
-        input.setAttribute('aria-invalid', 'true');
-        input.setAttribute('aria-describedby', errorId);
-    } else {
-        input.setAttribute('aria-invalid', 'false');
-        input.removeAttribute('aria-describedby');
-    }
-}
 
 // D-13/D-28: the hub is the only source of the capacity reason. It may arrive
 // in the data-folder payload or the decision matrix; the operator-only capacity
@@ -1202,87 +592,7 @@ function setFieldErrorState(inputId, errorId, message) {
 
 
 
-// 23.2: data folder pill (server mode) — body moved to server-dashboard.js
-// (24.11-01); the 1-line loadServerDataFolder() delegation over
-// serverDashboardDeps() lives with the other dashboard wrappers above.
 
-async function pickDataFolder() {
-    // Try native OS picker first.
-    try {
-        const resp = await apiRaw('/api/server/pick-folder');
-        if (resp && resp.ok) {
-            const d = await resp.json();
-            if (d && d.path) {
-                const input = document.getElementById('data-folder-path');
-                if (input) { input.value = d.path; input.title = d.path; }
-                loadServerDataFolder();
-                return;
-            }
-        }
-        if (resp && resp.status === 204) {
-            return; // cancelled
-        }
-    } catch (e) {
-        console.warn('[pickDataFolder] native picker unavailable, fallback', e);
-    }
-    // Fallback to web picker
-    try {
-        const selected = await FileBrowserModal.show('/');
-        if (selected) {
-            const input = document.getElementById('data-folder-path');
-            if (input) { input.value = selected; input.title = selected; }
-            loadServerDataFolder();
-        }
-    } catch (e) { console.error('[pickDataFolder] fallback failed', e); }
-}
-
-async function saveDataFolder() {
-    const input = document.getElementById('data-folder-path');
-    const newPath = input ? input.value.trim() : '';
-    if (!newPath) { showToast('Indica una carpeta de datos', 'warning'); return; }
-    let confirmOverwrite = false;
-    // Attempt move; handle 409 conflict by confirming overwrite.
-    const doMove = async (overwrite) => {
-        const btn = null;
-        const resp = await apiRaw('/api/server/data-folder/move', {
-            method: 'POST',
-            body: JSON.stringify({ new_path: newPath, confirm_overwrite: overwrite }),
-        });
-        return resp;
-    };
-    try {
-        let resp = await doMove(false);
-        if (resp && resp.status === 409) {
-            const ok = await ConfirmationModal.show('Se moverán los datos a la nueva carpeta. La carpeta destino debe estar vacía o confirmar sobrescritura.', {
-                title: 'Mover datos',
-                confirmText: 'Mover datos',
-                variant: 'danger',
-            });
-            if (!ok) return;
-            confirmOverwrite = true;
-            resp = await doMove(true);
-        }
-        if (resp && resp.ok) {
-            const d = await resp.json().catch(() => ({}));
-            showToast('Reinicia la app para aplicar', 'success');
-            setTimeout(() => { try { location.reload(); } catch (e) {} }, 1500);
-        } else {
-            let msg = 'No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.';
-            try { const d = await resp.json(); if (d && d.error) msg = d.error; } catch (e) {}
-            setFieldErrorState('data-folder-path', 'data-folder-error', msg);
-            showToast(msg, 'error');
-        }
-    } catch (e) {
-        console.error('[saveDataFolder]', e);
-        showToast('No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.', 'error');
-    }
-}
-
-// 23.1-02 (D-04): server_mode manda en el arranque y en la vista Conexión —
-// única fuente que sincroniza serverMode con el backend y repinta la UI.
-// Body in server-connections.js (24.11-02); 1-line delegation over
-// serverConnectionsDeps() (mode state writes cross via live setters).
-async function syncServerMode() { return _syncServerMode(serverConnectionsDeps()); }
 
 // D-24.9-01/08 (tracer): the cohesive inbox/parking block now lives in
 // features/sync/inbox-parking.js. app.js keeps only coordination: thin wrappers
@@ -1367,52 +677,7 @@ function setupNavigation() {
 // beside the field. The server re-checks exists+isdir fail-closed on save —
 // the field value is never trusted.
 // D-24.10-05: showCreateProjectModal/setupProjectStoragePicker/
-// markProjectStorageExists live in features/ui/app-modals.js (mark is
-// imported above under its original name). Only the suggestion refresh
-// stays here, with its AbortController state; the picker wiring crosses
-// to it through the modalsDeps() bag.
-let projectStorageBrowseCtl = null;
 
-async function refreshProjectStorageSuggestions() {
-    const input = document.getElementById('project-storage');
-    const list = document.getElementById('project-storage-list');
-    if (!input || !list) return;
-    const value = input.value;
-    if (projectStorageBrowseCtl) projectStorageBrowseCtl.abort();
-    projectStorageBrowseCtl = new AbortController();
-    try {
-        const resp = await apiRaw('/api/browse?current=' + encodeURIComponent(value), { signal: projectStorageBrowseCtl.signal });
-        if (!resp.ok) { markProjectStorageExists(false); return; }
-        const data = await resp.json();
-        list.innerHTML = (data.directories || []).map(d =>
-            `<option value="${escapeHtml(d.path)}">`).join('');
-        markProjectStorageExists(!!data.exists);
-    } catch (e) {
-        if (e && e.name === 'AbortError') return; // superseded flight, stay silent
-        markProjectStorageExists(false);
-    }
-}
-
-function showJoinProjectModal() {
-    const modal = document.getElementById('join-project-modal');
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
-    document.getElementById('join-token').value = '';
-    document.getElementById('join-local').value = '';
-    // INV-12/13: every fresh opening starts from a usable "Unirse" control,
-    // even if a previous attempt left "Uniéndose"/disabled behind (second
-    // remote project in the same login must not inherit a stuck state).
-    setJoinSubmitting(false);
-    // 22.11-05 (D-09/D-10/D-12 rollout): join folder is a server-validated
-    // text+datalist field now (no Examinar button).
-    if (typeof setupServerPathPicker === 'function') {
-        setupServerPathPicker('join-local', 'join-local-list', 'join-local-mark');
-        markBrowsePath('join-local-mark', null, false);
-    }
-    document.getElementById('join-token').focus();
-}
 
 // 22.11-05 (D-09/D-10/D-12 rollout): generic server-validated path picker —
 // plain text input + native datalist fed by GET /api/browse?current=, 180ms
@@ -1423,314 +688,12 @@ function showJoinProjectModal() {
 // closes), so allowMissing renders the mark informational and the save goes
 // through the relocate flag (containment still enforced server-side).
 
-// 24.11-02: wiring body in server-connections.js; browsePickerState (by
-// reference) and refreshBrowseSuggestions cross via serverConnectionsDeps().
-function setupServerPathPicker(inputId, listId, markId, opts) { return _setupServerPathPicker(inputId, listId, markId, opts, serverConnectionsDeps()); }
 
 
 
-// 22.11-05 (D-12): the native folder pickers are gone — every location
-// field is a server-validated text+datalist field (setupServerPathPicker).
-// The text rules and the server re-checks it fail-closed on save.
-
-// owner 2026-11-29: el alta con propietario dormido tarda decenas de segundos
-// (probe de salud, proxy, reintentos de túnel). El botón muestra el estado real
-// mientras tanto y se restaura siempre, incluso si la petición falla.
-function setJoinSubmitting(active) {
-    const button = document.getElementById('join-submit');
-    if (!button) return;
-    button.disabled = !!active;
-    button.setAttribute('aria-busy', active ? 'true' : 'false');
-    button.textContent = active ? 'Uniéndose' : 'Unirse';
-}
-
-async function joinProjectWithToken() {
-    setJoinSubmitting(true);
-    try {
-        return await performJoinProjectWithToken();
-    } finally {
-        setJoinSubmitting(false);
-    }
-}
-
-async function performJoinProjectWithToken() {
-    const token = extractJoinToken(document.getElementById('join-token').value);
-    if (!token) { showToast('Introduce el token de invitación', 'warning'); return; }
-
-    const payload = decodeJoinToken(token);
-    const baseUrl = payload?.server_url || window.location.origin;
-    const localPath = document.getElementById('join-local').value.trim();
-
-    if (payload?.server_url && /localhost|127\.0\.0\.1/.test(payload.server_url)) {
-        showToast('El token apunta a una URL local (localhost). El token se generó antes de configurar el acceso y no funcionará. Pide al propietario que genere un token nuevo con el túnel activo.', 'warning');
-    }
-
-    // 23.2-06/23.2-09 (G4): decide join/block by payload+server_mode (only block without project_id)
-    if (payload?.server_url && baseUrl !== window.location.origin) {
-        const targetHealth = await probeServerHealth(baseUrl);
-        const decision = decideJoinMode(payload, targetHealth);
-        if (decision.message) {
-            showToast(decision.message, decision.level || 'warning');
-        }
-        if (!decision.allow) {
-            return;
-        }
-    }
-
-    // 23.18-15 (INV-14): the transport is chosen by the backend from the signed
-    // invite; the browser only forwards the signed address and persists the
-    // custodian's triple. No transport selector exists in this modal.
-    // Unirse a OTRA instancia (el propietario) se hace SIEMPRE a través del
-    // proxy local de esta instancia: el navegador no puede fiarse de alcanzar
-    // server_url directamente (UI servida en https con enlace http = mixed
-    // content, túnel inalcanzable desde el navegador, certificado...). El
-    // proxy enruta vía tailcat cuando el token trae tc_addr, o por red
-    // directa si no — una única invitación, una única vía de unión.
-    const proxyJoin = !!payload?.server_url && baseUrl !== window.location.origin;
-
-    if (proxyJoin) {
-        if (!localPath) { showToast('Debes indicar una carpeta local donde guardar la copia del proyecto.', 'warning'); return; }
-        try {
-            const resp = await apiRaw('/api/remote-projects/preview-join', {
-                method: 'POST',
-                body: JSON.stringify({ token, tc_addr: payload.tc_addr || '', tc_port: payload.tc_port || 0, server_url: payload.server_url || baseUrl }),
-            });
-            if (!resp.ok) {
-                const body = await resp.json().catch(() => ({}));
-                showToast('No se pudo unir al proyecto: ' + (body.error || resp.status), 'error');
-                return;
-            }
-            const data = await resp.json();
-            closeModal('join-project-modal');
-            const pwInfo = data.password ? ' (usuario: ' + data.username + ', password: ' + data.password + ')' : '';
-            showToast('Proyecto añadido a tu espacio de trabajo' + pwInfo + (payload.tc_addr ? ' (vía Tailcat)' : ''), 'success');
-            const saveResp = await apiRaw('/api/remote-projects', {
-                method: 'POST',
-                body: JSON.stringify({
-                    // 23.18-15 (G-23.18-1): preview-join already resolved the
-                    // coherent custodian triple. Prefer it over any token value
-                    // so the owner's identity is never stored as the remote
-                    // address; the signed custodian_* claims are the fallback.
-                    server_url: data.server_url || payload.custodian_url || payload.server_url || baseUrl,
-                    project_id: data.project_id,
-                    // 22.6-B3: fall back to the invite's own name before posting a blank — a
-                    // remote project stored without a name is the "card with only
-                    // an IP" the user reported.
-                    project_name: data.project_name || payload.project_name || '',
-                    folder_path: data.folder_path,
-                    access: data.access || payload.access || 'rw',
-                    username: data.username || '',
-                    password: data.password || '',
-                    local_path: localPath,
-                    tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || '',
-                    token: token,
-                    tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0,
-                })
-            }).catch(() => null);
-            if (saveResp && saveResp.ok) {
-                // 22.6-B1: el servidor ya ha registrado el proyecto y él mismo
-                // inicia la transferencia. Antes el navegador tenía que adivinar
-                // qué proyecto remoto era (buscando por server_url+project_id) y
-                // disparar el pull él mismo; si la adivinanza fallaba el usuario
-                // se quedaba con el proyecto vacío y tenía que pulsar
-                // "Actualizar" a mano. Ahora solo esperamos y refrescamos.
-                const saved = await saveResp.json().catch(() => ({}));
-                showToast('Sincronizando proyecto en segundo plano...', 'info');
-                trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => { /* best effort; never holds the join button */ });
-            } else if (saveResp) {
-                const saveBody = await saveResp.json().catch(() => ({}));
-                showToast('No se pudo registrar el proyecto remoto: ' + (saveBody.error || saveResp.status), 'error');
-            } else {
-                showToast('No se pudo registrar el proyecto remoto: sin conexión al servidor', 'error');
-            }
-            await loadDashboard();
-        } catch (e) {
-            showToast('Error de conexión: ' + e.message, 'error');
-        }
-        return;
-    }
-
-    try {
-        const response = await fetch(baseUrl + '/api/project/join?token=' + encodeURIComponent(token), {
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' }
-        });
-        if (!response.ok) {
-            const body = await response.json().catch(() => ({}));
-            showToast('Token inválido: ' + (body.error || response.status), 'error');
-            return;
-        }
-        const invite = await response.json();
-        const displayName = document.getElementById('join-display-name')?.value?.trim() || (currentUser && currentUser.display_name) || '';
-        // F-UAT-12 (owner UAT 2026-10-13): the direct link-flow accept sent
-        // ONLY {token, display_name} — the owner created a bare contact row
-        // (no tunnel, no DID, never verifiable). Mirror the proxy body:
-        // own DID (best-effort) + tailcat from the invite payload, so the
-        // owner binds + verifies the collaborator row at accept.
-        let joinerDid = '';
-        try {
-            const ir = await apiRaw('/api/identity');
-            if (ir.ok) {
-                const ij = await ir.json().catch(() => ({}));
-                joinerDid = ij.user_id || ij.did || '';
-            }
-        } catch (e) { /* empty DID is tolerated server-side */ }
-        const acceptResp = await fetch(baseUrl + '/api/project/join/accept', {
-            method: 'POST',
-            credentials: 'same-origin',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token, display_name: displayName, joiner_did: joinerDid, tailcat_addr: payload.tc_addr || '' }),
-        });
-        if (acceptResp.ok) {
-            const data = await acceptResp.json();
-            const crossInstance = (baseUrl !== window.location.origin);
-            // 23.2-06: surface owner-unreachable warning (warn-only, non-blocking).
-            const warnings = Array.isArray(data.warnings) ? data.warnings : [];
-            for (const w of warnings) {
-                if (String(w).indexOf('propietario') !== -1) {
-                    showToast(AUTHORITY_NO_SIGNAL_TEXT, 'warning');
-                    // Background retry: re-probe + refresh contacts/dashboard on recovery.
-                    startOwnerReachabilityRetry(payload.server_url || baseUrl);
-                } else {
-                    console.warn('[join] warning:', w);
-                }
-            }
-            // 23.2-06: refetch contacts + dashboard so owner contact appears in Conexiones.
-            if (typeof loadContacts === 'function') await loadContacts().catch(() => {});
-            await loadDashboard();
-            if (crossInstance && !localPath) {
-                showToast('Debes indicar una carpeta local donde guardar la copia del proyecto.', 'warning');
-                return;
-            }
-            closeModal('join-project-modal');
-            const pwInfo = data.password ? ' (usuario: ' + data.username + ', password: ' + data.password + ')' : '';
-            showToast('Proyecto añadido a tu espacio de trabajo' + pwInfo, 'success');
-            // Save as remote project if joining from different server
-            if (crossInstance) {
-                const saveResp = await apiRaw('/api/remote-projects', {
-                    method: 'POST',
-                    body: JSON.stringify({
-                        // 23.18-15: same custodian-first resolution as the
-                        // proxy branch, so both paths persist one identity.
-                        server_url: data.server_url || data.custodian_url || payload.custodian_url || payload.server_url || baseUrl,
-                        project_id: data.project_id || invite.project_id,
-                        project_name: data.project_name || invite.project_name,
-                        folder_path: data.folder_path || invite.folder_path,
-                        access: data.access || invite.access,
-                        username: data.username || '',
-                        password: data.password || '',
-                        local_path: localPath,
-                        tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || '',
-                        tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0,
-                    })
-                }).catch(() => null);
-                if (saveResp && saveResp.ok) {
-                    // 22.6-B1: mismo criterio que la ruta de arriba — el
-                    // servidor arranca la transferencia, aquí solo la seguimos.
-                    const saved = await saveResp.json().catch(() => ({}));
-                    showToast('Sincronizando proyecto en segundo plano...', 'info');
-                    trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => { /* best effort; never holds the join button */ });
-                } else if (saveResp) {
-                    const saveBody = await saveResp.json().catch(() => ({}));
-                    showToast('No se pudo registrar el proyecto remoto: ' + (saveBody.error || saveResp.status), 'error');
-                } else {
-                    showToast('No se pudo registrar el proyecto remoto: sin conexión al servidor', 'error');
-                }
-            }
-            await loadDashboard();
-        } else {
-            const body = await acceptResp.json().catch(() => ({}));
-            showToast('Error al unirse: ' + (body.error || acceptResp.status), 'error');
-        }
-    } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
-    }
-}
-
-// 23.2-06 (D-15): warn-only owner reachability. The join response carries the
-// warning; the UI re-probes /api/health in the background (5s/15s/30s) and on
-// the first success refreshes contacts + dashboard so the owner contact lands
-// in Conexiones without a manual reload.
-
-function sleep(ms) {
-    return new Promise(resolve => setTimeout(resolve, ms));
-}
-
-// Public health probe used by the owner retry and the G4 mode check.
-// Returns the parsed health payload or null when unreachable.
-// Body in server-connections.js (24.11-02); fetch crosses via the bag.
-async function probeServerHealth(serverUrl) { return _probeServerHealth(serverUrl, serverConnectionsDeps()); }
-
-async function startOwnerReachabilityRetry(serverUrl) {
-    const result = await retryOwnerReachability({
-        serverUrl,
-        probe: probeServerHealth,
-        sleepFn: sleep,
-        onRecovered: async () => {
-            try { await loadContacts(); } catch (e) { /* best effort */ }
-            try { await loadDashboard(); } catch (e) { /* best effort */ }
-        },
-    });
-    if (result.recovered === false && !result.skipped) {
-        // Same single state as the first warning; no second, differently-worded toast.
-        console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
-    }
-}
-
-// ===== 23.2-06 (G4): minimal server share link =====
-//
-// A server share link carries exactly what a client needs to add the server
-// as a contact: origin URL, server DID and display name. Fixed token, no
-// expiry or revocation in this phase (T-23.2-10 accepted, deferred).
-// 24.11-02: SERVER_SHARE_PREFIX, encodeBase64Url, decodeBase64Url and
-// parseServerShareLink moved to server-connections.js (single home; app.js
-// imports encode/decode/prefix back above). parseServerShareLink has no
-// wrapper here: its only caller (addServerFromLink) moved with it.
-
-// 24.11-02: add-server-by-link flow in server-connections.js (not a light
-// app-modals modal); 1-line delegations preserve window.*/data-action names.
-function showAddServerModal() { return _showAddServerModal(serverConnectionsDeps()); }
-
-async function addServerFromLink() { return _addServerFromLink(serverConnectionsDeps()); }
 
 
-// 24.11-03: project share/send-to-server flows live in
-// features/server/server-share.js. app.js keeps only coordination: the
-// serverShareDeps() bag (built at call time so currentUser,
-// lastContactsCache and the tab state stay live - WR-01) plus 1-line
-// delegations preserving every original signature (window.*, data-action
-// act_86/88/89, inline onclick strings, staying callers). Required members
-// fail fast in the module with TypeError before any mutation/fetch (WR-03).
-// sendToServerFromProjectTab has no caller anywhere (the project-tab
-// switch assigns btn.onclick directly) and lives only in the module.
-function serverShareDeps() {
-    return {
-        api: apiRaw, showToast, ConfirmationModal, escapeHtml,
-        hubAdmissionCapabilities, hubCapacityReason, isProjectLockedState,
-        trapFocus, releaseFocusTrap, restoreFocus, closeModal,
-        loadContacts, loadDashboard,
-        getCurrentUser: () => currentUser,
-        getLastContactsCache: () => lastContactsCache,
-        setLastContactsCache,
-        getOpenTabs: () => openTabs,
-        getActiveTabId: () => activeTabId,
-        getTabStates: () => tabStates,
-        pollAcceptPullProgress,
-        setInterval, clearInterval, setTimeout,
-    };
-}
 
-async function updateProjectServerToggle(tabId, projectId) { return _updateProjectServerToggle(tabId, projectId, serverShareDeps()); }
-
-async function revokeFromServer(projectId, opts = {}) { return _revokeFromServer(projectId, opts, serverShareDeps()); }
-
-function refreshOpenProjectServerToggles() { return _refreshOpenProjectServerToggles(serverShareDeps()); }
-
-function toggleServerShareOptIn(checked) { return _toggleServerShareOptIn(checked); }
-
-async function generateServerShareLink() { return _generateServerShareLink(serverShareDeps()); }
-
-function copyServerShareLink() { return _copyServerShareLink(serverShareDeps()); }
 
 // 24.14-02: formatBytes/renderEmptyState/renderSkeleton* live in ui/render-helpers.js (imported above).
 
@@ -1789,40 +752,6 @@ function copyServerShareLink() { return _copyServerShareLink(serverShareDeps());
 
 
 
-// Product value (D-14/D-19): how long after the last real sync exchange a
-// peer still counts as reachable. Presence derives from actual traffic
-// only — there is no heartbeat, and no control may write, override, or
-// refresh this value on demand.
-
-// Fills the presence slot of one connection block from the last-seen value
-// the remote-project payload already carries (22-03). Three different
-// answers: reachable (inside the window), gone quiet (outside it) and never
-// contacted (no exchange recorded) — collapsing the last two would tell the
-// user something false. Glyphs and colours both differ per state, so the
-// status is never colour-only.
-function renderConnectionPresence(rp) {
-    const el = document.getElementById(`conn-presence-remote-${rp.id}`);
-    if (!el) return;
-    if (!rp.last_seen_at) {
-        el.className = 'conn-presence conn-presence--none';
-        el.textContent = '— Nunca';
-        el.title = 'Sin intercambios de sincronización todavía. La presencia se deriva del tráfico de sincronización real, no de latidos.';
-        el.setAttribute('aria-label', 'Nunca contactado');
-        return;
-    }
-    const rel = formatLastChecked(rp.last_seen_at);
-    if (rel && (Date.now() - Date.parse(rp.last_seen_at)) <= PRESENCE_WINDOW_MS) {
-        el.className = 'conn-presence conn-presence--ok';
-        el.textContent = '● Alcanzable';
-        el.title = `Alcanzable: el último intercambio real fue ${rel}. La presencia se deriva del tráfico de sincronización, no de latidos.`;
-        el.setAttribute('aria-label', `Alcanzable, último intercambio ${rel}`);
-    } else {
-        el.className = 'conn-presence conn-presence--quiet';
-        el.textContent = '○ Sin señal';
-        el.title = `Sin señal: el último intercambio real fue ${rel || 'en fecha desconocida'}. La presencia se deriva del tráfico de sincronización, no de latidos.`;
-        el.setAttribute('aria-label', `Sin señal, último intercambio ${rel || 'desconocido'}`);
-    }
-}
 
 
 // G-22.12-3-6: clicking a remote project card opens Windows Explorer at the
@@ -1848,11 +777,6 @@ function renderConnectionPresence(rp) {
 // decision (decideIncoming/decideAllIncoming/downloadIncoming/showConflictModal)
 // sigue definido y expuesto: sus endpoints continuan vivos para la 22.12-04.
 
-async function sendToServer(projectId) { return _sendToServer(projectId, serverShareDeps()); }
-
-function closeSendToServerModal() { return _closeSendToServerModal(serverShareDeps()); }
-
-async function confirmSendToServer(projectId) { return _confirmSendToServer(projectId, serverShareDeps()); }
 
 // 22.8-03 R6: los miembros viven en la sidebar del proyecto, no en un modal.
 // Esta funcion pinta las mismas tres secciones que antes pintaba el modal
@@ -1911,88 +835,6 @@ async function confirmSendToServer(projectId) { return _confirmSendToServer(proj
 // /api/network/share with project_id:0, and tells the truth when there is
 // no address (nothing sent, no local row, honest toast).
 
-// D-23.5-04: "Dejar de alojar" — siempre habilitado. ConfirmationModal →
-// gate-protected revoke-local (revoked_at + local folder delete + best-effort
-// server→owner notice), then refresh the dashboard.
-async function dejarDeAlojar(remoteId) {
-    const confirmed = await ConfirmationModal.show('¿Dejar de alojar este proyecto? Se revocará el acceso y se borrará la copia local del servidor.', {
-        title: 'Dejar de alojar',
-        confirmText: 'Dejar de alojar',
-        variant: 'danger',
-    });
-    if (!confirmed) return;
-    try {
-        const resp = await apiRaw('/api/remote-projects/revoke-local', {
-            method: 'POST',
-            body: JSON.stringify({ project_id: remoteId }),
-        });
-        if (resp.ok) {
-            const data = await resp.json().catch(() => ({}));
-            showToast(data.message || 'Proyecto dejado de alojar', 'success');
-            await loadServerDashboard();
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            showToast('Error al dejar de alojar: ' + (err.error || resp.status), 'error');
-        }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
-
-// D-23.5-04/07: "Forzar sync" — solo cuando el colaborador está Alcanzable.
-// POST /api/remote-projects/pull?id=<remoteId> (reuse, Plan 2).
-async function forzarSync(remoteId) {
-    showToast('Sincronizando…', 'info');
-    try {
-        const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: 'POST' });
-        if (resp.ok) {
-            const data = await resp.json().catch(() => ({}));
-            showToast(data.message || 'Sincronización iniciada', 'success');
-            try { await loadServerDashboard(); } catch (e) { /* best effort */ }
-        } else {
-            const err = await resp.json().catch(() => ({}));
-            showToast('Error al sincronizar: ' + (err.error || resp.status), 'error');
-        }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
-
-// D-23.5-06: per-collaborator activity drawer. Fetches GET /api/activity
-// filtered by collaborator user_id and renders recent activity rows.
-async function showCollaboratorLogs(userId) {
-    const userName = (typeof lastContactsCache !== 'undefined' && lastContactsCache || [])
-        .find(c => c.remote_user_id == userId)?.display_name || String(userId);
-    try {
-        const resp = await apiRaw(`/api/activity?user_id=${userId}&limit=50`);
-        if (!resp.ok) { showToast('No se pudo cargar la actividad', 'error'); return; }
-        const data = await resp.json();
-        const activities = data.activities || [];
-        const rows = activities.map(a => {
-            const ts = a.created_at ? new Date(a.created_at).toLocaleString('es-ES') : '—';
-            const action = escapeHtml(a.action || '');
-            const path = escapeHtml(a.path || '');
-            const details = escapeHtml(a.details || '');
-            return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${ts}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${action}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${path}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);font-size:var(--fs-xs);color:var(--text-secondary);">${details}</td></tr>`;
-        }).join('');
-        const content = `
-            <div style="padding:var(--space-2);">
-                <div style="margin-bottom:var(--space-1);font-weight:600;">Actividad de <span style="font-weight:normal;">${escapeHtml(userName)}</span></div>
-                <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
-                    <thead>
-                        <tr style="text-align:left;color:var(--text-secondary);border-bottom:1px solid var(--border);">
-                            <th style="padding:4px 8px;">Fecha</th>
-                            <th style="padding:4px 8px;">Acción</th>
-                            <th style="padding:4px 8px;">Proyecto</th>
-                            <th style="padding:4px 8px;">Detalles</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rows || '<tr><td colspan="4" style="padding:8px;color:var(--text-secondary);">Sin actividad registrada</td></tr>'}</tbody>
-                </table>
-            </div>`;
-        openModal({
-            title: 'Logs — ' + escapeHtml(userName),
-            content,
-            size: 'lg',
-        });
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
-}
 
 
 
@@ -2011,109 +853,6 @@ async function showCollaboratorLogs(userId) {
 
 
 
-// Share
-// 22.11-05 (D-12 rollout): suggestions for the project-relative share
-// folder come from the selected project's top level (dirs only). The server
-// re-checks the shape fail-closed in handleShare — the field is never
-// trusted.
-async function refreshShareFolderSuggestions() {
-    const select = document.getElementById('share-project');
-    const list = document.getElementById('share-folder-list');
-    if (!select || !list) return;
-    const projectId = parseInt(select.value, 10);
-    if (!projectId) { list.innerHTML = ''; return; }
-    try {
-        const resp = await apiRaw(`/api/files?action=list&project_id=${projectId}&path=${encodeURIComponent('/')}`);
-        if (!resp.ok) return;
-        const files = await resp.json().catch(() => []);
-        list.innerHTML = '<option value="/">'
-            + (files || []).filter(f => f && f.is_dir).map(d =>
-                `<option value="${escapeHtml(d.path)}">`).join('');
-    } catch (e) { /* suggestions are a nicety; the server check decides */ }
-}
-
-async function showShareModal(ip, port, hostname) {
-    // Owned projects are fetched here — the global `projects` is only
-    // populated from the Proyectos tab and would be empty on the dashboard.
-    let owned;
-    try {
-        const resp = await apiRaw('/api/projects');
-        owned = ((await resp.json()) || []).filter(p => isOwnedByMe(p));
-    } catch (e) { owned = []; }
-    if (owned.length === 0) {
-        showToast('Primero crea un proyecto para poder compartirlo.', 'warning');
-        return;
-    }
-    const select = document.getElementById('share-project');
-    select.innerHTML = owned.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
-    select.onchange = refreshShareFolderSuggestions;
-    document.getElementById('share-modal-title').textContent = 'Compartir proyecto';
-    document.getElementById('share-modal-peer').textContent = `Enviar invitación a: ${hostname} (${ip}:${port})`;
-    document.getElementById('share-folder').value = '/';
-    // 22.11-05 (D-12 rollout): share-folder is project-relative (never a
-    // server path), so its suggestions come from the project's own top
-    // level — not from /api/browse. No Examinar button anymore.
-    refreshShareFolderSuggestions();
-    // 22.8-GAPS G7: sin selector de acceso; el envío usa 'rw' por defecto.
-    // Store peer info for confirmShare
-    const shareModal = document.getElementById('share-modal');
-    const shareTrigger = document.activeElement;
-    if (shareTrigger && shareTrigger.id && shareModal) {
-        const sc = shareModal.querySelector('.modal-content');
-        if (sc) sc.dataset.triggerId = shareTrigger.id;
-    }
-    shareModal.dataset.peerIp = ip;
-    shareModal.dataset.peerPort = port;
-    shareModal.classList.add('active');
-    trapFocus(shareModal);
-}
-
-async function confirmShare() {    const modal = document.getElementById('share-modal');
-    const ip = modal.dataset.peerIp;
-    const port = parseInt(modal.dataset.peerPort);
-    const projectId = parseInt(document.getElementById('share-project').value);
-    const folder = document.getElementById('share-folder').value.trim() || '/';
-    // 22.8-GAPS G7: la distinción de acceso desaparece de la UI; se envía
-    // 'rw' por defecto (campo persistente bajo el capó, backend intacto).
-    const access = 'rw';
-    if (!ip || !port) { showToast('Error: datos del peer no disponibles', 'error'); return; }
-    if (!projectId) { showToast('Selecciona un proyecto', 'warning'); return; }
-    // 22.11-05 (D-12 rollout): project-relative shape pre-check (the server
-    // re-checks fail-closed). Never send an escaping folder into a token.
-    if (!folder.startsWith('/') || /(^|\/)\.\.(\/|$)/.test(folder)) {
-        showToast('Carpeta inválida: usa una ruta dentro del proyecto como / o /footage', 'warning');
-        return;
-    }
-
-    try {
-        const response = await apiRaw('/api/network/share-request', {
-            method: 'POST',
-            body: JSON.stringify({ peer_ip: ip, peer_port: port, project_id: projectId, folder_path: folder, access }),
-        });
-        if (response.ok) {
-            const data = await response.json();
-            closeModal('share-modal');
-            // La invitación es ÚNICA: si la API devolvió el enlace (el mismo
-            // token firmado que recibió el peer), muéstralo igual que en
-            // "Invitar Miembro". El push al peer fue solo la entrega directa.
-            if (data && data.server_url && data.token) {
-                renderInviteLinkModal(data);
-            } else {
-                showToast(data.message || 'Invitación enviada correctamente', 'success');
-            }
-            loadDashboard();
-        } else {
-            const err = await response.json().catch(() => ({}));
-            showToast('Error al compartir: ' + (err.error || response.status) + (err.detail ? ' — ' + err.detail : ''), 'error');
-            // El peer pudo estar apagado, pero el token firmado sigue siendo
-            // válido: ofrecerlo como enlace manual es la recuperación que el
-            // backend recomienda. Reutiliza el modal existente.
-            if (err && err.server_url && err.token) renderInviteLinkModal(err);
-        }
-    } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
-    }
-}
 
 // 22.10-03 (F-13/F-14, D-09..D-12): pending-shares store — the single source
 // of pending-invitation truth (singleton imported from
@@ -2137,298 +876,7 @@ pendingSharesStore.subscribe((p) => _renderPendingProjectShares(p));
 // 23.9: the poll also carries this node's outgoing contact requests. When one
 // stops being pending the peer answered, so the agenda and the dashboard are
 // repainted here — the requester never needs an F5.
-function formatActivityTime(iso) {
-    return new Date(iso).toLocaleString('es-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-}
 
-// 23.17.1-07 (E-4): el feed de actividad consume /api/activity en el dashboard;
-// el panel de alertas ya no pagina esa misma fuente. Las acciones demarkSeen
-// siguen siendo válidas sobre el feed real.
-
-function getActionLabel(action) {
-    return {
-        'upload': 'subio archivos en',
-        'delete': 'elimino',
-        'mkdir': 'creo carpeta en',
-        'move': 'movio',
-        'download': 'descargo de',
-        // 22-02/22-03 activity vocabulary (D-12): the widget consumes the
-        // existing log, so these actions need Spanish labels, not raw keys.
-        'sync_push_started': 'empezó a enviar cambios en',
-        'sync_push_received': 'recibió cambios en',
-        'sync_push_failed': 'no pudo enviar cambios en',
-        'sync_pull_started': 'empezó a actualizar',
-        'sync_pull_received': 'sirvió cambios de',
-        'sync_pull_failed': 'no pudo actualizar',
-        'sync_push_skipped': 'omitió un cambio excluido en',
-        'auto_sync_applied': 'aplicó automáticamente (auto-sync) en',
-        // 22.10-05 (F-18/D-16): background-pull collaborator events need
-        // Spanish labels, not raw keys, like the 22-02/22-03 vocabulary.
-        'changes_published': 'publicó nuevos cambios en',
-        'sync_completed': 'completó la sincronización de',
-        'exclusion_created': 'rechazó definitivamente en',
-        'exclusion_reverted': 'reincluyó en',
-        'permanent_refusal': 'rechazó definitivamente en revisión',
-        'accepted': 'aceptó un cambio en',
-        'rejected': 'rechazó un cambio en'
-    }[action] || action;
-}
-function getActionIcon(action) {
-    const icons = {
-        upload: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
-        delete: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
-        mkdir: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
-        move: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
-        download: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`
-    };
-    return icons[action] || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>`;
-}
-
-
-async function activityMarkSeen(id) {
-    try {
-        const response = await apiRaw('/api/activity', { method: 'POST', body: JSON.stringify({ activity_ids: [id] }) });
-        const data = await response.json();
-        updateActivityBadge(data.unread);
-        const item = document.querySelector(`.activity-item[onclick*="${id}"]`);
-        if (item) item.classList.remove('activity-item-new');
-    } catch (e) {}
-}
-
-async function activityMarkAllSeen() {
-    try {
-        const response = await apiRaw('/api/activity', { method: 'POST', body: JSON.stringify({ all: true }) });
-        if (!response.ok) return false;
-        const data = await response.json();
-        updateActivityBadge(data.unread);
-        document.querySelectorAll('.activity-item-new').forEach(el => el.classList.remove('activity-item-new'));
-        return true;
-    } catch (e) { return false; }
-}
-
-// ============ Alerts Floating Panel (22.8-01 R3) ============
-
-let alertsPanelOffset = 0;
-let alertsPanelFilter = '';
-// G5: contact-scoped view. The activity log carries the actor's owner-server
-// user_id (the same id contacts.remote_user_id holds, see GetActivityCategory's
-// contacts JOIN), so the frontend can filter existing entries per contact
-// without a new backend route. null = global view.
-let alertsPanelUserId = null;
-
-// EXTRA1: "marcar como leído" es una preferencia LOCAL del navegador. No hay
-// endpoint de lectura en el backend y este código no afirma lo contrario: el
-// badge global sigue siendo el que publica /api/activity.
-const ALERTS_LAST_READ_KEY = 'espejosync_alerts_last_read';
-
-function alertsLastReadAt() {
-    try {
-        const n = Number(localStorage.getItem(ALERTS_LAST_READ_KEY));
-        return Number.isFinite(n) && n > 0 ? n : 0;
-    } catch (e) { return 0; }
-}
-
-// EXTRA (UAT final): "marcar como leído" también resetea el contador. Se usa
-// el endpoint existente POST /api/activity {all:true}, que es la misma fuente
-// del badge; el timestamp local solo ajusta la vista del panel.
-async function markAlertsAsRead() {
-    const ok = await activityMarkAllSeen();
-    if (!ok) { showToast('No se pudieron marcar las alertas como leídas', 'error'); return; }
-    try { localStorage.setItem(ALERTS_LAST_READ_KEY, String(Date.now())); } catch (e) { /* almacenamiento no disponible */ }
-    showToast('Alertas marcadas como leídas', 'info');
-    loadAlertsPanelPage();
-}
-
-// El botón vive en la barra de herramientas del panel de alertas existente:
-// no se abre ninguna superficie nueva.
-function ensureAlertsMarkReadButton(panel) {
-    if (!panel || document.getElementById('alerts-mark-read-btn')) return;
-    const toolbar = panel.querySelector('.alerts-panel-toolbar');
-    if (!toolbar) return;
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.id = 'alerts-mark-read-btn';
-    btn.className = 'btn btn-secondary btn-sm ml-auto';
-    btn.textContent = 'Marcar como leído';
-    btn.title = 'Marca como leídas las alertas visibles solo en este navegador';
-    btn.setAttribute('aria-label', 'Marcar alertas como leídas en este navegador');
-    btn.addEventListener('click', markAlertsAsRead);
-    toolbar.appendChild(btn);
-}
-
-function openAlertsPanel(triggerId) {
-    const panel = document.getElementById('alerts-panel-modal');
-    const btn = document.getElementById('btn-alertas');
-    if (!panel || !btn) return;
-
-    // Store the trigger element to return focus later.
-    // MED-01 (code review): el trigger real gana. openContactAlerts() pasa el
-    // id de su boton 🔔 para que closeAlertsPanel() le devuelva el foco; sin
-    // esto, openAlertsPanel() pisaba el trigger con el boton global
-    // #btn-alertas y el foco nunca volvia al boton del contacto.
-    panel.dataset.triggerId = triggerId || btn.id;
-
-    panel.classList.remove('hidden');
-    bindDialogClose('alerts-panel-modal', handleAlertsPanelClose);
-    ensureAlertsMarkReadButton(panel);
-    if (!panel.open) panel.showModal();
-
-    // Keep the filter chosen in the settings section (22.8-05 R3): the panel
-    // opens showing the same filtered view, never wiping it back to "Todos".
-    const filterSelect = document.getElementById('alerts-type-filter');
-    if (filterSelect) filterSelect.value = alertsPanelFilter;
-
-    // Load first page
-    alertsPanelOffset = 0;
-    loadAlertsPanelPage(0);
-
-    // Focus the close button; showModal() already confines Tab to the dialog.
-    const closeBtn = panel.querySelector('button[onclick="closeAlertsPanel()"]');
-    if (closeBtn) closeBtn.focus();
-}
-
-function closeAlertsPanel() {
-    const panel = document.getElementById('alerts-panel-modal');
-    if (panel && panel.open) panel.close();
-}
-
-function handleAlertsPanelClose() {
-    const panel = document.getElementById('alerts-panel-modal');
-    if (!panel) return;
-    panel.classList.add('hidden');
-
-    // G5: a contact-scoped view is transient; closing returns to the global
-    // log and restores the generic title.
-    alertsPanelUserId = null;
-    const title = document.getElementById('alerts-panel-modal-title');
-    if (title) title.textContent = 'Alertas';
-
-    // Focus returns to the real trigger (global bell or the contact's bell).
-    const triggerId = panel.dataset.triggerId;
-    if (triggerId) {
-        const trigger = document.getElementById(triggerId);
-        if (trigger) trigger.focus();
-    }
-}
-
-// G5: notification bell on the contact card. Opens the existing floating
-// alerts panel scoped to that contact: the log's actor user_id matches the
-// contact's remote_user_id, so the frontend filters the entries the log
-// already exposes. No new backend route, no fabricated data.
-function openContactAlerts(remoteUserId, btn) {
-    // LOW-04 (code review): sin remote_user_id no hay log scoped que mostrar;
-    // cortocircuitar en vez de abrir el panel con un filtro vacio que pisa la
-    // vista global con titulo de contacto.
-    if (!remoteUserId) {
-        console.warn('Contacto sin remote_user_id; no se abre el panel de alertas');
-        return;
-    }
-    if (btn) {
-        const card = contactCardOf(btn);
-        const nameInput = card ? card.querySelector('.contact-name-input') : null;
-        const name = nameInput ? nameInput.value : 'contacto';
-        const title = document.getElementById('alerts-panel-modal-title');
-        // The title is swapped after openAlertsPanel() re-renders the static
-        // header; opening scoped also resets the shared type filter so a stale
-        // category does not obscure the contact's slice.
-        alertsPanelFilter = '';
-        const panelSelect = document.getElementById('alerts-type-filter');
-        const settingsSelect = document.getElementById('settings-alerts-filter');
-        if (panelSelect && panelSelect.value !== '') panelSelect.value = '';
-        if (settingsSelect && settingsSelect.value !== '') settingsSelect.value = '';
-        // MED-01: el trigger real es el boton 🔔 de esta tarjeta (id unico por
-        // contacto en el template) — se pasa a openAlertsPanel() para que
-        // closeAlertsPanel() le devuelva el foco a ESTE boton.
-        alertsPanelUserId = remoteUserId;
-        openAlertsPanel(btn.id);
-        if (title) title.textContent = `Actividad de ${name}`;
-    }
-}
-
-// 23.17.1 (bug 3): el badge y el panel vuelven a leer la MISMA fuente.
-// E-4 (2853592) dejó el panel alimentado por un array en memoria que solo se
-// llena con toasts de la sesión; al recargar, el contador de /api/activity
-// seguía mostrando no leídas pero el panel estaba vacío. No se reintroduce el
-// panel del parking ni `/api/invites/*`: es el feed de actividad legítimo que
-// el propio plan 07 mandó conservar.
-const ALERTS_PAGE_SIZE = 200;
-
-async function loadAlertsPanelPage() {
-    const list = document.getElementById('alerts-panel-list');
-    if (!list) return;
-
-    let url = `/api/activity?limit=${ALERTS_PAGE_SIZE}&offset=0`;
-    if (alertsPanelFilter) url += `&type=${encodeURIComponent(alertsPanelFilter)}`;
-    if (alertsPanelUserId != null) url += `&user_id=${encodeURIComponent(alertsPanelUserId)}`;
-
-    list.innerHTML = renderSkeletonList(5);
-    try {
-        const resp = await apiRaw(url);
-        if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 'sin respuesta'));
-        const data = await resp.json().catch(() => ({}));
-        const all = Array.isArray(data.activities) ? data.activities : [];
-        const activities = alertsPanelUserId != null
-            ? all.filter(a => Number(a.user_id) === Number(alertsPanelUserId))
-            : all;
-        // EXTRA1: el corte local solo quita el resaltado de "nueva" a las
-        // entradas anteriores al último "Marcar como leído". No cambia el
-        // contador del backend ni borra entradas: es estado del navegador.
-        const lastRead = alertsLastReadAt();
-        let locallyRead = 0;
-        const shownActivities = activities.map(a => {
-            const t = a && a.created_at ? Date.parse(a.created_at) : NaN;
-            if (lastRead && !Number.isNaN(t) && t <= lastRead) {
-                locallyRead++;
-                return { ...a, is_new: false };
-            }
-            return a;
-        });
-        list.innerHTML = shownActivities.length
-            ? shownActivities.map(activityAlertHtml).join('')
-            : alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
-        const info = document.getElementById('alerts-panel-page-info');
-        if (info) {
-            info.textContent = alertsPageInfoLabel(shownActivities.length, all.length)
-                + (locallyRead ? ` · ${locallyRead} marcada(s) aquí` : '');
-        }
-        // El contador global sigue siendo /api/activity; refrescarlo aquí
-        // mantiene el número y las entradas visibles en sincronía.
-        updateActivityBadge((data && data.unread) || 0);
-    } catch (e) {
-        console.warn('[loadAlertsPanelPage]', e);
-        list.innerHTML = renderEmptyState({
-            message: 'No se pudieron cargar las alertas',
-            hint: 'Comprueba la conexión y vuelve a intentarlo.',
-            action: { variant: 'outline', onclick: 'loadAlertsPanelPage()', text: 'Reintentar' },
-        });
-    }
-}
-
-function applyAlertsFilter() {
-    const filterSelect = document.getElementById('alerts-type-filter');
-    if (!filterSelect) return;
-    
-    alertsPanelFilter = filterSelect.value;
-    alertsPanelOffset = 0;
-    loadAlertsPanelPage(0);
-}
-
-// 22.8-05 R3: single filter state shared by the floating panel select and the
-// settings section select. Both selects must stay in sync; the global unread
-// badge is NOT touched (the counter belongs to the whole log, see
-// nav.spec.ts:21).
-function changeAlertsFilter(value) {
-    alertsPanelFilter = value || '';
-    alertsPanelOffset = 0;
-    const panelSelect = document.getElementById('alerts-type-filter');
-    const settingsSelect = document.getElementById('settings-alerts-filter');
-    if (panelSelect && panelSelect.value !== alertsPanelFilter) panelSelect.value = alertsPanelFilter;
-    if (settingsSelect && settingsSelect.value !== alertsPanelFilter) settingsSelect.value = alertsPanelFilter;
-    const panel = document.getElementById('alerts-panel-modal');
-    if (panel && !panel.classList.contains('hidden')) {
-        loadAlertsPanelPage(0);
-    }
-}
 
 
 // 23-Servidor: Servidor mode polling removed (gap closure 23-05)
@@ -2626,134 +1074,6 @@ function initConflictModalDelegation() {
 
 
 
-window.alert = function(message) {
-    showToast(message, 'info');
-};
-
-
-// FileBrowserModal — async folder picker dialog
-const FileBrowserModal = {
-    _resolve: null,
-    _overlay: null,
-    _triggerId: null,
-    _currentPath: '',
-
-    show(initialPath = '') {
-        return new Promise((resolve) => {
-            this._resolve = resolve;
-            this.hide();
-
-            const active = document.activeElement;
-            if (active && active.id) this._triggerId = active.id;
-            else this._triggerId = null;
-
-            this._overlay = document.createElement('div');
-            this._overlay.className = 'modal active';
-            this._overlay.style.zIndex = '250';
-            this._overlay.setAttribute('role', 'dialog');
-            this._overlay.setAttribute('aria-modal', 'true');
-            this._overlay.setAttribute('aria-labelledby', 'browse-title');
-
-            this._overlay.innerHTML = `
-                <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
-                    <h3 id="browse-title">Seleccionar carpeta</h3>
-                    <div class="browse-breadcrumb" id="browse-breadcrumb" style="font-size:var(--fs-sm);color:var(--text-secondary);margin:var(--space-2) 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-                    <div id="browse-list" style="flex:1;overflow-y:auto;min-height:200px;max-height:400px;border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-1);"></div>
-                    <div class="modal-actions" style="margin-top:var(--space-3);">
-                        <button class="btn btn-secondary" data-action="cancel">Cancelar</button>
-                        <button class="btn btn-primary" data-action="select" disabled>Seleccionar</button>
-                    </div>
-                </div>
-            `;
-            this._overlay.appendChild(this._overlay.querySelector('.modal-content'));
-
-            const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-            const selectBtn = this._overlay.querySelector('[data-action="select"]');
-            cancelBtn.addEventListener('click', () => this.hide(null));
-            selectBtn.addEventListener('click', () => this.hide(this._currentPath));
-            this._overlay.addEventListener('click', (e) => {
-                if (e.target === this._overlay) this.hide(null);
-            });
-
-            document.body.appendChild(this._overlay);
-            trapFocus(this._overlay);
-
-            this._loadBrowse(initialPath || '');
-        });
-    },
-
-    async _loadBrowse(path) {
-        const list = this._overlay.querySelector('#browse-list');
-        const breadcrumb = this._overlay.querySelector('#browse-breadcrumb');
-        const selectBtn = this._overlay.querySelector('[data-action="select"]');
-        list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
-
-        try {
-            const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : '/api/browse';
-            const resp = await apiRaw(url);
-            if (!resp.ok) throw new Error('browse failed');
-            const data = await resp.json();
-            this._currentPath = data.path;
-            breadcrumb.textContent = data.path;
-
-            let html = '';
-            if (data.parent) {
-                html += `<div class="browse-item" data-path="${escapeHtml(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">📂</span><span>...</span>
-                </div>`;
-            }
-            for (const dir of (data.directories || [])) {
-                html += `<div class="browse-item" data-path="${escapeHtml(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">📁</span><span>${escapeHtml(dir.name)}</span>
-                </div>`;
-            }
-            if (!data.directories || data.directories.length === 0) {
-                html = renderEmptyState({ message: 'Sin subcarpetas', hint: 'Puedes seleccionar esta carpeta aunque no tenga subcarpetas.' });
-            }
-            list.innerHTML = html;
-
-            selectBtn.disabled = false;
-
-            list.querySelectorAll('.browse-item').forEach(item => {
-                item.addEventListener('click', () => {
-                    this._loadBrowse(item.dataset.path);
-                });
-                item.addEventListener('dblclick', () => {
-                    this._currentPath = item.dataset.path;
-                    this.hide(item.dataset.path);
-                });
-                item.addEventListener('mouseenter', () => item.style.background = 'var(--surface)');
-                item.addEventListener('mouseleave', () => item.style.background = '');
-            });
-        } catch (e) {
-            list.innerHTML = renderEmptyState({ message: 'Error al cargar la carpeta', hint: escapeHtml(e.message || 'Error inesperado.'), action: { variant: 'outline', onclick: 'void 0', text: 'Reintentar' } });
-            // Local retry binding: the browser modal instance is not global (T-23.1-13).
-            const retryBtn = list.querySelector('.empty-state-action button');
-            if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
-        }
-    },
-
-    hide(result) {
-        if (this._overlay) {
-            releaseFocusTrap(this._overlay);
-            this._overlay.classList.remove('active');
-            const overlay = this._overlay;
-            setTimeout(() => overlay.remove(), 150);
-            this._overlay = null;
-        }
-        if (this._triggerId) {
-            const trigger = document.getElementById(this._triggerId);
-            if (trigger) trigger.focus();
-            this._triggerId = null;
-        }
-        if (this._resolve) {
-            this._resolve(result !== undefined ? result : null);
-            this._resolve = null;
-        }
-    }
-};
-
-
 window.isServerContact = isServerContact;
 window.copyToClipboard = copyToClipboard;
 // 23.17-05: stable global name for the clipboard helper, matching the contract
@@ -2765,10 +1085,6 @@ window.showToast = showToast;
 // 23.17.1 (bug 3): los toasts NO alimentan el panel de alertas — ese era el
 // array en memoria que dejaba el contador sin entradas tras recargar.
 window.__espejoToastRenderer = (message, type) => showToast(message, type);
-window.showCreateProjectModal = showCreateProjectModal;
-window.showJoinProjectModal = showJoinProjectModal;
-window.showProfileModal = showProfileModal;
-window.updateProfile = updateProfile;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;
 
@@ -2776,16 +1092,7 @@ window.closeMobileUserMenu = closeMobileUserMenu;
 window.acceptShare = acceptShare;
 // EXTRA1: el botón del panel usa el listener, pero la acción también queda
 // accesible al igual que el resto de handlers inline históricos.
-window.closeAlertsPanel = closeAlertsPanel;
 window.closeChangesModal = closeChangesModal;
-window.copyIdentityToken = copyIdentityToken;
-window.showAddServerModal = showAddServerModal;
-window.addServerFromLink = addServerFromLink;
-window.showServerShareModal = showServerShareModal;
-window.toggleServerShareOptIn = toggleServerShareOptIn;
-window.generateServerShareLink = generateServerShareLink;
-window.copyServerShareLink = copyServerShareLink;
-window.joinProjectWithToken = joinProjectWithToken;
 // 23.8-05: handler del botón "Reintentar" del panel de peticiones pendientes
 // (index.html usa onclick, que solo resuelve contra el scope global).
 window.renderPendingInboxEntries = renderPendingInboxEntries;
@@ -2799,14 +1106,11 @@ window.openPendingPanel = openPendingPanel;
 window.closePendingPanel = closePendingPanel;
 window.openParkingPanel = openParkingPanel;
 window.cancelParkingEntry = cancelParkingEntry;
-window.setServerMode = setServerMode;
 // F-UAT-07: window.toggleMoreActions removed with the Mas dropdown.
 // (window.closeMoreActions died with it too — leaving the line referencing
 // the deleted function threw a startup ReferenceError that aborted the
 // whole exposure block below it: showShareModal, showInviteToProjectModal,
 // showExclusionsWindow, …).
-window.closeSendToServerModal = closeSendToServerModal;
-window.confirmSendToServer = confirmSendToServer;
 
 // Handlers inline de index.html que faltaban en este bloque. Con los scripts
 // cargados como `type="module"`, una funcion de ambito de modulo no queda en
@@ -2825,4 +1129,3 @@ window.downloadIncoming = downloadIncoming;
 window.rejectShare = rejectShare;
 window.removeRemoteProject = removeRemoteProject;
 window.showAcceptShareModal = showAcceptShareModal;
-window.showShareModal = showShareModal;

@@ -1,37 +1,3 @@
-// web/static/ui/dashboard-state.js
-function detailKey(el, index) {
-  const card = el.closest("[data-project-id], [data-contact-id], [data-peer-key]");
-  if (card) {
-    if (card.dataset.projectId) return "p:" + card.dataset.projectId;
-    if (card.dataset.contactId) return "c:" + card.dataset.contactId;
-    if (card.dataset.peerKey) return "k:" + card.dataset.peerKey;
-  }
-  return "i:" + index;
-}
-function captureDashboardDetails(root) {
-  if (!root || typeof root.querySelectorAll !== "function") return [];
-  return Array.from(root.querySelectorAll("details")).map((el, i) => ({
-    key: detailKey(el, i),
-    open: el.open === true
-  }));
-}
-function restoreDashboardDetails(root, snapshot) {
-  if (!root || typeof root.querySelectorAll !== "function" || !Array.isArray(snapshot)) return;
-  const byKey = new Map(snapshot.map((s) => [s.key, s.open]));
-  Array.from(root.querySelectorAll("details")).forEach((el, i) => {
-    const open = byKey.get(detailKey(el, i));
-    if (open !== void 0) el.open = open;
-  });
-}
-function hasActiveInlineEdit2(root) {
-  if (!root || typeof root.contains !== "function") return false;
-  const doc = root.ownerDocument || (typeof document !== "undefined" ? document : null);
-  const active = doc && doc.activeElement;
-  if (!active || !root.contains(active)) return false;
-  const editable = typeof active.matches === "function" && active.matches('input:not([readonly]), textarea:not([readonly]), [contenteditable="true"]');
-  return Boolean(editable);
-}
-
 // web/static/core/api.ts
 var API_BASE = "/api";
 function isApiError(error) {
@@ -320,27 +286,6 @@ var gateApi = {
   lock: () => api.post("/gate/lock", {})
 };
 
-// web/static/core/join-utils.js
-function decodeJoinToken(token) {
-  try {
-    const parts = token.split(".");
-    if (parts.length < 2) return null;
-    const payloadB64 = parts[0];
-    const padded = payloadB64 + "=".repeat((4 - payloadB64.length % 4) % 4);
-    const json = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
-    return JSON.parse(json);
-  } catch (e) {
-    console.error("Failed to decode token:", e);
-    return null;
-  }
-}
-function extractJoinToken(input) {
-  const raw = (input || "").trim();
-  if (!raw) return "";
-  const m = raw.match(/[?&]join_token=([^&]+)/);
-  return m ? decodeURIComponent(m[1]) : raw;
-}
-
 // web/static/core/clipboard.ts
 function copyToClipboard(text) {
   if (!navigator.clipboard || typeof navigator.clipboard.writeText !== "function") {
@@ -401,39 +346,6 @@ var pendingSharesStore2 = {
   }
 };
 
-// web/static/features/sync/sync-toast.js
-var TTL_MS = 5e3;
-var serverMode2 = false;
-var silenced = false;
-var seen = /* @__PURE__ */ new Set();
-function setServerMode(value) {
-  serverMode2 = !!value;
-}
-function isSyncToastSilenced() {
-  return silenced;
-}
-function setSyncToastSilenced(value) {
-  silenced = !!value;
-}
-function showSyncCompletedToast(operation, projectId) {
-  if (serverMode2 && silenced) return false;
-  const key = `${operation}:${projectId}`;
-  if (seen.has(key)) return false;
-  seen.add(key);
-  setTimeout(() => seen.delete(key), TTL_MS);
-  const msg = "Sincronizaci\xF3n completada";
-  const toastFn = typeof showToast === "function" && showToast || typeof globalThis !== "undefined" && typeof globalThis.showToast === "function" && globalThis.showToast || typeof window !== "undefined" && typeof window.showToast === "function" && window.showToast;
-  if (typeof toastFn === "function") {
-    toastFn(msg, "success");
-  }
-  return true;
-}
-function _resetSyncToastForTests() {
-  seen.clear();
-  silenced = false;
-  serverMode2 = false;
-}
-
 // web/static/lib/escape.js
 function escapeText(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -447,7 +359,7 @@ function escapeHtml(value) {
 
 // web/static/ui/modal-dropdown.js
 var previousActiveElement = null;
-function trapFocus(element) {
+function trapFocus2(element) {
   previousActiveElement = document.activeElement;
   const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
   const focusable = Array.from(element.querySelectorAll(focusableSelectors));
@@ -477,7 +389,7 @@ function trapFocus(element) {
     }
   }
 }
-function releaseFocusTrap(element) {
+function releaseFocusTrap2(element) {
   if (element && element._trapHandler) {
     element.removeEventListener("keydown", element._trapHandler);
     element._trapHandler = null;
@@ -493,7 +405,7 @@ function restoreFocus() {
   previousActiveElement = null;
 }
 function closeModalFromElement(modal) {
-  releaseFocusTrap(modal);
+  releaseFocusTrap2(modal);
   modal.classList.remove("active");
   const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
   const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
@@ -668,12 +580,12 @@ var PromptModal = {
         if (e.key === "Enter") confirmBtn.click();
         if (e.key === "Escape") this.hide(null);
       });
-      trapFocus(this._overlay);
+      trapFocus2(this._overlay);
     });
   },
   hide(result2) {
     if (this._overlay) {
-      releaseFocusTrap(this._overlay);
+      releaseFocusTrap2(this._overlay);
       this._overlay.classList.remove("active");
       const overlay = this._overlay;
       setTimeout(() => overlay.remove(), 150);
@@ -769,7 +681,7 @@ var ConfirmationModal = {
       } else {
         confirmBtn.focus();
       }
-      trapFocus(this._overlay);
+      trapFocus2(this._overlay);
     });
   },
   hide(result2) {
@@ -778,7 +690,7 @@ var ConfirmationModal = {
         clearTimeout(this._overlay._confirmTimer);
         this._overlay._confirmTimer = null;
       }
-      releaseFocusTrap(this._overlay);
+      releaseFocusTrap2(this._overlay);
       this._overlay.classList.remove("active");
       const overlay = this._overlay;
       setTimeout(() => overlay.remove(), 150);
@@ -830,14 +742,14 @@ function isCancellableCollabStage(entry) {
   if (source === "bridge_queues" && direction === "to_authority") return true;
   return false;
 }
-function parkingCancelButtonHtml(entry, escapeHtml3) {
+function parkingCancelButtonHtml(entry, escapeHtml4) {
   if (!entry || !isCancellableCollabStage(entry)) return "";
   const id = entry.raw_id ?? entry.id ?? "";
   const numericId = Number(id);
   if (!Number.isFinite(numericId) || numericId <= 0) return "";
-  const source = escapeHtml3(String(entry.source));
+  const source = escapeHtml4(String(entry.source));
   const stage = entry.source === "server_pending" ? "server_pending" : "bridge_queues";
-  const stageAttr = escapeHtml3(stage);
+  const stageAttr = escapeHtml4(stage);
   return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="Cancelar env\xEDo en etapa ${stage}">Cancelar</button>`;
 }
 function isCancellableParkingEntry(source, state) {
@@ -995,6 +907,39 @@ function renderWorkspaceCopiaRow2(entry, escapeFn) {
   const path = esc(String(entry.path ?? entry.original_path ?? ""));
   const label = esc(getWorkspaceCopyLabel2(entry));
   return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-id="${id}" data-path="${path}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
+}
+
+// web/static/features/sync/sync-toast.js
+var TTL_MS = 5e3;
+var serverMode2 = false;
+var silenced = false;
+var seen = /* @__PURE__ */ new Set();
+function setServerMode(value) {
+  serverMode2 = !!value;
+}
+function isSyncToastSilenced() {
+  return silenced;
+}
+function setSyncToastSilenced(value) {
+  silenced = !!value;
+}
+function showSyncCompletedToast(operation, projectId) {
+  if (serverMode2 && silenced) return false;
+  const key = `${operation}:${projectId}`;
+  if (seen.has(key)) return false;
+  seen.add(key);
+  setTimeout(() => seen.delete(key), TTL_MS);
+  const msg = "Sincronizaci\xF3n completada";
+  const toastFn = typeof showToast === "function" && showToast || typeof globalThis !== "undefined" && typeof globalThis.showToast === "function" && globalThis.showToast || typeof window !== "undefined" && typeof window.showToast === "function" && window.showToast;
+  if (typeof toastFn === "function") {
+    toastFn(msg, "success");
+  }
+  return true;
+}
+function _resetSyncToastForTests() {
+  seen.clear();
+  silenced = false;
+  serverMode2 = false;
 }
 
 // web/static/core/events.ts
@@ -1286,2606 +1231,6 @@ function shortContactURL(url) {
   return u.slice(0, 20) + "\u2026" + u.slice(-6);
 }
 
-// web/static/features/ui/app-modals.js
-function bindDialogClose(panelId, onClose) {
-  const panel = document.getElementById(panelId);
-  if (!panel) return;
-  panel.addEventListener("cancel", onClose);
-  panel.addEventListener("close", onClose);
-  if ("closedby" in panel) panel.setAttribute("closedby", "any");
-  panel.addEventListener("click", handleDialogBackdropClick);
-}
-function handleDialogBackdropClick(e) {
-  if (e.target === this && this.open) this.close();
-}
-function toggleMobileUserMenu() {
-  const menu = document.getElementById("mobile-user-menu");
-  if (!menu) return;
-  const avatar = document.getElementById("user-avatar");
-  const name = document.getElementById("user-name");
-  document.getElementById("mobile-user-menu-avatar").textContent = avatar.textContent;
-  document.getElementById("mobile-user-menu-name").textContent = name.textContent;
-  if (menu.open) {
-    closeMobileUserMenu();
-    return;
-  }
-  menu.classList.remove("hidden");
-  bindDialogClose("mobile-user-menu", handleMobileUserMenuClose);
-  menu.showModal();
-  menu.querySelector("button")?.focus();
-}
-function closeMobileUserMenu() {
-  const menu = document.getElementById("mobile-user-menu");
-  if (menu && menu.open) menu.close();
-}
-function handleMobileUserMenuClose() {
-  const menu = document.getElementById("mobile-user-menu");
-  const overlay = document.getElementById("mobile-user-menu-overlay");
-  if (menu) menu.classList.add("hidden");
-  if (overlay) overlay.classList.add("hidden");
-}
-function showProfileModal(deps = {}) {
-  if (typeof deps.getCurrentUser !== "function" || typeof deps.trapFocus !== "function" || typeof deps.fetchIdentity !== "function") {
-    throw new TypeError("showProfileModal requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)");
-  }
-  const currentUser2 = deps.getCurrentUser();
-  document.getElementById("profile-name").value = currentUser2 ? currentUser2.display_name || currentUser2.username : "";
-  const modal = document.getElementById("profile-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  deps.trapFocus(modal);
-  document.getElementById("profile-name").focus();
-  deps.fetchIdentity().then((identity) => {
-    const tokenEl = document.getElementById("profile-identity-token");
-    if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
-  });
-}
-function getCurrentUserName(deps = {}) {
-  const currentUser2 = deps.getCurrentUser ? deps.getCurrentUser() : null;
-  return currentUser2 ? currentUser2.display_name || currentUser2.username : "";
-}
-function showCreateProjectModal(deps = {}) {
-  if (typeof deps.trapFocus !== "function" || typeof deps.refreshProjectStorageSuggestions !== "function") {
-    throw new TypeError("showCreateProjectModal requires a complete modals deps bag (trapFocus, refreshProjectStorageSuggestions)");
-  }
-  const modal = document.getElementById("create-project-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  deps.trapFocus(modal);
-  document.getElementById("project-storage").value = "";
-  setupProjectStoragePicker(deps);
-  document.getElementById("project-name").focus();
-}
-var projectStorageBrowseT = null;
-function setupProjectStoragePicker(deps = {}) {
-  if (typeof deps.refreshProjectStorageSuggestions !== "function") {
-    throw new TypeError("setupProjectStoragePicker requires a complete modals deps bag (refreshProjectStorageSuggestions)");
-  }
-  const input = document.getElementById("project-storage");
-  if (!input || input.dataset.pickerWired) return;
-  input.dataset.pickerWired = "1";
-  input.addEventListener("input", () => {
-    clearTimeout(projectStorageBrowseT);
-    projectStorageBrowseT = setTimeout(deps.refreshProjectStorageSuggestions, 180);
-  });
-  markProjectStorageExists(null);
-}
-function markProjectStorageExists(state) {
-  const mark = document.getElementById("project-storage-mark");
-  if (!mark) return;
-  if (state === null) {
-    mark.textContent = "";
-    return;
-  }
-  if (state) {
-    mark.textContent = "\u2713 existe";
-    mark.style.color = "var(--success,#059669)";
-  } else {
-    mark.textContent = "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.";
-    mark.style.color = "var(--error,#ef4444)";
-  }
-}
-function showServerShareModal(deps = {}) {
-  if (typeof deps.trapFocus !== "function") {
-    throw new TypeError("showServerShareModal requires a complete modals deps bag (trapFocus)");
-  }
-  const modal = document.getElementById("server-share-modal");
-  if (!modal) return;
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  const optIn = document.getElementById("server-share-optin");
-  const cta = document.getElementById("server-share-generate");
-  const output = document.getElementById("server-share-output");
-  const copyBtn = document.getElementById("server-share-copy");
-  const link = document.getElementById("server-share-link");
-  if (optIn) optIn.checked = false;
-  if (cta) cta.disabled = true;
-  if (output) output.style.display = "none";
-  if (copyBtn) copyBtn.style.display = "none";
-  if (link) link.value = "";
-  modal.classList.add("active");
-  deps.trapFocus(modal);
-}
-async function showInviteToProjectModal(deps = {}) {
-  if (typeof deps.getCurrentProject !== "function" || typeof deps.resetInviteKnownMember !== "function" || typeof deps.trapFocus !== "function") {
-    throw new TypeError("showInviteToProjectModal requires a complete modals deps bag (getCurrentProject, resetInviteKnownMember, trapFocus)");
-  }
-  if (!deps.getCurrentProject()) return;
-  deps.resetInviteKnownMember();
-  document.getElementById("invite-folder").value = "/";
-  const modal = document.getElementById("invite-project-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  deps.trapFocus(modal);
-}
-function renderInviteLinkModal(invite, deps = {}) {
-  if (typeof deps.trapFocus !== "function") {
-    throw new TypeError("renderInviteLinkModal requires a complete modals deps bag (trapFocus)");
-  }
-  document.getElementById("invite-link-title").textContent = "Invitaci\xF3n Creada";
-  document.getElementById("invite-link-msg").textContent = "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.";
-  const inviteLinkEl = document.getElementById("invite-link-url");
-  const token = invite.token;
-  const url = invite.custodian_url || invite.server_url;
-  inviteLinkEl.value = url ? `${url}/join?join_token=${encodeURIComponent(token)}` : token;
-  const inviteModal = document.getElementById("invite-link-modal");
-  const inviteTrigger = document.activeElement;
-  if (inviteTrigger && inviteTrigger.id && inviteModal) {
-    const c = inviteModal.querySelector(".modal-content");
-    if (c) c.dataset.triggerId = inviteTrigger.id;
-  }
-  if (inviteModal) {
-    inviteModal.classList.add("active");
-    deps.trapFocus(inviteModal);
-  }
-}
-var RemotePurgeModal2 = {
-  _resolve: null,
-  _overlay: null,
-  _deps: null,
-  show(projectName, localPath, rows, deps = {}) {
-    if (typeof deps.trapFocus !== "function" || typeof deps.releaseFocusTrap !== "function" || typeof deps.escapeHtml !== "function") {
-      throw new TypeError("RemotePurgeModal.show requires a complete modals deps bag (trapFocus, releaseFocusTrap, escapeHtml)");
-    }
-    return new Promise((resolve) => {
-      if (this._overlay) this._dismiss(null);
-      this._deps = deps;
-      this._resolve = resolve;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal";
-      this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "purge-title");
-      const details = [];
-      if (rows) {
-        if (rows.incoming_changes) details.push(rows.incoming_changes + " cambio(s) entrante(s)");
-        if (rows.local_backups) details.push(rows.local_backups + " copia(s) de seguridad");
-        if (rows.trash_items) details.push(rows.trash_items + " elemento(s) en la papelera");
-        if (rows.pending_changes) details.push(rows.pending_changes + " cambio(s) pendiente(s) de enviar");
-      }
-      const content = document.createElement("div");
-      content.className = "modal-content";
-      content.innerHTML = `
-                <h3 id="purge-title">Quitar "${deps.escapeHtml(projectName || "proyecto remoto")}"</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">
-                    Se eliminar\xE1 todo el estado interno del proyecto${details.length ? ": " + deps.escapeHtml(details.join(", ")) : ""}.
-                    Tambi\xE9n se borrar\xE1n las carpetas internas .espejosync y .pending.
-                </p>
-                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">Carpeta local:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ""}
-                <div class="modal-actions" style="flex-direction:column;gap:var(--space-2);align-items:stretch;">
-                    <button class="btn btn-secondary" data-scope="workspace">Quitar y conservar mis archivos</button>
-                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">Quitar y apartar tambi\xE9n la carpeta</button>` : ""}
-                    <button class="btn btn-secondary" data-scope="">Cancelar</button>
-                </div>
-                ${localPath ? '<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">La carpeta no se borra: se renombra junto a s\xED misma para que puedas recuperarla si te has equivocado.</p>' : ""}
-            `;
-      this._overlay.appendChild(content);
-      this._overlay.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-scope]");
-        if (btn) {
-          this._dismiss(btn.dataset.scope || null);
-          return;
-        }
-        if (e.target === this._overlay) this._dismiss(null);
-      });
-      this._overlay.addEventListener("keydown", (e) => {
-        if (e.key === "Escape") this._dismiss(null);
-      });
-      document.body.appendChild(this._overlay);
-      requestAnimationFrame(() => {
-        if (this._overlay) this._overlay.classList.add("active");
-      });
-      const first = this._overlay.querySelector("[data-scope]");
-      if (first) first.focus();
-      deps.trapFocus(this._overlay);
-    });
-  },
-  _dismiss(scope) {
-    if (!this._overlay && !this._resolve) return;
-    const releaseFocusTrap2 = this._deps && this._deps.releaseFocusTrap;
-    if (typeof releaseFocusTrap2 !== "function") {
-      throw new TypeError("RemotePurgeModal._dismiss requires a complete modals deps bag (releaseFocusTrap)");
-    }
-    const resolve = this._resolve;
-    if (this._overlay) {
-      releaseFocusTrap2(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    this._resolve = null;
-    if (resolve) resolve(scope);
-  }
-};
-
-// web/static/features/server/server-dashboard.js
-function updateServerModeUI(deps = {}) {
-  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
-  const badge = document.getElementById("server-mode-badge");
-  const dashboardServer = document.getElementById("dashboard-server-mode");
-  const configPlaceholder = document.getElementById("server-config-placeholder");
-  const dashboardNormal = document.querySelector('[data-tab-content="dashboard"] .dash-columns');
-  const revertSection = document.getElementById("server-revert-section");
-  const toggle = document.getElementById("server-mode-toggle");
-  const mgmt = document.getElementById("dashboard-server-mgmt");
-  if (serverMode4) {
-    if (badge) badge.classList.remove("hidden");
-    if (dashboardServer) dashboardServer.classList.remove("hidden");
-    if (configPlaceholder) configPlaceholder.classList.remove("hidden");
-    if (dashboardNormal) dashboardNormal.classList.add("hidden");
-    if (revertSection) revertSection.classList.remove("hidden");
-    if (toggle) toggle.checked = true;
-    const mgmtLoaded = mgmt && !mgmt.classList.contains("hidden");
-    if (!mgmtLoaded && deps.loadServerDashboard) deps.loadServerDashboard();
-  } else {
-    if (badge) badge.classList.add("hidden");
-    if (dashboardServer) dashboardServer.classList.add("hidden");
-    if (configPlaceholder) configPlaceholder.classList.add("hidden");
-    if (dashboardNormal) dashboardNormal.classList.remove("hidden");
-    if (revertSection) revertSection.classList.add("hidden");
-    if (toggle) toggle.checked = false;
-    if (mgmt) mgmt.classList.add("hidden");
-  }
-  toggleClientSurfaces(deps);
-}
-function toggleClientSurfaces(deps = {}) {
-  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
-  const surfaces = document.querySelectorAll("[data-client-surface]");
-  surfaces.forEach((el) => {
-    if (serverMode4) {
-      el.classList.add("hidden");
-      el.setAttribute("aria-hidden", "true");
-    } else {
-      el.classList.remove("hidden");
-      el.removeAttribute("aria-hidden");
-    }
-  });
-}
-function renderServerDashboardState(state, errorMessage) {
-  const loading = document.getElementById("servidor-loading");
-  const errorBox = document.getElementById("servidor-error");
-  const errorText2 = document.getElementById("servidor-error-text");
-  const uptime = document.getElementById("servidor-uptime");
-  const integrity = document.getElementById("servidor-integrity");
-  const placeholder = document.getElementById("servidor-placeholder");
-  const actions = document.getElementById("servidor-actions");
-  const show = (el, visible) => {
-    if (el) el.style.display = visible ? "" : "none";
-  };
-  show(loading, state === "loading");
-  show(errorBox, state === "error");
-  if (state === "error" && errorText2) {
-    errorText2.textContent = errorMessage || "No se pudo cargar el estado del servidor.";
-  }
-  if (state !== "ready") {
-    show(uptime, false);
-    show(integrity, false);
-    show(placeholder, false);
-  } else {
-    show(uptime, true);
-  }
-  show(actions, state !== "loading");
-}
-function serverPanelForbidden(deps = {}) {
-  const serverModeKnown2 = deps.getServerModeKnown ? deps.getServerModeKnown() : false;
-  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
-  return document.body.dataset.serverMode === "off" || serverModeKnown2 && !serverMode4;
-}
-function serverPanelAllowed(deps = {}) {
-  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
-  return serverMode4 === true && document.body.dataset.serverMode !== "off";
-}
-var serverDashboardLoading = false;
-var serverDashboardPending = false;
-var pillTransferSlots = [];
-function _resetServerDashboardForTests() {
-  serverDashboardLoading = false;
-  serverDashboardPending = false;
-  pillTransferSlots = [];
-}
-function requireDashboardDeps(deps, keys) {
-  for (const key of keys) {
-    if (!deps || typeof deps[key] !== "function") {
-      throw new TypeError(`[server-dashboard] missing required dep: ${key}`);
-    }
-  }
-}
-var LOAD_SERVER_DASHBOARD_DEPS = [
-  "getServerMode",
-  "getServerModeKnown",
-  "getOutgoingContactInvites",
-  "getLastContactsCache",
-  "getPendingSharesState",
-  "getTransferState",
-  "api",
-  "escapeHtml",
-  "shortContactURL",
-  "shortContactDID",
-  "formatBytes",
-  "displayContactName",
-  "contactStateLabel",
-  "contactTypeLabel",
-  "contactDetailStateLabel",
-  "isAcceptedContact",
-  "buildCollaboratorModel",
-  "renderSharedProjects",
-  "hasActiveInlineEdit",
-  "captureDashboardDetails",
-  "restoreDashboardDetails",
-  "renderConnectionPresence",
-  "dejarDeAlojar",
-  "forzarSync",
-  "inviteContact",
-  "showCollaboratorLogs",
-  "deleteContactMutual",
-  "loadPendingInboxPanel",
-  "startInboxPolling",
-  "renderPendingSharesInConexiones",
-  "renderPendingProjectShares"
-];
-async function loadServerDataFolder(deps = {}) {
-  requireDashboardDeps(deps, ["api", "formatBytes", "escapeHtml", "hubCapacityReason", "renderCapacityWarning", "setFieldErrorState"]);
-  try {
-    const resp = await deps.api("/api/server/data-folder");
-    if (!resp || !resp.ok) return;
-    const d = await resp.json();
-    const input = document.getElementById("data-folder-path");
-    if (input && d.path) {
-      input.value = d.path;
-      input.title = d.path;
-    }
-    const usage = document.getElementById("data-folder-usage");
-    if (usage) {
-      const total = d.total_bytes || 0;
-      const used = total > 0 ? Math.max(0, total - (d.free_bytes || 0)) : 0;
-      usage.textContent = `Uso: ${deps.formatBytes(used)} de ${deps.formatBytes(total)}`;
-    }
-    const capacityEl = document.getElementById("data-folder-capacity");
-    if (capacityEl) {
-      const capacityInfo = {
-        capacity_warning: d.capacity_warning === true || d.can_host === false,
-        can_host: d.can_host,
-        message: deps.hubCapacityReason(d)
-      };
-      const warningHtml = deps.renderCapacityWarning(capacityInfo, deps.escapeHtml);
-      capacityEl.innerHTML = warningHtml;
-      capacityEl.classList.toggle("u-js-hidden", !warningHtml);
-    }
-    const msgs = [];
-    if (d.writable === false) msgs.push("La ruta no es escribible");
-    const threshold = 1 * 1024 * 1024 * 1024;
-    if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push("Espacio libre bajo (menos de 1 GB)");
-    if (d.is_unc) msgs.push("Parece una ruta de red (UNC). Contin\xFAa bajo tu responsabilidad.");
-    deps.setFieldErrorState("data-folder-path", "data-folder-error", msgs.length ? msgs.join(" \xB7 ") : "");
-  } catch (e) {
-    console.error("[loadServerDataFolder]", e);
-  }
-}
-function renderConnectionBlocks(remoteProjects, deps = {}) {
-  requireDashboardDeps(deps, ["getTransferState", "renderConnectionPresence", "formatBytes"]);
-  const byId = new Map((remoteProjects || []).map((rp) => [rp.id, rp]));
-  pillTransferSlots = [];
-  document.querySelectorAll("#dash-projects .project-card[data-role]").forEach((card) => {
-    const role = card.getAttribute("data-role");
-    if (role === "remote") {
-      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
-      const rp = byId.get(id);
-      if (rp) deps.renderConnectionPresence(rp);
-      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
-    } else if (role === "owner") {
-      const id = card.getAttribute("data-project-id");
-      paintOwnerPillSlot(id);
-      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
-    }
-  });
-  document.querySelectorAll("#servidor-projects .project-card[data-role]").forEach((card) => {
-    const role = card.getAttribute("data-role");
-    if (role === "remote") {
-      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
-      const rp = byId.get(id);
-      if (rp) deps.renderConnectionPresence(rp);
-      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
-    } else if (role === "owner") {
-      const id = card.getAttribute("data-project-id");
-      paintOwnerPillSlot(id);
-      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
-    }
-  });
-  renderConnectionBlocksState(deps.getTransferState(), deps);
-}
-function paintOwnerPillSlot(id) {
-  const el = document.getElementById(`conn-presence-owner-${id}`);
-  if (!el) return;
-  el.textContent = "Local";
-  el.title = "Proyecto local en este equipo: siempre disponible, no necesita conexi\xF3n.";
-  el.setAttribute("aria-label", "Proyecto local");
-}
-function renderConnectionBlocksState(state, deps = {}) {
-  requireDashboardDeps(deps, ["formatBytes"]);
-  pillTransferSlots.forEach((slot) => {
-    const line = document.getElementById(slot.lineId);
-    const fill = document.getElementById(slot.barId);
-    if (!line) return;
-    const st = slot.storeKey !== null ? state[slot.storeKey] : null;
-    const isActivePhase = Boolean(st && (st.phase === "push" || st.phase === "pull") && st.active !== false && !st.idle);
-    if (isActivePhase) {
-      const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
-      const via = st.transport === "p2p" ? " (P2P)" : "";
-      const isPush = st.phase === "push";
-      const isPull = st.phase === "pull";
-      const bytes = Number(st.bytes) || 0;
-      const hasBytes = st.bytes != null || st.total != null;
-      line.dataset.direction = isPush ? "push" : isPull ? "pull" : "";
-      const dirIcon = isPush ? "\u2191 " : isPull ? "\u2193 " : "";
-      line.textContent = `${dirIcon}${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${deps.formatBytes(bytes)}` + (st.total > 0 ? ` / ${deps.formatBytes(st.total)}` : "") : " \xB7 iniciando...");
-      if (fill) {
-        fill.classList.toggle("is-push", isPush);
-        fill.classList.toggle("is-pull", isPull);
-        if (fill.classList.contains("progress-ring")) {
-          if (pct === null) {
-            fill.classList.add("indeterminate");
-            fill.style.setProperty("--progress", "25%");
-          } else {
-            fill.classList.remove("indeterminate");
-            fill.style.setProperty("--progress", pct + "%");
-          }
-        } else {
-          if (pct === null) {
-            fill.classList.add("indeterminate");
-            fill.style.width = "30%";
-          } else {
-            fill.classList.remove("indeterminate");
-            fill.style.width = pct + "%";
-          }
-        }
-      }
-    } else {
-      line.textContent = "Sin actividad";
-      line.dataset.direction = "";
-      if (fill) {
-        fill.classList.remove("indeterminate", "is-push", "is-pull");
-        if (fill.classList.contains("progress-ring")) {
-          fill.style.setProperty("--progress", "0%");
-        } else {
-          fill.style.width = "0%";
-        }
-      }
-    }
-  });
-}
-async function loadServerDashboard2(deps = {}) {
-  requireDashboardDeps(deps, LOAD_SERVER_DASHBOARD_DEPS);
-  if (typeof deps.PRESENCE_WINDOW_MS !== "number") {
-    throw new TypeError("[server-dashboard] missing required dep: PRESENCE_WINDOW_MS");
-  }
-  if (serverPanelForbidden(deps)) {
-    const forbiddenMgmt = document.getElementById("dashboard-server-mgmt");
-    if (forbiddenMgmt) forbiddenMgmt.classList.add("hidden");
-    serverDashboardPending = false;
-    return;
-  }
-  if (serverDashboardLoading) {
-    serverDashboardPending = true;
-    return;
-  }
-  serverDashboardLoading = true;
-  const mgmt = document.getElementById("dashboard-server-mgmt");
-  const projectsEl = document.getElementById("servidor-projects");
-  const contactsEl = document.getElementById("servidor-contacts");
-  const integrityEl = document.getElementById("servidor-integrity");
-  const integrityText = document.getElementById("servidor-integrity-text");
-  const placeholder = document.getElementById("servidor-placeholder");
-  const statProjects = document.getElementById("stat-server-projects");
-  const statContacts = document.getElementById("stat-server-contacts");
-  try {
-    if (mgmt && serverPanelAllowed(deps)) mgmt.classList.remove("hidden");
-    renderServerDashboardState("loading");
-    const [rpRes, integrityRes] = await Promise.all([
-      deps.api("/api/remote-projects"),
-      deps.api("/api/db/integrity")
-    ]);
-    const remoteProjects = rpRes && rpRes.ok ? await rpRes.json().catch(() => []) || [] : [];
-    const activeRemoteProjects = (remoteProjects || []).filter((rp) => !rp.revoked_at);
-    const rulesEl = document.getElementById("server-rules-list");
-    if (rulesEl) {
-      const ruleLabels = { persistent: "Persistente", project: "Proyecto", include: "Proyecto", exclude: "Excluir" };
-      const lines = [];
-      for (const rp of activeRemoteProjects) {
-        try {
-          const projectID = rp.project_id || rp.id;
-          const resp = await deps.api("/api/projects/exclusions?project_id=" + projectID + "&view=rules");
-          if (!resp.ok) continue;
-          for (const rule of await resp.json() || []) {
-            const label = ruleLabels[rule.rule] || rule.rule;
-            const origin = rule.source === "global" ? "general" : "proyecto";
-            lines.push(deps.escapeHtml(rule.ext) + " \u2192 " + deps.escapeHtml(label) + " (" + origin + ")");
-          }
-        } catch (e) {
-        }
-      }
-      rulesEl.innerHTML = lines.length ? lines.map((line) => '<span class="text-muted text-xs">' + line + "</span>").join("") : '<span class="text-muted text-xs">Sin reglas por extensi\xF3n</span>';
-    }
-    const integrity = integrityRes && integrityRes.ok ? await integrityRes.json().catch(() => null) : null;
-    if (projectsEl) {
-      if (activeRemoteProjects.length === 0) {
-        projectsEl.innerHTML = "";
-      } else {
-        projectsEl.innerHTML = activeRemoteProjects.map((p) => {
-          const name = deps.escapeHtml(p.name || p.project_name || "");
-          const memberCount = p.member_count || 0;
-          const pLastSeen = p.last_seen_at ? Date.parse(p.last_seen_at) : NaN;
-          const pReachable = !Number.isNaN(pLastSeen) && Date.now() - pLastSeen <= deps.PRESENCE_WINDOW_MS;
-          const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString("es-ES") : "\u2014";
-          const detailsHtml = `
-                        <details style="margin-top:6px;">
-                            <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del proyecto</summary>
-                            <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">ID proyecto:</span> ${deps.escapeHtml(String(p.project_id))}</div>` : ""}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Miembros:</span> ${deps.escapeHtml(String(memberCount))}</div>
-                                <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima se\xF1al:</span> ${deps.escapeHtml(lastSeenText)}</div>
-                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor/URL:</span> <code title="${deps.escapeHtml(String(p.server_url))}">${deps.escapeHtml(deps.shortContactURL(String(p.server_url)))}</code></div>` : ""}
-                                ${p.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(String(p.tailcat_addr))}">${deps.escapeHtml(deps.shortContactURL(String(p.tailcat_addr)))}</code></div>` : ""}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${pReachable ? "Alcanzable" : "Sin se\xF1al reciente"}</div>
-                                ${p.has_files === false ? `<div class="text-warning text-xs">Sin copia de archivos en el custodio. El propietario debe estar disponible para entregarlos.</div>` : ""}
-                            </div>
-                        </details>`;
-          return `<div class="dash-card project-card" data-role="remote" data-project-id="${p.id}" data-remote-id="${p.id}">
-                        <div class="dash-card-head">
-                            <div class="dash-card-head-main">
-                                <div class="dash-card-identity">
-                                    <span class="dash-card-name" title="${name}">${name}</span>
-                                    <span class="badge badge-secondary dash-role-badge">alojado</span>
-                                    <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${memberCount} miembros</span>
-                                </div>
-                                <div class="dash-card-status">
-                                    <span class="conn-presence" id="conn-presence-remote-${p.id}"></span>
-                                    <span id="conn-progress-remote-${p.id}">Sin actividad</span>
-                                    <span class="progress-ring" id="conn-bar-remote-${p.id}" aria-hidden="true"></span>
-                                </div>
-                            </div>
-                            <div class="dash-card-actions">
-                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="Forzar sincronizaci\xF3n" aria-label="Forzar sincronizaci\xF3n">\u21BB</button>
-                                <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" title="Dejar de alojar" aria-label="Dejar de alojar">\u{1F5D1}</button>
-                            </div>
-                        </div>
-                        ${detailsHtml}
-                    </div>`;
-        }).join("");
-        projectsEl.querySelectorAll(".project-dejar-btn").forEach((btn) => {
-          btn.addEventListener("click", () => deps.dejarDeAlojar(parseInt(btn.dataset.remoteId, 10)));
-        });
-        projectsEl.querySelectorAll(".project-forzar-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const rid = parseInt(btn.dataset.remoteId, 10);
-            if (!btn.disabled) deps.forzarSync(rid);
-          });
-        });
-      }
-    }
-    if (statProjects) statProjects.textContent = activeRemoteProjects.length;
-    let serverContacts = [];
-    try {
-      const contactsResp = await deps.api("/api/contacts/");
-      if (contactsResp.ok) {
-        serverContacts = await contactsResp.json();
-      }
-    } catch (e) {
-      console.warn("[loadServerDashboard] Failed to load contacts:", e);
-    }
-    const now = Date.now();
-    const serverSharedByContact = /* @__PURE__ */ new Map();
-    await Promise.all((serverContacts || []).filter((c) => c && deps.isAcceptedContact(c)).map(async (contact) => {
-      try {
-        const response = await deps.api("/api/contacts/" + contact.id + "/shared-projects");
-        if (response.ok) serverSharedByContact.set(contact.id, await response.json());
-      } catch (e) {
-      }
-    }));
-    const modeledCollaborators = deps.buildCollaboratorModel(serverContacts, activeRemoteProjects, now, deps.PRESENCE_WINDOW_MS, serverSharedByContact);
-    const collaborators = modeledCollaborators.filter((col) => {
-      if (!col.contactId) return true;
-      const contact = (serverContacts || []).find((c) => c && c.id === col.contactId);
-      return !contact || deps.isAcceptedContact(contact);
-    });
-    if (contactsEl) {
-      const hostedContactIds = new Set(collaborators.map((col) => col.contactId).filter((id) => id));
-      const userContacts = serverContacts.filter((c) => c && !hostedContactIds.has(c.id) && (c.kind || "user") !== "server");
-      const collaboratorHtml = collaborators.map((col) => {
-        const displayName = col.displayName || "Colaborador sin nombre";
-        const presenceLabel = col.presence.state === "alcanzable" ? "\u25CF Alcanzable" : col.presence.state === "sin-senal" ? "\u25CB Sin se\xF1al" : "\u2014 Nunca";
-        const lastSync = col.presence.lastSeen ? col.presence.lastSeen.toLocaleString("es-ES") : "\u2014";
-        const contactId = col.contactId || 0;
-        const inviteSent = deps.getOutgoingContactInvites().has(contactId);
-        const collabContact = (deps.getLastContactsCache() || []).find((c) => c.id === contactId);
-        const collabUserId = collabContact ? collabContact.remote_user_id : 0;
-        const isServerPeer = true;
-        const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">\u{1F5D1}</button>` : "";
-        const details = `
-                    <details style="margin-top:6px;">
-                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
-                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(displayName)}</div>
-                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(collabContact.did)}">${deps.escapeHtml(deps.shortContactDID(collabContact.did))}</code></div>` : ""}
-                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(collabContact.server_url)}">${deps.escapeHtml(deps.shortContactURL(collabContact.server_url))}</code></div>` : ""}
-                            ${collabContact && collabContact.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(collabContact.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(collabContact.tailcat_addr))}</code></div>` : ""}
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Proyectos alojados:</span> ${col.hostedCount}</div>
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Presencia:</span> ${deps.escapeHtml(presenceLabel)}</div>
-                            <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima sincronizaci\xF3n:</span> ${deps.escapeHtml(lastSync)}</div>
-                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${collabContact.verified_at ? "Verificado" : "Sin verificar"}</div>` : ""}
-                        </div>
-                        ${deps.renderSharedProjects(serverSharedByContact.get(contactId) || {}, collabContact || { kind: "server" })}
-                    </details>`;
-        return `
-                    <div class="contact-card collab-row" data-contact-id="${contactId}" data-peer-key="${deps.escapeHtml(col.peerKey)}">
-                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
-                            <div class="dash-card-head-main">
-                                <div class="dash-card-identity">
-                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(displayName)}">${deps.escapeHtml(displayName)}</span>
-                                    <span class="badge badge-secondary dash-role-badge" title="Autoridad de los proyectos alojados">Propietario</span>
-                                </div>
-                                <div class="dash-card-status">
-                                    <span class="collab-count">${col.hostedCount} proyectos</span>
-                                    <span class="collab-presence" title="${deps.escapeHtml(lastSync)}">${presenceLabel}</span>
-                                </div>
-                            </div>
-                            <div class="dash-card-actions">
-                                <button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId || 0}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>
-                                ${deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>${deleteBtn}` : ""}
-                            </div>
-                        </div>
-                        ${details}
-                    </div>
-                `;
-      }).join("");
-      const usersHtml = userContacts.map((c) => {
-        const name = deps.displayContactName(c);
-        const state = deps.contactStateLabel(c);
-        const addr = c.server_url ? deps.shortContactURL(c.server_url) : c.tailcat_addr ? deps.shortContactURL(c.tailcat_addr) : "";
-        const details = `
-                    <details style="margin-top:6px;">
-                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
-                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(name)}</div>
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Tipo:</span> ${deps.contactTypeLabel(c)}</div>
-                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ""}
-                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ""}
-                            ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(c.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(c.tailcat_addr))}</code></div>` : ""}
-                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString("es-ES"))}</div>` : ""}
-                            <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${deps.contactDetailStateLabel(c)}</div>
-                        </div>
-                    </details>`;
-        return `
-                    <div class="contact-card collab-row" data-contact-id="${c.id}">
-                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
-                            <div class="dash-card-head-main">
-                                <div class="dash-card-identity">
-                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(name)}">${deps.escapeHtml(name)}</span>
-                                    <span class="badge badge-secondary dash-role-badge">Usuario</span>
-                                </div>
-                                <div class="dash-card-status">
-                                    <span class="collab-presence">${state}</span>
-                                    ${addr ? `<span class="collab-last-sync" title="${deps.escapeHtml(addr)}">${deps.escapeHtml(addr)}</span>` : ""}
-                                </div>
-                            </div>
-                            <div class="dash-card-actions">
-                                <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="Eliminar este usuario del servidor" aria-label="Eliminar usuario">\u{1F5D1}</button>
-                            </div>
-                        </div>
-                        ${details}
-                    </div>
-                `;
-      }).join("");
-      if (!deps.hasActiveInlineEdit(contactsEl)) {
-        const contactDetails = deps.captureDashboardDetails(contactsEl);
-        contactsEl.innerHTML = collaboratorHtml + usersHtml;
-        deps.restoreDashboardDetails(contactsEl, contactDetails);
-        contactsEl.querySelectorAll(".contact-invite-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const cid = btn.dataset.contactId;
-            if (cid) deps.inviteContact(parseInt(cid, 10));
-          });
-        });
-        contactsEl.querySelectorAll(".contact-logs-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const uid = parseInt(btn.dataset.userId, 10);
-            if (uid) deps.showCollaboratorLogs(uid);
-          });
-        });
-        contactsEl.querySelectorAll(".contact-delete-btn").forEach((btn) => {
-          btn.addEventListener("click", () => {
-            const cid = parseInt(btn.dataset.contactId, 10);
-            if (cid) deps.deleteContactMutual(cid);
-          });
-        });
-      }
-    }
-    if (statContacts) statContacts.textContent = serverContacts.length;
-    if (integrity && integrityEl && integrityText) {
-      const findings = integrity.findings || integrity.Findings || [];
-      if (findings.length === 0) {
-        integrityText.textContent = "Sin hallazgos";
-      } else {
-        integrityText.innerHTML = findings.map((f) => {
-          const desc = f && (f.description || f.detail || f.msg) ? f.description || f.detail || f.msg : f && f.table ? `${f.table}#${f.id} ${f.kind || ""}`.trim() : String(f);
-          return `<div>${deps.escapeHtml(desc)}</div>`;
-        }).join("");
-      }
-      integrityEl.classList.remove("u-js-hidden");
-      integrityEl.style.display = "";
-    }
-    if (placeholder) {
-      placeholder.style.display = activeRemoteProjects.length === 0 && serverContacts.length === 0 ? "" : "none";
-    }
-    renderServerDashboardState("ready");
-    deps.loadPendingInboxPanel();
-    deps.startInboxPolling();
-    renderConnectionBlocks(activeRemoteProjects, deps);
-    deps.renderPendingSharesInConexiones(deps.getPendingSharesState());
-    deps.renderPendingProjectShares(deps.getPendingSharesState());
-    loadServerDataFolder(deps);
-  } catch (e) {
-    console.error("[loadServerDashboard] Error:", e);
-    renderServerDashboardState("error", `No se pudo cargar el estado del servidor${e && e.message ? ` (${e.message})` : ""}.`);
-  } finally {
-    serverDashboardLoading = false;
-    const lateMgmt = document.getElementById("dashboard-server-mgmt");
-    if (serverPanelForbidden(deps) && lateMgmt) lateMgmt.classList.add("hidden");
-    if (serverDashboardPending) {
-      serverDashboardPending = false;
-      if (!serverPanelForbidden(deps)) loadServerDashboard2(deps).catch(() => {
-      });
-    }
-  }
-}
-
-// web/static/features/sync/transfer-panel.js
-var STATUS_LABELS = {
-  subiendo: "subiendo",
-  bajando: "bajando",
-  reintentando: "reintentando",
-  iniciando: "iniciando",
-  completado: "completado",
-  fallido: "fallido",
-  // Estados terminales o sin bytes en vuelo: nunca se renderizan como
-  // transferencia activa (subiendo/bajando). `parked`/`applied` no son
-  // `completado`/`fallido` y no se confunden con ellos (INV-12).
-  parked: "parked",
-  applied: "applied",
-  rejected: "rejected",
-  expired: "expired",
-  dismissed: "dismissed",
-  idle: "idle",
-  neutral: "sin estado"
-};
-var NEUTRAL_SPEED = "\u2014";
-var PUSH_PHASE = "push";
-var PULL_PHASE = "pull";
-var FALLBACK_CAUSE = "No se pudo completar la transferencia.";
-var CAUSE_MAX_LENGTH = 120;
-var dismissed = /* @__PURE__ */ new Set();
-function toFiniteNumber(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 0 ? n : 0;
-}
-function safeProjectName(raw, rpId) {
-  let name = typeof raw === "string" ? raw.trim() : "";
-  const fallback = "Proyecto " + rpId;
-  if (!name) return fallback;
-  const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
-  let pathStart = -1;
-  if (driveMatch && typeof driveMatch.index === "number") pathStart = driveMatch.index;
-  const uncIndex = name.indexOf("\\\\");
-  if (pathStart < 0 && uncIndex >= 0) pathStart = uncIndex;
-  if (pathStart < 0 && name.startsWith("/")) pathStart = 0;
-  if (pathStart < 0) return name;
-  let rest = name.slice(pathStart);
-  rest = rest.replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "");
-  let trimmed = rest.trim();
-  if (/^[a-zA-Z]:[\\/]$/.test(trimmed)) return fallback;
-  if (trimmed === "/" || trimmed === "\\") return fallback;
-  if (trimmed === "\\\\") return fallback;
-  let trimmedRest = trimmed.replace(/[\\/]+$/, "");
-  if (!trimmedRest || /^[a-zA-Z]:$/.test(trimmedRest)) return fallback;
-  const lastSeparator = Math.max(trimmedRest.lastIndexOf("/"), trimmedRest.lastIndexOf("\\"));
-  let last = lastSeparator >= 0 ? trimmedRest.slice(lastSeparator + 1) : trimmedRest;
-  last = last.trim().replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "").trim();
-  if (!last) {
-    const withoutTrailing = rest.trim();
-    const sep = Math.max(withoutTrailing.lastIndexOf("/"), withoutTrailing.lastIndexOf("\\"));
-    last = (sep >= 0 ? withoutTrailing.slice(0, sep) : withoutTrailing).trim();
-    const previousSep = Math.max(last.lastIndexOf("/"), last.lastIndexOf("\\"));
-    last = previousSep >= 0 ? last.slice(previousSep + 1) : last;
-  }
-  last = last.trim();
-  return last || fallback;
-}
-function findProject(rpKey, projects2) {
-  const list = Array.isArray(projects2) ? projects2 : [];
-  for (const p of list) {
-    if (!p) continue;
-    if (String(p.id) === rpKey) return p;
-    if (p.project_id != null && String(p.project_id) === rpKey) return p;
-  }
-  return null;
-}
-function projectNameFor(rpKey, projects2) {
-  const p = findProject(rpKey, projects2);
-  if (!p) return "Proyecto " + rpKey;
-  return safeProjectName(p.project_name || p.name, rpKey);
-}
-function idIsDismissed(rpKey, rpId, dismissedSet) {
-  if (!dismissedSet) return false;
-  const has = typeof dismissedSet.has === "function" ? dismissedSet.has.bind(dismissedSet) : null;
-  if (!has) return false;
-  return has(rpKey) || has(rpId) || has(String(rpKey));
-}
-function result(status, cause = "") {
-  return { status, cause: typeof cause === "string" ? cause : String(cause || "") };
-}
-function activityList(activity) {
-  return Array.isArray(activity) ? activity.filter(Boolean) : [];
-}
-function activityType(entry) {
-  const raw = entry?.action ?? entry?.type ?? "";
-  return typeof raw === "string" ? raw : String(raw || "");
-}
-function detailsText(entryOrDetails) {
-  const raw = typeof entryOrDetails === "object" && entryOrDetails !== null ? entryOrDetails.details ?? entryOrDetails.detail ?? entryOrDetails.message ?? "" : entryOrDetails;
-  if (raw == null) return "";
-  if (typeof raw === "string") return raw;
-  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
-  return "";
-}
-function createdAtMs(entry) {
-  const raw = entry?.created_at ?? entry?.createdAt ?? entry?.created ?? entry?.timestamp ?? "";
-  if (raw == null || raw === "") return 0;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
-  const ms = Date.parse(String(raw));
-  return Number.isFinite(ms) ? ms : 0;
-}
-function latestMatching(activity, types) {
-  let best = null;
-  let bestAt = -1;
-  for (const entry of activityList(activity)) {
-    if (!types.includes(activityType(entry))) continue;
-    const at = createdAtMs(entry);
-    if (!best || at >= bestAt) {
-      best = entry;
-      bestAt = at;
-    }
-  }
-  return best;
-}
-function errorText(value) {
-  if (!value) return "";
-  if (value === true) return "";
-  if (typeof value === "string") return value;
-  if (value instanceof Error) return value.message || "";
-  if (typeof value === "object") {
-    const raw = value.message ?? value.error ?? value.details ?? value.cause ?? "";
-    if (typeof raw === "string") return raw;
-    if (raw instanceof Error) return raw.message || "";
-    return "";
-  }
-  return String(value);
-}
-function actionResultError(actionResult) {
-  if (!actionResult || typeof actionResult !== "object" || !actionResult.error) return "";
-  if (actionResult.error === true) {
-    return errorText(actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "");
-  }
-  return errorText(actionResult.error);
-}
-function hasPositiveAck(actionResult, numeric2xxMeansCompletion = false) {
-  if (actionResult === true) return true;
-  if (!actionResult || typeof actionResult !== "object") return false;
-  if (actionResult.error) return false;
-  if (actionResult.ok === true) return true;
-  if (actionResult.success === true) return true;
-  if (actionResult.ack === true) return true;
-  if (actionResult.acknowledged === true) return true;
-  if (!numeric2xxMeansCompletion) return false;
-  const httpStatus = Number(
-    actionResult.status ?? actionResult.statusCode ?? actionResult.httpStatus ?? actionResult.responseStatus ?? 0
-  );
-  return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
-}
-function resultAtMs(actionResult) {
-  if (!actionResult || typeof actionResult !== "object") return null;
-  const at = createdAtMs(actionResult);
-  return at > 0 ? at : null;
-}
-function successTypes(phase) {
-  const names = phaseNames(phase);
-  return names ? names.success : [];
-}
-function latestFailure(activity, phase) {
-  if (phase) {
-    const names = phaseNames(phase);
-    if (!names) return null;
-    return latestMatching(activity, [names.failed]);
-  }
-  return latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
-}
-function latestSuccessAtMs(activity, phase) {
-  let best = null;
-  for (const type of successTypes(phase)) {
-    const entry = latestMatching(activity, [type]);
-    if (!entry) continue;
-    const at = createdAtMs(entry);
-    if (best === null || at > best) best = at;
-  }
-  return best;
-}
-function hasContradictingFailure(activity, phase, evidenceAtMs) {
-  const failed = latestFailure(activity, phase);
-  if (!failed) return false;
-  const failedAt = createdAtMs(failed);
-  const evidenceAt = evidenceAtMs ?? -1;
-  return failedAt > evidenceAt;
-}
-var KNOWN_ABBREVIATIONS = /* @__PURE__ */ new Set([
-  "etc",
-  "ej",
-  "p.ej",
-  "pej",
-  "p",
-  "sr",
-  "sra",
-  "srta",
-  "dr",
-  "dra",
-  "vs",
-  "cf",
-  "i.e",
-  "e.g",
-  "pag",
-  "p\xE1g",
-  "n\xFAm",
-  "num",
-  "art",
-  "vol",
-  "cap",
-  "fig",
-  "tel",
-  "aprox",
-  "no",
-  "sig",
-  "ant",
-  "izq",
-  "der"
-]);
-function tokenBeforePeriod(text, index) {
-  const before = text.slice(0, index);
-  const match = before.match(/([\p{L}\p{N}_.-]+)$/u);
-  return match ? match[1].toLowerCase() : "";
-}
-function canEndSentence(text, index, punctuation) {
-  const next = text[index + 1];
-  if (next !== void 0 && !/\s/.test(next)) return false;
-  if (punctuation !== ".") return true;
-  const token = tokenBeforePeriod(text, index);
-  if (KNOWN_ABBREVIATIONS.has(token)) return false;
-  if (KNOWN_ABBREVIATIONS.has(token.replace(/^\.+/, ""))) return false;
-  if (KNOWN_ABBREVIATIONS.has(token.replace(/\.+$/, ""))) return false;
-  return true;
-}
-function firstSentenceBoundary(text) {
-  for (let i = 0; i < text.length; i++) {
-    const punctuation = text[i];
-    if (punctuation !== "." && punctuation !== "!" && punctuation !== "?") continue;
-    if (!canEndSentence(text, i, punctuation)) continue;
-    return i + 1;
-  }
-  return -1;
-}
-function shortCause(raw, fallback = FALLBACK_CAUSE) {
-  let text = typeof raw === "string" ? raw : detailsText(raw);
-  if (!text && raw && typeof raw === "object") text = errorText(raw);
-  if (!text || !text.trim()) return fallback;
-  let phrase = text.replace(/\s+/g, " ").trim();
-  phrase = phrase.replace(
-    /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
-    ""
-  );
-  phrase = phrase.trim();
-  if (!phrase) return fallback;
-  const boundary = firstSentenceBoundary(phrase);
-  if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
-  if (!phrase) return fallback;
-  if (phrase.length > CAUSE_MAX_LENGTH) {
-    let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
-    const lastSpace = clipped.lastIndexOf(" ");
-    if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
-    phrase = clipped.trimEnd() + "\u2026";
-  }
-  return phrase || fallback;
-}
-function phaseNames(phase) {
-  if (phase === PUSH_PHASE) {
-    return {
-      started: "sync_push_started",
-      failed: "sync_push_failed",
-      success: ["sync_push_received", "sync_push_success", "sync_push_completed"]
-    };
-  }
-  if (phase === PULL_PHASE) {
-    return {
-      started: "sync_pull_started",
-      failed: "sync_pull_failed",
-      success: ["sync_pull_received", "sync_pull_success", "sync_pull_completed"]
-    };
-  }
-  return null;
-}
-function hasStartedSuccessEvidence(activity, phase) {
-  const names = phaseNames(phase);
-  if (!names) return false;
-  const started = latestMatching(activity, [names.started]);
-  const success = latestMatching(activity, names.success);
-  if (!started || !success) return false;
-  return createdAtMs(success) > createdAtMs(started);
-}
-function reintentandoEvidence(activity, phase) {
-  const names = phaseNames(phase);
-  if (!names) return null;
-  const started = latestMatching(activity, [names.started]);
-  const failed = latestMatching(activity, [names.failed]);
-  if (!started || !failed) return null;
-  if (!(createdAtMs(started) > createdAtMs(failed))) return null;
-  return { started, failed, cause: shortCause(detailsText(failed)) };
-}
-function failedEvidence(activity, phase) {
-  const names = phaseNames(phase);
-  if (!names) return null;
-  const failed = latestMatching(activity, [names.failed]);
-  if (!failed) return null;
-  const started = latestMatching(activity, [names.started]);
-  const startedAt = started ? createdAtMs(started) : -1;
-  const failedAt = createdAtMs(failed);
-  if (started && startedAt > failedAt) return null;
-  const success = latestMatching(activity, names.success);
-  if (success && createdAtMs(success) > failedAt) return null;
-  return { failed, cause: shortCause(detailsText(failed)) };
-}
-function activityForRp(activity, rpKey, projectName) {
-  if (!activity) return [];
-  const key = String(rpKey);
-  if (Array.isArray(activity)) {
-    const list = activity.filter(Boolean);
-    if (list.length === 0) return [];
-    const explicitlyScoped = list.filter((entry) => hasExplicitRpMatch(entry, key));
-    if (explicitlyScoped.length > 0) return explicitlyScoped;
-    const hasScopeFields = list.some((entry) => hasAnyScopeField(entry));
-    if (!hasScopeFields) return list;
-    if (!projectName) return [];
-    return list.filter((entry) => {
-      if (typeof entry.path === "string" && entry.path.length > 0) return entry.path === projectName;
-      if (typeof entry.project_name === "string" && entry.project_name.length > 0) return entry.project_name === projectName;
-      return false;
-    });
-  }
-  if (typeof activity === "object") {
-    const scoped = activity[key] ?? activity[rpKey];
-    return Array.isArray(scoped) ? scoped.filter(Boolean) : [];
-  }
-  return [];
-}
-function hasExplicitRpMatch(entry, key) {
-  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
-  for (const field of fields) {
-    const value = entry?.[field];
-    if (value != null && String(value) === key) return true;
-  }
-  return false;
-}
-function hasAnyScopeField(entry) {
-  if (!entry) return false;
-  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
-  for (const field of fields) {
-    if (entry[field] != null) return true;
-  }
-  return Boolean(entry.path || entry.project_name);
-}
-function resolveRowStatus(status, activity, actionResult) {
-  if (status === "subiendo") return result("subiendo");
-  if (status === "bajando") return result("bajando");
-  if (status === "reintentando") {
-    return result("reintentando", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
-  }
-  if (status === "completado") return result("completado");
-  if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
-  if (status === "neutral") return result("neutral");
-  if (status === "iniciando") return result("iniciando");
-  if (status === "parked") return result("parked");
-  if (status === "applied") return result("applied");
-  if (status === "rejected") return result("rejected");
-  if (status === "expired") return result("expired");
-  if (status === "dismissed") return result("dismissed");
-  if (status === "idle") return result("idle");
-  const st = status && typeof status === "object" ? status : { phase: status };
-  const phase = st.phase;
-  const phaseSupported2 = phase === PUSH_PHASE || phase === PULL_PHASE;
-  const phaseExplicitlyUnsupported = phase != null && phase !== "" && !phaseSupported2;
-  const relevantActivity = activityList(activity);
-  const TERMINAL_STATUSES = /* @__PURE__ */ new Set([
-    "iniciando",
-    "parked",
-    "applied",
-    "rejected",
-    "expired",
-    "dismissed",
-    "idle"
-  ]);
-  if (typeof st.status === "string" && TERMINAL_STATUSES.has(st.status)) return result(st.status);
-  if (phaseExplicitlyUnsupported) return result("neutral");
-  if (st.active === true) {
-    if (!phaseSupported2) return result("neutral");
-    const retry = reintentandoEvidence(relevantActivity, phase);
-    if (retry) return result("reintentando", retry.cause);
-    const failed = failedEvidence(relevantActivity, phase);
-    if (failed) return result("fallido", failed.cause);
-    return result(phase === PUSH_PHASE ? "subiendo" : "bajando");
-  }
-  if (st.active === false) {
-    const phaseForEvidence = phaseSupported2 ? phase : null;
-    const resultPositiveAck = hasPositiveAck(
-      actionResult,
-      Boolean(actionResult && typeof actionResult === "object" && actionResult.numeric2xxMeansCompletion === true)
-    );
-    const ackAtMs = resultAtMs(actionResult);
-    const successAtMs = phaseForEvidence ? latestSuccessAtMs(relevantActivity, phaseForEvidence) : null;
-    if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
-      return result("completado");
-    }
-    if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
-      if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
-        return result("completado");
-      }
-    }
-    if (phaseForEvidence) {
-      const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
-      if (retry) return result("reintentando", retry.cause);
-      const failed = failedEvidence(relevantActivity, phaseForEvidence);
-      if (failed) return result("fallido", failed.cause);
-    } else {
-      const failed = latestFailureAnyPhase(relevantActivity);
-      if (failed) return result("fallido", failed.cause);
-    }
-    return result("fallido", transferFailureCause(st, actionResult));
-  }
-  if (actionResult && actionResult.error && st.active !== false) {
-    return result("fallido", transferFailureCause(st, actionResult));
-  }
-  return result("neutral");
-}
-function actionResultCause(actionResult) {
-  if (!actionResult || typeof actionResult !== "object") return FALLBACK_CAUSE;
-  const raw = actionResultError(actionResult) || actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "";
-  return shortCause(raw, FALLBACK_CAUSE);
-}
-function statusPayloadCause(status) {
-  if (!status || typeof status !== "object") return "";
-  const raw = status.cause ?? status.error ?? status.message ?? status.reason ?? status.detail ?? status.details ?? "";
-  if (typeof raw === "boolean" || typeof raw === "number") return "";
-  return shortCause(raw, "");
-}
-function transferFailureCause(status, actionResult) {
-  return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
-}
-function latestFailureAnyPhase(activity) {
-  const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
-  if (!failed) return null;
-  return { failed, cause: shortCause(detailsText(failed)) };
-}
-function buildTransferRows(state, projects2, activity, dismissedSet) {
-  const source = state && typeof state === "object" ? state : {};
-  const rows = [];
-  const hidden = dismissedSet === void 0 ? dismissed : dismissedSet;
-  for (const [rpKey, st] of Object.entries(source)) {
-    if (!st) continue;
-    if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
-    const parsed = parseTransferStoreKey(rpKey);
-    const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
-    const src = parsed.source || st.source || "";
-    const dirRaw = parsed.direction || st.direction || "";
-    const sessionID = parsed.session_id || st.session_id || "";
-    let phase = st.phase;
-    if (!phase && dirRaw === "upload") phase = PUSH_PHASE;
-    else if (!phase && dirRaw === "download") phase = PULL_PHASE;
-    let direction = "neutral";
-    if (phase === PUSH_PHASE || dirRaw === "push" || dirRaw === "upload") direction = "subiendo";
-    else if (phase === PULL_PHASE || dirRaw === "pull" || dirRaw === "download") direction = "bajando";
-    const bytes = toFiniteNumber(st.bytes);
-    const total = toFiniteNumber(st.total);
-    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
-    const name = st.project_name || projectNameFor(parsed.rpId, projects2) || "";
-    const scopedActivity = activityForRp(activity, parsed.rpId, name);
-    const actionResult = st.actionResult || st.action_result || null;
-    const resolved = resolveRowStatus(st, scopedActivity, actionResult);
-    if (st.active === false && resolved.status === "completado") {
-    }
-    const renderedStatus = resolved.status;
-    const renderedCause = resolved.cause;
-    const isActive = st.active === true;
-    const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
-      "parked",
-      "applied",
-      "rejected",
-      "expired",
-      "completado",
-      "fallido",
-      "dismissed",
-      "idle"
-    ]);
-    const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
-    rows.push({
-      id: rpKey,
-      rpId,
-      name,
-      source: src,
-      direction,
-      // 'subiendo' | 'bajando' | 'neutral'; dirección cruda en session metadata no se inventa
-      session_id: sessionID,
-      transport: st.transport || "",
-      project_name: name,
-      origin: st.origin || "",
-      destination: st.destination || "",
-      server: st.server || "",
-      kind: st.kind || "",
-      staged: Boolean(st.staged),
-      parked: Boolean(st.parked),
-      real_ack: Boolean(st.real_ack),
-      bytes,
-      total,
-      pct,
-      speed: activeByteTransfer ? sampleTransferSpeed(rpKey, st) : NEUTRAL_SPEED,
-      status: renderedStatus,
-      cause: renderedCause,
-      phase: phaseSupported(phase) ? phase : null,
-      active: isActive
-    });
-  }
-  return rows;
-}
-function phaseSupported(phase) {
-  return phase === PUSH_PHASE || phase === PULL_PHASE;
-}
-function parseTransferStoreKey(key) {
-  const parts = String(key).split("|");
-  return {
-    rpId: parts[0],
-    source: parts[1] || "",
-    direction: parts[2] || "",
-    session_id: parts[3] || ""
-  };
-}
-function sourceDisplayLabel(source) {
-  const labels = {
-    server_push: "servidor",
-    bridge: "bridge",
-    sync: "sync",
-    inbox: "bandeja",
-    upload: "carga",
-    download: "descarga"
-  };
-  return labels[source] || source;
-}
-function formatSpeed(current, previous, nowMs) {
-  void nowMs;
-  if (!current || !previous || typeof current !== "object" || typeof previous !== "object") {
-    return NEUTRAL_SPEED;
-  }
-  const currentBytes = finiteNumberOrNull(current.bytes);
-  const previousBytes = finiteNumberOrNull(previous.bytes);
-  if (currentBytes === null || previousBytes === null) return NEUTRAL_SPEED;
-  const currentUpdatedMs = sampleUpdatedMs(current);
-  const previousUpdatedMs = sampleUpdatedMs(previous);
-  if (currentUpdatedMs === null || previousUpdatedMs === null) return NEUTRAL_SPEED;
-  const dtMs = currentUpdatedMs - previousUpdatedMs;
-  const deltaBytes = currentBytes - previousBytes;
-  if (!Number.isFinite(dtMs) || !Number.isFinite(deltaBytes)) return NEUTRAL_SPEED;
-  if (dtMs <= 0 || deltaBytes < 0) return NEUTRAL_SPEED;
-  if (samplePhase(current) !== samplePhase(previous)) return NEUTRAL_SPEED;
-  if (sampleStarted(current) !== sampleStarted(previous)) return NEUTRAL_SPEED;
-  const rateBytesPerSecond = deltaBytes / (dtMs / 1e3);
-  if (!Number.isFinite(rateBytesPerSecond) || rateBytesPerSecond < 0) return NEUTRAL_SPEED;
-  return formatSpeedBytes(rateBytesPerSecond) + "/s";
-}
-var speedSamples = /* @__PURE__ */ new Map();
-function sampleTransferSpeed(rpId, currentStatus) {
-  const key = String(rpId);
-  const current = speedSampleFromStatus(currentStatus);
-  if (!current) {
-    speedSamples.delete(key);
-    return NEUTRAL_SPEED;
-  }
-  const previous = speedSamples.get(key) || null;
-  if (previous && current.updatedMs === previous.updatedMs && current.bytes === previous.bytes && current.phase === previous.phase && current.started === previous.started) {
-    return previous.speed || NEUTRAL_SPEED;
-  }
-  const resetConditions = Boolean(previous && (current.updatedMs - previous.updatedMs < 0 || current.bytes - previous.bytes < 0 || current.phase !== previous.phase || current.started !== previous.started));
-  if (resetConditions) speedSamples.delete(key);
-  const speed = formatSpeed(current, previous, void 0);
-  speedSamples.set(key, { ...current, speed });
-  return speed;
-}
-function speedSampleFromStatus(status) {
-  if (!status || typeof status !== "object") return null;
-  const bytes = finiteNumberOrNull(status.bytes);
-  const updatedMs = sampleUpdatedMs(status);
-  if (bytes === null || updatedMs === null) return null;
-  return {
-    bytes,
-    updatedMs,
-    phase: samplePhase(status),
-    started: sampleStarted(status),
-    speed: NEUTRAL_SPEED
-  };
-}
-function finiteNumberOrNull(value) {
-  if (value == null || value === "") return null;
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
-}
-function sampleUpdatedMs(sample) {
-  if (!sample || typeof sample !== "object") return null;
-  const explicit = sample.updatedMs ?? sample.updated_ms ?? sample.updatedAtMs ?? sample.updated_at_ms;
-  if (explicit != null && explicit !== "") {
-    const explicitNumber = Number(explicit);
-    if (Number.isFinite(explicitNumber)) return explicitNumber;
-  }
-  const raw = sample.updatedMs ?? sample.updated ?? sample.updated_at ?? sample.updatedAt;
-  if (raw == null || raw === "") return null;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
-  const text = String(raw).trim();
-  if (!text) return null;
-  if (/^[+-]?(?:\d+|\d*\.\d+)$/.test(text)) {
-    const numeric = Number(text);
-    return Number.isFinite(numeric) ? numeric : null;
-  }
-  const parsed = Date.parse(text);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-function samplePhase(sample) {
-  return sample && sample.phase != null ? String(sample.phase) : "";
-}
-function sampleStarted(sample) {
-  if (!sample || typeof sample !== "object") return "";
-  const raw = sample.started ?? sample.started_at ?? sample.startedAt ?? sample.startedMs ?? "";
-  if (raw == null || raw === "") return "";
-  return String(raw);
-}
-function formatSpeedBytes(bytesPerSecond) {
-  if (bytesPerSecond === 0) return "0 B";
-  const k = 1024;
-  const sizes = ["B", "KB", "MB", "GB", "TB"];
-  let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
-  if (!Number.isFinite(i)) i = 0;
-  i = Math.max(0, Math.min(i, sizes.length - 1));
-  const scaled = bytesPerSecond / Math.pow(k, i);
-  const value = parseFloat(scaled.toFixed(2));
-  if (value === 0 && scaled > 0) return "< 1 B";
-  return value + " " + sizes[i];
-}
-function _resetTransferPanelForTests() {
-  dismissed.clear();
-  speedSamples.clear();
-}
-
-// web/static/features/sync/transfer-panel-actions.js
-function setTransferProjectsCache(projects2) {
-  transferProjectsCache = Array.isArray(projects2) ? projects2 : [];
-}
-async function queryTransferStatus(kind, id) {
-  try {
-    const resp = await apiRaw(`/api/remote-projects/${kind}/status?id=${id}`);
-    if (!resp.ok) return { ok: false, active: false, status: {} };
-    const st = await resp.json();
-    return { ok: true, active: st && st.active === true, status: st || {} };
-  } catch (_) {
-    return { ok: false, active: false, status: {} };
-  }
-}
-function resetTransferAttempt(id) {
-  const key = String(id);
-  transferActionResults[key] = null;
-  transferActivityCache[key] = [];
-  transferActivityLoaded.delete(key);
-}
-function hasCachedTransferConclusion(list) {
-  const entries = Array.isArray(list) ? list.filter(Boolean) : [];
-  return entries.some((entry) => {
-    const type = transferActivityType(entry);
-    return /^sync_(push|pull)_(failed|received|success|completed)$/.test(type);
-  });
-}
-var transferStore = {
-  state: {},
-  // { [rpId]: status payload from /api/remote-projects/push/status }
-  subscribers: [],
-  timer: null,
-  skipTicks: 0,
-  // error backoff: ticks to skip before retrying
-  errorStreak: 0,
-  completionCallbacks: {},
-  // { [id]: [fn,...] } run once when a transfer goes inactive
-  subscribe(fn) {
-    if (typeof fn === "function" && !this.subscribers.includes(fn)) this.subscribers.push(fn);
-  },
-  // Register a one-shot callback fired when `id` reports `active:false`.
-  // No second timer; piggybacks on the single shared poll.
-  onCompleteOnce(id, fn) {
-    if (typeof fn !== "function") return;
-    const key = String(id);
-    if (!this.completionCallbacks[key]) this.completionCallbacks[key] = [];
-    this.completionCallbacks[key].push(fn);
-  },
-  flushCompletion(id) {
-    const key = String(id);
-    const callbacks = this.completionCallbacks[key] || [];
-    delete this.completionCallbacks[key];
-    for (const fn of callbacks) {
-      try {
-        Promise.resolve(fn()).catch(() => {
-        });
-      } catch (_) {
-      }
-    }
-  },
-  // Canonical store key: legacy String(rpId) by default; when the backend
-  // emits detailed source/direction/session_id, key by those so one row per
-  // transfer coexists with the legacy rpId row.
-  transferStoreKey(id, source, direction, sessionID) {
-    const rpKey = String(id);
-    if (!source && !direction && !sessionID) return rpKey;
-    return `${rpKey}|${source || ""}|${direction || ""}|${sessionID || ""}`;
-  },
-  startPolling(id, phase, source, direction, sessionID) {
-    const key = this.transferStoreKey(id, source, direction, sessionID);
-    const prev = this.state[key] || {};
-    const startingNewAttempt = !this.state[key] || prev.active === false;
-    if (startingNewAttempt) resetTransferAttempt(key);
-    if (startingNewAttempt) {
-      const entry = {
-        ...prev,
-        active: true,
-        idle: false,
-        phase: phase || (prev.phase === "push" || prev.phase === "pull" ? prev.phase : null),
-        initial: true,
-        sawActive: false,
-        startedAt: Date.now(),
-        rpId: id
-      };
-      if (source) entry.source = source;
-      if (direction) entry.direction = direction;
-      if (sessionID) entry.session_id = sessionID;
-      this.state[key] = entry;
-    } else if (phase && prev.phase !== phase) {
-      this.state[key] = { ...prev, phase };
-    }
-    if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
-  },
-  stopPolling(id) {
-    delete this.completionCallbacks[String(id)];
-    this.maybeStop();
-  },
-  // 24.5-GAP: "eliminar descargas completadas" removes the row AND its
-  // in-memory status so no later poll can resurrect it. No file is touched
-  // and no endpoint is called; this is UI/state hygiene only (INV-18).
-  clear(id) {
-    const key = String(id);
-    delete this.state[id];
-    delete this.completionCallbacks[key];
-    if (typeof resetTransferAttempt === "function") resetTransferAttempt(key);
-    if (typeof transferActionResults === "object" && transferActionResults) delete transferActionResults[key];
-    if (typeof transferActivityCache === "object" && transferActivityCache) delete transferActivityCache[key];
-    if (typeof transferActivityLoaded === "object" && transferActivityLoaded) transferActivityLoaded.delete(key);
-    this.maybeStop();
-  },
-  hasPollingWork() {
-    return Object.values(this.state).some((st) => st && st.active !== false);
-  },
-  maybeStop() {
-    if (this.timer && !this.hasPollingWork()) {
-      clearInterval(this.timer);
-      this.timer = null;
-      this.skipTicks = 0;
-      this.errorStreak = 0;
-    }
-  },
-  publish() {
-    this.subscribers.forEach((fn) => fn(this.state));
-  },
-  async tick() {
-    if (this.skipTicks > 0) {
-      this.skipTicks--;
-      return;
-    }
-    const ids = Object.keys(this.state).filter((id) => this.state[id] && this.state[id].active !== false);
-    if (ids.length === 0) {
-      this.maybeStop();
-      return;
-    }
-    let hadError = false;
-    for (const id of ids) {
-      const key = String(id);
-      const prev = this.state[id] || {};
-      const [push, pull] = await Promise.all([
-        queryTransferStatus("push", id),
-        queryTransferStatus("pull", id)
-      ]);
-      if (!push.ok || !pull.ok) {
-        hadError = true;
-        continue;
-      }
-      this.errorStreak = 0;
-      let activeStatus = null;
-      if (push.active) activeStatus = push.status;
-      else if (pull.active) activeStatus = pull.status;
-      if (activeStatus) {
-        transferActionResults[key] = null;
-        this.state[id] = { ...activeStatus, active: true, sawActive: true, initial: false };
-        if (transferActivityLoaded.has(key) && hasCachedTransferConclusion(transferActivityCache[key] || [])) {
-          await ensureTransferActivity(id, true);
-        }
-        continue;
-      }
-      this.state[id] = { ...prev, active: false };
-      const activityForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
-      const actionResult = transferActionResults[key] || null;
-      let resolved;
-      try {
-        resolved = resolveRowStatus(this.state[id], activityForId, actionResult);
-      } catch (_) {
-        resolved = { status: "fallido", cause: transferFailureCause(this.state[id], actionResult) };
-      }
-      if (resolved.status === "fallido" || resolved.status === "reintentando" || Boolean(transferActionResults[key])) {
-        await ensureTransferActivity(id, transferActivityLoaded.has(key));
-      }
-      const currentPhase = this.state[id] && this.state[id].phase;
-      if (currentPhase !== "push" && currentPhase !== "pull") {
-        const inferredPhase = inferTransferPhaseFromActivity(transferActivityCache[key] || []);
-        if (inferredPhase) this.state[id] = { ...this.state[id], phase: inferredPhase };
-      }
-      let relevantActivity = (transferActivityCache[key] || []).filter(
-        (entry) => entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry))
-      );
-      const hadRealTransfer = prev.phase === "push" || prev.phase === "pull" || Boolean(transferActionResults[key]);
-      const neverSawActive = !prev.sawActive;
-      const withinStartGrace = neverSawActive && Date.now() - (prev.startedAt || 0) < 6e4;
-      if (hadRealTransfer && withinStartGrace && !actionResult && relevantActivity.length === 0) {
-        await ensureTransferActivity(id, transferActivityLoaded.has(key));
-        relevantActivity = (transferActivityCache[key] || []).filter(
-          (entry) => entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry))
-        );
-        if (relevantActivity.length === 0) {
-          this.state[id] = { ...prev, active: true, initial: true, idle: false };
-          continue;
-        }
-        const refreshedForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
-        try {
-          resolved = resolveRowStatus(this.state[id], refreshedForId, actionResult);
-        } catch (_) {
-          resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
-        }
-      }
-      const realFailure = Boolean(actionResult && actionResult.error) || (transferActivityCache[key] || []).some((entry) => isCurrentAttemptFailure(entry, prev.startedAt));
-      const resolvedStatus = resolved.status === "fallido" && !realFailure ? "neutral" : resolved.status;
-      const sawActive = Boolean(prev.sawActive);
-      const cleanTerminal = resolvedStatus === "completado" || resolvedStatus === "fallido" && realFailure;
-      const shouldRetire = cleanTerminal;
-      if (shouldRetire) {
-        this.state[id] = { ...this.state[id], idle: true, resolvedStatus };
-      }
-      this.flushCompletion(id);
-    }
-    if (hadError) {
-      this.errorStreak = Math.min(this.errorStreak + 1, 5);
-      this.skipTicks = this.errorStreak;
-    }
-    this.maybeStop();
-    this.publish();
-  }
-};
-var activeToastTransferId = null;
-var transferAborts = /* @__PURE__ */ new Map();
-function renderTransferToastState(state) {
-  const toast = document.getElementById("transfer-toast");
-  if (!toast || activeToastTransferId === null) return;
-  const st = state[activeToastTransferId];
-  if (!st) {
-    toast.classList.add("hidden");
-    return;
-  }
-  toast.classList.remove("hidden");
-  if (st.initial) {
-    setTransferBar(0, st.phase);
-    return;
-  }
-  const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
-  const via = st.transport === "p2p" ? " (P2P)" : "";
-  document.getElementById("transfer-toast-text").textContent = `${st.phase === "push" ? "Enviando" : "Recibiendo"}${via}\u2026 ` + (pct !== null ? `${pct}% \xB7 ` : "") + formatBytes(st.bytes) + (st.total > 0 ? ` / ${formatBytes(st.total)}` : "");
-  setTransferBar(pct === null ? -1 : pct, st.phase);
-}
-function showTransferToast(id, phase) {
-  const key = String(id);
-  const toast = document.getElementById("transfer-toast");
-  setTransferBar(0, phase);
-  activeToastTransferId = id;
-  if (toast) toast.classList.remove("hidden");
-  resetTransferAttempt(key);
-  transferStore.startPolling(id, phase);
-  renderTransferPanelState(transferStore.state);
-}
-function hideTransferToast(id, transferResult = null, phase = null) {
-  if (activeToastTransferId === id || activeToastTransferId === String(id)) activeToastTransferId = null;
-  const toast = document.getElementById("transfer-toast");
-  if (toast) toast.classList.add("hidden");
-  if (transferResult !== null) {
-    return settleTransfer(id, phase, transferResult);
-  }
-  renderTransferPanelState(transferStore.state);
-  return Promise.resolve();
-}
-function cancelTransfer(key) {
-  const k = String(key);
-  const st = transferStore.state[k];
-  if (!st) {
-    showToast2("No se encontr\xF3 la transferencia", "error");
-    return;
-  }
-  const ctl = transferAborts.get(k);
-  if (ctl && !ctl.signal.aborted) {
-    ctl.abort();
-    transferAborts.delete(k);
-    showToast2("Transferencia interrumpida", "info");
-    renderTransferPanelState(transferStore.state);
-    return;
-  }
-  if (st.parked) {
-    const parkingId = /^\d+$/.test(k) ? Number(k) : st.rpId != null ? Number(st.rpId) : null;
-    if (Number.isFinite(parkingId) && parkingId > 0) {
-      cancelParkingEntry(parkingId, st.source || "");
-      renderTransferPanelState(transferStore.state);
-      return;
-    }
-  }
-  showToast2("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
-}
-function setTransferBar(pct, phase) {
-  const fill = document.getElementById("transfer-bar-fill");
-  if (!fill) return;
-  if (pct < 0 || pct === void 0) {
-    fill.style.width = "30%";
-    fill.classList.add("indeterminate");
-  } else {
-    fill.classList.remove("indeterminate");
-    fill.style.width = pct + "%";
-  }
-}
-var transferProjectsCache = [];
-var transferActivityCache = {};
-var transferActionResults = {};
-var transferActivityLoaded = /* @__PURE__ */ new Set();
-var transferAnnouncedStatuses = /* @__PURE__ */ new Map();
-function panelStatusLabel(status) {
-  return STATUS_LABELS[status] || STATUS_LABELS.neutral;
-}
-function panelDirectionLabel(direction) {
-  if (direction === "subiendo") return "Subida";
-  if (direction === "bajando") return "Bajada";
-  return "Progreso";
-}
-function panelDirectionText(direction) {
-  if (direction === "subiendo") return "\u2191 subiendo";
-  if (direction === "bajando") return "\u2193 bajando";
-  return "sin direcci\xF3n";
-}
-function formatTransferBytes(value) {
-  const n = Number(value);
-  return formatBytes(Number.isFinite(n) && n > 0 ? n : 0);
-}
-function pickRelevantTransfer(rows) {
-  const priority = { fallido: 4, reintentando: 3, subiendo: 2, bajando: 2, completado: 1, neutral: 0 };
-  let best = null;
-  for (const row of rows) {
-    if (!best || (priority[row.status] || 0) > (priority[best.status] || 0)) best = row;
-  }
-  return best;
-}
-function makePanelSpan(className, text) {
-  const span = document.createElement("span");
-  span.className = className;
-  span.textContent = text == null ? "" : String(text);
-  return span;
-}
-function renderTransferPanelRow(row) {
-  const li = document.createElement("li");
-  li.className = "transfer-panel-row";
-  li.setAttribute("data-rp-id", String(row.rpId));
-  const head = document.createElement("div");
-  head.className = "transfer-panel-row-head";
-  head.appendChild(makePanelSpan("transfer-panel-name", ""));
-  head.appendChild(makePanelSpan("transfer-panel-direction", ""));
-  head.appendChild(makePanelSpan("transfer-panel-row-status", ""));
-  li.appendChild(head);
-  const progress = document.createElement("progress");
-  progress.className = "transfer-panel-progress";
-  progress.max = 100;
-  progress.setAttribute("max", "100");
-  progress.setAttribute("aria-label", "");
-  li.appendChild(progress);
-  const meta = document.createElement("div");
-  meta.className = "transfer-panel-meta";
-  const bytesTotal = document.createElement("div");
-  bytesTotal.className = "transfer-panel-bytes";
-  meta.appendChild(bytesTotal);
-  const pctLine = document.createElement("div");
-  pctLine.className = "transfer-panel-pct";
-  meta.appendChild(pctLine);
-  const speed = document.createElement("div");
-  speed.className = "transfer-panel-speed";
-  meta.appendChild(speed);
-  li.appendChild(meta);
-  updateTransferPanelRow(li, row);
-  return li;
-}
-function updateTransferPanelRow(li, row) {
-  const status = row.status || "neutral";
-  li.className = "transfer-panel-row transfer-panel-row--" + status;
-  li.setAttribute("data-rp-id", String(row.rpId));
-  const dir = row.phase === "push" ? "push" : row.phase === "pull" ? "pull" : "";
-  li.dataset.direction = dir;
-  li.classList.toggle("transfer-panel-row--push", dir === "push");
-  li.classList.toggle("transfer-panel-row--pull", dir === "pull");
-  li.querySelector(".transfer-panel-name").textContent = row.name == null ? "" : String(row.name);
-  li.querySelector(".transfer-panel-direction").textContent = panelDirectionText(row.direction);
-  li.querySelector(".transfer-panel-row-status").textContent = panelStatusLabel(row.status);
-  const sourceEl = li.querySelector(".transfer-panel-source");
-  if (row.source) {
-    if (!sourceEl) {
-      const s = document.createElement("span");
-      s.className = "transfer-panel-source";
-      const head = li.querySelector(".transfer-panel-row-head");
-      if (head) head.appendChild(s);
-    }
-    li.querySelector(".transfer-panel-source").textContent = sourceDisplayLabel(row.source);
-  } else if (sourceEl) {
-    sourceEl.remove();
-  }
-  if (row.session_id) {
-    li.setAttribute("title", `Transferencia ${row.id} \xB7 sesi\xF3n ${row.session_id}`);
-    li.setAttribute("aria-label", `${row.name} \xB7 ${panelDirectionText(row.direction)} \xB7 ${panelStatusLabel(row.status)}`);
-  }
-  const progress = li.querySelector(".transfer-panel-progress");
-  progress.max = 100;
-  progress.setAttribute("max", "100");
-  progress.setAttribute("aria-label", `${panelDirectionLabel(row.direction)} de ${row.name}`);
-  const pctKnown = row.pct !== null && row.pct !== void 0;
-  if (pctKnown) {
-    progress.value = row.pct;
-    progress.setAttribute("value", String(row.pct));
-  } else {
-    progress.removeAttribute("value");
-  }
-  const totalText = row.total > 0 ? ` / ${formatTransferBytes(row.total)}` : "";
-  li.querySelector(".transfer-panel-bytes").textContent = `${formatTransferBytes(row.bytes)}${totalText}`;
-  li.querySelector(".transfer-panel-pct").textContent = pctKnown ? `${row.pct}%` : NEUTRAL_SPEED;
-  li.querySelector(".transfer-panel-speed").textContent = `Velocidad: ${row.speed || NEUTRAL_SPEED}`;
-  let cause = li.querySelector(".transfer-panel-cause");
-  if (row.cause) {
-    if (!cause) {
-      cause = document.createElement("div");
-      cause.className = "transfer-panel-cause";
-      const actions2 = li.querySelector(".transfer-panel-row-actions");
-      if (actions2) li.insertBefore(cause, actions2);
-      else li.appendChild(cause);
-    }
-    cause.textContent = String(row.cause);
-  } else if (cause) {
-    cause.remove();
-  }
-  const idText = String(row.rpId);
-  const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, "-");
-  const renderRetry = ["subiendo", "bajando", "reintentando", "fallido"].includes(row.status);
-  const renderDismiss = row.status === "fallido" || row.status === "completado";
-  let actions = li.querySelector(".transfer-panel-row-actions");
-  if ((renderRetry || renderDismiss) && !actions) {
-    actions = document.createElement("div");
-    actions.className = "transfer-panel-row-actions";
-    li.appendChild(actions);
-  }
-  let retry = actions ? actions.querySelector(".transfer-panel-retry") : null;
-  if (renderRetry && !retry) {
-    retry = document.createElement("button");
-    retry.type = "button";
-    retry.className = "transfer-panel-retry";
-    retry.textContent = "Reintentar";
-    actions.appendChild(retry);
-  } else if (!renderRetry && retry) {
-    retry.remove();
-    retry = null;
-  }
-  let reason = actions ? actions.querySelector(".transfer-panel-retry-reason") : null;
-  let retryDisabledReason = "";
-  if (retry) {
-    retry.type = "button";
-    retry.dataset.action = "act_136";
-    retry.dataset.op = "retry";
-    retry.dataset.id = idText;
-    retry.textContent = "Reintentar";
-    retry.setAttribute("aria-label", `Reintentar transferencia de ${row.name}`);
-    const retryDirectionKnown = row.phase === "push" || row.phase === "pull";
-    retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? "No se puede reintentar porque no se conoce la direcci\xF3n." : "");
-    retry.disabled = row.status !== "fallido" || !retryDirectionKnown;
-    retry.title = retryDisabledReason || "Reintentar esta transferencia";
-    if (retryDisabledReason) {
-      const reasonId = `transfer-retry-reason-${idKey}`;
-      if (!reason) {
-        reason = document.createElement("span");
-        reason.className = "transfer-panel-retry-reason";
-        actions.appendChild(reason);
-      }
-      reason.id = reasonId;
-      reason.textContent = retryDisabledReason;
-      retry.setAttribute("aria-describedby", reasonId);
-    } else {
-      retry.removeAttribute("aria-describedby");
-      if (reason) {
-        reason.remove();
-        reason = null;
-      }
-    }
-    let dismissForOrder = actions.querySelector(".transfer-panel-dismiss");
-    if (reason && dismissForOrder) actions.insertBefore(reason, dismissForOrder);
-  } else if (reason) {
-    reason.remove();
-  }
-  let dismiss = actions ? actions.querySelector(".transfer-panel-dismiss") : null;
-  if (renderDismiss && !dismiss) {
-    dismiss = document.createElement("button");
-    dismiss.type = "button";
-    dismiss.className = "transfer-panel-dismiss";
-    actions.appendChild(dismiss);
-  } else if (!renderDismiss && dismiss) {
-    dismiss.remove();
-    dismiss = null;
-  }
-  if (dismiss) {
-    dismiss.type = "button";
-    dismiss.dataset.action = "act_136";
-    dismiss.dataset.op = "dismiss";
-    dismiss.dataset.id = idText;
-    dismiss.textContent = "Ocultar aviso";
-    dismiss.setAttribute("aria-label", `Ocultar aviso de ${row.name}`);
-    dismiss.title = "Ocultar este aviso; no borra datos.";
-  }
-  let cancelBtn = actions ? actions.querySelector(".transfer-panel-cancel") : null;
-  const byteStatuses = ["subiendo", "bajando", "reintentando", "iniciando"];
-  const renderCancel = row.active === true && byteStatuses.includes(row.status);
-  const cancellable = renderCancel && (transferAborts.has(String(row.id)) || row.parked);
-  if (renderCancel && !cancelBtn) {
-    cancelBtn = document.createElement("button");
-    cancelBtn.type = "button";
-    cancelBtn.className = "transfer-panel-cancel";
-    actions.appendChild(cancelBtn);
-  } else if (!renderCancel && cancelBtn) {
-    cancelBtn.remove();
-    cancelBtn = null;
-  }
-  if (cancelBtn) {
-    cancelBtn.dataset.action = "act_136";
-    cancelBtn.dataset.op = "cancel";
-    cancelBtn.dataset.id = String(row.id);
-    cancelBtn.textContent = "Interrumpir";
-    cancelBtn.setAttribute("aria-label", `Interrumpir transferencia de ${row.name}`);
-    cancelBtn.disabled = !cancellable;
-    cancelBtn.title = cancellable ? "Interrumpir esta transferencia" : "No se puede interrumpir esta transferencia desde aqu\xED.";
-    if (!cancellable) {
-      const reasonId = `transfer-cancel-reason-${idKey}`;
-      let reason2 = actions.querySelector(".transfer-panel-cancel-reason");
-      if (!reason2) {
-        reason2 = document.createElement("span");
-        reason2.className = "transfer-panel-cancel-reason";
-        actions.appendChild(reason2);
-      }
-      reason2.id = reasonId;
-      reason2.textContent = cancelBtn.title;
-      cancelBtn.setAttribute("aria-describedby", reasonId);
-    } else {
-      const reason2 = actions.querySelector(".transfer-panel-cancel-reason");
-      if (reason2) reason2.remove();
-      cancelBtn.removeAttribute("aria-describedby");
-    }
-  }
-  let clearBtn = actions ? actions.querySelector(".transfer-panel-clear") : null;
-  const renderClear = row.status === "completado" || row.status === "fallido";
-  if (renderClear && !clearBtn) {
-    clearBtn = document.createElement("button");
-    clearBtn.type = "button";
-    clearBtn.className = "transfer-panel-clear";
-    actions.appendChild(clearBtn);
-  } else if (!renderClear && clearBtn) {
-    clearBtn.remove();
-    clearBtn = null;
-  }
-  if (clearBtn) {
-    clearBtn.dataset.action = "act_136";
-    clearBtn.dataset.op = "clear";
-    clearBtn.dataset.id = idText;
-    clearBtn.textContent = "Eliminar";
-    clearBtn.setAttribute(
-      "aria-label",
-      row.status === "fallido" ? `Eliminar transferencia fallida de ${row.name}` : `Eliminar transferencia completada de ${row.name}`
-    );
-    clearBtn.title = "Quitar la fila y limpiar su estado; no borra archivos.";
-  }
-  if (actions && actions.childNodes.length === 0) actions.remove();
-}
-function retryReasonForStatus(status) {
-  if (status === "subiendo") return "No se puede reintentar mientras la transferencia est\xE1 subiendo.";
-  if (status === "bajando") return "No se puede reintentar mientras la transferencia est\xE1 bajando.";
-  if (status === "reintentando") return "La transferencia ya se est\xE1 reintentando; espera a que termine.";
-  return "";
-}
-function announceTransferPanelChanges(rows, liveRegion) {
-  if (!liveRegion) return;
-  const seen2 = /* @__PURE__ */ new Set();
-  for (const row of rows) {
-    const key = String(row.rpId);
-    seen2.add(key);
-    const prev = transferAnnouncedStatuses.get(key);
-    if (prev !== row.status) {
-      transferAnnouncedStatuses.set(key, row.status);
-      if (row.status === "completado" || row.status === "fallido") {
-        liveRegion.textContent = `${row.name}: ${panelStatusLabel(row.status)}`;
-      }
-    }
-  }
-  for (const key of [...transferAnnouncedStatuses.keys()]) {
-    if (!seen2.has(key)) transferAnnouncedStatuses.delete(key);
-  }
-}
-var TRANSFER_ACTIVITY_ACTIONS = /* @__PURE__ */ new Set([
-  "sync_push_started",
-  "sync_push_failed",
-  "sync_push_received",
-  "sync_push_success",
-  "sync_push_completed",
-  "sync_pull_started",
-  "sync_pull_failed",
-  "sync_pull_received",
-  "sync_pull_success",
-  "sync_pull_completed"
-]);
-function transferActivityType(entry) {
-  const raw = entry?.action ?? entry?.type ?? "";
-  return typeof raw === "string" ? raw : String(raw || "");
-}
-function transferEntryAt(entry) {
-  const raw = entry?.created_at ?? entry?.createdAt ?? "";
-  if (raw == null || raw === "") return 0;
-  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
-  if (typeof raw === "object" && typeof raw.getTime === "function") {
-    const value = raw.getTime();
-    return Number.isFinite(value) ? value : 0;
-  }
-  const at = Date.parse(String(raw));
-  return Number.isFinite(at) ? at : 0;
-}
-function isCurrentAttemptFailure(entry, startedAt) {
-  if (!entry) return false;
-  const type = transferActivityType(entry);
-  if (type !== "sync_push_failed" && type !== "sync_pull_failed") return false;
-  const at = transferEntryAt(entry);
-  if (!at) return false;
-  return !startedAt || at + 1e3 >= startedAt;
-}
-function inferTransferPhaseFromActivity(activity) {
-  const list = Array.isArray(activity) ? activity.filter(Boolean) : [];
-  let bestType = "";
-  let bestAt = -1;
-  for (const entry of list) {
-    const type = transferActivityType(entry);
-    if (!/^sync_(push|pull)_/.test(type)) continue;
-    const rawCreated = entry?.created_at ?? entry?.createdAt ?? "";
-    const at = Date.parse(String(rawCreated)) || 0;
-    if (at >= bestAt) {
-      bestAt = at;
-      bestType = type;
-    }
-  }
-  if (bestType.startsWith("sync_push_")) return "push";
-  if (bestType.startsWith("sync_pull_")) return "pull";
-  return null;
-}
-function transferProjectName(id) {
-  const key = String(id);
-  for (const project of transferProjectsCache) {
-    if (!project) continue;
-    if (String(project.id) === key || String(project.project_id || "") === key) {
-      return project.project_name || project.name || "";
-    }
-  }
-  return "";
-}
-function activityMatchesRp(entry, id, projectName) {
-  const key = String(id);
-  const idFields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
-  for (const field of idFields) {
-    if (entry?.[field] != null && String(entry[field]) === key) return true;
-  }
-  if (projectName && entry?.path === projectName) return true;
-  if (projectName && entry?.project_name === projectName) return true;
-  return false;
-}
-function filterTransferActivity(all, id) {
-  const list = Array.isArray(all) ? all.filter(Boolean) : [];
-  const relevant = list.filter((entry) => TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)));
-  if (relevant.length === 0) return [];
-  const projectName = transferProjectName(id);
-  return relevant.filter((entry) => activityMatchesRp(entry, id, projectName));
-}
-async function ensureTransferActivity(id, force = false, render = true) {
-  const key = String(id);
-  if (!force && transferActivityLoaded.has(key)) return transferActivityCache[key] || [];
-  transferActivityLoaded.add(key);
-  let scoped = [];
-  let querySucceeded = false;
-  try {
-    const resp = await apiRaw("/api/activity?type=sync");
-    if (resp.ok) {
-      const data = await resp.json().catch(() => ({}));
-      const all = Array.isArray(data) ? data : Array.isArray(data?.activities) ? data.activities : [];
-      scoped = filterTransferActivity(all, id);
-      querySucceeded = true;
-    }
-  } catch (e) {
-    console.error("Transfer activity error:", e);
-  }
-  if (querySucceeded) {
-    transferActivityCache[key] = scoped;
-  }
-  if (render) renderTransferPanelState(transferStore.state);
-  return Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
-}
-async function settleTransfer(id, phase, transferResult) {
-  const key = String(id);
-  const prev = transferStore.state[id] || {};
-  const effectivePhase = phase || prev.phase || transferResult?.phase || null;
-  transferStore.state[id] = { ...prev, active: false, phase: effectivePhase };
-  transferActionResults[key] = transferResult ? { ...transferResult, created_at: transferResult.created_at || (/* @__PURE__ */ new Date()).toISOString() } : null;
-  try {
-    await ensureTransferActivity(id, true, false);
-  } catch (_) {
-  }
-  const activity = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
-  const realFailure = Boolean(transferActionResults[key] && transferActionResults[key].error) || activity.some((entry) => isCurrentAttemptFailure(entry, prev.startedAt));
-  transferStore.flushCompletion(key);
-  if (!realFailure) {
-    transferStore.state[id] = { ...transferStore.state[id], idle: true, resolvedStatus: "completado" };
-  }
-  renderTransferPanelState(transferStore.state);
-  transferStore.maybeStop();
-}
-async function seedTransferPollingFromRemoteProjects() {
-  try {
-    const resp = await apiRaw("/api/remote-projects");
-    if (!resp.ok) return;
-    const remoteProjects = await resp.json();
-    const projects2 = Array.isArray(remoteProjects) ? remoteProjects : [];
-    transferProjectsCache = projects2;
-    const knownIds = /* @__PURE__ */ new Set();
-    for (const project of projects2) {
-      if (!project) continue;
-      const rawId = project.id ?? project.project_id;
-      if (rawId == null || rawId === "") continue;
-      const id = Number(rawId);
-      if (!Number.isInteger(id)) continue;
-      knownIds.add(String(id));
-      transferStore.startPolling(id, null);
-    }
-    for (const key of Object.keys(transferStore.state)) {
-      if (knownIds.has(String(key))) continue;
-      if (transferStore.state[key] && transferStore.state[key].active === true) continue;
-      transferStore.clear(key);
-    }
-    renderTransferPanelState(transferStore.state);
-  } catch (e) {
-    console.error("Remote projects error:", e);
-  }
-}
-function captureTransferPanelFocus(list, panel) {
-  const active = document.activeElement || null;
-  if (!active) return null;
-  const dataset = active.dataset || {};
-  const getAttr = typeof active.getAttribute === "function" ? active.getAttribute.bind(active) : () => null;
-  const containingRow = typeof active.closest === "function" ? active.closest(".transfer-panel-row") : null;
-  const rowId = containingRow && typeof containingRow.getAttribute === "function" ? containingRow.getAttribute("data-rp-id") || "" : "";
-  const rowElements = list && typeof list.querySelectorAll === "function" ? Array.from(list.querySelectorAll(".transfer-panel-row")) : [];
-  return {
-    element: active,
-    idValue: active.id || "",
-    action: getAttr("data-action") || dataset.action || "",
-    op: getAttr("data-op") || dataset.op || "",
-    id: getAttr("data-id") || dataset.id || "",
-    rowId,
-    rowIndex: rowId ? rowElements.findIndex((row) => row.getAttribute("data-rp-id") === rowId) : -1,
-    wasInsideList: Boolean(list && typeof list.contains === "function" && list.contains(active)),
-    wasInsidePanel: Boolean(panel && typeof panel.contains === "function" && panel.contains(active))
-  };
-}
-function findTransferButton(root, predicate) {
-  if (!root || typeof root.querySelectorAll !== "function") return null;
-  const buttons = Array.from(root.querySelectorAll("button"));
-  return buttons.find((button) => !button.disabled && predicate(button)) || buttons.find(predicate) || null;
-}
-function matchingTransferButton(list, snapshot) {
-  if (!snapshot || !snapshot.action || !snapshot.op || !snapshot.id) return null;
-  return findTransferButton(list, (button) => {
-    const data = button.dataset || {};
-    const getAttr = typeof button.getAttribute === "function" ? button.getAttribute.bind(button) : () => null;
-    return (getAttr("data-action") || data.action) === snapshot.action && (getAttr("data-op") || data.op) === snapshot.op && (getAttr("data-id") || data.id) === snapshot.id;
-  });
-}
-function sensibleTransferRowButton(row) {
-  if (!row) return null;
-  return findTransferButton(row, (button) => button.classList && button.classList.contains("transfer-panel-retry")) || findTransferButton(row, (button) => button.classList && button.classList.contains("transfer-panel-dismiss")) || findTransferButton(row, () => true);
-}
-function restoreTransferPanelFocus(list, toggleBtn, snapshot) {
-  if (!snapshot || !snapshot.wasInsidePanel) return;
-  if (document.activeElement === snapshot.element) return;
-  let target = matchingTransferButton(list, snapshot);
-  if (!target && snapshot.idValue === "transfer-panel-toggle") target = toggleBtn;
-  if (!target && list && typeof list.querySelectorAll === "function") {
-    const rows = Array.from(list.querySelectorAll(".transfer-panel-row"));
-    const rowIndex = snapshot.rowIndex >= 0 ? snapshot.rowIndex : snapshot.rowId ? rows.findIndex((row) => row.getAttribute("data-rp-id") === snapshot.rowId) : -1;
-    const preferredRow = rowIndex >= 0 ? rows[Math.min(rowIndex, rows.length - 1)] || rows[rowIndex - 1] || rows[0] : rows[0];
-    target = sensibleTransferRowButton(preferredRow || rows[0]);
-  }
-  if (!target) target = toggleBtn;
-  if (target && target.tagName !== "PROGRESS" && typeof target.focus === "function") target.focus();
-}
-function renderTransferPanelRows(list, rows) {
-  const existing = /* @__PURE__ */ new Map();
-  for (const child of Array.from(list.children)) {
-    if (!child || child.nodeType !== 1 || !child.classList || !child.classList.contains("transfer-panel-row")) {
-      if (child && typeof child.remove === "function") child.remove();
-      continue;
-    }
-    const key = child.getAttribute("data-rp-id") || "";
-    if (key && !existing.has(key)) existing.set(key, child);
-    else if (typeof child.remove === "function") child.remove();
-  }
-  const seen2 = /* @__PURE__ */ new Set();
-  for (const row of rows) {
-    const key = String(row.rpId);
-    seen2.add(key);
-    const retained = existing.get(key);
-    if (retained) {
-      updateTransferPanelRow(retained, row);
-    } else {
-      list.appendChild(renderTransferPanelRow(row));
-    }
-  }
-  for (const [key, li] of existing) {
-    if (!seen2.has(key) && li && typeof li.remove === "function") li.remove();
-  }
-}
-var transferPanelUserHidden = true;
-try {
-  transferPanelUserHidden = localStorage.getItem("transferPanelUserHidden") !== "0";
-} catch (_) {
-}
-var transferCleared = /* @__PURE__ */ new Set();
-try {
-  const stored = JSON.parse(localStorage.getItem("transferClearedIds") || "[]");
-  if (Array.isArray(stored)) stored.forEach((id) => {
-    const key = String(id);
-    transferCleared.add(key);
-    dismissed.add(key);
-  });
-} catch (_) {
-}
-function persistTransferCleared() {
-  try {
-    localStorage.setItem("transferClearedIds", JSON.stringify([...transferCleared]));
-  } catch (_) {
-  }
-}
-function transferClearCompleted(id) {
-  const key = String(id);
-  transferCleared.add(key);
-  persistTransferCleared();
-  transferStore.clear(id);
-  renderTransferPanelState(transferStore.state);
-}
-function getTransferPanelExpanded() {
-  return transferPanelUserHidden !== true;
-}
-function setTransferPanelExpanded(next) {
-  const toggle = document.getElementById("transfer-panel-toggle");
-  const topbar = document.getElementById("btn-transferencias");
-  if (toggle) toggle.setAttribute("aria-expanded", next ? "true" : "false");
-  if (topbar) topbar.setAttribute("aria-expanded", next ? "true" : "false");
-  transferPanelUserHidden = !next;
-  try {
-    localStorage.setItem("transferPanelUserHidden", next ? "1" : "0");
-  } catch (_) {
-  }
-  renderTransferPanelState(transferStore.state);
-}
-function syncTransferTopbarButton(rows) {
-  const btn = document.getElementById("btn-transferencias");
-  const badge = document.getElementById("transfer-topbar-badge");
-  const label = document.getElementById("transfer-topbar-label");
-  const count = Array.isArray(rows) ? rows.length : 0;
-  const activeCount = Array.isArray(rows) ? rows.filter((r) => r && (r.status === "subiendo" || r.status === "bajando" || r.status === "reintentando")).length : 0;
-  if (badge) {
-    badge.textContent = String(count);
-    badge.classList.toggle("hidden", count === 0);
-  }
-  if (label) {
-    const relevant = pickRelevantTransfer(rows || []);
-    if (relevant && count === 1) {
-      const pct = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
-      const arrow = relevant.direction === "subiendo" ? "\u2191" : relevant.direction === "bajando" ? "\u2193" : "\u21C5";
-      label.textContent = `${arrow} ${pct}`;
-    } else if (count > 1) {
-      label.textContent = `\u21C5 ${count}`;
-    } else {
-      label.textContent = "Transferencias";
-    }
-  }
-  if (btn) {
-    const expanded = getTransferPanelExpanded();
-    btn.setAttribute("aria-pressed", expanded ? "true" : "false");
-    btn.setAttribute("aria-expanded", expanded ? "true" : "false");
-    btn.setAttribute("aria-controls", "transfer-panel-detail");
-    btn.title = expanded ? "Ocultar detalle de transferencias" : "Mostrar detalle de transferencias";
-    btn.classList.toggle("has-active-transfer", activeCount > 0);
-  }
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("espejo:manual-transfer", (ev) => {
-    const d = ev && ev.detail;
-    if (!d || d.id === void 0 || d.id === null) return;
-    const key = String(d.id);
-    if (d.type === "register") {
-      if (transferStore.state[key] && transferStore.state[key].active === true) return;
-      transferStore.state[key] = {
-        active: true,
-        idle: false,
-        phase: d.phase || null,
-        initial: true,
-        sawActive: false,
-        startedAt: Date.now(),
-        bytes: 0,
-        total: 0,
-        manual: true,
-        sourceName: d.name
-      };
-      if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
-    } else if (d.type === "progress") {
-      const st = transferStore.state[key];
-      if (!st || !st.manual) return;
-      st.bytes = d.bytes;
-      st.total = d.total;
-    } else if (d.type === "finish") {
-      const st = transferStore.state[key];
-      if (st && st.manual) {
-        st.active = false;
-        st.idle = true;
-        st.resolvedStatus = d.status;
-      }
-    } else {
-      return;
-    }
-    renderTransferPanelState(transferStore.state);
-  });
-}
-function renderTransferPanelState(state) {
-  if (typeof document === "undefined") return;
-  const panel = document.getElementById("transfer-panel");
-  if (!panel) return;
-  const sourceState = state && typeof state === "object" ? state : {};
-  const renderState = {};
-  for (const [key, st] of Object.entries(sourceState)) {
-    if (st && st.idle === true) {
-      const hasProgress = (Number(st.bytes) || 0) > 0 || (Number(st.total) || 0) > 0;
-      const hasPhase = st.phase === "push" || st.phase === "pull";
-      const isActive = st.active === true;
-      const hasAnyPhase = st.phase != null && st.phase !== "";
-      if (!hasProgress && !hasPhase && !isActive && !hasAnyPhase) continue;
-    }
-    renderState[key] = {
-      ...st || {},
-      actionResult: transferActionResults[key] || st && st.actionResult || null
-    };
-  }
-  const rows = buildTransferRows(renderState, transferProjectsCache, transferActivityCache, dismissed);
-  const toggleBtn = document.getElementById("transfer-panel-toggle");
-  const detail = document.getElementById("transfer-panel-detail");
-  const list = document.getElementById("transfer-panel-list");
-  const summary = document.getElementById("transfer-panel-summary");
-  const liveRegion = document.getElementById("transfer-panel-status");
-  const expanded = toggleBtn ? toggleBtn.getAttribute("aria-expanded") === "true" : false;
-  const listScrollTop = list ? list.scrollTop : 0;
-  const listScrollLeft = list ? list.scrollLeft : 0;
-  const panelScrollTop = panel.scrollTop;
-  const panelScrollLeft = panel.scrollLeft;
-  const focusSnapshot = captureTransferPanelFocus(list, panel);
-  if (typeof syncTransferTopbarButton === "function") syncTransferTopbarButton(rows);
-  if (rows.length === 0) {
-    panel.classList.toggle("hidden", !expanded);
-    panel.classList.toggle("expanded", expanded);
-    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
-    if (list) {
-      const empty = document.createElement("li");
-      empty.className = "transfer-panel-empty";
-      empty.textContent = "Sin transferencias en curso ni pendientes.";
-      const hint = document.createElement("small");
-      hint.className = "transfer-panel-empty-hint";
-      hint.textContent = "Aqu\xED aparecer\xE1n las subidas y bajadas cuando sincronices un proyecto.";
-      empty.appendChild(hint);
-      list.replaceChildren(empty);
-    }
-    if (summary) summary.textContent = "Transferencias";
-    if (liveRegion) liveRegion.textContent = "";
-    if (detail) detail.hidden = !expanded;
-    if (list) {
-      list.scrollTop = listScrollTop;
-      list.scrollLeft = listScrollLeft;
-    }
-    panel.scrollTop = panelScrollTop;
-    panel.scrollLeft = panelScrollLeft;
-    restoreTransferPanelFocus(list, toggleBtn, focusSnapshot);
-    announceTransferPanelChanges(rows, liveRegion);
-    return;
-  }
-  panel.classList.toggle("hidden", !expanded);
-  if (summary) {
-    const relevant = pickRelevantTransfer(rows);
-    const pctText = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
-    const speedText = relevant.speed || NEUTRAL_SPEED;
-    const dirLabel = relevant.direction === "subiendo" ? "\u2191 Subiendo" : relevant.direction === "bajando" ? "\u2193 Bajando" : "";
-    summary.textContent = [relevant.name, dirLabel, pctText, panelStatusLabel(relevant.status), speedText].filter(Boolean).join(" \xB7 ");
-  }
-  if (list) renderTransferPanelRows(list, rows);
-  if (detail) detail.hidden = !expanded;
-  if (list) {
-    list.scrollTop = listScrollTop;
-    list.scrollLeft = listScrollLeft;
-  }
-  panel.scrollTop = panelScrollTop;
-  panel.scrollLeft = panelScrollLeft;
-  restoreTransferPanelFocus(list, toggleBtn, focusSnapshot);
-  announceTransferPanelChanges(rows, liveRegion);
-}
-transferStore.subscribe(renderTransferToastState);
-transferStore.subscribe((state) => renderConnectionBlocksState(state, { formatBytes }));
-transferStore.subscribe(renderTransferPanelState);
-function showBackupWindow(id) {
-  const modal = document.getElementById("copies-panel-modal");
-  if (!modal) return;
-  const trigger = document.activeElement;
-  const content = modal.querySelector(".modal-content");
-  if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-  modal.dataset.remoteId = String(id);
-  bindDialogClose("copies-panel-modal", handleCopiesPanelClose);
-  if (!modal.open) modal.showModal();
-  loadBackupList(id);
-}
-function handleCopiesPanelClose() {
-  const modal = document.getElementById("copies-panel-modal");
-  if (!modal) return;
-  const triggerId = modal.dataset.triggerId;
-  if (triggerId) {
-    const trigger = document.getElementById(triggerId);
-    if (trigger) trigger.focus();
-  }
-}
-function closeBackupWindow() {
-  const modal = document.getElementById("copies-panel-modal");
-  if (modal && modal.open) modal.close();
-}
-async function loadBackupList(id) {
-  const listEl = document.getElementById("copies-list");
-  const countEl = document.getElementById("copies-count");
-  if (!listEl) return;
-  try {
-    const resp = await apiRaw(`/api/remote-projects/backups?id=${id}`);
-    if (!resp.ok) return;
-    const data = await resp.json();
-    const backups = data.backups || [];
-    const copyLabel = getWorkspaceCopyLabel({ rejected: true });
-    if (countEl) countEl.textContent = backups.length > 0 ? `(${backups.length})` : "";
-    if (!backups.length) {
-      listEl.innerHTML = renderEmptyState({ message: "Sin copias en el espacio de trabajo." });
-      return;
-    }
-    const workspaceRows = (data.workspace_copies || []).map((c) => renderWorkspaceCopiaRow(c, escapeHtml)).join("");
-    listEl.innerHTML = workspaceRows + backups.map((b) => {
-      const restoredBadge = b.decision === "restored" ? '<span class="badge-ready">Restaurado</span>' : "";
-      const keepBothBadge = b.decision === "keep_both" ? '<span class="badge-conflict">local</span>' : "";
-      return `<div class="incoming-item">
-                    <div class="incoming-item-info">
-                        <span class="incoming-item-label">${escapeHtml(b.original_path)}${b.size ? " \xB7 " + humanSize(b.size) : ""}${restoredBadge}${keepBothBadge} \xB7 <span class="badge badge-secondary">${escapeHtml(copyLabel)}</span></span>
-                        <span style="font-size:var(--fs-sm);color:var(--text-secondary);">${escapeHtml(b.category || "")}${b.created_at ? " \xB7 " + new Date(b.created_at).toLocaleString() : ""}</span>
-                    </div>
-                    <span class="incoming-item-actions">
-                        <button class="btn btn-primary btn-sm" data-action="transfer-backup-restore" data-id="${b.id}" data-project-id="${id}">Restaurar</button>
-                        <button class="btn btn-secondary btn-sm" data-action="transfer-backup-download" data-id="${b.id}">Descargar</button>
-                        <button class="btn btn-danger btn-sm" data-action="transfer-backup-delete" data-id="${b.id}" data-project-id="${id}">Borrar</button>
-                    </span>
-                </div>`;
-    }).join("");
-  } catch (e) {
-    console.error("Copies render error:", e);
-  }
-}
-function humanSize(bytes) {
-  if (!bytes) return "";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let i = 0;
-  let v = bytes;
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  return v.toFixed(v >= 10 || i === 0 ? 0 : 1) + " " + units[i];
-}
-function resolveTransferRowStatus(remoteProjectId, statusOverride = null) {
-  const key = String(remoteProjectId);
-  const st = statusOverride || transferStore.state[remoteProjectId] || transferStore.state[key] || { active: false, phase: null };
-  if (st && st.idle === true) return { status: "neutral", cause: "" };
-  const activity = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
-  const actionResult = transferActionResults[key] || st && st.actionResult || null;
-  try {
-    return resolveRowStatus(st, activity, actionResult);
-  } catch (_) {
-    return { status: "fallido", cause: transferFailureCause(st, actionResult) };
-  }
-}
-async function trackBackgroundSync(remoteProjectId) {
-  if (!remoteProjectId) return;
-  transferStore.startPolling(remoteProjectId, "pull");
-  transferStore.onCompleteOnce(remoteProjectId, () => {
-    if (dismissed.has(String(remoteProjectId))) return;
-    const resolved = resolveTransferRowStatus(remoteProjectId);
-    if (resolved.status === "completado") {
-      try {
-        showSyncCompletedToast("pull", remoteProjectId);
-      } catch (e) {
-      }
-      return;
-    }
-    if (resolved.status === "fallido") {
-      const cause = resolved.cause || "No se pudo completar la transferencia.";
-      try {
-        showToast2("La sincronizaci\xF3n no se pudo completar: " + cause, "error");
-      } catch (e) {
-      }
-    }
-  });
-}
-function onCancel() {
-  const overlay = document.querySelector(".conflict-modal-overlay");
-  if (overlay) {
-    overlay.remove();
-  }
-}
-var transferActionsStarted = false;
-function transferActionEl(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
-}
-function transferIntDataset(el, key) {
-  const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
-  return Number.isInteger(n) && n > 0 ? n : void 0;
-}
-function initTransferActions() {
-  if (transferActionsStarted) return;
-  transferActionsStarted = true;
-  delegateActions(/* @__PURE__ */ new Map([
-    ["act_109", function invoke_closeBackupWindow_109(ev) {
-      const _this = ev && ev.target;
-      closeBackupWindow();
-    }],
-    ["act_137", function invoke_transferPanelTopbar_137() {
-      setTransferPanelExpanded(!getTransferPanelExpanded());
-    }],
-    ["act_136", function invoke_transferPanel_136(ev) {
-      const _this = ev && ev.target;
-      const btn = _this && _this.closest ? _this.closest('[data-action="act_136"]') : null;
-      if (!btn) return;
-      const op = btn.dataset.op || "toggle";
-      const rawId = btn.dataset.id;
-      let id = null;
-      if (rawId != null && rawId !== "" && /^\d+$/.test(String(rawId))) {
-        const parsedId = Number.parseInt(String(rawId), 10);
-        if (Number.isInteger(parsedId)) id = parsedId;
-      }
-      if (op === "cancel") {
-        if (rawId == null || rawId === "") return;
-        cancelTransfer(rawId);
-        return;
-      }
-      if (op === "toggle") {
-        const expanded = btn.getAttribute("aria-expanded") === "true";
-        setTransferPanelExpanded(!expanded);
-        return;
-      }
-      if (op === "retry") {
-        if (id === null) return;
-        const phase = transferStore.state[id] && transferStore.state[id].phase;
-        if (phase === "pull") pullRemoteChanges(id);
-        else if (phase === "push") pushRemoteChanges(id);
-        return;
-      }
-      if (op === "clear") {
-        if (id === null) return;
-        transferClearCompleted(id);
-        return;
-      }
-      if (op === "dismiss") {
-        if (id === null) return;
-        dismissed.add(String(id));
-        renderTransferPanelState(transferStore.state);
-        return;
-      }
-    }],
-    ["transfer-backup-restore", (ev) => {
-      const el = transferActionEl(ev);
-      if (!el) return;
-      const backupId = transferIntDataset(el, "id");
-      const projectId = transferIntDataset(el, "projectId");
-      if (backupId && projectId) restoreBackup(backupId, projectId);
-    }],
-    ["transfer-backup-download", (ev) => {
-      const el = transferActionEl(ev);
-      if (!el) return;
-      const backupId = transferIntDataset(el, "id");
-      if (backupId) downloadBackup(backupId);
-    }],
-    ["transfer-backup-delete", (ev) => {
-      const el = transferActionEl(ev);
-      if (!el) return;
-      const backupId = transferIntDataset(el, "id");
-      const projectId = transferIntDataset(el, "projectId");
-      if (backupId && projectId) deleteBackup(backupId, projectId);
-    }]
-  ]));
-}
-
 // web/static/features/shell/app-state.js
 var currentProject = null;
 function setCurrentProject(v) {
@@ -3918,6 +1263,452 @@ function setLastContactsCache(v) {
 var lastConnectionsCache = /* @__PURE__ */ new Map();
 function setLastConnectionsCache(v) {
   lastConnectionsCache = v;
+}
+
+// web/static/features/auth/auth-session.js
+function checkAuth() {
+  setCurrentUser({ id: 1, username: "Operador" });
+  fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
+    if (data && data.id) {
+      setCurrentUser({
+        id: data.id,
+        username: data.username,
+        display_name: data.display_name || data.visible_name || data.username
+      });
+      updateUserDisplay();
+    }
+  }).catch(() => {
+  });
+  updateUserDisplay();
+  return true;
+}
+function logout() {
+  lock();
+}
+async function lock() {
+  try {
+    await fetch("/api/gate/lock", { method: "POST", credentials: "same-origin" });
+  } catch (e) {
+  }
+  localStorage.removeItem("user");
+  setCurrentUser(null);
+  location.href = "/gate";
+}
+function getAuthHeader() {
+  return {};
+}
+function updateUserDisplay() {
+  const avatar = document.getElementById("user-avatar");
+  const name = document.getElementById("user-name");
+  if (currentUser) {
+    avatar.textContent = (currentUser.username || "?").charAt(0).toUpperCase();
+    name.textContent = currentUser.display_name || currentUser.username;
+  }
+  const mobileAvatar = document.getElementById("mobile-user-avatar");
+  if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
+}
+
+// web/static/features/sync/sync-toast-setting.js
+function parseSilencedResponse(data) {
+  if (!data) return false;
+  if (data.silenced === true) return true;
+  const v = data.value;
+  if (typeof v === "string") {
+    return v === "1" || v.toLowerCase() === "true";
+  }
+  if (typeof v === "boolean") return v === true;
+  return false;
+}
+function buildSilencedBody(enabled) {
+  if (typeof enabled === "string") {
+    return { silenced: enabled === "1" || enabled.toLowerCase() === "true" };
+  }
+  return { silenced: !!enabled };
+}
+function mergeSilencedState(current, response) {
+  return parseSilencedResponse(response);
+}
+
+// web/static/features/projects/extension-rules-settings.js
+var EXTENSION_RULES_ENDPOINT = "/api/settings/extension-rules";
+var APP_RULES = ["persistent", "project"];
+var APP_RULE_LABELS = {
+  persistent: "Persistente",
+  project: "Proyecto"
+};
+var VALID_EXT = /^\.[A-Za-z0-9_-]{1,15}$/;
+function normalizeExt(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  return VALID_EXT.test(value) ? value : null;
+}
+function normalizeAppRule(raw) {
+  return APP_RULES.includes(raw) ? raw : null;
+}
+function parseRulesResponse(data) {
+  const source = data && data.rules || data || {};
+  const rules = {};
+  Object.keys(source).forEach((rawExt) => {
+    const rule = normalizeAppRule(source[rawExt]);
+    const ext = normalizeExt(rawExt);
+    if (rule && ext) rules[ext] = rule;
+  });
+  return rules;
+}
+function buildRulesBody(rules) {
+  return { rules: parseRulesResponse(rules) };
+}
+function escapeHtml2(value) {
+  const div = document.createElement("div");
+  div.textContent = String(value ?? "");
+  return div.innerHTML;
+}
+function extensionRulesControlHtml(rules = {}) {
+  const entries = parseRulesResponse(rules);
+  const rows = Object.keys(entries).sort().map((ext) => `
+        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
+            <code>${escapeHtml2(ext)}</code>
+            <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[entries[ext]])}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
+        </li>`).join("");
+  return `<div class="net-status-block" id="app-extension-rules-block">
+    <div class="net-status-row"><span class="net-status-label">Reglas por extensi\xF3n (aplicaci\xF3n)</span></div>
+    <div class="net-status-detail u-flex-wrap u-gap-2">
+        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="Extensi\xF3n (por ejemplo .MP4)" maxlength="16">
+        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="Regla">
+            ${APP_RULES.map((rule) => `<option value="${rule}">${APP_RULE_LABELS[rule]}</option>`).join("")}
+        </select>
+        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">A\xF1adir regla</button>
+    </div>
+    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || '<li class="text-secondary">Sin reglas globales</li>'}</ul>
+    <p class="text-secondary text-xs mt-1">Ejemplo: <code>.MP4</code> \u2192 Persistente hace que todos los v\xEDdeos de esa extensi\xF3n se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.</p>
+</div>`;
+}
+function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
+  let confirmed = parseRulesResponse(initial);
+  function paint(rules) {
+    confirmed = parseRulesResponse(rules);
+    const list = root && root.querySelector("#app-rules-list");
+    if (!list) return;
+    const entries = Object.keys(confirmed).sort();
+    list.innerHTML = entries.length ? entries.map((ext) => `
+                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
+                    <code>${escapeHtml2(ext)}</code>
+                    <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[confirmed[ext]])}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
+                </li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+  }
+  async function save(next) {
+    try {
+      const resp = await api2(EXTENSION_RULES_ENDPOINT, {
+        method: "POST",
+        body: JSON.stringify(buildRulesBody(next))
+      });
+      if (!resp || !resp.ok) {
+        paint(confirmed);
+        if (onError) onError("save");
+        return null;
+      }
+      paint(parseRulesResponse(await resp.json()));
+      if (onSaved) onSaved();
+      return confirmed;
+    } catch (e) {
+      paint(confirmed);
+      if (onError) onError("save");
+      return null;
+    }
+  }
+  return {
+    async load() {
+      try {
+        const resp = await api2(EXTENSION_RULES_ENDPOINT);
+        if (!resp || !resp.ok) return confirmed;
+        paint(parseRulesResponse(await resp.json()));
+        return confirmed;
+      } catch (e) {
+        if (onError) onError("load");
+        return confirmed;
+      }
+    },
+    add(rawExt, rawRule) {
+      const ext = normalizeExt(rawExt);
+      const rule = normalizeAppRule(rawRule);
+      if (!ext || !rule) {
+        if (onError) onError("invalid");
+        return Promise.resolve(null);
+      }
+      const next = { ...confirmed, [ext]: rule };
+      return save(next);
+    },
+    remove(ext) {
+      const next = { ...confirmed };
+      delete next[normalizeExt(ext) || ext];
+      return save(next);
+    },
+    get confirmed() {
+      return confirmed;
+    }
+  };
+}
+
+// web/static/features/users/contact-name.js
+function isUsernameShaped(name) {
+  const n = (name || "").trim();
+  if (n === "operator") return true;
+  return /^collab_\d+_\d+$/.test(n) || /^hosted_\d+$/.test(n);
+}
+function isDIDShaped(name) {
+  return /^did:ed25519:.+/.test((name || "").trim());
+}
+function displayContactName(c) {
+  const raw = (c && c.display_name || "").trim();
+  if (raw && !isUsernameShaped(raw) && !isDIDShaped(raw)) return raw;
+  const legacy = (c && c.username || "").trim();
+  if (legacy && !isUsernameShaped(legacy) && !isDIDShaped(legacy)) return legacy;
+  return "Contacto sin nombre";
+}
+
+// web/static/features/server/contact-state.js
+function isAcceptedContact(contact) {
+  const v = contact && contact.verified_at;
+  return typeof v === "string" ? v.trim() !== "" : !!v;
+}
+function contactStateLabel(contact) {
+  return isAcceptedContact(contact) ? "\u25CF Aceptado" : "\u25CB Pendiente";
+}
+function contactTypeLabel(contact) {
+  return isAcceptedContact(contact) ? "Usuario aceptado" : "Solicitud pendiente";
+}
+function contactDetailStateLabel(contact) {
+  return isAcceptedContact(contact) ? "Verificado/Aceptado" : "Pendiente";
+}
+
+// web/static/features/server/connections-source.js
+function selectConnectionContacts(contacts) {
+  if (!Array.isArray(contacts)) return [];
+  return contacts.filter((c) => c && typeof c.id === "number" && c.id > 0);
+}
+function buildPeerAddress(peer) {
+  if (!peer) return "";
+  const host = (peer.hostname || peer.ip || "").trim();
+  if (!host) return "";
+  const port = peer.port ? ":" + peer.port : "";
+  return host + port;
+}
+function countSharedProjects(shared) {
+  if (!shared) return 0;
+  const a = Array.isArray(shared.their_projects_where_i_collaborate) ? shared.their_projects_where_i_collaborate.length : 0;
+  const b = Array.isArray(shared.my_projects_where_they_collaborate) ? shared.my_projects_where_they_collaborate.length : 0;
+  return a + b;
+}
+function contactIdentityKey(contact) {
+  if (!contact) return null;
+  const tc = String(contact.tailcat_addr || "").trim();
+  if (tc) return tc;
+  const did = String(contact.did || "").trim();
+  if (did) return did;
+  return null;
+}
+function buildContactSharedModel(contact, shared) {
+  if (!contact || !isAcceptedContact(contact)) return null;
+  const identity = contactIdentityKey(contact);
+  const keyPrefix = identity || `contact:${contact.id}`;
+  const seen2 = /* @__PURE__ */ new Set();
+  const projects2 = [];
+  const append = (list) => {
+    (Array.isArray(list) ? list : []).forEach((p) => {
+      if (!p) return;
+      const key = `${p.id != null ? p.id : p.name}|${keyPrefix}`;
+      if (seen2.has(key)) return;
+      seen2.add(key);
+      projects2.push(p);
+    });
+  };
+  append(shared && shared.their_projects_where_i_collaborate);
+  append(shared && shared.my_projects_where_they_collaborate);
+  return {
+    peerKey: keyPrefix,
+    contactId: contact.id,
+    displayName: displayContactName(contact),
+    hostedCount: projects2.length,
+    projects: projects2,
+    hasProjects: projects2.length > 0,
+    isServer: (contact.kind || "") === "server",
+    isPending: false
+  };
+}
+function buildConnectionCardModel2(contact, shared, connection, peer, nameFor) {
+  const isOwnerContact = !!contact.did && (!!shared?.owner_contact || !!connection?.is_owner);
+  const hasServerURL = !!contact.server_url;
+  const peerAddress = buildPeerAddress(peer);
+  const sharedProjectCount = countSharedProjects(shared);
+  const sharedModel = buildContactSharedModel(contact, shared);
+  const connectionLastActivity = connection && connection.last_activity ? new Date(connection.last_activity) : null;
+  return {
+    id: contact.id,
+    displayName: nameFor ? nameFor(contact) : String(contact.display_name || contact.username || ""),
+    hasServerURL,
+    isOwnerContact,
+    peerAddress,
+    sharedProjectCount,
+    // Deduped identity count; distinct from the raw two-direction sum.
+    hostedCount: sharedModel ? sharedModel.hostedCount : 0,
+    sharedIdentityKey: sharedModel ? sharedModel.peerKey : null,
+    hasSharedProjects: !!(sharedModel && sharedModel.hasProjects),
+    isServerContact: (contact.kind || "") === "server",
+    isPendingContact: !isAcceptedContact(contact),
+    lastActivity: connectionLastActivity,
+    peer
+  };
+}
+function buildConnectionsViewModel2({ contacts, sharedByContactId, connectionsByUserId, peersByDid, peerByContactId, nameFor }) {
+  const selected = selectConnectionContacts(contacts);
+  return selected.map((contact) => {
+    const shared = sharedByContactId ? sharedByContactId.get(contact.id) : void 0;
+    const connection = connectionsByUserId ? connectionsByUserId.get(contact.id) : void 0;
+    let peer = void 0;
+    if (contact.did && peersByDid) peer = peersByDid.get(contact.did);
+    if (!peer && peerByContactId) peer = peerByContactId.get(contact.id);
+    return buildConnectionCardModel2(contact, shared, connection, peer, nameFor);
+  });
+}
+var PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
+function presenceStateFor(lastSeenIso, nowMs, windowMs) {
+  if (!lastSeenIso) return { state: "nunca", lastSeen: null };
+  const t = Date.parse(lastSeenIso);
+  if (Number.isNaN(t)) return { state: "nunca", lastSeen: null };
+  return {
+    state: nowMs - t <= windowMs ? "alcanzable" : "sin-senal",
+    lastSeen: new Date(t)
+  };
+}
+function findContactForRemoteProject(rp, contacts) {
+  const list = Array.isArray(contacts) ? contacts : [];
+  const contactId = rp.contact_id != null ? rp.contact_id : rp.contactId != null ? rp.contactId : rp.contactID;
+  if (contactId != null) {
+    const byId = list.find((c) => c && c.id === contactId);
+    if (byId) return byId;
+  }
+  const tc = String(rp.tailcat_addr || "").trim();
+  if (tc) {
+    const byTc = list.find((c) => c && String(c.tailcat_addr || "").trim() === tc);
+    if (byTc) return byTc;
+  }
+  const did = String(rp.owner_did || "").trim();
+  if (did) {
+    const byDid = list.find((c) => c && String(c.did || "").trim() === did);
+    if (byDid) return byDid;
+  }
+  return null;
+}
+function collaboratorIdentityKey(rp, contact, index) {
+  const tc = String(rp.tailcat_addr || "").trim();
+  if (tc) return tc;
+  const did = String(rp.owner_did || "").trim();
+  if (did) return did;
+  if (contact) {
+    const cTc = String(contact.tailcat_addr || "").trim();
+    if (cTc) return cTc;
+    const cDid = String(contact.did || "").trim();
+    if (cDid) return cDid;
+  }
+  return rp.id != null ? `remote:${rp.id}` : `row:${index}`;
+}
+function buildCollaboratorModel(contacts, remoteProjects, nowMs, windowMs, sharedByContactId) {
+  const byPeer = /* @__PURE__ */ new Map();
+  (remoteProjects || []).forEach((rp, index) => {
+    if (!rp || rp.revoked_at) return;
+    const contact = findContactForRemoteProject(rp, contacts);
+    if (contact && !isAcceptedContact(contact)) return;
+    const key = collaboratorIdentityKey(rp, contact, index);
+    const prev = byPeer.get(key) || {
+      projects: [],
+      lastSeenMs: -Infinity,
+      tailcatAddr: "",
+      contact: null
+    };
+    prev.projects.push(rp);
+    if (rp.last_seen_at) {
+      const t = Date.parse(rp.last_seen_at);
+      if (!Number.isNaN(t) && t > prev.lastSeenMs) prev.lastSeenMs = t;
+    }
+    if (rp.tailcat_addr) prev.tailcatAddr = rp.tailcat_addr;
+    if (contact) prev.contact = contact;
+    byPeer.set(key, prev);
+  });
+  const models = [...byPeer.entries()].map(([key, v]) => {
+    const contact = v.contact;
+    const lastSeenIso = v.lastSeenMs === -Infinity ? null : new Date(v.lastSeenMs).toISOString();
+    return {
+      peerKey: key,
+      contactId: contact ? contact.id : null,
+      displayName: contact ? displayContactName(contact) : "",
+      hostedCount: v.projects.length,
+      projects: v.projects,
+      presence: presenceStateFor(lastSeenIso, nowMs, windowMs)
+    };
+  });
+  const knownKeys = new Set(models.map((m) => m.peerKey));
+  const sharedEntries = sharedByContactId instanceof Map ? [...sharedByContactId.entries()] : [];
+  sharedEntries.forEach(([id, shared]) => {
+    const contact = (Array.isArray(contacts) ? contacts : []).find((c) => c && c.id === id);
+    const sm = buildContactSharedModel(contact, shared);
+    if (!sm || knownKeys.has(sm.peerKey)) return;
+    knownKeys.add(sm.peerKey);
+    models.push({
+      peerKey: sm.peerKey,
+      contactId: sm.contactId,
+      displayName: sm.displayName,
+      hostedCount: sm.hostedCount,
+      projects: sm.projects,
+      presence: presenceStateFor(null, nowMs, windowMs)
+    });
+  });
+  return models;
+}
+function isServerContact(contact, remoteProjects) {
+  if (!contact || !Array.isArray(remoteProjects)) return false;
+  return remoteProjects.some((rp) => {
+    if (!rp || rp.revoked_at) return false;
+    const cTc = String(contact.tailcat_addr || "").trim();
+    const rTc = String(rp.tailcat_addr || "").trim();
+    if (cTc && rTc && cTc === rTc) return true;
+    if (contact.id != null && (rp.contact_id === contact.id || rp.contactId === contact.id || rp.contactID === contact.id)) return true;
+    return false;
+  });
+}
+
+// web/static/ui/dashboard-state.js
+function detailKey(el, index) {
+  const card = el.closest("[data-project-id], [data-contact-id], [data-peer-key]");
+  if (card) {
+    if (card.dataset.projectId) return "p:" + card.dataset.projectId;
+    if (card.dataset.contactId) return "c:" + card.dataset.contactId;
+    if (card.dataset.peerKey) return "k:" + card.dataset.peerKey;
+  }
+  return "i:" + index;
+}
+function captureDashboardDetails(root) {
+  if (!root || typeof root.querySelectorAll !== "function") return [];
+  return Array.from(root.querySelectorAll("details")).map((el, i) => ({
+    key: detailKey(el, i),
+    open: el.open === true
+  }));
+}
+function restoreDashboardDetails(root, snapshot) {
+  if (!root || typeof root.querySelectorAll !== "function" || !Array.isArray(snapshot)) return;
+  const byKey = new Map(snapshot.map((s) => [s.key, s.open]));
+  Array.from(root.querySelectorAll("details")).forEach((el, i) => {
+    const open = byKey.get(detailKey(el, i));
+    if (open !== void 0) el.open = open;
+  });
+}
+function hasActiveInlineEdit2(root) {
+  if (!root || typeof root.contains !== "function") return false;
+  const doc = root.ownerDocument || (typeof document !== "undefined" ? document : null);
+  const active = doc && doc.activeElement;
+  if (!active || !root.contains(active)) return false;
+  const editable = typeof active.matches === "function" && active.matches('input:not([readonly]), textarea:not([readonly]), [contenteditable="true"]');
+  return Boolean(editable);
 }
 
 // web/static/ui/modal.js
@@ -4004,7 +1795,7 @@ var closeModal2 = (modal) => {
   const target = modal || openModals[openModals.length - 1]?.modal;
   if (target) removeModal(target, false);
 };
-function openModal2(options) {
+function openModal(options) {
   const modal = createModalElement(options);
   document.body.appendChild(modal);
   modal.showModal();
@@ -4024,7 +1815,7 @@ function isModalOpen() {
 }
 function alertModal(title, message) {
   return new Promise((resolve) => {
-    openModal2({
+    openModal({
       title,
       content: message,
       actions: [{ label: "OK", variant: "primary", onClick: resolve }]
@@ -4033,7 +1824,7 @@ function alertModal(title, message) {
 }
 function confirmModal(title, message, options = {}) {
   return new Promise((resolve) => {
-    openModal2({
+    openModal({
       title,
       content: message,
       actions: [
@@ -4047,7 +1838,7 @@ function confirmModal(title, message, options = {}) {
 // web/static/ui/confirm.ts
 function confirm2(options) {
   return new Promise((resolve) => {
-    openModal2({
+    openModal({
       title: options.title,
       content: options.message,
       actions: [
@@ -4074,7 +1865,7 @@ function confirm2(options) {
 }
 function confirmDangerous(options) {
   return new Promise((resolve) => {
-    openModal2({
+    openModal({
       title: options.title,
       content: options.message,
       actions: [
@@ -4091,7 +1882,7 @@ function confirmDangerous(options) {
           variant: "danger",
           onClick: () => {
             closeModal2();
-            openModal2({
+            openModal({
               title: options.step2Title || "\xBFEst\xE1s completamente seguro?",
               content: options.step2Message,
               actions: [
@@ -5928,7 +3719,7 @@ function buildDidCreatePayload(did, displayName) {
   if (typed) payload.display_name = typed;
   return payload;
 }
-async function submitDidContact2({ did, displayName, existingContacts, createContact, updateContactName, inviteContact: inviteContact2, deliverInvite, autoInvite, shareContact, createShare, sendInvite, onCreated, invite }) {
+async function submitDidContact2({ did, displayName, existingContacts, createContact, updateContactName, inviteContact: inviteContact3, deliverInvite, autoInvite, shareContact, createShare, sendInvite, onCreated, invite }) {
   const checked = validateDidInput(did);
   if (!checked.ok) {
     return { outcome: "invalid", tone: "error", message: checked.error, contactId: null };
@@ -5953,7 +3744,7 @@ async function submitDidContact2({ did, displayName, existingContacts, createCon
   }
   const createdMessage = created && created.pending ? "Solicitud de contacto enviada: el contacto aparecer\xE1 verificado cuando la acepte." : "Contacto agregado";
   let inviteResult = null;
-  const inviteFn = [inviteContact2, deliverInvite, autoInvite, shareContact, createShare, sendInvite, onCreated, invite].find((f) => typeof f === "function");
+  const inviteFn = [inviteContact3, deliverInvite, autoInvite, shareContact, createShare, sendInvite, onCreated, invite].find((f) => typeof f === "function");
   if (inviteFn) {
     try {
       inviteResult = await inviteFn(created, cleanDid);
@@ -5978,23 +3769,6 @@ async function submitDidContact2({ did, displayName, existingContacts, createCon
   return { outcome: "created", tone: "success", message: createdMessage, contactId: created && created.id || null };
 }
 
-// web/static/features/users/contact-name.js
-function isUsernameShaped(name) {
-  const n = (name || "").trim();
-  if (n === "operator") return true;
-  return /^collab_\d+_\d+$/.test(n) || /^hosted_\d+$/.test(n);
-}
-function isDIDShaped(name) {
-  return /^did:ed25519:.+/.test((name || "").trim());
-}
-function displayContactName(c) {
-  const raw = (c && c.display_name || "").trim();
-  if (raw && !isUsernameShaped(raw) && !isDIDShaped(raw)) return raw;
-  const legacy = (c && c.username || "").trim();
-  if (legacy && !isUsernameShaped(legacy) && !isDIDShaped(legacy)) return legacy;
-  return "Contacto sin nombre";
-}
-
 // web/static/features/users/server-url.js
 function safeServerUrl(raw) {
   const value = String(raw ?? "").trim();
@@ -6014,253 +3788,6 @@ function serverOptionHtml(contact) {
   const name = escapeText(contact && contact.display_name || "Servidor");
   const url = escapeAttr(safeServerUrl(contact && contact.server_url));
   return `<option value="${id}">${name} (${url})</option>`;
-}
-
-// web/static/features/server/server-connections.js
-function requireConnectionsDeps(deps, keys) {
-  for (const key of keys) {
-    if (!deps || typeof deps[key] !== "function") {
-      throw new TypeError(`[server-connections] missing required dep: ${key}`);
-    }
-  }
-}
-async function setServerMode2(enabled, deps = {}) {
-  requireConnectionsDeps(deps, ["api", "showToast", "confirm", "setServerModeState", "setServerModeKnownState", "updateServerModeUI"]);
-  const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
-  if (!deps.confirm(msg)) return false;
-  try {
-    const resp = await deps.api("/api/network?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
-    if (resp && resp.ok) {
-      deps.showToast("Cambio guardado: reinicia para aplicar", "info");
-      deps.setServerModeState(enabled);
-      deps.setServerModeKnownState(true);
-      document.body.dataset.serverMode = enabled ? "on" : "off";
-      deps.updateServerModeUI();
-    } else {
-      deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-    }
-  } catch (e) {
-    console.error("[setServerMode] Error:", e);
-    deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-  }
-  return enabled;
-}
-async function syncServerMode(deps = {}) {
-  requireConnectionsDeps(deps, ["api", "setServerModeState", "setServerModeKnownState", "setSyncToastServerMode", "updateServerModeUI", "loadAutostartSetting", "loadAutoSyncIntervalSetting", "loadSyncToastSilenced"]);
-  try {
-    const statusResp = await deps.api("/api/network/status");
-    if (statusResp.ok) {
-      const status = await statusResp.json();
-      const serverMode4 = status.server_mode === true;
-      deps.setServerModeState(serverMode4);
-      deps.setServerModeKnownState(true);
-      document.body.dataset.serverMode = serverMode4 ? "on" : "off";
-      deps.setSyncToastServerMode(serverMode4);
-      deps.updateServerModeUI();
-      deps.loadAutostartSetting();
-      deps.loadAutoSyncIntervalSetting();
-      if (serverMode4) deps.loadSyncToastSilenced();
-    }
-  } catch (e) {
-    console.error("[syncServerMode] server mode check failed:", e);
-  }
-}
-function setupServerPathPicker(inputId, listId, markId, opts, deps = {}) {
-  const input = document.getElementById(inputId);
-  if (!input || input.dataset.pickerWired) return;
-  if (!deps || !deps.browsePickerState || typeof deps.browsePickerState !== "object") {
-    throw new TypeError("[server-connections] missing required dep: browsePickerState");
-  }
-  requireConnectionsDeps(deps, ["refreshBrowseSuggestions"]);
-  input.dataset.pickerWired = "1";
-  deps.browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
-  input.addEventListener("input", () => {
-    const st = deps.browsePickerState[inputId];
-    clearTimeout(st.t);
-    st.t = setTimeout(() => deps.refreshBrowseSuggestions(inputId, listId, markId), 180);
-  });
-}
-async function probeServerHealth(serverUrl, deps = {}) {
-  const fetchImpl = deps && deps.fetchImpl || ((url, opts) => fetch(url, opts));
-  const base = String(serverUrl || "").trim().replace(/\/+$/, "");
-  if (!base) return null;
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 1e4);
-  try {
-    const resp = await fetchImpl(base + "/api/health", { credentials: "omit", signal: ctl.signal });
-    if (!resp.ok) return null;
-    return await resp.json().catch(() => null);
-  } catch (e) {
-    console.warn("[probeServerHealth] failed:", e && e.message ? e.message : e);
-    return null;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-var SERVER_SHARE_PREFIX = "espejosync://server/";
-function encodeBase64Url(text) {
-  const bytes = new TextEncoder().encode(text);
-  let binary = "";
-  bytes.forEach((b) => {
-    binary += String.fromCharCode(b);
-  });
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-function decodeBase64Url(value) {
-  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
-  const binary = atob(padded);
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
-}
-function parseServerShareLink(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return null;
-  if (value.indexOf(SERVER_SHARE_PREFIX) === 0) {
-    try {
-      const parsed = JSON.parse(decodeBase64Url(value.slice(SERVER_SHARE_PREFIX.length)));
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  if (/^https?:\/\//i.test(value)) {
-    return { role: "Servidor", server_url: value, did: "", name: "" };
-  }
-  return null;
-}
-function showAddServerModal(deps = {}) {
-  const modal = document.getElementById("add-server-modal");
-  if (!modal) return;
-  requireConnectionsDeps(deps, ["trapFocus"]);
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  const input = document.getElementById("add-server-link");
-  if (input) input.value = "";
-  const err = document.getElementById("add-server-error");
-  if (err) {
-    err.textContent = "";
-    err.classList.add("hidden");
-  }
-  modal.classList.add("active");
-  deps.trapFocus(modal);
-  if (input) input.focus();
-}
-async function addServerFromLink(deps = {}) {
-  requireConnectionsDeps(deps, ["api", "showToast", "closeModal", "loadContacts", "loadDashboard"]);
-  if (!deps || !deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
-    throw new TypeError("[server-connections] missing required dep: ConfirmationModal");
-  }
-  const errEl = document.getElementById("add-server-error");
-  const setError = (message) => {
-    if (!errEl) return;
-    errEl.textContent = message || "";
-    errEl.classList.toggle("hidden", !message);
-  };
-  setError("");
-  const input = document.getElementById("add-server-link");
-  const payload = parseServerShareLink(input ? input.value : "");
-  if (!payload || !payload.server_url) {
-    setError("Pega un enlace de servidor v\xE1lido.");
-    return;
-  }
-  const serverUrl = safeServerUrl(payload.server_url);
-  if (!serverUrl) {
-    setError("La URL del servidor no es v\xE1lida: usa http:// o https://.");
-    return;
-  }
-  let health = null;
-  let usedTailcat = false;
-  if (payload.tailcat_addr) {
-    usedTailcat = true;
-  } else {
-    const probe = typeof deps.probeServerHealth === "function" ? deps.probeServerHealth : (url) => probeServerHealth(url, deps);
-    health = await probe(serverUrl);
-    if (!health) {
-      setError("No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.");
-      return;
-    }
-    if (health.server_mode !== true) {
-      setError("El destino no es un servidor EspejoSync en modo servidor.");
-      return;
-    }
-  }
-  const did = String(payload.did || "").trim();
-  if (!did) {
-    setError("El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.");
-    return;
-  }
-  const name = String(payload.name || "Servidor").trim() || "Servidor";
-  const serverIp = (() => {
-    try {
-      const url = new URL(serverUrl);
-      return url.hostname;
-    } catch (e) {
-      return serverUrl;
-    }
-  })();
-  const confirmMsg = `\xBFA\xF1adir el servidor "${name}" (${serverIp}) a tus contactos?
-
-DID: ${did}`;
-  const confirmed = await deps.ConfirmationModal.show(confirmMsg, {
-    title: "Confirmar a\xF1adir servidor",
-    confirmText: "A\xF1adir",
-    variant: "primary"
-  });
-  if (!confirmed) {
-    return;
-  }
-  try {
-    const resp = await deps.api("/api/contacts", {
-      method: "POST",
-      body: JSON.stringify({
-        did,
-        display_name: name,
-        server_url: serverUrl,
-        tailcat_addr: payload.tailcat_addr || "",
-        kind: "server"
-      })
-    });
-    if (!resp.ok) {
-      const body = await resp.json().catch(() => ({}));
-      setError(body.error || "No se pudo enviar la solicitud (" + resp.status + ")");
-      return;
-    }
-    const data = await resp.json().catch(() => ({}));
-    deps.closeModal("add-server-modal");
-    if (data.merged) {
-      deps.showToast("Servidor ya a\xF1adido: solicitud reenviada al servidor", "info");
-    } else if (data.delivery === "deferred") {
-      deps.showToast("Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.", "warning");
-    } else {
-      deps.showToast("Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.", "success");
-    }
-    try {
-      await deps.loadContacts();
-    } catch (e) {
-    }
-    try {
-      await deps.loadDashboard();
-    } catch (e) {
-    }
-  } catch (e) {
-    setError("Error de conexi\xF3n: " + e.message);
-  }
-}
-
-// web/static/features/users/contact-link.js
-var CONTACT_SHARE_PREFIX = "espejosync://contacto/";
-function parseContactLink(raw) {
-  const value = String(raw || "").trim();
-  if (!value) return null;
-  if (value.indexOf(CONTACT_SHARE_PREFIX) === 0) {
-    try {
-      const parsed = JSON.parse(decodeBase64Url(value.slice(CONTACT_SHARE_PREFIX.length)));
-      return parsed && typeof parsed === "object" ? parsed : null;
-    } catch (e) {
-      return null;
-    }
-  }
-  return null;
 }
 
 // web/static/core/store.ts
@@ -6917,7 +4444,7 @@ function inboxDeps() {
     api: apiRaw,
     escapeHtml,
     shortContactDID: shortContactDID2,
-    cancelParkingEntry: cancelParkingEntry2,
+    cancelParkingEntry,
     renderCancelButton,
     isCancellableParkingEntry,
     getParkingStateLabel,
@@ -7282,9 +4809,6 @@ function outgoingStatusChanges(previous, next) {
 }
 
 // web/static/features/sync/sync-actions.js
-function setupServerPathPicker2(a, b, c, d) {
-  return setupServerPathPicker(a, b, c, d, pickerDeps());
-}
 function actionEl(ev) {
   const t = ev && ev.target;
   return t && t.closest ? t.closest("[data-action]") : null;
@@ -7298,7 +4822,7 @@ function initSyncActions() {
       const el = actionEl(ev);
       const d = el && el.closest ? el.closest("[role=dialog]") : null;
       if (d) {
-        releaseFocusTrap(d);
+        releaseFocusTrap2(d);
         d.remove();
       }
     }]
@@ -7307,9 +4831,6 @@ function initSyncActions() {
     loadIncomingShares2().catch(() => {
     });
   });
-}
-function pickerDeps() {
-  return { browsePickerState, refreshBrowseSuggestions };
 }
 function showConflictModal(changeId, projectId, path, size, hash2) {
   const overlay = document.createElement("div");
@@ -7350,7 +4871,7 @@ function showConflictModal(changeId, projectId, path, size, hash2) {
         </div>
     `;
   document.body.appendChild(overlay);
-  trapFocus(overlay);
+  trapFocus2(overlay);
   overlay.querySelectorAll(".conflict-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       overlay.querySelectorAll(".conflict-tab-btn").forEach((b) => {
@@ -7454,7 +4975,7 @@ async function resolveConflict(changeId, projectId, resolution, btn) {
     if (resp.ok) {
       const data = await resp.json();
       showToast2(data.message || "Conflicto resuelto", "success");
-      releaseFocusTrap(overlay);
+      releaseFocusTrap2(overlay);
       overlay.remove();
       await loadRemoteProjects();
     } else {
@@ -7517,7 +5038,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
         </div>
     `;
   document.body.appendChild(overlay);
-  trapFocus(overlay);
+  trapFocus2(overlay);
   apiRaw(`/api/sync/pending-diff?change_id=${changeId}`).then((r) => r.json()).then((data) => {
     const ta = overlay.querySelector(`#owner-merge-${changeId}`);
     if (!ta) return;
@@ -7681,9 +5202,9 @@ function openRelocateModal(kind, id, currentPath) {
   input.value = currentPath || "";
   const currentEl = document.getElementById("relocate-current");
   if (currentEl) currentEl.textContent = currentPath || "Sin ubicaci\xF3n asignada";
-  setupServerPathPicker2("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
+  setupServerPathPicker("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
   refreshBrowseSuggestions("relocate-path", "relocate-path-list", "relocate-path-mark");
   input.focus();
   input.select();
@@ -7727,16 +5248,16 @@ function showRelocationWarning(location2) {
   overlay.querySelector('[data-action="confirm"]').onclick = async () => {
     document.removeEventListener("keydown", onKey);
     overlay.remove();
-    releaseFocusTrap(overlay);
+    releaseFocusTrap2(overlay);
     await doRelocate(location2);
   };
-  trapFocus(overlay);
+  trapFocus2(overlay);
   overlay.querySelector('[data-action="cancel"]').focus();
 }
 function closeRelocationWarning(overlay) {
   if (!overlay) return;
   document.body.contains(overlay) && overlay.remove();
-  releaseFocusTrap(overlay);
+  releaseFocusTrap2(overlay);
 }
 async function doRelocate(location2) {
   if (!relocateTarget) return;
@@ -7879,7 +5400,7 @@ function showAcceptShareModal(id, projectName, fromName) {
   document.getElementById("accept-share-msg").textContent = `${projectName || "Proyecto"} \u2014 compartido por ${fromName || "otra instancia"}. Indica la carpeta local donde guardar la copia.`;
   document.getElementById("accept-share-local").value = "";
   document.getElementById("accept-share-modal").dataset.shareId = id;
-  setupServerPathPicker2("accept-share-local", "accept-share-local-list", "accept-share-local-mark");
+  setupServerPathPicker("accept-share-local", "accept-share-local-list", "accept-share-local-mark");
   markBrowsePath("accept-share-local-mark", null, false);
   const acceptModal = document.getElementById("accept-share-modal");
   const acceptTrigger = document.activeElement;
@@ -7888,7 +5409,7 @@ function showAcceptShareModal(id, projectName, fromName) {
     if (ac) ac.dataset.triggerId = acceptTrigger.id;
   }
   acceptModal.classList.add("active");
-  trapFocus(acceptModal);
+  trapFocus2(acceptModal);
 }
 async function acceptShareDirect(shareId, projectName) {
   const isContactRequest = !projectName || projectName === "Contacto";
@@ -8347,10 +5868,10 @@ function dedupePendingShipments(entries) {
 async function loadPendingShipments() {
   const list = document.getElementById("pending-shipments-list");
   if (!list) return;
-  const serverMode4 = document.body.dataset.serverMode === "on";
+  const serverMode5 = document.body.dataset.serverMode === "on";
   try {
     let entries;
-    if (serverMode4) {
+    if (serverMode5) {
       const [inbox, parking] = await Promise.allSettled([
         fetchPendingShipmentSource("/api/sync/inbox?all=1"),
         fetchPendingShipmentSource("/api/parking?view=pending")
@@ -8382,11 +5903,11 @@ async function loadPendingShipments() {
       list.innerHTML = '<div class="empty-state"><span>No hay env\xEDos pendientes.</span></div>';
       return;
     }
-    list.innerHTML = serverMode4 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false })).join("") : entries.map((e) => renderParkingEntry(e, {})).join("");
-    if (!serverMode4) {
+    list.innerHTML = serverMode5 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false })).join("") : entries.map((e) => renderParkingEntry(e, {})).join("");
+    if (!serverMode5) {
       list.querySelectorAll(".parking-cancel-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
-          cancelParkingEntry(btn.dataset.id, btn.dataset.source);
+          cancelParkingEntry2(btn.dataset.id, btn.dataset.source);
         });
       });
     }
@@ -8459,13 +5980,13 @@ function matchShareToContact(share, contacts) {
 }
 function renderPendingSharesInConexiones2(pending) {
   const pend = partitionPendingShares(pending).contactRequests;
-  const serverMode4 = serverMode3;
+  const serverMode5 = serverMode3;
   const colEl = document.getElementById("dash-peers");
-  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode4) {
+  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode5) {
   }
   document.querySelectorAll(".contact-pending-share, .conexiones-pending-entry").forEach((el) => el.remove());
   if (pend.length === 0) return;
-  if (serverMode4) {
+  if (serverMode5) {
     const srvContacts = document.getElementById("servidor-contacts");
     if (srvContacts) {
       pend.forEach((s) => {
@@ -8565,9 +6086,9 @@ function renderPendingProjectShares2(pending) {
   document.querySelectorAll(".pending-project-share").forEach((el) => el.remove());
   const incoming = partitionPendingShares(pending).incomingProjects;
   if (incoming.length === 0) return;
-  const serverMode4 = serverMode3;
-  const targetId = serverMode4 ? "servidor-projects" : "dash-projects";
-  const colEl = document.getElementById(targetId) || document.getElementById(serverMode4 ? "dash-projects" : "servidor-projects");
+  const serverMode5 = serverMode3;
+  const targetId = serverMode5 ? "servidor-projects" : "dash-projects";
+  const colEl = document.getElementById(targetId) || document.getElementById(serverMode5 ? "dash-projects" : "servidor-projects");
   if (!colEl) return;
   const heading = document.createElement("div");
   heading.className = "dash-column-group-title pending-project-share";
@@ -8585,7 +6106,7 @@ function renderPendingProjectShares2(pending) {
   bindShareCardActions(
     colEl,
     (id, projectName, fromName) => showAcceptShareModal(id, projectName, fromName),
-    (id) => serverMode4 ? rejectShareDirect(id) : rejectShare(id)
+    (id) => serverMode5 ? rejectShareDirect(id) : rejectShare(id)
   );
 }
 async function refreshInboxBadge() {
@@ -8602,6 +6123,2091 @@ async function refreshInboxBadge() {
     }
   } catch (e) {
   }
+}
+
+// web/static/core/join-utils.js
+function decodeJoinToken(token) {
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return null;
+    const payloadB64 = parts[0];
+    const padded = payloadB64 + "=".repeat((4 - payloadB64.length % 4) % 4);
+    const json = atob(padded.replace(/-/g, "+").replace(/_/g, "/"));
+    return JSON.parse(json);
+  } catch (e) {
+    console.error("Failed to decode token:", e);
+    return null;
+  }
+}
+function extractJoinToken(input) {
+  const raw = (input || "").trim();
+  if (!raw) return "";
+  const m = raw.match(/[?&]join_token=([^&]+)/);
+  return m ? decodeURIComponent(m[1]) : raw;
+}
+
+// web/static/features/server/join-mode-check.js
+function decideJoinMode(payload, targetHealth) {
+  if (!payload?.server_url) {
+    return { allow: true, message: null };
+  }
+  if (!targetHealth) {
+    return { allow: true, message: null };
+  }
+  if (targetHealth.server_mode !== true) {
+    return { allow: true, message: null };
+  }
+  const projectId = Number(payload?.project_id);
+  if (projectId > 0) {
+    return { allow: true, level: "info", message: "Destino en modo servidor. Continuando con la uni\xF3n al proyecto..." };
+  }
+  return { allow: false, level: "warning", message: "Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto." };
+}
+
+// web/static/features/server/owner-retry.js
+var OWNER_RETRY_DELAYS_MS = [5e3, 15e3, 3e4];
+function normalizeOwnerURL(value) {
+  return String(value || "").trim().replace(/\/+$/, "");
+}
+async function retryOwnerReachability({ serverUrl, probe, onRecovered, sleepFn }) {
+  const base = normalizeOwnerURL(serverUrl);
+  if (!base) {
+    return { recovered: false, attempts: 0, skipped: true };
+  }
+  for (let i = 0; i < OWNER_RETRY_DELAYS_MS.length; i++) {
+    await sleepFn(OWNER_RETRY_DELAYS_MS[i]);
+    const ok = await probe(base);
+    if (ok) {
+      console.info("[owner-retry] owner reachable again:", base);
+      if (onRecovered) {
+        try {
+          await onRecovered(base);
+        } catch (e) {
+          console.error("[owner-retry] onRecovered fall\xF3:", e);
+        }
+      }
+      return { recovered: true, attempts: i + 1, skipped: false };
+    }
+  }
+  console.warn("[owner-retry] owner still unreachable after background retries:", base);
+  return { recovered: false, attempts: OWNER_RETRY_DELAYS_MS.length, skipped: false };
+}
+
+// web/static/features/server/server-share.js
+function resolveDeps(deps) {
+  return Object.assign({
+    api: apiRaw,
+    showToast: showToast2,
+    ConfirmationModal,
+    escapeHtml,
+    hubAdmissionCapabilities,
+    hubCapacityReason,
+    isProjectLockedState,
+    trapFocus: trapFocus2,
+    releaseFocusTrap: releaseFocusTrap2,
+    restoreFocus,
+    closeModal,
+    loadContacts,
+    loadDashboard,
+    getCurrentUser: () => currentUser,
+    getLastContactsCache: () => lastContactsCache,
+    setLastContactsCache,
+    getOpenTabs: () => openTabs,
+    getActiveTabId: () => activeTabId,
+    getTabStates: () => tabStates,
+    tabStates,
+    openTabs,
+    pollAcceptPullProgress,
+    setInterval,
+    clearInterval,
+    setTimeout
+  }, deps);
+}
+async function updateProjectServerToggle(tabId, projectId, deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["api", "isProjectLockedState", "getLastContactsCache", "setLastContactsCache"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  const btn = document.getElementById(`pd-btn-send-server-${tabId}`);
+  const label = document.getElementById(`pd-send-server-label-${tabId}`);
+  if (!btn) return;
+  const tabStates3 = deps.tabStates || (typeof deps.getTabStates === "function" ? deps.getTabStates() : null);
+  let lastContactsCache3 = deps.getLastContactsCache();
+  const pid = projectId || tabStates3 && tabStates3[tabId] && tabStates3[tabId].currentProject && tabStates3[tabId].currentProject.id;
+  if (!pid) {
+    const m = tabId && tabId.match(/^project-(\d+)$/);
+    const pid2 = m ? parseInt(m[1], 10) : null;
+    if (!pid2) {
+      btn.style.display = "none";
+      if (label) label.style.display = "none";
+      return;
+    }
+    projectId = pid2;
+  }
+  const pid3 = projectId || pid;
+  btn.classList.remove("u-js-hidden");
+  btn.style.display = "";
+  if (label) {
+    label.classList.remove("u-js-hidden");
+    label.style.display = "";
+    label.textContent = "Servidor";
+  }
+  let sent = false;
+  try {
+    const r = await deps.api("/api/remote-projects");
+    if (r.ok) {
+      const rps = await r.json().catch(() => []) || [];
+      sent = rps.some((rp) => rp.project_id === pid3 && !rp.revoked_at);
+    }
+  } catch (e) {
+  }
+  const lockedNow = deps.isProjectLockedState(pid3);
+  const blockedSend = lockedNow && !sent;
+  btn.classList.toggle("dash-host-server", sent);
+  btn.classList.toggle("is-lock-blocked", blockedSend);
+  btn.classList.toggle("dash-send-accent", !blockedSend && !sent);
+  btn.dataset.locked = blockedSend ? "true" : "false";
+  btn.setAttribute("aria-disabled", blockedSend ? "true" : "false");
+  const knob = btn.querySelector(".pd-server-switch-knob");
+  if (sent) {
+    btn.disabled = false;
+    btn.style.opacity = "1";
+    btn.style.cursor = "pointer";
+    btn.setAttribute("aria-checked", "true");
+    btn.style.background = "#4caf50";
+    if (knob) knob.style.left = "22px";
+    btn.title = "Quitar proyecto del servidor";
+    if (label) {
+      label.textContent = "En servidor";
+      label.style.color = "var(--success, #4caf50)";
+    }
+    btn.onclick = () => revokeFromServer(pid3, {}, deps);
+    return;
+  }
+  if (blockedSend) {
+    btn.disabled = true;
+    btn.style.background = "";
+    btn.classList.remove("dash-send-accent", "dash-host-available", "dash-host-local");
+    btn.title = "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor";
+    btn.onclick = null;
+    if (knob) knob.style.left = "2px";
+    if (label) {
+      label.textContent = "Bloqueado: desbloquea para enviar";
+      label.style.color = "var(--text-secondary)";
+    }
+    return;
+  }
+  let hasServer = false;
+  let serverContacts = [];
+  try {
+    if (!lastContactsCache3 || !lastContactsCache3.length) {
+      const r = await deps.api("/api/contacts/");
+      if (r.ok) {
+        lastContactsCache3 = await r.json().catch(() => []) || [];
+        deps.setLastContactsCache(lastContactsCache3);
+      }
+    }
+    try {
+      const r2 = await deps.api("/api/contacts/");
+      if (r2.ok) {
+        const c2 = await r2.json().catch(() => []) || [];
+        if (c2.length) {
+          lastContactsCache3 = c2;
+          deps.setLastContactsCache(c2);
+        }
+      }
+    } catch (e) {
+    }
+    serverContacts = (lastContactsCache3 || []).filter((c) => c.server_url && String(c.server_url).trim() !== "");
+    hasServer = serverContacts.length > 0;
+  } catch (e) {
+  }
+  if (!hasServer) {
+    btn.classList.remove("u-js-hidden");
+    btn.style.display = "";
+    if (label) {
+      label.classList.remove("u-js-hidden");
+      label.style.display = "";
+      label.textContent = "Servidor";
+    }
+    btn.disabled = true;
+    btn.style.opacity = "0.4";
+    btn.style.cursor = "not-allowed";
+    btn.setAttribute("aria-checked", "false");
+    btn.style.background = "#9e9e9e";
+    const knobNoServer = btn.querySelector(".pd-server-switch-knob");
+    if (knobNoServer) knobNoServer.style.left = "2px";
+    btn.title = "A\xF1ade primero un servidor en Conexiones";
+    btn.onclick = null;
+    return;
+  }
+  btn.disabled = false;
+  btn.style.opacity = "1";
+  btn.style.cursor = "pointer";
+  btn.setAttribute("aria-checked", "false");
+  btn.style.background = "";
+  if (knob) knob.style.left = "2px";
+  btn.title = "Enviar proyecto a un servidor";
+  if (label) {
+    label.textContent = "Enviar a servidor";
+    label.style.color = "var(--text-secondary)";
+  }
+  btn.onclick = () => sendToServer(pid3, deps);
+}
+function sendToServerFromProjectTab(deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["getOpenTabs", "getActiveTabId"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  let pid = null;
+  try {
+    const openTabs4 = deps.getOpenTabs();
+    const tab = openTabs4.find((t) => t.id === deps.getActiveTabId() && t.type === "project");
+    if (tab) pid = tab.projectId;
+  } catch (e) {
+  }
+  if (pid) sendToServer(pid, deps);
+}
+async function revokeFromServer(projectId, opts = {}, deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["api", "showToast", "loadDashboard", "loadContacts", "getOpenTabs"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
+    throw new TypeError("[server-share] missing required dep: ConfirmationModal");
+  }
+  if (!opts.skipConfirmation) {
+    const confirmed = await deps.ConfirmationModal.show("\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.", {
+      title: "Quitar del servidor",
+      confirmText: "Quitar",
+      variant: "danger"
+    });
+    if (!confirmed) return;
+  }
+  let serverUrls = [];
+  let revokeLocalOK = false;
+  try {
+    const r = await deps.api("/api/remote-projects/revoke-local", {
+      method: "POST",
+      body: JSON.stringify({ project_id: projectId })
+    });
+    revokeLocalOK = !!r.ok;
+    if (r.ok) {
+      const d = await r.json().catch(() => ({}));
+      serverUrls = d.server_urls || [];
+    }
+  } catch (e) {
+    console.warn("revoke-local failed", e);
+    revokeLocalOK = false;
+  }
+  let ownerUrl = "";
+  try {
+    const nr = await deps.api("/api/network/status");
+    if (nr.ok) {
+      const nj = await nr.json().catch(() => ({}));
+      const lanIp = nj.details && nj.details.lan_ip ? nj.details.lan_ip : nj.lan_ip || "";
+      const port = window.location.port || "9091";
+      if (lanIp) ownerUrl = window.location.protocol + "//" + lanIp + ":" + port;
+      else ownerUrl = window.location.origin;
+    }
+  } catch (e) {
+    ownerUrl = window.location.origin;
+  }
+  if (!ownerUrl) ownerUrl = window.location.origin;
+  let serverRevocationOK = true;
+  for (const su of serverUrls) {
+    try {
+      const serverRevoke = await deps.api(su.replace(/\/$/, "") + "/api/remote-projects/revoke", {
+        method: "POST",
+        body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl })
+      });
+      if (!serverRevoke.ok) serverRevocationOK = false;
+    } catch (e) {
+      console.warn("server revoke notify failed", su, e);
+      serverRevocationOK = false;
+    }
+  }
+  let hostedDeleteOK = true;
+  try {
+    const hostedDelete = await deps.api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: "DELETE" });
+    hostedDeleteOK = !!hostedDelete.ok;
+  } catch (e) {
+    console.warn("hosted-copy delete command failed", e);
+    hostedDeleteOK = false;
+  }
+  const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
+  if (!opts.silent) {
+    if (revocationOK) deps.showToast("Proyecto quitado del servidor", "success");
+    else deps.showToast("No se pudo quitar el proyecto del servidor", "error");
+  }
+  try {
+    await deps.loadDashboard();
+  } catch (e) {
+  }
+  try {
+    await deps.loadContacts();
+  } catch (e) {
+  }
+  try {
+    const openTabs4 = deps.getOpenTabs();
+    const tab = openTabs4.find((t) => t.type === "project" && t.projectId === projectId);
+    if (tab) updateProjectServerToggle(tab.id, projectId, deps);
+  } catch (e) {
+  }
+  return revocationOK;
+}
+function refreshOpenProjectServerToggles(deps) {
+  deps = resolveDeps(deps);
+  try {
+    const openTabs4 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : deps.openTabs;
+    if (!Array.isArray(openTabs4)) return;
+    openTabs4.filter((t) => t.type === "project").forEach((t) => {
+      updateProjectServerToggle(t.id, t.projectId, deps);
+    });
+  } catch (e) {
+  }
+}
+function toggleServerShareOptIn(checked) {
+  const cta = document.getElementById("server-share-generate");
+  if (cta) cta.disabled = !checked;
+}
+async function generateServerShareLink(deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["api", "showToast", "getCurrentUser"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  const optIn = document.getElementById("server-share-optin");
+  if (!optIn || !optIn.checked) return;
+  let did = "";
+  try {
+    const ir = await deps.api("/api/identity");
+    if (ir.ok) {
+      const ij = await ir.json().catch(() => ({}));
+      did = ij.user_id || "";
+    }
+  } catch (e) {
+  }
+  if (!did) {
+    deps.showToast("No se pudo leer la identidad del servidor", "error");
+    return;
+  }
+  let tailcatAddr = "";
+  let serverUrl = window.location.origin;
+  try {
+    const nr = await deps.api("/api/network/status");
+    if (nr.ok) {
+      const nj = await nr.json().catch(() => ({}));
+      tailcatAddr = nj.details && nj.details.tailcat_addr || nj.tailcat_addr || "";
+      const lanIp = nj.lan_ip || nj.details && nj.details.lan_ip || "";
+      const port = window.location.port || "9091";
+      if (lanIp) {
+        serverUrl = window.location.protocol + "//" + lanIp + ":" + port;
+      }
+    }
+  } catch (e) {
+  }
+  const currentUser3 = deps.getCurrentUser();
+  const payload = {
+    v: 1,
+    role: "Servidor",
+    server_url: serverUrl,
+    did,
+    name: currentUser3 && (currentUser3.display_name || currentUser3.username) || "Servidor",
+    tailcat_addr: tailcatAddr
+  };
+  const linkValue = SERVER_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
+  const link = document.getElementById("server-share-link");
+  if (link) link.value = linkValue;
+  const output = document.getElementById("server-share-output");
+  if (output) output.classList.remove("u-js-hidden");
+  output.style.display = "";
+  const copyBtn = document.getElementById("server-share-copy");
+  if (copyBtn) copyBtn.classList.remove("u-js-hidden");
+  copyBtn.style.display = "";
+  const cta = document.getElementById("server-share-generate");
+  if (cta) cta.disabled = true;
+}
+function copyServerShareLink(deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["showToast", "closeModal"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  const input = document.getElementById("server-share-link");
+  if (!input || !input.value) return;
+  const doClose = () => {
+    setTimeout(() => deps.closeModal("server-share-modal"), 300);
+  };
+  copyToClipboard(input.value).then(() => {
+    deps.showToast("Enlace copiado", "success");
+    doClose();
+  }).catch(() => {
+    input.select();
+    deps.showToast("No se pudo copiar el enlace", "error");
+  });
+}
+async function sendToServer(projectId, deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["api", "showToast", "hubAdmissionCapabilities", "hubCapacityReason", "escapeHtml", "trapFocus"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  const contactsResp = await deps.api("/api/contacts/");
+  if (!contactsResp.ok) {
+    deps.showToast("Error al cargar contactos", "error");
+    return;
+  }
+  const contacts = await contactsResp.json();
+  const serverContacts = (contacts || []).filter((c) => c.kind === "server" && c.verified_at && String(c.verified_at).trim() !== "");
+  if (serverContacts.length === 0) {
+    deps.showToast("No hay conexiones de custodio aceptadas. Acepta la conexi\xF3n antes de alojar un proyecto.", "warning");
+    return;
+  }
+  const capabilities = await deps.hubAdmissionCapabilities(projectId);
+  const canHost = capabilities.can_host !== false;
+  const reason = deps.hubCapacityReason(capabilities) || CAPACITY_WARNING_TEXT;
+  const capacityInfo = {
+    capacity_warning: !canHost,
+    can_host: canHost,
+    message: reason
+  };
+  const capacityWarningHtml = renderCapacityWarning(capacityInfo, deps.escapeHtml);
+  const disabledAttr = canHost ? "" : "disabled";
+  const serverOptions = serverContacts.map((c) => serverOptionHtml(c)).join("");
+  const modalHtml = `
+        <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
+            <div class="modal-content">
+                <h3 id="send-to-server-title">Enviar proyecto a servidor</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">Selecciona el servidor destino:</p>
+                ${capacityWarningHtml}
+                <div class="form-group">
+                    <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
+                        <option value="">-- Seleccionar servidor --</option>
+                        ${serverOptions}
+                    </select>
+                </div>
+                <div class="modal-actions">
+                    <button class="btn btn-secondary" data-action="server-share-cancel">Cancelar</button>
+                    <button class="btn btn-primary" data-action="server-share-confirm" data-project-id="${projectId}" ${disabledAttr} title="${canHost ? "Enviar proyecto" : deps.escapeHtml(reason)}">Enviar</button>
+                </div>
+            </div>
+        </div>
+    `;
+  const existing = document.getElementById("send-to-server-modal");
+  if (existing) existing.remove();
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+  const modal = document.getElementById("send-to-server-modal");
+  const sendTrigger = document.activeElement;
+  if (sendTrigger && sendTrigger.id && modal) {
+    const mc = modal.querySelector(".modal-content");
+    if (mc) mc.dataset.triggerId = sendTrigger.id;
+  }
+  requestAnimationFrame(() => modal.classList.add("active"));
+  deps.trapFocus(modal);
+}
+function closeSendToServerModal(deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["releaseFocusTrap", "restoreFocus"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  const modal = document.getElementById("send-to-server-modal");
+  if (modal) {
+    deps.releaseFocusTrap(modal);
+    modal.classList.remove("active");
+    const content = modal.querySelector(".modal-content");
+    const triggerId = content && content.dataset && content.dataset.triggerId;
+    if (triggerId) {
+      const trigger = document.getElementById(triggerId);
+      if (trigger) trigger.focus();
+    } else {
+      deps.restoreFocus();
+    }
+    setTimeout(() => modal.remove(), 150);
+  }
+}
+async function confirmSendToServer(projectId, deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["api", "showToast", "hubAdmissionCapabilities", "hubCapacityReason"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
+    throw new TypeError("[server-share] missing required dep: ConfirmationModal");
+  }
+  const select = document.getElementById("send-to-server-select");
+  const serverContactId = select ? select.value : "";
+  if (!serverContactId) {
+    deps.showToast("Selecciona un servidor", "warning");
+    return;
+  }
+  closeSendToServerModal(deps);
+  const contactsResp = await deps.api("/api/contacts/");
+  if (!contactsResp.ok) {
+    deps.showToast("Error al cargar contactos", "error");
+    return;
+  }
+  const contacts = await contactsResp.json();
+  const server = contacts.find((c) => String(c.id) === serverContactId);
+  if (!server || server.kind !== "server" || !server.verified_at || String(server.verified_at).trim() === "") {
+    deps.showToast("Solo se puede alojar en una conexi\xF3n de custodio aceptada.", "warning");
+    return;
+  }
+  if (!await deps.ConfirmationModal.show(`Enviar proyecto a "${server.display_name}"?`, {
+    title: "Confirmar env\xEDo a servidor",
+    confirmText: "Enviar",
+    variant: "primary"
+  })) return;
+  try {
+    deps.showToast("Enviando proyecto al servidor...", "info");
+    const resp = await deps.api("/api/network/share", {
+      method: "POST",
+      body: JSON.stringify({
+        peer_server_url: server.server_url || "",
+        peer_tailcat_addr: server.tailcat_addr || "",
+        project_id: projectId,
+        folder_path: "/",
+        access: "rw"
+      })
+    });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      const hubReason = deps.hubCapacityReason(err);
+      deps.showToast(hubReason || "Error al enviar: " + (err.error || resp.status), "error");
+      return;
+    }
+    const capacities = await deps.hubAdmissionCapabilities(projectId);
+    if (capacities.can_host === false) {
+      deps.showToast(deps.hubCapacityReason(capacities) || CAPACITY_WARNING_TEXT, "warning");
+    } else {
+      deps.showToast("Proyecto enviado; la autoridad decidir\xE1 si se aloja", "success");
+    }
+    pollForServerAcceptAndSync(projectId, serverContactId, deps);
+  } catch (e) {
+    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
+  deps = resolveDeps(deps);
+  for (const key of ["api", "loadContacts"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-share] missing required dep: " + key);
+    }
+  }
+  const setIntervalImpl = typeof deps.setInterval === "function" ? deps.setInterval : setInterval;
+  const clearIntervalImpl = typeof deps.clearInterval === "function" ? deps.clearInterval : clearInterval;
+  const setTimeoutImpl = typeof deps.setTimeout === "function" ? deps.setTimeout : setTimeout;
+  try {
+    const contactsResp = await deps.api("/api/contacts/");
+    if (contactsResp.ok) {
+      const contacts = await contactsResp.json().catch(() => []);
+      const serverContact = (contacts || []).find((c) => String(c.id) === String(serverContactId));
+      if (serverContact && serverContact.server_url) {
+        await deps.api("/api/remote-projects/own-register", {
+          method: "POST",
+          body: JSON.stringify({
+            project_id: projectId,
+            server_url: serverContact.server_url,
+            server_name: serverContact.display_name || ""
+          })
+        }).catch(() => {
+        });
+        try {
+          await deps.loadContacts();
+        } catch (e) {
+        }
+        try {
+          refreshOpenProjectServerToggles(deps);
+        } catch (e) {
+        }
+      }
+    }
+  } catch (e) {
+  }
+  const checkInterval = setIntervalImpl(async () => {
+    try {
+      const resp = await deps.api("/api/remote-projects");
+      if (!resp.ok) return;
+      const rows = await resp.json().catch(() => []);
+      const serverResp = await deps.api("/api/contacts/");
+      const server = serverResp.ok ? await serverResp.json().catch(() => []) : [];
+      const serverContact = (server || []).find((c) => String(c.id) === String(serverContactId));
+      if (!serverContact) return;
+      let rp = (rows || []).find(
+        (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
+      );
+      if (!rp) {
+        try {
+          await deps.api("/api/remote-projects/own-register", {
+            method: "POST",
+            body: JSON.stringify({
+              project_id: projectId,
+              server_url: serverContact.server_url,
+              server_name: serverContact.display_name || ""
+            })
+          }).catch(() => {
+          });
+          const resp2 = await deps.api("/api/remote-projects");
+          if (resp2.ok) {
+            const rows2 = await resp2.json().catch(() => []);
+            rp = (rows2 || []).find(
+              (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
+            );
+          }
+        } catch (e) {
+        }
+      }
+      if (rp) {
+        clearIntervalImpl(checkInterval);
+        try {
+          await deps.loadContacts();
+        } catch (e) {
+        }
+        try {
+          refreshOpenProjectServerToggles(deps);
+        } catch (e) {
+        }
+        try {
+          const openTabs4 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : Array.isArray(deps.openTabs) ? deps.openTabs : null;
+          const tab = openTabs4 ? openTabs4.find((t) => t.type === "project" && t.projectId === projectId) : null;
+          if (tab) {
+            updateProjectServerToggle(tab.id, projectId, deps);
+          }
+        } catch (e) {
+        }
+        if (typeof deps.pollAcceptPullProgress === "function") {
+          deps.pollAcceptPullProgress(rp.id, serverContact.display_name || "Proyecto");
+        }
+      }
+    } catch (e) {
+      console.warn("pollForServerAcceptAndSync error:", e);
+    }
+  }, 2e3);
+  setTimeoutImpl(() => clearIntervalImpl(checkInterval), 2 * 60 * 1e3);
+}
+
+// web/static/features/server/server-actions.js
+function actionEl2(ev) {
+  const t = ev && ev.target;
+  return t && t.closest ? t.closest("[data-action]") : null;
+}
+function initServerActions() {
+  delegateActions(/* @__PURE__ */ new Map([
+    ["act_8", () => {
+      closeDropdown("new-project-dropdown");
+      showJoinProjectModal();
+    }],
+    ["act_9", () => {
+      closeDropdown("new-project-dropdown");
+      showAddServerModal();
+    }],
+    ["act_16", () => loadServerDashboard2()],
+    ["act_18", () => pickDataFolder()],
+    ["act_19", () => saveDataFolder()],
+    ["act_20", () => showServerShareModal()],
+    ["act_50", (ev) => {
+      const el = actionEl2(ev);
+      setServerMode2(el ? el.checked : false);
+    }],
+    ["act_63", () => confirmShare()],
+    ["act_81", () => joinProjectWithToken()],
+    ["act_85", () => addServerFromLink()],
+    ["act_86", (ev) => {
+      const el = actionEl2(ev);
+      toggleServerShareOptIn(el ? el.checked : false);
+    }],
+    ["act_88", () => generateServerShareLink()],
+    ["act_89", () => copyServerShareLink()],
+    ["server-share-cancel", () => closeSendToServerModal()],
+    ["server-share-confirm", (ev) => {
+      const el = actionEl2(ev);
+      confirmSendToServer(parseInt(el && el.dataset ? el.dataset.projectId : "0", 10));
+    }]
+  ]));
+}
+var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking";
+async function pickDataFolder() {
+  try {
+    const resp = await apiRaw("/api/server/pick-folder");
+    if (resp && resp.ok) {
+      const d = await resp.json();
+      if (d && d.path) {
+        const input = document.getElementById("data-folder-path");
+        if (input) {
+          input.value = d.path;
+          input.title = d.path;
+        }
+        loadServerDataFolder();
+        return;
+      }
+    }
+    if (resp && resp.status === 204) {
+      return;
+    }
+  } catch (e) {
+    console.warn("[pickDataFolder] native picker unavailable, fallback", e);
+  }
+  try {
+    const selected = await FileBrowserModal.show("/");
+    if (selected) {
+      const input = document.getElementById("data-folder-path");
+      if (input) {
+        input.value = selected;
+        input.title = selected;
+      }
+      loadServerDataFolder();
+    }
+  } catch (e) {
+    console.error("[pickDataFolder] fallback failed", e);
+  }
+}
+async function saveDataFolder() {
+  const input = document.getElementById("data-folder-path");
+  const newPath = input ? input.value.trim() : "";
+  if (!newPath) {
+    showToast2("Indica una carpeta de datos", "warning");
+    return;
+  }
+  let confirmOverwrite = false;
+  const doMove = async (overwrite) => {
+    const btn = null;
+    const resp = await apiRaw("/api/server/data-folder/move", {
+      method: "POST",
+      body: JSON.stringify({ new_path: newPath, confirm_overwrite: overwrite })
+    });
+    return resp;
+  };
+  try {
+    let resp = await doMove(false);
+    if (resp && resp.status === 409) {
+      const ok = await ConfirmationModal.show("Se mover\xE1n los datos a la nueva carpeta. La carpeta destino debe estar vac\xEDa o confirmar sobrescritura.", {
+        title: "Mover datos",
+        confirmText: "Mover datos",
+        variant: "danger"
+      });
+      if (!ok) return;
+      confirmOverwrite = true;
+      resp = await doMove(true);
+    }
+    if (resp && resp.ok) {
+      const d = await resp.json().catch(() => ({}));
+      showToast2("Reinicia la app para aplicar", "success");
+      setTimeout(() => {
+        try {
+          location.reload();
+        } catch (e) {
+        }
+      }, 1500);
+    } else {
+      let msg = "No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.";
+      try {
+        const d = await resp.json();
+        if (d && d.error) msg = d.error;
+      } catch (e) {
+      }
+      setFieldErrorState("data-folder-path", "data-folder-error", msg);
+      showToast2(msg, "error");
+    }
+  } catch (e) {
+    console.error("[saveDataFolder]", e);
+    showToast2("No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.", "error");
+  }
+}
+function showJoinProjectModal() {
+  const modal = document.getElementById("join-project-modal");
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  trapFocus2(modal);
+  document.getElementById("join-token").value = "";
+  document.getElementById("join-local").value = "";
+  setJoinSubmitting(false);
+  if (typeof setupServerPathPicker === "function") {
+    setupServerPathPicker("join-local", "join-local-list", "join-local-mark");
+    markBrowsePath("join-local-mark", null, false);
+  }
+  document.getElementById("join-token").focus();
+}
+function setJoinSubmitting(active) {
+  const button = document.getElementById("join-submit");
+  if (!button) return;
+  button.disabled = !!active;
+  button.setAttribute("aria-busy", active ? "true" : "false");
+  button.textContent = active ? "Uni\xE9ndose" : "Unirse";
+}
+async function joinProjectWithToken() {
+  setJoinSubmitting(true);
+  try {
+    return await performJoinProjectWithToken();
+  } finally {
+    setJoinSubmitting(false);
+  }
+}
+async function performJoinProjectWithToken() {
+  const token = extractJoinToken(document.getElementById("join-token").value);
+  if (!token) {
+    showToast2("Introduce el token de invitaci\xF3n", "warning");
+    return;
+  }
+  const payload = decodeJoinToken(token);
+  const baseUrl = payload?.server_url || window.location.origin;
+  const localPath = document.getElementById("join-local").value.trim();
+  if (payload?.server_url && /localhost|127\.0\.0\.1/.test(payload.server_url)) {
+    showToast2("El token apunta a una URL local (localhost). El token se gener\xF3 antes de configurar el acceso y no funcionar\xE1. Pide al propietario que genere un token nuevo con el t\xFAnel activo.", "warning");
+  }
+  if (payload?.server_url && baseUrl !== window.location.origin) {
+    const targetHealth = await probeServerHealth(baseUrl);
+    const decision = decideJoinMode(payload, targetHealth);
+    if (decision.message) {
+      showToast2(decision.message, decision.level || "warning");
+    }
+    if (!decision.allow) {
+      return;
+    }
+  }
+  const proxyJoin = !!payload?.server_url && baseUrl !== window.location.origin;
+  if (proxyJoin) {
+    if (!localPath) {
+      showToast2("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
+      return;
+    }
+    try {
+      const resp = await apiRaw("/api/remote-projects/preview-join", {
+        method: "POST",
+        body: JSON.stringify({ token, tc_addr: payload.tc_addr || "", tc_port: payload.tc_port || 0, server_url: payload.server_url || baseUrl })
+      });
+      if (!resp.ok) {
+        const body = await resp.json().catch(() => ({}));
+        showToast2("No se pudo unir al proyecto: " + (body.error || resp.status), "error");
+        return;
+      }
+      const data = await resp.json();
+      closeModal("join-project-modal");
+      const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
+      showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
+      const saveResp = await apiRaw("/api/remote-projects", {
+        method: "POST",
+        body: JSON.stringify({
+          // 23.18-15 (G-23.18-1): preview-join already resolved the
+          // coherent custodian triple. Prefer it over any token value
+          // so the owner's identity is never stored as the remote
+          // address; the signed custodian_* claims are the fallback.
+          server_url: data.server_url || payload.custodian_url || payload.server_url || baseUrl,
+          project_id: data.project_id,
+          // 22.6-B3: fall back to the invite's own name before posting a blank — a
+          // remote project stored without a name is the "card with only
+          // an IP" the user reported.
+          project_name: data.project_name || payload.project_name || "",
+          folder_path: data.folder_path,
+          access: data.access || payload.access || "rw",
+          username: data.username || "",
+          password: data.password || "",
+          local_path: localPath,
+          tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || "",
+          token,
+          tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0
+        })
+      }).catch(() => null);
+      if (saveResp && saveResp.ok) {
+        const saved = await saveResp.json().catch(() => ({}));
+        showToast2("Sincronizando proyecto en segundo plano...", "info");
+        trackBackgroundSync2(saved.remote_project_id || saved.id).catch(() => {
+        });
+      } else if (saveResp) {
+        const saveBody = await saveResp.json().catch(() => ({}));
+        showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
+      } else {
+        showToast2("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
+      }
+      await loadDashboard();
+    } catch (e) {
+      showToast2("Error de conexi\xF3n: " + e.message, "error");
+    }
+    return;
+  }
+  try {
+    const response = await fetch(baseUrl + "/api/project/join?token=" + encodeURIComponent(token), {
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" }
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      showToast2("Token inv\xE1lido: " + (body.error || response.status), "error");
+      return;
+    }
+    const invite = await response.json();
+    const displayName = document.getElementById("join-display-name")?.value?.trim() || currentUser && currentUser.display_name || "";
+    let joinerDid = "";
+    try {
+      const ir = await apiRaw("/api/identity");
+      if (ir.ok) {
+        const ij = await ir.json().catch(() => ({}));
+        joinerDid = ij.user_id || ij.did || "";
+      }
+    } catch (e) {
+    }
+    const acceptResp = await fetch(baseUrl + "/api/project/join/accept", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, display_name: displayName, joiner_did: joinerDid, tailcat_addr: payload.tc_addr || "" })
+    });
+    if (acceptResp.ok) {
+      const data = await acceptResp.json();
+      const crossInstance = baseUrl !== window.location.origin;
+      const warnings = Array.isArray(data.warnings) ? data.warnings : [];
+      for (const w of warnings) {
+        if (String(w).indexOf("propietario") !== -1) {
+          showToast2(AUTHORITY_NO_SIGNAL_TEXT, "warning");
+          startOwnerReachabilityRetry(payload.server_url || baseUrl);
+        } else {
+          console.warn("[join] warning:", w);
+        }
+      }
+      if (typeof loadContacts === "function") await loadContacts().catch(() => {
+      });
+      await loadDashboard();
+      if (crossInstance && !localPath) {
+        showToast2("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
+        return;
+      }
+      closeModal("join-project-modal");
+      const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
+      showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
+      if (crossInstance) {
+        const saveResp = await apiRaw("/api/remote-projects", {
+          method: "POST",
+          body: JSON.stringify({
+            // 23.18-15: same custodian-first resolution as the
+            // proxy branch, so both paths persist one identity.
+            server_url: data.server_url || data.custodian_url || payload.custodian_url || payload.server_url || baseUrl,
+            project_id: data.project_id || invite.project_id,
+            project_name: data.project_name || invite.project_name,
+            folder_path: data.folder_path || invite.folder_path,
+            access: data.access || invite.access,
+            username: data.username || "",
+            password: data.password || "",
+            local_path: localPath,
+            tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || "",
+            tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0
+          })
+        }).catch(() => null);
+        if (saveResp && saveResp.ok) {
+          const saved = await saveResp.json().catch(() => ({}));
+          showToast2("Sincronizando proyecto en segundo plano...", "info");
+          trackBackgroundSync2(saved.remote_project_id || saved.id).catch(() => {
+          });
+        } else if (saveResp) {
+          const saveBody = await saveResp.json().catch(() => ({}));
+          showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
+        } else {
+          showToast2("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
+        }
+      }
+      await loadDashboard();
+    } else {
+      const body = await acceptResp.json().catch(() => ({}));
+      showToast2("Error al unirse: " + (body.error || acceptResp.status), "error");
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function startOwnerReachabilityRetry(serverUrl) {
+  const result2 = await retryOwnerReachability({
+    serverUrl,
+    probe: probeServerHealth,
+    sleepFn: sleep,
+    onRecovered: async () => {
+      try {
+        await loadContacts();
+      } catch (e) {
+      }
+      try {
+        await loadDashboard();
+      } catch (e) {
+      }
+    }
+  });
+  if (result2.recovered === false && !result2.skipped) {
+    console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
+  }
+}
+async function dejarDeAlojar(remoteId) {
+  const confirmed = await ConfirmationModal.show("\xBFDejar de alojar este proyecto? Se revocar\xE1 el acceso y se borrar\xE1 la copia local del servidor.", {
+    title: "Dejar de alojar",
+    confirmText: "Dejar de alojar",
+    variant: "danger"
+  });
+  if (!confirmed) return;
+  try {
+    const resp = await apiRaw("/api/remote-projects/revoke-local", {
+      method: "POST",
+      body: JSON.stringify({ project_id: remoteId })
+    });
+    if (resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      showToast2(data.message || "Proyecto dejado de alojar", "success");
+      await loadServerDashboard2();
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      showToast2("Error al dejar de alojar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function forzarSync(remoteId) {
+  showToast2("Sincronizando\u2026", "info");
+  try {
+    const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: "POST" });
+    if (resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      showToast2(data.message || "Sincronizaci\xF3n iniciada", "success");
+      try {
+        await loadServerDashboard2();
+      } catch (e) {
+      }
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      showToast2("Error al sincronizar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function showCollaboratorLogs(userId) {
+  const userName = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.remote_user_id == userId)?.display_name || String(userId);
+  try {
+    const resp = await apiRaw(`/api/activity?user_id=${userId}&limit=50`);
+    if (!resp.ok) {
+      showToast2("No se pudo cargar la actividad", "error");
+      return;
+    }
+    const data = await resp.json();
+    const activities = data.activities || [];
+    const rows = activities.map((a) => {
+      const ts = a.created_at ? new Date(a.created_at).toLocaleString("es-ES") : "\u2014";
+      const action = escapeHtml(a.action || "");
+      const path = escapeHtml(a.path || "");
+      const details = escapeHtml(a.details || "");
+      return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${ts}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${action}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${path}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);font-size:var(--fs-xs);color:var(--text-secondary);">${details}</td></tr>`;
+    }).join("");
+    const content = `
+            <div style="padding:var(--space-2);">
+                <div style="margin-bottom:var(--space-1);font-weight:600;">Actividad de <span style="font-weight:normal;">${escapeHtml(userName)}</span></div>
+                <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
+                    <thead>
+                        <tr style="text-align:left;color:var(--text-secondary);border-bottom:1px solid var(--border);">
+                            <th style="padding:4px 8px;">Fecha</th>
+                            <th style="padding:4px 8px;">Acci\xF3n</th>
+                            <th style="padding:4px 8px;">Proyecto</th>
+                            <th style="padding:4px 8px;">Detalles</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rows || '<tr><td colspan="4" style="padding:8px;color:var(--text-secondary);">Sin actividad registrada</td></tr>'}</tbody>
+                </table>
+            </div>`;
+    openModal({
+      title: "Logs \u2014 " + escapeHtml(userName),
+      content,
+      size: "lg"
+    });
+  } catch (e) {
+    showToast2("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function refreshShareFolderSuggestions() {
+  const select = document.getElementById("share-project");
+  const list = document.getElementById("share-folder-list");
+  if (!select || !list) return;
+  const projectId = parseInt(select.value, 10);
+  if (!projectId) {
+    list.innerHTML = "";
+    return;
+  }
+  try {
+    const resp = await apiRaw(`/api/files?action=list&project_id=${projectId}&path=${encodeURIComponent("/")}`);
+    if (!resp.ok) return;
+    const files = await resp.json().catch(() => []);
+    list.innerHTML = '<option value="/">' + (files || []).filter((f) => f && f.is_dir).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
+  } catch (e) {
+  }
+}
+async function showShareModal(ip, port, hostname) {
+  let owned;
+  try {
+    const resp = await apiRaw("/api/projects");
+    owned = (await resp.json() || []).filter((p) => isOwnedByMe(p));
+  } catch (e) {
+    owned = [];
+  }
+  if (owned.length === 0) {
+    showToast2("Primero crea un proyecto para poder compartirlo.", "warning");
+    return;
+  }
+  const select = document.getElementById("share-project");
+  select.innerHTML = owned.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
+  select.onchange = refreshShareFolderSuggestions;
+  document.getElementById("share-modal-title").textContent = "Compartir proyecto";
+  document.getElementById("share-modal-peer").textContent = `Enviar invitaci\xF3n a: ${hostname} (${ip}:${port})`;
+  document.getElementById("share-folder").value = "/";
+  refreshShareFolderSuggestions();
+  const shareModal = document.getElementById("share-modal");
+  const shareTrigger = document.activeElement;
+  if (shareTrigger && shareTrigger.id && shareModal) {
+    const sc = shareModal.querySelector(".modal-content");
+    if (sc) sc.dataset.triggerId = shareTrigger.id;
+  }
+  shareModal.dataset.peerIp = ip;
+  shareModal.dataset.peerPort = port;
+  shareModal.classList.add("active");
+  trapFocus2(shareModal);
+}
+async function confirmShare() {
+  const modal = document.getElementById("share-modal");
+  const ip = modal.dataset.peerIp;
+  const port = parseInt(modal.dataset.peerPort);
+  const projectId = parseInt(document.getElementById("share-project").value);
+  const folder = document.getElementById("share-folder").value.trim() || "/";
+  const access = "rw";
+  if (!ip || !port) {
+    showToast2("Error: datos del peer no disponibles", "error");
+    return;
+  }
+  if (!projectId) {
+    showToast2("Selecciona un proyecto", "warning");
+    return;
+  }
+  if (!folder.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(folder)) {
+    showToast2("Carpeta inv\xE1lida: usa una ruta dentro del proyecto como / o /footage", "warning");
+    return;
+  }
+  try {
+    const response = await apiRaw("/api/network/share-request", {
+      method: "POST",
+      body: JSON.stringify({ peer_ip: ip, peer_port: port, project_id: projectId, folder_path: folder, access })
+    });
+    if (response.ok) {
+      const data = await response.json();
+      closeModal("share-modal");
+      if (data && data.server_url && data.token) {
+        renderInviteLinkModal(data);
+      } else {
+        showToast2(data.message || "Invitaci\xF3n enviada correctamente", "success");
+      }
+      loadDashboard();
+    } else {
+      const err = await response.json().catch(() => ({}));
+      showToast2("Error al compartir: " + (err.error || response.status) + (err.detail ? " \u2014 " + err.detail : ""), "error");
+      if (err && err.server_url && err.token) renderInviteLinkModal(err);
+    }
+  } catch (e) {
+    showToast2("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+
+// web/static/features/server/server-dashboard.js
+function resolveDeps2(deps) {
+  return Object.assign({
+    getServerMode: () => serverMode3,
+    getServerModeKnown: () => serverModeKnown,
+    getOutgoingContactInvites: () => outgoingContactInvites,
+    getLastContactsCache: () => lastContactsCache,
+    getPendingSharesState: () => pendingSharesStore2.state,
+    getTransferState: () => transferStore.state,
+    loadServerDashboard: loadServerDashboard2,
+    api: apiRaw,
+    escapeHtml,
+    shortContactURL,
+    shortContactDID: shortContactDID2,
+    formatBytes,
+    PRESENCE_WINDOW_MS,
+    displayContactName,
+    contactStateLabel,
+    contactTypeLabel,
+    contactDetailStateLabel,
+    isAcceptedContact,
+    buildCollaboratorModel,
+    renderSharedProjects,
+    hasActiveInlineEdit: hasActiveInlineEdit2,
+    captureDashboardDetails,
+    restoreDashboardDetails,
+    renderConnectionPresence,
+    dejarDeAlojar,
+    forzarSync,
+    inviteContact,
+    showCollaboratorLogs,
+    deleteContactMutual,
+    loadPendingInboxPanel,
+    startInboxPolling,
+    renderPendingSharesInConexiones: renderPendingSharesInConexiones2,
+    renderPendingProjectShares: renderPendingProjectShares2,
+    hubCapacityReason,
+    renderCapacityWarning,
+    setFieldErrorState
+  }, deps);
+}
+function updateServerModeUI(deps) {
+  deps = resolveDeps2(deps);
+  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
+  const badge = document.getElementById("server-mode-badge");
+  const dashboardServer = document.getElementById("dashboard-server-mode");
+  const configPlaceholder = document.getElementById("server-config-placeholder");
+  const dashboardNormal = document.querySelector('[data-tab-content="dashboard"] .dash-columns');
+  const revertSection = document.getElementById("server-revert-section");
+  const toggle = document.getElementById("server-mode-toggle");
+  const mgmt = document.getElementById("dashboard-server-mgmt");
+  if (serverMode5) {
+    if (badge) badge.classList.remove("hidden");
+    if (dashboardServer) dashboardServer.classList.remove("hidden");
+    if (configPlaceholder) configPlaceholder.classList.remove("hidden");
+    if (dashboardNormal) dashboardNormal.classList.add("hidden");
+    if (revertSection) revertSection.classList.remove("hidden");
+    if (toggle) toggle.checked = true;
+    const mgmtLoaded = mgmt && !mgmt.classList.contains("hidden");
+    if (!mgmtLoaded && deps.loadServerDashboard) deps.loadServerDashboard();
+  } else {
+    if (badge) badge.classList.add("hidden");
+    if (dashboardServer) dashboardServer.classList.add("hidden");
+    if (configPlaceholder) configPlaceholder.classList.add("hidden");
+    if (dashboardNormal) dashboardNormal.classList.remove("hidden");
+    if (revertSection) revertSection.classList.add("hidden");
+    if (toggle) toggle.checked = false;
+    if (mgmt) mgmt.classList.add("hidden");
+  }
+  toggleClientSurfaces(deps);
+}
+function toggleClientSurfaces(deps) {
+  deps = resolveDeps2(deps);
+  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
+  const surfaces = document.querySelectorAll("[data-client-surface]");
+  surfaces.forEach((el) => {
+    if (serverMode5) {
+      el.classList.add("hidden");
+      el.setAttribute("aria-hidden", "true");
+    } else {
+      el.classList.remove("hidden");
+      el.removeAttribute("aria-hidden");
+    }
+  });
+}
+function renderServerDashboardState(state, errorMessage) {
+  const loading = document.getElementById("servidor-loading");
+  const errorBox = document.getElementById("servidor-error");
+  const errorText2 = document.getElementById("servidor-error-text");
+  const uptime = document.getElementById("servidor-uptime");
+  const integrity = document.getElementById("servidor-integrity");
+  const placeholder = document.getElementById("servidor-placeholder");
+  const actions = document.getElementById("servidor-actions");
+  const show = (el, visible) => {
+    if (el) el.style.display = visible ? "" : "none";
+  };
+  show(loading, state === "loading");
+  show(errorBox, state === "error");
+  if (state === "error" && errorText2) {
+    errorText2.textContent = errorMessage || "No se pudo cargar el estado del servidor.";
+  }
+  if (state !== "ready") {
+    show(uptime, false);
+    show(integrity, false);
+    show(placeholder, false);
+  } else {
+    show(uptime, true);
+  }
+  show(actions, state !== "loading");
+}
+function serverPanelForbidden(deps) {
+  deps = resolveDeps2(deps);
+  const serverModeKnown3 = deps.getServerModeKnown ? deps.getServerModeKnown() : false;
+  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
+  return document.body.dataset.serverMode === "off" || serverModeKnown3 && !serverMode5;
+}
+function serverPanelAllowed(deps) {
+  deps = resolveDeps2(deps);
+  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
+  return serverMode5 === true && document.body.dataset.serverMode !== "off";
+}
+var serverDashboardLoading = false;
+var serverDashboardPending = false;
+var pillTransferSlots = [];
+function _resetServerDashboardForTests() {
+  serverDashboardLoading = false;
+  serverDashboardPending = false;
+  pillTransferSlots = [];
+}
+var LOAD_SERVER_DASHBOARD_DEPS = [
+  "getServerMode",
+  "getServerModeKnown",
+  "getOutgoingContactInvites",
+  "getLastContactsCache",
+  "getPendingSharesState",
+  "getTransferState",
+  "api",
+  "escapeHtml",
+  "shortContactURL",
+  "shortContactDID",
+  "formatBytes",
+  "displayContactName",
+  "contactStateLabel",
+  "contactTypeLabel",
+  "contactDetailStateLabel",
+  "isAcceptedContact",
+  "buildCollaboratorModel",
+  "renderSharedProjects",
+  "hasActiveInlineEdit",
+  "captureDashboardDetails",
+  "restoreDashboardDetails",
+  "renderConnectionPresence",
+  "dejarDeAlojar",
+  "forzarSync",
+  "inviteContact",
+  "showCollaboratorLogs",
+  "deleteContactMutual",
+  "loadPendingInboxPanel",
+  "startInboxPolling",
+  "renderPendingSharesInConexiones",
+  "renderPendingProjectShares"
+];
+async function loadServerDataFolder(deps) {
+  deps = resolveDeps2(deps);
+  for (const key of ["api", "formatBytes", "escapeHtml", "hubCapacityReason", "renderCapacityWarning", "setFieldErrorState"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-dashboard] missing required dep: " + key);
+    }
+  }
+  try {
+    const resp = await deps.api("/api/server/data-folder");
+    if (!resp || !resp.ok) return;
+    const d = await resp.json();
+    const input = document.getElementById("data-folder-path");
+    if (input && d.path) {
+      input.value = d.path;
+      input.title = d.path;
+    }
+    const usage = document.getElementById("data-folder-usage");
+    if (usage) {
+      const total = d.total_bytes || 0;
+      const used = total > 0 ? Math.max(0, total - (d.free_bytes || 0)) : 0;
+      usage.textContent = `Uso: ${deps.formatBytes(used)} de ${deps.formatBytes(total)}`;
+    }
+    const capacityEl = document.getElementById("data-folder-capacity");
+    if (capacityEl) {
+      const capacityInfo = {
+        capacity_warning: d.capacity_warning === true || d.can_host === false,
+        can_host: d.can_host,
+        message: deps.hubCapacityReason(d)
+      };
+      const warningHtml = deps.renderCapacityWarning(capacityInfo, deps.escapeHtml);
+      capacityEl.innerHTML = warningHtml;
+      capacityEl.classList.toggle("u-js-hidden", !warningHtml);
+    }
+    const msgs = [];
+    if (d.writable === false) msgs.push("La ruta no es escribible");
+    const threshold = 1 * 1024 * 1024 * 1024;
+    if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push("Espacio libre bajo (menos de 1 GB)");
+    if (d.is_unc) msgs.push("Parece una ruta de red (UNC). Contin\xFAa bajo tu responsabilidad.");
+    deps.setFieldErrorState("data-folder-path", "data-folder-error", msgs.length ? msgs.join(" \xB7 ") : "");
+  } catch (e) {
+    console.error("[loadServerDataFolder]", e);
+  }
+}
+function renderConnectionBlocks(remoteProjects, deps) {
+  deps = resolveDeps2(deps);
+  for (const key of ["getTransferState", "renderConnectionPresence", "formatBytes"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-dashboard] missing required dep: " + key);
+    }
+  }
+  const byId = new Map((remoteProjects || []).map((rp) => [rp.id, rp]));
+  pillTransferSlots = [];
+  document.querySelectorAll("#dash-projects .project-card[data-role]").forEach((card) => {
+    const role = card.getAttribute("data-role");
+    if (role === "remote") {
+      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
+      const rp = byId.get(id);
+      if (rp) deps.renderConnectionPresence(rp);
+      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
+    } else if (role === "owner") {
+      const id = card.getAttribute("data-project-id");
+      paintOwnerPillSlot(id);
+      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
+    }
+  });
+  document.querySelectorAll("#servidor-projects .project-card[data-role]").forEach((card) => {
+    const role = card.getAttribute("data-role");
+    if (role === "remote") {
+      const id = parseInt(card.getAttribute("data-remote-id") || card.getAttribute("data-project-id"), 10);
+      const rp = byId.get(id);
+      if (rp) deps.renderConnectionPresence(rp);
+      pillTransferSlots.push({ lineId: `conn-progress-remote-${id}`, barId: `conn-bar-remote-${id}`, storeKey: String(id) });
+    } else if (role === "owner") {
+      const id = card.getAttribute("data-project-id");
+      paintOwnerPillSlot(id);
+      pillTransferSlots.push({ lineId: `conn-progress-owner-${id}`, barId: `conn-bar-owner-${id}`, storeKey: null });
+    }
+  });
+  renderConnectionBlocksState(deps.getTransferState(), deps);
+}
+function paintOwnerPillSlot(id) {
+  const el = document.getElementById(`conn-presence-owner-${id}`);
+  if (!el) return;
+  el.textContent = "Local";
+  el.title = "Proyecto local en este equipo: siempre disponible, no necesita conexi\xF3n.";
+  el.setAttribute("aria-label", "Proyecto local");
+}
+function renderConnectionBlocksState(state, deps) {
+  deps = resolveDeps2(deps);
+  for (const key of ["formatBytes"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-dashboard] missing required dep: " + key);
+    }
+  }
+  pillTransferSlots.forEach((slot) => {
+    const line = document.getElementById(slot.lineId);
+    const fill = document.getElementById(slot.barId);
+    if (!line) return;
+    const st = slot.storeKey !== null ? state[slot.storeKey] : null;
+    const isActivePhase = Boolean(st && (st.phase === "push" || st.phase === "pull") && st.active !== false && !st.idle);
+    if (isActivePhase) {
+      const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
+      const via = st.transport === "p2p" ? " (P2P)" : "";
+      const isPush = st.phase === "push";
+      const isPull = st.phase === "pull";
+      const bytes = Number(st.bytes) || 0;
+      const hasBytes = st.bytes != null || st.total != null;
+      line.dataset.direction = isPush ? "push" : isPull ? "pull" : "";
+      const dirIcon = isPush ? "\u2191 " : isPull ? "\u2193 " : "";
+      line.textContent = `${dirIcon}${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${deps.formatBytes(bytes)}` + (st.total > 0 ? ` / ${deps.formatBytes(st.total)}` : "") : " \xB7 iniciando...");
+      if (fill) {
+        fill.classList.toggle("is-push", isPush);
+        fill.classList.toggle("is-pull", isPull);
+        if (fill.classList.contains("progress-ring")) {
+          if (pct === null) {
+            fill.classList.add("indeterminate");
+            fill.style.setProperty("--progress", "25%");
+          } else {
+            fill.classList.remove("indeterminate");
+            fill.style.setProperty("--progress", pct + "%");
+          }
+        } else {
+          if (pct === null) {
+            fill.classList.add("indeterminate");
+            fill.style.width = "30%";
+          } else {
+            fill.classList.remove("indeterminate");
+            fill.style.width = pct + "%";
+          }
+        }
+      }
+    } else {
+      line.textContent = "Sin actividad";
+      line.dataset.direction = "";
+      if (fill) {
+        fill.classList.remove("indeterminate", "is-push", "is-pull");
+        if (fill.classList.contains("progress-ring")) {
+          fill.style.setProperty("--progress", "0%");
+        } else {
+          fill.style.width = "0%";
+        }
+      }
+    }
+  });
+}
+async function loadServerDashboard2(deps) {
+  deps = resolveDeps2(deps);
+  for (const key of ["getServerMode", "getServerModeKnown", "getOutgoingContactInvites", "getLastContactsCache", "getPendingSharesState", "getTransferState", "api", "escapeHtml", "shortContactURL", "shortContactDID", "formatBytes", "displayContactName", "contactStateLabel", "contactTypeLabel", "contactDetailStateLabel", "isAcceptedContact", "buildCollaboratorModel", "renderSharedProjects", "hasActiveInlineEdit", "captureDashboardDetails", "restoreDashboardDetails", "renderConnectionPresence", "dejarDeAlojar", "forzarSync", "inviteContact", "showCollaboratorLogs"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-dashboard] missing required dep: " + key);
+    }
+  }
+  if (typeof deps.PRESENCE_WINDOW_MS !== "number") {
+    throw new TypeError("[server-dashboard] missing required dep: PRESENCE_WINDOW_MS");
+  }
+  if (serverPanelForbidden(deps)) {
+    const forbiddenMgmt = document.getElementById("dashboard-server-mgmt");
+    if (forbiddenMgmt) forbiddenMgmt.classList.add("hidden");
+    serverDashboardPending = false;
+    return;
+  }
+  if (serverDashboardLoading) {
+    serverDashboardPending = true;
+    return;
+  }
+  serverDashboardLoading = true;
+  const mgmt = document.getElementById("dashboard-server-mgmt");
+  const projectsEl = document.getElementById("servidor-projects");
+  const contactsEl = document.getElementById("servidor-contacts");
+  const integrityEl = document.getElementById("servidor-integrity");
+  const integrityText = document.getElementById("servidor-integrity-text");
+  const placeholder = document.getElementById("servidor-placeholder");
+  const statProjects = document.getElementById("stat-server-projects");
+  const statContacts = document.getElementById("stat-server-contacts");
+  try {
+    if (mgmt && serverPanelAllowed(deps)) mgmt.classList.remove("hidden");
+    renderServerDashboardState("loading");
+    const [rpRes, integrityRes] = await Promise.all([
+      deps.api("/api/remote-projects"),
+      deps.api("/api/db/integrity")
+    ]);
+    const remoteProjects = rpRes && rpRes.ok ? await rpRes.json().catch(() => []) || [] : [];
+    const activeRemoteProjects = (remoteProjects || []).filter((rp) => !rp.revoked_at);
+    const rulesEl = document.getElementById("server-rules-list");
+    if (rulesEl) {
+      const ruleLabels = { persistent: "Persistente", project: "Proyecto", include: "Proyecto", exclude: "Excluir" };
+      const lines = [];
+      for (const rp of activeRemoteProjects) {
+        try {
+          const projectID = rp.project_id || rp.id;
+          const resp = await deps.api("/api/projects/exclusions?project_id=" + projectID + "&view=rules");
+          if (!resp.ok) continue;
+          for (const rule of await resp.json() || []) {
+            const label = ruleLabels[rule.rule] || rule.rule;
+            const origin = rule.source === "global" ? "general" : "proyecto";
+            lines.push(deps.escapeHtml(rule.ext) + " \u2192 " + deps.escapeHtml(label) + " (" + origin + ")");
+          }
+        } catch (e) {
+        }
+      }
+      rulesEl.innerHTML = lines.length ? lines.map((line) => '<span class="text-muted text-xs">' + line + "</span>").join("") : '<span class="text-muted text-xs">Sin reglas por extensi\xF3n</span>';
+    }
+    const integrity = integrityRes && integrityRes.ok ? await integrityRes.json().catch(() => null) : null;
+    if (projectsEl) {
+      if (activeRemoteProjects.length === 0) {
+        projectsEl.innerHTML = "";
+      } else {
+        projectsEl.innerHTML = activeRemoteProjects.map((p) => {
+          const name = deps.escapeHtml(p.name || p.project_name || "");
+          const memberCount = p.member_count || 0;
+          const pLastSeen = p.last_seen_at ? Date.parse(p.last_seen_at) : NaN;
+          const pReachable = !Number.isNaN(pLastSeen) && Date.now() - pLastSeen <= deps.PRESENCE_WINDOW_MS;
+          const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString("es-ES") : "\u2014";
+          const detailsHtml = `
+                        <details style="margin-top:6px;">
+                            <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del proyecto</summary>
+                            <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
+                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">ID proyecto:</span> ${deps.escapeHtml(String(p.project_id))}</div>` : ""}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">Miembros:</span> ${deps.escapeHtml(String(memberCount))}</div>
+                                <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima se\xF1al:</span> ${deps.escapeHtml(lastSeenText)}</div>
+                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor/URL:</span> <code title="${deps.escapeHtml(String(p.server_url))}">${deps.escapeHtml(deps.shortContactURL(String(p.server_url)))}</code></div>` : ""}
+                                ${p.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(String(p.tailcat_addr))}">${deps.escapeHtml(deps.shortContactURL(String(p.tailcat_addr)))}</code></div>` : ""}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${pReachable ? "Alcanzable" : "Sin se\xF1al reciente"}</div>
+                                ${p.has_files === false ? `<div class="text-warning text-xs">Sin copia de archivos en el custodio. El propietario debe estar disponible para entregarlos.</div>` : ""}
+                            </div>
+                        </details>`;
+          return `<div class="dash-card project-card" data-role="remote" data-project-id="${p.id}" data-remote-id="${p.id}">
+                        <div class="dash-card-head">
+                            <div class="dash-card-head-main">
+                                <div class="dash-card-identity">
+                                    <span class="dash-card-name" title="${name}">${name}</span>
+                                    <span class="badge badge-secondary dash-role-badge">alojado</span>
+                                    <span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${memberCount} miembros</span>
+                                </div>
+                                <div class="dash-card-status">
+                                    <span class="conn-presence" id="conn-presence-remote-${p.id}"></span>
+                                    <span id="conn-progress-remote-${p.id}">Sin actividad</span>
+                                    <span class="progress-ring" id="conn-bar-remote-${p.id}" aria-hidden="true"></span>
+                                </div>
+                            </div>
+                            <div class="dash-card-actions">
+                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="Forzar sincronizaci\xF3n" aria-label="Forzar sincronizaci\xF3n">\u21BB</button>
+                                <span class="dash-action-sep" aria-hidden="true"></span>
+                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" title="Dejar de alojar" aria-label="Dejar de alojar">\u{1F5D1}</button>
+                            </div>
+                        </div>
+                        ${detailsHtml}
+                    </div>`;
+        }).join("");
+        projectsEl.querySelectorAll(".project-dejar-btn").forEach((btn) => {
+          btn.addEventListener("click", () => deps.dejarDeAlojar(parseInt(btn.dataset.remoteId, 10)));
+        });
+        projectsEl.querySelectorAll(".project-forzar-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const rid = parseInt(btn.dataset.remoteId, 10);
+            if (!btn.disabled) deps.forzarSync(rid);
+          });
+        });
+      }
+    }
+    if (statProjects) statProjects.textContent = activeRemoteProjects.length;
+    let serverContacts = [];
+    try {
+      const contactsResp = await deps.api("/api/contacts/");
+      if (contactsResp.ok) {
+        serverContacts = await contactsResp.json();
+      }
+    } catch (e) {
+      console.warn("[loadServerDashboard] Failed to load contacts:", e);
+    }
+    const now = Date.now();
+    const serverSharedByContact = /* @__PURE__ */ new Map();
+    await Promise.all((serverContacts || []).filter((c) => c && deps.isAcceptedContact(c)).map(async (contact) => {
+      try {
+        const response = await deps.api("/api/contacts/" + contact.id + "/shared-projects");
+        if (response.ok) serverSharedByContact.set(contact.id, await response.json());
+      } catch (e) {
+      }
+    }));
+    const modeledCollaborators = deps.buildCollaboratorModel(serverContacts, activeRemoteProjects, now, deps.PRESENCE_WINDOW_MS, serverSharedByContact);
+    const collaborators = modeledCollaborators.filter((col) => {
+      if (!col.contactId) return true;
+      const contact = (serverContacts || []).find((c) => c && c.id === col.contactId);
+      return !contact || deps.isAcceptedContact(contact);
+    });
+    if (contactsEl) {
+      const hostedContactIds = new Set(collaborators.map((col) => col.contactId).filter((id) => id));
+      const userContacts = serverContacts.filter((c) => c && !hostedContactIds.has(c.id) && (c.kind || "user") !== "server");
+      const collaboratorHtml = collaborators.map((col) => {
+        const displayName = col.displayName || "Colaborador sin nombre";
+        const presenceLabel = col.presence.state === "alcanzable" ? "\u25CF Alcanzable" : col.presence.state === "sin-senal" ? "\u25CB Sin se\xF1al" : "\u2014 Nunca";
+        const lastSync = col.presence.lastSeen ? col.presence.lastSeen.toLocaleString("es-ES") : "\u2014";
+        const contactId = col.contactId || 0;
+        const inviteSent = deps.getOutgoingContactInvites().has(contactId);
+        const collabContact = (deps.getLastContactsCache() || []).find((c) => c.id === contactId);
+        const collabUserId = collabContact ? collabContact.remote_user_id : 0;
+        const isServerPeer = true;
+        const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">\u{1F5D1}</button>` : "";
+        const details = `
+                    <details style="margin-top:6px;">
+                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
+                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(displayName)}</div>
+                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(collabContact.did)}">${deps.escapeHtml(deps.shortContactDID(collabContact.did))}</code></div>` : ""}
+                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(collabContact.server_url)}">${deps.escapeHtml(deps.shortContactURL(collabContact.server_url))}</code></div>` : ""}
+                            ${collabContact && collabContact.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(collabContact.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(collabContact.tailcat_addr))}</code></div>` : ""}
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Proyectos alojados:</span> ${col.hostedCount}</div>
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Presencia:</span> ${deps.escapeHtml(presenceLabel)}</div>
+                            <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima sincronizaci\xF3n:</span> ${deps.escapeHtml(lastSync)}</div>
+                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${collabContact.verified_at ? "Verificado" : "Sin verificar"}</div>` : ""}
+                        </div>
+                        ${deps.renderSharedProjects(serverSharedByContact.get(contactId) || {}, collabContact || { kind: "server" })}
+                    </details>`;
+        return `
+                    <div class="contact-card collab-row" data-contact-id="${contactId}" data-peer-key="${deps.escapeHtml(col.peerKey)}">
+                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
+                            <div class="dash-card-head-main">
+                                <div class="dash-card-identity">
+                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(displayName)}">${deps.escapeHtml(displayName)}</span>
+                                    <span class="badge badge-secondary dash-role-badge" title="Autoridad de los proyectos alojados">Propietario</span>
+                                </div>
+                                <div class="dash-card-status">
+                                    <span class="collab-count">${col.hostedCount} proyectos</span>
+                                    <span class="collab-presence" title="${deps.escapeHtml(lastSync)}">${presenceLabel}</span>
+                                </div>
+                            </div>
+                            <div class="dash-card-actions">
+                                <button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId || 0}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>
+                                ${deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>${deleteBtn}` : ""}
+                            </div>
+                        </div>
+                        ${details}
+                    </div>
+                `;
+      }).join("");
+      const usersHtml = userContacts.map((c) => {
+        const name = deps.displayContactName(c);
+        const state = deps.contactStateLabel(c);
+        const addr = c.server_url ? deps.shortContactURL(c.server_url) : c.tailcat_addr ? deps.shortContactURL(c.tailcat_addr) : "";
+        const details = `
+                    <details style="margin-top:6px;">
+                        <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
+                        <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(name)}</div>
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Tipo:</span> ${deps.contactTypeLabel(c)}</div>
+                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ""}
+                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ""}
+                            ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(c.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(c.tailcat_addr))}</code></div>` : ""}
+                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString("es-ES"))}</div>` : ""}
+                            <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${deps.contactDetailStateLabel(c)}</div>
+                        </div>
+                    </details>`;
+        return `
+                    <div class="contact-card collab-row" data-contact-id="${c.id}">
+                        <div class="dash-card-head contact-header" style="margin-bottom:0;">
+                            <div class="dash-card-head-main">
+                                <div class="dash-card-identity">
+                                    <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(name)}">${deps.escapeHtml(name)}</span>
+                                    <span class="badge badge-secondary dash-role-badge">Usuario</span>
+                                </div>
+                                <div class="dash-card-status">
+                                    <span class="collab-presence">${state}</span>
+                                    ${addr ? `<span class="collab-last-sync" title="${deps.escapeHtml(addr)}">${deps.escapeHtml(addr)}</span>` : ""}
+                                </div>
+                            </div>
+                            <div class="dash-card-actions">
+                                <span class="dash-action-sep" aria-hidden="true"></span>
+                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="Eliminar este usuario del servidor" aria-label="Eliminar usuario">\u{1F5D1}</button>
+                            </div>
+                        </div>
+                        ${details}
+                    </div>
+                `;
+      }).join("");
+      if (!deps.hasActiveInlineEdit(contactsEl)) {
+        const contactDetails = deps.captureDashboardDetails(contactsEl);
+        contactsEl.innerHTML = collaboratorHtml + usersHtml;
+        deps.restoreDashboardDetails(contactsEl, contactDetails);
+        contactsEl.querySelectorAll(".contact-invite-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const cid = btn.dataset.contactId;
+            if (cid) deps.inviteContact(parseInt(cid, 10));
+          });
+        });
+        contactsEl.querySelectorAll(".contact-logs-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const uid = parseInt(btn.dataset.userId, 10);
+            if (uid) deps.showCollaboratorLogs(uid);
+          });
+        });
+        contactsEl.querySelectorAll(".contact-delete-btn").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const cid = parseInt(btn.dataset.contactId, 10);
+            if (cid) deps.deleteContactMutual(cid);
+          });
+        });
+      }
+    }
+    if (statContacts) statContacts.textContent = serverContacts.length;
+    if (integrity && integrityEl && integrityText) {
+      const findings = integrity.findings || integrity.Findings || [];
+      if (findings.length === 0) {
+        integrityText.textContent = "Sin hallazgos";
+      } else {
+        integrityText.innerHTML = findings.map((f) => {
+          const desc = f && (f.description || f.detail || f.msg) ? f.description || f.detail || f.msg : f && f.table ? `${f.table}#${f.id} ${f.kind || ""}`.trim() : String(f);
+          return `<div>${deps.escapeHtml(desc)}</div>`;
+        }).join("");
+      }
+      integrityEl.classList.remove("u-js-hidden");
+      integrityEl.style.display = "";
+    }
+    if (placeholder) {
+      placeholder.style.display = activeRemoteProjects.length === 0 && serverContacts.length === 0 ? "" : "none";
+    }
+    renderServerDashboardState("ready");
+    deps.loadPendingInboxPanel();
+    deps.startInboxPolling();
+    renderConnectionBlocks(activeRemoteProjects, deps);
+    deps.renderPendingSharesInConexiones(deps.getPendingSharesState());
+    deps.renderPendingProjectShares(deps.getPendingSharesState());
+    loadServerDataFolder(deps);
+  } catch (e) {
+    console.error("[loadServerDashboard] Error:", e);
+    renderServerDashboardState("error", `No se pudo cargar el estado del servidor${e && e.message ? ` (${e.message})` : ""}.`);
+  } finally {
+    serverDashboardLoading = false;
+    const lateMgmt = document.getElementById("dashboard-server-mgmt");
+    if (serverPanelForbidden(deps) && lateMgmt) lateMgmt.classList.add("hidden");
+    if (serverDashboardPending) {
+      serverDashboardPending = false;
+      if (!serverPanelForbidden(deps)) loadServerDashboard2(deps).catch(() => {
+      });
+    }
+  }
+}
+
+// web/static/features/server/server-connections.js
+function resolveDeps3(deps) {
+  return Object.assign({
+    api: apiRaw,
+    showToast: showToast2,
+    confirm: (msg) => confirm(msg),
+    setServerModeState,
+    setServerModeKnownState,
+    updateServerModeUI,
+    setSyncToastServerMode: setServerMode,
+    loadAutostartSetting,
+    loadAutoSyncIntervalSetting,
+    loadSyncToastSilenced,
+    browsePickerState: browsePickerState2,
+    refreshBrowseSuggestions,
+    trapFocus: trapFocus2,
+    ConfirmationModal,
+    closeModal,
+    loadContacts,
+    loadDashboard,
+    fetchImpl: (url, opts) => fetch(url, opts),
+    probeServerHealth
+  }, deps);
+}
+async function setServerMode2(enabled, deps) {
+  deps = resolveDeps3(deps);
+  for (const key of ["api", "showToast", "confirm", "setServerModeState", "setServerModeKnownState", "updateServerModeUI"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-connections] missing required dep: " + key);
+    }
+  }
+  const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
+  if (!deps.confirm(msg)) return false;
+  try {
+    const resp = await deps.api("/api/network?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
+    if (resp && resp.ok) {
+      deps.showToast("Cambio guardado: reinicia para aplicar", "info");
+      deps.setServerModeState(enabled);
+      deps.setServerModeKnownState(true);
+      document.body.dataset.serverMode = enabled ? "on" : "off";
+      deps.updateServerModeUI();
+    } else {
+      deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+    }
+  } catch (e) {
+    console.error("[setServerMode] Error:", e);
+    deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+  }
+  return enabled;
+}
+async function syncServerMode(deps) {
+  deps = resolveDeps3(deps);
+  for (const key of ["api", "setServerModeState", "setServerModeKnownState", "setSyncToastServerMode", "updateServerModeUI", "loadAutostartSetting", "loadAutoSyncIntervalSetting", "loadSyncToastSilenced"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-connections] missing required dep: " + key);
+    }
+  }
+  try {
+    const statusResp = await deps.api("/api/network/status");
+    if (statusResp.ok) {
+      const status = await statusResp.json();
+      const serverMode5 = status.server_mode === true;
+      deps.setServerModeState(serverMode5);
+      deps.setServerModeKnownState(true);
+      document.body.dataset.serverMode = serverMode5 ? "on" : "off";
+      deps.setSyncToastServerMode(serverMode5);
+      deps.updateServerModeUI();
+      deps.loadAutostartSetting();
+      deps.loadAutoSyncIntervalSetting();
+      if (serverMode5) deps.loadSyncToastSilenced();
+    }
+  } catch (e) {
+    console.error("[syncServerMode] server mode check failed:", e);
+  }
+}
+function setupServerPathPicker(inputId, listId, markId, opts, deps) {
+  deps = resolveDeps3(deps);
+  for (const key of ["refreshBrowseSuggestions"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-connections] missing required dep: " + key);
+    }
+  }
+  const input = document.getElementById(inputId);
+  if (!input || input.dataset.pickerWired) return;
+  if (!deps || !deps.browsePickerState || typeof deps.browsePickerState !== "object") {
+    throw new TypeError("[server-connections] missing required dep: browsePickerState");
+  }
+  input.dataset.pickerWired = "1";
+  deps.browsePickerState[inputId] = { ctl: null, t: null, allowMissing: !!(opts && opts.allowMissing) };
+  input.addEventListener("input", () => {
+    const st = deps.browsePickerState[inputId];
+    clearTimeout(st.t);
+    st.t = setTimeout(() => deps.refreshBrowseSuggestions(inputId, listId, markId), 180);
+  });
+}
+async function probeServerHealth(serverUrl, deps) {
+  deps = resolveDeps3(deps);
+  const fetchImpl = deps && deps.fetchImpl || ((url, opts) => fetch(url, opts));
+  const base = String(serverUrl || "").trim().replace(/\/+$/, "");
+  if (!base) return null;
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), 1e4);
+  try {
+    const resp = await fetchImpl(base + "/api/health", { credentials: "omit", signal: ctl.signal });
+    if (!resp.ok) return null;
+    return await resp.json().catch(() => null);
+  } catch (e) {
+    console.warn("[probeServerHealth] failed:", e && e.message ? e.message : e);
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+var SERVER_SHARE_PREFIX = "espejosync://server/";
+function encodeBase64Url(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodeBase64Url(value) {
+  const padded = value.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - value.length % 4) % 4);
+  const binary = atob(padded);
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+function parseServerShareLink(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  if (value.indexOf(SERVER_SHARE_PREFIX) === 0) {
+    try {
+      const parsed = JSON.parse(decodeBase64Url(value.slice(SERVER_SHARE_PREFIX.length)));
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  if (/^https?:\/\//i.test(value)) {
+    return { role: "Servidor", server_url: value, did: "", name: "" };
+  }
+  return null;
+}
+function showAddServerModal(deps) {
+  deps = resolveDeps3(deps);
+  for (const key of ["trapFocus"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-connections] missing required dep: " + key);
+    }
+  }
+  const modal = document.getElementById("add-server-modal");
+  if (!modal) return;
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  const input = document.getElementById("add-server-link");
+  if (input) input.value = "";
+  const err = document.getElementById("add-server-error");
+  if (err) {
+    err.textContent = "";
+    err.classList.add("hidden");
+  }
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+  if (input) input.focus();
+}
+async function addServerFromLink(deps) {
+  deps = resolveDeps3(deps);
+  for (const key of ["api", "showToast", "closeModal", "loadContacts", "loadDashboard"]) {
+    if (typeof deps[key] !== "function") {
+      throw new TypeError("[server-connections] missing required dep: " + key);
+    }
+  }
+  if (!deps || !deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
+    throw new TypeError("[server-connections] missing required dep: ConfirmationModal");
+  }
+  const errEl = document.getElementById("add-server-error");
+  const setError = (message) => {
+    if (!errEl) return;
+    errEl.textContent = message || "";
+    errEl.classList.toggle("hidden", !message);
+  };
+  setError("");
+  const input = document.getElementById("add-server-link");
+  const payload = parseServerShareLink(input ? input.value : "");
+  if (!payload || !payload.server_url) {
+    setError("Pega un enlace de servidor v\xE1lido.");
+    return;
+  }
+  const serverUrl = safeServerUrl(payload.server_url);
+  if (!serverUrl) {
+    setError("La URL del servidor no es v\xE1lida: usa http:// o https://.");
+    return;
+  }
+  let health = null;
+  let usedTailcat = false;
+  if (payload.tailcat_addr) {
+    usedTailcat = true;
+  } else {
+    const probe = typeof deps.probeServerHealth === "function" && deps.probeServerHealth !== probeServerHealth ? deps.probeServerHealth : (url) => probeServerHealth(url, deps);
+    health = await probe(serverUrl);
+    if (!health) {
+      setError("No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.");
+      return;
+    }
+    if (health.server_mode !== true) {
+      setError("El destino no es un servidor EspejoSync en modo servidor.");
+      return;
+    }
+  }
+  const did = String(payload.did || "").trim();
+  if (!did) {
+    setError("El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.");
+    return;
+  }
+  const name = String(payload.name || "Servidor").trim() || "Servidor";
+  const serverIp = (() => {
+    try {
+      const url = new URL(serverUrl);
+      return url.hostname;
+    } catch (e) {
+      return serverUrl;
+    }
+  })();
+  const confirmMsg = `\xBFA\xF1adir el servidor "${name}" (${serverIp}) a tus contactos?
+
+DID: ${did}`;
+  const confirmed = await deps.ConfirmationModal.show(confirmMsg, {
+    title: "Confirmar a\xF1adir servidor",
+    confirmText: "A\xF1adir",
+    variant: "primary"
+  });
+  if (!confirmed) {
+    return;
+  }
+  try {
+    const resp = await deps.api("/api/contacts", {
+      method: "POST",
+      body: JSON.stringify({
+        did,
+        display_name: name,
+        server_url: serverUrl,
+        tailcat_addr: payload.tailcat_addr || "",
+        kind: "server"
+      })
+    });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      setError(body.error || "No se pudo enviar la solicitud (" + resp.status + ")");
+      return;
+    }
+    const data = await resp.json().catch(() => ({}));
+    deps.closeModal("add-server-modal");
+    if (data.merged) {
+      deps.showToast("Servidor ya a\xF1adido: solicitud reenviada al servidor", "info");
+    } else if (data.delivery === "deferred") {
+      deps.showToast("Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.", "warning");
+    } else {
+      deps.showToast("Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.", "success");
+    }
+    try {
+      await deps.loadContacts();
+    } catch (e) {
+    }
+    try {
+      await deps.loadDashboard();
+    } catch (e) {
+    }
+  } catch (e) {
+    setError("Error de conexi\xF3n: " + e.message);
+  }
+}
+
+// web/static/features/users/contact-link.js
+var CONTACT_SHARE_PREFIX = "espejosync://contacto/";
+function parseContactLink(raw) {
+  const value = String(raw || "").trim();
+  if (!value) return null;
+  if (value.indexOf(CONTACT_SHARE_PREFIX) === 0) {
+    try {
+      const parsed = JSON.parse(decodeBase64Url(value.slice(CONTACT_SHARE_PREFIX.length)));
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
 }
 
 // web/static/features/users/users-contacts.js
@@ -8633,7 +8239,7 @@ function showContactShareModal() {
   if (copyBtn) copyBtn.style.display = "none";
   if (link) link.value = "";
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
 }
 function toggleContactShareOptIn(checked) {
   const cta = document.getElementById("contact-share-generate");
@@ -8965,7 +8571,7 @@ async function loadContacts() {
     listEl.innerHTML = renderEmptyState({ message: "Error al cargar contactos", hint: "Puede ser un problema temporal de conexi\xF3n.", action: { variant: "outline", dataAction: "act_30", text: "Reintentar" } });
   }
 }
-function contactCardOf2(btn) {
+function contactCardOf(btn) {
   return btn ? btn.closest(".contact-card, .connection-card") : null;
 }
 function setCardBtnHidden(card, sel, hidden) {
@@ -8974,7 +8580,7 @@ function setCardBtnHidden(card, sel, hidden) {
   if (el) el.classList.toggle("hidden", hidden);
 }
 function editContactName(contactId, btn) {
-  const card = contactCardOf2(btn);
+  const card = contactCardOf(btn);
   if (!card) return;
   const input = card.querySelector(".contact-name-input");
   const saveBtns = card.querySelector(".contact-save-btns");
@@ -8987,7 +8593,7 @@ function editContactName(contactId, btn) {
   saveBtns.classList.remove("hidden");
 }
 function cancelContactEdit(contactId, btn) {
-  const card = contactCardOf2(btn);
+  const card = contactCardOf(btn);
   if (!card) return;
   const input = card.querySelector(".contact-name-input");
   const saveBtns = card.querySelector(".contact-save-btns");
@@ -9001,7 +8607,7 @@ function cancelContactEdit(contactId, btn) {
   setCardBtnHidden(card, ".contact-delete-btn", false);
 }
 async function saveContactName(contactId, btn) {
-  const card = contactCardOf2(btn);
+  const card = contactCardOf(btn);
   if (!card) return;
   const input = card.querySelector(".contact-name-input");
   if (!input) return;
@@ -9044,7 +8650,7 @@ function showAddContactDidModal() {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
   if (didEl) didEl.focus();
 }
 async function submitAddContactDid() {
@@ -9703,7 +9309,7 @@ function showBulkEditModal(tabId) {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
 }
 function filesBulkEditKindChanged() {
   const kindSelect = document.getElementById("bulk-edit-kind");
@@ -9926,793 +9532,9 @@ function buildLanCardAction2(contact, lanPeer) {
   return `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}">\u2709</button>`;
 }
 
-// web/static/features/server/contact-state.js
-function isAcceptedContact(contact) {
-  const v = contact && contact.verified_at;
-  return typeof v === "string" ? v.trim() !== "" : !!v;
-}
-function contactStateLabel(contact) {
-  return isAcceptedContact(contact) ? "\u25CF Aceptado" : "\u25CB Pendiente";
-}
-function contactTypeLabel(contact) {
-  return isAcceptedContact(contact) ? "Usuario aceptado" : "Solicitud pendiente";
-}
-function contactDetailStateLabel(contact) {
-  return isAcceptedContact(contact) ? "Verificado/Aceptado" : "Pendiente";
-}
-
-// web/static/features/server/connections-source.js
-function selectConnectionContacts(contacts) {
-  if (!Array.isArray(contacts)) return [];
-  return contacts.filter((c) => c && typeof c.id === "number" && c.id > 0);
-}
-function buildPeerAddress(peer) {
-  if (!peer) return "";
-  const host = (peer.hostname || peer.ip || "").trim();
-  if (!host) return "";
-  const port = peer.port ? ":" + peer.port : "";
-  return host + port;
-}
-function countSharedProjects(shared) {
-  if (!shared) return 0;
-  const a = Array.isArray(shared.their_projects_where_i_collaborate) ? shared.their_projects_where_i_collaborate.length : 0;
-  const b = Array.isArray(shared.my_projects_where_they_collaborate) ? shared.my_projects_where_they_collaborate.length : 0;
-  return a + b;
-}
-function contactIdentityKey(contact) {
-  if (!contact) return null;
-  const tc = String(contact.tailcat_addr || "").trim();
-  if (tc) return tc;
-  const did = String(contact.did || "").trim();
-  if (did) return did;
-  return null;
-}
-function buildContactSharedModel(contact, shared) {
-  if (!contact || !isAcceptedContact(contact)) return null;
-  const identity = contactIdentityKey(contact);
-  const keyPrefix = identity || `contact:${contact.id}`;
-  const seen2 = /* @__PURE__ */ new Set();
-  const projects2 = [];
-  const append = (list) => {
-    (Array.isArray(list) ? list : []).forEach((p) => {
-      if (!p) return;
-      const key = `${p.id != null ? p.id : p.name}|${keyPrefix}`;
-      if (seen2.has(key)) return;
-      seen2.add(key);
-      projects2.push(p);
-    });
-  };
-  append(shared && shared.their_projects_where_i_collaborate);
-  append(shared && shared.my_projects_where_they_collaborate);
-  return {
-    peerKey: keyPrefix,
-    contactId: contact.id,
-    displayName: displayContactName(contact),
-    hostedCount: projects2.length,
-    projects: projects2,
-    hasProjects: projects2.length > 0,
-    isServer: (contact.kind || "") === "server",
-    isPending: false
-  };
-}
-function buildConnectionCardModel2(contact, shared, connection, peer, nameFor) {
-  const isOwnerContact = !!contact.did && (!!shared?.owner_contact || !!connection?.is_owner);
-  const hasServerURL = !!contact.server_url;
-  const peerAddress = buildPeerAddress(peer);
-  const sharedProjectCount = countSharedProjects(shared);
-  const sharedModel = buildContactSharedModel(contact, shared);
-  const connectionLastActivity = connection && connection.last_activity ? new Date(connection.last_activity) : null;
-  return {
-    id: contact.id,
-    displayName: nameFor ? nameFor(contact) : String(contact.display_name || contact.username || ""),
-    hasServerURL,
-    isOwnerContact,
-    peerAddress,
-    sharedProjectCount,
-    // Deduped identity count; distinct from the raw two-direction sum.
-    hostedCount: sharedModel ? sharedModel.hostedCount : 0,
-    sharedIdentityKey: sharedModel ? sharedModel.peerKey : null,
-    hasSharedProjects: !!(sharedModel && sharedModel.hasProjects),
-    isServerContact: (contact.kind || "") === "server",
-    isPendingContact: !isAcceptedContact(contact),
-    lastActivity: connectionLastActivity,
-    peer
-  };
-}
-function buildConnectionsViewModel2({ contacts, sharedByContactId, connectionsByUserId, peersByDid, peerByContactId, nameFor }) {
-  const selected = selectConnectionContacts(contacts);
-  return selected.map((contact) => {
-    const shared = sharedByContactId ? sharedByContactId.get(contact.id) : void 0;
-    const connection = connectionsByUserId ? connectionsByUserId.get(contact.id) : void 0;
-    let peer = void 0;
-    if (contact.did && peersByDid) peer = peersByDid.get(contact.did);
-    if (!peer && peerByContactId) peer = peerByContactId.get(contact.id);
-    return buildConnectionCardModel2(contact, shared, connection, peer, nameFor);
-  });
-}
-var PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
-function presenceStateFor(lastSeenIso, nowMs, windowMs) {
-  if (!lastSeenIso) return { state: "nunca", lastSeen: null };
-  const t = Date.parse(lastSeenIso);
-  if (Number.isNaN(t)) return { state: "nunca", lastSeen: null };
-  return {
-    state: nowMs - t <= windowMs ? "alcanzable" : "sin-senal",
-    lastSeen: new Date(t)
-  };
-}
-function findContactForRemoteProject(rp, contacts) {
-  const list = Array.isArray(contacts) ? contacts : [];
-  const contactId = rp.contact_id != null ? rp.contact_id : rp.contactId != null ? rp.contactId : rp.contactID;
-  if (contactId != null) {
-    const byId = list.find((c) => c && c.id === contactId);
-    if (byId) return byId;
-  }
-  const tc = String(rp.tailcat_addr || "").trim();
-  if (tc) {
-    const byTc = list.find((c) => c && String(c.tailcat_addr || "").trim() === tc);
-    if (byTc) return byTc;
-  }
-  const did = String(rp.owner_did || "").trim();
-  if (did) {
-    const byDid = list.find((c) => c && String(c.did || "").trim() === did);
-    if (byDid) return byDid;
-  }
-  return null;
-}
-function collaboratorIdentityKey(rp, contact, index) {
-  const tc = String(rp.tailcat_addr || "").trim();
-  if (tc) return tc;
-  const did = String(rp.owner_did || "").trim();
-  if (did) return did;
-  if (contact) {
-    const cTc = String(contact.tailcat_addr || "").trim();
-    if (cTc) return cTc;
-    const cDid = String(contact.did || "").trim();
-    if (cDid) return cDid;
-  }
-  return rp.id != null ? `remote:${rp.id}` : `row:${index}`;
-}
-function buildCollaboratorModel(contacts, remoteProjects, nowMs, windowMs, sharedByContactId) {
-  const byPeer = /* @__PURE__ */ new Map();
-  (remoteProjects || []).forEach((rp, index) => {
-    if (!rp || rp.revoked_at) return;
-    const contact = findContactForRemoteProject(rp, contacts);
-    if (contact && !isAcceptedContact(contact)) return;
-    const key = collaboratorIdentityKey(rp, contact, index);
-    const prev = byPeer.get(key) || {
-      projects: [],
-      lastSeenMs: -Infinity,
-      tailcatAddr: "",
-      contact: null
-    };
-    prev.projects.push(rp);
-    if (rp.last_seen_at) {
-      const t = Date.parse(rp.last_seen_at);
-      if (!Number.isNaN(t) && t > prev.lastSeenMs) prev.lastSeenMs = t;
-    }
-    if (rp.tailcat_addr) prev.tailcatAddr = rp.tailcat_addr;
-    if (contact) prev.contact = contact;
-    byPeer.set(key, prev);
-  });
-  const models = [...byPeer.entries()].map(([key, v]) => {
-    const contact = v.contact;
-    const lastSeenIso = v.lastSeenMs === -Infinity ? null : new Date(v.lastSeenMs).toISOString();
-    return {
-      peerKey: key,
-      contactId: contact ? contact.id : null,
-      displayName: contact ? displayContactName(contact) : "",
-      hostedCount: v.projects.length,
-      projects: v.projects,
-      presence: presenceStateFor(lastSeenIso, nowMs, windowMs)
-    };
-  });
-  const knownKeys = new Set(models.map((m) => m.peerKey));
-  const sharedEntries = sharedByContactId instanceof Map ? [...sharedByContactId.entries()] : [];
-  sharedEntries.forEach(([id, shared]) => {
-    const contact = (Array.isArray(contacts) ? contacts : []).find((c) => c && c.id === id);
-    const sm = buildContactSharedModel(contact, shared);
-    if (!sm || knownKeys.has(sm.peerKey)) return;
-    knownKeys.add(sm.peerKey);
-    models.push({
-      peerKey: sm.peerKey,
-      contactId: sm.contactId,
-      displayName: sm.displayName,
-      hostedCount: sm.hostedCount,
-      projects: sm.projects,
-      presence: presenceStateFor(null, nowMs, windowMs)
-    });
-  });
-  return models;
-}
-function isServerContact(contact, remoteProjects) {
-  if (!contact || !Array.isArray(remoteProjects)) return false;
-  return remoteProjects.some((rp) => {
-    if (!rp || rp.revoked_at) return false;
-    const cTc = String(contact.tailcat_addr || "").trim();
-    const rTc = String(rp.tailcat_addr || "").trim();
-    if (cTc && rTc && cTc === rTc) return true;
-    if (contact.id != null && (rp.contact_id === contact.id || rp.contactId === contact.id || rp.contactID === contact.id)) return true;
-    return false;
-  });
-}
-
-// web/static/features/server/server-share.js
-function requireShareDeps(deps, keys) {
-  for (const key of keys) {
-    if (!deps || typeof deps[key] !== "function") {
-      throw new TypeError(`[server-share] missing required dep: ${key}`);
-    }
-  }
-}
-async function updateProjectServerToggle(tabId, projectId, deps = {}) {
-  const btn = document.getElementById(`pd-btn-send-server-${tabId}`);
-  const label = document.getElementById(`pd-send-server-label-${tabId}`);
-  if (!btn) return;
-  requireShareDeps(deps, ["api", "isProjectLockedState", "getLastContactsCache", "setLastContactsCache"]);
-  const tabStates2 = deps.tabStates || (typeof deps.getTabStates === "function" ? deps.getTabStates() : null);
-  let lastContactsCache2 = deps.getLastContactsCache();
-  const pid = projectId || tabStates2 && tabStates2[tabId] && tabStates2[tabId].currentProject && tabStates2[tabId].currentProject.id;
-  if (!pid) {
-    const m = tabId && tabId.match(/^project-(\d+)$/);
-    const pid2 = m ? parseInt(m[1], 10) : null;
-    if (!pid2) {
-      btn.style.display = "none";
-      if (label) label.style.display = "none";
-      return;
-    }
-    projectId = pid2;
-  }
-  const pid3 = projectId || pid;
-  btn.classList.remove("u-js-hidden");
-  btn.style.display = "";
-  if (label) {
-    label.classList.remove("u-js-hidden");
-    label.style.display = "";
-    label.textContent = "Servidor";
-  }
-  let sent = false;
-  try {
-    const r = await deps.api("/api/remote-projects");
-    if (r.ok) {
-      const rps = await r.json().catch(() => []) || [];
-      sent = rps.some((rp) => rp.project_id === pid3 && !rp.revoked_at);
-    }
-  } catch (e) {
-  }
-  const lockedNow = deps.isProjectLockedState(pid3);
-  const blockedSend = lockedNow && !sent;
-  btn.classList.toggle("dash-host-server", sent);
-  btn.classList.toggle("is-lock-blocked", blockedSend);
-  btn.classList.toggle("dash-send-accent", !blockedSend && !sent);
-  btn.dataset.locked = blockedSend ? "true" : "false";
-  btn.setAttribute("aria-disabled", blockedSend ? "true" : "false");
-  const knob = btn.querySelector(".pd-server-switch-knob");
-  if (sent) {
-    btn.disabled = false;
-    btn.style.opacity = "1";
-    btn.style.cursor = "pointer";
-    btn.setAttribute("aria-checked", "true");
-    btn.style.background = "#4caf50";
-    if (knob) knob.style.left = "22px";
-    btn.title = "Quitar proyecto del servidor";
-    if (label) {
-      label.textContent = "En servidor";
-      label.style.color = "var(--success, #4caf50)";
-    }
-    btn.onclick = () => revokeFromServer(pid3, {}, deps);
-    return;
-  }
-  if (blockedSend) {
-    btn.disabled = true;
-    btn.style.background = "";
-    btn.classList.remove("dash-send-accent", "dash-host-available", "dash-host-local");
-    btn.title = "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor";
-    btn.onclick = null;
-    if (knob) knob.style.left = "2px";
-    if (label) {
-      label.textContent = "Bloqueado: desbloquea para enviar";
-      label.style.color = "var(--text-secondary)";
-    }
-    return;
-  }
-  let hasServer = false;
-  let serverContacts = [];
-  try {
-    if (!lastContactsCache2 || !lastContactsCache2.length) {
-      const r = await deps.api("/api/contacts/");
-      if (r.ok) {
-        lastContactsCache2 = await r.json().catch(() => []) || [];
-        deps.setLastContactsCache(lastContactsCache2);
-      }
-    }
-    try {
-      const r2 = await deps.api("/api/contacts/");
-      if (r2.ok) {
-        const c2 = await r2.json().catch(() => []) || [];
-        if (c2.length) {
-          lastContactsCache2 = c2;
-          deps.setLastContactsCache(c2);
-        }
-      }
-    } catch (e) {
-    }
-    serverContacts = (lastContactsCache2 || []).filter((c) => c.server_url && String(c.server_url).trim() !== "");
-    hasServer = serverContacts.length > 0;
-  } catch (e) {
-  }
-  if (!hasServer) {
-    btn.classList.remove("u-js-hidden");
-    btn.style.display = "";
-    if (label) {
-      label.classList.remove("u-js-hidden");
-      label.style.display = "";
-      label.textContent = "Servidor";
-    }
-    btn.disabled = true;
-    btn.style.opacity = "0.4";
-    btn.style.cursor = "not-allowed";
-    btn.setAttribute("aria-checked", "false");
-    btn.style.background = "#9e9e9e";
-    const knobNoServer = btn.querySelector(".pd-server-switch-knob");
-    if (knobNoServer) knobNoServer.style.left = "2px";
-    btn.title = "A\xF1ade primero un servidor en Conexiones";
-    btn.onclick = null;
-    return;
-  }
-  btn.disabled = false;
-  btn.style.opacity = "1";
-  btn.style.cursor = "pointer";
-  btn.setAttribute("aria-checked", "false");
-  btn.style.background = "";
-  if (knob) knob.style.left = "2px";
-  btn.title = "Enviar proyecto a un servidor";
-  if (label) {
-    label.textContent = "Enviar a servidor";
-    label.style.color = "var(--text-secondary)";
-  }
-  btn.onclick = () => sendToServer(pid3, deps);
-}
-function sendToServerFromProjectTab(deps = {}) {
-  requireShareDeps(deps, ["getOpenTabs", "getActiveTabId"]);
-  let pid = null;
-  try {
-    const openTabs2 = deps.getOpenTabs();
-    const tab = openTabs2.find((t) => t.id === deps.getActiveTabId() && t.type === "project");
-    if (tab) pid = tab.projectId;
-  } catch (e) {
-  }
-  if (pid) sendToServer(pid, deps);
-}
-async function revokeFromServer(projectId, opts = {}, deps = {}) {
-  requireShareDeps(deps, ["api", "showToast", "loadDashboard", "loadContacts", "getOpenTabs"]);
-  if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
-    throw new TypeError("[server-share] missing required dep: ConfirmationModal");
-  }
-  if (!opts.skipConfirmation) {
-    const confirmed = await deps.ConfirmationModal.show("\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.", {
-      title: "Quitar del servidor",
-      confirmText: "Quitar",
-      variant: "danger"
-    });
-    if (!confirmed) return;
-  }
-  let serverUrls = [];
-  let revokeLocalOK = false;
-  try {
-    const r = await deps.api("/api/remote-projects/revoke-local", {
-      method: "POST",
-      body: JSON.stringify({ project_id: projectId })
-    });
-    revokeLocalOK = !!r.ok;
-    if (r.ok) {
-      const d = await r.json().catch(() => ({}));
-      serverUrls = d.server_urls || [];
-    }
-  } catch (e) {
-    console.warn("revoke-local failed", e);
-    revokeLocalOK = false;
-  }
-  let ownerUrl = "";
-  try {
-    const nr = await deps.api("/api/network/status");
-    if (nr.ok) {
-      const nj = await nr.json().catch(() => ({}));
-      const lanIp = nj.details && nj.details.lan_ip ? nj.details.lan_ip : nj.lan_ip || "";
-      const port = window.location.port || "9091";
-      if (lanIp) ownerUrl = window.location.protocol + "//" + lanIp + ":" + port;
-      else ownerUrl = window.location.origin;
-    }
-  } catch (e) {
-    ownerUrl = window.location.origin;
-  }
-  if (!ownerUrl) ownerUrl = window.location.origin;
-  let serverRevocationOK = true;
-  for (const su of serverUrls) {
-    try {
-      const serverRevoke = await deps.api(su.replace(/\/$/, "") + "/api/remote-projects/revoke", {
-        method: "POST",
-        body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl })
-      });
-      if (!serverRevoke.ok) serverRevocationOK = false;
-    } catch (e) {
-      console.warn("server revoke notify failed", su, e);
-      serverRevocationOK = false;
-    }
-  }
-  let hostedDeleteOK = true;
-  try {
-    const hostedDelete = await deps.api(`/api/projects?action=delete_hosted_copy&id=${encodeURIComponent(projectId)}`, { method: "DELETE" });
-    hostedDeleteOK = !!hostedDelete.ok;
-  } catch (e) {
-    console.warn("hosted-copy delete command failed", e);
-    hostedDeleteOK = false;
-  }
-  const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
-  if (!opts.silent) {
-    if (revocationOK) deps.showToast("Proyecto quitado del servidor", "success");
-    else deps.showToast("No se pudo quitar el proyecto del servidor", "error");
-  }
-  try {
-    await deps.loadDashboard();
-  } catch (e) {
-  }
-  try {
-    await deps.loadContacts();
-  } catch (e) {
-  }
-  try {
-    const openTabs2 = deps.getOpenTabs();
-    const tab = openTabs2.find((t) => t.type === "project" && t.projectId === projectId);
-    if (tab) updateProjectServerToggle(tab.id, projectId, deps);
-  } catch (e) {
-  }
-  return revocationOK;
-}
-function refreshOpenProjectServerToggles(deps = {}) {
-  try {
-    const openTabs2 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : deps.openTabs;
-    if (!Array.isArray(openTabs2)) return;
-    openTabs2.filter((t) => t.type === "project").forEach((t) => {
-      updateProjectServerToggle(t.id, t.projectId, deps);
-    });
-  } catch (e) {
-  }
-}
-function toggleServerShareOptIn(checked) {
-  const cta = document.getElementById("server-share-generate");
-  if (cta) cta.disabled = !checked;
-}
-async function generateServerShareLink(deps = {}) {
-  requireShareDeps(deps, ["api", "showToast", "getCurrentUser"]);
-  const optIn = document.getElementById("server-share-optin");
-  if (!optIn || !optIn.checked) return;
-  let did = "";
-  try {
-    const ir = await deps.api("/api/identity");
-    if (ir.ok) {
-      const ij = await ir.json().catch(() => ({}));
-      did = ij.user_id || "";
-    }
-  } catch (e) {
-  }
-  if (!did) {
-    deps.showToast("No se pudo leer la identidad del servidor", "error");
-    return;
-  }
-  let tailcatAddr = "";
-  let serverUrl = window.location.origin;
-  try {
-    const nr = await deps.api("/api/network/status");
-    if (nr.ok) {
-      const nj = await nr.json().catch(() => ({}));
-      tailcatAddr = nj.details && nj.details.tailcat_addr || nj.tailcat_addr || "";
-      const lanIp = nj.lan_ip || nj.details && nj.details.lan_ip || "";
-      const port = window.location.port || "9091";
-      if (lanIp) {
-        serverUrl = window.location.protocol + "//" + lanIp + ":" + port;
-      }
-    }
-  } catch (e) {
-  }
-  const currentUser2 = deps.getCurrentUser();
-  const payload = {
-    v: 1,
-    role: "Servidor",
-    server_url: serverUrl,
-    did,
-    name: currentUser2 && (currentUser2.display_name || currentUser2.username) || "Servidor",
-    tailcat_addr: tailcatAddr
-  };
-  const linkValue = SERVER_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
-  const link = document.getElementById("server-share-link");
-  if (link) link.value = linkValue;
-  const output = document.getElementById("server-share-output");
-  if (output) output.classList.remove("u-js-hidden");
-  output.style.display = "";
-  const copyBtn = document.getElementById("server-share-copy");
-  if (copyBtn) copyBtn.classList.remove("u-js-hidden");
-  copyBtn.style.display = "";
-  const cta = document.getElementById("server-share-generate");
-  if (cta) cta.disabled = true;
-}
-function copyServerShareLink(deps = {}) {
-  requireShareDeps(deps, ["showToast", "closeModal"]);
-  const input = document.getElementById("server-share-link");
-  if (!input || !input.value) return;
-  const doClose = () => {
-    setTimeout(() => deps.closeModal("server-share-modal"), 300);
-  };
-  copyToClipboard(input.value).then(() => {
-    deps.showToast("Enlace copiado", "success");
-    doClose();
-  }).catch(() => {
-    input.select();
-    deps.showToast("No se pudo copiar el enlace", "error");
-  });
-}
-async function sendToServer(projectId, deps = {}) {
-  requireShareDeps(deps, ["api", "showToast", "hubAdmissionCapabilities", "hubCapacityReason", "escapeHtml", "trapFocus"]);
-  const contactsResp = await deps.api("/api/contacts/");
-  if (!contactsResp.ok) {
-    deps.showToast("Error al cargar contactos", "error");
-    return;
-  }
-  const contacts = await contactsResp.json();
-  const serverContacts = (contacts || []).filter((c) => c.kind === "server" && c.verified_at && String(c.verified_at).trim() !== "");
-  if (serverContacts.length === 0) {
-    deps.showToast("No hay conexiones de custodio aceptadas. Acepta la conexi\xF3n antes de alojar un proyecto.", "warning");
-    return;
-  }
-  const capabilities = await deps.hubAdmissionCapabilities(projectId);
-  const canHost = capabilities.can_host !== false;
-  const reason = deps.hubCapacityReason(capabilities) || CAPACITY_WARNING_TEXT;
-  const capacityInfo = {
-    capacity_warning: !canHost,
-    can_host: canHost,
-    message: reason
-  };
-  const capacityWarningHtml = renderCapacityWarning(capacityInfo, deps.escapeHtml);
-  const disabledAttr = canHost ? "" : "disabled";
-  const serverOptions = serverContacts.map((c) => serverOptionHtml(c)).join("");
-  const modalHtml = `
-        <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
-            <div class="modal-content">
-                <h3 id="send-to-server-title">Enviar proyecto a servidor</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">Selecciona el servidor destino:</p>
-                ${capacityWarningHtml}
-                <div class="form-group">
-                    <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
-                        <option value="">-- Seleccionar servidor --</option>
-                        ${serverOptions}
-                    </select>
-                </div>
-                <div class="modal-actions">
-                    <button class="btn btn-secondary" onclick="closeSendToServerModal()">Cancelar</button>
-                    <button class="btn btn-primary" onclick="confirmSendToServer(${projectId})" ${disabledAttr} title="${canHost ? "Enviar proyecto" : deps.escapeHtml(reason)}">Enviar</button>
-                </div>
-            </div>
-        </div>
-    `;
-  const existing = document.getElementById("send-to-server-modal");
-  if (existing) existing.remove();
-  document.body.insertAdjacentHTML("beforeend", modalHtml);
-  const modal = document.getElementById("send-to-server-modal");
-  const sendTrigger = document.activeElement;
-  if (sendTrigger && sendTrigger.id && modal) {
-    const mc = modal.querySelector(".modal-content");
-    if (mc) mc.dataset.triggerId = sendTrigger.id;
-  }
-  requestAnimationFrame(() => modal.classList.add("active"));
-  deps.trapFocus(modal);
-}
-function closeSendToServerModal(deps = {}) {
-  const modal = document.getElementById("send-to-server-modal");
-  if (modal) {
-    requireShareDeps(deps, ["releaseFocusTrap", "restoreFocus"]);
-    deps.releaseFocusTrap(modal);
-    modal.classList.remove("active");
-    const content = modal.querySelector(".modal-content");
-    const triggerId = content && content.dataset && content.dataset.triggerId;
-    if (triggerId) {
-      const trigger = document.getElementById(triggerId);
-      if (trigger) trigger.focus();
-    } else {
-      deps.restoreFocus();
-    }
-    setTimeout(() => modal.remove(), 150);
-  }
-}
-async function confirmSendToServer(projectId, deps = {}) {
-  requireShareDeps(deps, ["api", "showToast", "hubAdmissionCapabilities", "hubCapacityReason"]);
-  if (!deps.ConfirmationModal || typeof deps.ConfirmationModal.show !== "function") {
-    throw new TypeError("[server-share] missing required dep: ConfirmationModal");
-  }
-  const select = document.getElementById("send-to-server-select");
-  const serverContactId = select ? select.value : "";
-  if (!serverContactId) {
-    deps.showToast("Selecciona un servidor", "warning");
-    return;
-  }
-  closeSendToServerModal(deps);
-  const contactsResp = await deps.api("/api/contacts/");
-  if (!contactsResp.ok) {
-    deps.showToast("Error al cargar contactos", "error");
-    return;
-  }
-  const contacts = await contactsResp.json();
-  const server = contacts.find((c) => String(c.id) === serverContactId);
-  if (!server || server.kind !== "server" || !server.verified_at || String(server.verified_at).trim() === "") {
-    deps.showToast("Solo se puede alojar en una conexi\xF3n de custodio aceptada.", "warning");
-    return;
-  }
-  if (!await deps.ConfirmationModal.show(`Enviar proyecto a "${server.display_name}"?`, {
-    title: "Confirmar env\xEDo a servidor",
-    confirmText: "Enviar",
-    variant: "primary"
-  })) return;
-  try {
-    deps.showToast("Enviando proyecto al servidor...", "info");
-    const resp = await deps.api("/api/network/share", {
-      method: "POST",
-      body: JSON.stringify({
-        peer_server_url: server.server_url || "",
-        peer_tailcat_addr: server.tailcat_addr || "",
-        project_id: projectId,
-        folder_path: "/",
-        access: "rw"
-      })
-    });
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      const hubReason = deps.hubCapacityReason(err);
-      deps.showToast(hubReason || "Error al enviar: " + (err.error || resp.status), "error");
-      return;
-    }
-    const capacities = await deps.hubAdmissionCapabilities(projectId);
-    if (capacities.can_host === false) {
-      deps.showToast(deps.hubCapacityReason(capacities) || CAPACITY_WARNING_TEXT, "warning");
-    } else {
-      deps.showToast("Proyecto enviado; la autoridad decidir\xE1 si se aloja", "success");
-    }
-    pollForServerAcceptAndSync(projectId, serverContactId, deps);
-  } catch (e) {
-    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function pollForServerAcceptAndSync(projectId, serverContactId, deps = {}) {
-  requireShareDeps(deps, ["api", "loadContacts"]);
-  const setIntervalImpl = typeof deps.setInterval === "function" ? deps.setInterval : setInterval;
-  const clearIntervalImpl = typeof deps.clearInterval === "function" ? deps.clearInterval : clearInterval;
-  const setTimeoutImpl = typeof deps.setTimeout === "function" ? deps.setTimeout : setTimeout;
-  try {
-    const contactsResp = await deps.api("/api/contacts/");
-    if (contactsResp.ok) {
-      const contacts = await contactsResp.json().catch(() => []);
-      const serverContact = (contacts || []).find((c) => String(c.id) === String(serverContactId));
-      if (serverContact && serverContact.server_url) {
-        await deps.api("/api/remote-projects/own-register", {
-          method: "POST",
-          body: JSON.stringify({
-            project_id: projectId,
-            server_url: serverContact.server_url,
-            server_name: serverContact.display_name || ""
-          })
-        }).catch(() => {
-        });
-        try {
-          await deps.loadContacts();
-        } catch (e) {
-        }
-        try {
-          refreshOpenProjectServerToggles(deps);
-        } catch (e) {
-        }
-      }
-    }
-  } catch (e) {
-  }
-  const checkInterval = setIntervalImpl(async () => {
-    try {
-      const resp = await deps.api("/api/remote-projects");
-      if (!resp.ok) return;
-      const rows = await resp.json().catch(() => []);
-      const serverResp = await deps.api("/api/contacts/");
-      const server = serverResp.ok ? await serverResp.json().catch(() => []) : [];
-      const serverContact = (server || []).find((c) => String(c.id) === String(serverContactId));
-      if (!serverContact) return;
-      let rp = (rows || []).find(
-        (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
-      );
-      if (!rp) {
-        try {
-          await deps.api("/api/remote-projects/own-register", {
-            method: "POST",
-            body: JSON.stringify({
-              project_id: projectId,
-              server_url: serverContact.server_url,
-              server_name: serverContact.display_name || ""
-            })
-          }).catch(() => {
-          });
-          const resp2 = await deps.api("/api/remote-projects");
-          if (resp2.ok) {
-            const rows2 = await resp2.json().catch(() => []);
-            rp = (rows2 || []).find(
-              (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
-            );
-          }
-        } catch (e) {
-        }
-      }
-      if (rp) {
-        clearIntervalImpl(checkInterval);
-        try {
-          await deps.loadContacts();
-        } catch (e) {
-        }
-        try {
-          refreshOpenProjectServerToggles(deps);
-        } catch (e) {
-        }
-        try {
-          const openTabs2 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : Array.isArray(deps.openTabs) ? deps.openTabs : null;
-          const tab = openTabs2 ? openTabs2.find((t) => t.type === "project" && t.projectId === projectId) : null;
-          if (tab) {
-            updateProjectServerToggle(tab.id, projectId, deps);
-          }
-        } catch (e) {
-        }
-        if (typeof deps.pollAcceptPullProgress === "function") {
-          deps.pollAcceptPullProgress(rp.id, serverContact.display_name || "Proyecto");
-        }
-      }
-    } catch (e) {
-      console.warn("pollForServerAcceptAndSync error:", e);
-    }
-  }, 2e3);
-  setTimeoutImpl(() => clearIntervalImpl(checkInterval), 2 * 60 * 1e3);
-}
-
 // web/static/features/projects/projects-dashboard.js
-function serverShareDepsLocal() {
-  return {
-    api: apiRaw,
-    showToast: showToast2,
-    ConfirmationModal,
-    escapeHtml,
-    isProjectLockedState,
-    hubAdmissionCapabilities,
-    hubCapacityReason,
-    trapFocus,
-    releaseFocusTrap,
-    restoreFocus,
-    closeModal,
-    loadDashboard,
-    loadContacts,
-    getCurrentUser: () => currentUser,
-    getLastContactsCache: () => lastContactsCache,
-    setLastContactsCache,
-    getOpenTabs: () => openTabs,
-    getActiveTabId: () => activeTabId,
-    getTabStates: () => tabStates,
-    tabStates,
-    openTabs,
-    setInterval,
-    clearInterval,
-    setTimeout
-  };
-}
-async function updateProjectServerToggle2(tabId, projectId) {
-  return updateProjectServerToggle(tabId, projectId, serverShareDepsLocal());
-}
-async function revokeFromServer2(projectId, opts = {}) {
-  return revokeFromServer(projectId, opts, serverShareDepsLocal());
-}
-async function sendToServer2(projectId) {
-  return sendToServer(projectId, serverShareDepsLocal());
-}
-async function cancelParkingEntry2(id, source) {
-  return cancelParkingEntry(id, source);
+async function cancelParkingEntry(id, source) {
+  return cancelParkingEntry2(id, source);
 }
 async function refreshPendingState2() {
   return refreshPendingState();
@@ -10724,13 +9546,13 @@ async function loadRemoteProjects() {
     const remoteProjects = await response.json();
     setTransferProjectsCache(Array.isArray(remoteProjects) ? remoteProjects : []);
     renderConnectionBlocks2(remoteProjects);
-    renderTransferPanelState(transferStore.state);
+    renderTransferPanelState2(transferStore.state);
   } catch (e) {
     console.error("Remote projects error:", e);
   }
 }
 function renderInviteLinkModal2(invite) {
-  return renderInviteLinkModal(invite, { trapFocus });
+  return renderInviteLinkModal(invite, { trapFocus: trapFocus2 });
 }
 function loadServerDashboard3() {
   document.dispatchEvent(new CustomEvent("espejo:load-server-dashboard"));
@@ -10763,7 +9585,7 @@ var MATRIX_ACTION_CAPABILITIES = {
   rules: "can_manage_rules"
 };
 var CONTACT_EXTRA_KEY = "espejosync_contact_extra_open_";
-var browsePickerState = {};
+var browsePickerState2 = {};
 var _inviteKnownDid = "";
 var _invitePeer = null;
 var _inviteServerUrl = "";
@@ -10835,13 +9657,13 @@ async function loadProjectTabData(tabId) {
       btnSendServerCached.style.display = authorityCached && matrixActionAllowed(capsCached, "host") ? "" : "none";
       if (authorityCached) {
         try {
-          updateProjectServerToggle2(tabId, currentProject.id);
+          updateProjectServerToggle(tabId, currentProject.id);
         } catch (e) {
         }
       }
     } else if (authorityCached) {
       try {
-        updateProjectServerToggle2(tabId, currentProject.id);
+        updateProjectServerToggle(tabId, currentProject.id);
       } catch (e) {
       }
     }
@@ -10888,13 +9710,13 @@ async function loadProjectTabData(tabId) {
         btnSendServerLoaded.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, "host") ? "" : "none";
         if (authorityLoaded) {
           try {
-            updateProjectServerToggle2(tabId, project.id);
+            updateProjectServerToggle(tabId, project.id);
           } catch (e) {
           }
         }
       } else if (authorityLoaded) {
         try {
-          updateProjectServerToggle2(tabId, project.id);
+          updateProjectServerToggle(tabId, project.id);
         } catch (e) {
         }
       }
@@ -10971,11 +9793,11 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
   const input = document.getElementById(inputId);
   const list = document.getElementById(listId);
   if (!input || !list) return;
-  const st = browsePickerState[inputId] || { ctl: null };
+  const st = browsePickerState2[inputId] || { ctl: null };
   const value = input.value;
   if (st.ctl) st.ctl.abort();
   st.ctl = new AbortController();
-  browsePickerState[inputId] = st;
+  browsePickerState2[inputId] = st;
   try {
     const resp = await apiRaw("/api/browse?current=" + encodeURIComponent(value), { signal: st.ctl.signal });
     if (!resp.ok) {
@@ -11559,7 +10381,7 @@ async function openProject(id, name) {
     if (btnForceSync) btnForceSync.style.display = authorityOpen ? "" : "none";
     const btnSendServer = document.getElementById(`pd-btn-send-server-${tabId}`);
     if (btnSendServer) btnSendServer.style.display = authorityOpen && matrixActionAllowed(capsOpen, "host") ? "" : "none";
-    if (authorityOpen) updateProjectServerToggle2(tabId, id);
+    if (authorityOpen) updateProjectServerToggle(tabId, id);
     setFilesCurrentPath("/");
     tabStates[tabId].filesCurrentPath = "/";
     filesLoadDir();
@@ -11636,7 +10458,7 @@ function syncLockedUi(projectId, locked, explicitBtn) {
   });
   const tabKey = `project-${pid}`;
   if (tabStates && Object.prototype.hasOwnProperty.call(tabStates, tabKey)) {
-    updateProjectServerToggle2(tabKey, pid);
+    updateProjectServerToggle(tabKey, pid);
   }
 }
 async function lockProject2(projectId, btnEl) {
@@ -11720,7 +10542,7 @@ async function deleteProject() {
     if (hosted) {
       let revocationOK = false;
       try {
-        revocationOK = !!await revokeFromServer2(currentProject.id, { skipConfirmation: true, silent: true });
+        revocationOK = !!await revokeFromServer(currentProject.id, { skipConfirmation: true, silent: true });
       } catch (e) {
         revocationOK = false;
       }
@@ -11933,7 +10755,7 @@ async function loadMembersSidebar2(tabId) {
           if (rc) rc.dataset.triggerId = revokeTrigger.id;
         }
         revokeModal.classList.add("active");
-        trapFocus(revokeModal);
+        trapFocus2(revokeModal);
       });
     });
     container.querySelectorAll('[data-action="leave-project"]').forEach((btn) => {
@@ -12064,7 +10886,7 @@ function showExclusionsWindow() {
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
   loadProjectExclusions();
 }
 async function loadProjectExclusions() {
@@ -12126,7 +10948,7 @@ function showTrashWindow() {
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
   loadProjectTrash();
 }
 async function loadProjectTrash() {
@@ -12217,7 +11039,7 @@ function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAd
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
 }
 function resetInviteKnownMember() {
   _inviteKnownDid = "";
@@ -12290,7 +11112,7 @@ async function openGeneralInvite(contactId) {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
   if (sel) sel.focus();
 }
 async function confirmGeneralInvite() {
@@ -12591,7 +11413,7 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
   loadProjectExtensionRules(`project-${currentProject.id}`);
   const capsPersistent = await projectActionCapabilities(currentProject.id);
   const authorityPersistent = hasMatrixAuthority(capsPersistent, currentProject.id);
@@ -12672,6 +11494,2878 @@ async function unmarkPersistent(resourcePath) {
   }
 }
 
+// web/static/features/sync/alerts-view.js
+function activityActionLabel(action) {
+  const labels = {
+    upload: "subi\xF3 archivos en",
+    delete: "elimin\xF3",
+    mkdir: "cre\xF3 carpeta en",
+    move: "movi\xF3",
+    download: "descarg\xF3 de",
+    sync_push_started: "empez\xF3 a enviar cambios en",
+    sync_push_received: "recibi\xF3 cambios en",
+    sync_push_failed: "no pudo enviar cambios en",
+    sync_pull_started: "empez\xF3 a actualizar",
+    sync_pull_received: "sirvi\xF3 cambios de",
+    sync_pull_failed: "no pudo actualizar",
+    sync_push_skipped: "omiti\xF3 un cambio excluido en",
+    auto_sync_applied: "aplic\xF3 autom\xE1ticamente (auto-sync) en",
+    changes_published: "public\xF3 nuevos cambios en",
+    sync_completed: "complet\xF3 la sincronizaci\xF3n de",
+    exclusion_created: "rechaz\xF3 definitivamente en",
+    exclusion_reverted: "reintegr\xF3 en",
+    permanent_refusal: "rechaz\xF3 definitivamente en revisi\xF3n",
+    accepted: "acept\xF3 un cambio en",
+    rejected: "rechaz\xF3 un cambio en",
+    // 24.6-02 membership resolution trace
+    membership_included: "incluy\xF3 a un miembro en",
+    membership_excluded: "no incluy\xF3 a un miembro en"
+  };
+  return labels[action] || String(action || "actividad");
+}
+function activityActorName(activity) {
+  const a = activity || {};
+  return String(a.display_name || a.username || "alguien");
+}
+function activityTime(iso) {
+  const t = new Date(iso);
+  if (Number.isNaN(t.getTime())) return "\u2014";
+  return t.toLocaleTimeString("es-ES");
+}
+function activityAlertHtml(activity) {
+  const a = activity || {};
+  const actor = escapeText(activityActorName(a));
+  const action = escapeText(activityActionLabel(a.action));
+  const path = a.path ? " " + escapeText(String(a.path)) : "";
+  const when = escapeText(activityTime(a.created_at));
+  const cls = a.is_new ? "activity-item activity-item-new" : "activity-item";
+  return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}"><div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div><div class="activity-meta">${when}</div></div></div>`;
+}
+function membershipNoticeHtml(summary) {
+  const s = summary || {};
+  const count = Number(s.count ?? s.pending_count) || 0;
+  if (count <= 0) return "";
+  const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
+  const nombre = typeof s.nombre === "string" ? s.nombre.trim() : "";
+  const did = typeof s.did === "string" ? s.did : "";
+  const who = nombre ? ` para ${escapeText(nombre)}` : did ? " para Contacto desconocido" : "";
+  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label)}${who}</div></div></div>`;
+}
+function memberAddedHtml(memberName) {
+  const nombre = typeof memberName === "string" ? memberName.trim() : "";
+  if (!nombre) return "";
+  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(nombre)} se ha unido a tu proyecto</div></div></div>`;
+}
+function alertsPageInfoLabel(visible, total) {
+  const v = Number(visible) || 0;
+  const t = Number(total) || 0;
+  return v === t ? `${v} alerta(s) reciente(s)` : `${v} de ${t} alerta(s) reciente(s)`;
+}
+var VIDEO_EXTENSIONS = /* @__PURE__ */ new Set([
+  "mp4",
+  "mov",
+  "mkv",
+  "avi",
+  "mxf",
+  "wmv",
+  "flv",
+  "webm",
+  "m4v",
+  "ts",
+  "mts",
+  "m2ts",
+  "3gp",
+  "ogv",
+  "mpg",
+  "mpeg"
+]);
+var LARGE_FILE_BYTES = 512 * 1024 * 1024;
+function isLargeVideoChange(change) {
+  const c = change || {};
+  const path = String(c.path || c.target_path || "");
+  const dot = path.lastIndexOf(".");
+  if (dot < 0 || dot === path.length - 1) return false;
+  if (!VIDEO_EXTENSIONS.has(path.slice(dot + 1).toLowerCase())) return false;
+  const size = Number(c.size);
+  return !Number.isFinite(size) || size <= 0 || size >= LARGE_FILE_BYTES;
+}
+function videoInclusionNoteHtml(change) {
+  if (!isLargeVideoChange(change)) return "";
+  return '<p class="scd-note" data-video-inclusion="true">V\xEDdeo grande: sin vista previa en la app. Si lo aceptas, el cambio se incluir\xE1 en el proyecto; \xE1brelo con la aplicaci\xF3n del sistema para decidir.</p>';
+}
+function alertsEmptyHtml(scoped, firstPage) {
+  if (scoped) {
+    return '<div class="empty-state"><span>Sin actividad de este contacto</span><span class="text-secondary text-xs">La actividad aparecer\xE1 aqu\xED cuando comparta o sincronice cambios.</span></div>';
+  }
+  if (!firstPage) {
+    return '<div class="empty-state"><span>No hay m\xE1s alertas</span></div>';
+  }
+  return '<div class="empty-state"><span>No hay alertas</span><span class="text-secondary text-xs">Cuando haya actividad en tus proyectos, aparecer\xE1n aqu\xED.</span></div>';
+}
+
+// web/static/features/ui/ui-misc-actions.js
+function actionEl3(ev) {
+  const t = ev && ev.target;
+  return t && t.closest ? t.closest("[data-action]") : null;
+}
+function initUiMiscActions() {
+  delegateActions(/* @__PURE__ */ new Map([
+    ["act_1", (ev) => {
+      showProfileModal();
+      closeMobileUserMenu();
+    }],
+    ["act_11", () => openAlertsPanel()],
+    ["act_14", () => showProfileModal()],
+    ["act_22", (ev) => {
+      const el = actionEl3(ev);
+      setSyncToastSilencedToggle(el ? el.checked : false);
+    }],
+    ["act_23", (ev) => copyIdentityToken(ev)],
+    ["act_25", (ev) => {
+      const el = actionEl3(ev);
+      changeAlertsFilter(el ? el.value : "");
+    }],
+    ["act_51", () => resetInstance()],
+    ["act_59", () => activityMarkAllSeen()],
+    ["act_74", () => closeModal("profile-modal")],
+    ["act_75", () => updateProfile()],
+    ["act_124", () => closeAlertsPanel()],
+    ["act_autostart_toggle", (ev) => {
+      const el = actionEl3(ev);
+      setAutostartToggle(el ? el.checked : false);
+    }],
+    ["act_autosync_interval_slide", (ev) => {
+      const el = actionEl3(ev);
+      setAutoSyncInterval(parseInt(el ? el.value : "", 10));
+    }],
+    ["act_62", () => closeModal("share-modal")],
+    ["act_72", () => closeModal("accept-share-modal")],
+    ["act_76", () => closeModal("create-user-modal")],
+    ["act_78", () => closeModal("create-project-modal")],
+    ["act_80", () => closeModal("join-project-modal")],
+    ["act_82", () => closeModal("add-contact-did-modal")],
+    ["act_84", () => closeModal("add-server-modal")],
+    ["act_87", () => closeModal("server-share-modal")],
+    ["act_91", () => closeModal("contact-share-modal")],
+    ["act_96", () => closeModal("invite-project-modal")],
+    ["act_98", () => closeModal("invite-link-modal")],
+    ["act_100", () => closeModal("revoke-member-modal")],
+    ["act_106", () => closeModal("persistent-modal")],
+    ["act_107", () => closeModal("exclusions-modal")],
+    ["act_108", () => closeModal("trash-modal")],
+    ["act_110", () => closeModal("relocate-modal")],
+    ["alerts-retry", () => loadAlertsPanelPage(0)]
+  ]));
+  document.addEventListener("espejo:open-contact-alerts", (ev) => {
+    const detail = ev && ev.detail || {};
+    openContactAlerts(detail.remoteUserId, detail.btnId ? document.getElementById(detail.btnId) : null);
+  });
+}
+async function updateProfile() {
+  const name = document.getElementById("profile-name").value.trim();
+  if (!name) return;
+  try {
+    const resp = await apiRaw("/api/user/profile/update", {
+      method: "PUT",
+      body: JSON.stringify({ display_name: name })
+    });
+    if (resp.ok) {
+      currentUser.display_name = name;
+      updateUserDisplay();
+      closeModal("profile-modal");
+      loadIdentityCard();
+    }
+  } catch (e) {
+  }
+}
+var cachedIdentity = null;
+async function fetchIdentity() {
+  try {
+    const resp = await apiRaw("/api/identity");
+    if (!resp.ok) return null;
+    cachedIdentity = await resp.json();
+    return cachedIdentity;
+  } catch (e) {
+    return cachedIdentity;
+  }
+}
+async function loadIdentityCard() {
+  const nameEl = document.getElementById("identity-display-name");
+  const tokenEl = document.getElementById("identity-token");
+  if (nameEl) {
+    nameEl.textContent = currentUser ? currentUser.display_name || currentUser.username || "---" : "---";
+  }
+  const identity = await fetchIdentity();
+  if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
+}
+async function copyIdentityToken(ev) {
+  const group = ev && ev.target && ev.target.closest ? ev.target.closest(".form-group, .net-status-detail") : null;
+  const sibling = group && group.querySelector('input[id$="-identity-token"], #identity-token');
+  const candidates = [sibling, document.getElementById("identity-token"), document.getElementById("profile-identity-token")];
+  let token = "";
+  for (const candidate of candidates) {
+    if (candidate && candidate.value) {
+      token = candidate.value;
+      break;
+    }
+  }
+  if (!token) token = (await fetchIdentity() || {}).user_id || "";
+  if (!token) {
+    showToast2("Token de identidad no disponible", "warning");
+    return;
+  }
+  copyToClipboard(token).then(() => showToast2("Token de identidad copiado", "success")).catch(() => showToast2("No se pudo copiar el token", "error"));
+}
+async function getCurrentUserDID() {
+  const identity = await fetchIdentity();
+  return identity && identity.user_id ? identity.user_id : "";
+}
+async function loadAcercaDe() {
+  const versionEl = document.getElementById("acerca-version");
+  const buildEl = document.getElementById("acerca-build-date");
+  const commitEl = document.getElementById("acerca-commit");
+  if (!versionEl || !buildEl || !commitEl) return;
+  try {
+    const resp = await apiRaw("/api/version");
+    const data = await resp.json();
+    versionEl.textContent = data.version || "---";
+    buildEl.textContent = data.build_date && data.build_date !== "unknown" ? data.build_date : "\u2014";
+    commitEl.textContent = data.commit && data.commit !== "none" ? data.commit : "\u2014";
+  } catch (e) {
+    versionEl.textContent = "---";
+  }
+}
+async function loadSyncToastSilenced() {
+  try {
+    const resp = await apiRaw("/api/settings/sync-toast-silenced");
+    if (resp.ok) {
+      const data = await resp.json();
+      const silenced2 = parseSilencedResponse(data);
+      setSyncToastSilenced(silenced2);
+      const toggle = document.getElementById("sync-toast-silenced-toggle");
+      if (toggle) toggle.checked = silenced2;
+    }
+  } catch (e) {
+    console.error("[loadSyncToastSilenced]", e);
+  }
+}
+async function setSyncToastSilencedToggle(enabled) {
+  try {
+    const resp = await apiRaw("/api/settings/sync-toast-silenced", {
+      method: "POST",
+      body: JSON.stringify(buildSilencedBody(enabled))
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      setSyncToastSilenced(mergeSilencedState(void 0, data));
+    } else {
+      showToast2("No se pudo guardar la preferencia", "error");
+    }
+  } catch (e) {
+    console.error("[setSyncToastSilencedToggle]", e);
+    showToast2("No se pudo guardar la preferencia", "error");
+  }
+}
+async function loadAutostartSetting() {
+  const toggle = document.getElementById("autostart-toggle");
+  if (!toggle) return;
+  const hint = document.getElementById("autostart-hint");
+  try {
+    const resp = await apiRaw("/api/settings/autostart");
+    if (!resp.ok) {
+      toggle.checked = false;
+      toggle.disabled = true;
+      if (hint) hint.textContent = "El arranque autom\xE1tico no est\xE1 disponible en este equipo.";
+      return;
+    }
+    const data = await resp.json();
+    toggle.disabled = false;
+    toggle.checked = data.enabled === true;
+    if (hint) {
+      hint.textContent = data.enabled ? "EspejoSync se iniciar\xE1 al entrar en el sistema, minimizado en la bandeja." : "Act\xEDvalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.";
+    }
+  } catch (e) {
+    console.error("[loadAutostartSetting]", e);
+    toggle.checked = false;
+    toggle.disabled = true;
+    if (hint) hint.textContent = "No se pudo consultar el arranque autom\xE1tico.";
+  }
+}
+async function setAutostartToggle(enabled) {
+  const toggle = document.getElementById("autostart-toggle");
+  try {
+    const resp = await apiRaw("/api/settings/autostart", {
+      method: "POST",
+      body: JSON.stringify({ enabled })
+    });
+    if (!resp.ok) throw new Error("autostart POST rejected");
+    if (toggle) toggle.checked = enabled;
+    showToast2(enabled ? "Arranque con el sistema activado" : "Arranque con el sistema desactivado", "info");
+  } catch (e) {
+    console.error("[setAutostartToggle]", e);
+    if (toggle) toggle.checked = !enabled;
+    showToast2("No se pudo cambiar el arranque autom\xE1tico", "error");
+  }
+}
+async function loadAutoSyncIntervalSetting() {
+  const slider = document.getElementById("autosync-interval-slider");
+  const valueEl = document.getElementById("autosync-interval-value");
+  if (!slider || !valueEl) return;
+  try {
+    const resp = await apiRaw("/api/settings/autosync-interval");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const seconds = Number(data.autosync_interval_seconds) || 5;
+    slider.value = seconds;
+    valueEl.textContent = seconds + "s";
+  } catch (e) {
+    console.error("[loadAutoSyncIntervalSetting]", e);
+  }
+}
+async function setAutoSyncInterval(seconds) {
+  const slider = document.getElementById("autosync-interval-slider");
+  const valueEl = document.getElementById("autosync-interval-value");
+  try {
+    const resp = await apiRaw("/api/settings/autosync-interval", {
+      method: "POST",
+      body: JSON.stringify({ seconds })
+    });
+    if (!resp.ok) throw new Error("autosync interval POST rejected");
+    const data = await resp.json();
+    const s = Number(data.autosync_interval_seconds) || seconds;
+    if (slider) slider.value = s;
+    if (valueEl) valueEl.textContent = s + "s";
+    showToast2("Intervalo de auto-sync: " + s + "s", "info");
+  } catch (e) {
+    console.error("[setAutoSyncInterval]", e);
+    showToast2("No se pudo guardar el intervalo de auto-sync", "error");
+  }
+}
+var appExtensionRulesController = null;
+function mountAppExtensionRulesSetting() {
+  const section = document.getElementById("settings-general");
+  if (!section || document.getElementById("app-extension-rules-block")) return;
+  section.insertAdjacentHTML("beforeend", extensionRulesControlHtml());
+  const root = document.getElementById("app-extension-rules-block");
+  appExtensionRulesController = createExtensionRulesController({
+    root,
+    api: apiRaw,
+    onSaved: () => showToast2("Reglas por extensi\xF3n guardadas.", "success"),
+    onError: (phase) => showToast2(
+      phase === "invalid" ? "Extensi\xF3n no v\xE1lida. Usa un punto y hasta 15 caracteres." : phase === "load" ? "No se pudieron cargar las reglas por extensi\xF3n." : "No se pudieron guardar las reglas por extensi\xF3n.",
+      "error"
+    )
+  });
+  const add2 = document.getElementById("app-rule-add");
+  const extInput = document.getElementById("app-rule-ext");
+  const ruleSelect = document.getElementById("app-rule-value");
+  if (add2) {
+    add2.addEventListener("click", async () => {
+      const result2 = await appExtensionRulesController.add(extInput?.value, ruleSelect?.value);
+      if (result2) {
+        if (extInput) extInput.value = "";
+        renderAppRulesList(result2);
+      }
+    });
+  }
+  root?.addEventListener("click", async (event) => {
+    const button = event.target.closest("[data-app-rule-remove]");
+    if (!button) return;
+    const result2 = await appExtensionRulesController.remove(button.dataset.appRuleRemove);
+    if (result2) renderAppRulesList(result2);
+  });
+  appExtensionRulesController.load();
+}
+function renderAppRulesList(rules) {
+  const list = document.getElementById("app-rules-list");
+  if (!list) return;
+  const labels = { persistent: "Persistente", project: "Proyecto" };
+  const entries = Object.keys(rules || {}).sort();
+  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button></li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+}
+async function resetInstance() {
+  const msg = "Resetear instancia: escribe RESET para confirmar. Se borrar\xE1n las copias custodiadas; se conservan las conexiones. Se crear\xE1 un backup en .espejosync/backup/pre-reset-<ts>.db.";
+  const ok = await ConfirmationModal.show(msg, { title: "Resetear instancia", confirmText: "Resetear instancia", variant: "danger", requireInput: "RESET" });
+  if (!ok) return false;
+  try {
+    const resp = await apiRaw("/api/server/reset", { method: "POST", body: JSON.stringify({ confirm: "RESET" }) });
+    if (resp.ok) {
+      showToast2("Instancia reseteada. Reinicia la app para aplicar.", "success");
+      setTimeout(() => {
+        try {
+          location.reload();
+        } catch (e) {
+        }
+      }, 1500);
+    } else {
+      showToast2("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+    }
+  } catch (e) {
+    console.error("[resetInstance] Error:", e);
+    showToast2("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+  }
+  return false;
+}
+function setFieldErrorState(inputId, errorId, message) {
+  const input = document.getElementById(inputId);
+  const errorBox = document.getElementById(errorId);
+  const hasError = Boolean(message);
+  if (errorBox) {
+    errorBox.textContent = hasError ? message : "";
+    errorBox.style.display = hasError ? "" : "none";
+  }
+  if (!input) return;
+  if (hasError) {
+    input.setAttribute("aria-invalid", "true");
+    input.setAttribute("aria-describedby", errorId);
+  } else {
+    input.setAttribute("aria-invalid", "false");
+    input.removeAttribute("aria-describedby");
+  }
+}
+function renderConnectionPresence(rp) {
+  const el = document.getElementById(`conn-presence-remote-${rp.id}`);
+  if (!el) return;
+  if (!rp.last_seen_at) {
+    el.className = "conn-presence conn-presence--none";
+    el.textContent = "\u2014 Nunca";
+    el.title = "Sin intercambios de sincronizaci\xF3n todav\xEDa. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n real, no de latidos.";
+    el.setAttribute("aria-label", "Nunca contactado");
+    return;
+  }
+  const rel = formatLastChecked(rp.last_seen_at);
+  if (rel && Date.now() - Date.parse(rp.last_seen_at) <= PRESENCE_WINDOW_MS) {
+    el.className = "conn-presence conn-presence--ok";
+    el.textContent = "\u25CF Alcanzable";
+    el.title = `Alcanzable: el \xFAltimo intercambio real fue ${rel}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.`;
+    el.setAttribute("aria-label", `Alcanzable, \xFAltimo intercambio ${rel}`);
+  } else {
+    el.className = "conn-presence conn-presence--quiet";
+    el.textContent = "\u25CB Sin se\xF1al";
+    el.title = `Sin se\xF1al: el \xFAltimo intercambio real fue ${rel || "en fecha desconocida"}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.`;
+    el.setAttribute("aria-label", `Sin se\xF1al, \xFAltimo intercambio ${rel || "desconocido"}`);
+  }
+}
+function formatActivityTime(iso) {
+  return new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+function getActionLabel(action) {
+  return {
+    "upload": "subio archivos en",
+    "delete": "elimino",
+    "mkdir": "creo carpeta en",
+    "move": "movio",
+    "download": "descargo de",
+    // 22-02/22-03 activity vocabulary (D-12): the widget consumes the
+    // existing log, so these actions need Spanish labels, not raw keys.
+    "sync_push_started": "empez\xF3 a enviar cambios en",
+    "sync_push_received": "recibi\xF3 cambios en",
+    "sync_push_failed": "no pudo enviar cambios en",
+    "sync_pull_started": "empez\xF3 a actualizar",
+    "sync_pull_received": "sirvi\xF3 cambios de",
+    "sync_pull_failed": "no pudo actualizar",
+    "sync_push_skipped": "omiti\xF3 un cambio excluido en",
+    "auto_sync_applied": "aplic\xF3 autom\xE1ticamente (auto-sync) en",
+    // 22.10-05 (F-18/D-16): background-pull collaborator events need
+    // Spanish labels, not raw keys, like the 22-02/22-03 vocabulary.
+    "changes_published": "public\xF3 nuevos cambios en",
+    "sync_completed": "complet\xF3 la sincronizaci\xF3n de",
+    "exclusion_created": "rechaz\xF3 definitivamente en",
+    "exclusion_reverted": "reincluy\xF3 en",
+    "permanent_refusal": "rechaz\xF3 definitivamente en revisi\xF3n",
+    "accepted": "acept\xF3 un cambio en",
+    "rejected": "rechaz\xF3 un cambio en"
+  }[action] || action;
+}
+function getActionIcon(action) {
+  const icons = {
+    upload: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
+    delete: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
+    mkdir: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+    move: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
+    download: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`
+  };
+  return icons[action] || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>`;
+}
+async function activityMarkSeen(id) {
+  try {
+    const response = await apiRaw("/api/activity", { method: "POST", body: JSON.stringify({ activity_ids: [id] }) });
+    const data = await response.json();
+    updateActivityBadge(data.unread);
+    const item = document.querySelector(`.activity-item[onclick*="${id}"]`);
+    if (item) item.classList.remove("activity-item-new");
+  } catch (e) {
+  }
+}
+async function activityMarkAllSeen() {
+  try {
+    const response = await apiRaw("/api/activity", { method: "POST", body: JSON.stringify({ all: true }) });
+    if (!response.ok) return false;
+    const data = await response.json();
+    updateActivityBadge(data.unread);
+    document.querySelectorAll(".activity-item-new").forEach((el) => el.classList.remove("activity-item-new"));
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+var alertsPanelOffset = 0;
+var alertsPanelFilter = "";
+var alertsPanelUserId = null;
+var ALERTS_LAST_READ_KEY = "espejosync_alerts_last_read";
+function alertsLastReadAt() {
+  try {
+    const n = Number(localStorage.getItem(ALERTS_LAST_READ_KEY));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch (e) {
+    return 0;
+  }
+}
+async function markAlertsAsRead() {
+  const ok = await activityMarkAllSeen();
+  if (!ok) {
+    showToast2("No se pudieron marcar las alertas como le\xEDdas", "error");
+    return;
+  }
+  try {
+    localStorage.setItem(ALERTS_LAST_READ_KEY, String(Date.now()));
+  } catch (e) {
+  }
+  showToast2("Alertas marcadas como le\xEDdas", "info");
+  loadAlertsPanelPage();
+}
+function ensureAlertsMarkReadButton(panel) {
+  if (!panel || document.getElementById("alerts-mark-read-btn")) return;
+  const toolbar = panel.querySelector(".alerts-panel-toolbar");
+  if (!toolbar) return;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.id = "alerts-mark-read-btn";
+  btn.className = "btn btn-secondary btn-sm ml-auto";
+  btn.textContent = "Marcar como le\xEDdo";
+  btn.title = "Marca como le\xEDdas las alertas visibles solo en este navegador";
+  btn.setAttribute("aria-label", "Marcar alertas como le\xEDdas en este navegador");
+  btn.addEventListener("click", markAlertsAsRead);
+  toolbar.appendChild(btn);
+}
+function openAlertsPanel(triggerId) {
+  const panel = document.getElementById("alerts-panel-modal");
+  const btn = document.getElementById("btn-alertas");
+  if (!panel || !btn) return;
+  panel.dataset.triggerId = triggerId || btn.id;
+  panel.classList.remove("hidden");
+  bindDialogClose("alerts-panel-modal", handleAlertsPanelClose);
+  ensureAlertsMarkReadButton(panel);
+  if (!panel.open) panel.showModal();
+  const filterSelect = document.getElementById("alerts-type-filter");
+  if (filterSelect) filterSelect.value = alertsPanelFilter;
+  alertsPanelOffset = 0;
+  loadAlertsPanelPage(0);
+  const closeBtn = panel.querySelector('[data-action="act_124"]');
+  if (closeBtn) closeBtn.focus();
+}
+function closeAlertsPanel() {
+  const panel = document.getElementById("alerts-panel-modal");
+  if (panel && panel.open) panel.close();
+}
+function handleAlertsPanelClose() {
+  const panel = document.getElementById("alerts-panel-modal");
+  if (!panel) return;
+  panel.classList.add("hidden");
+  alertsPanelUserId = null;
+  const title = document.getElementById("alerts-panel-modal-title");
+  if (title) title.textContent = "Alertas";
+  const triggerId = panel.dataset.triggerId;
+  if (triggerId) {
+    const trigger = document.getElementById(triggerId);
+    if (trigger) trigger.focus();
+  }
+}
+function openContactAlerts(remoteUserId, btn) {
+  if (!remoteUserId) {
+    console.warn("Contacto sin remote_user_id; no se abre el panel de alertas");
+    return;
+  }
+  if (btn) {
+    const card = btn ? btn.closest(".contact-card, .connection-card") : null;
+    const nameInput = card ? card.querySelector(".contact-name-input") : null;
+    const name = nameInput ? nameInput.value : "contacto";
+    const title = document.getElementById("alerts-panel-modal-title");
+    alertsPanelFilter = "";
+    const panelSelect = document.getElementById("alerts-type-filter");
+    const settingsSelect = document.getElementById("settings-alerts-filter");
+    if (panelSelect && panelSelect.value !== "") panelSelect.value = "";
+    if (settingsSelect && settingsSelect.value !== "") settingsSelect.value = "";
+    alertsPanelUserId = remoteUserId;
+    openAlertsPanel(btn.id);
+    if (title) title.textContent = `Actividad de ${name}`;
+  }
+}
+var ALERTS_PAGE_SIZE = 200;
+async function loadAlertsPanelPage() {
+  const list = document.getElementById("alerts-panel-list");
+  if (!list) return;
+  let url = `/api/activity?limit=${ALERTS_PAGE_SIZE}&offset=0`;
+  if (alertsPanelFilter) url += `&type=${encodeURIComponent(alertsPanelFilter)}`;
+  if (alertsPanelUserId != null) url += `&user_id=${encodeURIComponent(alertsPanelUserId)}`;
+  list.innerHTML = renderSkeletonList(5);
+  try {
+    const resp = await apiRaw(url);
+    if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
+    const data = await resp.json().catch(() => ({}));
+    const all = Array.isArray(data.activities) ? data.activities : [];
+    const activities = alertsPanelUserId != null ? all.filter((a) => Number(a.user_id) === Number(alertsPanelUserId)) : all;
+    const lastRead = alertsLastReadAt();
+    let locallyRead = 0;
+    const shownActivities = activities.map((a) => {
+      const t = a && a.created_at ? Date.parse(a.created_at) : NaN;
+      if (lastRead && !Number.isNaN(t) && t <= lastRead) {
+        locallyRead++;
+        return { ...a, is_new: false };
+      }
+      return a;
+    });
+    list.innerHTML = shownActivities.length ? shownActivities.map(activityAlertHtml).join("") : alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
+    const info = document.getElementById("alerts-panel-page-info");
+    if (info) {
+      info.textContent = alertsPageInfoLabel(shownActivities.length, all.length) + (locallyRead ? ` \xB7 ${locallyRead} marcada(s) aqu\xED` : "");
+    }
+    updateActivityBadge(data && data.unread || 0);
+  } catch (e) {
+    console.warn("[loadAlertsPanelPage]", e);
+    list.innerHTML = renderEmptyState({
+      message: "No se pudieron cargar las alertas",
+      hint: "Comprueba la conexi\xF3n y vuelve a intentarlo.",
+      action: { variant: "outline", dataAction: "alerts-retry", text: "Reintentar" }
+    });
+  }
+}
+function applyAlertsFilter() {
+  const filterSelect = document.getElementById("alerts-type-filter");
+  if (!filterSelect) return;
+  alertsPanelFilter = filterSelect.value;
+  alertsPanelOffset = 0;
+  loadAlertsPanelPage(0);
+}
+function changeAlertsFilter(value) {
+  alertsPanelFilter = value || "";
+  alertsPanelOffset = 0;
+  const panelSelect = document.getElementById("alerts-type-filter");
+  const settingsSelect = document.getElementById("settings-alerts-filter");
+  if (panelSelect && panelSelect.value !== alertsPanelFilter) panelSelect.value = alertsPanelFilter;
+  if (settingsSelect && settingsSelect.value !== alertsPanelFilter) settingsSelect.value = alertsPanelFilter;
+  const panel = document.getElementById("alerts-panel-modal");
+  if (panel && !panel.classList.contains("hidden")) {
+    loadAlertsPanelPage(0);
+  }
+}
+var FileBrowserModal = {
+  _resolve: null,
+  _overlay: null,
+  _triggerId: null,
+  _currentPath: "",
+  show(initialPath = "") {
+    return new Promise((resolve) => {
+      this._resolve = resolve;
+      this.hide();
+      const active = document.activeElement;
+      if (active && active.id) this._triggerId = active.id;
+      else this._triggerId = null;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal active";
+      this._overlay.style.zIndex = "250";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "browse-title");
+      this._overlay.innerHTML = `
+                <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
+                    <h3 id="browse-title">Seleccionar carpeta</h3>
+                    <div class="browse-breadcrumb" id="browse-breadcrumb" style="font-size:var(--fs-sm);color:var(--text-secondary);margin:var(--space-2) 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+                    <div id="browse-list" style="flex:1;overflow-y:auto;min-height:200px;max-height:400px;border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-1);"></div>
+                    <div class="modal-actions" style="margin-top:var(--space-3);">
+                        <button class="btn btn-secondary" data-action="cancel">Cancelar</button>
+                        <button class="btn btn-primary" data-action="select" disabled>Seleccionar</button>
+                    </div>
+                </div>
+            `;
+      this._overlay.appendChild(this._overlay.querySelector(".modal-content"));
+      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
+      const selectBtn = this._overlay.querySelector('[data-action="select"]');
+      cancelBtn.addEventListener("click", () => this.hide(null));
+      selectBtn.addEventListener("click", () => this.hide(this._currentPath));
+      this._overlay.addEventListener("click", (e) => {
+        if (e.target === this._overlay) this.hide(null);
+      });
+      document.body.appendChild(this._overlay);
+      trapFocus(this._overlay);
+      this._loadBrowse(initialPath || "");
+    });
+  },
+  async _loadBrowse(path) {
+    const list = this._overlay.querySelector("#browse-list");
+    const breadcrumb = this._overlay.querySelector("#browse-breadcrumb");
+    const selectBtn = this._overlay.querySelector('[data-action="select"]');
+    list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
+    try {
+      const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : "/api/browse";
+      const resp = await apiRaw(url);
+      if (!resp.ok) throw new Error("browse failed");
+      const data = await resp.json();
+      this._currentPath = data.path;
+      breadcrumb.textContent = data.path;
+      let html = "";
+      if (data.parent) {
+        html += `<div class="browse-item" data-path="${escapeHtml(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+                    <span style="opacity:0.5;">\u{1F4C2}</span><span>...</span>
+                </div>`;
+      }
+      for (const dir of data.directories || []) {
+        html += `<div class="browse-item" data-path="${escapeHtml(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml(dir.name)}</span>
+                </div>`;
+      }
+      if (!data.directories || data.directories.length === 0) {
+        html = renderEmptyState({ message: "Sin subcarpetas", hint: "Puedes seleccionar esta carpeta aunque no tenga subcarpetas." });
+      }
+      list.innerHTML = html;
+      selectBtn.disabled = false;
+      list.querySelectorAll(".browse-item").forEach((item) => {
+        item.addEventListener("click", () => {
+          this._loadBrowse(item.dataset.path);
+        });
+        item.addEventListener("dblclick", () => {
+          this._currentPath = item.dataset.path;
+          this.hide(item.dataset.path);
+        });
+        item.addEventListener("mouseenter", () => item.style.background = "var(--surface)");
+        item.addEventListener("mouseleave", () => item.style.background = "");
+      });
+    } catch (e) {
+      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+      const retryBtn = list.querySelector(".empty-state-action button");
+      if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
+    }
+  },
+  hide(result2) {
+    if (this._overlay) {
+      releaseFocusTrap(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    if (this._triggerId) {
+      const trigger = document.getElementById(this._triggerId);
+      if (trigger) trigger.focus();
+      this._triggerId = null;
+    }
+    if (this._resolve) {
+      this._resolve(result2 !== void 0 ? result2 : null);
+      this._resolve = null;
+    }
+  }
+};
+
+// web/static/features/ui/app-modals.js
+function resolveDeps4(deps) {
+  return Object.assign({
+    getCurrentUser: () => currentUser,
+    trapFocus: trapFocus2,
+    fetchIdentity,
+    getCurrentProject: () => currentProject,
+    resetInviteKnownMember,
+    refreshProjectStorageSuggestions,
+    escapeHtml,
+    releaseFocusTrap: releaseFocusTrap2
+  }, deps);
+}
+function bindDialogClose(panelId, onClose) {
+  const panel = document.getElementById(panelId);
+  if (!panel) return;
+  panel.addEventListener("cancel", onClose);
+  panel.addEventListener("close", onClose);
+  if ("closedby" in panel) panel.setAttribute("closedby", "any");
+  panel.addEventListener("click", handleDialogBackdropClick);
+}
+function handleDialogBackdropClick(e) {
+  if (e.target === this && this.open) this.close();
+}
+function toggleMobileUserMenu() {
+  const menu = document.getElementById("mobile-user-menu");
+  if (!menu) return;
+  const avatar = document.getElementById("user-avatar");
+  const name = document.getElementById("user-name");
+  document.getElementById("mobile-user-menu-avatar").textContent = avatar.textContent;
+  document.getElementById("mobile-user-menu-name").textContent = name.textContent;
+  if (menu.open) {
+    closeMobileUserMenu();
+    return;
+  }
+  menu.classList.remove("hidden");
+  bindDialogClose("mobile-user-menu", handleMobileUserMenuClose);
+  menu.showModal();
+  menu.querySelector("button")?.focus();
+}
+function closeMobileUserMenu() {
+  const menu = document.getElementById("mobile-user-menu");
+  if (menu && menu.open) menu.close();
+}
+function handleMobileUserMenuClose() {
+  const menu = document.getElementById("mobile-user-menu");
+  const overlay = document.getElementById("mobile-user-menu-overlay");
+  if (menu) menu.classList.add("hidden");
+  if (overlay) overlay.classList.add("hidden");
+}
+function showProfileModal(deps) {
+  deps = resolveDeps4(deps);
+  if (typeof deps.getCurrentUser !== "function" || typeof deps.trapFocus !== "function" || typeof deps.fetchIdentity !== "function") {
+    throw new TypeError("showProfileModal requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)");
+  }
+  const currentUser3 = deps.getCurrentUser();
+  document.getElementById("profile-name").value = currentUser3 ? currentUser3.display_name || currentUser3.username : "";
+  const modal = document.getElementById("profile-modal");
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+  document.getElementById("profile-name").focus();
+  deps.fetchIdentity().then((identity) => {
+    const tokenEl = document.getElementById("profile-identity-token");
+    if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
+  });
+}
+function getCurrentUserName(deps) {
+  deps = resolveDeps4(deps);
+  const currentUser3 = deps.getCurrentUser ? deps.getCurrentUser() : null;
+  return currentUser3 ? currentUser3.display_name || currentUser3.username : "";
+}
+function showCreateProjectModal(deps) {
+  deps = resolveDeps4(deps);
+  if (typeof deps.trapFocus !== "function" || typeof deps.refreshProjectStorageSuggestions !== "function") {
+    throw new TypeError("showCreateProjectModal requires a complete modals deps bag (trapFocus, refreshProjectStorageSuggestions)");
+  }
+  const modal = document.getElementById("create-project-modal");
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+  document.getElementById("project-storage").value = "";
+  setupProjectStoragePicker(deps);
+  document.getElementById("project-name").focus();
+}
+var projectStorageBrowseT = null;
+function setupProjectStoragePicker(deps) {
+  deps = resolveDeps4(deps);
+  if (typeof deps.refreshProjectStorageSuggestions !== "function") {
+    throw new TypeError("setupProjectStoragePicker requires a complete modals deps bag (refreshProjectStorageSuggestions)");
+  }
+  const input = document.getElementById("project-storage");
+  if (!input || input.dataset.pickerWired) return;
+  input.dataset.pickerWired = "1";
+  input.addEventListener("input", () => {
+    clearTimeout(projectStorageBrowseT);
+    projectStorageBrowseT = setTimeout(deps.refreshProjectStorageSuggestions, 180);
+  });
+  markProjectStorageExists(null);
+}
+function markProjectStorageExists(state) {
+  const mark = document.getElementById("project-storage-mark");
+  if (!mark) return;
+  if (state === null) {
+    mark.textContent = "";
+    return;
+  }
+  if (state) {
+    mark.textContent = "\u2713 existe";
+    mark.style.color = "var(--success,#059669)";
+  } else {
+    mark.textContent = "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.";
+    mark.style.color = "var(--error,#ef4444)";
+  }
+}
+function showServerShareModal(deps) {
+  deps = resolveDeps4(deps);
+  if (typeof deps.trapFocus !== "function") {
+    throw new TypeError("showServerShareModal requires a complete modals deps bag (trapFocus)");
+  }
+  const modal = document.getElementById("server-share-modal");
+  if (!modal) return;
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  const optIn = document.getElementById("server-share-optin");
+  const cta = document.getElementById("server-share-generate");
+  const output = document.getElementById("server-share-output");
+  const copyBtn = document.getElementById("server-share-copy");
+  const link = document.getElementById("server-share-link");
+  if (optIn) optIn.checked = false;
+  if (cta) cta.disabled = true;
+  if (output) output.style.display = "none";
+  if (copyBtn) copyBtn.style.display = "none";
+  if (link) link.value = "";
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+}
+async function showInviteToProjectModal(deps) {
+  deps = resolveDeps4(deps);
+  if (typeof deps.getCurrentProject !== "function" || typeof deps.resetInviteKnownMember !== "function" || typeof deps.trapFocus !== "function") {
+    throw new TypeError("showInviteToProjectModal requires a complete modals deps bag (getCurrentProject, resetInviteKnownMember, trapFocus)");
+  }
+  if (!deps.getCurrentProject()) return;
+  deps.resetInviteKnownMember();
+  document.getElementById("invite-folder").value = "/";
+  const modal = document.getElementById("invite-project-modal");
+  const trigger = document.activeElement;
+  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
+  modal.classList.add("active");
+  deps.trapFocus(modal);
+}
+function renderInviteLinkModal(invite, deps) {
+  deps = resolveDeps4(deps);
+  if (typeof deps.trapFocus !== "function") {
+    throw new TypeError("renderInviteLinkModal requires a complete modals deps bag (trapFocus)");
+  }
+  document.getElementById("invite-link-title").textContent = "Invitaci\xF3n Creada";
+  document.getElementById("invite-link-msg").textContent = "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.";
+  const inviteLinkEl = document.getElementById("invite-link-url");
+  const token = invite.token;
+  const url = invite.custodian_url || invite.server_url;
+  inviteLinkEl.value = url ? `${url}/join?join_token=${encodeURIComponent(token)}` : token;
+  const inviteModal = document.getElementById("invite-link-modal");
+  const inviteTrigger = document.activeElement;
+  if (inviteTrigger && inviteTrigger.id && inviteModal) {
+    const c = inviteModal.querySelector(".modal-content");
+    if (c) c.dataset.triggerId = inviteTrigger.id;
+  }
+  if (inviteModal) {
+    inviteModal.classList.add("active");
+    deps.trapFocus(inviteModal);
+  }
+}
+var RemotePurgeModal2 = {
+  _resolve: null,
+  _overlay: null,
+  _deps: null,
+  show(projectName, localPath, rows, deps) {
+    deps = resolveDeps4(deps);
+    if (typeof deps.trapFocus !== "function" || typeof deps.releaseFocusTrap !== "function" || typeof deps.escapeHtml !== "function") {
+      throw new TypeError("RemotePurgeModal.show requires a complete modals deps bag (trapFocus, releaseFocusTrap, escapeHtml)");
+    }
+    return new Promise((resolve) => {
+      if (this._overlay) this._dismiss(null);
+      this._deps = deps;
+      this._resolve = resolve;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal";
+      this._overlay.style.zIndex = "200";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "purge-title");
+      const details = [];
+      if (rows) {
+        if (rows.incoming_changes) details.push(rows.incoming_changes + " cambio(s) entrante(s)");
+        if (rows.local_backups) details.push(rows.local_backups + " copia(s) de seguridad");
+        if (rows.trash_items) details.push(rows.trash_items + " elemento(s) en la papelera");
+        if (rows.pending_changes) details.push(rows.pending_changes + " cambio(s) pendiente(s) de enviar");
+      }
+      const content = document.createElement("div");
+      content.className = "modal-content";
+      content.innerHTML = `
+                <h3 id="purge-title">Quitar "${deps.escapeHtml(projectName || "proyecto remoto")}"</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">
+                    Se eliminar\xE1 todo el estado interno del proyecto${details.length ? ": " + deps.escapeHtml(details.join(", ")) : ""}.
+                    Tambi\xE9n se borrar\xE1n las carpetas internas .espejosync y .pending.
+                </p>
+                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">Carpeta local:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ""}
+                <div class="modal-actions" style="flex-direction:column;gap:var(--space-2);align-items:stretch;">
+                    <button class="btn btn-secondary" data-scope="workspace">Quitar y conservar mis archivos</button>
+                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">Quitar y apartar tambi\xE9n la carpeta</button>` : ""}
+                    <button class="btn btn-secondary" data-scope="">Cancelar</button>
+                </div>
+                ${localPath ? '<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">La carpeta no se borra: se renombra junto a s\xED misma para que puedas recuperarla si te has equivocado.</p>' : ""}
+            `;
+      this._overlay.appendChild(content);
+      this._overlay.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-scope]");
+        if (btn) {
+          this._dismiss(btn.dataset.scope || null);
+          return;
+        }
+        if (e.target === this._overlay) this._dismiss(null);
+      });
+      this._overlay.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") this._dismiss(null);
+      });
+      document.body.appendChild(this._overlay);
+      requestAnimationFrame(() => {
+        if (this._overlay) this._overlay.classList.add("active");
+      });
+      const first = this._overlay.querySelector("[data-scope]");
+      if (first) first.focus();
+      deps.trapFocus(this._overlay);
+    });
+  },
+  _dismiss(scope) {
+    if (!this._overlay && !this._resolve) return;
+    const releaseFocusTrap4 = this._deps && this._deps.releaseFocusTrap;
+    if (typeof releaseFocusTrap4 !== "function") {
+      throw new TypeError("RemotePurgeModal._dismiss requires a complete modals deps bag (releaseFocusTrap)");
+    }
+    const resolve = this._resolve;
+    if (this._overlay) {
+      releaseFocusTrap4(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    this._resolve = null;
+    if (resolve) resolve(scope);
+  }
+};
+var projectStorageBrowseCtl = null;
+async function refreshProjectStorageSuggestions() {
+  const input = document.getElementById("project-storage");
+  const list = document.getElementById("project-storage-list");
+  if (!input || !list) return;
+  const value = input.value;
+  if (projectStorageBrowseCtl) projectStorageBrowseCtl.abort();
+  projectStorageBrowseCtl = new AbortController();
+  try {
+    const resp = await apiRaw("/api/browse?current=" + encodeURIComponent(value), { signal: projectStorageBrowseCtl.signal });
+    if (!resp.ok) {
+      markProjectStorageExists(false);
+      return;
+    }
+    const data = await resp.json();
+    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
+    markProjectStorageExists(!!data.exists);
+  } catch (e) {
+    if (e && e.name === "AbortError") return;
+    markProjectStorageExists(false);
+  }
+}
+
+// web/static/features/sync/transfer-panel.js
+var STATUS_LABELS = {
+  subiendo: "subiendo",
+  bajando: "bajando",
+  reintentando: "reintentando",
+  iniciando: "iniciando",
+  completado: "completado",
+  fallido: "fallido",
+  // Estados terminales o sin bytes en vuelo: nunca se renderizan como
+  // transferencia activa (subiendo/bajando). `parked`/`applied` no son
+  // `completado`/`fallido` y no se confunden con ellos (INV-12).
+  parked: "parked",
+  applied: "applied",
+  rejected: "rejected",
+  expired: "expired",
+  dismissed: "dismissed",
+  idle: "idle",
+  neutral: "sin estado"
+};
+var NEUTRAL_SPEED = "\u2014";
+var PUSH_PHASE = "push";
+var PULL_PHASE = "pull";
+var FALLBACK_CAUSE = "No se pudo completar la transferencia.";
+var CAUSE_MAX_LENGTH = 120;
+var dismissed = /* @__PURE__ */ new Set();
+function toFiniteNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+function safeProjectName(raw, rpId) {
+  let name = typeof raw === "string" ? raw.trim() : "";
+  const fallback = "Proyecto " + rpId;
+  if (!name) return fallback;
+  const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
+  let pathStart = -1;
+  if (driveMatch && typeof driveMatch.index === "number") pathStart = driveMatch.index;
+  const uncIndex = name.indexOf("\\\\");
+  if (pathStart < 0 && uncIndex >= 0) pathStart = uncIndex;
+  if (pathStart < 0 && name.startsWith("/")) pathStart = 0;
+  if (pathStart < 0) return name;
+  let rest = name.slice(pathStart);
+  rest = rest.replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "");
+  let trimmed = rest.trim();
+  if (/^[a-zA-Z]:[\\/]$/.test(trimmed)) return fallback;
+  if (trimmed === "/" || trimmed === "\\") return fallback;
+  if (trimmed === "\\\\") return fallback;
+  let trimmedRest = trimmed.replace(/[\\/]+$/, "");
+  if (!trimmedRest || /^[a-zA-Z]:$/.test(trimmedRest)) return fallback;
+  const lastSeparator = Math.max(trimmedRest.lastIndexOf("/"), trimmedRest.lastIndexOf("\\"));
+  let last = lastSeparator >= 0 ? trimmedRest.slice(lastSeparator + 1) : trimmedRest;
+  last = last.trim().replace(/\s*<\/[a-zA-Z][a-zA-Z0-9:-]*>\s*$/, "").trim();
+  if (!last) {
+    const withoutTrailing = rest.trim();
+    const sep = Math.max(withoutTrailing.lastIndexOf("/"), withoutTrailing.lastIndexOf("\\"));
+    last = (sep >= 0 ? withoutTrailing.slice(0, sep) : withoutTrailing).trim();
+    const previousSep = Math.max(last.lastIndexOf("/"), last.lastIndexOf("\\"));
+    last = previousSep >= 0 ? last.slice(previousSep + 1) : last;
+  }
+  last = last.trim();
+  return last || fallback;
+}
+function findProject(rpKey, projects2) {
+  const list = Array.isArray(projects2) ? projects2 : [];
+  for (const p of list) {
+    if (!p) continue;
+    if (String(p.id) === rpKey) return p;
+    if (p.project_id != null && String(p.project_id) === rpKey) return p;
+  }
+  return null;
+}
+function projectNameFor(rpKey, projects2) {
+  const p = findProject(rpKey, projects2);
+  if (!p) return "Proyecto " + rpKey;
+  return safeProjectName(p.project_name || p.name, rpKey);
+}
+function idIsDismissed(rpKey, rpId, dismissedSet) {
+  if (!dismissedSet) return false;
+  const has = typeof dismissedSet.has === "function" ? dismissedSet.has.bind(dismissedSet) : null;
+  if (!has) return false;
+  return has(rpKey) || has(rpId) || has(String(rpKey));
+}
+function result(status, cause = "") {
+  return { status, cause: typeof cause === "string" ? cause : String(cause || "") };
+}
+function activityList(activity) {
+  return Array.isArray(activity) ? activity.filter(Boolean) : [];
+}
+function activityType(entry) {
+  const raw = entry?.action ?? entry?.type ?? "";
+  return typeof raw === "string" ? raw : String(raw || "");
+}
+function detailsText(entryOrDetails) {
+  const raw = typeof entryOrDetails === "object" && entryOrDetails !== null ? entryOrDetails.details ?? entryOrDetails.detail ?? entryOrDetails.message ?? "" : entryOrDetails;
+  if (raw == null) return "";
+  if (typeof raw === "string") return raw;
+  if (typeof raw === "number" || typeof raw === "boolean") return String(raw);
+  return "";
+}
+function createdAtMs(entry) {
+  const raw = entry?.created_at ?? entry?.createdAt ?? entry?.created ?? entry?.timestamp ?? "";
+  if (raw == null || raw === "") return 0;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  const ms = Date.parse(String(raw));
+  return Number.isFinite(ms) ? ms : 0;
+}
+function latestMatching(activity, types) {
+  let best = null;
+  let bestAt = -1;
+  for (const entry of activityList(activity)) {
+    if (!types.includes(activityType(entry))) continue;
+    const at = createdAtMs(entry);
+    if (!best || at >= bestAt) {
+      best = entry;
+      bestAt = at;
+    }
+  }
+  return best;
+}
+function errorText(value) {
+  if (!value) return "";
+  if (value === true) return "";
+  if (typeof value === "string") return value;
+  if (value instanceof Error) return value.message || "";
+  if (typeof value === "object") {
+    const raw = value.message ?? value.error ?? value.details ?? value.cause ?? "";
+    if (typeof raw === "string") return raw;
+    if (raw instanceof Error) return raw.message || "";
+    return "";
+  }
+  return String(value);
+}
+function actionResultError(actionResult) {
+  if (!actionResult || typeof actionResult !== "object" || !actionResult.error) return "";
+  if (actionResult.error === true) {
+    return errorText(actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "");
+  }
+  return errorText(actionResult.error);
+}
+function hasPositiveAck(actionResult, numeric2xxMeansCompletion = false) {
+  if (actionResult === true) return true;
+  if (!actionResult || typeof actionResult !== "object") return false;
+  if (actionResult.error) return false;
+  if (actionResult.ok === true) return true;
+  if (actionResult.success === true) return true;
+  if (actionResult.ack === true) return true;
+  if (actionResult.acknowledged === true) return true;
+  if (!numeric2xxMeansCompletion) return false;
+  const httpStatus = Number(
+    actionResult.status ?? actionResult.statusCode ?? actionResult.httpStatus ?? actionResult.responseStatus ?? 0
+  );
+  return Number.isFinite(httpStatus) && httpStatus >= 200 && httpStatus < 300;
+}
+function resultAtMs(actionResult) {
+  if (!actionResult || typeof actionResult !== "object") return null;
+  const at = createdAtMs(actionResult);
+  return at > 0 ? at : null;
+}
+function successTypes(phase) {
+  const names = phaseNames(phase);
+  return names ? names.success : [];
+}
+function latestFailure(activity, phase) {
+  if (phase) {
+    const names = phaseNames(phase);
+    if (!names) return null;
+    return latestMatching(activity, [names.failed]);
+  }
+  return latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
+}
+function latestSuccessAtMs(activity, phase) {
+  let best = null;
+  for (const type of successTypes(phase)) {
+    const entry = latestMatching(activity, [type]);
+    if (!entry) continue;
+    const at = createdAtMs(entry);
+    if (best === null || at > best) best = at;
+  }
+  return best;
+}
+function hasContradictingFailure(activity, phase, evidenceAtMs) {
+  const failed = latestFailure(activity, phase);
+  if (!failed) return false;
+  const failedAt = createdAtMs(failed);
+  const evidenceAt = evidenceAtMs ?? -1;
+  return failedAt > evidenceAt;
+}
+var KNOWN_ABBREVIATIONS = /* @__PURE__ */ new Set([
+  "etc",
+  "ej",
+  "p.ej",
+  "pej",
+  "p",
+  "sr",
+  "sra",
+  "srta",
+  "dr",
+  "dra",
+  "vs",
+  "cf",
+  "i.e",
+  "e.g",
+  "pag",
+  "p\xE1g",
+  "n\xFAm",
+  "num",
+  "art",
+  "vol",
+  "cap",
+  "fig",
+  "tel",
+  "aprox",
+  "no",
+  "sig",
+  "ant",
+  "izq",
+  "der"
+]);
+function tokenBeforePeriod(text, index) {
+  const before = text.slice(0, index);
+  const match = before.match(/([\p{L}\p{N}_.-]+)$/u);
+  return match ? match[1].toLowerCase() : "";
+}
+function canEndSentence(text, index, punctuation) {
+  const next = text[index + 1];
+  if (next !== void 0 && !/\s/.test(next)) return false;
+  if (punctuation !== ".") return true;
+  const token = tokenBeforePeriod(text, index);
+  if (KNOWN_ABBREVIATIONS.has(token)) return false;
+  if (KNOWN_ABBREVIATIONS.has(token.replace(/^\.+/, ""))) return false;
+  if (KNOWN_ABBREVIATIONS.has(token.replace(/\.+$/, ""))) return false;
+  return true;
+}
+function firstSentenceBoundary(text) {
+  for (let i = 0; i < text.length; i++) {
+    const punctuation = text[i];
+    if (punctuation !== "." && punctuation !== "!" && punctuation !== "?") continue;
+    if (!canEndSentence(text, i, punctuation)) continue;
+    return i + 1;
+  }
+  return -1;
+}
+function shortCause(raw, fallback = FALLBACK_CAUSE) {
+  let text = typeof raw === "string" ? raw : detailsText(raw);
+  if (!text && raw && typeof raw === "object") text = errorText(raw);
+  if (!text || !text.trim()) return fallback;
+  let phrase = text.replace(/\s+/g, " ").trim();
+  phrase = phrase.replace(
+    /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
+    ""
+  );
+  phrase = phrase.trim();
+  if (!phrase) return fallback;
+  const boundary = firstSentenceBoundary(phrase);
+  if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
+  if (!phrase) return fallback;
+  if (phrase.length > CAUSE_MAX_LENGTH) {
+    let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
+    const lastSpace = clipped.lastIndexOf(" ");
+    if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
+    phrase = clipped.trimEnd() + "\u2026";
+  }
+  return phrase || fallback;
+}
+function phaseNames(phase) {
+  if (phase === PUSH_PHASE) {
+    return {
+      started: "sync_push_started",
+      failed: "sync_push_failed",
+      success: ["sync_push_received", "sync_push_success", "sync_push_completed"]
+    };
+  }
+  if (phase === PULL_PHASE) {
+    return {
+      started: "sync_pull_started",
+      failed: "sync_pull_failed",
+      success: ["sync_pull_received", "sync_pull_success", "sync_pull_completed"]
+    };
+  }
+  return null;
+}
+function hasStartedSuccessEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return false;
+  const started = latestMatching(activity, [names.started]);
+  const success = latestMatching(activity, names.success);
+  if (!started || !success) return false;
+  return createdAtMs(success) > createdAtMs(started);
+}
+function reintentandoEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return null;
+  const started = latestMatching(activity, [names.started]);
+  const failed = latestMatching(activity, [names.failed]);
+  if (!started || !failed) return null;
+  if (!(createdAtMs(started) > createdAtMs(failed))) return null;
+  return { started, failed, cause: shortCause(detailsText(failed)) };
+}
+function failedEvidence(activity, phase) {
+  const names = phaseNames(phase);
+  if (!names) return null;
+  const failed = latestMatching(activity, [names.failed]);
+  if (!failed) return null;
+  const started = latestMatching(activity, [names.started]);
+  const startedAt = started ? createdAtMs(started) : -1;
+  const failedAt = createdAtMs(failed);
+  if (started && startedAt > failedAt) return null;
+  const success = latestMatching(activity, names.success);
+  if (success && createdAtMs(success) > failedAt) return null;
+  return { failed, cause: shortCause(detailsText(failed)) };
+}
+function activityForRp(activity, rpKey, projectName) {
+  if (!activity) return [];
+  const key = String(rpKey);
+  if (Array.isArray(activity)) {
+    const list = activity.filter(Boolean);
+    if (list.length === 0) return [];
+    const explicitlyScoped = list.filter((entry) => hasExplicitRpMatch(entry, key));
+    if (explicitlyScoped.length > 0) return explicitlyScoped;
+    const hasScopeFields = list.some((entry) => hasAnyScopeField(entry));
+    if (!hasScopeFields) return list;
+    if (!projectName) return [];
+    return list.filter((entry) => {
+      if (typeof entry.path === "string" && entry.path.length > 0) return entry.path === projectName;
+      if (typeof entry.project_name === "string" && entry.project_name.length > 0) return entry.project_name === projectName;
+      return false;
+    });
+  }
+  if (typeof activity === "object") {
+    const scoped = activity[key] ?? activity[rpKey];
+    return Array.isArray(scoped) ? scoped.filter(Boolean) : [];
+  }
+  return [];
+}
+function hasExplicitRpMatch(entry, key) {
+  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of fields) {
+    const value = entry?.[field];
+    if (value != null && String(value) === key) return true;
+  }
+  return false;
+}
+function hasAnyScopeField(entry) {
+  if (!entry) return false;
+  const fields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of fields) {
+    if (entry[field] != null) return true;
+  }
+  return Boolean(entry.path || entry.project_name);
+}
+function resolveRowStatus(status, activity, actionResult) {
+  if (status === "subiendo") return result("subiendo");
+  if (status === "bajando") return result("bajando");
+  if (status === "reintentando") {
+    return result("reintentando", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+  }
+  if (status === "completado") return result("completado");
+  if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+  if (status === "neutral") return result("neutral");
+  if (status === "iniciando") return result("iniciando");
+  if (status === "parked") return result("parked");
+  if (status === "applied") return result("applied");
+  if (status === "rejected") return result("rejected");
+  if (status === "expired") return result("expired");
+  if (status === "dismissed") return result("dismissed");
+  if (status === "idle") return result("idle");
+  const st = status && typeof status === "object" ? status : { phase: status };
+  const phase = st.phase;
+  const phaseSupported2 = phase === PUSH_PHASE || phase === PULL_PHASE;
+  const phaseExplicitlyUnsupported = phase != null && phase !== "" && !phaseSupported2;
+  const relevantActivity = activityList(activity);
+  const TERMINAL_STATUSES = /* @__PURE__ */ new Set([
+    "iniciando",
+    "parked",
+    "applied",
+    "rejected",
+    "expired",
+    "dismissed",
+    "idle"
+  ]);
+  if (typeof st.status === "string" && TERMINAL_STATUSES.has(st.status)) return result(st.status);
+  if (phaseExplicitlyUnsupported) return result("neutral");
+  if (st.active === true) {
+    if (!phaseSupported2) return result("neutral");
+    const retry = reintentandoEvidence(relevantActivity, phase);
+    if (retry) return result("reintentando", retry.cause);
+    const failed = failedEvidence(relevantActivity, phase);
+    if (failed) return result("fallido", failed.cause);
+    return result(phase === PUSH_PHASE ? "subiendo" : "bajando");
+  }
+  if (st.active === false) {
+    const phaseForEvidence = phaseSupported2 ? phase : null;
+    const resultPositiveAck = hasPositiveAck(
+      actionResult,
+      Boolean(actionResult && typeof actionResult === "object" && actionResult.numeric2xxMeansCompletion === true)
+    );
+    const ackAtMs = resultAtMs(actionResult);
+    const successAtMs = phaseForEvidence ? latestSuccessAtMs(relevantActivity, phaseForEvidence) : null;
+    if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
+      return result("completado");
+    }
+    if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
+      if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
+        return result("completado");
+      }
+    }
+    if (phaseForEvidence) {
+      const retry = reintentandoEvidence(relevantActivity, phaseForEvidence);
+      if (retry) return result("reintentando", retry.cause);
+      const failed = failedEvidence(relevantActivity, phaseForEvidence);
+      if (failed) return result("fallido", failed.cause);
+    } else {
+      const failed = latestFailureAnyPhase(relevantActivity);
+      if (failed) return result("fallido", failed.cause);
+    }
+    return result("fallido", transferFailureCause(st, actionResult));
+  }
+  if (actionResult && actionResult.error && st.active !== false) {
+    return result("fallido", transferFailureCause(st, actionResult));
+  }
+  return result("neutral");
+}
+function actionResultCause(actionResult) {
+  if (!actionResult || typeof actionResult !== "object") return FALLBACK_CAUSE;
+  const raw = actionResultError(actionResult) || actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "";
+  return shortCause(raw, FALLBACK_CAUSE);
+}
+function statusPayloadCause(status) {
+  if (!status || typeof status !== "object") return "";
+  const raw = status.cause ?? status.error ?? status.message ?? status.reason ?? status.detail ?? status.details ?? "";
+  if (typeof raw === "boolean" || typeof raw === "number") return "";
+  return shortCause(raw, "");
+}
+function transferFailureCause(status, actionResult) {
+  return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
+}
+function latestFailureAnyPhase(activity) {
+  const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
+  if (!failed) return null;
+  return { failed, cause: shortCause(detailsText(failed)) };
+}
+function buildTransferRows(state, projects2, activity, dismissedSet) {
+  const source = state && typeof state === "object" ? state : {};
+  const rows = [];
+  const hidden = dismissedSet === void 0 ? dismissed : dismissedSet;
+  for (const [rpKey, st] of Object.entries(source)) {
+    if (!st) continue;
+    if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
+    const parsed = parseTransferStoreKey(rpKey);
+    const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
+    const src = parsed.source || st.source || "";
+    const dirRaw = parsed.direction || st.direction || "";
+    const sessionID = parsed.session_id || st.session_id || "";
+    let phase = st.phase;
+    if (!phase && dirRaw === "upload") phase = PUSH_PHASE;
+    else if (!phase && dirRaw === "download") phase = PULL_PHASE;
+    let direction = "neutral";
+    if (phase === PUSH_PHASE || dirRaw === "push" || dirRaw === "upload") direction = "subiendo";
+    else if (phase === PULL_PHASE || dirRaw === "pull" || dirRaw === "download") direction = "bajando";
+    const bytes = toFiniteNumber(st.bytes);
+    const total = toFiniteNumber(st.total);
+    const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
+    const name = st.project_name || projectNameFor(parsed.rpId, projects2) || "";
+    const scopedActivity = activityForRp(activity, parsed.rpId, name);
+    const actionResult = st.actionResult || st.action_result || null;
+    const resolved = resolveRowStatus(st, scopedActivity, actionResult);
+    if (st.active === false && resolved.status === "completado") {
+    }
+    const renderedStatus = resolved.status;
+    const renderedCause = resolved.cause;
+    const isActive = st.active === true;
+    const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
+      "parked",
+      "applied",
+      "rejected",
+      "expired",
+      "completado",
+      "fallido",
+      "dismissed",
+      "idle"
+    ]);
+    const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
+    rows.push({
+      id: rpKey,
+      rpId,
+      name,
+      source: src,
+      direction,
+      // 'subiendo' | 'bajando' | 'neutral'; dirección cruda en session metadata no se inventa
+      session_id: sessionID,
+      transport: st.transport || "",
+      project_name: name,
+      origin: st.origin || "",
+      destination: st.destination || "",
+      server: st.server || "",
+      kind: st.kind || "",
+      staged: Boolean(st.staged),
+      parked: Boolean(st.parked),
+      real_ack: Boolean(st.real_ack),
+      bytes,
+      total,
+      pct,
+      speed: activeByteTransfer ? sampleTransferSpeed(rpKey, st) : NEUTRAL_SPEED,
+      status: renderedStatus,
+      cause: renderedCause,
+      phase: phaseSupported(phase) ? phase : null,
+      active: isActive
+    });
+  }
+  return rows;
+}
+function phaseSupported(phase) {
+  return phase === PUSH_PHASE || phase === PULL_PHASE;
+}
+function parseTransferStoreKey(key) {
+  const parts = String(key).split("|");
+  return {
+    rpId: parts[0],
+    source: parts[1] || "",
+    direction: parts[2] || "",
+    session_id: parts[3] || ""
+  };
+}
+function sourceDisplayLabel(source) {
+  const labels = {
+    server_push: "servidor",
+    bridge: "bridge",
+    sync: "sync",
+    inbox: "bandeja",
+    upload: "carga",
+    download: "descarga"
+  };
+  return labels[source] || source;
+}
+function formatSpeed(current, previous, nowMs) {
+  void nowMs;
+  if (!current || !previous || typeof current !== "object" || typeof previous !== "object") {
+    return NEUTRAL_SPEED;
+  }
+  const currentBytes = finiteNumberOrNull(current.bytes);
+  const previousBytes = finiteNumberOrNull(previous.bytes);
+  if (currentBytes === null || previousBytes === null) return NEUTRAL_SPEED;
+  const currentUpdatedMs = sampleUpdatedMs(current);
+  const previousUpdatedMs = sampleUpdatedMs(previous);
+  if (currentUpdatedMs === null || previousUpdatedMs === null) return NEUTRAL_SPEED;
+  const dtMs = currentUpdatedMs - previousUpdatedMs;
+  const deltaBytes = currentBytes - previousBytes;
+  if (!Number.isFinite(dtMs) || !Number.isFinite(deltaBytes)) return NEUTRAL_SPEED;
+  if (dtMs <= 0 || deltaBytes < 0) return NEUTRAL_SPEED;
+  if (samplePhase(current) !== samplePhase(previous)) return NEUTRAL_SPEED;
+  if (sampleStarted(current) !== sampleStarted(previous)) return NEUTRAL_SPEED;
+  const rateBytesPerSecond = deltaBytes / (dtMs / 1e3);
+  if (!Number.isFinite(rateBytesPerSecond) || rateBytesPerSecond < 0) return NEUTRAL_SPEED;
+  return formatSpeedBytes(rateBytesPerSecond) + "/s";
+}
+var speedSamples = /* @__PURE__ */ new Map();
+function sampleTransferSpeed(rpId, currentStatus) {
+  const key = String(rpId);
+  const current = speedSampleFromStatus(currentStatus);
+  if (!current) {
+    speedSamples.delete(key);
+    return NEUTRAL_SPEED;
+  }
+  const previous = speedSamples.get(key) || null;
+  if (previous && current.updatedMs === previous.updatedMs && current.bytes === previous.bytes && current.phase === previous.phase && current.started === previous.started) {
+    return previous.speed || NEUTRAL_SPEED;
+  }
+  const resetConditions = Boolean(previous && (current.updatedMs - previous.updatedMs < 0 || current.bytes - previous.bytes < 0 || current.phase !== previous.phase || current.started !== previous.started));
+  if (resetConditions) speedSamples.delete(key);
+  const speed = formatSpeed(current, previous, void 0);
+  speedSamples.set(key, { ...current, speed });
+  return speed;
+}
+function speedSampleFromStatus(status) {
+  if (!status || typeof status !== "object") return null;
+  const bytes = finiteNumberOrNull(status.bytes);
+  const updatedMs = sampleUpdatedMs(status);
+  if (bytes === null || updatedMs === null) return null;
+  return {
+    bytes,
+    updatedMs,
+    phase: samplePhase(status),
+    started: sampleStarted(status),
+    speed: NEUTRAL_SPEED
+  };
+}
+function finiteNumberOrNull(value) {
+  if (value == null || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+function sampleUpdatedMs(sample) {
+  if (!sample || typeof sample !== "object") return null;
+  const explicit = sample.updatedMs ?? sample.updated_ms ?? sample.updatedAtMs ?? sample.updated_at_ms;
+  if (explicit != null && explicit !== "") {
+    const explicitNumber = Number(explicit);
+    if (Number.isFinite(explicitNumber)) return explicitNumber;
+  }
+  const raw = sample.updatedMs ?? sample.updated ?? sample.updated_at ?? sample.updatedAt;
+  if (raw == null || raw === "") return null;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const text = String(raw).trim();
+  if (!text) return null;
+  if (/^[+-]?(?:\d+|\d*\.\d+)$/.test(text)) {
+    const numeric = Number(text);
+    return Number.isFinite(numeric) ? numeric : null;
+  }
+  const parsed = Date.parse(text);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+function samplePhase(sample) {
+  return sample && sample.phase != null ? String(sample.phase) : "";
+}
+function sampleStarted(sample) {
+  if (!sample || typeof sample !== "object") return "";
+  const raw = sample.started ?? sample.started_at ?? sample.startedAt ?? sample.startedMs ?? "";
+  if (raw == null || raw === "") return "";
+  return String(raw);
+}
+function formatSpeedBytes(bytesPerSecond) {
+  if (bytesPerSecond === 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB", "TB"];
+  let i = Math.floor(Math.log(bytesPerSecond) / Math.log(k));
+  if (!Number.isFinite(i)) i = 0;
+  i = Math.max(0, Math.min(i, sizes.length - 1));
+  const scaled = bytesPerSecond / Math.pow(k, i);
+  const value = parseFloat(scaled.toFixed(2));
+  if (value === 0 && scaled > 0) return "< 1 B";
+  return value + " " + sizes[i];
+}
+function _resetTransferPanelForTests() {
+  dismissed.clear();
+  speedSamples.clear();
+}
+
+// web/static/features/sync/transfer-panel-actions.js
+function setTransferProjectsCache(projects2) {
+  transferProjectsCache = Array.isArray(projects2) ? projects2 : [];
+}
+async function queryTransferStatus(kind, id) {
+  try {
+    const resp = await apiRaw(`/api/remote-projects/${kind}/status?id=${id}`);
+    if (!resp.ok) return { ok: false, active: false, status: {} };
+    const st = await resp.json();
+    return { ok: true, active: st && st.active === true, status: st || {} };
+  } catch (_) {
+    return { ok: false, active: false, status: {} };
+  }
+}
+function resetTransferAttempt(id) {
+  const key = String(id);
+  transferActionResults[key] = null;
+  transferActivityCache[key] = [];
+  transferActivityLoaded.delete(key);
+}
+function hasCachedTransferConclusion(list) {
+  const entries = Array.isArray(list) ? list.filter(Boolean) : [];
+  return entries.some((entry) => {
+    const type = transferActivityType(entry);
+    return /^sync_(push|pull)_(failed|received|success|completed)$/.test(type);
+  });
+}
+var transferStore = {
+  state: {},
+  // { [rpId]: status payload from /api/remote-projects/push/status }
+  subscribers: [],
+  timer: null,
+  skipTicks: 0,
+  // error backoff: ticks to skip before retrying
+  errorStreak: 0,
+  completionCallbacks: {},
+  // { [id]: [fn,...] } run once when a transfer goes inactive
+  subscribe(fn) {
+    if (typeof fn === "function" && !this.subscribers.includes(fn)) this.subscribers.push(fn);
+  },
+  // Register a one-shot callback fired when `id` reports `active:false`.
+  // No second timer; piggybacks on the single shared poll.
+  onCompleteOnce(id, fn) {
+    if (typeof fn !== "function") return;
+    const key = String(id);
+    if (!this.completionCallbacks[key]) this.completionCallbacks[key] = [];
+    this.completionCallbacks[key].push(fn);
+  },
+  flushCompletion(id) {
+    const key = String(id);
+    const callbacks = this.completionCallbacks[key] || [];
+    delete this.completionCallbacks[key];
+    for (const fn of callbacks) {
+      try {
+        Promise.resolve(fn()).catch(() => {
+        });
+      } catch (_) {
+      }
+    }
+  },
+  // Canonical store key: legacy String(rpId) by default; when the backend
+  // emits detailed source/direction/session_id, key by those so one row per
+  // transfer coexists with the legacy rpId row.
+  transferStoreKey(id, source, direction, sessionID) {
+    const rpKey = String(id);
+    if (!source && !direction && !sessionID) return rpKey;
+    return `${rpKey}|${source || ""}|${direction || ""}|${sessionID || ""}`;
+  },
+  startPolling(id, phase, source, direction, sessionID) {
+    const key = this.transferStoreKey(id, source, direction, sessionID);
+    const prev = this.state[key] || {};
+    const startingNewAttempt = !this.state[key] || prev.active === false;
+    if (startingNewAttempt) resetTransferAttempt(key);
+    if (startingNewAttempt) {
+      const entry = {
+        ...prev,
+        active: true,
+        idle: false,
+        phase: phase || (prev.phase === "push" || prev.phase === "pull" ? prev.phase : null),
+        initial: true,
+        sawActive: false,
+        startedAt: Date.now(),
+        rpId: id
+      };
+      if (source) entry.source = source;
+      if (direction) entry.direction = direction;
+      if (sessionID) entry.session_id = sessionID;
+      this.state[key] = entry;
+    } else if (phase && prev.phase !== phase) {
+      this.state[key] = { ...prev, phase };
+    }
+    if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
+  },
+  stopPolling(id) {
+    delete this.completionCallbacks[String(id)];
+    this.maybeStop();
+  },
+  // 24.5-GAP: "eliminar descargas completadas" removes the row AND its
+  // in-memory status so no later poll can resurrect it. No file is touched
+  // and no endpoint is called; this is UI/state hygiene only (INV-18).
+  clear(id) {
+    const key = String(id);
+    delete this.state[id];
+    delete this.completionCallbacks[key];
+    if (typeof resetTransferAttempt === "function") resetTransferAttempt(key);
+    if (typeof transferActionResults === "object" && transferActionResults) delete transferActionResults[key];
+    if (typeof transferActivityCache === "object" && transferActivityCache) delete transferActivityCache[key];
+    if (typeof transferActivityLoaded === "object" && transferActivityLoaded) transferActivityLoaded.delete(key);
+    this.maybeStop();
+  },
+  hasPollingWork() {
+    return Object.values(this.state).some((st) => st && st.active !== false);
+  },
+  maybeStop() {
+    if (this.timer && !this.hasPollingWork()) {
+      clearInterval(this.timer);
+      this.timer = null;
+      this.skipTicks = 0;
+      this.errorStreak = 0;
+    }
+  },
+  publish() {
+    this.subscribers.forEach((fn) => fn(this.state));
+  },
+  async tick() {
+    if (this.skipTicks > 0) {
+      this.skipTicks--;
+      return;
+    }
+    const ids = Object.keys(this.state).filter((id) => this.state[id] && this.state[id].active !== false);
+    if (ids.length === 0) {
+      this.maybeStop();
+      return;
+    }
+    let hadError = false;
+    for (const id of ids) {
+      const key = String(id);
+      const prev = this.state[id] || {};
+      const [push, pull] = await Promise.all([
+        queryTransferStatus("push", id),
+        queryTransferStatus("pull", id)
+      ]);
+      if (!push.ok || !pull.ok) {
+        hadError = true;
+        continue;
+      }
+      this.errorStreak = 0;
+      let activeStatus = null;
+      if (push.active) activeStatus = push.status;
+      else if (pull.active) activeStatus = pull.status;
+      if (activeStatus) {
+        transferActionResults[key] = null;
+        this.state[id] = { ...activeStatus, active: true, sawActive: true, initial: false };
+        if (transferActivityLoaded.has(key) && hasCachedTransferConclusion(transferActivityCache[key] || [])) {
+          await ensureTransferActivity(id, true);
+        }
+        continue;
+      }
+      this.state[id] = { ...prev, active: false };
+      const activityForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+      const actionResult = transferActionResults[key] || null;
+      let resolved;
+      try {
+        resolved = resolveRowStatus(this.state[id], activityForId, actionResult);
+      } catch (_) {
+        resolved = { status: "fallido", cause: transferFailureCause(this.state[id], actionResult) };
+      }
+      if (resolved.status === "fallido" || resolved.status === "reintentando" || Boolean(transferActionResults[key])) {
+        await ensureTransferActivity(id, transferActivityLoaded.has(key));
+      }
+      const currentPhase = this.state[id] && this.state[id].phase;
+      if (currentPhase !== "push" && currentPhase !== "pull") {
+        const inferredPhase = inferTransferPhaseFromActivity(transferActivityCache[key] || []);
+        if (inferredPhase) this.state[id] = { ...this.state[id], phase: inferredPhase };
+      }
+      let relevantActivity = (transferActivityCache[key] || []).filter(
+        (entry) => entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry))
+      );
+      const hadRealTransfer = prev.phase === "push" || prev.phase === "pull" || Boolean(transferActionResults[key]);
+      const neverSawActive = !prev.sawActive;
+      const withinStartGrace = neverSawActive && Date.now() - (prev.startedAt || 0) < 6e4;
+      if (hadRealTransfer && withinStartGrace && !actionResult && relevantActivity.length === 0) {
+        await ensureTransferActivity(id, transferActivityLoaded.has(key));
+        relevantActivity = (transferActivityCache[key] || []).filter(
+          (entry) => entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry))
+        );
+        if (relevantActivity.length === 0) {
+          this.state[id] = { ...prev, active: true, initial: true, idle: false };
+          continue;
+        }
+        const refreshedForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+        try {
+          resolved = resolveRowStatus(this.state[id], refreshedForId, actionResult);
+        } catch (_) {
+          resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
+        }
+      }
+      const realFailure = Boolean(actionResult && actionResult.error) || (transferActivityCache[key] || []).some((entry) => isCurrentAttemptFailure(entry, prev.startedAt));
+      const resolvedStatus = resolved.status === "fallido" && !realFailure ? "neutral" : resolved.status;
+      const sawActive = Boolean(prev.sawActive);
+      const cleanTerminal = resolvedStatus === "completado" || resolvedStatus === "fallido" && realFailure;
+      const shouldRetire = cleanTerminal;
+      if (shouldRetire) {
+        this.state[id] = { ...this.state[id], idle: true, resolvedStatus };
+      }
+      this.flushCompletion(id);
+    }
+    if (hadError) {
+      this.errorStreak = Math.min(this.errorStreak + 1, 5);
+      this.skipTicks = this.errorStreak;
+    }
+    this.maybeStop();
+    this.publish();
+  }
+};
+var activeToastTransferId = null;
+var transferAborts = /* @__PURE__ */ new Map();
+function renderTransferToastState(state) {
+  const toast = document.getElementById("transfer-toast");
+  if (!toast || activeToastTransferId === null) return;
+  const st = state[activeToastTransferId];
+  if (!st) {
+    toast.classList.add("hidden");
+    return;
+  }
+  toast.classList.remove("hidden");
+  if (st.initial) {
+    setTransferBar(0, st.phase);
+    return;
+  }
+  const pct = st.total > 0 ? Math.min(100, Math.round(st.bytes * 100 / st.total)) : null;
+  const via = st.transport === "p2p" ? " (P2P)" : "";
+  document.getElementById("transfer-toast-text").textContent = `${st.phase === "push" ? "Enviando" : "Recibiendo"}${via}\u2026 ` + (pct !== null ? `${pct}% \xB7 ` : "") + formatBytes(st.bytes) + (st.total > 0 ? ` / ${formatBytes(st.total)}` : "");
+  setTransferBar(pct === null ? -1 : pct, st.phase);
+}
+function showTransferToast(id, phase) {
+  const key = String(id);
+  const toast = document.getElementById("transfer-toast");
+  setTransferBar(0, phase);
+  activeToastTransferId = id;
+  if (toast) toast.classList.remove("hidden");
+  resetTransferAttempt(key);
+  transferStore.startPolling(id, phase);
+  renderTransferPanelState2(transferStore.state);
+}
+function hideTransferToast(id, transferResult = null, phase = null) {
+  if (activeToastTransferId === id || activeToastTransferId === String(id)) activeToastTransferId = null;
+  const toast = document.getElementById("transfer-toast");
+  if (toast) toast.classList.add("hidden");
+  if (transferResult !== null) {
+    return settleTransfer(id, phase, transferResult);
+  }
+  renderTransferPanelState2(transferStore.state);
+  return Promise.resolve();
+}
+function cancelTransfer(key) {
+  const k = String(key);
+  const st = transferStore.state[k];
+  if (!st) {
+    showToast2("No se encontr\xF3 la transferencia", "error");
+    return;
+  }
+  const ctl = transferAborts.get(k);
+  if (ctl && !ctl.signal.aborted) {
+    ctl.abort();
+    transferAborts.delete(k);
+    showToast2("Transferencia interrumpida", "info");
+    renderTransferPanelState2(transferStore.state);
+    return;
+  }
+  if (st.parked) {
+    const parkingId = /^\d+$/.test(k) ? Number(k) : st.rpId != null ? Number(st.rpId) : null;
+    if (Number.isFinite(parkingId) && parkingId > 0) {
+      cancelParkingEntry2(parkingId, st.source || "");
+      renderTransferPanelState2(transferStore.state);
+      return;
+    }
+  }
+  showToast2("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+}
+function setTransferBar(pct, phase) {
+  const fill = document.getElementById("transfer-bar-fill");
+  if (!fill) return;
+  if (pct < 0 || pct === void 0) {
+    fill.style.width = "30%";
+    fill.classList.add("indeterminate");
+  } else {
+    fill.classList.remove("indeterminate");
+    fill.style.width = pct + "%";
+  }
+}
+var transferProjectsCache = [];
+var transferActivityCache = {};
+var transferActionResults = {};
+var transferActivityLoaded = /* @__PURE__ */ new Set();
+var transferAnnouncedStatuses = /* @__PURE__ */ new Map();
+function panelStatusLabel(status) {
+  return STATUS_LABELS[status] || STATUS_LABELS.neutral;
+}
+function panelDirectionLabel(direction) {
+  if (direction === "subiendo") return "Subida";
+  if (direction === "bajando") return "Bajada";
+  return "Progreso";
+}
+function panelDirectionText(direction) {
+  if (direction === "subiendo") return "\u2191 subiendo";
+  if (direction === "bajando") return "\u2193 bajando";
+  return "sin direcci\xF3n";
+}
+function formatTransferBytes(value) {
+  const n = Number(value);
+  return formatBytes(Number.isFinite(n) && n > 0 ? n : 0);
+}
+function pickRelevantTransfer(rows) {
+  const priority = { fallido: 4, reintentando: 3, subiendo: 2, bajando: 2, completado: 1, neutral: 0 };
+  let best = null;
+  for (const row of rows) {
+    if (!best || (priority[row.status] || 0) > (priority[best.status] || 0)) best = row;
+  }
+  return best;
+}
+function makePanelSpan(className, text) {
+  const span = document.createElement("span");
+  span.className = className;
+  span.textContent = text == null ? "" : String(text);
+  return span;
+}
+function renderTransferPanelRow(row) {
+  const li = document.createElement("li");
+  li.className = "transfer-panel-row";
+  li.setAttribute("data-rp-id", String(row.rpId));
+  const head = document.createElement("div");
+  head.className = "transfer-panel-row-head";
+  head.appendChild(makePanelSpan("transfer-panel-name", ""));
+  head.appendChild(makePanelSpan("transfer-panel-direction", ""));
+  head.appendChild(makePanelSpan("transfer-panel-row-status", ""));
+  li.appendChild(head);
+  const progress = document.createElement("progress");
+  progress.className = "transfer-panel-progress";
+  progress.max = 100;
+  progress.setAttribute("max", "100");
+  progress.setAttribute("aria-label", "");
+  li.appendChild(progress);
+  const meta = document.createElement("div");
+  meta.className = "transfer-panel-meta";
+  const bytesTotal = document.createElement("div");
+  bytesTotal.className = "transfer-panel-bytes";
+  meta.appendChild(bytesTotal);
+  const pctLine = document.createElement("div");
+  pctLine.className = "transfer-panel-pct";
+  meta.appendChild(pctLine);
+  const speed = document.createElement("div");
+  speed.className = "transfer-panel-speed";
+  meta.appendChild(speed);
+  li.appendChild(meta);
+  updateTransferPanelRow(li, row);
+  return li;
+}
+function updateTransferPanelRow(li, row) {
+  const status = row.status || "neutral";
+  li.className = "transfer-panel-row transfer-panel-row--" + status;
+  li.setAttribute("data-rp-id", String(row.rpId));
+  const dir = row.phase === "push" ? "push" : row.phase === "pull" ? "pull" : "";
+  li.dataset.direction = dir;
+  li.classList.toggle("transfer-panel-row--push", dir === "push");
+  li.classList.toggle("transfer-panel-row--pull", dir === "pull");
+  li.querySelector(".transfer-panel-name").textContent = row.name == null ? "" : String(row.name);
+  li.querySelector(".transfer-panel-direction").textContent = panelDirectionText(row.direction);
+  li.querySelector(".transfer-panel-row-status").textContent = panelStatusLabel(row.status);
+  const sourceEl = li.querySelector(".transfer-panel-source");
+  if (row.source) {
+    if (!sourceEl) {
+      const s = document.createElement("span");
+      s.className = "transfer-panel-source";
+      const head = li.querySelector(".transfer-panel-row-head");
+      if (head) head.appendChild(s);
+    }
+    li.querySelector(".transfer-panel-source").textContent = sourceDisplayLabel(row.source);
+  } else if (sourceEl) {
+    sourceEl.remove();
+  }
+  if (row.session_id) {
+    li.setAttribute("title", `Transferencia ${row.id} \xB7 sesi\xF3n ${row.session_id}`);
+    li.setAttribute("aria-label", `${row.name} \xB7 ${panelDirectionText(row.direction)} \xB7 ${panelStatusLabel(row.status)}`);
+  }
+  const progress = li.querySelector(".transfer-panel-progress");
+  progress.max = 100;
+  progress.setAttribute("max", "100");
+  progress.setAttribute("aria-label", `${panelDirectionLabel(row.direction)} de ${row.name}`);
+  const pctKnown = row.pct !== null && row.pct !== void 0;
+  if (pctKnown) {
+    progress.value = row.pct;
+    progress.setAttribute("value", String(row.pct));
+  } else {
+    progress.removeAttribute("value");
+  }
+  const totalText = row.total > 0 ? ` / ${formatTransferBytes(row.total)}` : "";
+  li.querySelector(".transfer-panel-bytes").textContent = `${formatTransferBytes(row.bytes)}${totalText}`;
+  li.querySelector(".transfer-panel-pct").textContent = pctKnown ? `${row.pct}%` : NEUTRAL_SPEED;
+  li.querySelector(".transfer-panel-speed").textContent = `Velocidad: ${row.speed || NEUTRAL_SPEED}`;
+  let cause = li.querySelector(".transfer-panel-cause");
+  if (row.cause) {
+    if (!cause) {
+      cause = document.createElement("div");
+      cause.className = "transfer-panel-cause";
+      const actions2 = li.querySelector(".transfer-panel-row-actions");
+      if (actions2) li.insertBefore(cause, actions2);
+      else li.appendChild(cause);
+    }
+    cause.textContent = String(row.cause);
+  } else if (cause) {
+    cause.remove();
+  }
+  const idText = String(row.rpId);
+  const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, "-");
+  const renderRetry = ["subiendo", "bajando", "reintentando", "fallido"].includes(row.status);
+  const renderDismiss = row.status === "fallido" || row.status === "completado";
+  let actions = li.querySelector(".transfer-panel-row-actions");
+  if ((renderRetry || renderDismiss) && !actions) {
+    actions = document.createElement("div");
+    actions.className = "transfer-panel-row-actions";
+    li.appendChild(actions);
+  }
+  let retry = actions ? actions.querySelector(".transfer-panel-retry") : null;
+  if (renderRetry && !retry) {
+    retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "transfer-panel-retry";
+    retry.textContent = "Reintentar";
+    actions.appendChild(retry);
+  } else if (!renderRetry && retry) {
+    retry.remove();
+    retry = null;
+  }
+  let reason = actions ? actions.querySelector(".transfer-panel-retry-reason") : null;
+  let retryDisabledReason = "";
+  if (retry) {
+    retry.type = "button";
+    retry.dataset.action = "act_136";
+    retry.dataset.op = "retry";
+    retry.dataset.id = idText;
+    retry.textContent = "Reintentar";
+    retry.setAttribute("aria-label", `Reintentar transferencia de ${row.name}`);
+    const retryDirectionKnown = row.phase === "push" || row.phase === "pull";
+    retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? "No se puede reintentar porque no se conoce la direcci\xF3n." : "");
+    retry.disabled = row.status !== "fallido" || !retryDirectionKnown;
+    retry.title = retryDisabledReason || "Reintentar esta transferencia";
+    if (retryDisabledReason) {
+      const reasonId = `transfer-retry-reason-${idKey}`;
+      if (!reason) {
+        reason = document.createElement("span");
+        reason.className = "transfer-panel-retry-reason";
+        actions.appendChild(reason);
+      }
+      reason.id = reasonId;
+      reason.textContent = retryDisabledReason;
+      retry.setAttribute("aria-describedby", reasonId);
+    } else {
+      retry.removeAttribute("aria-describedby");
+      if (reason) {
+        reason.remove();
+        reason = null;
+      }
+    }
+    let dismissForOrder = actions.querySelector(".transfer-panel-dismiss");
+    if (reason && dismissForOrder) actions.insertBefore(reason, dismissForOrder);
+  } else if (reason) {
+    reason.remove();
+  }
+  let dismiss = actions ? actions.querySelector(".transfer-panel-dismiss") : null;
+  if (renderDismiss && !dismiss) {
+    dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "transfer-panel-dismiss";
+    actions.appendChild(dismiss);
+  } else if (!renderDismiss && dismiss) {
+    dismiss.remove();
+    dismiss = null;
+  }
+  if (dismiss) {
+    dismiss.type = "button";
+    dismiss.dataset.action = "act_136";
+    dismiss.dataset.op = "dismiss";
+    dismiss.dataset.id = idText;
+    dismiss.textContent = "Ocultar aviso";
+    dismiss.setAttribute("aria-label", `Ocultar aviso de ${row.name}`);
+    dismiss.title = "Ocultar este aviso; no borra datos.";
+  }
+  let cancelBtn = actions ? actions.querySelector(".transfer-panel-cancel") : null;
+  const byteStatuses = ["subiendo", "bajando", "reintentando", "iniciando"];
+  const renderCancel = row.active === true && byteStatuses.includes(row.status);
+  const cancellable = renderCancel && (transferAborts.has(String(row.id)) || row.parked);
+  if (renderCancel && !cancelBtn) {
+    cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "transfer-panel-cancel";
+    actions.appendChild(cancelBtn);
+  } else if (!renderCancel && cancelBtn) {
+    cancelBtn.remove();
+    cancelBtn = null;
+  }
+  if (cancelBtn) {
+    cancelBtn.dataset.action = "act_136";
+    cancelBtn.dataset.op = "cancel";
+    cancelBtn.dataset.id = String(row.id);
+    cancelBtn.textContent = "Interrumpir";
+    cancelBtn.setAttribute("aria-label", `Interrumpir transferencia de ${row.name}`);
+    cancelBtn.disabled = !cancellable;
+    cancelBtn.title = cancellable ? "Interrumpir esta transferencia" : "No se puede interrumpir esta transferencia desde aqu\xED.";
+    if (!cancellable) {
+      const reasonId = `transfer-cancel-reason-${idKey}`;
+      let reason2 = actions.querySelector(".transfer-panel-cancel-reason");
+      if (!reason2) {
+        reason2 = document.createElement("span");
+        reason2.className = "transfer-panel-cancel-reason";
+        actions.appendChild(reason2);
+      }
+      reason2.id = reasonId;
+      reason2.textContent = cancelBtn.title;
+      cancelBtn.setAttribute("aria-describedby", reasonId);
+    } else {
+      const reason2 = actions.querySelector(".transfer-panel-cancel-reason");
+      if (reason2) reason2.remove();
+      cancelBtn.removeAttribute("aria-describedby");
+    }
+  }
+  let clearBtn = actions ? actions.querySelector(".transfer-panel-clear") : null;
+  const renderClear = row.status === "completado" || row.status === "fallido";
+  if (renderClear && !clearBtn) {
+    clearBtn = document.createElement("button");
+    clearBtn.type = "button";
+    clearBtn.className = "transfer-panel-clear";
+    actions.appendChild(clearBtn);
+  } else if (!renderClear && clearBtn) {
+    clearBtn.remove();
+    clearBtn = null;
+  }
+  if (clearBtn) {
+    clearBtn.dataset.action = "act_136";
+    clearBtn.dataset.op = "clear";
+    clearBtn.dataset.id = idText;
+    clearBtn.textContent = "Eliminar";
+    clearBtn.setAttribute(
+      "aria-label",
+      row.status === "fallido" ? `Eliminar transferencia fallida de ${row.name}` : `Eliminar transferencia completada de ${row.name}`
+    );
+    clearBtn.title = "Quitar la fila y limpiar su estado; no borra archivos.";
+  }
+  if (actions && actions.childNodes.length === 0) actions.remove();
+}
+function retryReasonForStatus(status) {
+  if (status === "subiendo") return "No se puede reintentar mientras la transferencia est\xE1 subiendo.";
+  if (status === "bajando") return "No se puede reintentar mientras la transferencia est\xE1 bajando.";
+  if (status === "reintentando") return "La transferencia ya se est\xE1 reintentando; espera a que termine.";
+  return "";
+}
+function announceTransferPanelChanges(rows, liveRegion) {
+  if (!liveRegion) return;
+  const seen2 = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    const key = String(row.rpId);
+    seen2.add(key);
+    const prev = transferAnnouncedStatuses.get(key);
+    if (prev !== row.status) {
+      transferAnnouncedStatuses.set(key, row.status);
+      if (row.status === "completado" || row.status === "fallido") {
+        liveRegion.textContent = `${row.name}: ${panelStatusLabel(row.status)}`;
+      }
+    }
+  }
+  for (const key of [...transferAnnouncedStatuses.keys()]) {
+    if (!seen2.has(key)) transferAnnouncedStatuses.delete(key);
+  }
+}
+var TRANSFER_ACTIVITY_ACTIONS = /* @__PURE__ */ new Set([
+  "sync_push_started",
+  "sync_push_failed",
+  "sync_push_received",
+  "sync_push_success",
+  "sync_push_completed",
+  "sync_pull_started",
+  "sync_pull_failed",
+  "sync_pull_received",
+  "sync_pull_success",
+  "sync_pull_completed"
+]);
+function transferActivityType(entry) {
+  const raw = entry?.action ?? entry?.type ?? "";
+  return typeof raw === "string" ? raw : String(raw || "");
+}
+function transferEntryAt(entry) {
+  const raw = entry?.created_at ?? entry?.createdAt ?? "";
+  if (raw == null || raw === "") return 0;
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : 0;
+  if (typeof raw === "object" && typeof raw.getTime === "function") {
+    const value = raw.getTime();
+    return Number.isFinite(value) ? value : 0;
+  }
+  const at = Date.parse(String(raw));
+  return Number.isFinite(at) ? at : 0;
+}
+function isCurrentAttemptFailure(entry, startedAt) {
+  if (!entry) return false;
+  const type = transferActivityType(entry);
+  if (type !== "sync_push_failed" && type !== "sync_pull_failed") return false;
+  const at = transferEntryAt(entry);
+  if (!at) return false;
+  return !startedAt || at + 1e3 >= startedAt;
+}
+function inferTransferPhaseFromActivity(activity) {
+  const list = Array.isArray(activity) ? activity.filter(Boolean) : [];
+  let bestType = "";
+  let bestAt = -1;
+  for (const entry of list) {
+    const type = transferActivityType(entry);
+    if (!/^sync_(push|pull)_/.test(type)) continue;
+    const rawCreated = entry?.created_at ?? entry?.createdAt ?? "";
+    const at = Date.parse(String(rawCreated)) || 0;
+    if (at >= bestAt) {
+      bestAt = at;
+      bestType = type;
+    }
+  }
+  if (bestType.startsWith("sync_push_")) return "push";
+  if (bestType.startsWith("sync_pull_")) return "pull";
+  return null;
+}
+function transferProjectName(id) {
+  const key = String(id);
+  for (const project of transferProjectsCache) {
+    if (!project) continue;
+    if (String(project.id) === key || String(project.project_id || "") === key) {
+      return project.project_name || project.name || "";
+    }
+  }
+  return "";
+}
+function activityMatchesRp(entry, id, projectName) {
+  const key = String(id);
+  const idFields = ["rpID", "rpId", "rp_id", "remote_project_id", "project_id", "remoteProjectId"];
+  for (const field of idFields) {
+    if (entry?.[field] != null && String(entry[field]) === key) return true;
+  }
+  if (projectName && entry?.path === projectName) return true;
+  if (projectName && entry?.project_name === projectName) return true;
+  return false;
+}
+function filterTransferActivity(all, id) {
+  const list = Array.isArray(all) ? all.filter(Boolean) : [];
+  const relevant = list.filter((entry) => TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)));
+  if (relevant.length === 0) return [];
+  const projectName = transferProjectName(id);
+  return relevant.filter((entry) => activityMatchesRp(entry, id, projectName));
+}
+async function ensureTransferActivity(id, force = false, render = true) {
+  const key = String(id);
+  if (!force && transferActivityLoaded.has(key)) return transferActivityCache[key] || [];
+  transferActivityLoaded.add(key);
+  let scoped = [];
+  let querySucceeded = false;
+  try {
+    const resp = await apiRaw("/api/activity?type=sync");
+    if (resp.ok) {
+      const data = await resp.json().catch(() => ({}));
+      const all = Array.isArray(data) ? data : Array.isArray(data?.activities) ? data.activities : [];
+      scoped = filterTransferActivity(all, id);
+      querySucceeded = true;
+    }
+  } catch (e) {
+    console.error("Transfer activity error:", e);
+  }
+  if (querySucceeded) {
+    transferActivityCache[key] = scoped;
+  }
+  if (render) renderTransferPanelState2(transferStore.state);
+  return Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+}
+async function settleTransfer(id, phase, transferResult) {
+  const key = String(id);
+  const prev = transferStore.state[id] || {};
+  const effectivePhase = phase || prev.phase || transferResult?.phase || null;
+  transferStore.state[id] = { ...prev, active: false, phase: effectivePhase };
+  transferActionResults[key] = transferResult ? { ...transferResult, created_at: transferResult.created_at || (/* @__PURE__ */ new Date()).toISOString() } : null;
+  try {
+    await ensureTransferActivity(id, true, false);
+  } catch (_) {
+  }
+  const activity = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+  const realFailure = Boolean(transferActionResults[key] && transferActionResults[key].error) || activity.some((entry) => isCurrentAttemptFailure(entry, prev.startedAt));
+  transferStore.flushCompletion(key);
+  if (!realFailure) {
+    transferStore.state[id] = { ...transferStore.state[id], idle: true, resolvedStatus: "completado" };
+  }
+  renderTransferPanelState2(transferStore.state);
+  transferStore.maybeStop();
+}
+async function seedTransferPollingFromRemoteProjects() {
+  try {
+    const resp = await apiRaw("/api/remote-projects");
+    if (!resp.ok) return;
+    const remoteProjects = await resp.json();
+    const projects2 = Array.isArray(remoteProjects) ? remoteProjects : [];
+    transferProjectsCache = projects2;
+    const knownIds = /* @__PURE__ */ new Set();
+    for (const project of projects2) {
+      if (!project) continue;
+      const rawId = project.id ?? project.project_id;
+      if (rawId == null || rawId === "") continue;
+      const id = Number(rawId);
+      if (!Number.isInteger(id)) continue;
+      knownIds.add(String(id));
+      transferStore.startPolling(id, null);
+    }
+    for (const key of Object.keys(transferStore.state)) {
+      if (knownIds.has(String(key))) continue;
+      if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+      transferStore.clear(key);
+    }
+    renderTransferPanelState2(transferStore.state);
+  } catch (e) {
+    console.error("Remote projects error:", e);
+  }
+}
+function captureTransferPanelFocus(list, panel) {
+  const active = document.activeElement || null;
+  if (!active) return null;
+  const dataset = active.dataset || {};
+  const getAttr = typeof active.getAttribute === "function" ? active.getAttribute.bind(active) : () => null;
+  const containingRow = typeof active.closest === "function" ? active.closest(".transfer-panel-row") : null;
+  const rowId = containingRow && typeof containingRow.getAttribute === "function" ? containingRow.getAttribute("data-rp-id") || "" : "";
+  const rowElements = list && typeof list.querySelectorAll === "function" ? Array.from(list.querySelectorAll(".transfer-panel-row")) : [];
+  return {
+    element: active,
+    idValue: active.id || "",
+    action: getAttr("data-action") || dataset.action || "",
+    op: getAttr("data-op") || dataset.op || "",
+    id: getAttr("data-id") || dataset.id || "",
+    rowId,
+    rowIndex: rowId ? rowElements.findIndex((row) => row.getAttribute("data-rp-id") === rowId) : -1,
+    wasInsideList: Boolean(list && typeof list.contains === "function" && list.contains(active)),
+    wasInsidePanel: Boolean(panel && typeof panel.contains === "function" && panel.contains(active))
+  };
+}
+function findTransferButton(root, predicate) {
+  if (!root || typeof root.querySelectorAll !== "function") return null;
+  const buttons = Array.from(root.querySelectorAll("button"));
+  return buttons.find((button) => !button.disabled && predicate(button)) || buttons.find(predicate) || null;
+}
+function matchingTransferButton(list, snapshot) {
+  if (!snapshot || !snapshot.action || !snapshot.op || !snapshot.id) return null;
+  return findTransferButton(list, (button) => {
+    const data = button.dataset || {};
+    const getAttr = typeof button.getAttribute === "function" ? button.getAttribute.bind(button) : () => null;
+    return (getAttr("data-action") || data.action) === snapshot.action && (getAttr("data-op") || data.op) === snapshot.op && (getAttr("data-id") || data.id) === snapshot.id;
+  });
+}
+function sensibleTransferRowButton(row) {
+  if (!row) return null;
+  return findTransferButton(row, (button) => button.classList && button.classList.contains("transfer-panel-retry")) || findTransferButton(row, (button) => button.classList && button.classList.contains("transfer-panel-dismiss")) || findTransferButton(row, () => true);
+}
+function restoreTransferPanelFocus(list, toggleBtn, snapshot) {
+  if (!snapshot || !snapshot.wasInsidePanel) return;
+  if (document.activeElement === snapshot.element) return;
+  let target = matchingTransferButton(list, snapshot);
+  if (!target && snapshot.idValue === "transfer-panel-toggle") target = toggleBtn;
+  if (!target && list && typeof list.querySelectorAll === "function") {
+    const rows = Array.from(list.querySelectorAll(".transfer-panel-row"));
+    const rowIndex = snapshot.rowIndex >= 0 ? snapshot.rowIndex : snapshot.rowId ? rows.findIndex((row) => row.getAttribute("data-rp-id") === snapshot.rowId) : -1;
+    const preferredRow = rowIndex >= 0 ? rows[Math.min(rowIndex, rows.length - 1)] || rows[rowIndex - 1] || rows[0] : rows[0];
+    target = sensibleTransferRowButton(preferredRow || rows[0]);
+  }
+  if (!target) target = toggleBtn;
+  if (target && target.tagName !== "PROGRESS" && typeof target.focus === "function") target.focus();
+}
+function renderTransferPanelRows(list, rows) {
+  const existing = /* @__PURE__ */ new Map();
+  for (const child of Array.from(list.children)) {
+    if (!child || child.nodeType !== 1 || !child.classList || !child.classList.contains("transfer-panel-row")) {
+      if (child && typeof child.remove === "function") child.remove();
+      continue;
+    }
+    const key = child.getAttribute("data-rp-id") || "";
+    if (key && !existing.has(key)) existing.set(key, child);
+    else if (typeof child.remove === "function") child.remove();
+  }
+  const seen2 = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    const key = String(row.rpId);
+    seen2.add(key);
+    const retained = existing.get(key);
+    if (retained) {
+      updateTransferPanelRow(retained, row);
+    } else {
+      list.appendChild(renderTransferPanelRow(row));
+    }
+  }
+  for (const [key, li] of existing) {
+    if (!seen2.has(key) && li && typeof li.remove === "function") li.remove();
+  }
+}
+var transferPanelUserHidden = true;
+try {
+  transferPanelUserHidden = localStorage.getItem("transferPanelUserHidden") !== "0";
+} catch (_) {
+}
+var transferCleared = /* @__PURE__ */ new Set();
+try {
+  const stored = JSON.parse(localStorage.getItem("transferClearedIds") || "[]");
+  if (Array.isArray(stored)) stored.forEach((id) => {
+    const key = String(id);
+    transferCleared.add(key);
+    dismissed.add(key);
+  });
+} catch (_) {
+}
+function persistTransferCleared() {
+  try {
+    localStorage.setItem("transferClearedIds", JSON.stringify([...transferCleared]));
+  } catch (_) {
+  }
+}
+function transferClearCompleted(id) {
+  const key = String(id);
+  transferCleared.add(key);
+  persistTransferCleared();
+  transferStore.clear(id);
+  renderTransferPanelState2(transferStore.state);
+}
+function getTransferPanelExpanded() {
+  return transferPanelUserHidden !== true;
+}
+function setTransferPanelExpanded(next) {
+  const toggle = document.getElementById("transfer-panel-toggle");
+  const topbar = document.getElementById("btn-transferencias");
+  if (toggle) toggle.setAttribute("aria-expanded", next ? "true" : "false");
+  if (topbar) topbar.setAttribute("aria-expanded", next ? "true" : "false");
+  transferPanelUserHidden = !next;
+  try {
+    localStorage.setItem("transferPanelUserHidden", next ? "1" : "0");
+  } catch (_) {
+  }
+  renderTransferPanelState2(transferStore.state);
+}
+function syncTransferTopbarButton(rows) {
+  const btn = document.getElementById("btn-transferencias");
+  const badge = document.getElementById("transfer-topbar-badge");
+  const label = document.getElementById("transfer-topbar-label");
+  const count = Array.isArray(rows) ? rows.length : 0;
+  const activeCount = Array.isArray(rows) ? rows.filter((r) => r && (r.status === "subiendo" || r.status === "bajando" || r.status === "reintentando")).length : 0;
+  if (badge) {
+    badge.textContent = String(count);
+    badge.classList.toggle("hidden", count === 0);
+  }
+  if (label) {
+    const relevant = pickRelevantTransfer(rows || []);
+    if (relevant && count === 1) {
+      const pct = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
+      const arrow = relevant.direction === "subiendo" ? "\u2191" : relevant.direction === "bajando" ? "\u2193" : "\u21C5";
+      label.textContent = `${arrow} ${pct}`;
+    } else if (count > 1) {
+      label.textContent = `\u21C5 ${count}`;
+    } else {
+      label.textContent = "Transferencias";
+    }
+  }
+  if (btn) {
+    const expanded = getTransferPanelExpanded();
+    btn.setAttribute("aria-pressed", expanded ? "true" : "false");
+    btn.setAttribute("aria-expanded", expanded ? "true" : "false");
+    btn.setAttribute("aria-controls", "transfer-panel-detail");
+    btn.title = expanded ? "Ocultar detalle de transferencias" : "Mostrar detalle de transferencias";
+    btn.classList.toggle("has-active-transfer", activeCount > 0);
+  }
+}
+if (typeof document !== "undefined") {
+  document.addEventListener("espejo:manual-transfer", (ev) => {
+    const d = ev && ev.detail;
+    if (!d || d.id === void 0 || d.id === null) return;
+    const key = String(d.id);
+    if (d.type === "register") {
+      if (transferStore.state[key] && transferStore.state[key].active === true) return;
+      transferStore.state[key] = {
+        active: true,
+        idle: false,
+        phase: d.phase || null,
+        initial: true,
+        sawActive: false,
+        startedAt: Date.now(),
+        bytes: 0,
+        total: 0,
+        manual: true,
+        sourceName: d.name
+      };
+      if (!transferStore.timer) transferStore.timer = setInterval(() => transferStore.tick(), 500);
+    } else if (d.type === "progress") {
+      const st = transferStore.state[key];
+      if (!st || !st.manual) return;
+      st.bytes = d.bytes;
+      st.total = d.total;
+    } else if (d.type === "finish") {
+      const st = transferStore.state[key];
+      if (st && st.manual) {
+        st.active = false;
+        st.idle = true;
+        st.resolvedStatus = d.status;
+      }
+    } else {
+      return;
+    }
+    renderTransferPanelState2(transferStore.state);
+  });
+}
+function renderTransferPanelState2(state) {
+  if (typeof document === "undefined") return;
+  const panel = document.getElementById("transfer-panel");
+  if (!panel) return;
+  const sourceState = state && typeof state === "object" ? state : {};
+  const renderState = {};
+  for (const [key, st] of Object.entries(sourceState)) {
+    if (st && st.idle === true) {
+      const hasProgress = (Number(st.bytes) || 0) > 0 || (Number(st.total) || 0) > 0;
+      const hasPhase = st.phase === "push" || st.phase === "pull";
+      const isActive = st.active === true;
+      const hasAnyPhase = st.phase != null && st.phase !== "";
+      if (!hasProgress && !hasPhase && !isActive && !hasAnyPhase) continue;
+    }
+    renderState[key] = {
+      ...st || {},
+      actionResult: transferActionResults[key] || st && st.actionResult || null
+    };
+  }
+  const rows = buildTransferRows(renderState, transferProjectsCache, transferActivityCache, dismissed);
+  const toggleBtn = document.getElementById("transfer-panel-toggle");
+  const detail = document.getElementById("transfer-panel-detail");
+  const list = document.getElementById("transfer-panel-list");
+  const summary = document.getElementById("transfer-panel-summary");
+  const liveRegion = document.getElementById("transfer-panel-status");
+  const expanded = toggleBtn ? toggleBtn.getAttribute("aria-expanded") === "true" : false;
+  const listScrollTop = list ? list.scrollTop : 0;
+  const listScrollLeft = list ? list.scrollLeft : 0;
+  const panelScrollTop = panel.scrollTop;
+  const panelScrollLeft = panel.scrollLeft;
+  const focusSnapshot = captureTransferPanelFocus(list, panel);
+  if (typeof syncTransferTopbarButton === "function") syncTransferTopbarButton(rows);
+  if (rows.length === 0) {
+    panel.classList.toggle("hidden", !expanded);
+    panel.classList.toggle("expanded", expanded);
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+    if (list) {
+      const empty = document.createElement("li");
+      empty.className = "transfer-panel-empty";
+      empty.textContent = "Sin transferencias en curso ni pendientes.";
+      const hint = document.createElement("small");
+      hint.className = "transfer-panel-empty-hint";
+      hint.textContent = "Aqu\xED aparecer\xE1n las subidas y bajadas cuando sincronices un proyecto.";
+      empty.appendChild(hint);
+      list.replaceChildren(empty);
+    }
+    if (summary) summary.textContent = "Transferencias";
+    if (liveRegion) liveRegion.textContent = "";
+    if (detail) detail.hidden = !expanded;
+    if (list) {
+      list.scrollTop = listScrollTop;
+      list.scrollLeft = listScrollLeft;
+    }
+    panel.scrollTop = panelScrollTop;
+    panel.scrollLeft = panelScrollLeft;
+    restoreTransferPanelFocus(list, toggleBtn, focusSnapshot);
+    announceTransferPanelChanges(rows, liveRegion);
+    return;
+  }
+  panel.classList.toggle("hidden", !expanded);
+  if (summary) {
+    const relevant = pickRelevantTransfer(rows);
+    const pctText = relevant.pct === null || relevant.pct === void 0 ? NEUTRAL_SPEED : `${relevant.pct}%`;
+    const speedText = relevant.speed || NEUTRAL_SPEED;
+    const dirLabel = relevant.direction === "subiendo" ? "\u2191 Subiendo" : relevant.direction === "bajando" ? "\u2193 Bajando" : "";
+    summary.textContent = [relevant.name, dirLabel, pctText, panelStatusLabel(relevant.status), speedText].filter(Boolean).join(" \xB7 ");
+  }
+  if (list) renderTransferPanelRows(list, rows);
+  if (detail) detail.hidden = !expanded;
+  if (list) {
+    list.scrollTop = listScrollTop;
+    list.scrollLeft = listScrollLeft;
+  }
+  panel.scrollTop = panelScrollTop;
+  panel.scrollLeft = panelScrollLeft;
+  restoreTransferPanelFocus(list, toggleBtn, focusSnapshot);
+  announceTransferPanelChanges(rows, liveRegion);
+}
+transferStore.subscribe(renderTransferToastState);
+transferStore.subscribe((state) => renderConnectionBlocksState(state, { formatBytes }));
+transferStore.subscribe(renderTransferPanelState2);
+function showBackupWindow(id) {
+  const modal = document.getElementById("copies-panel-modal");
+  if (!modal) return;
+  const trigger = document.activeElement;
+  const content = modal.querySelector(".modal-content");
+  if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
+  modal.dataset.remoteId = String(id);
+  bindDialogClose("copies-panel-modal", handleCopiesPanelClose);
+  if (!modal.open) modal.showModal();
+  loadBackupList(id);
+}
+function handleCopiesPanelClose() {
+  const modal = document.getElementById("copies-panel-modal");
+  if (!modal) return;
+  const triggerId = modal.dataset.triggerId;
+  if (triggerId) {
+    const trigger = document.getElementById(triggerId);
+    if (trigger) trigger.focus();
+  }
+}
+function closeBackupWindow() {
+  const modal = document.getElementById("copies-panel-modal");
+  if (modal && modal.open) modal.close();
+}
+async function loadBackupList(id) {
+  const listEl = document.getElementById("copies-list");
+  const countEl = document.getElementById("copies-count");
+  if (!listEl) return;
+  try {
+    const resp = await apiRaw(`/api/remote-projects/backups?id=${id}`);
+    if (!resp.ok) return;
+    const data = await resp.json();
+    const backups = data.backups || [];
+    const copyLabel = getWorkspaceCopyLabel({ rejected: true });
+    if (countEl) countEl.textContent = backups.length > 0 ? `(${backups.length})` : "";
+    if (!backups.length) {
+      listEl.innerHTML = renderEmptyState({ message: "Sin copias en el espacio de trabajo." });
+      return;
+    }
+    const workspaceRows = (data.workspace_copies || []).map((c) => renderWorkspaceCopiaRow(c, escapeHtml)).join("");
+    listEl.innerHTML = workspaceRows + backups.map((b) => {
+      const restoredBadge = b.decision === "restored" ? '<span class="badge-ready">Restaurado</span>' : "";
+      const keepBothBadge = b.decision === "keep_both" ? '<span class="badge-conflict">local</span>' : "";
+      return `<div class="incoming-item">
+                    <div class="incoming-item-info">
+                        <span class="incoming-item-label">${escapeHtml(b.original_path)}${b.size ? " \xB7 " + humanSize(b.size) : ""}${restoredBadge}${keepBothBadge} \xB7 <span class="badge badge-secondary">${escapeHtml(copyLabel)}</span></span>
+                        <span style="font-size:var(--fs-sm);color:var(--text-secondary);">${escapeHtml(b.category || "")}${b.created_at ? " \xB7 " + new Date(b.created_at).toLocaleString() : ""}</span>
+                    </div>
+                    <span class="incoming-item-actions">
+                        <button class="btn btn-primary btn-sm" data-action="transfer-backup-restore" data-id="${b.id}" data-project-id="${id}">Restaurar</button>
+                        <button class="btn btn-secondary btn-sm" data-action="transfer-backup-download" data-id="${b.id}">Descargar</button>
+                        <button class="btn btn-danger btn-sm" data-action="transfer-backup-delete" data-id="${b.id}" data-project-id="${id}">Borrar</button>
+                    </span>
+                </div>`;
+    }).join("");
+  } catch (e) {
+    console.error("Copies render error:", e);
+  }
+}
+function humanSize(bytes) {
+  if (!bytes) return "";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  let v = bytes;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return v.toFixed(v >= 10 || i === 0 ? 0 : 1) + " " + units[i];
+}
+function resolveTransferRowStatus(remoteProjectId, statusOverride = null) {
+  const key = String(remoteProjectId);
+  const st = statusOverride || transferStore.state[remoteProjectId] || transferStore.state[key] || { active: false, phase: null };
+  if (st && st.idle === true) return { status: "neutral", cause: "" };
+  const activity = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
+  const actionResult = transferActionResults[key] || st && st.actionResult || null;
+  try {
+    return resolveRowStatus(st, activity, actionResult);
+  } catch (_) {
+    return { status: "fallido", cause: transferFailureCause(st, actionResult) };
+  }
+}
+async function trackBackgroundSync2(remoteProjectId) {
+  if (!remoteProjectId) return;
+  transferStore.startPolling(remoteProjectId, "pull");
+  transferStore.onCompleteOnce(remoteProjectId, () => {
+    if (dismissed.has(String(remoteProjectId))) return;
+    const resolved = resolveTransferRowStatus(remoteProjectId);
+    if (resolved.status === "completado") {
+      try {
+        showSyncCompletedToast("pull", remoteProjectId);
+      } catch (e) {
+      }
+      return;
+    }
+    if (resolved.status === "fallido") {
+      const cause = resolved.cause || "No se pudo completar la transferencia.";
+      try {
+        showToast2("La sincronizaci\xF3n no se pudo completar: " + cause, "error");
+      } catch (e) {
+      }
+    }
+  });
+}
+function onCancel() {
+  const overlay = document.querySelector(".conflict-modal-overlay");
+  if (overlay) {
+    overlay.remove();
+  }
+}
+var transferActionsStarted = false;
+function transferActionEl(ev) {
+  const t = ev && ev.target;
+  return t && t.closest ? t.closest("[data-action]") : null;
+}
+function transferIntDataset(el, key) {
+  const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
+  return Number.isInteger(n) && n > 0 ? n : void 0;
+}
+function initTransferActions() {
+  if (transferActionsStarted) return;
+  transferActionsStarted = true;
+  delegateActions(/* @__PURE__ */ new Map([
+    ["act_109", function invoke_closeBackupWindow_109(ev) {
+      const _this = ev && ev.target;
+      closeBackupWindow();
+    }],
+    ["act_137", function invoke_transferPanelTopbar_137() {
+      setTransferPanelExpanded(!getTransferPanelExpanded());
+    }],
+    ["act_136", function invoke_transferPanel_136(ev) {
+      const _this = ev && ev.target;
+      const btn = _this && _this.closest ? _this.closest('[data-action="act_136"]') : null;
+      if (!btn) return;
+      const op = btn.dataset.op || "toggle";
+      const rawId = btn.dataset.id;
+      let id = null;
+      if (rawId != null && rawId !== "" && /^\d+$/.test(String(rawId))) {
+        const parsedId = Number.parseInt(String(rawId), 10);
+        if (Number.isInteger(parsedId)) id = parsedId;
+      }
+      if (op === "cancel") {
+        if (rawId == null || rawId === "") return;
+        cancelTransfer(rawId);
+        return;
+      }
+      if (op === "toggle") {
+        const expanded = btn.getAttribute("aria-expanded") === "true";
+        setTransferPanelExpanded(!expanded);
+        return;
+      }
+      if (op === "retry") {
+        if (id === null) return;
+        const phase = transferStore.state[id] && transferStore.state[id].phase;
+        if (phase === "pull") pullRemoteChanges(id);
+        else if (phase === "push") pushRemoteChanges(id);
+        return;
+      }
+      if (op === "clear") {
+        if (id === null) return;
+        transferClearCompleted(id);
+        return;
+      }
+      if (op === "dismiss") {
+        if (id === null) return;
+        dismissed.add(String(id));
+        renderTransferPanelState2(transferStore.state);
+        return;
+      }
+    }],
+    ["transfer-backup-restore", (ev) => {
+      const el = transferActionEl(ev);
+      if (!el) return;
+      const backupId = transferIntDataset(el, "id");
+      const projectId = transferIntDataset(el, "projectId");
+      if (backupId && projectId) restoreBackup(backupId, projectId);
+    }],
+    ["transfer-backup-download", (ev) => {
+      const el = transferActionEl(ev);
+      if (!el) return;
+      const backupId = transferIntDataset(el, "id");
+      if (backupId) downloadBackup(backupId);
+    }],
+    ["transfer-backup-delete", (ev) => {
+      const el = transferActionEl(ev);
+      if (!el) return;
+      const backupId = transferIntDataset(el, "id");
+      const projectId = transferIntDataset(el, "projectId");
+      if (backupId && projectId) deleteBackup(backupId, projectId);
+    }]
+  ]));
+}
+
 // web/static/features/sync/transfer-actions.js
 async function pushRemoteChanges(id) {
   const ctl = new AbortController();
@@ -12679,7 +14373,7 @@ async function pushRemoteChanges(id) {
   try {
     const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
     if (!ok) {
-      renderTransferPanelState(transferStore.state);
+      renderTransferPanelState2(transferStore.state);
       return;
     }
     showTransferToast(id, "push");
@@ -12806,7 +14500,7 @@ async function downloadBackup(id) {
     showToast2("Error de conexi\xF3n: " + e.message, "error");
   }
 }
-async function cancelParkingEntry(id, source) {
+async function cancelParkingEntry2(id, source) {
   const numericId = typeof id === "number" ? id : parseInt(id, 10);
   if (!Number.isFinite(numericId) || numericId <= 0) {
     showToast2("No se pudo cancelar el env\xEDo", "error");
@@ -12947,7 +14641,7 @@ function requestAppClose2(message, deps) {
   const state = (deps && deps.state) ?? transferStore.state;
   const ConfirmationModalImpl = (deps && deps.ConfirmationModal) ?? ConfirmationModal;
   const interrupt = (deps && deps.interrupt) ?? interruptTransfers;
-  const cancelParkingEntryImpl = (deps && deps.cancelParkingEntry) ?? cancelParkingEntry;
+  const cancelParkingEntryImpl = (deps && deps.cancelParkingEntry) ?? cancelParkingEntry2;
   const showToastImpl = (deps && deps.showToast) ?? showToast2;
   const active = activeTransfersForClose(state);
   if (!active || active.length === 0) return Promise.resolve(true);
@@ -12996,7 +14690,7 @@ function closeApp() {
         }
         return false;
       },
-      cancelParkingEntry: (id, source) => cancelParkingEntry(id, source),
+      cancelParkingEntry: (id, source) => cancelParkingEntry2(id, source),
       showToast: showToast2
     })
   }).then((ok) => {
@@ -13020,169 +14714,9 @@ function installCloseGuard() {
   });
 }
 
-// web/static/features/sync/sync-toast-setting.js
-function parseSilencedResponse(data) {
-  if (!data) return false;
-  if (data.silenced === true) return true;
-  const v = data.value;
-  if (typeof v === "string") {
-    return v === "1" || v.toLowerCase() === "true";
-  }
-  if (typeof v === "boolean") return v === true;
-  return false;
-}
-function buildSilencedBody(enabled) {
-  if (typeof enabled === "string") {
-    return { silenced: enabled === "1" || enabled.toLowerCase() === "true" };
-  }
-  return { silenced: !!enabled };
-}
-function mergeSilencedState(current, response) {
-  return parseSilencedResponse(response);
-}
-
-// web/static/features/projects/extension-rules-settings.js
-var EXTENSION_RULES_ENDPOINT = "/api/settings/extension-rules";
-var APP_RULES = ["persistent", "project"];
-var APP_RULE_LABELS = {
-  persistent: "Persistente",
-  project: "Proyecto"
-};
-var VALID_EXT = /^\.[A-Za-z0-9_-]{1,15}$/;
-function normalizeExt(raw) {
-  const value = String(raw || "").trim().toLowerCase();
-  return VALID_EXT.test(value) ? value : null;
-}
-function normalizeAppRule(raw) {
-  return APP_RULES.includes(raw) ? raw : null;
-}
-function parseRulesResponse(data) {
-  const source = data && data.rules || data || {};
-  const rules = {};
-  Object.keys(source).forEach((rawExt) => {
-    const rule = normalizeAppRule(source[rawExt]);
-    const ext = normalizeExt(rawExt);
-    if (rule && ext) rules[ext] = rule;
-  });
-  return rules;
-}
-function buildRulesBody(rules) {
-  return { rules: parseRulesResponse(rules) };
-}
-function escapeHtml2(value) {
-  const div = document.createElement("div");
-  div.textContent = String(value ?? "");
-  return div.innerHTML;
-}
-function extensionRulesControlHtml(rules = {}) {
-  const entries = parseRulesResponse(rules);
-  const rows = Object.keys(entries).sort().map((ext) => `
-        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
-            <code>${escapeHtml2(ext)}</code>
-            <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[entries[ext]])}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
-        </li>`).join("");
-  return `<div class="net-status-block" id="app-extension-rules-block">
-    <div class="net-status-row"><span class="net-status-label">Reglas por extensi\xF3n (aplicaci\xF3n)</span></div>
-    <div class="net-status-detail u-flex-wrap u-gap-2">
-        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="Extensi\xF3n (por ejemplo .MP4)" maxlength="16">
-        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="Regla">
-            ${APP_RULES.map((rule) => `<option value="${rule}">${APP_RULE_LABELS[rule]}</option>`).join("")}
-        </select>
-        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">A\xF1adir regla</button>
-    </div>
-    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || '<li class="text-secondary">Sin reglas globales</li>'}</ul>
-    <p class="text-secondary text-xs mt-1">Ejemplo: <code>.MP4</code> \u2192 Persistente hace que todos los v\xEDdeos de esa extensi\xF3n se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.</p>
-</div>`;
-}
-function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
-  let confirmed = parseRulesResponse(initial);
-  function paint(rules) {
-    confirmed = parseRulesResponse(rules);
-    const list = root && root.querySelector("#app-rules-list");
-    if (!list) return;
-    const entries = Object.keys(confirmed).sort();
-    list.innerHTML = entries.length ? entries.map((ext) => `
-                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
-                    <code>${escapeHtml2(ext)}</code>
-                    <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[confirmed[ext]])}</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
-                </li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
-  }
-  async function save(next) {
-    try {
-      const resp = await api2(EXTENSION_RULES_ENDPOINT, {
-        method: "POST",
-        body: JSON.stringify(buildRulesBody(next))
-      });
-      if (!resp || !resp.ok) {
-        paint(confirmed);
-        if (onError) onError("save");
-        return null;
-      }
-      paint(parseRulesResponse(await resp.json()));
-      if (onSaved) onSaved();
-      return confirmed;
-    } catch (e) {
-      paint(confirmed);
-      if (onError) onError("save");
-      return null;
-    }
-  }
-  return {
-    async load() {
-      try {
-        const resp = await api2(EXTENSION_RULES_ENDPOINT);
-        if (!resp || !resp.ok) return confirmed;
-        paint(parseRulesResponse(await resp.json()));
-        return confirmed;
-      } catch (e) {
-        if (onError) onError("load");
-        return confirmed;
-      }
-    },
-    add(rawExt, rawRule) {
-      const ext = normalizeExt(rawExt);
-      const rule = normalizeAppRule(rawRule);
-      if (!ext || !rule) {
-        if (onError) onError("invalid");
-        return Promise.resolve(null);
-      }
-      const next = { ...confirmed, [ext]: rule };
-      return save(next);
-    },
-    remove(ext) {
-      const next = { ...confirmed };
-      delete next[normalizeExt(ext) || ext];
-      return save(next);
-    },
-    get confirmed() {
-      return confirmed;
-    }
-  };
-}
-
-// web/static/features/server/join-mode-check.js
-function decideJoinMode(payload, targetHealth) {
-  if (!payload?.server_url) {
-    return { allow: true, message: null };
-  }
-  if (!targetHealth) {
-    return { allow: true, message: null };
-  }
-  if (targetHealth.server_mode !== true) {
-    return { allow: true, message: null };
-  }
-  const projectId = Number(payload?.project_id);
-  if (projectId > 0) {
-    return { allow: true, level: "info", message: "Destino en modo servidor. Continuando con la uni\xF3n al proyecto..." };
-  }
-  return { allow: false, level: "warning", message: "Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto." };
-}
-
 // web/static/features/files/files-actions.js
 var extraBindersStarted = false;
-function actionEl2(ev) {
+function actionEl4(ev) {
   const t = ev && ev.target;
   return t && t.closest ? t.closest("[data-action]") : null;
 }
@@ -13195,19 +14729,19 @@ function initFilesActions() {
     }],
     ["files-retry", () => filesLoadDir()],
     ["files-nav", (ev) => {
-      const el = actionEl2(ev);
+      const el = actionEl4(ev);
       if (el) filesNavigateTo(el.dataset.path || "/");
     }],
     ["files-download", (ev) => {
-      const el = actionEl2(ev);
+      const el = actionEl4(ev);
       if (el) filesDownload(el.dataset.path || "", el.dataset.name || "");
     }],
     ["files-delete", (ev) => {
-      const el = actionEl2(ev);
+      const el = actionEl4(ev);
       if (el) filesDelete(el.dataset.path || "", el.dataset.name || "");
     }],
     ["files-toggle-row", (ev) => {
-      const el = actionEl2(ev);
+      const el = actionEl4(ev);
       const checkbox = ev && ev.target;
       if (!el || !checkbox) return;
       const list = checkbox.closest ? checkbox.closest('tbody[id^="pd-file-list-"]') : null;
@@ -13215,15 +14749,15 @@ function initFilesActions() {
       filesToggleRow(tabId, el.dataset.path || "", checkbox);
     }],
     ["files-toggle-select-all", (ev) => {
-      const el = actionEl2(ev);
+      const el = actionEl4(ev);
       if (el) filesToggleSelectAll(el.dataset.tabId || activeTabId);
     }],
     ["files-bulk-edit", (ev) => {
-      const el = actionEl2(ev);
+      const el = actionEl4(ev);
       if (el) showBulkEditModal(el.dataset.tabId || activeTabId);
     }],
     ["files-bulk-action", (ev) => {
-      const el = actionEl2(ev);
+      const el = actionEl4(ev);
       if (el) filesBulkAction(el.dataset.tabId || activeTabId, el.dataset.bulkAction || "");
     }]
   ]));
@@ -13285,7 +14819,7 @@ async function resolveMembershipFromButton(ev, decision) {
 
 // web/static/features/projects/projects-actions.js
 var bulkSearchStarted = false;
-function actionEl3(ev) {
+function actionEl5(ev) {
   const t = ev && ev.target;
   return t && t.closest ? t.closest("[data-action]") : null;
 }
@@ -13316,27 +14850,27 @@ function initProjectsActions() {
     ["act_101", () => confirmRevokeMember()],
     ["act_105", () => confirmMarkPersistent()],
     ["projects-open", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       if (el) {
         const id = intDataset(el, "projectId");
         if (id) openProjectTab(id, el.dataset.projectName || "");
       }
     }],
     ["projects-lock", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       if (el) lockProject2(intDataset(el, "projectId"), el);
     }],
     ["projects-force-sync", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       if (el) forceSyncProject2(intDataset(el, "projectId"));
     }],
     ["projects-open-folder", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "projectId");
       if (el && id) openProjectFolder(id);
     }],
     ["projects-open-remote-folder", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = remoteIdOf(el);
       if (el && id) openRemoteProjectFolder(id);
     }],
@@ -13344,91 +14878,91 @@ function initProjectsActions() {
     ["projects-exclusions", () => showExclusionsWindow()],
     ["projects-trash", () => showTrashWindow()],
     ["projects-persistent", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       if (el) showPersistentPanel(el.dataset.showMark === "1");
     }],
     ["projects-unmark-persistent", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       if (el) unmarkPersistent(el.dataset.attrPath || "");
     }],
     ["projects-refresh", () => refreshProject()],
     ["projects-invite", () => showInviteToProjectModal({
       getCurrentProject: () => currentProject,
       resetInviteKnownMember,
-      trapFocus
+      trapFocus: trapFocus2
     })],
     ["projects-open-changes", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "projectId");
       if (el && id) dispatchOpenChanges(id, el.dataset.cambiosRole === "owner" ? "owner" : void 0);
     }],
     ["projects-crown", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "projectId");
       if (el && id) dispatchCrownTransfer(id);
     }],
     ["projects-remote-review", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "remoteId") || remoteIdOf(el);
       if (el && id) openRemoteChangesModal(id);
     }],
     ["projects-remote-push", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "remoteId");
       if (el && id) pushRemoteChanges(id);
     }],
     ["projects-remote-pull", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "remoteId");
       if (el && id) pullRemoteChanges(id);
     }],
     ["projects-remote-backup", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "remoteId");
       if (el && id) showBackupWindow(id);
     }],
     ["projects-remote-relocate", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "remoteId");
       const fn = shellGlobal("changeRemoteLocation");
       if (el && id && fn) fn(id);
     }],
     ["projects-remote-remove", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "remoteId");
       const fn = shellGlobal("removeRemoteProject");
       if (el && id && fn) fn(id);
     }],
     ["projects-send-server", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "projectId");
-      if (el && id) sendToServer2(id);
+      if (el && id) sendToServer(id);
     }],
     ["projects-revoke-server", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "projectId");
-      if (el && id) revokeFromServer2(id);
+      if (el && id) revokeFromServer(id);
     }],
     ["projects-add-peer", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       if (el) addPeerAsContact(el);
     }],
     ["projects-toggle-contact-extra", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       if (el) toggleContactExtra(el.dataset.contactId || "", el);
     }],
     ["projects-revert-exclusion", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "exclusionId");
       if (el && id) revertProjectExclusion(id);
     }],
     ["projects-restore-trash", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "itemId");
       if (el && id) restoreTrashItem(id);
     }],
     ["projects-purge-trash", (ev) => {
-      const el = actionEl3(ev);
+      const el = actionEl5(ev);
       const id = intDataset(el, "itemId");
       if (el && id) purgeTrashItem(id);
     }]
@@ -13727,7 +15261,7 @@ function showNetworkStatusModal() {
     detailsEl.style.display = reason ? "block" : "none";
   }
   modal.classList.add("active");
-  trapFocus(modal);
+  trapFocus2(modal);
 }
 async function refreshNetworkStatus() {
   await loadUnifiedStatus();
@@ -14195,51 +15729,8 @@ function initNetworkActions() {
   ]));
 }
 
-// web/static/features/auth/auth-session.js
-function checkAuth() {
-  setCurrentUser({ id: 1, username: "Operador" });
-  fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
-    if (data && data.id) {
-      setCurrentUser({
-        id: data.id,
-        username: data.username,
-        display_name: data.display_name || data.visible_name || data.username
-      });
-      updateUserDisplay();
-    }
-  }).catch(() => {
-  });
-  updateUserDisplay();
-  return true;
-}
-function logout() {
-  lock();
-}
-async function lock() {
-  try {
-    await fetch("/api/gate/lock", { method: "POST", credentials: "same-origin" });
-  } catch (e) {
-  }
-  localStorage.removeItem("user");
-  setCurrentUser(null);
-  location.href = "/gate";
-}
-function getAuthHeader() {
-  return {};
-}
-function updateUserDisplay() {
-  const avatar = document.getElementById("user-avatar");
-  const name = document.getElementById("user-name");
-  if (currentUser) {
-    avatar.textContent = (currentUser.username || "?").charAt(0).toUpperCase();
-    name.textContent = currentUser.display_name || currentUser.username;
-  }
-  const mobileAvatar = document.getElementById("mobile-user-avatar");
-  if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
-}
-
 // web/static/features/users/users-actions.js
-function actionEl4(ev) {
+function actionEl6(ev) {
   const t = ev && ev.target;
   return t && t.closest ? t.closest("[data-action]") : null;
 }
@@ -14268,176 +15759,38 @@ function initUsersActions() {
     ["act_92", () => generateContactLink()],
     ["act_93", () => copyContactLink()],
     ["user-delete", (ev) => {
-      const el = actionEl4(ev);
+      const el = actionEl6(ev);
       const id = intDataset2(el, "userId");
       if (el && id) deleteUser(id);
     }],
     ["contact-delete-mutual", (ev) => {
-      const el = actionEl4(ev);
+      const el = actionEl6(ev);
       const id = intDataset2(el, "contactId");
       if (el && id) deleteContactMutual(id);
     }],
     ["contact-edit", (ev) => {
-      const el = actionEl4(ev);
+      const el = actionEl6(ev);
       const id = intDataset2(el, "contactId");
       if (el && id) editContactName(id, el);
     }],
     ["contact-save", (ev) => {
-      const el = actionEl4(ev);
+      const el = actionEl6(ev);
       const id = intDataset2(el, "contactId");
       if (el && id) saveContactName(id, el);
     }],
     ["contact-cancel", (ev) => {
-      const el = actionEl4(ev);
+      const el = actionEl6(ev);
       const id = intDataset2(el, "contactId");
       if (el && id) cancelContactEdit(id, el);
     }],
     ["contact-alerts", (ev) => {
       if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
-      const el = actionEl4(ev);
+      const el = actionEl6(ev);
       if (!el) return;
       const remoteUserId = parseInt(el.dataset.remoteUserId || "", 10) || 0;
       document.dispatchEvent(new CustomEvent("espejo:open-contact-alerts", { detail: { remoteUserId, btnId: el.id || "" } }));
     }]
   ]));
-}
-
-// web/static/features/server/owner-retry.js
-var OWNER_RETRY_DELAYS_MS = [5e3, 15e3, 3e4];
-function normalizeOwnerURL(value) {
-  return String(value || "").trim().replace(/\/+$/, "");
-}
-async function retryOwnerReachability({ serverUrl, probe, onRecovered, sleepFn }) {
-  const base = normalizeOwnerURL(serverUrl);
-  if (!base) {
-    return { recovered: false, attempts: 0, skipped: true };
-  }
-  for (let i = 0; i < OWNER_RETRY_DELAYS_MS.length; i++) {
-    await sleepFn(OWNER_RETRY_DELAYS_MS[i]);
-    const ok = await probe(base);
-    if (ok) {
-      console.info("[owner-retry] owner reachable again:", base);
-      if (onRecovered) {
-        try {
-          await onRecovered(base);
-        } catch (e) {
-          console.error("[owner-retry] onRecovered fall\xF3:", e);
-        }
-      }
-      return { recovered: true, attempts: i + 1, skipped: false };
-    }
-  }
-  console.warn("[owner-retry] owner still unreachable after background retries:", base);
-  return { recovered: false, attempts: OWNER_RETRY_DELAYS_MS.length, skipped: false };
-}
-
-// web/static/features/sync/alerts-view.js
-function activityActionLabel(action) {
-  const labels = {
-    upload: "subi\xF3 archivos en",
-    delete: "elimin\xF3",
-    mkdir: "cre\xF3 carpeta en",
-    move: "movi\xF3",
-    download: "descarg\xF3 de",
-    sync_push_started: "empez\xF3 a enviar cambios en",
-    sync_push_received: "recibi\xF3 cambios en",
-    sync_push_failed: "no pudo enviar cambios en",
-    sync_pull_started: "empez\xF3 a actualizar",
-    sync_pull_received: "sirvi\xF3 cambios de",
-    sync_pull_failed: "no pudo actualizar",
-    sync_push_skipped: "omiti\xF3 un cambio excluido en",
-    auto_sync_applied: "aplic\xF3 autom\xE1ticamente (auto-sync) en",
-    changes_published: "public\xF3 nuevos cambios en",
-    sync_completed: "complet\xF3 la sincronizaci\xF3n de",
-    exclusion_created: "rechaz\xF3 definitivamente en",
-    exclusion_reverted: "reintegr\xF3 en",
-    permanent_refusal: "rechaz\xF3 definitivamente en revisi\xF3n",
-    accepted: "acept\xF3 un cambio en",
-    rejected: "rechaz\xF3 un cambio en",
-    // 24.6-02 membership resolution trace
-    membership_included: "incluy\xF3 a un miembro en",
-    membership_excluded: "no incluy\xF3 a un miembro en"
-  };
-  return labels[action] || String(action || "actividad");
-}
-function activityActorName(activity) {
-  const a = activity || {};
-  return String(a.display_name || a.username || "alguien");
-}
-function activityTime(iso) {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return "\u2014";
-  return t.toLocaleTimeString("es-ES");
-}
-function activityAlertHtml(activity) {
-  const a = activity || {};
-  const actor = escapeText(activityActorName(a));
-  const action = escapeText(activityActionLabel(a.action));
-  const path = a.path ? " " + escapeText(String(a.path)) : "";
-  const when = escapeText(activityTime(a.created_at));
-  const cls = a.is_new ? "activity-item activity-item-new" : "activity-item";
-  return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}"><div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div><div class="activity-meta">${when}</div></div></div>`;
-}
-function membershipNoticeHtml(summary) {
-  const s = summary || {};
-  const count = Number(s.count ?? s.pending_count) || 0;
-  if (count <= 0) return "";
-  const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
-  const nombre = typeof s.nombre === "string" ? s.nombre.trim() : "";
-  const did = typeof s.did === "string" ? s.did : "";
-  const who = nombre ? ` para ${escapeText(nombre)}` : did ? " para Contacto desconocido" : "";
-  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label)}${who}</div></div></div>`;
-}
-function memberAddedHtml(memberName) {
-  const nombre = typeof memberName === "string" ? memberName.trim() : "";
-  if (!nombre) return "";
-  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(nombre)} se ha unido a tu proyecto</div></div></div>`;
-}
-function alertsPageInfoLabel(visible, total) {
-  const v = Number(visible) || 0;
-  const t = Number(total) || 0;
-  return v === t ? `${v} alerta(s) reciente(s)` : `${v} de ${t} alerta(s) reciente(s)`;
-}
-var VIDEO_EXTENSIONS = /* @__PURE__ */ new Set([
-  "mp4",
-  "mov",
-  "mkv",
-  "avi",
-  "mxf",
-  "wmv",
-  "flv",
-  "webm",
-  "m4v",
-  "ts",
-  "mts",
-  "m2ts",
-  "3gp",
-  "ogv",
-  "mpg",
-  "mpeg"
-]);
-var LARGE_FILE_BYTES = 512 * 1024 * 1024;
-function isLargeVideoChange(change) {
-  const c = change || {};
-  const path = String(c.path || c.target_path || "");
-  const dot = path.lastIndexOf(".");
-  if (dot < 0 || dot === path.length - 1) return false;
-  if (!VIDEO_EXTENSIONS.has(path.slice(dot + 1).toLowerCase())) return false;
-  const size = Number(c.size);
-  return !Number.isFinite(size) || size <= 0 || size >= LARGE_FILE_BYTES;
-}
-function videoInclusionNoteHtml(change) {
-  if (!isLargeVideoChange(change)) return "";
-  return '<p class="scd-note" data-video-inclusion="true">V\xEDdeo grande: sin vista previa en la app. Si lo aceptas, el cambio se incluir\xE1 en el proyecto; \xE1brelo con la aplicaci\xF3n del sistema para decidir.</p>';
-}
-function alertsEmptyHtml(scoped, firstPage) {
-  if (scoped) {
-    return '<div class="empty-state"><span>Sin actividad de este contacto</span><span class="text-secondary text-xs">La actividad aparecer\xE1 aqu\xED cuando comparta o sincronice cambios.</span></div>';
-  }
-  if (!firstPage) {
-    return '<div class="empty-state"><span>No hay m\xE1s alertas</span></div>';
-  }
-  return '<div class="empty-state"><span>No hay alertas</span><span class="text-secondary text-xs">Cuando haya actividad en tus proyectos, aparecer\xE1n aqu\xED.</span></div>';
 }
 
 // web/static/core/view-loader.js
@@ -14471,8 +15824,8 @@ async function loadViews() {
 }
 
 // web/static/app.js
-window.trapFocus = trapFocus;
-window.releaseFocusTrap = releaseFocusTrap;
+window.trapFocus = trapFocus2;
+window.releaseFocusTrap = releaseFocusTrap2;
 window.restoreFocus = restoreFocus;
 window.closeModalFromElement = closeModalFromElement;
 window.closeModal = closeModal;
@@ -14480,116 +15833,8 @@ window.toggleDropdown = toggleDropdown;
 window.setupDropdowns = setupDropdowns;
 window.syncMenuConnectionState = syncMenuConnectionState;
 window.closeDropdown = closeDropdown;
-var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking";
 var projects = [];
 var activityStaleTimer = null;
-function modalsDeps() {
-  return {
-    getCurrentUser: () => currentUser,
-    trapFocus,
-    fetchIdentity,
-    // D-24.10-05: project/remote modal seams (same bag, same module).
-    // getCurrentProject stays a live getter so currentProject writes
-    // after bag construction are visible, like getCurrentUser above.
-    getCurrentProject: () => currentProject,
-    resetInviteKnownMember,
-    refreshProjectStorageSuggestions,
-    escapeHtml,
-    releaseFocusTrap
-  };
-}
-function showProfileModal2() {
-  return showProfileModal(modalsDeps());
-}
-function showCreateProjectModal2() {
-  return showCreateProjectModal(modalsDeps());
-}
-function showServerShareModal2() {
-  return showServerShareModal(modalsDeps());
-}
-async function showInviteToProjectModal2() {
-  return showInviteToProjectModal(modalsDeps());
-}
-function renderInviteLinkModal3(invite) {
-  return renderInviteLinkModal(invite, modalsDeps());
-}
-var RemotePurgeModal3 = {
-  show: (projectName, localPath, rows) => RemotePurgeModal2.show(projectName, localPath, rows, modalsDeps())
-};
-async function updateProfile() {
-  const name = document.getElementById("profile-name").value.trim();
-  if (!name) return;
-  try {
-    const resp = await apiRaw("/api/user/profile/update", {
-      method: "PUT",
-      body: JSON.stringify({ display_name: name })
-    });
-    if (resp.ok) {
-      currentUser.display_name = name;
-      updateUserDisplay();
-      closeModal("profile-modal");
-      loadIdentityCard();
-    }
-  } catch (e) {
-  }
-}
-var cachedIdentity = null;
-async function fetchIdentity() {
-  try {
-    const resp = await apiRaw("/api/identity");
-    if (!resp.ok) return null;
-    cachedIdentity = await resp.json();
-    return cachedIdentity;
-  } catch (e) {
-    return cachedIdentity;
-  }
-}
-async function loadIdentityCard() {
-  const nameEl = document.getElementById("identity-display-name");
-  const tokenEl = document.getElementById("identity-token");
-  if (nameEl) {
-    nameEl.textContent = currentUser ? currentUser.display_name || currentUser.username || "---" : "---";
-  }
-  const identity = await fetchIdentity();
-  if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
-}
-async function copyIdentityToken(ev) {
-  const group = ev && ev.target && ev.target.closest ? ev.target.closest(".form-group, .net-status-detail") : null;
-  const sibling = group && group.querySelector('input[id$="-identity-token"], #identity-token');
-  const candidates = [sibling, document.getElementById("identity-token"), document.getElementById("profile-identity-token")];
-  let token = "";
-  for (const candidate of candidates) {
-    if (candidate && candidate.value) {
-      token = candidate.value;
-      break;
-    }
-  }
-  if (!token) token = (await fetchIdentity() || {}).user_id || "";
-  if (!token) {
-    showToast2("Token de identidad no disponible", "warning");
-    return;
-  }
-  copyToClipboard(token).then(() => showToast2("Token de identidad copiado", "success")).catch(() => showToast2("No se pudo copiar el token", "error"));
-}
-async function getCurrentUserDID() {
-  const identity = await fetchIdentity();
-  return identity && identity.user_id ? identity.user_id : "";
-}
-async function loadAcercaDe() {
-  const versionEl = document.getElementById("acerca-version");
-  const buildEl = document.getElementById("acerca-build-date");
-  const commitEl = document.getElementById("acerca-commit");
-  if (!versionEl || !buildEl || !commitEl) return;
-  try {
-    const resp = await apiRaw("/api/version");
-    const data = await resp.json();
-    versionEl.textContent = data.version || "---";
-    buildEl.textContent = data.build_date && data.build_date !== "unknown" ? data.build_date : "\u2014";
-    commitEl.textContent = data.commit && data.commit !== "none" ? data.commit : "\u2014";
-  } catch (e) {
-    versionEl.textContent = "---";
-  }
-}
 async function waitForBackendReady() {
   const splash = document.getElementById("splash-screen");
   const messageEl = document.getElementById("splash-message");
@@ -14697,11 +15942,6 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     const _this = ev && ev.target;
     toggleMobileUserMenu();
   }],
-  ["act_1", function invoke_showProfileModal_1(ev) {
-    const _this = ev && ev.target;
-    showProfileModal2();
-    closeMobileUserMenu();
-  }],
   ["act_3", function invoke_closeMobileUserMenu_3(ev) {
     const _this = ev && ev.target;
     closeMobileUserMenu();
@@ -14713,181 +15953,15 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   ["act_7", function invoke_closeDropdown_7(ev) {
     const _this = ev && ev.target;
     closeDropdown("new-project-dropdown");
-    showCreateProjectModal2();
-  }],
-  ["act_8", function invoke_closeDropdown_8(ev) {
-    const _this = ev && ev.target;
-    closeDropdown("new-project-dropdown");
-    showJoinProjectModal();
-  }],
-  ["act_9", function invoke_closeDropdown_9(ev) {
-    const _this = ev && ev.target;
-    closeDropdown("new-project-dropdown");
-    showAddServerModal2();
-  }],
-  ["act_11", function invoke_openAlertsPanel_11(ev) {
-    const _this = ev && ev.target;
-    openAlertsPanel();
+    showCreateProjectModal();
   }],
   ["act_12", function invoke_openPendingPanel_12(ev) {
     const _this = ev && ev.target;
     openPendingPanel();
   }],
-  ["act_14", function invoke_showProfileModal_14(ev) {
-    const _this = ev && ev.target;
-    showProfileModal2();
-  }],
-  ["act_16", function invoke_loadServerDashboard_16(ev) {
-    const _this = ev && ev.target;
-    loadServerDashboard4();
-  }],
   ["act_17", function invoke_loadPendingInboxPanel_17(ev) {
     const _this = ev && ev.target;
     loadPendingInboxPanel();
-  }],
-  ["act_18", function invoke_pickDataFolder_18(ev) {
-    const _this = ev && ev.target;
-    pickDataFolder();
-  }],
-  ["act_19", function invoke_saveDataFolder_19(ev) {
-    const _this = ev && ev.target;
-    saveDataFolder();
-  }],
-  ["act_20", function invoke_showServerShareModal_20(ev) {
-    const _this = ev && ev.target;
-    showServerShareModal2();
-  }],
-  ["act_22", function invoke_setSyncToastSilencedTogg_22(ev) {
-    const _this = ev && ev.target;
-    setSyncToastSilencedToggle(_this.checked);
-  }],
-  ["act_autostart_toggle", function invoke_setAutostartToggle(ev) {
-    const _this = ev && ev.target;
-    setAutostartToggle(_this.checked);
-  }],
-  ["act_autosync_interval_slide", function invoke_setAutoSyncIntervalSlide(ev) {
-    const _this = ev && ev.target;
-    setAutoSyncInterval(parseInt(_this.value, 10));
-  }],
-  ["act_23", function invoke_copyIdentityToken_23(ev) {
-    const _this = ev && ev.target;
-    copyIdentityToken(ev);
-  }],
-  ["act_25", function invoke_changeAlertsFilter_25(ev) {
-    const _this = ev && ev.target;
-    changeAlertsFilter(_this.value);
-  }],
-  ["act_50", function invoke_setServerMode_50(ev) {
-    const _this = ev && ev.target;
-    setServerMode3(_this.checked);
-  }],
-  ["act_51", function invoke_resetInstance_51(ev) {
-    const _this = ev && ev.target;
-    resetInstance();
-  }],
-  ["act_59", function invoke_activityMarkAllSeen_59(ev) {
-    const _this = ev && ev.target;
-    activityMarkAllSeen();
-  }],
-  ["act_62", function invoke_closeModal_62(ev) {
-    const _this = ev && ev.target;
-    closeModal("share-modal");
-  }],
-  ["act_63", function invoke_confirmShare_63(ev) {
-    const _this = ev && ev.target;
-    confirmShare();
-  }],
-  ["act_72", function invoke_closeModal_72(ev) {
-    const _this = ev && ev.target;
-    closeModal("accept-share-modal");
-  }],
-  ["act_74", function invoke_closeModal_74(ev) {
-    const _this = ev && ev.target;
-    closeModal("profile-modal");
-  }],
-  ["act_75", function invoke_updateProfile_75(ev) {
-    const _this = ev && ev.target;
-    updateProfile();
-  }],
-  ["act_76", function invoke_closeModal_76(ev) {
-    const _this = ev && ev.target;
-    closeModal("create-user-modal");
-  }],
-  ["act_78", function invoke_closeModal_78(ev) {
-    const _this = ev && ev.target;
-    closeModal("create-project-modal");
-  }],
-  ["act_80", function invoke_closeModal_80(ev) {
-    const _this = ev && ev.target;
-    closeModal("join-project-modal");
-  }],
-  ["act_81", function invoke_joinProjectWithToken_81(ev) {
-    const _this = ev && ev.target;
-    joinProjectWithToken();
-  }],
-  ["act_82", function invoke_closeModal_82(ev) {
-    const _this = ev && ev.target;
-    closeModal("add-contact-did-modal");
-  }],
-  ["act_84", function invoke_closeModal_84(ev) {
-    const _this = ev && ev.target;
-    closeModal("add-server-modal");
-  }],
-  ["act_85", function invoke_addServerFromLink_85(ev) {
-    const _this = ev && ev.target;
-    addServerFromLink2();
-  }],
-  ["act_86", function invoke_toggleServerShareOptIn_86(ev) {
-    const _this = ev && ev.target;
-    toggleServerShareOptIn2(_this.checked);
-  }],
-  ["act_87", function invoke_closeModal_87(ev) {
-    const _this = ev && ev.target;
-    closeModal("server-share-modal");
-  }],
-  ["act_88", function invoke_generateServerShareLink_88(ev) {
-    const _this = ev && ev.target;
-    generateServerShareLink2();
-  }],
-  ["act_89", function invoke_copyServerShareLink_89(ev) {
-    const _this = ev && ev.target;
-    copyServerShareLink2();
-  }],
-  ["act_91", function invoke_closeModal_91(ev) {
-    const _this = ev && ev.target;
-    closeModal("contact-share-modal");
-  }],
-  ["act_96", function invoke_closeModal_96(ev) {
-    const _this = ev && ev.target;
-    closeModal("invite-project-modal");
-  }],
-  ["act_98", function invoke_closeModal_98(ev) {
-    const _this = ev && ev.target;
-    closeModal("invite-link-modal");
-  }],
-  ["act_100", function invoke_closeModal_100(ev) {
-    const _this = ev && ev.target;
-    closeModal("revoke-member-modal");
-  }],
-  ["act_106", function invoke_closeModal_106(ev) {
-    const _this = ev && ev.target;
-    closeModal("persistent-modal");
-  }],
-  ["act_107", function invoke_closeModal_107(ev) {
-    const _this = ev && ev.target;
-    closeModal("exclusions-modal");
-  }],
-  ["act_108", function invoke_closeModal_108(ev) {
-    const _this = ev && ev.target;
-    closeModal("trash-modal");
-  }],
-  ["act_110", function invoke_closeModal_110(ev) {
-    const _this = ev && ev.target;
-    closeModal("relocate-modal");
-  }],
-  ["act_124", function invoke_closeAlertsPanel_124(ev) {
-    const _this = ev && ev.target;
-    closeAlertsPanel();
   }],
   ["act_127", function invoke_closePendingPanel_127(ev) {
     const _this = ev && ev.target;
@@ -14943,13 +16017,15 @@ initNetworkActions();
 initUsersActions();
 initTransferActions();
 initSyncActions();
+initServerActions();
+initUiMiscActions();
 initMembersTrash();
 installCloseGuard();
 document.addEventListener("espejo:load-server-dashboard", () => {
-  loadServerDashboard4();
+  loadServerDashboard2();
 });
 document.addEventListener("espejo:render-connection-blocks", (ev) => {
-  renderConnectionBlocks3(ev && ev.detail ? ev.detail.remoteProjects : []);
+  renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
 });
 document.addEventListener("espejo:load-dashboard", () => {
   loadDashboard().catch(() => {
@@ -14958,7 +16034,7 @@ document.addEventListener("espejo:load-dashboard", () => {
 document.addEventListener("espejo:revoke-from-server", async (ev) => {
   const projectId = ev && ev.detail ? ev.detail.projectId : void 0;
   if (!projectId) return;
-  await revokeFromServer3(projectId);
+  await revokeFromServer(projectId);
   try {
     await loadDashboard();
   } catch (_) {
@@ -14966,13 +16042,9 @@ document.addEventListener("espejo:revoke-from-server", async (ev) => {
 });
 document.addEventListener("espejo:refresh-server-toggles", () => {
   try {
-    refreshOpenProjectServerToggles2();
+    refreshOpenProjectServerToggles();
   } catch (e) {
   }
-});
-document.addEventListener("espejo:open-contact-alerts", (ev) => {
-  const detail = ev && ev.detail || {};
-  openContactAlerts(detail.remoteUserId, detail.btnId ? document.getElementById(detail.btnId) : null);
 });
 document.addEventListener("espejo:load-connections-data", () => {
   loadNetwork();
@@ -15002,370 +16074,6 @@ document.addEventListener("DOMContentLoaded", () => {
     switchTab(target.dataset.tab);
   });
 });
-function serverConnectionsDeps() {
-  return {
-    setServerModeState,
-    setServerModeKnownState,
-    api: apiRaw,
-    showToast: showToast2,
-    confirm: (msg) => confirm(msg),
-    updateServerModeUI: updateServerModeUI2,
-    setSyncToastServerMode: setServerMode,
-    loadAutostartSetting,
-    loadAutoSyncIntervalSetting,
-    loadSyncToastSilenced,
-    browsePickerState,
-    refreshBrowseSuggestions,
-    trapFocus,
-    closeModal,
-    ConfirmationModal,
-    loadContacts,
-    loadDashboard,
-    fetchImpl: (url, opts) => fetch(url, opts)
-  };
-}
-async function setServerMode3(enabled) {
-  return setServerMode2(enabled, serverConnectionsDeps());
-}
-async function loadSyncToastSilenced() {
-  try {
-    const resp = await apiRaw("/api/settings/sync-toast-silenced");
-    if (resp.ok) {
-      const data = await resp.json();
-      const silenced2 = parseSilencedResponse(data);
-      setSyncToastSilenced(silenced2);
-      const toggle = document.getElementById("sync-toast-silenced-toggle");
-      if (toggle) toggle.checked = silenced2;
-    }
-  } catch (e) {
-    console.error("[loadSyncToastSilenced]", e);
-  }
-}
-async function setSyncToastSilencedToggle(enabled) {
-  try {
-    const resp = await apiRaw("/api/settings/sync-toast-silenced", {
-      method: "POST",
-      body: JSON.stringify(buildSilencedBody(enabled))
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      setSyncToastSilenced(mergeSilencedState(void 0, data));
-    } else {
-      showToast2("No se pudo guardar la preferencia", "error");
-    }
-  } catch (e) {
-    console.error("[setSyncToastSilencedToggle]", e);
-    showToast2("No se pudo guardar la preferencia", "error");
-  }
-}
-async function loadAutostartSetting() {
-  const toggle = document.getElementById("autostart-toggle");
-  if (!toggle) return;
-  const hint = document.getElementById("autostart-hint");
-  try {
-    const resp = await apiRaw("/api/settings/autostart");
-    if (!resp.ok) {
-      toggle.checked = false;
-      toggle.disabled = true;
-      if (hint) hint.textContent = "El arranque autom\xE1tico no est\xE1 disponible en este equipo.";
-      return;
-    }
-    const data = await resp.json();
-    toggle.disabled = false;
-    toggle.checked = data.enabled === true;
-    if (hint) {
-      hint.textContent = data.enabled ? "EspejoSync se iniciar\xE1 al entrar en el sistema, minimizado en la bandeja." : "Act\xEDvalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.";
-    }
-  } catch (e) {
-    console.error("[loadAutostartSetting]", e);
-    toggle.checked = false;
-    toggle.disabled = true;
-    if (hint) hint.textContent = "No se pudo consultar el arranque autom\xE1tico.";
-  }
-}
-async function setAutostartToggle(enabled) {
-  const toggle = document.getElementById("autostart-toggle");
-  try {
-    const resp = await apiRaw("/api/settings/autostart", {
-      method: "POST",
-      body: JSON.stringify({ enabled })
-    });
-    if (!resp.ok) throw new Error("autostart POST rejected");
-    if (toggle) toggle.checked = enabled;
-    showToast2(enabled ? "Arranque con el sistema activado" : "Arranque con el sistema desactivado", "info");
-  } catch (e) {
-    console.error("[setAutostartToggle]", e);
-    if (toggle) toggle.checked = !enabled;
-    showToast2("No se pudo cambiar el arranque autom\xE1tico", "error");
-  }
-}
-async function loadAutoSyncIntervalSetting() {
-  const slider = document.getElementById("autosync-interval-slider");
-  const valueEl = document.getElementById("autosync-interval-value");
-  if (!slider || !valueEl) return;
-  try {
-    const resp = await apiRaw("/api/settings/autosync-interval");
-    if (!resp.ok) return;
-    const data = await resp.json();
-    const seconds = Number(data.autosync_interval_seconds) || 5;
-    slider.value = seconds;
-    valueEl.textContent = seconds + "s";
-  } catch (e) {
-    console.error("[loadAutoSyncIntervalSetting]", e);
-  }
-}
-async function setAutoSyncInterval(seconds) {
-  const slider = document.getElementById("autosync-interval-slider");
-  const valueEl = document.getElementById("autosync-interval-value");
-  try {
-    const resp = await apiRaw("/api/settings/autosync-interval", {
-      method: "POST",
-      body: JSON.stringify({ seconds })
-    });
-    if (!resp.ok) throw new Error("autosync interval POST rejected");
-    const data = await resp.json();
-    const s = Number(data.autosync_interval_seconds) || seconds;
-    if (slider) slider.value = s;
-    if (valueEl) valueEl.textContent = s + "s";
-    showToast2("Intervalo de auto-sync: " + s + "s", "info");
-  } catch (e) {
-    console.error("[setAutoSyncInterval]", e);
-    showToast2("No se pudo guardar el intervalo de auto-sync", "error");
-  }
-}
-var appExtensionRulesController = null;
-function mountAppExtensionRulesSetting() {
-  const section = document.getElementById("settings-general");
-  if (!section || document.getElementById("app-extension-rules-block")) return;
-  section.insertAdjacentHTML("beforeend", extensionRulesControlHtml());
-  const root = document.getElementById("app-extension-rules-block");
-  appExtensionRulesController = createExtensionRulesController({
-    root,
-    api: apiRaw,
-    onSaved: () => showToast2("Reglas por extensi\xF3n guardadas.", "success"),
-    onError: (phase) => showToast2(
-      phase === "invalid" ? "Extensi\xF3n no v\xE1lida. Usa un punto y hasta 15 caracteres." : phase === "load" ? "No se pudieron cargar las reglas por extensi\xF3n." : "No se pudieron guardar las reglas por extensi\xF3n.",
-      "error"
-    )
-  });
-  const add2 = document.getElementById("app-rule-add");
-  const extInput = document.getElementById("app-rule-ext");
-  const ruleSelect = document.getElementById("app-rule-value");
-  if (add2) {
-    add2.addEventListener("click", async () => {
-      const result2 = await appExtensionRulesController.add(extInput?.value, ruleSelect?.value);
-      if (result2) {
-        if (extInput) extInput.value = "";
-        renderAppRulesList(result2);
-      }
-    });
-  }
-  root?.addEventListener("click", async (event) => {
-    const button = event.target.closest("[data-app-rule-remove]");
-    if (!button) return;
-    const result2 = await appExtensionRulesController.remove(button.dataset.appRuleRemove);
-    if (result2) renderAppRulesList(result2);
-  });
-  appExtensionRulesController.load();
-}
-function renderAppRulesList(rules) {
-  const list = document.getElementById("app-rules-list");
-  if (!list) return;
-  const labels = { persistent: "Persistente", project: "Proyecto" };
-  const entries = Object.keys(rules || {}).sort();
-  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button></li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
-}
-async function resetInstance() {
-  const msg = "Resetear instancia: escribe RESET para confirmar. Se borrar\xE1n las copias custodiadas; se conservan las conexiones. Se crear\xE1 un backup en .espejosync/backup/pre-reset-<ts>.db.";
-  const ok = await ConfirmationModal.show(msg, { title: "Resetear instancia", confirmText: "Resetear instancia", variant: "danger", requireInput: "RESET" });
-  if (!ok) return false;
-  try {
-    const resp = await apiRaw("/api/server/reset", { method: "POST", body: JSON.stringify({ confirm: "RESET" }) });
-    if (resp.ok) {
-      showToast2("Instancia reseteada. Reinicia la app para aplicar.", "success");
-      setTimeout(() => {
-        try {
-          location.reload();
-        } catch (e) {
-        }
-      }, 1500);
-    } else {
-      showToast2("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-    }
-  } catch (e) {
-    console.error("[resetInstance] Error:", e);
-    showToast2("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
-  }
-  return false;
-}
-function serverDashboardDeps() {
-  return {
-    getServerMode: () => serverMode3,
-    getServerModeKnown: () => serverModeKnown,
-    getOutgoingContactInvites: () => outgoingContactInvites,
-    getLastContactsCache: () => lastContactsCache,
-    getPendingSharesState: () => pendingSharesStore2.state,
-    getTransferState: () => transferStore.state,
-    loadServerDashboard: loadServerDashboard4,
-    api: apiRaw,
-    escapeHtml,
-    shortContactURL,
-    shortContactDID: shortContactDID2,
-    formatBytes,
-    PRESENCE_WINDOW_MS,
-    displayContactName,
-    contactStateLabel,
-    contactTypeLabel,
-    contactDetailStateLabel,
-    isAcceptedContact,
-    buildCollaboratorModel,
-    renderSharedProjects,
-    hasActiveInlineEdit: hasActiveInlineEdit2,
-    captureDashboardDetails,
-    restoreDashboardDetails,
-    renderConnectionPresence,
-    dejarDeAlojar,
-    forzarSync,
-    inviteContact,
-    showCollaboratorLogs,
-    deleteContactMutual,
-    loadPendingInboxPanel,
-    startInboxPolling,
-    renderPendingSharesInConexiones,
-    renderPendingProjectShares,
-    hubCapacityReason,
-    renderCapacityWarning,
-    setFieldErrorState
-  };
-}
-function updateServerModeUI2() {
-  return updateServerModeUI(serverDashboardDeps());
-}
-async function loadServerDashboard4() {
-  return loadServerDashboard2(serverDashboardDeps());
-}
-async function loadServerDataFolder2() {
-  return loadServerDataFolder(serverDashboardDeps());
-}
-function renderConnectionBlocks3(remoteProjects) {
-  return renderConnectionBlocks(remoteProjects, serverDashboardDeps());
-}
-function renderConnectionBlocksState2(state) {
-  return renderConnectionBlocksState(state, serverDashboardDeps());
-}
-function serverPanelForbidden2() {
-  return serverPanelForbidden(serverDashboardDeps());
-}
-function serverPanelAllowed2() {
-  return serverPanelAllowed(serverDashboardDeps());
-}
-function setFieldErrorState(inputId, errorId, message) {
-  const input = document.getElementById(inputId);
-  const errorBox = document.getElementById(errorId);
-  const hasError = Boolean(message);
-  if (errorBox) {
-    errorBox.textContent = hasError ? message : "";
-    errorBox.style.display = hasError ? "" : "none";
-  }
-  if (!input) return;
-  if (hasError) {
-    input.setAttribute("aria-invalid", "true");
-    input.setAttribute("aria-describedby", errorId);
-  } else {
-    input.setAttribute("aria-invalid", "false");
-    input.removeAttribute("aria-describedby");
-  }
-}
-async function pickDataFolder() {
-  try {
-    const resp = await apiRaw("/api/server/pick-folder");
-    if (resp && resp.ok) {
-      const d = await resp.json();
-      if (d && d.path) {
-        const input = document.getElementById("data-folder-path");
-        if (input) {
-          input.value = d.path;
-          input.title = d.path;
-        }
-        loadServerDataFolder2();
-        return;
-      }
-    }
-    if (resp && resp.status === 204) {
-      return;
-    }
-  } catch (e) {
-    console.warn("[pickDataFolder] native picker unavailable, fallback", e);
-  }
-  try {
-    const selected = await FileBrowserModal.show("/");
-    if (selected) {
-      const input = document.getElementById("data-folder-path");
-      if (input) {
-        input.value = selected;
-        input.title = selected;
-      }
-      loadServerDataFolder2();
-    }
-  } catch (e) {
-    console.error("[pickDataFolder] fallback failed", e);
-  }
-}
-async function saveDataFolder() {
-  const input = document.getElementById("data-folder-path");
-  const newPath = input ? input.value.trim() : "";
-  if (!newPath) {
-    showToast2("Indica una carpeta de datos", "warning");
-    return;
-  }
-  let confirmOverwrite = false;
-  const doMove = async (overwrite) => {
-    const btn = null;
-    const resp = await apiRaw("/api/server/data-folder/move", {
-      method: "POST",
-      body: JSON.stringify({ new_path: newPath, confirm_overwrite: overwrite })
-    });
-    return resp;
-  };
-  try {
-    let resp = await doMove(false);
-    if (resp && resp.status === 409) {
-      const ok = await ConfirmationModal.show("Se mover\xE1n los datos a la nueva carpeta. La carpeta destino debe estar vac\xEDa o confirmar sobrescritura.", {
-        title: "Mover datos",
-        confirmText: "Mover datos",
-        variant: "danger"
-      });
-      if (!ok) return;
-      confirmOverwrite = true;
-      resp = await doMove(true);
-    }
-    if (resp && resp.ok) {
-      const d = await resp.json().catch(() => ({}));
-      showToast2("Reinicia la app para aplicar", "success");
-      setTimeout(() => {
-        try {
-          location.reload();
-        } catch (e) {
-        }
-      }, 1500);
-    } else {
-      let msg = "No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.";
-      try {
-        const d = await resp.json();
-        if (d && d.error) msg = d.error;
-      } catch (e) {
-      }
-      setFieldErrorState("data-folder-path", "data-folder-error", msg);
-      showToast2(msg, "error");
-    }
-  } catch (e) {
-    console.error("[saveDataFolder]", e);
-    showToast2("No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.", "error");
-  }
-}
-async function syncServerMode2() {
-  return syncServerMode(serverConnectionsDeps());
-}
 function closeChangesModal() {
   const modal = document.getElementById("changes-modal");
   if (!modal) return;
@@ -15385,728 +16093,8 @@ function closeChangesModal() {
 }
 function setupNavigation() {
 }
-var projectStorageBrowseCtl = null;
-async function refreshProjectStorageSuggestions() {
-  const input = document.getElementById("project-storage");
-  const list = document.getElementById("project-storage-list");
-  if (!input || !list) return;
-  const value = input.value;
-  if (projectStorageBrowseCtl) projectStorageBrowseCtl.abort();
-  projectStorageBrowseCtl = new AbortController();
-  try {
-    const resp = await apiRaw("/api/browse?current=" + encodeURIComponent(value), { signal: projectStorageBrowseCtl.signal });
-    if (!resp.ok) {
-      markProjectStorageExists(false);
-      return;
-    }
-    const data = await resp.json();
-    list.innerHTML = (data.directories || []).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
-    markProjectStorageExists(!!data.exists);
-  } catch (e) {
-    if (e && e.name === "AbortError") return;
-    markProjectStorageExists(false);
-  }
-}
-function showJoinProjectModal() {
-  const modal = document.getElementById("join-project-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
-  document.getElementById("join-token").value = "";
-  document.getElementById("join-local").value = "";
-  setJoinSubmitting(false);
-  if (typeof setupServerPathPicker3 === "function") {
-    setupServerPathPicker3("join-local", "join-local-list", "join-local-mark");
-    markBrowsePath("join-local-mark", null, false);
-  }
-  document.getElementById("join-token").focus();
-}
-function setupServerPathPicker3(inputId, listId, markId, opts) {
-  return setupServerPathPicker(inputId, listId, markId, opts, serverConnectionsDeps());
-}
-function setJoinSubmitting(active) {
-  const button = document.getElementById("join-submit");
-  if (!button) return;
-  button.disabled = !!active;
-  button.setAttribute("aria-busy", active ? "true" : "false");
-  button.textContent = active ? "Uni\xE9ndose" : "Unirse";
-}
-async function joinProjectWithToken() {
-  setJoinSubmitting(true);
-  try {
-    return await performJoinProjectWithToken();
-  } finally {
-    setJoinSubmitting(false);
-  }
-}
-async function performJoinProjectWithToken() {
-  const token = extractJoinToken(document.getElementById("join-token").value);
-  if (!token) {
-    showToast2("Introduce el token de invitaci\xF3n", "warning");
-    return;
-  }
-  const payload = decodeJoinToken(token);
-  const baseUrl = payload?.server_url || window.location.origin;
-  const localPath = document.getElementById("join-local").value.trim();
-  if (payload?.server_url && /localhost|127\.0\.0\.1/.test(payload.server_url)) {
-    showToast2("El token apunta a una URL local (localhost). El token se gener\xF3 antes de configurar el acceso y no funcionar\xE1. Pide al propietario que genere un token nuevo con el t\xFAnel activo.", "warning");
-  }
-  if (payload?.server_url && baseUrl !== window.location.origin) {
-    const targetHealth = await probeServerHealth2(baseUrl);
-    const decision = decideJoinMode(payload, targetHealth);
-    if (decision.message) {
-      showToast2(decision.message, decision.level || "warning");
-    }
-    if (!decision.allow) {
-      return;
-    }
-  }
-  const proxyJoin = !!payload?.server_url && baseUrl !== window.location.origin;
-  if (proxyJoin) {
-    if (!localPath) {
-      showToast2("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
-      return;
-    }
-    try {
-      const resp = await apiRaw("/api/remote-projects/preview-join", {
-        method: "POST",
-        body: JSON.stringify({ token, tc_addr: payload.tc_addr || "", tc_port: payload.tc_port || 0, server_url: payload.server_url || baseUrl })
-      });
-      if (!resp.ok) {
-        const body = await resp.json().catch(() => ({}));
-        showToast2("No se pudo unir al proyecto: " + (body.error || resp.status), "error");
-        return;
-      }
-      const data = await resp.json();
-      closeModal("join-project-modal");
-      const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
-      showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
-      const saveResp = await apiRaw("/api/remote-projects", {
-        method: "POST",
-        body: JSON.stringify({
-          // 23.18-15 (G-23.18-1): preview-join already resolved the
-          // coherent custodian triple. Prefer it over any token value
-          // so the owner's identity is never stored as the remote
-          // address; the signed custodian_* claims are the fallback.
-          server_url: data.server_url || payload.custodian_url || payload.server_url || baseUrl,
-          project_id: data.project_id,
-          // 22.6-B3: fall back to the invite's own name before posting a blank — a
-          // remote project stored without a name is the "card with only
-          // an IP" the user reported.
-          project_name: data.project_name || payload.project_name || "",
-          folder_path: data.folder_path,
-          access: data.access || payload.access || "rw",
-          username: data.username || "",
-          password: data.password || "",
-          local_path: localPath,
-          tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || "",
-          token,
-          tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0
-        })
-      }).catch(() => null);
-      if (saveResp && saveResp.ok) {
-        const saved = await saveResp.json().catch(() => ({}));
-        showToast2("Sincronizando proyecto en segundo plano...", "info");
-        trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => {
-        });
-      } else if (saveResp) {
-        const saveBody = await saveResp.json().catch(() => ({}));
-        showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
-      } else {
-        showToast2("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
-      }
-      await loadDashboard();
-    } catch (e) {
-      showToast2("Error de conexi\xF3n: " + e.message, "error");
-    }
-    return;
-  }
-  try {
-    const response = await fetch(baseUrl + "/api/project/join?token=" + encodeURIComponent(token), {
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" }
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => ({}));
-      showToast2("Token inv\xE1lido: " + (body.error || response.status), "error");
-      return;
-    }
-    const invite = await response.json();
-    const displayName = document.getElementById("join-display-name")?.value?.trim() || currentUser && currentUser.display_name || "";
-    let joinerDid = "";
-    try {
-      const ir = await apiRaw("/api/identity");
-      if (ir.ok) {
-        const ij = await ir.json().catch(() => ({}));
-        joinerDid = ij.user_id || ij.did || "";
-      }
-    } catch (e) {
-    }
-    const acceptResp = await fetch(baseUrl + "/api/project/join/accept", {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ token, display_name: displayName, joiner_did: joinerDid, tailcat_addr: payload.tc_addr || "" })
-    });
-    if (acceptResp.ok) {
-      const data = await acceptResp.json();
-      const crossInstance = baseUrl !== window.location.origin;
-      const warnings = Array.isArray(data.warnings) ? data.warnings : [];
-      for (const w of warnings) {
-        if (String(w).indexOf("propietario") !== -1) {
-          showToast2(AUTHORITY_NO_SIGNAL_TEXT, "warning");
-          startOwnerReachabilityRetry(payload.server_url || baseUrl);
-        } else {
-          console.warn("[join] warning:", w);
-        }
-      }
-      if (typeof loadContacts === "function") await loadContacts().catch(() => {
-      });
-      await loadDashboard();
-      if (crossInstance && !localPath) {
-        showToast2("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
-        return;
-      }
-      closeModal("join-project-modal");
-      const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
-      showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
-      if (crossInstance) {
-        const saveResp = await apiRaw("/api/remote-projects", {
-          method: "POST",
-          body: JSON.stringify({
-            // 23.18-15: same custodian-first resolution as the
-            // proxy branch, so both paths persist one identity.
-            server_url: data.server_url || data.custodian_url || payload.custodian_url || payload.server_url || baseUrl,
-            project_id: data.project_id || invite.project_id,
-            project_name: data.project_name || invite.project_name,
-            folder_path: data.folder_path || invite.folder_path,
-            access: data.access || invite.access,
-            username: data.username || "",
-            password: data.password || "",
-            local_path: localPath,
-            tailcat_addr: data.tc_addr || payload.custodian_tc_addr || payload.tc_addr || "",
-            tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0
-          })
-        }).catch(() => null);
-        if (saveResp && saveResp.ok) {
-          const saved = await saveResp.json().catch(() => ({}));
-          showToast2("Sincronizando proyecto en segundo plano...", "info");
-          trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => {
-          });
-        } else if (saveResp) {
-          const saveBody = await saveResp.json().catch(() => ({}));
-          showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
-        } else {
-          showToast2("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
-        }
-      }
-      await loadDashboard();
-    } else {
-      const body = await acceptResp.json().catch(() => ({}));
-      showToast2("Error al unirse: " + (body.error || acceptResp.status), "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-function sleep(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-async function probeServerHealth2(serverUrl) {
-  return probeServerHealth(serverUrl, serverConnectionsDeps());
-}
-async function startOwnerReachabilityRetry(serverUrl) {
-  const result2 = await retryOwnerReachability({
-    serverUrl,
-    probe: probeServerHealth2,
-    sleepFn: sleep,
-    onRecovered: async () => {
-      try {
-        await loadContacts();
-      } catch (e) {
-      }
-      try {
-        await loadDashboard();
-      } catch (e) {
-      }
-    }
-  });
-  if (result2.recovered === false && !result2.skipped) {
-    console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
-  }
-}
-function showAddServerModal2() {
-  return showAddServerModal(serverConnectionsDeps());
-}
-async function addServerFromLink2() {
-  return addServerFromLink(serverConnectionsDeps());
-}
-function serverShareDeps() {
-  return {
-    api: apiRaw,
-    showToast: showToast2,
-    ConfirmationModal,
-    escapeHtml,
-    hubAdmissionCapabilities,
-    hubCapacityReason,
-    isProjectLockedState,
-    trapFocus,
-    releaseFocusTrap,
-    restoreFocus,
-    closeModal,
-    loadContacts,
-    loadDashboard,
-    getCurrentUser: () => currentUser,
-    getLastContactsCache: () => lastContactsCache,
-    setLastContactsCache,
-    getOpenTabs: () => openTabs,
-    getActiveTabId: () => activeTabId,
-    getTabStates: () => tabStates,
-    pollAcceptPullProgress,
-    setInterval,
-    clearInterval,
-    setTimeout
-  };
-}
-async function updateProjectServerToggle3(tabId, projectId) {
-  return updateProjectServerToggle(tabId, projectId, serverShareDeps());
-}
-async function revokeFromServer3(projectId, opts = {}) {
-  return revokeFromServer(projectId, opts, serverShareDeps());
-}
-function refreshOpenProjectServerToggles2() {
-  return refreshOpenProjectServerToggles(serverShareDeps());
-}
-function toggleServerShareOptIn2(checked) {
-  return toggleServerShareOptIn(checked);
-}
-async function generateServerShareLink2() {
-  return generateServerShareLink(serverShareDeps());
-}
-function copyServerShareLink2() {
-  return copyServerShareLink(serverShareDeps());
-}
-function renderConnectionPresence(rp) {
-  const el = document.getElementById(`conn-presence-remote-${rp.id}`);
-  if (!el) return;
-  if (!rp.last_seen_at) {
-    el.className = "conn-presence conn-presence--none";
-    el.textContent = "\u2014 Nunca";
-    el.title = "Sin intercambios de sincronizaci\xF3n todav\xEDa. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n real, no de latidos.";
-    el.setAttribute("aria-label", "Nunca contactado");
-    return;
-  }
-  const rel = formatLastChecked(rp.last_seen_at);
-  if (rel && Date.now() - Date.parse(rp.last_seen_at) <= PRESENCE_WINDOW_MS) {
-    el.className = "conn-presence conn-presence--ok";
-    el.textContent = "\u25CF Alcanzable";
-    el.title = `Alcanzable: el \xFAltimo intercambio real fue ${rel}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.`;
-    el.setAttribute("aria-label", `Alcanzable, \xFAltimo intercambio ${rel}`);
-  } else {
-    el.className = "conn-presence conn-presence--quiet";
-    el.textContent = "\u25CB Sin se\xF1al";
-    el.title = `Sin se\xF1al: el \xFAltimo intercambio real fue ${rel || "en fecha desconocida"}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.`;
-    el.setAttribute("aria-label", `Sin se\xF1al, \xFAltimo intercambio ${rel || "desconocido"}`);
-  }
-}
-async function sendToServer3(projectId) {
-  return sendToServer(projectId, serverShareDeps());
-}
-function closeSendToServerModal2() {
-  return closeSendToServerModal(serverShareDeps());
-}
-async function confirmSendToServer2(projectId) {
-  return confirmSendToServer(projectId, serverShareDeps());
-}
-async function dejarDeAlojar(remoteId) {
-  const confirmed = await ConfirmationModal.show("\xBFDejar de alojar este proyecto? Se revocar\xE1 el acceso y se borrar\xE1 la copia local del servidor.", {
-    title: "Dejar de alojar",
-    confirmText: "Dejar de alojar",
-    variant: "danger"
-  });
-  if (!confirmed) return;
-  try {
-    const resp = await apiRaw("/api/remote-projects/revoke-local", {
-      method: "POST",
-      body: JSON.stringify({ project_id: remoteId })
-    });
-    if (resp.ok) {
-      const data = await resp.json().catch(() => ({}));
-      showToast2(data.message || "Proyecto dejado de alojar", "success");
-      await loadServerDashboard4();
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      showToast2("Error al dejar de alojar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function forzarSync(remoteId) {
-  showToast2("Sincronizando\u2026", "info");
-  try {
-    const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: "POST" });
-    if (resp.ok) {
-      const data = await resp.json().catch(() => ({}));
-      showToast2(data.message || "Sincronizaci\xF3n iniciada", "success");
-      try {
-        await loadServerDashboard4();
-      } catch (e) {
-      }
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      showToast2("Error al sincronizar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function showCollaboratorLogs(userId) {
-  const userName = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.remote_user_id == userId)?.display_name || String(userId);
-  try {
-    const resp = await apiRaw(`/api/activity?user_id=${userId}&limit=50`);
-    if (!resp.ok) {
-      showToast2("No se pudo cargar la actividad", "error");
-      return;
-    }
-    const data = await resp.json();
-    const activities = data.activities || [];
-    const rows = activities.map((a) => {
-      const ts = a.created_at ? new Date(a.created_at).toLocaleString("es-ES") : "\u2014";
-      const action = escapeHtml(a.action || "");
-      const path = escapeHtml(a.path || "");
-      const details = escapeHtml(a.details || "");
-      return `<tr><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${ts}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${action}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);">${path}</td><td style="padding:4px 8px;border-bottom:1px solid var(--border);font-size:var(--fs-xs);color:var(--text-secondary);">${details}</td></tr>`;
-    }).join("");
-    const content = `
-            <div style="padding:var(--space-2);">
-                <div style="margin-bottom:var(--space-1);font-weight:600;">Actividad de <span style="font-weight:normal;">${escapeHtml(userName)}</span></div>
-                <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
-                    <thead>
-                        <tr style="text-align:left;color:var(--text-secondary);border-bottom:1px solid var(--border);">
-                            <th style="padding:4px 8px;">Fecha</th>
-                            <th style="padding:4px 8px;">Acci\xF3n</th>
-                            <th style="padding:4px 8px;">Proyecto</th>
-                            <th style="padding:4px 8px;">Detalles</th>
-                        </tr>
-                    </thead>
-                    <tbody>${rows || '<tr><td colspan="4" style="padding:8px;color:var(--text-secondary);">Sin actividad registrada</td></tr>'}</tbody>
-                </table>
-            </div>`;
-    openModal({
-      title: "Logs \u2014 " + escapeHtml(userName),
-      content,
-      size: "lg"
-    });
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function refreshShareFolderSuggestions() {
-  const select = document.getElementById("share-project");
-  const list = document.getElementById("share-folder-list");
-  if (!select || !list) return;
-  const projectId = parseInt(select.value, 10);
-  if (!projectId) {
-    list.innerHTML = "";
-    return;
-  }
-  try {
-    const resp = await apiRaw(`/api/files?action=list&project_id=${projectId}&path=${encodeURIComponent("/")}`);
-    if (!resp.ok) return;
-    const files = await resp.json().catch(() => []);
-    list.innerHTML = '<option value="/">' + (files || []).filter((f) => f && f.is_dir).map((d) => `<option value="${escapeHtml(d.path)}">`).join("");
-  } catch (e) {
-  }
-}
-async function showShareModal(ip, port, hostname) {
-  let owned;
-  try {
-    const resp = await apiRaw("/api/projects");
-    owned = (await resp.json() || []).filter((p) => isOwnedByMe(p));
-  } catch (e) {
-    owned = [];
-  }
-  if (owned.length === 0) {
-    showToast2("Primero crea un proyecto para poder compartirlo.", "warning");
-    return;
-  }
-  const select = document.getElementById("share-project");
-  select.innerHTML = owned.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
-  select.onchange = refreshShareFolderSuggestions;
-  document.getElementById("share-modal-title").textContent = "Compartir proyecto";
-  document.getElementById("share-modal-peer").textContent = `Enviar invitaci\xF3n a: ${hostname} (${ip}:${port})`;
-  document.getElementById("share-folder").value = "/";
-  refreshShareFolderSuggestions();
-  const shareModal = document.getElementById("share-modal");
-  const shareTrigger = document.activeElement;
-  if (shareTrigger && shareTrigger.id && shareModal) {
-    const sc = shareModal.querySelector(".modal-content");
-    if (sc) sc.dataset.triggerId = shareTrigger.id;
-  }
-  shareModal.dataset.peerIp = ip;
-  shareModal.dataset.peerPort = port;
-  shareModal.classList.add("active");
-  trapFocus(shareModal);
-}
-async function confirmShare() {
-  const modal = document.getElementById("share-modal");
-  const ip = modal.dataset.peerIp;
-  const port = parseInt(modal.dataset.peerPort);
-  const projectId = parseInt(document.getElementById("share-project").value);
-  const folder = document.getElementById("share-folder").value.trim() || "/";
-  const access = "rw";
-  if (!ip || !port) {
-    showToast2("Error: datos del peer no disponibles", "error");
-    return;
-  }
-  if (!projectId) {
-    showToast2("Selecciona un proyecto", "warning");
-    return;
-  }
-  if (!folder.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(folder)) {
-    showToast2("Carpeta inv\xE1lida: usa una ruta dentro del proyecto como / o /footage", "warning");
-    return;
-  }
-  try {
-    const response = await apiRaw("/api/network/share-request", {
-      method: "POST",
-      body: JSON.stringify({ peer_ip: ip, peer_port: port, project_id: projectId, folder_path: folder, access })
-    });
-    if (response.ok) {
-      const data = await response.json();
-      closeModal("share-modal");
-      if (data && data.server_url && data.token) {
-        renderInviteLinkModal3(data);
-      } else {
-        showToast2(data.message || "Invitaci\xF3n enviada correctamente", "success");
-      }
-      loadDashboard();
-    } else {
-      const err = await response.json().catch(() => ({}));
-      showToast2("Error al compartir: " + (err.error || response.status) + (err.detail ? " \u2014 " + err.detail : ""), "error");
-      if (err && err.server_url && err.token) renderInviteLinkModal3(err);
-    }
-  } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
 pendingSharesStore2.subscribe((p) => renderPendingSharesInConexiones2(p));
 pendingSharesStore2.subscribe((p) => renderPendingProjectShares2(p));
-function formatActivityTime(iso) {
-  return new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-}
-function getActionLabel(action) {
-  return {
-    "upload": "subio archivos en",
-    "delete": "elimino",
-    "mkdir": "creo carpeta en",
-    "move": "movio",
-    "download": "descargo de",
-    // 22-02/22-03 activity vocabulary (D-12): the widget consumes the
-    // existing log, so these actions need Spanish labels, not raw keys.
-    "sync_push_started": "empez\xF3 a enviar cambios en",
-    "sync_push_received": "recibi\xF3 cambios en",
-    "sync_push_failed": "no pudo enviar cambios en",
-    "sync_pull_started": "empez\xF3 a actualizar",
-    "sync_pull_received": "sirvi\xF3 cambios de",
-    "sync_pull_failed": "no pudo actualizar",
-    "sync_push_skipped": "omiti\xF3 un cambio excluido en",
-    "auto_sync_applied": "aplic\xF3 autom\xE1ticamente (auto-sync) en",
-    // 22.10-05 (F-18/D-16): background-pull collaborator events need
-    // Spanish labels, not raw keys, like the 22-02/22-03 vocabulary.
-    "changes_published": "public\xF3 nuevos cambios en",
-    "sync_completed": "complet\xF3 la sincronizaci\xF3n de",
-    "exclusion_created": "rechaz\xF3 definitivamente en",
-    "exclusion_reverted": "reincluy\xF3 en",
-    "permanent_refusal": "rechaz\xF3 definitivamente en revisi\xF3n",
-    "accepted": "acept\xF3 un cambio en",
-    "rejected": "rechaz\xF3 un cambio en"
-  }[action] || action;
-}
-function getActionIcon(action) {
-  const icons = {
-    upload: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>`,
-    delete: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
-    mkdir: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
-    move: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>`,
-    download: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`
-  };
-  return icons[action] || `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>`;
-}
-async function activityMarkSeen(id) {
-  try {
-    const response = await apiRaw("/api/activity", { method: "POST", body: JSON.stringify({ activity_ids: [id] }) });
-    const data = await response.json();
-    updateActivityBadge(data.unread);
-    const item = document.querySelector(`.activity-item[onclick*="${id}"]`);
-    if (item) item.classList.remove("activity-item-new");
-  } catch (e) {
-  }
-}
-async function activityMarkAllSeen() {
-  try {
-    const response = await apiRaw("/api/activity", { method: "POST", body: JSON.stringify({ all: true }) });
-    if (!response.ok) return false;
-    const data = await response.json();
-    updateActivityBadge(data.unread);
-    document.querySelectorAll(".activity-item-new").forEach((el) => el.classList.remove("activity-item-new"));
-    return true;
-  } catch (e) {
-    return false;
-  }
-}
-var alertsPanelOffset = 0;
-var alertsPanelFilter = "";
-var alertsPanelUserId = null;
-var ALERTS_LAST_READ_KEY = "espejosync_alerts_last_read";
-function alertsLastReadAt() {
-  try {
-    const n = Number(localStorage.getItem(ALERTS_LAST_READ_KEY));
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  } catch (e) {
-    return 0;
-  }
-}
-async function markAlertsAsRead() {
-  const ok = await activityMarkAllSeen();
-  if (!ok) {
-    showToast2("No se pudieron marcar las alertas como le\xEDdas", "error");
-    return;
-  }
-  try {
-    localStorage.setItem(ALERTS_LAST_READ_KEY, String(Date.now()));
-  } catch (e) {
-  }
-  showToast2("Alertas marcadas como le\xEDdas", "info");
-  loadAlertsPanelPage();
-}
-function ensureAlertsMarkReadButton(panel) {
-  if (!panel || document.getElementById("alerts-mark-read-btn")) return;
-  const toolbar = panel.querySelector(".alerts-panel-toolbar");
-  if (!toolbar) return;
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.id = "alerts-mark-read-btn";
-  btn.className = "btn btn-secondary btn-sm ml-auto";
-  btn.textContent = "Marcar como le\xEDdo";
-  btn.title = "Marca como le\xEDdas las alertas visibles solo en este navegador";
-  btn.setAttribute("aria-label", "Marcar alertas como le\xEDdas en este navegador");
-  btn.addEventListener("click", markAlertsAsRead);
-  toolbar.appendChild(btn);
-}
-function openAlertsPanel(triggerId) {
-  const panel = document.getElementById("alerts-panel-modal");
-  const btn = document.getElementById("btn-alertas");
-  if (!panel || !btn) return;
-  panel.dataset.triggerId = triggerId || btn.id;
-  panel.classList.remove("hidden");
-  bindDialogClose("alerts-panel-modal", handleAlertsPanelClose);
-  ensureAlertsMarkReadButton(panel);
-  if (!panel.open) panel.showModal();
-  const filterSelect = document.getElementById("alerts-type-filter");
-  if (filterSelect) filterSelect.value = alertsPanelFilter;
-  alertsPanelOffset = 0;
-  loadAlertsPanelPage(0);
-  const closeBtn = panel.querySelector('button[onclick="closeAlertsPanel()"]');
-  if (closeBtn) closeBtn.focus();
-}
-function closeAlertsPanel() {
-  const panel = document.getElementById("alerts-panel-modal");
-  if (panel && panel.open) panel.close();
-}
-function handleAlertsPanelClose() {
-  const panel = document.getElementById("alerts-panel-modal");
-  if (!panel) return;
-  panel.classList.add("hidden");
-  alertsPanelUserId = null;
-  const title = document.getElementById("alerts-panel-modal-title");
-  if (title) title.textContent = "Alertas";
-  const triggerId = panel.dataset.triggerId;
-  if (triggerId) {
-    const trigger = document.getElementById(triggerId);
-    if (trigger) trigger.focus();
-  }
-}
-function openContactAlerts(remoteUserId, btn) {
-  if (!remoteUserId) {
-    console.warn("Contacto sin remote_user_id; no se abre el panel de alertas");
-    return;
-  }
-  if (btn) {
-    const card = contactCardOf(btn);
-    const nameInput = card ? card.querySelector(".contact-name-input") : null;
-    const name = nameInput ? nameInput.value : "contacto";
-    const title = document.getElementById("alerts-panel-modal-title");
-    alertsPanelFilter = "";
-    const panelSelect = document.getElementById("alerts-type-filter");
-    const settingsSelect = document.getElementById("settings-alerts-filter");
-    if (panelSelect && panelSelect.value !== "") panelSelect.value = "";
-    if (settingsSelect && settingsSelect.value !== "") settingsSelect.value = "";
-    alertsPanelUserId = remoteUserId;
-    openAlertsPanel(btn.id);
-    if (title) title.textContent = `Actividad de ${name}`;
-  }
-}
-var ALERTS_PAGE_SIZE = 200;
-async function loadAlertsPanelPage() {
-  const list = document.getElementById("alerts-panel-list");
-  if (!list) return;
-  let url = `/api/activity?limit=${ALERTS_PAGE_SIZE}&offset=0`;
-  if (alertsPanelFilter) url += `&type=${encodeURIComponent(alertsPanelFilter)}`;
-  if (alertsPanelUserId != null) url += `&user_id=${encodeURIComponent(alertsPanelUserId)}`;
-  list.innerHTML = renderSkeletonList(5);
-  try {
-    const resp = await apiRaw(url);
-    if (!resp || !resp.ok) throw new Error("HTTP " + (resp ? resp.status : "sin respuesta"));
-    const data = await resp.json().catch(() => ({}));
-    const all = Array.isArray(data.activities) ? data.activities : [];
-    const activities = alertsPanelUserId != null ? all.filter((a) => Number(a.user_id) === Number(alertsPanelUserId)) : all;
-    const lastRead = alertsLastReadAt();
-    let locallyRead = 0;
-    const shownActivities = activities.map((a) => {
-      const t = a && a.created_at ? Date.parse(a.created_at) : NaN;
-      if (lastRead && !Number.isNaN(t) && t <= lastRead) {
-        locallyRead++;
-        return { ...a, is_new: false };
-      }
-      return a;
-    });
-    list.innerHTML = shownActivities.length ? shownActivities.map(activityAlertHtml).join("") : alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
-    const info = document.getElementById("alerts-panel-page-info");
-    if (info) {
-      info.textContent = alertsPageInfoLabel(shownActivities.length, all.length) + (locallyRead ? ` \xB7 ${locallyRead} marcada(s) aqu\xED` : "");
-    }
-    updateActivityBadge(data && data.unread || 0);
-  } catch (e) {
-    console.warn("[loadAlertsPanelPage]", e);
-    list.innerHTML = renderEmptyState({
-      message: "No se pudieron cargar las alertas",
-      hint: "Comprueba la conexi\xF3n y vuelve a intentarlo.",
-      action: { variant: "outline", onclick: "loadAlertsPanelPage()", text: "Reintentar" }
-    });
-  }
-}
-function applyAlertsFilter() {
-  const filterSelect = document.getElementById("alerts-type-filter");
-  if (!filterSelect) return;
-  alertsPanelFilter = filterSelect.value;
-  alertsPanelOffset = 0;
-  loadAlertsPanelPage(0);
-}
-function changeAlertsFilter(value) {
-  alertsPanelFilter = value || "";
-  alertsPanelOffset = 0;
-  const panelSelect = document.getElementById("alerts-type-filter");
-  const settingsSelect = document.getElementById("settings-alerts-filter");
-  if (panelSelect && panelSelect.value !== alertsPanelFilter) panelSelect.value = alertsPanelFilter;
-  if (settingsSelect && settingsSelect.value !== alertsPanelFilter) settingsSelect.value = alertsPanelFilter;
-  const panel = document.getElementById("alerts-panel-modal");
-  if (panel && !panel.classList.contains("hidden")) {
-    loadAlertsPanelPage(0);
-  }
-}
 window.addEventListener("error", (e) => {
   console.error("Uncaught error:", e.error || e.message);
   showToast2("Error JS: " + (e.error && e.error.message || e.message), "error");
@@ -16154,7 +16142,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       await loadPendingShipments();
     });
   }
-  await syncServerMode2();
+  await syncServerMode();
   loadUnifiedStatus().catch(() => {
   });
   const initialTab = loadTabs();
@@ -16179,7 +16167,7 @@ function initConflictModalDelegation() {
     target.disabled = true;
     try {
       if (action === "cancel") {
-        releaseFocusTrap(overlay);
+        releaseFocusTrap2(overlay);
         overlay.remove();
         return;
       }
@@ -16201,7 +16189,7 @@ function initConflictModalDelegation() {
       if (resp.ok) {
         const data = await resp.json().catch(() => ({}));
         showToast2(data.message || "Conflicto resuelto", "success");
-        releaseFocusTrap(overlay);
+        releaseFocusTrap2(overlay);
         overlay.remove();
         await loadRemoteProjects();
         await loadDashboard();
@@ -16217,137 +16205,15 @@ function initConflictModalDelegation() {
     }
   });
 }
-window.alert = function(message) {
-  showToast2(message, "info");
-};
-var FileBrowserModal = {
-  _resolve: null,
-  _overlay: null,
-  _triggerId: null,
-  _currentPath: "",
-  show(initialPath = "") {
-    return new Promise((resolve) => {
-      this._resolve = resolve;
-      this.hide();
-      const active = document.activeElement;
-      if (active && active.id) this._triggerId = active.id;
-      else this._triggerId = null;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal active";
-      this._overlay.style.zIndex = "250";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "browse-title");
-      this._overlay.innerHTML = `
-                <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
-                    <h3 id="browse-title">Seleccionar carpeta</h3>
-                    <div class="browse-breadcrumb" id="browse-breadcrumb" style="font-size:var(--fs-sm);color:var(--text-secondary);margin:var(--space-2) 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-                    <div id="browse-list" style="flex:1;overflow-y:auto;min-height:200px;max-height:400px;border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-1);"></div>
-                    <div class="modal-actions" style="margin-top:var(--space-3);">
-                        <button class="btn btn-secondary" data-action="cancel">Cancelar</button>
-                        <button class="btn btn-primary" data-action="select" disabled>Seleccionar</button>
-                    </div>
-                </div>
-            `;
-      this._overlay.appendChild(this._overlay.querySelector(".modal-content"));
-      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-      const selectBtn = this._overlay.querySelector('[data-action="select"]');
-      cancelBtn.addEventListener("click", () => this.hide(null));
-      selectBtn.addEventListener("click", () => this.hide(this._currentPath));
-      this._overlay.addEventListener("click", (e) => {
-        if (e.target === this._overlay) this.hide(null);
-      });
-      document.body.appendChild(this._overlay);
-      trapFocus(this._overlay);
-      this._loadBrowse(initialPath || "");
-    });
-  },
-  async _loadBrowse(path) {
-    const list = this._overlay.querySelector("#browse-list");
-    const breadcrumb = this._overlay.querySelector("#browse-breadcrumb");
-    const selectBtn = this._overlay.querySelector('[data-action="select"]');
-    list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
-    try {
-      const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : "/api/browse";
-      const resp = await apiRaw(url);
-      if (!resp.ok) throw new Error("browse failed");
-      const data = await resp.json();
-      this._currentPath = data.path;
-      breadcrumb.textContent = data.path;
-      let html = "";
-      if (data.parent) {
-        html += `<div class="browse-item" data-path="${escapeHtml(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">\u{1F4C2}</span><span>...</span>
-                </div>`;
-      }
-      for (const dir of data.directories || []) {
-        html += `<div class="browse-item" data-path="${escapeHtml(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml(dir.name)}</span>
-                </div>`;
-      }
-      if (!data.directories || data.directories.length === 0) {
-        html = renderEmptyState({ message: "Sin subcarpetas", hint: "Puedes seleccionar esta carpeta aunque no tenga subcarpetas." });
-      }
-      list.innerHTML = html;
-      selectBtn.disabled = false;
-      list.querySelectorAll(".browse-item").forEach((item) => {
-        item.addEventListener("click", () => {
-          this._loadBrowse(item.dataset.path);
-        });
-        item.addEventListener("dblclick", () => {
-          this._currentPath = item.dataset.path;
-          this.hide(item.dataset.path);
-        });
-        item.addEventListener("mouseenter", () => item.style.background = "var(--surface)");
-        item.addEventListener("mouseleave", () => item.style.background = "");
-      });
-    } catch (e) {
-      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
-      const retryBtn = list.querySelector(".empty-state-action button");
-      if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
-    }
-  },
-  hide(result2) {
-    if (this._overlay) {
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    if (this._triggerId) {
-      const trigger = document.getElementById(this._triggerId);
-      if (trigger) trigger.focus();
-      this._triggerId = null;
-    }
-    if (this._resolve) {
-      this._resolve(result2 !== void 0 ? result2 : null);
-      this._resolve = null;
-    }
-  }
-};
 window.isServerContact = isServerContact;
 window.copyToClipboard = copyToClipboard;
 window.copyToken = copyToClipboard;
 window.showToast = showToast2;
 window.__espejoToastRenderer = (message, type) => showToast2(message, type);
-window.showCreateProjectModal = showCreateProjectModal2;
-window.showJoinProjectModal = showJoinProjectModal;
-window.showProfileModal = showProfileModal2;
-window.updateProfile = updateProfile;
 window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;
 window.acceptShare = acceptShare;
-window.closeAlertsPanel = closeAlertsPanel;
 window.closeChangesModal = closeChangesModal;
-window.copyIdentityToken = copyIdentityToken;
-window.showAddServerModal = showAddServerModal2;
-window.addServerFromLink = addServerFromLink2;
-window.showServerShareModal = showServerShareModal2;
-window.toggleServerShareOptIn = toggleServerShareOptIn2;
-window.generateServerShareLink = generateServerShareLink2;
-window.copyServerShareLink = copyServerShareLink2;
-window.joinProjectWithToken = joinProjectWithToken;
 window.renderPendingInboxEntries = renderPendingInboxEntries;
 window.loadPendingInboxPanel = loadPendingInboxPanel;
 window.startInboxPolling = startInboxPolling;
@@ -16357,16 +16223,12 @@ window.loadPendingShipments = loadPendingShipments;
 window.openPendingPanel = openPendingPanel;
 window.closePendingPanel = closePendingPanel;
 window.openParkingPanel = openParkingPanel;
-window.cancelParkingEntry = cancelParkingEntry;
-window.setServerMode = setServerMode3;
-window.closeSendToServerModal = closeSendToServerModal2;
-window.confirmSendToServer = confirmSendToServer2;
+window.cancelParkingEntry = cancelParkingEntry2;
 window.changeRemoteLocation = changeRemoteLocation;
 window.downloadIncoming = downloadIncoming;
 window.rejectShare = rejectShare;
 window.removeRemoteProject = removeRemoteProject;
 window.showAcceptShareModal = showAcceptShareModal;
-window.showShareModal = showShareModal;
 export {
   decodeBase64Url,
   encodeBase64Url,
