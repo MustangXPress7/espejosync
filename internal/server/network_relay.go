@@ -115,11 +115,14 @@ func (h *NetworkHandler) launchRelayLocked(cfg relayRequest, body []byte) error 
 	}
 
 	// Fail-fast gate: never start frps with a config the binary rejects.
-	if out, err := exec.Command(frpsPath, "verify", "-c", configPath).CombinedOutput(); err != nil {
+	verifyCmd := exec.Command(frpsPath, "verify", "-c", configPath)
+	hideCmdWindow(verifyCmd)
+	if out, err := verifyCmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("config FRPS inválida: %s", truncate(string(out), 500))
 	}
 
 	cmd := exec.Command(frpsPath, "-c", configPath)
+	hideCmdWindow(cmd)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {

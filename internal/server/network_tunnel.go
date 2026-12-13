@@ -106,6 +106,7 @@ func (h *NetworkHandler) launchQuickTunnel() error {
 	h.netlog("cloudflared extracted", "path", cfPath)
 
 	cmd := exec.Command(cfPath, "tunnel", "--url", fmt.Sprintf("http://localhost:%d", h.port))
+	hideCmdWindow(cmd)
 	// cloudflared writes everything (including the quick-tunnel URL banner) to
 	// stderr on modern versions, so parse both pipes.
 	stderrPipe, err := cmd.StderrPipe()
@@ -168,6 +169,7 @@ func (h *NetworkHandler) launchNamedTunnel(cfg map[string]string) error {
 	}
 	logPath := filepath.Join(os.TempDir(), "espejosync-cloudflared.log")
 	cmd := exec.Command(cfPath, "tunnel", "--config", confPath, "run")
+	hideCmdWindow(cmd)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
 
@@ -609,6 +611,7 @@ func runCloudflaredCommand(binPath string, args []string, timeout time.Duration)
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binPath, args...)
+	hideCmdWindow(cmd)
 	var buf bytes.Buffer
 	cmd.Stdout = &buf
 	cmd.Stderr = &buf
@@ -655,6 +658,7 @@ func (h *NetworkHandler) handleCloudflaredRun(w http.ResponseWriter, r *http.Req
 		// Async: returns immediately; the browser must complete OAuth and write
 		// cert.pem. Frontend polls /cloudflared_state until cert_exists=true.
 		cmd := exec.Command(binPath, "tunnel", "login")
+		hideCmdWindow(cmd)
 		var buf bytes.Buffer
 		cmd.Stdout = &buf
 		cmd.Stderr = &buf

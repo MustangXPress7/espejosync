@@ -415,7 +415,9 @@ func (b *win32Backend) showAbout(version string) error {
 func (b *win32Backend) openURL(url string) error {
 	// Reuse the startup pattern from main.go: `cmd /c start` is reliable when
 	// launched from a console or HKCU Run entry.
-	return exec.Command("cmd", "/c", "start", "", url).Start()
+	cmd := exec.Command("cmd", "/c", "start", "", url)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
+	return cmd.Start()
 }
 
 func (b *win32Backend) close() error {

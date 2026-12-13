@@ -158,7 +158,9 @@ func (h *NetworkHandler) startFRPTunnel(w http.ResponseWriter, cfg frpRequest, s
 	}
 
 	// Fail-fast offline gate: never start frpc with a config the binary rejects.
-	if out, err := exec.Command(frpcPath, "verify", "-c", configPath).CombinedOutput(); err != nil {
+	verifyCmd := exec.Command(frpcPath, "verify", "-c", configPath)
+	hideCmdWindow(verifyCmd)
+	if out, err := verifyCmd.CombinedOutput(); err != nil {
 		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
 			"error":  "config FRP inválida",
 			"detail": truncate(string(out), 500),
@@ -167,6 +169,7 @@ func (h *NetworkHandler) startFRPTunnel(w http.ResponseWriter, cfg frpRequest, s
 	}
 
 	cmd := exec.Command(frpcPath, "-c", configPath)
+	hideCmdWindow(cmd)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -323,7 +326,9 @@ func (h *NetworkHandler) handleRotateIdentity(w http.ResponseWriter, r *http.Req
 		})
 		return
 	}
-	if out, err := exec.Command(frpcPath, "verify", "-c", configPath).CombinedOutput(); err != nil {
+	verifyCmd := exec.Command(frpcPath, "verify", "-c", configPath)
+	hideCmdWindow(verifyCmd)
+	if out, err := verifyCmd.CombinedOutput(); err != nil {
 		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
 			"error":  "config FRP inválida",
 			"detail": truncate(string(out), 500),

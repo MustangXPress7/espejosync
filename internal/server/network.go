@@ -1198,6 +1198,7 @@ func (h *NetworkHandler) checkFirewallRulesExist() bool {
 	cmd := exec.Command("netsh", "advfirewall", "firewall", "show", "rule",
 		fmt.Sprintf("name=%s", "EspejoSync"),
 		"verbose")
+	hideCmdWindow(cmd)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		return false
@@ -1226,6 +1227,7 @@ func isElevated() bool {
 		return true
 	}
 	cmd := exec.Command("net", "session")
+	hideCmdWindow(cmd)
 	err := cmd.Run()
 	return err == nil
 }

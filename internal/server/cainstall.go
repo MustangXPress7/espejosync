@@ -50,7 +50,9 @@ func (h *NetworkHandler) installCACurrentUser(certPath string) error {
 	if runtime.GOOS != "windows" {
 		return nil
 	}
-	out, err := exec.Command("certutil", "-user", "-addstore", "-f", "Root", certPath).CombinedOutput()
+	cmd := exec.Command("certutil", "-user", "-addstore", "-f", "Root", certPath)
+	hideCmdWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("certutil failed: %v: %s", err, truncate(string(out), 200))
 	}

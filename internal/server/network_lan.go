@@ -302,6 +302,7 @@ func (h *NetworkHandler) addFirewallRule(name, proto, port, exePath string) erro
 	cmd := exec.Command("netsh", "advfirewall", "firewall", "add", "rule",
 		"name="+name, "dir=in", "action=allow", "protocol="+proto,
 		"localport="+port, "program="+exePath)
+	hideCmdWindow(cmd)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		slog.Error("network: firewall rule failed", "name", name, "proto", proto, "output", strings.TrimSpace(string(output)), "error", err)
@@ -318,6 +319,7 @@ func getWindowsNetworkProfile() string {
 		return "unknown"
 	}
 	cmd := exec.Command("netsh", "advfirewall", "show", "currentprofile")
+	hideCmdWindow(cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "unknown"
