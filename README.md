@@ -37,6 +37,12 @@ Estados de un cambio: `draft → parked → applied`, con `rejected` y `expired`
 
 La documentación de arranque rápido de abajo usa ejemplos de Windows; en Linux/macOS cambia el nombre del binario y la ruta.
 
+### Descargas en Linux y macOS
+
+En las releases hay un `.tar.gz` por plataforma (`-linux-amd64`, `-linux-arm64`, `-darwin-amd64`, `-darwin-arm64`). Extrae el contenido en una carpeta de tu usuario y arranca `./espejosync`; el archivo `LEEME.txt` incluido repite estos pasos. Los datos se crean junto al ejecutable, así que conviene no extraerlo en una carpeta de solo lectura.
+
+Los binarios publicados **sin extensión** (`espejosync-...-linux-*`, `espejosync-...-darwin-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No hace falta descargarlos: si actualizas desde la interfaz, el programa ya los usa. En macOS, sin firma/notarizar, puede hacer falta `xattr -d com.apple.quarantine espejosync` la primera vez.
+
 ## Requisitos
 
 - **Para ejecutar el binario publicado:** no requiere Go ni Node.
