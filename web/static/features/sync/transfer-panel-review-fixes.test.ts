@@ -743,6 +743,94 @@ describe('WR-05 tick polls only plain rpIds; manual progress stays on bridge eve
 	});
 });
 
+describe('WR-06 phase inference honest ordering (inferTransferPhaseFromActivity + phase-null resolve)', () => {
+	function loadInferPhase(): (activity: unknown[]) => string | null {
+		const typeSource = extractFunction(panelSource, 'transferActivityType');
+		const atSource = extractFunction(panelSource, 'transferEntryAt');
+		const inferSource = extractFunction(panelSource, 'inferTransferPhaseFromActivity');
+		return new Function(
+			`${typeSource}\n${atSource}\n${inferSource}; return inferTransferPhaseFromActivity;`,
+		)();
+	}
+
+	it('unknown timestamps are skipped: all-unknown yields null, not the last entry in list order', () => {
+		const infer = loadInferPhase();
+		expect(infer([
+			{ action: 'sync_pull_failed', created_at: '' },
+			{ action: 'sync_push_failed' },
+			{ action: 'sync_push_failed', created_at: 'not-a-date' },
+		])).toBeNull();
+		expect(infer([
+			{ action: 'sync_pull_failed', created_at: '' },
+			{ action: 'sync_push_failed', created_at: T(5) },
+			{ action: 'sync_pull_failed', created_at: 'not-a-date' },
+		])).toBe('push');
+	});
+
+	it('strict > tie-break keeps the first newest entry; numeric timestamps are honoured via transferEntryAt', () => {
+		const infer = loadInferPhase();
+		expect(infer([
+			{ action: 'sync_pull_failed', created_at: T(5) },
+			{ action: 'sync_push_failed', created_at: T(5) },
+		])).toBe('pull');
+		expect(infer([
+			{ action: 'sync_push_failed', created_at: T(0) },
+			{ action: 'sync_pull_failed', created_at: T0_MS + 60_000 },
+		])).toBe('pull');
+		expect(infer([
+			{ action: 'sync_pull_failed', created_at: new Date(T0_MS + 60_000) },
+			{ action: 'sync_push_failed', created_at: T(0) },
+		])).toBe('pull');
+	});
+
+	it('phase null: a success newer than the latest failure wins over latestFailureAnyPhase', () => {
+		const samePhase = resolveRowStatus(
+			{ active: false, phase: null },
+			[pullFailed(T(0), 'Descarga de cambios fallida: corte viejo.'), pullReceived(T(10))],
+			null,
+		);
+		expect(samePhase.status).toBe('completado');
+
+		const crossPhase = resolveRowStatus(
+			{ active: false, phase: null },
+			[pushFailed(T(0), 'Envío de cambios fallido: corte viejo.'), pullReceived(T(10))],
+			null,
+		);
+		expect(crossPhase.status).toBe('completado');
+	});
+
+	it('phase null: failure newer than (or tied with) success stays fallido with the real cause', () => {
+		const newer = resolveRowStatus(
+			{ active: false, phase: null },
+			[pullReceived(T(0)), pullFailed(T(10), 'Descarga de cambios fallida: corte actual.')],
+			null,
+		);
+		expect(newer.status).toBe('fallido');
+		expect(newer.cause).toContain('corte actual');
+
+		const tied = resolveRowStatus(
+			{ active: false, phase: null },
+			[pullFailed(T(5)), pullReceived(T(5))],
+			null,
+		);
+		expect(tied.status).toBe('fallido');
+	});
+
+	it('phase null: unknown success/failure ordering resolves neutral, never fallido (INV-12)', () => {
+		const undatedFailed = { action: 'sync_pull_failed', details: 'Descarga de cambios fallida: sin fecha.', path: 'Proyecto A' };
+		const undatedSuccess = { action: 'sync_pull_received', details: 'Descarga completada', path: 'Proyecto A' };
+		expect(resolveRowStatus({ active: false, phase: null }, [undatedFailed, undatedSuccess], null).status).toBe('neutral');
+		expect(resolveRowStatus({ active: false, phase: null }, [pullFailed(T(10)), undatedSuccess], null).status).toBe('neutral');
+		expect(resolveRowStatus({ active: false, phase: null }, [undatedFailed, pullReceived(T(10))], null).status).toBe('neutral');
+	});
+
+	it('phase null: a lone failure (dated or not) with no success evidence stays fallido', () => {
+		expect(resolveRowStatus({ active: false, phase: null }, [pullFailed(T(0))], null).status).toBe('fallido');
+		const undated = { action: 'sync_pull_failed', details: 'Descarga de cambios fallida: sin fecha.', path: 'Proyecto A' };
+		expect(resolveRowStatus({ active: false, phase: null }, [undated], null).status).toBe('fallido');
+	});
+});
+
 function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {
 	const source = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
 	return new Function(`${source}; return pushResponseIndicatesCompletion;`)();

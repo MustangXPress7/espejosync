@@ -854,13 +854,17 @@ function isCurrentAttemptFailure(entry, startedAt) {
 function inferTransferPhaseFromActivity(activity) {
     const list = Array.isArray(activity) ? activity.filter(Boolean) : [];
     let bestType = '';
-    let bestAt = -1;
+    let bestAt = 0;
     for (const entry of list) {
         const type = transferActivityType(entry);
         if (!/^sync_(push|pull)_/.test(type)) continue;
-        const rawCreated = entry?.created_at ?? entry?.createdAt ?? '';
-        const at = Date.parse(String(rawCreated)) || 0;
-        if (at >= bestAt) { bestAt = at; bestType = type; }
+        // WR-06: reuse the tolerant transferEntryAt (numbers, Dates, SQLite
+        // strings). Unknown timestamps (at === 0) mean unknown order: skip
+        // them instead of tie-breaking to the last entry in list order, and
+        // keep the first entry on exact ties (strict >).
+        const at = transferEntryAt(entry);
+        if (!at) continue;
+        if (at > bestAt) { bestAt = at; bestType = type; }
     }
     if (bestType.startsWith('sync_push_')) return 'push';
     if (bestType.startsWith('sync_pull_')) return 'pull';

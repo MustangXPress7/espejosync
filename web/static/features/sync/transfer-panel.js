@@ -140,6 +140,10 @@ function createdAtMs(entry) {
     const raw = entry?.created_at ?? entry?.createdAt ?? entry?.created ?? entry?.timestamp ?? '';
     if (raw == null || raw === '') return 0;
     if (typeof raw === 'number') return Number.isFinite(raw) ? raw : 0;
+    if (typeof raw === 'object' && typeof raw.getTime === 'function') {
+        const value = raw.getTime();
+        return Number.isFinite(value) ? value : 0;
+    }
     const ms = Date.parse(String(raw));
     return Number.isFinite(ms) ? ms : 0;
 }
@@ -485,7 +489,23 @@ export function resolveRowStatus(status, activity, actionResult) {
             if (failed) return result('fallido', failed.cause);
         } else {
             const failed = latestFailureAnyPhase(relevantActivity);
-            if (failed) return result('fallido', failed.cause);
+            if (failed) {
+                // WR-06: with no known phase, a success event newer than the
+                // latest failure wins over the failure claim; when the
+                // ordering is unknown (either timestamp unparseable), the
+                // honest state is neutral, never fallido (INV-12).
+                const success = latestSuccessAnyPhase(relevantActivity);
+                if (success) {
+                    const failedAt = createdAtMs(failed.failed);
+                    const successAt = createdAtMs(success);
+                    if (failedAt > 0 && successAt > 0) {
+                        if (successAt > failedAt) return result('completado');
+                    } else {
+                        return result('neutral');
+                    }
+                }
+                return result('fallido', failed.cause);
+            }
         }
         return result('fallido', transferFailureCause(st, actionResult));
     }
@@ -526,6 +546,13 @@ function latestFailureAnyPhase(activity) {
     const failed = latestMatching(activity, ['sync_push_failed', 'sync_pull_failed']);
     if (!failed) return null;
     return { failed, cause: shortCause(detailsText(failed)) };
+}
+
+function latestSuccessAnyPhase(activity) {
+    return latestMatching(activity, [
+        'sync_push_received', 'sync_push_success', 'sync_push_completed',
+        'sync_pull_received', 'sync_pull_success', 'sync_pull_completed',
+    ]);
 }
 
 /**
