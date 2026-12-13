@@ -13,6 +13,7 @@ import { resolve } from 'node:path';
 import {
 	buildTransferRows,
 	resolveRowStatus,
+	transferFailureCause,
 	formatSpeed,
 	sampleTransferSpeed,
 	NEUTRAL_SPEED,
@@ -274,6 +275,71 @@ function createTransferStoreForAttemptReset(opts: {
 	return { store, transferActionResults, transferActivityCache, transferActivityLoaded, reseedStub, queryStub, setIntervalStub, transferDismissed, transferCleared, persistTransferCleared };
 }
 
+// WR-07: compose the REAL tick() with the REAL reseed helper (and the real
+// query/activity collaborators) in one scope. Only the module boundary is
+// mocked: apiRaw (HTTP), the timer/clock primitives, and the final repaint.
+// resolveRowStatus/transferFailureCause are the genuine imported functions,
+// so drift between tick's post-reseed id recompute and the helper's probe
+// semantics fails here instead of staying green behind a reseed stub.
+function createComposedTickAndReseed(apiRaw: (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>) {
+	const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+	const transferStoreSource = sliceBetween(panelSource, 'const transferStore = {', '// Toast subscriber');
+	const querySource = extractFunction(panelSource, 'queryTransferStatus');
+	const hasCachedSource = extractFunction(panelSource, 'hasCachedTransferConclusion');
+	const actionsSetSource = sliceBetween(panelSource, 'const TRANSFER_ACTIVITY_ACTIONS', 'function transferActivityType');
+	const activityTypeSource = extractFunction(panelSource, 'transferActivityType');
+	const entryAtSource = extractFunction(panelSource, 'transferEntryAt');
+	const isCurrentSource = extractFunction(panelSource, 'isCurrentAttemptFailure');
+	const inferSource = extractFunction(panelSource, 'inferTransferPhaseFromActivity');
+	const projectNameSource = extractFunction(panelSource, 'transferProjectName');
+	const matchesSource = extractFunction(panelSource, 'activityMatchesRp');
+	const filterSource = extractFunction(panelSource, 'filterTransferActivity');
+	const ensureSource = extractFunction(panelSource, 'ensureTransferActivity');
+	const reseedSource = sliceBetween(panelSource, 'async function reseedTransferIdsFromRemoteProjects', 'function captureTransferPanelFocus');
+	const transferActionResults: Record<string, unknown> = {};
+	const transferActivityCache: Record<string, unknown[]> = {};
+	const transferActivityLoaded = new Set<string>();
+	const transferDismissed = new Set<string>();
+	const transferCleared = new Set<string>();
+	const persistTransferCleared = vi.fn(() => {});
+	const renderTransferPanelState = vi.fn(() => {});
+	const factory = new Function(
+		'apiRaw',
+		'setInterval',
+		'clearInterval',
+		'transferActionResults',
+		'transferActivityCache',
+		'transferActivityLoaded',
+		'renderTransferPanelState',
+		'resolveRowStatus',
+		'transferFailureCause',
+		'transferDismissed',
+		'transferCleared',
+		'persistTransferCleared',
+		'transferProjectsCache',
+		`${querySource}\n${resetSource}\n${hasCachedSource}\n${transferStoreSource}\n${actionsSetSource}\n${activityTypeSource}\n${entryAtSource}\n${isCurrentSource}\n${inferSource}\n${projectNameSource}\n${matchesSource}\n${filterSource}\n${ensureSource}\n${reseedSource}\nreturn { transferStore, reseedTransferIdsFromRemoteProjects };`,
+	);
+	const composed = factory(
+		apiRaw,
+		vi.fn(() => 12345),
+		() => {},
+		transferActionResults,
+		transferActivityCache,
+		transferActivityLoaded,
+		renderTransferPanelState,
+		resolveRowStatus,
+		transferFailureCause,
+		transferDismissed,
+		transferCleared,
+		persistTransferCleared,
+		[],
+	) as {
+		transferStore: ReturnType<typeof createTransferStoreForAttemptReset>['store'];
+		reseedTransferIdsFromRemoteProjects: () => Promise<void>;
+	};
+	return { store: composed.transferStore, reseedTransferIdsFromRemoteProjects: composed.reseedTransferIdsFromRemoteProjects, renderTransferPanelState, transferDismissed, transferCleared };
+}
+
 function seedStaleAttempt(ctx: ReturnType<typeof createTransferStoreForAttemptReset>, id = 1) {
 	const key = String(id);
 	ctx.transferActionResults[key] = { ok: true, error: 'stale', created_at: T(0) };
@@ -405,6 +471,40 @@ describe('24.15-01 tracer — background transfer appears without reload (D-24.1
 		expect(ctx.queryStub).toHaveBeenCalledWith('pull', '7');
 		expect(ctx.store.state[7]?.phase).toBe('pull');
 		expect(ctx.store.state[7]?.active).toBe(true);
+	});
+
+	it('WR-07 real tick + real reseed helper: project 7 is discovered and polled in the same tick', async () => {
+		const projects = [{ id: 7, project_name: 'Proyecto G' }];
+		const calls: string[] = [];
+		const apiRaw = vi.fn(async (url: string) => {
+			calls.push(url);
+			if (url === '/api/remote-projects') return { ok: true, json: async () => projects };
+			if (url === '/api/remote-projects/pull/status?id=7') return { ok: true, json: async () => ({ active: true, phase: 'pull', bytes: 5, total: 10 }) };
+			if (url === '/api/remote-projects/push/status?id=7') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		ctx.store.reseedEnabled = true;
+		// No state[7] at boot: discovery is entirely the real helper's job.
+		expect(ctx.store.state[7]).toBeUndefined();
+
+		for (let i = 0; i < 19; i++) await ctx.store.tick();
+		expect(calls).toEqual([]);   // idle ticks before the reseed boundary: no network
+
+		await ctx.store.tick();   // 20th cycle: real reseed runs inside the real tick
+		expect(calls.filter(u => u === '/api/remote-projects')).toHaveLength(1);
+		expect(calls).toContain('/api/remote-projects/pull/status?id=7');   // polled in the SAME tick
+		expect(ctx.store.state[7]).toMatchObject({ active: true, phase: 'pull', bytes: 5, total: 10 });
+		expect(ctx.renderTransferPanelState).toHaveBeenCalled();
+
+		// The panel row itself (real buildTransferRows + resolveRowStatus)
+		// appears for project 7 without any reload or user action.
+		const rows = buildTransferRows(ctx.store.state, projects, [], ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 7);
+		expect(row).toBeDefined();
+		expect(row?.name).toBe('Proyecto G');
+		expect(row?.status).toBe('bajando');
 	});
 });
 
