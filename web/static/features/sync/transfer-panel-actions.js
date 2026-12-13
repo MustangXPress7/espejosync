@@ -76,6 +76,10 @@ export const transferStore = {
     timer: null,
     skipTicks: 0,    // error backoff: ticks to skip before retrying
     errorStreak: 0,
+    reseedCounter: 0,        // 24.15-01 (D-24.15-01): ticks since boot seed
+    reseedInFlight: false,   // guards overlapping async reseeds (500 ms timer does not await)
+    reseedEnabled: false,    // set by the boot seed; keeps the single timer alive
+    reseedEveryTicks: 20,    // reseed cadence: every 20 ticks = 10 s
     completionCallbacks: {},   // { [id]: [fn,...] } run once when a transfer goes inactive
 
     subscribe(fn) {
@@ -134,6 +138,13 @@ export const transferStore = {
         } else if (phase && prev.phase !== phase) {
             this.state[key] = { ...prev, phase };
         }
+        this.ensureTimer();
+    },
+
+    // 24.15-01 (D-24.15-01): the store's single 500 ms timer, extracted so
+    // the boot seed can arm it even with zero projects. Still the only
+    // setInterval inside this block (gate test pins it).
+    ensureTimer() {
         if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
     },
 
@@ -164,7 +175,11 @@ export const transferStore = {
     },
 
     maybeStop() {
-        if (this.timer && !this.hasPollingWork()) {
+        // 24.15-01 (D-24.15-01): once reseeding is enabled the timer must
+        // stay alive even with no active work, or background transfers
+        // would never be discovered. The skipTicks/errorStreak reset below
+        // only runs on this pre-enable destruction path.
+        if (this.timer && !this.reseedEnabled && !this.hasPollingWork()) {
             clearInterval(this.timer);
             this.timer = null;
             this.skipTicks = 0;
@@ -177,7 +192,26 @@ export const transferStore = {
     },
 
     async tick() {
+        // Error backoff owns the tick first: during skipTicks there is no
+        // reseed and no network (24.15-01 backoff ownership).
         if (this.skipTicks > 0) { this.skipTicks--; return; }
+        // 24.15-01 (D-24.15-01): every reseedEveryTicks cycles, re-discover
+        // background transfers from the backend on this same single timer.
+        // The 500 ms interval does not await this promise, so the
+        // reseedInFlight guard is mandatory against overlapping reseeds.
+        this.reseedCounter++;
+        if (this.reseedEnabled && !this.reseedInFlight
+            && this.reseedCounter % this.reseedEveryTicks === 0) {
+            this.reseedInFlight = true;
+            try {
+                await reseedTransferIdsFromRemoteProjects();
+            } finally {
+                this.reseedInFlight = false;
+            }
+        }
+        // Ids are recomputed after the reseed so a just-discovered transfer
+        // is polled in this same tick; an idle tick with no reseed due
+        // returns silently without network or publish.
         const ids = Object.keys(this.state).filter(id => this.state[id] && this.state[id].active !== false);
         if (ids.length === 0) { this.maybeStop(); return; }
         let hadError = false;

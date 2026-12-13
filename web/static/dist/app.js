@@ -13655,6 +13655,14 @@ var transferStore = {
   skipTicks: 0,
   // error backoff: ticks to skip before retrying
   errorStreak: 0,
+  reseedCounter: 0,
+  // 24.15-01 (D-24.15-01): ticks since boot seed
+  reseedInFlight: false,
+  // guards overlapping async reseeds (500 ms timer does not await)
+  reseedEnabled: false,
+  // set by the boot seed; keeps the single timer alive
+  reseedEveryTicks: 20,
+  // reseed cadence: every 20 ticks = 10 s
   completionCallbacks: {},
   // { [id]: [fn,...] } run once when a transfer goes inactive
   subscribe(fn) {
@@ -13711,6 +13719,12 @@ var transferStore = {
     } else if (phase && prev.phase !== phase) {
       this.state[key] = { ...prev, phase };
     }
+    this.ensureTimer();
+  },
+  // 24.15-01 (D-24.15-01): the store's single 500 ms timer, extracted so
+  // the boot seed can arm it even with zero projects. Still the only
+  // setInterval inside this block (gate test pins it).
+  ensureTimer() {
     if (!this.timer) this.timer = setInterval(() => this.tick(), 500);
   },
   stopPolling(id) {
@@ -13734,7 +13748,7 @@ var transferStore = {
     return Object.values(this.state).some((st) => st && st.active !== false);
   },
   maybeStop() {
-    if (this.timer && !this.hasPollingWork()) {
+    if (this.timer && !this.reseedEnabled && !this.hasPollingWork()) {
       clearInterval(this.timer);
       this.timer = null;
       this.skipTicks = 0;
@@ -13748,6 +13762,15 @@ var transferStore = {
     if (this.skipTicks > 0) {
       this.skipTicks--;
       return;
+    }
+    this.reseedCounter++;
+    if (this.reseedEnabled && !this.reseedInFlight && this.reseedCounter % this.reseedEveryTicks === 0) {
+      this.reseedInFlight = true;
+      try {
+        await reseedTransferIdsFromRemoteProjects();
+      } finally {
+        this.reseedInFlight = false;
+      }
     }
     const ids = Object.keys(this.state).filter((id) => this.state[id] && this.state[id].active !== false);
     if (ids.length === 0) {

@@ -195,32 +195,72 @@ describe('CR-01 per-attempt evidence cannot leak or override current evidence', 
 	});
 });
 
-function createTransferStoreForAttemptReset() {
+function createTransferStoreForAttemptReset(opts: {
+	reseed?: () => Promise<void>;
+	queryTransferStatus?: (kind: string, id: unknown) => Promise<{ ok: boolean; active: boolean; status: Record<string, unknown> }>;
+} = {}) {
 	const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
 	const transferStoreSource = sliceBetween(panelSource, 'const transferStore = {', '// Toast subscriber');
 	const transferActionResults: Record<string, unknown> = {};
 	const transferActivityCache: Record<string, unknown[]> = {};
 	const transferActivityLoaded = new Set<string>();
+	// 24.15-01: tick() (inside the sliced store block) now references the
+	// module-level reseed helper and the status probe; inject stubs in the
+	// same parameter order so extracted-store tests keep running. The extra
+	// tick-only collaborators are injected so every tick branch stays
+	// runnable without touching existing assertions.
+	const reseedStub = vi.fn(async () => { if (opts.reseed) await opts.reseed(); });
+	const queryStub = vi.fn(opts.queryTransferStatus ?? (async () => ({ ok: true, active: false, status: {} })));
+	const setIntervalStub = vi.fn(() => 12345);
 	const factory = new Function(
 		'setInterval',
 		'clearInterval',
 		'transferActionResults',
 		'transferActivityCache',
 		'transferActivityLoaded',
+		'reseedTransferIdsFromRemoteProjects',
+		'queryTransferStatus',
+		'resolveRowStatus',
+		'transferFailureCause',
+		'ensureTransferActivity',
+		'inferTransferPhaseFromActivity',
+		'TRANSFER_ACTIVITY_ACTIONS',
+		'transferActivityType',
+		'isCurrentAttemptFailure',
+		'hasCachedTransferConclusion',
 		`${resetSource}\n${transferStoreSource}\nreturn transferStore;`,
 	);
 	const store = factory(
-		() => 1,
+		setIntervalStub,
 		() => {},
 		transferActionResults,
 		transferActivityCache,
 		transferActivityLoaded,
+		reseedStub,
+		queryStub,
+		() => ({ status: 'neutral', cause: '' }),
+		() => '',
+		async () => {},
+		() => null,
+		new Set<string>(),
+		(entry: unknown) => (entry as { action?: string } | null)?.action || '',
+		() => false,
+		() => false,
 	) as {
 		state: Record<string, Record<string, unknown>>;
+		timer: unknown;
+		reseedCounter: number;
+		reseedInFlight: boolean;
+		reseedEnabled: boolean;
+		reseedEveryTicks: number;
 		startPolling: (id: number, phase: string | null) => void;
 		onCompleteOnce: (id: number, fn: () => void) => void;
+		tick: () => Promise<void>;
+		ensureTimer: () => void;
+		maybeStop: () => void;
+		clear: (id: unknown) => void;
 	};
-	return { store, transferActionResults, transferActivityCache, transferActivityLoaded };
+	return { store, transferActionResults, transferActivityCache, transferActivityLoaded, reseedStub, queryStub, setIntervalStub };
 }
 
 function seedStaleAttempt(ctx: ReturnType<typeof createTransferStoreForAttemptReset>, id = 1) {
@@ -322,6 +362,38 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 		);
 		showTransferToast(1, 'pull');
 		expectAttemptReset(ctx);
+	});
+});
+
+describe('24.15-01 tracer — background transfer appears without reload (D-24.15-01)', () => {
+	it('tick reseeds every 20 cycles and polls the discovered id in the same tick', async () => {
+		let storeRef: ReturnType<typeof createTransferStoreForAttemptReset>['store'];
+		const ctx = createTransferStoreForAttemptReset({
+			// Simulated backend: a background pull is active for project 7
+			// although the UI never fired anything this session. The stub
+			// mimics the real helper's confirmed-active path (probe active
+			// -> startPolling); the helper itself is covered in Task 2.
+			reseed: async () => { storeRef.startPolling(7, 'pull'); },
+			queryTransferStatus: async (kind, id) => (
+				kind === 'pull' && Number(id) === 7
+					? { ok: true, active: true, status: { active: true, phase: 'pull', bytes: 5, total: 10 } }
+					: { ok: true, active: false, status: {} }
+			),
+		});
+		storeRef = ctx.store;
+		// Seeded known idle project; the boot seed is NOT invoked here.
+		ctx.store.state[7] = { active: false, phase: null };
+		ctx.store.reseedEnabled = true;
+
+		for (let i = 0; i < 19; i++) await ctx.store.tick();
+		expect(ctx.reseedStub).not.toHaveBeenCalled();
+		expect(ctx.queryStub).not.toHaveBeenCalled();   // idle ticks touch no network
+
+		await ctx.store.tick();   // 20th cycle: reseed due
+		expect(ctx.reseedStub).toHaveBeenCalledTimes(1);
+		expect(ctx.queryStub).toHaveBeenCalledWith('pull', '7');
+		expect(ctx.store.state[7]?.phase).toBe('pull');
+		expect(ctx.store.state[7]?.active).toBe(true);
 	});
 });
 
