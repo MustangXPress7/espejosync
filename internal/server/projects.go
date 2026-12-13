@@ -2330,6 +2330,22 @@ func (h *ContactsHandler) handleList(w http.ResponseWriter, r *http.Request, use
 		return
 	}
 
+	// A node is not its own contact: registering as a member of a remote
+	// project can materialise a nameless row carrying this node's own DID,
+	// which rendered as a phantom "Contacto sin nombre" card. The row stays
+	// stored (lookups by DID keep working); only the served list drops it.
+	if ownDID, derr := h.Database.GetSetting("identity_user_id"); derr == nil && strings.TrimSpace(ownDID) != "" {
+		own := normalizeInviteDID(ownDID)
+		filtered := contacts[:0]
+		for _, c := range contacts {
+			if strings.TrimSpace(c.DID) != "" && strings.EqualFold(normalizeInviteDID(c.DID), own) {
+				continue
+			}
+			filtered = append(filtered, c)
+		}
+		contacts = filtered
+	}
+
 	if contacts == nil {
 		contacts = []db.Contact{}
 	}

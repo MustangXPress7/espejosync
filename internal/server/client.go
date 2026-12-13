@@ -187,6 +187,15 @@ func (c *SyncClient) ImportDeferredInboxEntries(entries []db.InboxEntry) int {
 		if !IsDeferredInboxKind(e.Kind) {
 			continue
 		}
+		// member_added is directed at the project owner (PRODUCT deferred
+		// delivery 5); origin_did names the joining member, so the generic
+		// recipient derivation below resolves to the subject itself and
+		// imported "Se ha unido un miembro" into the new collaborator's own
+		// queue. The owner node already holds the local parking row; no
+		// importing node is ever its rightful recipient.
+		if e.Kind == "member_added" {
+			continue
+		}
 		var signed struct {
 			Token string `json:"token"`
 			DID   string `json:"did"`

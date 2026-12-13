@@ -1377,6 +1377,14 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 			if !IsDeferredInboxKind(e.Kind) {
 				continue
 			}
+			// member_added is addressed to the project OWNER (PRODUCT deferred
+			// delivery 5), never to the member it describes. Serving it to
+			// every project puller leaked "Se ha unido un miembro" into the
+			// new collaborator's own queue. Only the owner's pull receives it;
+			// hosted/synthetic projects have no local OwnerID, so none is served.
+			if e.Kind == "member_added" && !(project.OwnerID > 0 && userID == project.OwnerID) {
+				continue
+			}
 			if e.ProjectID == req.ProjectID {
 				deferredInbox = append(deferredInbox, e)
 				continue

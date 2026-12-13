@@ -529,6 +529,13 @@ func (h *InboxHandler) handleInboxListForDID(w http.ResponseWriter, caller strin
 		if !IsDeferredInboxKind(e.Kind) {
 			continue
 		}
+		// member_added is addressed to the project owner; its origin_did /
+		// member_did name the SUBJECT (the new member), so the DID targets
+		// below would hand the owner's notice to the member it describes.
+		// Never serve it on this path.
+		if e.Kind == "member_added" {
+			continue
+		}
 		var signed struct {
 			DID string `json:"did"`
 		}
