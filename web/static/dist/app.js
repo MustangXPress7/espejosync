@@ -14341,6 +14341,8 @@ async function settleTransfer(id, phase, transferResult) {
 }
 async function seedTransferPollingFromRemoteProjects() {
   try {
+    transferStore.reseedEnabled = true;
+    transferStore.ensureTimer();
     const resp = await apiRaw("/api/remote-projects");
     if (!resp.ok) return;
     const remoteProjects = await resp.json();
@@ -14355,6 +14357,48 @@ async function seedTransferPollingFromRemoteProjects() {
       if (!Number.isInteger(id)) continue;
       knownIds.add(String(id));
       transferStore.startPolling(id, null);
+    }
+    for (const key of Object.keys(transferStore.state)) {
+      if (knownIds.has(String(key))) continue;
+      if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+      transferStore.clear(key);
+    }
+    renderTransferPanelState(transferStore.state);
+  } catch (e) {
+    console.error("Remote projects error:", e);
+  }
+}
+async function reseedTransferIdsFromRemoteProjects() {
+  try {
+    const resp = await apiRaw("/api/remote-projects");
+    if (!resp.ok) return;
+    const remoteProjects = await resp.json();
+    const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
+    transferProjectsCache = projects;
+    const knownIds = /* @__PURE__ */ new Set();
+    for (const project of projects) {
+      if (!project) continue;
+      const rawId = project.id ?? project.project_id;
+      if (rawId == null || rawId === "") continue;
+      const id = Number(rawId);
+      if (!Number.isInteger(id)) continue;
+      const key = String(id);
+      knownIds.add(key);
+      if (transferCleared.has(key) || dismissed.has(key)) continue;
+      const existing = transferStore.state[key];
+      if (!existing) {
+        transferStore.startPolling(id, null);
+        continue;
+      }
+      if (existing.active !== false) continue;
+      const [push, pull] = await Promise.all([
+        queryTransferStatus("push", id),
+        queryTransferStatus("pull", id)
+      ]);
+      let activePhase = null;
+      if (push.active) activePhase = "push";
+      else if (pull.active) activePhase = "pull";
+      if (activePhase) transferStore.startPolling(id, activePhase);
     }
     for (const key of Object.keys(transferStore.state)) {
       if (knownIds.has(String(key))) continue;
@@ -14467,6 +14511,7 @@ function persistTransferCleared() {
 function transferClearCompleted(id) {
   const key = String(id);
   transferCleared.add(key);
+  dismissed.add(key);
   persistTransferCleared();
   transferStore.clear(id);
   renderTransferPanelState(transferStore.state);

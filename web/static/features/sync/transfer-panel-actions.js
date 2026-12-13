@@ -909,6 +909,11 @@ async function settleTransfer(id, phase, transferResult) {
 
 export async function seedTransferPollingFromRemoteProjects() {
     try {
+        // 24.15-01 (D-24.15-01): the boot seed arms periodic reseeding and
+        // the single timer even with zero projects, so transfers started
+        // later (background autosync/pull) are discovered without a reload.
+        transferStore.reseedEnabled = true;
+        transferStore.ensureTimer();
         const resp = await apiRaw('/api/remote-projects');
         if (!resp.ok) return;
         const remoteProjects = await resp.json();
@@ -930,6 +935,68 @@ export async function seedTransferPollingFromRemoteProjects() {
 
         // Reconcile orphans: a settled/failed row can only claim a project
         // that still exists. In-flight attempts are never dropped.
+        for (const key of Object.keys(transferStore.state)) {
+            if (knownIds.has(String(key))) continue;
+            if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+            transferStore.clear(key);
+        }
+        renderTransferPanelState(transferStore.state);
+    } catch (e) {
+        console.error('Remote projects error:', e);
+    }
+}
+
+// 24.15-01 (D-24.15-01): periodic rediscovery on the single store timer.
+// Mirrors the boot seed's shape (same endpoint, same Number.isInteger id
+// hygiene, same orphan reconciliation, same final repaint) but NEVER
+// delegates to the seed: the seed calls startPolling for every id, which
+// would reset per-attempt evidence and restart the 60 s start grace of
+// every idle id on every cycle (polling storm). Instead:
+//  - absent id (not dismissed/cleared): startPolling(id, null), like the seed;
+//  - active id: skip — the normal tick cycle already polls it;
+//  - idle known id: probe push/pull status WITHOUT touching the entry;
+//    only a confirmed active probe calls startPolling(id, phase) (push
+//    wins over pull, mirroring tick), which legitimately resets evidence
+//    for the new attempt. An inactive probe touches nothing.
+// Dismissed/cleared ids are skipped outright so deleted rows never
+// resurrect. No new endpoint, timer or persisted state; active:false is
+// never read as success or failure here (INV-12).
+async function reseedTransferIdsFromRemoteProjects() {
+    try {
+        const resp = await apiRaw('/api/remote-projects');
+        if (!resp.ok) return;
+        const remoteProjects = await resp.json();
+        const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
+        transferProjectsCache = projects;
+
+        const knownIds = new Set();
+        for (const project of projects) {
+            if (!project) continue;
+            const rawId = project.id ?? project.project_id;
+            if (rawId == null || rawId === '') continue;
+            const id = Number(rawId);
+            if (!Number.isInteger(id)) continue;
+            const key = String(id);
+            knownIds.add(key);
+            if (transferCleared.has(key) || transferDismissed.has(key)) continue;
+            const existing = transferStore.state[key];
+            if (!existing) {
+                transferStore.startPolling(id, null);
+                continue;
+            }
+            if (existing.active !== false) continue;
+            const [push, pull] = await Promise.all([
+                queryTransferStatus('push', id),
+                queryTransferStatus('pull', id),
+            ]);
+            let activePhase = null;
+            if (push.active) activePhase = 'push';
+            else if (pull.active) activePhase = 'pull';
+            if (activePhase) transferStore.startPolling(id, activePhase);
+        }
+
+        // Reconcile orphans exactly like the boot seed: settled rows whose
+        // project no longer exists are dropped; in-flight attempts never are.
         for (const key of Object.keys(transferStore.state)) {
             if (knownIds.has(String(key))) continue;
             if (transferStore.state[key] && transferStore.state[key].active === true) continue;
@@ -1067,6 +1134,10 @@ function persistTransferCleared() {
 function transferClearCompleted(id) {
     const key = String(id);
     transferCleared.add(key);
+    // 24.15-01 anti-resurrection: also dismiss in-session (the reload path
+    // already copies cleared ids into transferDismissed), so the periodic
+    // reseed can never resurrect this row in the same session.
+    transferDismissed.add(key);
     persistTransferCleared();
     transferStore.clear(id);
     renderTransferPanelState(transferStore.state);

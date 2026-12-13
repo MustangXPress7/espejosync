@@ -397,6 +397,184 @@ describe('24.15-01 tracer — background transfer appears without reload (D-24.1
 	});
 });
 
+function createReseedHelper(
+	ctx: ReturnType<typeof createTransferStoreForAttemptReset>,
+	opts: {
+		projects: Array<Record<string, unknown>>;
+		probe?: (kind: string, id: unknown) => { ok: boolean; active: boolean; status: Record<string, unknown> };
+		dismissed?: Set<string>;
+		cleared?: Set<string>;
+	} = { projects: [] },
+) {
+	const helperSource = sliceBetween(panelSource, 'async function reseedTransferIdsFromRemoteProjects', 'function captureTransferPanelFocus');
+	const queryStub = vi.fn(async (kind: string, id: unknown) => (
+		opts.probe ? opts.probe(kind, id) : { ok: true, active: false, status: {} }
+	));
+	const apiRawStub = vi.fn(async (_url: string) => ({ ok: true, json: async () => opts.projects }));
+	const dismissed = opts.dismissed ?? new Set<string>();
+	const cleared = opts.cleared ?? new Set<string>();
+	let renderCount = 0;
+	const fn = new Function(
+		'apiRaw',
+		'queryTransferStatus',
+		'transferStore',
+		'transferDismissed',
+		'transferCleared',
+		'renderTransferPanelState',
+		'transferProjectsCache',
+		`${helperSource}; return reseedTransferIdsFromRemoteProjects;`,
+	)(apiRawStub, queryStub, ctx.store, dismissed, cleared, () => { renderCount++; }, []) as () => Promise<void>;
+	return { fn, queryStub, apiRawStub, dismissed, cleared, renderCount: () => renderCount };
+}
+
+describe('24.15-01 reseed helper — probe without reset, anti-resurrection, zero projects', () => {
+	it('Test 1 (sonda sin reset): idle known id with inactive probe keeps evidence and startedAt intact', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		seedStaleAttempt(ctx, 1);
+		ctx.store.state[1].startedAt = 111;
+		const before = JSON.parse(JSON.stringify(ctx.store.state[1]));
+		const startSpy = vi.spyOn(ctx.store, 'startPolling');
+		const helper = createReseedHelper(ctx, { projects: [{ id: 1, project_name: 'Proyecto A' }] });
+		await helper.fn();
+		expect(helper.queryStub).toHaveBeenCalledWith('push', 1);
+		expect(helper.queryStub).toHaveBeenCalledWith('pull', 1);
+		expect(startSpy).not.toHaveBeenCalled();
+		expect(ctx.store.state[1]).toEqual(before);
+		expect(ctx.transferActionResults['1']).toEqual({ ok: true, error: 'stale', created_at: T(0) });
+		expect(ctx.transferActivityCache['1']).toEqual([pullFailed()]);
+		expect(ctx.transferActivityLoaded.has('1')).toBe(true);
+	});
+
+	it('Test 2 (sonda activa): probe active calls startPolling once with the probe phase, push wins over pull', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		seedStaleAttempt(ctx, 5);
+		seedStaleAttempt(ctx, 6);
+		const startSpy = vi.spyOn(ctx.store, 'startPolling');
+		const helper = createReseedHelper(ctx, {
+			projects: [{ id: 5 }, { id: 6 }],
+			probe: (kind, id) => {
+				if (Number(id) === 5) return kind === 'pull'
+					? { ok: true, active: true, status: { active: true, phase: 'pull' } }
+					: { ok: true, active: false, status: {} };
+				return { ok: true, active: true, status: { active: true, phase: kind } };
+			},
+		});
+		await helper.fn();
+		expect(startSpy).toHaveBeenCalledTimes(2);
+		expect(startSpy).toHaveBeenCalledWith(5, 'pull');
+		expect(startSpy).toHaveBeenCalledWith(6, 'push');
+		expectAttemptReset(ctx, 5);
+		expect(ctx.store.state[5]?.phase).toBe('pull');
+		expect(ctx.store.state[6]?.phase).toBe('push');
+	});
+
+	it('Test 3 (id ausente): startPolling(id, null), orphan reconciliation mirrors the seed, repaint at the end', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state[99] = { active: false, phase: 'pull' };
+		ctx.store.state[98] = { active: true, phase: 'pull' };
+		const startSpy = vi.spyOn(ctx.store, 'startPolling');
+		const helper = createReseedHelper(ctx, { projects: [{ id: 3, project_name: 'Proyecto C' }] });
+		await helper.fn();
+		expect(startSpy).toHaveBeenCalledWith(3, null);
+		expect(ctx.store.state[3]).toBeDefined();
+		expect(ctx.store.state[99]).toBeUndefined();   // settled orphan dropped like the seed
+		expect(ctx.store.state[98]?.active).toBe(true); // in-flight orphan never dropped
+		expect(helper.renderCount()).toBeGreaterThan(0);
+		expect(helper.queryStub).not.toHaveBeenCalled(); // absent ids are not probed
+	});
+
+	it('Test 4 (anti-resurrección): cleared/dismissed ids are never probed nor recreated; clearCompleted also dismisses in-session', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		const startSpy = vi.spyOn(ctx.store, 'startPolling');
+		const helper = createReseedHelper(ctx, {
+			projects: [{ id: 9 }, { id: 10 }],
+			dismissed: new Set(['10']),
+			cleared: new Set(['9']),
+		});
+		await helper.fn();
+		await helper.fn();
+		expect(helper.queryStub).not.toHaveBeenCalled();
+		expect(startSpy).not.toHaveBeenCalled();
+		expect(ctx.store.state[9]).toBeUndefined();
+		expect(ctx.store.state[10]).toBeUndefined();
+
+		// transferClearCompleted must also add to transferDismissed in the
+		// same session, so the just-cleared id cannot resurrect either.
+		const clearSource = sliceBetween(panelSource, 'function transferClearCompleted', 'function getTransferPanelExpanded');
+		const clearedSet = new Set<string>();
+		const dismissedSet = new Set<string>();
+		const persisted: string[] = [];
+		const stubStore = {
+			state: { 1: { active: false } } as Record<string, unknown>,
+			clear: vi.fn((id: unknown) => { delete stubStore.state[String(id)]; }),
+		};
+		const transferClearCompleted = new Function(
+			'transferCleared',
+			'transferDismissed',
+			'persistTransferCleared',
+			'transferStore',
+			'renderTransferPanelState',
+			`${clearSource}; return transferClearCompleted;`,
+		)(clearedSet, dismissedSet, () => { persisted.push(...clearedSet); }, stubStore, () => {});
+		transferClearCompleted(1);
+		expect(clearedSet.has('1')).toBe(true);
+		expect(dismissedSet.has('1')).toBe(true);
+		expect(persisted).toContain('1');
+
+		const ctx2 = createTransferStoreForAttemptReset();
+		const helper2 = createReseedHelper(ctx2, {
+			projects: [{ id: 1 }],
+			dismissed: dismissedSet,
+			cleared: clearedSet,
+		});
+		await helper2.fn();
+		expect(ctx2.store.state[1]).toBeUndefined();
+		expect(helper2.queryStub).not.toHaveBeenCalled();
+	});
+
+	it('Test 5 (cero proyectos): empty seed enables reseed and arms the timer; idle ticks make no requests', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		const seedSource = sliceBetween(panelSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		const seedTransferPollingFromRemoteProjects = new Function(
+			'apiRaw',
+			'transferStore',
+			'renderTransferPanelState',
+			`${seedSource}; return seedTransferPollingFromRemoteProjects;`,
+		)(
+			async () => ({ ok: true, json: async () => [] }),
+			ctx.store,
+			() => {},
+		);
+		await seedTransferPollingFromRemoteProjects();
+		expect(ctx.store.reseedEnabled).toBe(true);
+		expect(ctx.setIntervalStub).toHaveBeenCalledTimes(1);
+		expect(ctx.store.timer).toBe(12345);
+
+		for (let i = 0; i < 19; i++) await ctx.store.tick();
+		expect(ctx.reseedStub).not.toHaveBeenCalled();
+		expect(ctx.queryStub).not.toHaveBeenCalled();
+		await ctx.store.tick();
+		expect(ctx.reseedStub).toHaveBeenCalledTimes(1);
+	});
+
+	it('Test 6 (guardia de solape): reseedInFlight premarcado blocks further reseeds', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.reseedEnabled = true;
+		ctx.store.reseedInFlight = true;
+		ctx.store.reseedCounter = 19;
+		await ctx.store.tick();   // would be cycle 20 without the guard
+		await ctx.store.tick();
+		expect(ctx.reseedStub).not.toHaveBeenCalled();
+		expect(ctx.store.reseedCounter).toBe(21);
+	});
+
+	it('helper never delegates to the boot seed (Pitfall 1 source pin)', () => {
+		const helperSource = sliceBetween(panelSource, 'async function reseedTransferIdsFromRemoteProjects', 'function captureTransferPanelFocus');
+		expect(helperSource).not.toContain('seedTransferPollingFromRemoteProjects');
+		expect(panelSource).toContain('async function seedTransferPollingFromRemoteProjects');
+	});
+});
+
 function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {
 	const source = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
 	return new Function(`${source}; return pushResponseIndicatesCompletion;`)();
