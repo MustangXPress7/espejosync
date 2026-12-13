@@ -338,10 +338,12 @@ export async function resolveOwnerConflict(changeId, projectId, resolution, btn)
             // para este proyecto (re-init recarga la matriz).
             const changesModal = document.getElementById('changes-modal');
             if (changesModal && changesModal.classList.contains('active')
-                && typeof window.initSentenciador === 'function'
                 && currentProject && currentProject.id === projectId) {
                 const role = isOwnedByMe(currentProject) ? 'owner' : 'collaborator';
-                window.initSentenciador(currentProject.id, role).catch(() => {});
+                // 24.14-06 Task 2: re-init cross-bundle via DOM event; the
+                // changes receiver runs initChanges only (no re-open, no
+                // focus re-trap), mirroring the former window call.
+                document.dispatchEvent(new CustomEvent('espejo:reload-changes', { detail: { projectId: currentProject.id, role } }));
             }
         } else {
             const err = await resp.json().catch(() => ({}));

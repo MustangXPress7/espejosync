@@ -440,14 +440,15 @@ const DOM_ACTIONS = new Map([
     }],
     ["act_130", function invoke_onKeepBoth_130(ev) {
         const _this = ev && ev.target;
-        // 23.17-05: conflict-modal.js owns these three globals; app.js is a
-        // module, so reference them through window exactly as the old inline
-        // handlers did (global scope). Local onCancel is app.js's own export.
-        window.onKeepBoth();
+        // 24.14-06 Task 2: conflict-modal.js is a separate entry bundle and
+        // no longer publishes window.on*; the shell crosses over the DOM
+        // bridge (names duplicated on purpose in conflict-modal.js), whose
+        // receiver runs its own onKeepBoth (resolve + close).
+        document.dispatchEvent(new CustomEvent('espejo:conflict-keep-both'));
     }],
     ["act_131", function invoke_onOverwrite_131(ev) {
         const _this = ev && ev.target;
-        window.onOverwrite();
+        document.dispatchEvent(new CustomEvent('espejo:conflict-overwrite'));
     }],
     ["act_132", function invoke_closeChangesModal_132(ev) {
         const _this = ev && ev.target;
@@ -640,12 +641,11 @@ function closeChangesModal() {
     const modal = document.getElementById('changes-modal');
     if (!modal) return;
     closeModalFromElement(modal);
-    // destroy() del modulo: resetea señales, cancela suscripciones de eventos y
-    // suelta el projectId — si se reabre con otro proyecto no queda estado del
-    // anterior (22.8-04 Task 1).
-    if (typeof window.destroyChangesPanel === 'function') {
-        window.destroyChangesPanel();
-    }
+    // destroy() del modulo de cambios: resetea señales, cancela suscripciones
+    // y suelta el projectId — si se reabre con otro proyecto no queda estado
+    // del anterior (22.8-04 Task 1). 24.14-06 Task 2: cross-bundle via DOM
+    // event (espejo:destroy-changes), never a window global.
+    document.dispatchEvent(new CustomEvent('espejo:destroy-changes'));
     // F-UAT-20 follow-up 2 (owner UAT 2026-10-13): closing the sentenciador
     // is the "done reviewing" moment — repaint everything underneath so no
     // stale pills/explorer survive it, whichever close path ran (Cerrar,
@@ -1093,6 +1093,25 @@ window.acceptShare = acceptShare;
 // EXTRA1: el botón del panel usa el listener, pero la acción también queda
 // accesible al igual que el resto de handlers inline históricos.
 window.closeChangesModal = closeChangesModal;
+
+// 24.14-06 Task 2: shell-side receivers for the changes.js bridge (names
+// duplicated on purpose in changes.js). close-changes is the single close
+// path (queue-empty auto-dismiss and backdrop/Escape from the module both
+// land here); refresh-surfaces replays the F-UAT-20 loaders in order.
+document.addEventListener('espejo:close-changes', () => {
+    closeChangesModal();
+});
+
+document.addEventListener('espejo:refresh-surfaces', async (ev) => {
+    const surfaces = (ev && ev.detail && ev.detail.surfaces) || [];
+    try {
+        for (const surface of surfaces) {
+            if (surface === 'dashboard' && typeof loadDashboard === 'function') await loadDashboard();
+            else if (surface === 'remote' && typeof loadRemoteProjects === 'function') await loadRemoteProjects();
+            else if (surface === 'files' && typeof filesLoadDir === 'function') filesLoadDir();
+        }
+    } catch (e) { console.error('post-action refresh failed:', e); }
+});
 // 23.8-05: handler del botón "Reintentar" del panel de peticiones pendientes
 // (index.html usa onclick, que solo resuelve contra el scope global).
 window.renderPendingInboxEntries = renderPendingInboxEntries;

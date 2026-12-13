@@ -5088,10 +5088,9 @@ async function resolveOwnerConflict(changeId, projectId, resolution, btn) {
       showToast2(data.message || "Conflicto resuelto", "success");
       if (overlay) overlay.remove();
       const changesModal = document.getElementById("changes-modal");
-      if (changesModal && changesModal.classList.contains("active") && typeof window.initSentenciador === "function" && currentProject && currentProject.id === projectId) {
+      if (changesModal && changesModal.classList.contains("active") && currentProject && currentProject.id === projectId) {
         const role = isOwnedByMe(currentProject) ? "owner" : "collaborator";
-        window.initSentenciador(currentProject.id, role).catch(() => {
-        });
+        document.dispatchEvent(new CustomEvent("espejo:reload-changes", { detail: { projectId: currentProject.id, role } }));
       }
     } else {
       const err = await resp.json().catch(() => ({}));
@@ -9622,7 +9621,12 @@ function isOwnedByMe(project) {
   return owner != null && mine != null && owner === mine;
 }
 async function projectActionCapabilities(projectId) {
-  const shared = typeof window !== "undefined" && typeof window.getDecisionMatrixCapabilities === "function" ? window.getDecisionMatrixCapabilities() : null;
+  let shared = null;
+  if (typeof document !== "undefined") {
+    const detail = { capabilities: null };
+    document.dispatchEvent(new CustomEvent("espejo:capabilities-request", { detail }));
+    shared = detail.capabilities;
+  }
   if (shared && Number(shared.project_id) === Number(projectId) && shared.role === "owner") return shared;
   return hubAdmissionCapabilities(projectId);
 }
@@ -15977,11 +15981,11 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
   }],
   ["act_130", function invoke_onKeepBoth_130(ev) {
     const _this = ev && ev.target;
-    window.onKeepBoth();
+    document.dispatchEvent(new CustomEvent("espejo:conflict-keep-both"));
   }],
   ["act_131", function invoke_onOverwrite_131(ev) {
     const _this = ev && ev.target;
-    window.onOverwrite();
+    document.dispatchEvent(new CustomEvent("espejo:conflict-overwrite"));
   }],
   ["act_132", function invoke_closeChangesModal_132(ev) {
     const _this = ev && ev.target;
@@ -16078,9 +16082,7 @@ function closeChangesModal() {
   const modal = document.getElementById("changes-modal");
   if (!modal) return;
   closeModalFromElement(modal);
-  if (typeof window.destroyChangesPanel === "function") {
-    window.destroyChangesPanel();
-  }
+  document.dispatchEvent(new CustomEvent("espejo:destroy-changes"));
   try {
     if (typeof loadDashboard === "function") loadDashboard().catch(() => {
     });
@@ -16214,6 +16216,21 @@ window.toggleMobileUserMenu = toggleMobileUserMenu;
 window.closeMobileUserMenu = closeMobileUserMenu;
 window.acceptShare = acceptShare;
 window.closeChangesModal = closeChangesModal;
+document.addEventListener("espejo:close-changes", () => {
+  closeChangesModal();
+});
+document.addEventListener("espejo:refresh-surfaces", async (ev) => {
+  const surfaces = ev && ev.detail && ev.detail.surfaces || [];
+  try {
+    for (const surface of surfaces) {
+      if (surface === "dashboard" && typeof loadDashboard === "function") await loadDashboard();
+      else if (surface === "remote" && typeof loadRemoteProjects === "function") await loadRemoteProjects();
+      else if (surface === "files" && typeof filesLoadDir === "function") filesLoadDir();
+    }
+  } catch (e) {
+    console.error("post-action refresh failed:", e);
+  }
+});
 window.renderPendingInboxEntries = renderPendingInboxEntries;
 window.loadPendingInboxPanel = loadPendingInboxPanel;
 window.startInboxPolling = startInboxPolling;

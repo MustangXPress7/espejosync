@@ -164,8 +164,15 @@ export function isOwnedByMe(project) {
 export async function projectActionCapabilities(projectId) {
     // Prefer the exact object changes.js loaded, so both modules consume one
     // backend response instead of a second copy derived in the client.
-    const shared = (typeof window !== 'undefined' && typeof window.getDecisionMatrixCapabilities === 'function')
-        ? window.getDecisionMatrixCapabilities() : null;
+    // 24.14-06 Task 2: synchronous request/response over the DOM bridge —
+    // changes.js stamps its loaded capabilities onto detail; null when the
+    // changes bundle is not evaluated on this page.
+    let shared = null;
+    if (typeof document !== 'undefined') {
+        const detail = { capabilities: null };
+        document.dispatchEvent(new CustomEvent('espejo:capabilities-request', { detail }));
+        shared = detail.capabilities;
+    }
     if (shared && Number(shared.project_id) === Number(projectId) && shared.role === 'owner') return shared;
     return hubAdmissionCapabilities(projectId);
 }

@@ -1455,7 +1455,6 @@ function alertsEmptyHtml(scoped, firstPage) {
 }
 
 // web/static/features/sync/changes.js
-var LEGACY_INIT_KEY = ["init", "Sen", "tenciador"].join("");
 var UI_PREFIX = ["sent", "enciador"].join("") + "-";
 var matrix = signal(null);
 var isLoading = signal(false);
@@ -1706,21 +1705,13 @@ function requestCrownTransfer() {
   setActiveFilter("corona");
   if (matrix()) render();
 }
-if (typeof window !== "undefined") {
-  window[LEGACY_INIT_KEY] = initChanges;
-  window.requestCrownTransfer = requestCrownTransfer;
-  window.destroyChangesPanel = destroy;
-  window.getDecisionMatrixCapabilities = () => capabilities();
-}
 function closeChangesFromReceiver() {
-  const w = typeof window !== "undefined" ? window : null;
-  if (w && typeof w.closeChangesModal === "function") {
-    w.closeChangesModal();
-    return;
-  }
+  document.dispatchEvent(new CustomEvent("espejo:close-changes"));
   const modal = document.getElementById("changes-modal");
-  if (modal) modal.classList.remove("active");
-  destroy();
+  if (modal && modal.classList.contains("active")) {
+    modal.classList.remove("active");
+    destroy();
+  }
 }
 function openChangesFromDetail(detail) {
   const projectId = Number(detail && detail.projectId);
@@ -1761,6 +1752,19 @@ if (typeof document !== "undefined") {
   });
   document.addEventListener("espejo:crown-transfer", () => {
     requestCrownTransfer();
+  });
+  document.addEventListener("espejo:destroy-changes", () => {
+    destroy();
+  });
+  document.addEventListener("espejo:capabilities-request", (ev) => {
+    if (ev && ev.detail) ev.detail.capabilities = capabilities();
+  });
+  document.addEventListener("espejo:reload-changes", (ev) => {
+    const detail = ev && ev.detail || {};
+    const projectId = Number(detail.projectId);
+    if (!Number.isFinite(projectId) || projectId <= 0) return;
+    initChanges(projectId, detail.role === "owner" ? "owner" : "collaborator").catch(() => {
+    });
   });
 }
 function panelContainer() {
@@ -2314,10 +2318,7 @@ async function executeAction(change, action) {
     publishToast("success", stateText ? `Cambio registrado: ${stateText}` : "Cambio registrado por el custodio");
     await loadMatrix(currentProjectId, currentRole);
     try {
-      const w = window;
-      if (w && typeof w.loadDashboard === "function") await w.loadDashboard();
-      if (w && typeof w.loadRemoteProjects === "function") await w.loadRemoteProjects();
-      if (w && typeof w.filesLoadDir === "function") w.filesLoadDir();
+      document.dispatchEvent(new CustomEvent("espejo:refresh-surfaces", { detail: { surfaces: ["dashboard", "remote", "files"] } }));
     } catch (e) {
       console.error("post-action refresh failed:", e);
     }
@@ -2326,8 +2327,7 @@ async function executeAction(change, action) {
       const open = rest.some((c) => c && c.status === "pending");
       if (!open) {
         publishToast("info", "Cola vac\xEDa: sin cambios pendientes");
-        const w2 = window;
-        if (w2 && typeof w2.closeChangesModal === "function") w2.closeChangesModal();
+        document.dispatchEvent(new CustomEvent("espejo:close-changes"));
       }
     } catch (e) {
       console.error("queue-empty check failed:", e);

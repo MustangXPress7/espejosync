@@ -543,9 +543,6 @@ function initConflictModal() {
     }
   });
 }
-if (typeof window !== "undefined") {
-  window.initConflictModal = initConflictModal;
-}
 function openConflictModal(data) {
   conflictData.set(data);
   isOpen.set(true);
@@ -614,9 +611,14 @@ function destroy() {
   isOpen.set(false);
   conflictData.set(null);
 }
-window.onCancel = onCancel;
-window.onKeepBoth = onKeepBoth;
-window.onOverwrite = onOverwrite;
+if (typeof document !== "undefined") {
+  document.addEventListener("espejo:conflict-keep-both", () => {
+    onKeepBoth();
+  });
+  document.addEventListener("espejo:conflict-overwrite", () => {
+    onOverwrite();
+  });
+}
 export {
   closeConflictModal,
   destroy,

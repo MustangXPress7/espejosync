@@ -48,11 +48,6 @@ export function initConflictModal() {
 	});
 }
 
-// Attach to window for app.js/sentenciador.js access
-if (typeof window !== 'undefined') {
-	(window as any).initConflictModal = initConflictModal;
-}
-
 export function openConflictModal(data: ConflictData) {
 	conflictData.set(data);
 	isOpen.set(true);
@@ -142,14 +137,18 @@ export function destroy() {
 	conflictData.set(null);
 }
 
-// index.html engancha estos tres con atributos inline (`onclick="onKeepBoth()"`).
-// Los scripts se cargan como `type="module"`, asi que una funcion exportada NO
-// queda en `window` por el hecho de estar exportada: sin estos exports el boton
-// "Mantener ambos" lanzaba ReferenceError al pulsarlo y el modal no se cerraba
-// nunca. La asignacion va aqui dentro, y no en el bloque de window de app.js,
-// porque el build de esbuild usa splitting:false con un entry point por modulo:
-// importar este modulo desde app.js lo duplicaria en los dos bundles y cada
-// listener se montaria dos veces.
-window.onCancel = onCancel;
-window.onKeepBoth = onKeepBoth;
-window.onOverwrite = onOverwrite;
+// 24.14-06 Task 2: no window.on* globals. index.html no longer wires these
+// handlers inline; the bounded delegation in initConflictModal() above
+// (data-action cancel/keep_both/overwrite inside #conflict-modal) is kept
+// intact, and the static #conflict-modal buttons (data-action act_130/
+// act_131 in index.html, owned by the app bundle's registry) cross over
+// the DOM bridge instead of a window global. Names duplicated on purpose
+// in app.js (separate bundles: never import across entries).
+if (typeof document !== 'undefined') {
+	document.addEventListener('espejo:conflict-keep-both', () => {
+		onKeepBoth();
+	});
+	document.addEventListener('espejo:conflict-overwrite', () => {
+		onOverwrite();
+	});
+}

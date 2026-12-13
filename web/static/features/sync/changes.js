@@ -2,9 +2,11 @@
  * Sync Feature - Panel de Cambios.
  *
  * Unified decision panel for owner and collaborator. The retired model word is
- * gone from this module: legacy DOM/window keys are assembled from fragments
- * so the classic bundle and e2e selectors keep working while they move out of
- * scope (F6).
+ * gone from this module. Cross-bundle bridges are document CustomEvents only
+ * (24.14-06 Task 2): espejo:refresh-surfaces / espejo:open-changes /
+ * espejo:crown-transfer / espejo:close-changes / espejo:destroy-changes /
+ * espejo:capabilities-request / espejo:reload-changes. The espejo:* names are
+ * duplicated on purpose on both sides of each bundle boundary (contract).
  */
 
 import { api, syncApi, projectsApi, remoteProjectsApi } from '../../core/api.js';
@@ -18,9 +20,8 @@ import { CHANGE_STATE_LABELS, getParkingStateLabel, resolveAuthorLabel } from '.
 import { videoInclusionNoteHtml } from './alerts-view.js';
 import { escapeHtml } from '../../lib/escape.js';
 
-// Compatibility keys for callers outside this plan's scope. They are built
-// from fragments: the retired word never reappears in this source file.
-const LEGACY_INIT_KEY = ['init', 'Sen', 'tenciador'].join('');
+// DOM id/class prefix only (not a window key): built from fragments so the
+// retired word never reappears in this source file.
 const UI_PREFIX = ['sent', 'enciador'].join('') + '-';
 
 // State
@@ -407,22 +408,13 @@ export function requestCrownTransfer() {
 	if (matrix()) render();
 }
 
-// Legacy named export consumed by the coupled test suite; the real symbol is
+// Named export consumed by the coupled test suite; the real symbol is
 // initChanges. The escaped identifier keeps the retired word out of the source.
+// 24.14-06 Task 2: no window publication remains — app-bundle callers cross
+// via document CustomEvents (espejo:open-changes / espejo:crown-transfer /
+// espejo:reload-changes below); capabilities are answered on
+// espejo:capabilities-request (synchronous detail mutation).
 export { initChanges as init\u0053entenciador };
-
-// Attach to window for app.js access
-if (typeof window !== 'undefined') {
-	(window)[LEGACY_INIT_KEY] = initChanges;
-	// 22.11-05 (D-05): project-tab crown button entry point.
-	(window).requestCrownTransfer = requestCrownTransfer;
-	// 22.8-04 (R9): app.js lo invoca desde closeChangesModal() para que cerrar el
-	// modal destruya el estado del panel.
-	(window).destroyChangesPanel = destroy;
-	// 23.17.1-05: app.js reads the very same capabilities object this module
-	// loaded from the decision matrix, instead of deriving a second copy.
-	(window).getDecisionMatrixCapabilities = () => capabilities();
-}
 
 // 24.14-03 (D-24.14-01): minimal cross-bundle receivers. The projects
 // domain (app bundle) no longer resolves this module through shell
@@ -432,14 +424,17 @@ if (typeof window !== 'undefined') {
 // contract. Opening mirrors the retired shell opener: paint the role
 // pill, bind backdrop/Escape once, trap focus, then init directly.
 function closeChangesFromReceiver() {
-	const w = (typeof window !== 'undefined') ? window : null;
-	if (w && typeof w.closeChangesModal === 'function') {
-		w.closeChangesModal();
-		return;
-	}
+	// 24.14-06 Task 2: the app bundle owns closeChangesModal (focus restore +
+	// surface repaint on close); ask it over the DOM bridge. Dispatch is
+	// synchronous: if its receiver ran, the modal is already inactive and
+	// destroy() already fired via espejo:destroy-changes. Standalone fallback
+	// (changes bundle without the shell) closes locally, as before.
+	document.dispatchEvent(new CustomEvent('espejo:close-changes'));
 	const modal = document.getElementById('changes-modal');
-	if (modal) modal.classList.remove('active');
-	destroy();
+	if (modal && modal.classList.contains('active')) {
+		modal.classList.remove('active');
+		destroy();
+	}
 }
 
 function openChangesFromDetail(detail) {
@@ -482,6 +477,25 @@ if (typeof document !== 'undefined') {
 	});
 	document.addEventListener('espejo:crown-transfer', () => {
 		requestCrownTransfer();
+	});
+	// 24.14-06 Task 2 receivers (shell side of the bridge):
+	// - destroy: app.js closeChangesModal asks for panel-state teardown.
+	// - capabilities-request: synchronous request/response — the listener
+	//   stamps the very same capabilities object this module loaded from the
+	//   decision matrix onto detail (23.17.1-05), no second client copy.
+	// - reload-changes: sync-actions re-init after a conflict resolution
+	//   while the panel is already open; init only, no focus re-trap.
+	document.addEventListener('espejo:destroy-changes', () => {
+		destroy();
+	});
+	document.addEventListener('espejo:capabilities-request', (ev) => {
+		if (ev && ev.detail) ev.detail.capabilities = capabilities();
+	});
+	document.addEventListener('espejo:reload-changes', (ev) => {
+		const detail = (ev && ev.detail) || {};
+		const projectId = Number(detail.projectId);
+		if (!Number.isFinite(projectId) || projectId <= 0) return;
+		initChanges(projectId, detail.role === 'owner' ? 'owner' : 'collaborator').catch(() => {});
 	});
 }
 
@@ -1247,15 +1261,13 @@ export async function executeAction(change, action) {
 		// F-UAT-20 (owner UAT 2026-10-13): a resolved action only repainted
 		// the matrix — dashboard pills, remote cards and the explorer kept
 		// stale data until the user clicked Dashboard by hand. Refresh the
-		// surfaces the action may have changed (best-effort; the globals
-		// live in the classic app.js bundle). The panel itself stays
-		// open on purpose: it is a workspace, the owner closes it with
-		// Cerrar once the queue reads empty.
+		// surfaces the action may have changed (best-effort; the loaders live
+		// in the app bundle and answer espejo:refresh-surfaces). Same moment
+		// and order as before: ack toast above -> loadMatrix -> this event.
+		// The panel itself stays open on purpose: it is a workspace, the
+		// owner closes it with Cerrar once the queue reads empty.
 		try {
-			const w = window;
-			if (w && typeof w.loadDashboard === 'function') await w.loadDashboard();
-			if (w && typeof w.loadRemoteProjects === 'function') await w.loadRemoteProjects();
-			if (w && typeof w.filesLoadDir === 'function') w.filesLoadDir();
+			document.dispatchEvent(new CustomEvent('espejo:refresh-surfaces', { detail: { surfaces: ['dashboard', 'remote', 'files'] } }));
 		} catch (e) { console.error('post-action refresh failed:', e); }
 		// F-UAT-20 follow-up (owner UAT 2026-10-13): when the queue runs
 		// dry, the panel dismisses itself — waiting for a manual
@@ -1265,8 +1277,9 @@ export async function executeAction(change, action) {
 			const open = rest.some(c => c && c.status === 'pending');
 			if (!open) {
 				emitToast('info', 'Cola vacía: sin cambios pendientes');
-				const w2 = window;
-				if (w2 && typeof w2.closeChangesModal === 'function') w2.closeChangesModal();
+				// 24.14-06 Task 2: close through the shell-owned closer (focus
+				// restore + destroy + surface repaint stay single-sourced there).
+				document.dispatchEvent(new CustomEvent('espejo:close-changes'));
 			}
 		} catch (e) { console.error('queue-empty check failed:', e); }
 	} catch (err) {
