@@ -573,6 +573,43 @@ describe('24.15-01 reseed helper — probe without reset, anti-resurrection, zer
 		expect(helperSource).not.toContain('seedTransferPollingFromRemoteProjects');
 		expect(panelSource).toContain('async function seedTransferPollingFromRemoteProjects');
 	});
+
+	it('CR-01 reseed orphan purge keeps settled compound rows for known rpIds and manual entries, drops plain/compound orphans', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state['3|bridge|push|sess1'] = { active: false, phase: 'push', source: 'bridge', direction: 'push', session_id: 'sess1' };
+		ctx.store.state['55'] = { active: false, manual: true, phase: 'push', bytes: 10, total: 20 };
+		ctx.store.state[99] = { active: false, phase: 'pull' };
+		ctx.store.state['77|bridge|push|s1'] = { active: false, phase: 'push', source: 'bridge', direction: 'push', session_id: 's1' };
+		const helper = createReseedHelper(ctx, { projects: [{ id: 3, project_name: 'Proyecto C' }] });
+		await helper.fn();
+		expect(ctx.store.state['3|bridge|push|sess1']).toBeDefined();   // compound key of a known rpId survives
+		expect(ctx.store.state['55']).toBeDefined();                      // manual entry (local id space) survives
+		expect(ctx.store.state[99]).toBeUndefined();                      // settled plain orphan still dropped
+		expect(ctx.store.state['77|bridge|push|s1']).toBeUndefined();     // settled compound orphan still dropped
+		expect(ctx.store.state[3]).toBeDefined();                         // absent known id seeded
+	});
+
+	it('CR-01 boot seed orphan purge applies the same compound/manual exemptions', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state['3|bridge|push|sess1'] = { active: false, phase: 'push', source: 'bridge', direction: 'push', session_id: 'sess1' };
+		ctx.store.state['55'] = { active: false, manual: true, phase: 'push', bytes: 10, total: 20 };
+		ctx.store.state[99] = { active: false, phase: 'pull' };
+		const seedSource = sliceBetween(panelSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		const seedTransferPollingFromRemoteProjects = new Function(
+			'apiRaw',
+			'transferStore',
+			'renderTransferPanelState',
+			`${seedSource}; return seedTransferPollingFromRemoteProjects;`,
+		)(
+			async () => ({ ok: true, json: async () => [{ id: 3, project_name: 'Proyecto C' }] }),
+			ctx.store,
+			() => {},
+		);
+		await seedTransferPollingFromRemoteProjects();
+		expect(ctx.store.state['3|bridge|push|sess1']).toBeDefined();
+		expect(ctx.store.state['55']).toBeDefined();
+		expect(ctx.store.state[99]).toBeUndefined();
+	});
 });
 
 function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {

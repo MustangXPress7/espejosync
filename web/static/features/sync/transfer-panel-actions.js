@@ -948,10 +948,14 @@ export async function seedTransferPollingFromRemoteProjects() {
         }
 
         // Reconcile orphans: a settled/failed row can only claim a project
-        // that still exists. In-flight attempts are never dropped.
+        // that still exists. In-flight attempts are never dropped. Compound
+        // keys (rpId|source|direction|session_id) claim their rpId prefix,
+        // and manual explorer entries live in the local id space, so they
+        // are never orphans of the remote-projects list (CR-01).
         for (const key of Object.keys(transferStore.state)) {
-            if (knownIds.has(String(key))) continue;
-            if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+            const st = transferStore.state[key];
+            if (!st || st.active === true || st.manual) continue;
+            if (knownIds.has(String(key).split('|')[0])) continue;
             transferStore.clear(key);
         }
         renderTransferPanelState(transferStore.state);
@@ -1011,9 +1015,12 @@ async function reseedTransferIdsFromRemoteProjects() {
 
         // Reconcile orphans exactly like the boot seed: settled rows whose
         // project no longer exists are dropped; in-flight attempts never are.
+        // Compound keys claim their rpId prefix and manual entries are exempt
+        // (CR-01 — this loop runs every ~10 s for the life of the page).
         for (const key of Object.keys(transferStore.state)) {
-            if (knownIds.has(String(key))) continue;
-            if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+            const st = transferStore.state[key];
+            if (!st || st.active === true || st.manual) continue;
+            if (knownIds.has(String(key).split('|')[0])) continue;
             transferStore.clear(key);
         }
         renderTransferPanelState(transferStore.state);

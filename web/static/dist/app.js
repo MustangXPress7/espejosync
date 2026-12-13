@@ -14360,8 +14360,9 @@ async function seedTransferPollingFromRemoteProjects() {
       transferStore.startPolling(id, null);
     }
     for (const key of Object.keys(transferStore.state)) {
-      if (knownIds.has(String(key))) continue;
-      if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+      const st = transferStore.state[key];
+      if (!st || st.active === true || st.manual) continue;
+      if (knownIds.has(String(key).split("|")[0])) continue;
       transferStore.clear(key);
     }
     renderTransferPanelState(transferStore.state);
@@ -14402,8 +14403,9 @@ async function reseedTransferIdsFromRemoteProjects() {
       if (activePhase) transferStore.startPolling(id, activePhase);
     }
     for (const key of Object.keys(transferStore.state)) {
-      if (knownIds.has(String(key))) continue;
-      if (transferStore.state[key] && transferStore.state[key].active === true) continue;
+      const st = transferStore.state[key];
+      if (!st || st.active === true || st.manual) continue;
+      if (knownIds.has(String(key).split("|")[0])) continue;
       transferStore.clear(key);
     }
     renderTransferPanelState(transferStore.state);
