@@ -704,6 +704,45 @@ describe('WR-03 stale reseed probe cannot resurrect a just-settled attempt', () 
 	});
 });
 
+describe('WR-05 tick polls only plain rpIds; manual progress stays on bridge events', () => {
+	it('compound keys and manual entries are never polled as plain rpIds, and are not overwritten', async () => {
+		const ctx = createTransferStoreForAttemptReset({
+			queryTransferStatus: async () => ({ ok: true, active: true, status: { active: true, phase: 'pull', bytes: 9, total: 10 } }),
+		});
+		const compound = { active: true, phase: 'push', source: 'bridge', manual: undefined as unknown };
+		ctx.store.state['1|bridge|push|sess'] = compound;
+		ctx.store.state['55'] = { active: true, manual: true, phase: 'push', sourceName: 'manual-name' };
+		ctx.store.state['2'] = { active: true, phase: 'pull' };   // plain rpId still polled
+		await ctx.store.tick();
+		expect(ctx.queryStub).toHaveBeenCalledWith('pull', '2');
+		expect(ctx.queryStub.mock.calls.some((c: unknown[]) => String(c[1]).includes('|'))).toBe(false);
+		expect(ctx.queryStub.mock.calls.some((c: unknown[]) => String(c[1]) === '55')).toBe(false);
+		expect(ctx.store.state['1|bridge|push|sess']).toBe(compound);
+		expect(ctx.store.state['55']).toMatchObject({ manual: true, sourceName: 'manual-name' });
+	});
+
+	it('hasPollingWork ignores compound-only and manual-only stores (consistent with tick)', () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state['1|bridge|push|sess'] = { active: true, phase: 'push' };
+		ctx.store.state['55'] = { active: true, manual: true, phase: 'push' };
+		expect(ctx.store.hasPollingWork()).toBe(false);
+		ctx.store.state['7'] = { active: true, phase: 'pull' };
+		expect(ctx.store.hasPollingWork()).toBe(true);
+	});
+
+	it('queryTransferStatus encodeURIComponent-escapes the id', async () => {
+		const source = extractFunction(panelSource, 'queryTransferStatus');
+		let seenUrl = '';
+		const queryTransferStatus = new Function(
+			'apiRaw',
+			`${source}; return queryTransferStatus;`,
+		)(async (url: string) => { seenUrl = url; return { ok: true, json: async () => ({ active: false }) }; });
+		await queryTransferStatus('push', '1|bridge|push|sess');
+		expect(seenUrl).toContain('id=1%7Cbridge%7Cpush%7Csess');
+		expect(seenUrl).not.toContain('1|bridge');
+	});
+});
+
 function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {
 	const source = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
 	return new Function(`${source}; return pushResponseIndicatesCompletion;`)();

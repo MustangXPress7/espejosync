@@ -13626,7 +13626,7 @@ function setTransferProjectsCache(projects) {
 }
 async function queryTransferStatus(kind, id) {
   try {
-    const resp = await apiRaw(`/api/remote-projects/${kind}/status?id=${id}`);
+    const resp = await apiRaw(`/api/remote-projects/${kind}/status?id=${encodeURIComponent(id)}`);
     if (!resp.ok) return { ok: false, active: false, status: {} };
     const st = await resp.json();
     return { ok: true, active: st && st.active === true, status: st || {} };
@@ -13762,7 +13762,7 @@ var transferStore = {
     this.maybeStop();
   },
   hasPollingWork() {
-    return Object.values(this.state).some((st) => st && st.active !== false);
+    return Object.entries(this.state).some(([key, st]) => st && st.active !== false && /^\d+$/.test(key) && !st.manual);
   },
   maybeStop() {
     if (this.timer && !this.reseedEnabled && !this.hasPollingWork()) {
@@ -13789,7 +13789,7 @@ var transferStore = {
         this.reseedInFlight = false;
       }
     }
-    const ids = Object.keys(this.state).filter((id) => this.state[id] && this.state[id].active !== false);
+    const ids = Object.keys(this.state).filter((id) => this.state[id] && this.state[id].active !== false && /^\d+$/.test(id) && !this.state[id].manual);
     if (ids.length === 0) {
       this.maybeStop();
       return;

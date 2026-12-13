@@ -41,7 +41,7 @@ export function setTransferProjectsCache(projects) {
 
 async function queryTransferStatus(kind, id) {
     try {
-        const resp = await apiRaw(`/api/remote-projects/${kind}/status?id=${id}`);
+        const resp = await apiRaw(`/api/remote-projects/${kind}/status?id=${encodeURIComponent(id)}`);
         if (!resp.ok) return { ok: false, active: false, status: {} };
         const st = await resp.json();
         return { ok: true, active: st && st.active === true, status: st || {} };
@@ -194,7 +194,11 @@ export const transferStore = {
     },
 
     hasPollingWork() {
-        return Object.values(this.state).some(st => st && st.active !== false);
+        // Consistent with tick()'s poll filter: only plain numeric rpId
+        // entries are ever polled (WR-05). Compound keys and manual entries
+        // carry no polling work for this timer.
+        return Object.entries(this.state).some(([key, st]) =>
+            st && st.active !== false && /^\d+$/.test(key) && !st.manual);
     },
 
     maybeStop() {
@@ -234,8 +238,12 @@ export const transferStore = {
         }
         // Ids are recomputed after the reseed so a just-discovered transfer
         // is polled in this same tick; an idle tick with no reseed due
-        // returns silently without network or publish.
-        const ids = Object.keys(this.state).filter(id => this.state[id] && this.state[id].active !== false);
+        // returns silently without network or publish. Only plain numeric
+        // rpId keys are polled (WR-05): compound keys would 400 forever on
+        // the status endpoint and manual entries live in the local id space
+        // (their progress arrives through the manual-transfer bridge).
+        const ids = Object.keys(this.state).filter(id =>
+            this.state[id] && this.state[id].active !== false && /^\d+$/.test(id) && !this.state[id].manual);
         if (ids.length === 0) { this.maybeStop(); return; }
         let hadError = false;
         for (const id of ids) {
