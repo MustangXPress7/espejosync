@@ -120,24 +120,51 @@ func (db *Database) CheckProjectAccess(userID, projectID int64, folderPath strin
 	}
 
 	rows, err := db.conn.Query(
-		`SELECT access FROM project_members WHERE project_id = ? AND user_id = ? AND folder_path = ?`,
-		projectID, userID, folderPath,
+		`SELECT folder_path, access FROM project_members WHERE project_id = ? AND user_id = ?`,
+		projectID, userID,
 	)
 	if err != nil {
 		return false
 	}
 	defer rows.Close()
 
+	// A member may hold several rows (e.g. ro on "/" and rw on "/footage").
+	// Access is the most permissive match: rw beats ro, and a match on a
+	// more specific folder does not cancel an rw on a parent folder. Walk
+	// every row and deny only when no row grants access. (Restored
+	// pre-24.8-02 semantics: the extraction refactor had narrowed this to
+	// exact folder_path equality, which denied members every path inside
+	// their granted section.)
+	granted := false
 	for rows.Next() {
-		var access string
-		if err := rows.Scan(&access); err != nil {
+		var m ProjectMember
+		if err := rows.Scan(&m.FolderPath, &m.Access); err != nil {
 			continue
 		}
-		if !writeMode || access == "rw" || access == "owner" {
-			return true
+
+		match := false
+		if folderPath == m.FolderPath || folderPath == "" {
+			match = true
+		} else if m.FolderPath == "/" {
+			// Root membership covers the whole tree.
+			match = strings.HasPrefix(folderPath, "/")
+		} else if len(folderPath) > len(m.FolderPath) && folderPath[:len(m.FolderPath)] == m.FolderPath && folderPath[len(m.FolderPath)] == '/' {
+			// folderPath is inside the granted folder (slash boundary, so
+			// "/sectionA" does not leak into "/sectionAB").
+			match = true
+		}
+		if !match {
+			continue
+		}
+
+		if !writeMode || m.Access == "rw" || m.Access == "owner" {
+			granted = true
+			if m.Access == "rw" || m.Access == "owner" {
+				return true
+			}
 		}
 	}
-	return false
+	return granted
 }
 
 func (db *Database) GetKnownMembers(ownerID, excludeProjectID int64) ([]KnownMember, error) {
