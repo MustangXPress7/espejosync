@@ -587,8 +587,15 @@ function updateTransferPanelRow(li, row) {
 
     const idText = String(row.rpId);
     const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, '-');
-    const renderRetry = ['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status);
-    const renderDismiss = row.status === 'fallido' || row.status === 'completado';
+    const retryDirectionKnown = row.phase === 'push' || row.phase === 'pull';
+    // D-24.15-03 (INV-12/13, INV-18 pruning): a fallido row shows exactly one
+    // primary action — Reintentar when the direction is known, Ocultar aviso
+    // when it is not — never both, and never a disabled Reintentar with its
+    // reason in a terminal state. Active statuses keep today's behaviour.
+    const renderRetry = ['subiendo', 'bajando', 'reintentando'].includes(row.status) ||
+        (row.status === 'fallido' && retryDirectionKnown);
+    const renderDismiss = row.status === 'completado' ||
+        (row.status === 'fallido' && !retryDirectionKnown);
     let actions = li.querySelector('.transfer-panel-row-actions');
 
     if ((renderRetry || renderDismiss) && !actions) {
@@ -618,7 +625,6 @@ function updateTransferPanelRow(li, row) {
         retry.dataset.id = idText;
         retry.textContent = 'Reintentar';
         retry.setAttribute('aria-label', `Reintentar transferencia de ${row.name}`);
-        const retryDirectionKnown = row.phase === 'push' || row.phase === 'pull';
         retryDisabledReason = retryReasonForStatus(row.status) ||
             (!retryDirectionKnown ? 'No se puede reintentar porque no se conoce la dirección.' : '');
         retry.disabled = row.status !== 'fallido' || !retryDirectionKnown;
@@ -673,7 +679,9 @@ function updateTransferPanelRow(li, row) {
     // motivo, nunca se oculta silenciosamente ni se promete lo que no se cumple.
     let cancelBtn = actions ? actions.querySelector('.transfer-panel-cancel') : null;
     const byteStatuses = ['subiendo', 'bajando', 'reintentando', 'iniciando'];
-    const renderCancel = row.active === true && byteStatuses.includes(row.status);
+    // D-24.15-03: fallido is excluded explicitly — a terminal row never shows
+    // Interrumpir or its reason, even while the attempt is still marked active.
+    const renderCancel = row.status !== 'fallido' && row.active === true && byteStatuses.includes(row.status);
     const cancellable = renderCancel && (transferAborts.has(String(row.id)) || row.parked);
     if (renderCancel && !cancelBtn) {
         cancelBtn = document.createElement('button');
@@ -683,6 +691,13 @@ function updateTransferPanelRow(li, row) {
     } else if (!renderCancel && cancelBtn) {
         cancelBtn.remove();
         cancelBtn = null;
+    }
+    if (!renderCancel && actions) {
+        // The cancel-reason span is a sibling of the button: removing the
+        // button alone leaves the reason orphaned on a terminal row that
+        // transitioned out of a byte status (the UAT pile). Prune it too.
+        const orphanCancelReason = actions.querySelector('.transfer-panel-cancel-reason');
+        if (orphanCancelReason) orphanCancelReason.remove();
     }
     if (cancelBtn) {
         cancelBtn.dataset.action = 'act_136';
@@ -718,8 +733,10 @@ function updateTransferPanelRow(li, row) {
 
     // 24.5-GAP: a finished transfer can be removed for real (row + status),
     // without touching files. Reuses the single act_136 registry.
+    // D-24.15-03: Eliminar stays only for completado; fallido rows prune it
+    // (named INV-18 deletion for this phase).
     let clearBtn = actions ? actions.querySelector('.transfer-panel-clear') : null;
-    const renderClear = row.status === 'completado' || row.status === 'fallido';
+    const renderClear = row.status === 'completado';
     if (renderClear && !clearBtn) {
         clearBtn = document.createElement('button');
         clearBtn.type = 'button';
@@ -734,10 +751,7 @@ function updateTransferPanelRow(li, row) {
         clearBtn.dataset.op = 'clear';
         clearBtn.dataset.id = idText;
         clearBtn.textContent = 'Eliminar';
-        clearBtn.setAttribute('aria-label',
-            row.status === 'fallido'
-                ? `Eliminar transferencia fallida de ${row.name}`
-                : `Eliminar transferencia completada de ${row.name}`);
+        clearBtn.setAttribute('aria-label', `Eliminar transferencia completada de ${row.name}`);
         clearBtn.title = 'Quitar la fila y limpiar su estado; no borra archivos.';
     }
 

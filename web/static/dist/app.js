@@ -14058,8 +14058,9 @@ function updateTransferPanelRow(li, row) {
   }
   const idText = String(row.rpId);
   const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, "-");
-  const renderRetry = ["subiendo", "bajando", "reintentando", "fallido"].includes(row.status);
-  const renderDismiss = row.status === "fallido" || row.status === "completado";
+  const retryDirectionKnown = row.phase === "push" || row.phase === "pull";
+  const renderRetry = ["subiendo", "bajando", "reintentando"].includes(row.status) || row.status === "fallido" && retryDirectionKnown;
+  const renderDismiss = row.status === "completado" || row.status === "fallido" && !retryDirectionKnown;
   let actions = li.querySelector(".transfer-panel-row-actions");
   if ((renderRetry || renderDismiss) && !actions) {
     actions = document.createElement("div");
@@ -14086,7 +14087,6 @@ function updateTransferPanelRow(li, row) {
     retry.dataset.id = idText;
     retry.textContent = "Reintentar";
     retry.setAttribute("aria-label", `Reintentar transferencia de ${row.name}`);
-    const retryDirectionKnown = row.phase === "push" || row.phase === "pull";
     retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? "No se puede reintentar porque no se conoce la direcci\xF3n." : "");
     retry.disabled = row.status !== "fallido" || !retryDirectionKnown;
     retry.title = retryDisabledReason || "Reintentar esta transferencia";
@@ -14133,7 +14133,7 @@ function updateTransferPanelRow(li, row) {
   }
   let cancelBtn = actions ? actions.querySelector(".transfer-panel-cancel") : null;
   const byteStatuses = ["subiendo", "bajando", "reintentando", "iniciando"];
-  const renderCancel = row.active === true && byteStatuses.includes(row.status);
+  const renderCancel = row.status !== "fallido" && row.active === true && byteStatuses.includes(row.status);
   const cancellable = renderCancel && (transferAborts.has(String(row.id)) || row.parked);
   if (renderCancel && !cancelBtn) {
     cancelBtn = document.createElement("button");
@@ -14143,6 +14143,10 @@ function updateTransferPanelRow(li, row) {
   } else if (!renderCancel && cancelBtn) {
     cancelBtn.remove();
     cancelBtn = null;
+  }
+  if (!renderCancel && actions) {
+    const orphanCancelReason = actions.querySelector(".transfer-panel-cancel-reason");
+    if (orphanCancelReason) orphanCancelReason.remove();
   }
   if (cancelBtn) {
     cancelBtn.dataset.action = "act_136";
@@ -14170,7 +14174,7 @@ function updateTransferPanelRow(li, row) {
     }
   }
   let clearBtn = actions ? actions.querySelector(".transfer-panel-clear") : null;
-  const renderClear = row.status === "completado" || row.status === "fallido";
+  const renderClear = row.status === "completado";
   if (renderClear && !clearBtn) {
     clearBtn = document.createElement("button");
     clearBtn.type = "button";
@@ -14185,10 +14189,7 @@ function updateTransferPanelRow(li, row) {
     clearBtn.dataset.op = "clear";
     clearBtn.dataset.id = idText;
     clearBtn.textContent = "Eliminar";
-    clearBtn.setAttribute(
-      "aria-label",
-      row.status === "fallido" ? `Eliminar transferencia fallida de ${row.name}` : `Eliminar transferencia completada de ${row.name}`
-    );
+    clearBtn.setAttribute("aria-label", `Eliminar transferencia completada de ${row.name}`);
     clearBtn.title = "Quitar la fila y limpiar su estado; no borra archivos.";
   }
   if (actions && actions.childNodes.length === 0) actions.remove();

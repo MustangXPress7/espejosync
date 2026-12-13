@@ -241,12 +241,16 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 		expect(row).toContain('retry.title = retryDisabledReason');
 		expect(row).toContain('reason.textContent = retryDisabledReason');
 		expect(row).toContain("retry.setAttribute('aria-label', `Reintentar transferencia de ${row.name}`)");
-		expect(row).toContain("['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status)");
+		// D-24.15-03 deliberately flips this pin: fallido renders Reintentar
+		// only when the direction is known, never as a disabled terminal button.
+		expect(row).toContain("['subiendo', 'bajando', 'reintentando'].includes(row.status)");
+		expect(row).toContain("(row.status === 'fallido' && retryDirectionKnown)");
 	});
 
 	it('retry: botones deshabilitados con motivo para subiendo/bajando/reintentando; habilitado en fallido', () => {
 		const row = rowBlock();
-		expect(row).toContain("['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status)");
+		expect(row).toContain("['subiendo', 'bajando', 'reintentando'].includes(row.status)");
+		expect(row).toContain("(row.status === 'fallido' && retryDirectionKnown)");
 		expect(panelActions).toContain("if (status === 'subiendo') return 'No se puede reintentar mientras la transferencia está subiendo.';");
 		expect(panelActions).toContain("if (status === 'bajando') return 'No se puede reintentar mientras la transferencia está bajando.';");
 		expect(panelActions).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
@@ -357,7 +361,8 @@ describe('24.5-GAP: compact topbar pill, clear completed, honest cause', () => {
 		expect(handler).toContain('transferClearCompleted(id);');
 		expect(panelActions).toContain('transferStore.clear(id);');
 		expect(panelActions).toContain("clearBtn.dataset.op = 'clear'");
-		expect(panelActions).toContain("const renderClear = row.status === 'completado' || row.status === 'fallido';");
+		// D-24.15-03 deliberately flips this pin: Eliminar is completado-only now.
+		expect(panelActions).toContain("const renderClear = row.status === 'completado';");
 		expect(handler).not.toContain('fetch(');
 		expect(handler).not.toContain('api(');
 	});
