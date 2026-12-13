@@ -19,6 +19,7 @@ import {
 	NEUTRAL_SPEED,
 	_resetTransferPanelForTests,
 } from './transfer-panel.js';
+import { escapeHtml } from '../../lib/escape.js';
 
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
@@ -1690,6 +1691,56 @@ describe('24.14 UAT regression — migrated callees resolve by direct import', (
 		expect(syncActionsSource).not.toContain("typeof loadServerDashboard");
 		expect(syncActionsSource).not.toContain("typeof serverMode !== 'undefined'");
 		expect(syncActionsSource).not.toContain('!serverMode)');
+	});
+});
+
+describe('IN-02 backup list escapes backend ids interpolated into innerHTML attributes', () => {
+	it('hostile b.id / project id cannot break out of data-id / data-project-id', async () => {
+		document.body.innerHTML = '<div id="copies-list"></div><span id="copies-count"></span>';
+		const listEl = document.getElementById('copies-list') as HTMLElement;
+		const hostileBackupId = '7" onmouseover="alert(1)';
+		const hostileProjectId = '9"><script>alert(2)</script>';
+		let seenUrl = '';
+		const loadSource = extractFunction(panelSource, 'loadBackupList');
+		const humanSizeSource = extractFunction(panelSource, 'humanSize');
+		const loadBackupList = new Function(
+			'document',
+			'apiRaw',
+			'escapeHtml',
+			'getWorkspaceCopyLabel',
+			'renderWorkspaceCopiaRow',
+			'renderEmptyState',
+			`${loadSource}\n${humanSizeSource}; return loadBackupList;`,
+		)(
+			document,
+			async (url: string) => {
+				seenUrl = url;
+				return {
+					ok: true,
+					json: async () => ({
+						backups: [{ id: hostileBackupId, original_path: 'copia.txt', size: 2048, decision: '', category: 'respaldo', created_at: T(0) }],
+						workspace_copies: [],
+					}),
+				};
+			},
+			escapeHtml,
+			() => 'rechazo',
+			() => '',
+			() => '',
+		) as (id: string) => Promise<void>;
+
+		await loadBackupList(hostileProjectId);
+
+		expect(seenUrl).not.toContain('<script>');
+		expect(listEl.querySelector('script')).toBeNull();
+		const restore = listEl.querySelector('[data-action="transfer-backup-restore"]') as HTMLButtonElement;
+		expect(restore).toBeTruthy();
+		expect(restore.hasAttribute('onmouseover')).toBe(false);
+		expect(restore.dataset.id).toBe(hostileBackupId);          // value survives literally, as data
+		expect(restore.dataset.projectId).toBe(hostileProjectId);
+		const download = listEl.querySelector('[data-action="transfer-backup-download"]') as HTMLButtonElement;
+		expect(download.hasAttribute('onmouseover')).toBe(false);
+		expect(download.dataset.id).toBe(hostileBackupId);
 	});
 });
 

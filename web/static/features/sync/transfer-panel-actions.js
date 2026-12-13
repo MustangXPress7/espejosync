@@ -1433,7 +1433,7 @@ export async function loadBackupList(id) {
     const countEl = document.getElementById('copies-count');
     if (!listEl) return;
     try {
-        const resp = await apiRaw(`/api/remote-projects/backups?id=${id}`);
+        const resp = await apiRaw(`/api/remote-projects/backups?id=${encodeURIComponent(id)}`);
         if (!resp.ok) return;
         const data = await resp.json();
         const backups = data.backups || [];
@@ -1457,9 +1457,9 @@ export async function loadBackupList(id) {
                         <span style="font-size:var(--fs-sm);color:var(--text-secondary);">${escapeHtml(b.category || '')}${b.created_at ? ' · ' + new Date(b.created_at).toLocaleString() : ''}</span>
                     </div>
                     <span class="incoming-item-actions">
-                        <button class="btn btn-primary btn-sm" data-action="transfer-backup-restore" data-id="${b.id}" data-project-id="${id}">Restaurar</button>
-                        <button class="btn btn-secondary btn-sm" data-action="transfer-backup-download" data-id="${b.id}">Descargar</button>
-                        <button class="btn btn-danger btn-sm" data-action="transfer-backup-delete" data-id="${b.id}" data-project-id="${id}">Borrar</button>
+                        <button class="btn btn-primary btn-sm" data-action="transfer-backup-restore" data-id="${escapeHtml(b.id)}" data-project-id="${escapeHtml(id)}">Restaurar</button>
+                        <button class="btn btn-secondary btn-sm" data-action="transfer-backup-download" data-id="${escapeHtml(b.id)}">Descargar</button>
+                        <button class="btn btn-danger btn-sm" data-action="transfer-backup-delete" data-id="${escapeHtml(b.id)}" data-project-id="${escapeHtml(id)}">Borrar</button>
                     </span>
                 </div>`;
         }).join('');
