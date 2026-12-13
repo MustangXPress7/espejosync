@@ -120,6 +120,29 @@ export const transferStore = {
         // Every transferStore.startPolling caller starts from clean per-attempt
         // evidence when a previous attempt is idle; never reuse stale ok/error.
         if (startingNewAttempt) resetTransferAttempt(key);
+        // WR-02: a genuinely new attempt (a real push/pull direction, as
+        // opposed to the phase-null boot seed / reseed probes) clears any
+        // prior dismissal for this project, so a later transfer of a
+        // dismissed/cleared project shows again in the same session. The
+        // periodic reseed still skips dismissed ids before probing, so
+        // probes cannot resurrect a deleted row; and clear() (invoked by
+        // transferClearCompleted after dismissing) never reaches this code,
+        // keeping the anti-resurrection ordering intact.
+        if (startingNewAttempt && (phase === 'push' || phase === 'pull')) {
+            try {
+                if (typeof transferDismissed !== 'undefined' && transferDismissed) {
+                    transferDismissed.delete(String(id));
+                    transferDismissed.delete(key);
+                }
+            } catch (_) { /* extracted-store harnesses may omit the set */ }
+            try {
+                if (typeof transferCleared !== 'undefined' && transferCleared && transferCleared.has(String(id))) {
+                    transferCleared.delete(String(id));
+                    transferCleared.delete(key);
+                    if (typeof persistTransferCleared === 'function') persistTransferCleared();
+                }
+            } catch (_) { /* see above */ }
+        }
         if (startingNewAttempt) {
             const entry = {
                 ...prev,

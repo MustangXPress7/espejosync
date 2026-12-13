@@ -13701,6 +13701,23 @@ var transferStore = {
     const prev = this.state[key] || {};
     const startingNewAttempt = !this.state[key] || prev.active === false;
     if (startingNewAttempt) resetTransferAttempt(key);
+    if (startingNewAttempt && (phase === "push" || phase === "pull")) {
+      try {
+        if (typeof dismissed !== "undefined" && dismissed) {
+          dismissed.delete(String(id));
+          dismissed.delete(key);
+        }
+      } catch (_) {
+      }
+      try {
+        if (typeof transferCleared !== "undefined" && transferCleared && transferCleared.has(String(id))) {
+          transferCleared.delete(String(id));
+          transferCleared.delete(key);
+          if (typeof persistTransferCleared === "function") persistTransferCleared();
+        }
+      } catch (_) {
+      }
+    }
     if (startingNewAttempt) {
       const entry = {
         ...prev,

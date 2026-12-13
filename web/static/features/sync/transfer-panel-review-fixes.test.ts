@@ -212,6 +212,11 @@ function createTransferStoreForAttemptReset(opts: {
 	const reseedStub = vi.fn(async () => { if (opts.reseed) await opts.reseed(); });
 	const queryStub = vi.fn(opts.queryTransferStatus ?? (async () => ({ ok: true, active: false, status: {} })));
 	const setIntervalStub = vi.fn(() => 12345);
+	// WR-02: startPolling clears a prior dismissal (and persisted cleared ids)
+	// when a genuinely new attempt starts; expose the sets so tests observe it.
+	const transferDismissed = new Set<string>();
+	const transferCleared = new Set<string>();
+	const persistTransferCleared = vi.fn(() => {});
 	const factory = new Function(
 		'setInterval',
 		'clearInterval',
@@ -228,6 +233,9 @@ function createTransferStoreForAttemptReset(opts: {
 		'transferActivityType',
 		'isCurrentAttemptFailure',
 		'hasCachedTransferConclusion',
+		'transferDismissed',
+		'transferCleared',
+		'persistTransferCleared',
 		`${resetSource}\n${transferStoreSource}\nreturn transferStore;`,
 	);
 	const store = factory(
@@ -246,6 +254,9 @@ function createTransferStoreForAttemptReset(opts: {
 		(entry: unknown) => (entry as { action?: string } | null)?.action || '',
 		() => false,
 		() => false,
+		transferDismissed,
+		transferCleared,
+		persistTransferCleared,
 	) as {
 		state: Record<string, Record<string, unknown>>;
 		timer: unknown;
@@ -260,7 +271,7 @@ function createTransferStoreForAttemptReset(opts: {
 		maybeStop: () => void;
 		clear: (id: unknown) => void;
 	};
-	return { store, transferActionResults, transferActivityCache, transferActivityLoaded, reseedStub, queryStub, setIntervalStub };
+	return { store, transferActionResults, transferActivityCache, transferActivityLoaded, reseedStub, queryStub, setIntervalStub, transferDismissed, transferCleared, persistTransferCleared };
 }
 
 function seedStaleAttempt(ctx: ReturnType<typeof createTransferStoreForAttemptReset>, id = 1) {
@@ -609,6 +620,64 @@ describe('24.15-01 reseed helper — probe without reset, anti-resurrection, zer
 		expect(ctx.store.state['3|bridge|push|sess1']).toBeDefined();
 		expect(ctx.store.state['55']).toBeDefined();
 		expect(ctx.store.state[99]).toBeUndefined();
+	});
+});
+
+describe('WR-02 a genuinely new attempt clears dismissal; probes never resurrect', () => {
+	it('startPolling(id, pull) after dismiss clears dismissed+cleared and the reseed probes the id again', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state[1] = { active: false, phase: 'pull' };
+		ctx.transferDismissed.add('1');
+		ctx.transferCleared.add('1');
+
+		ctx.store.startPolling(1, 'pull');
+		expect(ctx.transferDismissed.has('1')).toBe(false);
+		expect(ctx.transferCleared.has('1')).toBe(false);
+		expect(ctx.persistTransferCleared).toHaveBeenCalled();
+		expect(ctx.store.state[1]?.active).toBe(true);
+
+		// Once undismissed, the periodic reseed probes the settled id again
+		// instead of skipping it forever.
+		ctx.store.state[1] = { active: false, phase: 'pull' };
+		const helper = createReseedHelper(ctx, {
+			projects: [{ id: 1 }],
+			dismissed: ctx.transferDismissed,
+			cleared: ctx.transferCleared,
+		});
+		await helper.fn();
+		expect(helper.queryStub).toHaveBeenCalledWith('pull', 1);
+	});
+
+	it('startPolling(id, null) boot/reseed probes never clear a dismissal', () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.transferDismissed.add('1');
+		ctx.transferCleared.add('1');
+		ctx.store.startPolling(1, null);
+		expect(ctx.transferDismissed.has('1')).toBe(true);
+		expect(ctx.transferCleared.has('1')).toBe(true);
+	});
+
+	it('transferClearCompleted ordering: the real clear() inside does not undo the anti-resurrection dismissal', () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state[1] = { active: false, phase: 'pull' };
+		const clearSource = sliceBetween(panelSource, 'function transferClearCompleted', 'function getTransferPanelExpanded');
+		const transferClearCompleted = new Function(
+			'transferCleared',
+			'transferDismissed',
+			'persistTransferCleared',
+			'transferStore',
+			'renderTransferPanelState',
+			`${clearSource}; return transferClearCompleted;`,
+		)(ctx.transferCleared, ctx.transferDismissed, ctx.persistTransferCleared, ctx.store, () => {});
+		transferClearCompleted(1);
+		expect(ctx.store.state[1]).toBeUndefined();        // row + state removed
+		expect(ctx.transferCleared.has('1')).toBe(true);   // persisted anti-resurrection intact
+		expect(ctx.transferDismissed.has('1')).toBe(true); // clear() must not undo this
+
+		// ...but a later genuinely new attempt for the same project shows again.
+		ctx.store.startPolling(1, 'pull');
+		expect(ctx.transferDismissed.has('1')).toBe(false);
+		expect(ctx.store.state[1]?.active).toBe(true);
 	});
 });
 
