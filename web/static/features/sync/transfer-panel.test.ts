@@ -348,14 +348,14 @@ describe('transfer-panel speed... honest short-window rate per rpID', () => {
 	});
 
 	it('renderTransferPanelState renders row + pill speed from formatSpeed output; no ETA or invented percentage', () => {
-		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+		const panel = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 		const helper = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel.js'), 'utf8');
-		const renderStart = app.indexOf('function renderTransferPanelState(');
-		const renderEnd = app.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
-		const renderBlock = app.slice(renderStart, renderEnd);
-		const rowStart = app.indexOf('function renderTransferPanelRow(');
-		const rowEnd = app.indexOf('function retryReasonForStatus', rowStart);
-		const rowBlock = app.slice(rowStart, rowEnd);
+		const renderStart = panel.indexOf('function renderTransferPanelState(');
+		const renderEnd = panel.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
+		const renderBlock = panel.slice(renderStart, renderEnd);
+		const rowStart = panel.indexOf('function renderTransferPanelRow(');
+		const rowEnd = panel.indexOf('function retryReasonForStatus', rowStart);
+		const rowBlock = panel.slice(rowStart, rowEnd);
 
 		expect(helper).toContain('export function formatSpeed');
 		expect(helper).toContain('return formatSpeedBytes(rateBytesPerSecond) + \'/s\'');
@@ -517,10 +517,10 @@ describe('transfer-panel failure... honest outcomes, causes and recovery', () =>
 		api.mockRejectedValue(new Error('network down'));
 		const lastState = { 1: makeStatus({ active: true, phase: 'pull', bytes: 50, total: 100 }) };
 		const snapshot = JSON.stringify(lastState);
-		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-		const tickStart = app.indexOf('async tick() {');
-		const tickEnd = app.indexOf('// Toast subscriber', tickStart);
-		const tickBlock = app.slice(tickStart, tickEnd);
+		const panel = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
+		const tickStart = panel.indexOf('async tick() {');
+		const tickEnd = panel.indexOf('// Toast subscriber', tickStart);
+		const tickBlock = panel.slice(tickStart, tickEnd);
 
 		// Failed push/pull status requests set hadError + continue; no inactive
 		// transition, no deletion, no fallido invented from a network error.
@@ -599,12 +599,12 @@ describe('transfer-panel dismiss... hide only, never delete', () => {
 		const api = vi.fn();   // injected API assertion: dismiss must leave it untouched
 		const state = failedState();
 		const snapshot = JSON.stringify(state);
-		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-		const handlerStart = app.indexOf('["act_136"');
-		const dismissStart = app.indexOf("if (op === 'dismiss')", handlerStart);
-		const dismissRender = app.indexOf('renderTransferPanelState(transferStore.state);', dismissStart);
-		const dismissEnd = app.indexOf('return;', dismissRender);
-		const dismissBlock = app.slice(dismissStart, dismissEnd);
+		const panel = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
+		const handlerStart = panel.indexOf('["act_136"');
+		const dismissStart = panel.indexOf("if (op === 'dismiss')", handlerStart);
+		const dismissRender = panel.indexOf('renderTransferPanelState(transferStore.state);', dismissStart);
+		const dismissEnd = panel.indexOf('return;', dismissRender);
+		const dismissBlock = panel.slice(dismissStart, dismissEnd);
 
 		expect(dismissStart).toBeGreaterThan(-1);
 		expect(dismissBlock).toContain('transferDismissed.add(String(id))');
@@ -616,16 +616,16 @@ describe('transfer-panel dismiss... hide only, never delete', () => {
 		expect(dismissBlock).not.toMatch(/transferStore\.state\[[^\]]+\]\s*=/);
 		expect(dismissBlock).not.toMatch(/delete\s+transferStore\.state/);
 		expect(dismissBlock).not.toMatch(/transferStore\s*=/);
-		expect(app).not.toContain('ClearTransfer');   // no clear/delete call anywhere in app.js transfer panel path
+		expect(panel).not.toContain('ClearTransfer');   // no clear/delete call anywhere in panel path
 		expect(api).toHaveBeenCalledTimes(0);
 		expect(JSON.stringify(state)).toBe(snapshot);
 	});
 
 	it('el botón de descarte en español dice ocultar, no borrar; aria-label distingue no borra datos', () => {
-		const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
-		const rowStart = app.indexOf('function renderTransferPanelRow(');
-		const rowEnd = app.indexOf('function retryReasonForStatus', rowStart);
-		const rowBlock = app.slice(rowStart, rowEnd);
+		const panel = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
+		const rowStart = panel.indexOf('function renderTransferPanelRow(');
+		const rowEnd = panel.indexOf('function retryReasonForStatus', rowStart);
+		const rowBlock = panel.slice(rowStart, rowEnd);
 		expect(rowBlock).toContain("dismiss.textContent = 'Ocultar aviso'");
 		expect(rowBlock).toContain('Ocultar aviso de ${row.name}');
 		expect(rowBlock).toContain('no borra datos');
@@ -636,7 +636,7 @@ describe('transfer-panel dismiss... hide only, never delete', () => {
 
 describe('transfer-panel single-source structure', () => {
 	const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
-	const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+	const panel = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 	const css = readFileSync(resolve(root, 'web/static/style.css'), 'utf8');
 
 	it('mounts id="transfer-panel" under <body>, outside #main-content, beside #transfer-toast', () => {
@@ -659,27 +659,27 @@ describe('transfer-panel single-source structure', () => {
 		expect(toastToPanel).toMatch(/<\/div>\s*$/);
 	});
 
-	it('app.js imports the helper, registers renderTransferPanelState, renders safe per-row content', () => {
-		expect(app).toMatch(/import\s*\{[^}]*\bbuildTransferRows\b[^}]*\}\s*from\s*'\.\/features\/sync\/transfer-panel\.js'/);
-		expect(app).toContain('transferStore.subscribe(renderTransferPanelState)');
-		expect(app).toContain('transferStore.subscribe(renderTransferToastState)');
-		expect(app).toContain('transferStore.subscribe(renderConnectionBlocksState)');
+	it('transfer-panel-actions.js imports the helper, registers renderTransferPanelState, renders safe per-row content', () => {
+		expect(panel).toMatch(/import\s*\{[^}]*\bbuildTransferRows\b[^}]*\}\s*from\s*'\.\/transfer-panel\.js'/);
+		expect(panel).toContain('transferStore.subscribe(renderTransferPanelState)');
+		expect(panel).toContain('transferStore.subscribe(renderTransferToastState)');
+		expect(panel).toContain('transferStore.subscribe((state) => _renderConnectionBlocksState(state, { formatBytes }))');
 
-		const renderStart = app.indexOf('function renderTransferPanelState(');
-		const renderEnd = app.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
+		const renderStart = panel.indexOf('function renderTransferPanelState(');
+		const renderEnd = panel.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
 		expect(renderStart).toBeGreaterThan(-1);
-		const renderBlock = app.slice(renderStart, renderEnd);
+		const renderBlock = panel.slice(renderStart, renderEnd);
 		expect(renderBlock, 'renderTransferPanelState no puede hacer fetch').not.toContain('api(');
 		expect(renderBlock, 'renderTransferPanelState no puede crear timers').not.toContain('setInterval');
 		expect(renderBlock, 'renderTransferPanelState no puede inyectar innerHTML').not.toContain('innerHTML');
 		expect(renderBlock).toContain('textContent');
 		expect(renderBlock).toContain('replaceChildren');
-		expect(app).toContain('function formatTransferBytes');
-		expect(app.slice(app.indexOf('function formatTransferBytes'))).toContain('return formatBytes(');
+		expect(panel).toContain('function formatTransferBytes');
+		expect(panel.slice(panel.indexOf('function formatTransferBytes'))).toContain('return formatBytes(');
 
-		const rowStart = app.indexOf('function renderTransferPanelRow(');
-		const rowEnd = app.indexOf('function announceTransferPanelChanges', rowStart);
-		const rowBlock = app.slice(rowStart, rowEnd);
+		const rowStart = panel.indexOf('function renderTransferPanelRow(');
+		const rowEnd = panel.indexOf('function announceTransferPanelChanges', rowStart);
+		const rowBlock = panel.slice(rowStart, rowEnd);
 		expect(rowBlock).not.toContain('innerHTML');
 		expect(rowBlock).toContain("document.createElement('progress')");
 		expect(rowBlock).toContain('progress.setAttribute');

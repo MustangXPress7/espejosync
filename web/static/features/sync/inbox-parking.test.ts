@@ -5,6 +5,13 @@
  * renderer output, dependency-bag wiring) and that app.js no longer owns a
  * second renderer / poller. The app.js-slicing gates retargeted here keep the
  * same strength as before the move — no assertion is merely dropped.
+ *
+ * 24.14-05: the scoped chain (renderPendingInboxEntries, renderParkingEntry,
+ * fetchPendingShipmentSource, loadPendingShipments, refreshPendingState,
+ * refreshInboxBadge) lost its bag and imports its owners directly. Tests now
+ * mock core/api.js and transfer-actions.js at the module level.
+ * loadPendingInboxPanel/startInboxPolling/openPendingPanel and the
+ * pending-shares renderers keep their bag until P6.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -49,6 +56,19 @@ import { loadTabData } from '../ui/app-tabs.js';
 // esbuild's loader transpiles, so this suite stubs that seam (the inbox
 // branch under test never opens project detail rules).
 vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+
+// 24.14-05: the scoped chain imports apiRaw and cancelParkingEntry directly.
+// Mock both at the module level; tests drive apiRaw via the hoisted spy.
+const apiMocks = vi.hoisted(() => ({
+    apiRaw: vi.fn(),
+    cancelParkingEntry: vi.fn(),
+}));
+vi.mock('../../core/api.js', () => ({
+    apiRaw: apiMocks.apiRaw,
+}));
+vi.mock('./transfer-actions.js', () => ({
+    cancelParkingEntry: apiMocks.cancelParkingEntry,
+}));
 
 // 24.14-03: app-tabs.js imports its page loaders from the owning modules
 // (no deps bag). This suite only drives the dashboard branch, so the
@@ -161,14 +181,13 @@ describe('inbox-parking — pure helpers moved out of app.js', () => {
 
 describe('inbox-parking — renderer output contracts', () => {
     it('renderParkingEntry escapes content, keeps data-id/data-source and only renders a real cancel button', () => {
-        const deps = { ...renderDeps };
         const entry = {
             project_name: 'Proyecto <b>', kind: 'project_invite', source: 'pending_inbox',
             state: 'parked', raw_id: 5, id: 'inbox:5', path: '/a&b', origin: 'Autoría',
             created_at: '2026-01-02T03:04:05Z', attempts: 2,
             dest_did: 'did:ed25519:COLABORADOR_LARGO_1234567890ABCDEF',
         };
-        const html = renderParkingEntry(entry, {}, deps);
+        const html = renderParkingEntry(entry, {});
         expect(html).toContain('Invitación de proyecto');
         expect(html).toContain('&lt;b&gt;');
         expect(html).toContain('/a&amp;b');
@@ -180,17 +199,17 @@ describe('inbox-parking — renderer output contracts', () => {
 
     it('renderParkingEntry with allowCancel:false is read-only (custodian view)', () => {
         const entry = { project_name: 'p', kind: 'change_delta', source: 'owner_push', state: 'parked', raw_id: 5 };
-        expect(renderParkingEntry(entry, {}, renderDeps)).toContain('parking-cancel-btn');
-        expect(renderParkingEntry(entry, { allowCancel: false }, renderDeps)).not.toContain('parking-cancel-btn');
+        expect(renderParkingEntry(entry, {})).toContain('parking-cancel-btn');
+        expect(renderParkingEntry(entry, { allowCancel: false })).not.toContain('parking-cancel-btn');
     });
 
     it('renderPendingInboxEntries renders escaped rows and an honest empty state', () => {
         document.body.innerHTML = '<div id="pending-inbox-list"></div>';
-        renderPendingInboxEntries([], 'pending-inbox-list', renderDeps);
+        renderPendingInboxEntries([], 'pending-inbox-list');
         expect(document.getElementById('pending-inbox-list')!.textContent).toContain('Sin peticiones pendientes');
         renderPendingInboxEntries([
             { ID: 3, ProjectID: 9, Kind: '<kind>', Status: 'parked', Attempts: 1, CreatedAt: '2026-01-02T03:04:05Z' },
-        ], 'pending-inbox-list', renderDeps);
+        ], 'pending-inbox-list');
         const html = document.getElementById('pending-inbox-list')!.innerHTML;
         expect(html).toContain('<th>Intentos</th>');
         expect(html).toContain('&lt;kind&gt;');
@@ -205,7 +224,7 @@ describe('inbox-parking — renderer output contracts', () => {
     });
 });
 
-describe('inbox-parking — dependency-bag behaviour', () => {
+describe('inbox-parking — scoped chain behaviour (24.14-05)', () => {
     beforeEach(() => {
         document.body.innerHTML = `
             <span id="parking-badge">3</span>
@@ -213,10 +232,10 @@ describe('inbox-parking — dependency-bag behaviour', () => {
             <dialog id="pending-panel-modal"><div class="alerts-panel-toolbar"><p>Envíos</p></div></dialog>
         `;
         document.body.dataset.serverMode = 'off';
-        vi.restoreAllMocks();
+        vi.clearAllMocks();
     });
 
-    it('loadPendingShipments reads /api/parking, updates the badge and wires cancel buttons via deps', async () => {
+    it('loadPendingShipments reads /api/parking, updates the badge and wires cancel buttons', async () => {
         const api = vi.fn(async (url: string) => {
             expect(url).toBe('/api/parking?view=pending');
             return jsonResponse([{
@@ -224,9 +243,9 @@ describe('inbox-parking — dependency-bag behaviour', () => {
                 project_name: 'Proyecto', kind: 'project_invite',
             }]);
         });
-        const cancelParkingEntry = vi.fn();
+        apiMocks.apiRaw.mockImplementation(api);
         const { loadPendingShipments } = await import('./inbox-parking.js');
-        await loadPendingShipments({ api, cancelParkingEntry, ...renderDeps });
+        await loadPendingShipments();
 
         expect(document.getElementById('parking-badge')!.textContent).toBe('1');
         const list = document.getElementById('pending-shipments-list')!;
@@ -234,7 +253,7 @@ describe('inbox-parking — dependency-bag behaviour', () => {
         const btn = list.querySelector('.parking-cancel-btn') as HTMLElement;
         expect(btn).not.toBeNull();
         btn.click();
-        expect(cancelParkingEntry).toHaveBeenCalledWith('5', 'pending_inbox');
+        expect(apiMocks.cancelParkingEntry).toHaveBeenCalledWith('5', 'pending_inbox');
     });
 
     it('loadPendingShipments in custodian mode merges both sources and stays read-only', async () => {
@@ -245,9 +264,9 @@ describe('inbox-parking — dependency-bag behaviour', () => {
             }
             return jsonResponse([{ id: 'owner_push:1', source: 'owner_push', state: 'parked', project_name: 'p' }]);
         });
-        const cancelParkingEntry = vi.fn();
+        apiMocks.apiRaw.mockImplementation(api);
         const { loadPendingShipments } = await import('./inbox-parking.js');
-        await loadPendingShipments({ api, cancelParkingEntry, ...renderDeps });
+        await loadPendingShipments();
         expect(api).toHaveBeenCalledTimes(2);
         expect(document.getElementById('parking-badge')!.textContent).toBe('2');
         expect(document.getElementById('pending-shipments-list')!.querySelectorAll('.parking-cancel-btn')).toHaveLength(0);
@@ -255,17 +274,17 @@ describe('inbox-parking — dependency-bag behaviour', () => {
 
     it('refreshPendingState always repaints the dashboard even when the parking reload fails', async () => {
         const api = vi.fn(async () => { throw new Error('temporary'); });
-        const loadDashboard = vi.fn(async () => {});
-        await refreshPendingState({ api, loadDashboard, ...renderDeps } as any);
+        apiMocks.apiRaw.mockImplementation(api);
+        await refreshPendingState();
         expect(api).toHaveBeenCalledWith('/api/parking?view=pending');
-        expect(loadDashboard).toHaveBeenCalledOnce();
+        expect(projectsMocks.loadDashboard).toHaveBeenCalledOnce();
     });
 });
 
 describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
     beforeEach(() => {
         document.body.innerHTML = '<span id="inbox-pending-badge"></span>';
-        vi.restoreAllMocks();
+        vi.clearAllMocks();
     });
 
     it('paints "Inbox 3" without hidden when count is 3', async () => {
@@ -273,7 +292,8 @@ describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
             expect(url).toBe('/api/sync/inbox?count=1');
             return jsonResponse({ count: 3 });
         });
-        await refreshInboxBadge({ api } as any);
+        apiMocks.apiRaw.mockImplementation(api);
+        await refreshInboxBadge();
         const badge = document.getElementById('inbox-pending-badge')!;
         expect(badge.textContent).toBe('Inbox 3');
         expect(badge.classList.contains('hidden')).toBe(false);
@@ -281,7 +301,8 @@ describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
 
     it('clears the text and adds hidden when count is 0', async () => {
         const api = vi.fn(async () => jsonResponse({ count: 0 }));
-        await refreshInboxBadge({ api } as any);
+        apiMocks.apiRaw.mockImplementation(api);
+        await refreshInboxBadge();
         const badge = document.getElementById('inbox-pending-badge')!;
         expect(badge.textContent).toBe('');
         expect(badge.classList.contains('hidden')).toBe(true);
@@ -293,7 +314,8 @@ describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
         const api = vi.fn(async () => ({
             ok: false, status: 500, json: async () => ({ count: 0 }),
         } as unknown as Response));
-        await refreshInboxBadge({ api } as any);
+        apiMocks.apiRaw.mockImplementation(api);
+        await refreshInboxBadge();
         expect(badge.textContent).toBe('Inbox 9');
         expect(badge.classList.contains('hidden')).toBe(false);
     });
@@ -302,33 +324,28 @@ describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
         const badge = document.getElementById('inbox-pending-badge')!;
         badge.textContent = 'Inbox 9';
         const api = vi.fn(async () => { throw new Error('network down'); });
-        await expect(refreshInboxBadge({ api } as any)).resolves.toBeUndefined();
+        apiMocks.apiRaw.mockImplementation(api);
+        await expect(refreshInboxBadge()).resolves.toBeUndefined();
         expect(badge.textContent).toBe('Inbox 9');
-    });
-
-    it('rejects with the exact WR-03 TypeError when deps.api is missing', async () => {
-        await expect(refreshInboxBadge({} as any)).rejects.toThrow('[inbox-parking] missing required dep: api');
     });
 
     it('dashboard zero-arg path through the real loadTabData paints the badge via the adapter', async () => {
         // 24.14-03: no deps bag — loadTabData('dashboard') takes only the
         // tab id. The dashboard loader is the projects-dashboard module
         // mock above; the badge adapter is inboxDeps() inside app-tabs.js,
-        // whose api is apiRaw, so the count arrives through global fetch.
+        // whose api is apiRaw (now mocked at module level, 24.14-05).
+        // app-tabs.js calls _refreshInboxBadge(inboxDeps()) with a bag;
+        // the scoped refreshInboxBadge ignores it and uses apiRaw directly.
         projectsMocks.loadDashboard.mockClear();
-        const fakeFetch = vi.fn(async (url: string) => jsonResponse(
+        const api = vi.fn(async (url: string) => jsonResponse(
             String(url).includes('/api/sync/inbox?count=1') ? { count: 3 } : { entries: [], count: 0 },
         ));
-        vi.stubGlobal('fetch', fakeFetch);
-        try {
-            loadTabData('dashboard');
-            await vi.waitFor(() => {
-                expect(document.getElementById('inbox-pending-badge')!.textContent).toBe('Inbox 3');
-            });
-        } finally {
-            vi.unstubAllGlobals();
-        }
-        expect(fakeFetch).toHaveBeenCalledWith('/api/sync/inbox?count=1', expect.anything());
+        apiMocks.apiRaw.mockImplementation(api);
+        loadTabData('dashboard');
+        await vi.waitFor(() => {
+            expect(document.getElementById('inbox-pending-badge')!.textContent).toBe('Inbox 3');
+        });
+        expect(api).toHaveBeenCalledWith('/api/sync/inbox?count=1');
         expect(document.getElementById('inbox-pending-badge')!.classList.contains('hidden')).toBe(false);
         expect(projectsMocks.loadDashboard).toHaveBeenCalledTimes(1);
         expect(projectsMocks.loadDashboard).toHaveBeenCalledWith();
@@ -377,6 +394,7 @@ describe('inbox-parking — polling single-start pins (24.12-02)', () => {
         document.body.dataset.serverMode = 'off';
         const api = vi.fn(async (url: string) =>
             url === '/api/sync/inbox?count=1' ? jsonResponse({ count: 0 }) : jsonResponse([]));
+        apiMocks.apiRaw.mockImplementation(api);
         vi.useFakeTimers();
         fresh.startInboxPolling({ api } as any);
         fresh.startInboxPolling({ api } as any);
@@ -391,9 +409,10 @@ describe('inbox-parking — polling single-start pins (24.12-02)', () => {
         document.body.innerHTML = '<div id="pending-shipments-list"></div>';
         document.body.dataset.serverMode = 'off';
         const api = vi.fn(async () => jsonResponse([]));
+        apiMocks.apiRaw.mockImplementation(api);
         vi.useFakeTimers();
-        fresh.startParkingInTransitPolling({ api } as any);
-        fresh.startParkingInTransitPolling({ api } as any);
+        fresh.startParkingInTransitPolling();
+        fresh.startParkingInTransitPolling();
         await vi.advanceTimersByTimeAsync(30000);
         const parkingCalls = api.mock.calls.filter(([url]) => url === '/api/parking?view=pending');
         expect(parkingCalls).toHaveLength(1);
@@ -429,10 +448,16 @@ describe('D-24.12 migration gate (blocks 1-2)', () => {
         expect(countDecl(app, 'refreshInboxBadge')).toBe(0);
     });
 
-    it('all fifteen window.* exposures of blocks 1-2 survive in app.js', () => {
+    it('inbox window.* exposures survive in app.js; transfer/backup exposures moved (24.14-05)', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        // 24.14-05: push/pull/restore/download/deleteBackup and showBackupWindow
+        // moved to feature modules; their window exposures were deleted.
+        const moved = ['pushRemoteChanges', 'pullRemoteChanges', 'restoreBackup', 'downloadBackup', 'deleteBackup', 'showBackupWindow'];
+        for (const name of moved) {
+            expect(app).not.toContain(`window.${name} = ${name};`);
+        }
+        // Inbox/parking exposures stay in the shell until P6.
         const names = [
-            'pushRemoteChanges', 'pullRemoteChanges', 'restoreBackup', 'downloadBackup', 'deleteBackup',
             'renderPendingInboxEntries', 'loadPendingInboxPanel', 'startInboxPolling',
             'loadParkingInTransitPanel', 'startParkingInTransitPolling', 'loadPendingShipments',
             'openPendingPanel', 'closePendingPanel', 'openParkingPanel', 'cancelParkingEntry',

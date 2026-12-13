@@ -10,7 +10,7 @@ import { escapeHtml } from '../../lib/escape.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus, releaseFocusTrap, restoreFocus } from '../../ui/modal-dropdown.js';
-import { renderEmptyState, renderSkeletonList, formatBytes, formatLastChecked, formatContactActivity, shortContactDID, shortContactURL } from '../../ui/render-helpers.js';
+import { renderEmptyState, renderSkeletonList, formatBytes, formatLastChecked, formatContactActivity, shortContactURL } from '../../ui/render-helpers.js';
 import { captureDashboardDetails, restoreDashboardDetails } from '../../ui/dashboard-state.js';
 import { currentUser, currentProject, filesCurrentPath, serverMode, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentProject, setFilesCurrentPath, setDashboardProjectsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
 // 24.14-04: the contacts hub/binder bodies live in the users domain;
@@ -22,12 +22,13 @@ import { buildCardInviteBody, cardInviteFeedback, resolveCardInvitePeer } from '
 import { displayContactName } from '../users/contact-name.js';
 import { isServerContact } from '../server/connections-source.js';
 import { lanPeerFusesIntoContact } from '../network/lan-fusion.js';
-import { membershipPendingLinkHtml, membershipPendingSummary, isCancellableParkingEntry, renderCancelButton, getParkingStateLabel, getParkingSourceLabel, getParkingSourceBadge, renderCapacityWarning } from '../sync/parking-view.js';
-import { bindDialogClose, markProjectStorageExists } from '../ui/app-modals.js';
+import { membershipPendingLinkHtml, membershipPendingSummary } from '../sync/parking-view.js';
+import { markProjectStorageExists } from '../ui/app-modals.js';
 import { renderInviteLinkModal as _renderInviteLinkModal } from '../ui/app-modals.js';
 import { updateProjectServerToggle as _updateProjectServerToggle, revokeFromServer as _revokeFromServer, sendToServer as _sendToServer } from '../server/server-share.js';
-import { refreshPendingState as _refreshPendingState, loadPendingShipments as _loadPendingShipments } from '../sync/inbox-parking.js';
+import { refreshPendingState as _refreshPendingState } from '../sync/inbox-parking.js';
 import { cancelParkingEntry as _cancelParkingEntry } from '../sync/transfer-actions.js';
+import { transferStore, renderTransferPanelState, setTransferProjectsCache } from '../sync/transfer-panel-actions.js';
 
 
 // 24.14-03: local seams formerly injected by app.js wrappers/bags. The
@@ -65,26 +66,32 @@ export async function sendToServer(projectId) {
     return _sendToServer(projectId, serverShareDepsLocal());
 }
 
-function inboxDepsLocal() {
-    return {
-        api: apiRaw, showToast, escapeHtml, shortContactDID, bindDialogClose,
-        renderCancelButton, isCancellableParkingEntry, getParkingStateLabel,
-        getParkingSourceLabel, getParkingSourceBadge, renderCapacityWarning,
-        membershipPendingSummary, membershipPendingLinkHtml,
-        loadDashboard, cancelParkingEntry,
-        getServerMode: () => serverMode, getLastContactsCache: () => lastContactsCache,
-    };
-}
-
 export async function cancelParkingEntry(id, source) {
-    return _cancelParkingEntry(id, source, {
-        api: apiRaw, showToast,
-        loadPendingShipments: () => _loadPendingShipments(inboxDepsLocal()),
-    });
+    return _cancelParkingEntry(id, source);
 }
 
 async function refreshPendingState() {
-    return _refreshPendingState(inboxDepsLocal());
+    return _refreshPendingState();
+}
+
+export async function loadRemoteProjects() {
+    try {
+        const response = await apiRaw('/api/remote-projects');
+        if (!response.ok) return;
+        const remoteProjects = await response.json();
+        // 22.11-04 (D-01): #remote-projects-section eliminada del markup —
+        // las remotas ya viven en #dash-projects; solo queda el pintado de
+        // presencia inline.
+        // 22.12-04 (D-03 retarget, T-22.12-11): los contadores de entrantes por
+        // proyecto se jubilan — ningun `incoming-count-*` se pinta ya en el
+        // arbol (el fetch solo alimentaba texto a nodos inexistentes) y el
+        // aviso de entrantes vive en el store (pendingSharesStore, plan 04
+        // tarea 2). Menos un poll por proyecto cada 10s.
+        // 24.5-01: project_name cache feeds the global transfer panel rows.
+        setTransferProjectsCache(Array.isArray(remoteProjects) ? remoteProjects : []);
+        renderConnectionBlocks(remoteProjects);
+        renderTransferPanelState(transferStore.state);
+    } catch (e) { console.error('Remote projects error:', e); }
 }
 
 function renderInviteLinkModal(invite) {

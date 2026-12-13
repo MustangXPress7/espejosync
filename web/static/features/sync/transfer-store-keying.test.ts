@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const appSource = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+const panelSource = readFileSync(resolve(process.cwd(), 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 
 function sliceBetween(source: string, startMarker: string, endMarker: string, from = 0): string {
 	const start = source.indexOf(startMarker, from);
@@ -26,8 +27,8 @@ function sliceBetween(source: string, startMarker: string, endMarker: string, fr
 }
 
 function makeTransferStore() {
-	const resetSource = sliceBetween(appSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
-	const transferStoreSource = sliceBetween(appSource, 'const transferStore = {', '// Toast subscriber');
+	const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+	const transferStoreSource = sliceBetween(panelSource, 'const transferStore = {', '// Toast subscriber');
 	const transferActionResults: Record<string, unknown> = {};
 	const transferActivityCache: Record<string, unknown[]> = {};
 	const transferActivityLoaded = new Set<string>();
@@ -99,9 +100,10 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 		transferAborts: Map<string, unknown>;
 	}) {
 		const appSource = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
-		const resetSource = sliceBetween(appSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
-		const transferStoreSource = sliceBetween(appSource, 'const transferStore = {', '// Toast subscriber');
-		const cancelSource = sliceBetween(appSource, 'function cancelTransfer(key, deps) {', '// ==== Guardia de cierre');
+		const panelSource = readFileSync(resolve(process.cwd(), 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
+		const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+		const transferStoreSource = sliceBetween(panelSource, 'const transferStore = {', '// Toast subscriber');
+		const cancelSource = sliceBetween(panelSource, 'function cancelTransfer(key) {', 'function setTransferBar(');
 		const interruptSource = sliceBetween(appSource, 'function interruptTransfers(active, deps) {', '// Pide confirmación al usuario');
 		const factory = new Function(
 			'setInterval',
@@ -156,7 +158,7 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 		expect(transferStore.state[key]).toBeDefined();
 		expect(transferStore.state[key]!.rpId).toBe(7);   // IN-01: rpId stored on entry
 		(transferStore.state[key] as Record<string, unknown>).parked = true;
-		cancelTransfer(key, { showToast: impls.showToast } as never);
+		cancelTransfer(key);
 		// Compound key resolves to its stored rpId and cancels the parking entry.
 		expect(impls.cancelParkingEntry).toHaveBeenCalledWith(7, 'bridge');
 		expect(impls.showToast).not.toHaveBeenCalled();
@@ -166,7 +168,7 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 		const impls = baseImpls();
 		const { cancelTransfer, transferStore } = makeTransferActions(impls);
 		transferStore.startPolling(7, 'pull', 'bridge', 'download', 's9');
-		cancelTransfer('9|bridge|pull|s9', { showToast: impls.showToast } as never);
+		cancelTransfer('9|bridge|pull|s9');
 		expect(impls.cancelParkingEntry).not.toHaveBeenCalled();
 		expect(impls.showToast).toHaveBeenCalledWith('No se encontró la transferencia', 'error');
 	});

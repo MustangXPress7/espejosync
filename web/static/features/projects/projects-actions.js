@@ -11,9 +11,10 @@
 // interpolated into handler code. Changes/crown cross to the changes
 // bundle only through the document CustomEvents dispatched by
 // projects-dashboard (espejo:open-changes / espejo:crown-transfer); the
-// remote sync/backup/relocate/remove bodies still live in the shell until
-// their owning plans move them, so those four keys cross through the
-// pre-existing window assignments for now (transitional, not a contract).
+// remote sync/backup bodies moved to their feature modules (24.14-05);
+// relocate/remove bodies still live in the shell until their owning plans
+// move them, so those two keys cross through the pre-existing window
+// assignments for now (transitional, not a contract).
 //
 // The bulk-search field (rendered by app-tabs.js) is not click/change
 // delegation: its input/keydown pair is installed below as a bounded
@@ -26,6 +27,8 @@ import { showInviteToProjectModal as _showInviteToProjectModal } from '../ui/app
 import { currentProject } from '../shell/app-state.js';
 import { activeTabId, switchTab, openProjectTab } from '../ui/app-tabs.js';
 import { filesBulkSearch, filesBulkSearchKey } from '../files/files.js';
+import { pushRemoteChanges, pullRemoteChanges } from '../sync/transfer-actions.js';
+import { showBackupWindow } from '../sync/transfer-panel-actions.js';
 import {
 	createProject,
 	cancelGeneralInvite,
@@ -153,20 +156,17 @@ export function initProjectsActions() {
 		['projects-remote-push', (ev) => {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'remoteId');
-			const fn = shellGlobal('pushRemoteChanges');
-			if (el && id && fn) fn(id);
+			if (el && id) pushRemoteChanges(id);
 		}],
 		['projects-remote-pull', (ev) => {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'remoteId');
-			const fn = shellGlobal('pullRemoteChanges');
-			if (el && id && fn) fn(id);
+			if (el && id) pullRemoteChanges(id);
 		}],
 		['projects-remote-backup', (ev) => {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'remoteId');
-			const fn = shellGlobal('showBackupWindow');
-			if (el && id && fn) fn(id);
+			if (el && id) showBackupWindow(id);
 		}],
 		['projects-remote-relocate', (ev) => {
 			const el = actionEl(ev);

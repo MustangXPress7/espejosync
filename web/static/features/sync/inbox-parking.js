@@ -3,11 +3,29 @@
 // dependency bag at call time so this module never imports app.js (no cycle).
 // esbuild inlines it into app.js's bundle, so window.* / data-action contracts
 // are unchanged. No new endpoint, queue, renderer, poller or event system.
+//
+// 24.14-05 (D-24.14-06): the scoped chain (renderPendingInboxEntries,
+// renderParkingEntry, fetchPendingShipmentSource, loadPendingShipments,
+// refreshPendingState, refreshInboxBadge) lost its bag and imports its owners
+// directly. loadPendingInboxPanel/startInboxPolling/openPendingPanel and the
+// pending-shares renderers keep their bag until P6.
 
 // Shared helpers are re-exported so the single store / pending-invites source
 // of truth is reused instead of duplicated (D-24.9-13, INV-18).
 import { pendingShareCardHtml, bindShareCardActions } from '../network/share-card.js';
 import { partitionPendingShares } from './pending-invites.js';
+import { apiRaw } from '../../core/api.js';
+import { escapeHtml } from '../../lib/escape.js';
+import { shortContactDID } from '../../ui/render-helpers.js';
+import {
+    getParkingStateLabel,
+    getParkingSourceLabel,
+    getParkingSourceBadge,
+    renderCancelButton,
+    isCancellableParkingEntry,
+} from './parking-view.js';
+import { cancelParkingEntry } from './transfer-actions.js';
+import { loadDashboard } from '../projects/projects-dashboard.js';
 
 export { pendingShareCardHtml, bindShareCardActions, partitionPendingShares };
 
@@ -34,14 +52,13 @@ export function formatInboxTimestamp(value) {
     return d.toLocaleString('es-ES');
 }
 
-export function renderPendingInboxEntries(entries, targetId = 'pending-inbox-list', deps = {}) {
+export function renderPendingInboxEntries(entries, targetId = 'pending-inbox-list') {
     const listEl = document.getElementById(targetId);
     if (!listEl) return;
     if (!Array.isArray(entries) || entries.length === 0) {
         listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
         return;
     }
-    const escapeHtml = deps.escapeHtml;
     const rows = entries.map(entry => {
         // El backend serializa InboxEntry sin tags JSON: ID/ProjectID/Kind/...
         // (se aceptan también variantes snake_case por si el contrato cambia).
@@ -74,7 +91,7 @@ export async function loadPendingInboxPanel(deps = {}) {
         const resp = await deps.api('/api/sync/inbox?all=1');
         if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 'sin respuesta'));
         const entries = await resp.json().catch(() => null);
-        renderPendingInboxEntries(entries, 'pending-inbox-list', deps);
+        renderPendingInboxEntries(entries, 'pending-inbox-list');
     } catch (e) {
         console.warn('[loadPendingInboxPanel]', e);
         if (listEl) {
@@ -83,7 +100,7 @@ export async function loadPendingInboxPanel(deps = {}) {
     } finally {
         inboxPanelLoading = false;
         // El badge va con el panel: mismo fetch del inbox, misma frescura.
-        refreshInboxBadge(deps).catch(() => {});
+        refreshInboxBadge().catch(() => {});
     }
 }
 
@@ -93,7 +110,7 @@ export function startInboxPolling(deps = {}) {
     try {
         setInterval(() => {
             loadPendingInboxPanel(deps).catch(() => {});
-            refreshInboxBadge(deps).catch(() => {});
+            refreshInboxBadge().catch(() => {});
         }, 30000);
     } catch (e) {
         inboxPollingStarted = false;
@@ -126,11 +143,10 @@ export function normalizeParkingKind(kind) {
     return label || String(kind);
 }
 
-export function renderParkingEntry(e, options = {}, deps = {}) {
-    const escapeHtml = deps.escapeHtml;
+export function renderParkingEntry(e, options = {}) {
     const project = e.project_name || ('Proyecto ' + e.project_id);
-    const sourceLabel = deps.getParkingSourceLabel(e);
-    const sourceBadge = deps.getParkingSourceBadge(e);
+    const sourceLabel = getParkingSourceLabel(e);
+    const sourceBadge = getParkingSourceBadge(e);
     const kind = normalizeParkingKind(e.kind);
     const path = e.path ? ' · ' + escapeHtml(e.path) : '';
     const origin = e.origin ? ' · ' + escapeHtml(e.origin) : '';
@@ -138,14 +154,14 @@ export function renderParkingEntry(e, options = {}, deps = {}) {
     // E19: el destino ya viene en /api/parking (dest_did / recipient). Solo se
     // acorta para mostrarlo; no se inventa ningún destinatario ni ruta nueva.
     const dest = e.dest_did || e.recipient || '';
-    const destText = dest ? ' · Para: ' + escapeHtml(deps.shortContactDID(String(dest))) : '';
+    const destText = dest ? ' · Para: ' + escapeHtml(shortContactDID(String(dest))) : '';
     // 23.14-05/11: las filas cancelables (fuente de envío + parked/delivered)
     // muestran el botón Cancelar; el resto sigue siendo de solo lectura.
     // The custodian panel passes allowCancel:false: it is a read-only view,
     // so no action control is ever rendered for the custodian (INV-01/02).
     const cancel = options.allowCancel !== false
-        && deps.isCancellableParkingEntry(e.source, e.state)
-        ? deps.renderCancelButton(e)
+        && isCancellableParkingEntry(e.source, e.state)
+        ? renderCancelButton(e)
         : '';
     // Panel de parking: filas en tránsito (parked/delivered). Las filas no
     // cancelables no traen botones de decisión (review/reject/accept).
@@ -155,7 +171,7 @@ export function renderParkingEntry(e, options = {}, deps = {}) {
             <div class="parking-row-meta">${escapeHtml(sourceLabel)}${origin}${destText}${attempts} · ${escapeHtml(formatParkingTime(e.created_at))}</div>
         </div>
         <div class="parking-side">
-            <span class="badge ${sourceBadge}">${escapeHtml(deps.getParkingStateLabel(e))}</span>
+            <span class="badge ${sourceBadge}">${escapeHtml(getParkingStateLabel(e))}</span>
             ${cancel}
         </div>
     </div>`;
@@ -193,8 +209,8 @@ export function setPendingShipmentsSummary(entries) {
 // every existing parking source, not only the narrow queued-inbox one. Both
 // endpoints below already exist and are read-only: no new endpoint, dialog or
 // decision button is introduced (INV-18).
-export async function fetchPendingShipmentSource(url, deps = {}) {
-    const resp = await deps.api(url);
+export async function fetchPendingShipmentSource(url) {
+    const resp = await apiRaw(url);
     if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 'sin respuesta'));
     const data = await resp.json().catch(() => ({}));
     return Array.isArray(data) ? data : (Array.isArray(data && data.entries) ? data.entries : []);
@@ -246,7 +262,7 @@ export function dedupePendingShipments(entries) {
     return merged;
 }
 
-export async function loadPendingShipments(deps = {}) {
+export async function loadPendingShipments() {
     const list = document.getElementById('pending-shipments-list');
     if (!list) return;
     const serverMode = document.body.dataset.serverMode === 'on';
@@ -257,8 +273,8 @@ export async function loadPendingShipments(deps = {}) {
             // the other. A non-2xx only warns on the console, never shows a
             // success toast (INV-12).
             const [inbox, parking] = await Promise.allSettled([
-                fetchPendingShipmentSource('/api/sync/inbox?all=1', deps),
-                fetchPendingShipmentSource('/api/parking?view=pending', deps),
+                fetchPendingShipmentSource('/api/sync/inbox?all=1'),
+                fetchPendingShipmentSource('/api/parking?view=pending'),
             ]);
             if (inbox.status === 'rejected') console.warn('[loadPendingShipments] inbox', inbox.reason);
             if (parking.status === 'rejected') console.warn('[loadPendingShipments] parking', parking.reason);
@@ -276,7 +292,7 @@ export async function loadPendingShipments(deps = {}) {
             entries = dedupePendingShipments(merged);
         } else {
             // Client mode keeps the existing single parking read unchanged.
-            entries = await fetchPendingShipmentSource('/api/parking?view=pending', deps);
+            entries = await fetchPendingShipmentSource('/api/parking?view=pending');
         }
         const badge = document.getElementById('parking-badge');
         if (badge) {
@@ -290,13 +306,13 @@ export async function loadPendingShipments(deps = {}) {
         }
         // One renderer for both modes; the custodian view stays read-only.
         list.innerHTML = serverMode
-            ? entries.map(e => renderParkingEntry(e, { allowCancel: false }, deps)).join('')
-            : entries.map(e => renderParkingEntry(e, {}, deps)).join('');
+            ? entries.map(e => renderParkingEntry(e, { allowCancel: false })).join('')
+            : entries.map(e => renderParkingEntry(e, {})).join('');
         if (!serverMode) {
             // 23.14-05: cablear botones Cancelar de las filas recién renderizadas.
             list.querySelectorAll('.parking-cancel-btn').forEach(btn => {
                 btn.addEventListener('click', () => {
-                    deps.cancelParkingEntry(btn.dataset.id, btn.dataset.source);
+                    cancelParkingEntry(btn.dataset.id, btn.dataset.source);
                 });
             });
         }
@@ -309,25 +325,25 @@ export async function loadPendingShipments(deps = {}) {
 
 // Alias histórico: las decisiones de parking, push y pull recargan la cola con
 // este nombre. Ahora la cola vive en la ventana Pendientes.
-export async function loadParkingInTransitPanel(deps = {}) {
-    return loadPendingShipments(deps);
+export async function loadParkingInTransitPanel() {
+    return loadPendingShipments();
 }
 
 // EXTRA2: nada de esperar al poll de 30s/10s. Tras un envío confirmado se
 // refrescan de una vez el badge/panel de Pendientes y la tarjeta del proyecto
 // (chip `has-changes`), que es el toggle que el usuario veía quedarse.
-export async function refreshPendingState(deps = {}) {
-    try { await loadPendingShipments(deps); } catch (e) { /* best effort */ }
+export async function refreshPendingState() {
+    try { await loadPendingShipments(); } catch (e) { /* best effort */ }
     // Always repaint the dashboard card: a send can confirm while a different
     // tab is active, and the stale chip must not wait for the next poll.
-    try { await deps.loadDashboard(); } catch (e) { /* best effort */ }
+    try { await loadDashboard(); } catch (e) { /* best effort */ }
 }
 
-export function startParkingInTransitPolling(deps = {}) {
+export function startParkingInTransitPolling() {
     if (parkingPollingStarted) return;
     parkingPollingStarted = true;
     try {
-        setInterval(() => { loadPendingShipments(deps).catch(() => {}); }, 30000);
+        setInterval(() => { loadPendingShipments().catch(() => {}); }, 30000);
     } catch (e) {
         parkingPollingStarted = false;
         console.warn('[startParkingInTransitPolling]', e);
@@ -344,8 +360,8 @@ export function openPendingPanel(deps = {}) {
     panel.classList.remove('hidden');
     deps.bindDialogClose('pending-panel-modal', handlePendingPanelClose);
     if (!panel.open) panel.showModal();
-    loadPendingShipments(deps);
-    startParkingInTransitPolling(deps);
+    loadPendingShipments();
+    startParkingInTransitPolling();
     const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
     if (closeBtn) closeBtn.focus();
 }
@@ -553,12 +569,9 @@ export function renderPendingProjectShares(pending, deps = {}) {
 
 // Single home of the inbox badge: this module is the only owner of the count
 // fetch and the #inbox-pending-badge paint (moved verbatim from app.js).
-export async function refreshInboxBadge(deps = {}) {
-    if (typeof deps.api !== 'function') {
-        throw new TypeError('[inbox-parking] missing required dep: api');
-    }
+export async function refreshInboxBadge() {
     try {
-        const resp = await deps.api('/api/sync/inbox?count=1');
+        const resp = await apiRaw('/api/sync/inbox?count=1');
         if (resp && resp.ok) {
             const data = await resp.json();
             const badge = document.getElementById('inbox-pending-badge');
