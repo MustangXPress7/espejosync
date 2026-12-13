@@ -3,11 +3,12 @@
 // (INV-12), same visible text/classes/styles (zero semantic change,
 // D-24.14-07). No dependency bag: session/dashboard state comes from
 // features/shell/app-state.js live bindings, HTTP/DOM helpers from
-// core/ui/lib, and the still shell-resident server/remote callees cross
+// core/ui/lib, and the still shell-resident server callees cross
 // through synchronous document CustomEvents answered by the shell
-// (transitional bridges, they die with the server domain in P6 — the
-// removeRemoteProject bridge below follows the precedent of P03's
-// projects-actions shell-global crossings).
+// (transitional bridges, they die with the server domain in P6;
+// removeRemoteProject is imported directly from sync-actions.js —
+// CR-01 review fix: the deleted window.* shell left the old
+// Promise.resolve() bridge a silent no-op).
 //
 // Contacts' separate store bundle (contacts.js) is untouched: its
 // 'contacts-updated' event and reactive sync keep their own home; this
@@ -27,6 +28,7 @@ import { parseContactLink, CONTACT_SHARE_PREFIX } from './contact-link.js';
 import { encodeBase64Url } from '../server/server-connections.js';
 import { pendingSharesStore } from '../sync/shares-store.js';
 import { renderPendingSharesInConexiones, renderPendingProjectShares } from '../sync/inbox-parking.js';
+import { removeRemoteProject } from '../sync/sync-actions.js';
 import { serverMode, lastContactsCache, lastConnectionsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
 
 // Transitional bridges to shell-resident loaders (die in P6). The shell
@@ -37,11 +39,6 @@ function loadDashboardBridge() {
 
 function loadServerDashboardBridge() {
     document.dispatchEvent(new CustomEvent('espejo:load-server-dashboard'));
-}
-
-function removeRemoteProjectBridge(id) {
-    const w = (typeof window !== 'undefined') ? window : null;
-    return (w && typeof w.removeRemoteProject === 'function') ? w.removeRemoteProject(id) : Promise.resolve();
 }
 
 let users = [];
@@ -412,7 +409,7 @@ async function leaveSharedProject(contactId, btn) {
         showToast('Varios proyectos coinciden; por seguridad, quítalo desde Proyectos remotos', 'warning');
         return;
     }
-    await removeRemoteProjectBridge(matches[0].id);
+    await removeRemoteProject(matches[0].id);
     // Repaint the column: the row is gone (or the user cancelled, in
     // which case the repaint is a harmless no-op). The contact row stays —
     // deletion is a separate explicit action (two-level rule, D-14).

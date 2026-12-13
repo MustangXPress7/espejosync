@@ -11,10 +11,9 @@
 // interpolated into handler code. Changes/crown cross to the changes
 // bundle only through the document CustomEvents dispatched by
 // projects-dashboard (espejo:open-changes / espejo:crown-transfer); the
-// remote sync/backup bodies moved to their feature modules (24.14-05);
-// relocate/remove bodies still live in the shell until their owning plans
-// move them, so those two keys cross through the pre-existing window
-// assignments for now (transitional, not a contract).
+// remote sync/backup bodies moved to their feature modules (24.14-05),
+// and relocate/remove are imported directly from sync-actions.js
+// (CR-01 review fix: the deleted window.* shells left them dead).
 //
 // The bulk-search field (rendered by app-tabs.js) is not click/change
 // delegation: its input/keydown pair is installed below as a bounded
@@ -28,6 +27,7 @@ import { currentProject } from '../shell/app-state.js';
 import { activeTabId, switchTab, openProjectTab } from '../ui/app-tabs.js';
 import { filesBulkSearch, filesBulkSearchKey } from '../files/files.js';
 import { pushRemoteChanges, pullRemoteChanges } from '../sync/transfer-actions.js';
+import { changeRemoteLocation, removeRemoteProject } from '../sync/sync-actions.js';
 import { showBackupWindow } from '../sync/transfer-panel-actions.js';
 import {
 	createProject,
@@ -79,11 +79,6 @@ function remoteIdOf(el) {
 	if (own) return own;
 	const card = el.closest ? el.closest('[data-remote-id]') : null;
 	return card ? intDataset(card, 'remoteId') : undefined;
-}
-
-function shellGlobal(name) {
-	const w = (typeof window !== 'undefined') ? window : null;
-	return w && typeof w[name] === 'function' ? w[name] : null;
 }
 
 export function initProjectsActions() {
@@ -172,14 +167,12 @@ export function initProjectsActions() {
 		['projects-remote-relocate', (ev) => {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'remoteId');
-			const fn = shellGlobal('changeRemoteLocation');
-			if (el && id && fn) fn(id);
+			if (el && id) void changeRemoteLocation(id);
 		}],
 		['projects-remote-remove', (ev) => {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'remoteId');
-			const fn = shellGlobal('removeRemoteProject');
-			if (el && id && fn) fn(id);
+			if (el && id) void removeRemoteProject(id);
 		}],
 		['projects-send-server', (ev) => {
 			const el = actionEl(ev);

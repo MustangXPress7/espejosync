@@ -8623,10 +8623,6 @@ function loadDashboardBridge() {
 function loadServerDashboardBridge() {
   document.dispatchEvent(new CustomEvent("espejo:load-server-dashboard"));
 }
-function removeRemoteProjectBridge(id) {
-  const w = typeof window !== "undefined" ? window : null;
-  return w && typeof w.removeRemoteProject === "function" ? w.removeRemoteProject(id) : Promise.resolve();
-}
 var users = [];
 function showContactShareModal() {
   const modal = document.getElementById("contact-share-modal");
@@ -8923,7 +8919,7 @@ async function leaveSharedProject(contactId, btn) {
     showToast("Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos", "warning");
     return;
   }
-  await removeRemoteProjectBridge(matches[0].id);
+  await removeRemoteProject(matches[0].id);
   try {
     loadDashboardBridge();
   } catch (e) {
@@ -15135,10 +15131,6 @@ function remoteIdOf(el) {
   const card = el.closest ? el.closest("[data-remote-id]") : null;
   return card ? intDataset(card, "remoteId") : void 0;
 }
-function shellGlobal(name) {
-  const w = typeof window !== "undefined" ? window : null;
-  return w && typeof w[name] === "function" ? w[name] : null;
-}
 function initProjectsActions() {
   delegateActions(/* @__PURE__ */ new Map([
     ["act_4", () => switchTab("dashboard")],
@@ -15225,14 +15217,12 @@ function initProjectsActions() {
     ["projects-remote-relocate", (ev) => {
       const el = actionEl5(ev);
       const id = intDataset(el, "remoteId");
-      const fn = shellGlobal("changeRemoteLocation");
-      if (el && id && fn) fn(id);
+      if (el && id) void changeRemoteLocation(id);
     }],
     ["projects-remote-remove", (ev) => {
       const el = actionEl5(ev);
       const id = intDataset(el, "remoteId");
-      const fn = shellGlobal("removeRemoteProject");
-      if (el && id && fn) fn(id);
+      if (el && id) void removeRemoteProject(id);
     }],
     ["projects-send-server", (ev) => {
       const el = actionEl5(ev);
