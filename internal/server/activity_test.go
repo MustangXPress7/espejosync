@@ -718,6 +718,177 @@ func TestAutoSyncSweepFailureWritesSyncPullFailed(t *testing.T) {
 	}
 }
 
+// TestBridgeMirrorFailureDedupesSyncPullFailed (WR-04): two consecutive
+// pullBridgeMirrors failures against a dead owner must leave exactly one
+// durable sync_pull_failed row. The bridge loop has no backoff of its own
+// (60 s cadence), so the write itself is deduped inside the window.
+func TestBridgeMirrorFailureDedupesSyncPullFailed(t *testing.T) {
+	// ---- Owner (O) ----
+	od := newTestDB(t)
+	t.Cleanup(func() { od.Close() })
+	owner, _ := od.CreateUser("owner", "pw", "admin", 0)
+	bridgeu, _ := od.CreateUser("bridgeu", "pw", "user", 0)
+	ownDir := filepath.Join(t.TempDir(), "owner-proj")
+	if err := os.MkdirAll(ownDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	proj, _ := od.CreateProject("proj", "", ownDir, owner.ID)
+	od.AddProjectMember(proj.ID, bridgeu.ID, "/", "rw")
+	od.SetProjectBridgeNode(proj.ID, bridgeu.ID)
+	if err := os.WriteFile(filepath.Join(ownDir, "auto.txt"), []byte("owner auto"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := od.MarkPersistentWithKind(proj.ID, "auto.txt", "auto_sync", true, owner.ID); err != nil {
+		t.Fatalf("mark auto_sync failed: %v", err)
+	}
+	osrv := &Server{
+		database: od,
+		sync:     &SyncHandler{Database: od, StorageRoot: filepath.Dir(ownDir)},
+	}
+	omux := http.NewServeMux()
+	auth := AuthMiddleware(od)
+	omux.Handle("/api/sync/", auth(osrv.sync))
+	oHTTP := httptest.NewServer(omux)
+	t.Cleanup(oHTTP.Close)
+
+	// ---- Bridge (B) ----
+	bd := newTestDB(t)
+	t.Cleanup(func() { bd.Close() })
+	badmin, _ := bd.CreateUser("bridgeadmin", "pw", "admin", 0)
+	mirrorDir := filepath.Join(t.TempDir(), "mirror")
+	if err := os.MkdirAll(mirrorDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mirror, _ := bd.CreateProject("mirror", "", mirrorDir, badmin.ID)
+	bridgeUser, _ := bd.CreateUser("bridgeu", "pw", "user", 0)
+	bd.AddProjectMember(mirror.ID, bridgeUser.ID, "/", "rw")
+	bd.SetProjectBridgeNode(mirror.ID, badmin.ID)
+
+	if err := bd.AddRemoteProject(oHTTP.URL, "proj", proj.ID, "/", "rw", "bridgeu", "pw", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	rps, _ := bd.ListRemoteProjects()
+	if len(rps) == 0 {
+		t.Fatal("no remote project on bridge")
+	}
+	cB := &SyncClient{Database: bd}
+	if err := cB.RegisterBridgeMirror(int64(rps[0].ID), mirror.ID); err != nil {
+		t.Fatalf("register mirror: %v", err)
+	}
+	if err := bd.UpdateRemoteProjectLocalPath(int64(rps[0].ID), mirrorDir); err != nil {
+		t.Fatalf("set mirror local path: %v", err)
+	}
+
+	// Owner unreachable: two consecutive loop failures against the dead owner.
+	oHTTP.Close()
+	cB.pullBridgeMirrors()
+	cB.pullBridgeMirrors()
+
+	rows, err := bd.GetActivity(badmin.ID, 50, 0)
+	if err != nil {
+		t.Fatalf("GetActivity failed: %v", err)
+	}
+	failed := 0
+	for _, a := range rows {
+		if a.Action == "sync_pull_failed" {
+			failed++
+		}
+	}
+	if failed != 1 {
+		t.Fatalf("expected exactly 1 deduped sync_pull_failed row after two bridge failures, got %d", failed)
+	}
+}
+
+// TestBackgroundPullFailedZeroPrincipalSkipped (WR-01): a sweep with no
+// resolvable operator and a share username matching no local account must
+// write NO user-0 activity row — such rows are excluded from every feed by
+// the users JOIN (the ghost-row pattern in
+// TestUnreadCountMatchesActivityList), so the durable row would be
+// invisible to the panel it exists for. The limitation is pinned honestly:
+// no row at all, and a Warn in the log instead.
+func TestBackgroundPullFailedZeroPrincipalSkipped(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+
+	// A real local user exists, but is neither the operator (no
+	// operator_user_id setting) nor the share's credential owner.
+	if _, err := d.CreateUser("someone", "pass", "user", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	localDir := filepath.Join(t.TempDir(), "local")
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dead := httptest.NewServer(http.NotFoundHandler())
+	deadURL := dead.URL
+	dead.Close()
+
+	if err := d.AddRemoteProject(deadURL, "proj", 42, "/", "rw", "ghost-unknown", "pass", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateRemoteProjectLocalPath(1, localDir); err != nil {
+		t.Fatal(err)
+	}
+
+	c := &SyncClient{Database: d}
+	c.autoSyncSweep(context.Background())
+
+	var ghostRows int
+	if err := d.QueryRow("SELECT COUNT(*) FROM activity_log WHERE user_id = 0 AND action = 'sync_pull_failed'").Scan(&ghostRows); err != nil {
+		t.Fatalf("raw ghost-row count failed: %v", err)
+	}
+	if ghostRows != 0 {
+		t.Fatalf("expected no user-0 sync_pull_failed rows from a background sweep, got %d", ghostRows)
+	}
+}
+
+// TestAutoSyncSweepCancelledContextSkipsPulls (IN-01): a cancelled sweep
+// context abandons the sweep between projects instead of pulling (and
+// writing) against a closing DB; a nil context must not panic.
+func TestAutoSyncSweepCancelledContextSkipsPulls(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+
+	oper, err := d.CreateUser("oper", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("operator_user_id", fmt.Sprintf("%d", oper.ID)); err != nil {
+		t.Fatal(err)
+	}
+	localDir := filepath.Join(t.TempDir(), "local")
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	dead := httptest.NewServer(http.NotFoundHandler())
+	deadURL := dead.URL
+	dead.Close()
+	addAutoSyncRemote(t, d, deadURL, localDir)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	c := &SyncClient{Database: d}
+	c.autoSyncSweep(ctx)
+
+	if c.autoSyncBackingOff(1) {
+		t.Fatal("cancelled sweep must not attempt pulls (no backoff applied)")
+	}
+	rows, err := d.GetActivity(oper.ID, 50, 0)
+	if err != nil {
+		t.Fatalf("GetActivity failed: %v", err)
+	}
+	for _, a := range rows {
+		if a.Action == "sync_pull_failed" {
+			t.Fatalf("cancelled sweep wrote a sync_pull_failed row: %+v", a)
+		}
+	}
+
+	empty := newTestDB(t)
+	defer empty.Close()
+	(&SyncClient{Database: empty}).autoSyncSweep(nil) // must not panic
+}
+
 // TestZeroPrincipalWritesExplicitEvent asserts the genuine zero-principal
 // occurrence still leaves explicit event rows instead of silence: the
 // auto_sync_applied guard keeps its shape (no row), while sync_completed
@@ -786,5 +957,3 @@ func TestZeroPrincipalWritesExplicitEvent(t *testing.T) {
 		t.Fatal("sync_completed occurrence row missing for zero-principal pull")
 	}
 }
-
-

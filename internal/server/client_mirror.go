@@ -74,11 +74,71 @@ func (c *SyncClient) pullBridgeMirrors() {
 		}
 		if _, err := c.PullChanges(rp, actingPrincipal); err != nil {
 			slog.Error("bridge-pull: mirror sync failed", "project", rp.ProjectID, "error", err)
-			if !errors.Is(err, context.Canceled) {
-				c.Database.LogActivity(c.eventPrincipal(rp, actingPrincipal), "sync_pull_failed", rp.ProjectName,
-					fmt.Sprintf("Descarga de cambios fallida: %v", err))
+			c.logBackgroundSyncPullFailed(rp, actingPrincipal, err)
+		}
+	}
+}
+
+// logBackgroundSyncPullFailed records one durable sync_pull_failed row for a
+// background pull (bridge mirror, auto-sync sweep, or immediate auto-sync)
+// failure. It is the single writer behind those three loops (WR-01/WR-04):
+//
+//   - Attribution: the row is written under eventPrincipal's resolved user.
+//     When no principal resolves the user is 0, and a user-0 row joins to no
+//     users row — every activity feed excludes it, so it would be invisible
+//     to the very panel it exists for. Background loops therefore skip the
+//     write entirely in that case (loud Warn instead), unlike the success
+//     path's explicit zero-principal occurrence rows.
+//   - Dedupe: the bridge loop runs on a fixed cadence with no backoff of its
+//     own and the auto-sync tailcat path backs off by only ~5 s, so an
+//     unreachable owner can otherwise spam one row per attempt. A recent
+//     sync_pull_failed for the same user and project path inside the window
+//     suppresses the new write; successes and manual HTTP failures (written
+//     by the request handlers, untouched here) still record normally.
+//   - Failures of the activity write itself are Warn-logged instead of
+//     silently dropped (IN-01).
+func (c *SyncClient) logBackgroundSyncPullFailed(rp *db.RemoteProject, actingPrincipal int64, pullErr error) {
+	if c == nil || c.Database == nil || rp == nil || pullErr == nil || errors.Is(pullErr, context.Canceled) {
+		return
+	}
+	projectName := rp.ProjectName
+	user := c.eventPrincipal(rp, actingPrincipal)
+	if user == 0 {
+		slog.Warn("auto-sync: background pull failed with no resolvable principal; skipping sync_pull_failed activity row that no feed would show",
+			"rp_id", rp.ID, "project", projectName, "error", pullErr)
+		return
+	}
+	const dedupeWindow = 30 * time.Minute
+	if projectName != "" {
+		rows, err := c.Database.GetActivityCategoryFor(user, user, projectName, 20, 0, "")
+		if err != nil {
+			slog.Warn("auto-sync: could not check recent sync_pull_failed activity before logging",
+				"rp_id", rp.ID, "project", projectName, "user_id", user, "error", err)
+		} else {
+			now := time.Now()
+			for _, a := range rows {
+				if a.Action != "sync_pull_failed" || a.UserID != user || a.Path != projectName {
+					continue
+				}
+				// Rows come back newest first, so the first matching failure
+				// is the latest one. An unparseable/zero timestamp means the
+				// ordering cannot be trusted; treat the latest same-project
+				// failure itself as the dedupe signal rather than writing a
+				// duplicate on every loop pass.
+				if a.CreatedAt.IsZero() {
+					return
+				}
+				if age := now.Sub(a.CreatedAt); age >= 0 && age < dedupeWindow {
+					return
+				}
+				break
 			}
 		}
+	}
+	if err := c.Database.LogActivity(user, "sync_pull_failed", projectName,
+		fmt.Sprintf("Descarga de cambios fallida: %v", pullErr)); err != nil {
+		slog.Warn("auto-sync: failed to log sync_pull_failed activity",
+			"rp_id", rp.ID, "project", projectName, "user_id", user, "error", err)
 	}
 }
 
@@ -173,6 +233,15 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 	}
 
 	for i := range rps {
+		// Abandon the sweep between projects once shutting down instead of
+		// pulling (and writing activity) against a closing DB (IN-01).
+		if ctx != nil {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+		}
 		rp := &rps[i]
 		hasToken := rp.Username != "" && rp.Password != ""
 		if !hasToken && c.Database != nil {
@@ -189,10 +258,7 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 		c.healEmptyCustodianMirror(rp)
 		if _, err := c.PullChanges(rp, principal); err != nil {
 			c.advanceAutoSyncBackoff(int64(rp.ID), err)
-			if !errors.Is(err, context.Canceled) {
-				c.Database.LogActivity(c.eventPrincipal(rp, principal), "sync_pull_failed", rp.ProjectName,
-					fmt.Sprintf("Descarga de cambios fallida: %v", err))
-			}
+			c.logBackgroundSyncPullFailed(rp, principal, err)
 			continue
 		}
 		c.resetAutoSyncBackoff(int64(rp.ID))
@@ -231,10 +297,7 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 		c.advanceAutoSyncBackoff(rpID, err)
 		slog.Error("auto-sync: first transfer failed", "rp_id", rpID, "project", rp.ProjectName,
 			"duration_ms", time.Since(start).Milliseconds(), "error", err)
-		if !errors.Is(err, context.Canceled) {
-			c.Database.LogActivity(c.eventPrincipal(rp, principal), "sync_pull_failed", rp.ProjectName,
-				fmt.Sprintf("Descarga de cambios fallida: %v", err))
-		}
+		c.logBackgroundSyncPullFailed(rp, principal, err)
 		return
 	}
 	c.resetAutoSyncBackoff(rpID)
