@@ -74,6 +74,10 @@ func (c *SyncClient) pullBridgeMirrors() {
 		}
 		if _, err := c.PullChanges(rp, actingPrincipal); err != nil {
 			slog.Error("bridge-pull: mirror sync failed", "project", rp.ProjectID, "error", err)
+			if !errors.Is(err, context.Canceled) {
+				c.Database.LogActivity(c.eventPrincipal(rp, actingPrincipal), "sync_pull_failed", rp.ProjectName,
+					fmt.Sprintf("Descarga de cambios fallida: %v", err))
+			}
 		}
 	}
 }
