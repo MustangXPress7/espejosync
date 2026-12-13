@@ -12074,6 +12074,154 @@ async function collectLocalChanges(remoteId) {
   }
 }
 
+// web/static/features/sync/close-guard.js
+var CLOSE_GUARD_MESSAGE = "Hay transferencias en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?";
+function activeTransfersForClose(state) {
+  const source = state && typeof state === "object" ? state : {};
+  const out = [];
+  const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
+    "parked",
+    "applied",
+    "rejected",
+    "expired",
+    "completado",
+    "fallido",
+    "dismissed",
+    "idle"
+  ]);
+  for (const [key, st] of Object.entries(source)) {
+    if (!st || st.active !== true) continue;
+    if (typeof st.status === "string" && NON_BYTE_STATUSES.has(st.status)) continue;
+    const phase = st.phase;
+    if (phase !== "push" && phase !== "pull" && phase !== "upload" && phase !== "download") continue;
+    const hasEvidence = (Number(st.bytes) || 0) > 0 || Boolean(st.sawActive) || Boolean(st.actionResult);
+    if (!hasEvidence) continue;
+    out.push({
+      id: key,
+      rpId: st.rpId,
+      source: st.source || "",
+      direction: st.direction || "",
+      session_id: st.session_id || "",
+      phase,
+      project_name: st.project_name || "",
+      parked: Boolean(st.parked)
+    });
+  }
+  return out;
+}
+function buildCloseGuardMessage(active) {
+  const up = active.filter((t) => t.direction === "subiendo" || t.phase === "push" || t.phase === "upload").length;
+  const down = active.filter((t) => t.direction === "bajando" || t.phase === "pull" || t.phase === "download").length;
+  let msg = CLOSE_GUARD_MESSAGE;
+  if (up || down) {
+    msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?`;
+  }
+  return msg;
+}
+function interruptTransfers(active, deps) {
+  const { abortTransfer, cancelParkingEntry: cancelParkingEntry4, showToast: showToast3 } = deps || {};
+  for (const t of active) {
+    const key = String(t.id);
+    let interrupted = false;
+    if (abortTransfer) {
+      try {
+        interrupted = Boolean(abortTransfer(key));
+      } catch (_) {
+        interrupted = false;
+      }
+    }
+    if (interrupted) continue;
+    if (cancelParkingEntry4 && t.parked) {
+      const stored = typeof transferStore !== "undefined" && transferStore.state ? transferStore.state[String(t.id)] : void 0;
+      const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
+      if (Number.isFinite(parkingId) && parkingId > 0) {
+        try {
+          cancelParkingEntry4(parkingId, t.source || "");
+        } catch (_) {
+        }
+        continue;
+      }
+    }
+    if (showToast3) showToast3("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+  }
+}
+function requestAppClose(message, deps) {
+  const state = (deps && deps.state) ?? transferStore.state;
+  const ConfirmationModalImpl = (deps && deps.ConfirmationModal) ?? ConfirmationModal;
+  const interrupt = (deps && deps.interrupt) ?? interruptTransfers;
+  const cancelParkingEntryImpl = (deps && deps.cancelParkingEntry) ?? cancelParkingEntry;
+  const showToastImpl = (deps && deps.showToast) ?? showToast2;
+  const active = activeTransfersForClose(state);
+  if (!active || active.length === 0) return Promise.resolve(true);
+  return ConfirmationModalImpl.show(message || buildCloseGuardMessage(active), {
+    title: "Cerrar con transferencias en curso",
+    confirmText: "Cerrar e interrumpir",
+    cancelText: "Cancelar",
+    variant: "danger"
+  }).then((ok) => {
+    if (!ok) return false;
+    interrupt(active, {
+      cancelParkingEntry: cancelParkingEntryImpl,
+      showToast: showToastImpl,
+      abortTransfer: (key) => {
+        const ctl = transferAborts.get(key);
+        if (ctl && !ctl.signal.aborted) {
+          ctl.abort();
+          transferAborts.delete(key);
+          return true;
+        }
+        return false;
+      }
+    });
+    return true;
+  });
+}
+function guardCloseIntent() {
+  const active = activeTransfersForClose(transferStore.state);
+  if (!active || active.length === 0) return;
+  for (const t of active) {
+    const ctl = transferAborts.get(String(t.id));
+    if (ctl && !ctl.signal.aborted) ctl.abort();
+  }
+}
+function closeApp() {
+  return requestAppClose(CLOSE_GUARD_MESSAGE, {
+    state: transferStore.state,
+    ConfirmationModal,
+    interrupt: (active, d) => interruptTransfers(active, {
+      abortTransfer: (key) => {
+        const ctl = transferAborts.get(key);
+        if (ctl && !ctl.signal.aborted) {
+          ctl.abort();
+          transferAborts.delete(key);
+          return true;
+        }
+        return false;
+      },
+      cancelParkingEntry: (id, source) => cancelParkingEntry(id, source),
+      showToast: showToast2
+    })
+  }).then((ok) => {
+    if (ok) window.close();
+    return ok;
+  });
+}
+var closeGuardInstalled = false;
+function installCloseGuard() {
+  if (closeGuardInstalled) return;
+  closeGuardInstalled = true;
+  window.addEventListener("beforeunload", (e) => {
+    if (activeTransfersForClose(transferStore.state).length === 0) return;
+    const message = CLOSE_GUARD_MESSAGE;
+    e.returnValue = message;
+    e.preventDefault();
+    return message;
+  });
+  window.addEventListener("pagehide", () => {
+    guardCloseIntent();
+  });
+}
+
 // web/static/features/sync/sync-toast-setting.js
 function parseSilencedResponse(data) {
   if (!data) return false;
@@ -14002,6 +14150,7 @@ initProjectsActions();
 initNetworkActions();
 initUsersActions();
 initTransferActions();
+installCloseGuard();
 document.addEventListener("espejo:load-server-dashboard", () => {
   loadServerDashboard3();
 });
@@ -14818,144 +14967,6 @@ async function generateServerShareLink2() {
 function copyServerShareLink2() {
   return copyServerShareLink(serverShareDeps());
 }
-var CLOSE_GUARD_MESSAGE = "Hay transferencias en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?";
-function activeTransfersForClose(state) {
-  const source = state && typeof state === "object" ? state : {};
-  const out = [];
-  const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
-    "parked",
-    "applied",
-    "rejected",
-    "expired",
-    "completado",
-    "fallido",
-    "dismissed",
-    "idle"
-  ]);
-  for (const [key, st] of Object.entries(source)) {
-    if (!st || st.active !== true) continue;
-    if (typeof st.status === "string" && NON_BYTE_STATUSES.has(st.status)) continue;
-    const phase = st.phase;
-    if (phase !== "push" && phase !== "pull" && phase !== "upload" && phase !== "download") continue;
-    const hasEvidence = (Number(st.bytes) || 0) > 0 || Boolean(st.sawActive) || Boolean(st.actionResult);
-    if (!hasEvidence) continue;
-    out.push({
-      id: key,
-      rpId: st.rpId,
-      source: st.source || "",
-      direction: st.direction || "",
-      session_id: st.session_id || "",
-      phase,
-      project_name: st.project_name || "",
-      parked: Boolean(st.parked)
-    });
-  }
-  return out;
-}
-function buildCloseGuardMessage(active) {
-  const up = active.filter((t) => t.direction === "subiendo" || t.phase === "push" || t.phase === "upload").length;
-  const down = active.filter((t) => t.direction === "bajando" || t.phase === "pull" || t.phase === "download").length;
-  let msg = CLOSE_GUARD_MESSAGE;
-  if (up || down) {
-    msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?`;
-  }
-  return msg;
-}
-function interruptTransfers(active, deps) {
-  const { abortTransfer, cancelParkingEntry: cancelParkingEntry4, showToast: showToast3 } = deps || {};
-  for (const t of active) {
-    const key = String(t.id);
-    let interrupted = false;
-    if (abortTransfer) {
-      try {
-        interrupted = Boolean(abortTransfer(key));
-      } catch (_) {
-        interrupted = false;
-      }
-    }
-    if (interrupted) continue;
-    if (cancelParkingEntry4 && t.parked) {
-      const stored = typeof transferStore !== "undefined" && transferStore.state ? transferStore.state[String(t.id)] : void 0;
-      const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
-      if (Number.isFinite(parkingId) && parkingId > 0) {
-        try {
-          cancelParkingEntry4(parkingId, t.source || "");
-        } catch (_) {
-        }
-        continue;
-      }
-    }
-    if (showToast3) showToast3("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
-  }
-}
-function requestAppClose(message, deps) {
-  const { state, ConfirmationModal: ConfirmationModal2, interrupt, cancelParkingEntry: cancelParkingEntry4, showToast: showToast3 } = deps || {};
-  const active = activeTransfersForClose(state);
-  if (!active || active.length === 0) return Promise.resolve(true);
-  return ConfirmationModal2.show(message || buildCloseGuardMessage(active), {
-    title: "Cerrar con transferencias en curso",
-    confirmText: "Cerrar e interrumpir",
-    cancelText: "Cancelar",
-    variant: "danger"
-  }).then((ok) => {
-    if (!ok) return false;
-    interrupt(active, {
-      abortTransfer: (key) => {
-        const ctl = transferAborts.get(key);
-        if (ctl && !ctl.signal.aborted) {
-          ctl.abort();
-          transferAborts.delete(key);
-          return true;
-        }
-        return false;
-      },
-      cancelParkingEntry: cancelParkingEntry4,
-      showToast: showToast3
-    });
-    return true;
-  });
-}
-function guardCloseIntent() {
-  const active = activeTransfersForClose(transferStore.state);
-  if (!active || active.length === 0) return;
-  for (const t of active) {
-    const ctl = transferAborts.get(String(t.id));
-    if (ctl && !ctl.signal.aborted) ctl.abort();
-  }
-}
-function closeApp() {
-  return requestAppClose(CLOSE_GUARD_MESSAGE, {
-    state: transferStore.state,
-    ConfirmationModal,
-    interrupt: (active, d) => interruptTransfers(active, {
-      abortTransfer: (key) => {
-        const ctl = transferAborts.get(key);
-        if (ctl && !ctl.signal.aborted) {
-          ctl.abort();
-          transferAborts.delete(key);
-          return true;
-        }
-        return false;
-      },
-      cancelParkingEntry: (id, source) => cancelParkingEntry3(id, source),
-      showToast: showToast2
-    })
-  }).then((ok) => {
-    if (ok) window.close();
-    return ok;
-  });
-}
-window.closeApp = closeApp;
-window.addEventListener("beforeunload", (e) => {
-  if (activeTransfersForClose(transferStore.state).length === 0) return;
-  const message = CLOSE_GUARD_MESSAGE;
-  e.returnValue = message;
-  e.preventDefault();
-  return message;
-});
-window.addEventListener("pagehide", () => {
-  guardCloseIntent();
-});
 function renderConnectionPresence(rp) {
   const el = document.getElementById(`conn-presence-remote-${rp.id}`);
   if (!el) return;
@@ -15423,23 +15434,7 @@ async function doRelocate(location2) {
       const data = await resp.json().catch(() => ({}));
       if (data.storage_path) currentProject.storage_path = data.storage_path;
     }
-    const mayClose = await requestAppClose(CLOSE_GUARD_MESSAGE, {
-      state: transferStore.state,
-      ConfirmationModal,
-      interrupt: (active, d) => interruptTransfers(active, {
-        abortTransfer: (key) => {
-          const ctl = transferAborts.get(key);
-          if (ctl && !ctl.signal.aborted) {
-            ctl.abort();
-            transferAborts.delete(key);
-            return true;
-          }
-          return false;
-        },
-        cancelParkingEntry: (id2, source) => cancelParkingEntry3(id2, source),
-        showToast: showToast2
-      })
-    });
+    const mayClose = await requestAppClose(CLOSE_GUARD_MESSAGE);
     if (!mayClose) return;
     try {
       await apiRaw("/api/app/close", { method: "POST", body: "{}" });

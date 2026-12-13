@@ -104,7 +104,8 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 		const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
 		const transferStoreSource = sliceBetween(panelSource, 'const transferStore = {', '// Toast subscriber');
 		const cancelSource = sliceBetween(panelSource, 'function cancelTransfer(key) {', 'function setTransferBar(');
-		const interruptSource = sliceBetween(appSource, 'function interruptTransfers(active, deps) {', '// Pide confirmación al usuario');
+		const guardSource = readFileSync(resolve(process.cwd(), 'web/static/features/sync/close-guard.js'), 'utf8');
+		const interruptSource = sliceBetween(guardSource, 'function interruptTransfers(active, deps) {', '// Pide confirmación al usuario').replace(/^export\s+/m, '');
 		const factory = new Function(
 			'setInterval',
 			'clearInterval',

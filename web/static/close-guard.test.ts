@@ -16,6 +16,9 @@ import { resolve } from 'node:path';
 
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-05: the guard moved verbatim to close-guard.js; extraction and the
+// listener wiring pins retarget there (same strength, no assertion dropped).
+const guardSource = readFileSync(resolve(root, 'web/static/features/sync/close-guard.js'), 'utf8');
 
 function sliceBetween(source: string, startMarker: string, endMarker: string, from = 0): string {
 	const start = source.indexOf(startMarker, from);
@@ -25,18 +28,24 @@ function sliceBetween(source: string, startMarker: string, endMarker: string, fr
 	return source.slice(start, end);
 }
 
-// Bloque de la guardia de cierre, tal como vive en app.js. `window` está
-// disponible en el entorno jsdom; las referencias a transferAborts /
-// transferStore / cancelParkingEntry / showToast solo se invocan cuando el
-// llamador las provee como dependencias (los fakes de prueba no las tocan).
+// Bloque de la guardia de cierre, tal como vive en close-guard.js (24.14-05).
+// `window` está disponible en el entorno jsdom; las referencias a
+// transferAborts / transferStore / cancelParkingEntry / showToast solo se
+// invocan cuando el llamador las provee como dependencias (los fakes de
+// prueba no las tocan). Los prefijos `export` se retiran para el eval.
 const GUARD_START = '// ==== Guardia de cierre: transferencias activas con bytes en vuelo ====';
-const GUARD_END = 'function setTransferBar(';
+const GUARD_END = 'let closeGuardInstalled';
 
 function extractGuard() {
-	const block = sliceBetween(appSource, GUARD_START, GUARD_END);
+	const block = sliceBetween(guardSource, GUARD_START, GUARD_END).replace(/^export\s+/gm, '');
+	// 24.14-05: requestAppClose defaults reference the imported owners
+	// (transferStore/transferAborts/ConfirmationModal/cancelParkingEntry/
+	// showToast) when deps omits them; stub those bindings here so the
+	// eval'd block resolves them (tests always pass their own deps fakes).
 	return new Function(
+		'transferStore', 'transferAborts', 'ConfirmationModal', 'cancelParkingEntry', 'showToast',
 		`${block}\nreturn { activeTransfersForClose, buildCloseGuardMessage, interruptTransfers, requestAppClose };`,
-	)();
+	)({ state: {} }, new Map(), undefined, undefined, undefined);
 }
 
 const { activeTransfersForClose, buildCloseGuardMessage, interruptTransfers, requestAppClose } = extractGuard();
@@ -228,22 +237,29 @@ describe('close-guard: requestAppClose', () => {
 	});
 });
 
-describe('close-guard: cableado en app.js', () => {
+describe('close-guard: cableado en close-guard.js + shell (24.14-05)', () => {
 	it('beforeunload avisa y aborta cuando hay transferencias activas', () => {
-		expect(appSource).toContain("window.addEventListener('beforeunload'");
-		expect(appSource).toContain('e.returnValue = message');
-		expect(appSource).toContain('e.preventDefault()');
-		expect(appSource).toContain('activeTransfersForClose(transferStore.state).length');
+		expect(guardSource).toContain("window.addEventListener('beforeunload'");
+		expect(guardSource).toContain('e.returnValue = message');
+		expect(guardSource).toContain('e.preventDefault()');
+		expect(guardSource).toContain('activeTransfersForClose(transferStore.state).length');
 	});
 
 	it('pagehide es fallback de aborto de peticiones en vuelo', () => {
-		expect(appSource).toContain("window.addEventListener('pagehide'");
-		expect(appSource).toContain('guardCloseIntent()');
+		expect(guardSource).toContain("window.addEventListener('pagehide'");
+		expect(guardSource).toContain('guardCloseIntent()');
 	});
 
-	it('closeApp expone el cierre controlado (guardia + confirmación + window.close)', () => {
-		expect(appSource).toContain('window.closeApp = closeApp');
-		expect(appSource).toContain('function closeApp(');
+	it('installCloseGuard instala ambos listeners idempotentemente y el shell lo invoca', () => {
+		expect(guardSource).toContain('export function installCloseGuard()');
+		expect(guardSource).toContain('if (closeGuardInstalled) return;');
+		expect(appSource).toContain('installCloseGuard();');
+	});
+
+	it('closeApp queda solo en el módulo: sin window.closeApp en código productivo', () => {
+		expect(guardSource).not.toContain('window.closeApp');
+		expect(appSource).not.toContain('window.closeApp');
+		expect(guardSource).toContain('function closeApp(');
 	});
 
 	it('doRelocate consulta la guardia de cierre antes de POST /api/app/close', () => {
