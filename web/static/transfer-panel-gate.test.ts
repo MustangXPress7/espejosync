@@ -10,6 +10,9 @@ const panelSource = readFileSync(resolve(root, 'web/static/features/sync/transfe
 // 24.14-05: panel render/store/actions moved verbatim; panel-slice
 // assertions retarget to transfer-panel-actions.js (same strength).
 const panelActions = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
+// 24.14-07: the central DOM_ACTIONS registry moved from app.js to
+// features/shell/dom-actions.js; act_135 assertions read it there.
+const domActions = readFileSync(resolve(root, 'web/static/features/shell/dom-actions.js'), 'utf8');
 // D-24.11-01: renderConnectionBlocksState moved to server-dashboard.js; the
 // same assertions now read that module where noted below.
 const dashboardMod = readFileSync(resolve(root, 'web/static/features/server/server-dashboard.js'), 'utf8');
@@ -115,7 +118,7 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 		expect(panelActions, 'act_136 no puede redefinir act_135').not.toContain('["act_136", function invoke_this_135');
 
 		// act_135 permanece intacto.
-		const act135 = sliceBetween(app, '["act_135"', 'async function resolveMembershipFromButton');
+		const act135 = sliceBetween(domActions, '["act_135"', ']);');
 		expect(act135, 'act_135 debe seguir borrando el toast actual').toContain('_this.parentElement.remove();');
 
 		const htmlAct136 = [...html.matchAll(/data-action="act_136"/g)];

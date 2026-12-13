@@ -58,6 +58,7 @@ import {
 	dispatchCrownTransfer,
 	sendToServer,
 	revokeFromServer,
+	loadDashboard,
 } from './projects-dashboard.js';
 
 let bulkSearchStarted = false;
@@ -214,6 +215,10 @@ export function initProjectsActions() {
 			if (el && id) purgeTrashItem(id);
 		}],
 	]));
+
+	// 24.14-07: espejo:load-dashboard bridge moved verbatim from the shell
+	// (users-contacts still asks for dashboard reloads by event).
+	document.addEventListener('espejo:load-dashboard', () => { loadDashboard().catch(() => {}); });
 
 	if (bulkSearchStarted) return;
 	bulkSearchStarted = true;

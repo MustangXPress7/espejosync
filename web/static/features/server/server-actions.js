@@ -15,8 +15,8 @@ import { decideJoinMode } from './join-mode-check.js';
 import { retryOwnerReachability } from './owner-retry.js';
 import { probeServerHealth, setupServerPathPicker } from './server-connections.js';
 import { setServerMode, showAddServerModal, addServerFromLink } from './server-connections.js';
-import { toggleServerShareOptIn, generateServerShareLink, copyServerShareLink, confirmSendToServer, closeSendToServerModal } from './server-share.js';
-import { loadServerDashboard, loadServerDataFolder } from './server-dashboard.js';
+import { toggleServerShareOptIn, generateServerShareLink, copyServerShareLink, confirmSendToServer, closeSendToServerModal, revokeFromServer, refreshOpenProjectServerToggles } from './server-share.js';
+import { loadServerDashboard, loadServerDataFolder, renderConnectionBlocks } from './server-dashboard.js';
 import { trackBackgroundSync } from '../sync/transfer-panel-actions.js';
 import { loadContacts } from '../users/users-contacts.js';
 import { loadDashboard, markBrowsePath, isOwnedByMe } from '../projects/projects-dashboard.js';
@@ -43,7 +43,22 @@ export function initServerActions(){
     ['act_89',()=>copyServerShareLink()],
     ['server-share-cancel',()=>closeSendToServerModal()],
     ['server-share-confirm',(ev)=>{const el=actionEl(ev);confirmSendToServer(parseInt(el&&el.dataset?el.dataset.projectId:'0',10));}],
+    ['projects-share-peer',(ev)=>{const el=actionEl(ev);if(el)showShareModal(el.dataset.peerIp||'',parseInt(el.dataset.peerPort||'0',10)||0,el.dataset.peerHost||'');}],
   ]));
+  // 24.14-07: transitional bridges moved verbatim from the shell (sync
+  // document CustomEvents; emitters are user handlers/pollers after boot,
+  // so registering here at init time loses nothing).
+  document.addEventListener('espejo:load-server-dashboard', () => { loadServerDashboard(); });
+  document.addEventListener('espejo:render-connection-blocks', (ev) => {
+      renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
+  });
+  document.addEventListener('espejo:revoke-from-server', async (ev) => {
+      const projectId = ev && ev.detail ? ev.detail.projectId : undefined;
+      if (!projectId) return;
+      await revokeFromServer(projectId);
+      try { await loadDashboard(); } catch (_) { /* best effort */ }
+  });
+  document.addEventListener('espejo:refresh-server-toggles', () => { try { refreshOpenProjectServerToggles(); } catch (e) { /* best effort */ } });
 }
 
 // D-14/B6: one honest state for a node without a live authority signal. A

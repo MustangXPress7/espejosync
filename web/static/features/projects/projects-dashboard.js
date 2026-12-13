@@ -595,7 +595,6 @@ export async function loadDashboard() {
         } else {
             peersHtml = unmatchedPeers.map(p => {
                 const lastSeen = new Date(p.last_seen).toLocaleTimeString('es-ES');
-                const host = (p.hostname || p.ip).replace(/'/g, "\\'");
                 // 22.11-05 (D-16, F-22.11-03): the LAN peer row offers
                 // "añadir como contacto" with DID auto-cross against
                 // contacts.did (plan-03 peer feed). DID-less peers keep only
@@ -624,7 +623,7 @@ export async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" onclick="showShareModal('${p.ip}', ${p.port || 0}, '${host}')" title="Compartir proyecto con este PC" aria-label="Compartir proyecto">✉</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="Compartir proyecto con este PC" aria-label="Compartir proyecto">✉</button>
                             ${peerActionBtn}
                         </div>
                     </div>

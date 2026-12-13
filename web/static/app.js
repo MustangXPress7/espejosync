@@ -28,7 +28,7 @@ import {
 import {
     transferStore, transferAborts, renderTransferPanelState,
     renderTransferToastState, seedTransferPollingFromRemoteProjects,
-    trackBackgroundSync, humanSize, onCancel, initTransferActions,
+    trackBackgroundSync, humanSize, initTransferActions,
 } from './features/sync/transfer-panel-actions.js';
 // 24.14-05: close guard (beforeunload/pagehide + synchronous abort) lives
 // in close-guard.js; the shell installs it beside the other feature inits
@@ -51,20 +51,20 @@ import { escapeText, escapeAttr, escapeHtml } from './lib/escape.js';
 import { showToast } from './ui/toast.js';
 // 24.14-07: backend-readiness splash polling moved verbatim to its shell home.
 import { waitForBackendReady } from './features/shell/backend-ready.js';
+import { dispatchDomEvent } from './core/dom-helpers.js';
+import { DOM_ACTIONS } from './features/shell/dom-actions.js';
+import { closeChangesModal } from './features/shell/changes-close.js';
 // D-24.8-06 (wave 1): modal/dropdown/FAB block extracted to modal-dropdown.js.
 // 24.14-06 Task 3: the former window.* re-exposures die here — index.html has
 // zero inline handlers and every consumer imports these helpers directly
 // (verified: no productive reader of window.trapFocus et al. remains).
 import {
 	trapFocus,
-	releaseFocusTrap,
 	restoreFocus,
 	closeModalFromElement,
 	closeModal,
-	toggleDropdown,
 	setupDropdowns,
 	syncMenuConnectionState,
-	closeDropdown,
 } from './ui/modal-dropdown.js';
 // 24.14-02: shared render helpers + async dialogs live in ui/ (imported, no
 // second copy here); files.js imports the same modules directly.
@@ -84,7 +84,6 @@ import {
     DEFERRED_PARKING_KIND_LABELS as _DEFERRED_PARKING_KIND_LABELS,
     normalizeParkingKind as _normalizeParkingKind,
     renderPendingInboxEntries,
-    loadPendingInboxPanel,
     startInboxPolling,
     renderParkingEntry as _renderParkingEntry,
     setPendingShipmentsSummary as _setPendingShipmentsSummary,
@@ -97,8 +96,6 @@ import {
     loadParkingInTransitPanel,
     refreshPendingState,
     startParkingInTransitPolling,
-    openPendingPanel,
-    closePendingPanel,
     handlePendingPanelClose,
     openParkingPanel,
     matchShareToContact as _matchShareToContact,
@@ -120,7 +117,7 @@ import {
 import { currentProject, filesCurrentPath, setCurrentProject, setFilesCurrentPath, currentUser, serverMode, serverModeKnown, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentUser, setServerModeState, setServerModeKnownState, setLastContactsCache, setLastConnectionsCache } from './features/shell/app-state.js';
 import { setupFileExplorer, filesLoadDir } from './features/files/files.js';
 import { initFilesActions } from './features/files/files-actions.js';
-import { initSyncActions, loadIncomingShares, acceptShare, rejectShare, pollAcceptPullProgress, resolveOwnerConflict, changeRemoteLocation, downloadIncoming, removeRemoteProject, showAcceptShareModal } from './features/sync/sync-actions.js';
+import { initSyncActions, initConflictModalDelegation, loadIncomingShares, acceptShare, rejectShare, pollAcceptPullProgress, resolveOwnerConflict, changeRemoteLocation, downloadIncoming, removeRemoteProject, showAcceptShareModal } from './features/sync/sync-actions.js';
 import { initMembersTrash } from './features/sync/members-trash.js';
 import { initServerActions } from './features/server/server-actions.js';
 import { initUiMiscActions, loadIdentityCard, loadAcercaDe, mountAppExtensionRulesSetting } from './features/ui/ui-misc-actions.js';
@@ -157,10 +154,7 @@ import { initNetworkActions } from './features/network/network-actions.js';
 // it lives only in the module (INV-18).
 import {
     bindDialogClose,
-    toggleMobileUserMenu,
-    closeMobileUserMenu,
     showProfileModal,
-    showCreateProjectModal,
     markProjectStorageExists,
     showInviteToProjectModal,
     showServerShareModal,
@@ -188,9 +182,7 @@ import {
     updateServerModeUI,
     serverPanelForbidden,
     serverPanelAllowed,
-    loadServerDashboard,
     loadServerDataFolder,
-    renderConnectionBlocks,
     renderConnectionBlocksState,
 } from './features/server/server-dashboard.js';
 // 24.11-02: server mode plumbing + add-server-by-link live in
@@ -219,8 +211,6 @@ export { encodeBase64Url, decodeBase64Url };
 // it) have no wrapper and live only in the module (INV-18).
 import {
     updateProjectServerToggle,
-    revokeFromServer,
-    refreshOpenProjectServerToggles,
     toggleServerShareOptIn,
     generateServerShareLink,
     copyServerShareLink,
@@ -253,8 +243,6 @@ import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml } from './featu
 import { loadViews, bindActions } from './core/view-loader.js';
 
 
-let projects = [];
-let activityStaleTimer = null;
 // 23-Servidor: server mode tracking + the last painted project list live
 // in features/shell/app-state.js since 24.14-03 (live bindings imported
 // above). B7: el rol se resuelve una sola vez (syncServerMode). Mientras no
@@ -269,105 +257,11 @@ let activityStaleTimer = null;
 
 // 24.14-07: waitForBackendReady/updateSubsystemStatus (backoff 1/2/4/8s, cap 30s, deadline 60s) live in features/shell/backend-ready.js, imported above.
 
-// ===== 23.17-05: delegated data-action registry (generated from the former inline handlers) =====
-// Each entry is a named function; the attribute value only selects a key in a
-// Map. No attribute value is ever interpolated into code or HTML (T-23.17-07).
-function dispatchDomEvent(ev) {
-    const el = ev.target && ev.target.closest ? ev.target.closest('[data-action]') : null;
-    if (!el) return;
-    // Un checkbox o radio dispara `click` y `change` para UNA sola acción del
-    // usuario; despachar en ambos pedía confirmación dos veces (p. ej. al
-    // activar el modo servidor). `change` es el único despacho para estos
-    // controles; los botones siguen usando `click`.
-    if (ev.type === 'click' && el.matches && el.matches('input[type="checkbox"], input[type="radio"]')) return;
-    const fn = DOM_ACTIONS.get(el.dataset.action);
-    if (typeof fn === 'function') fn(ev);
-}
-const DOM_ACTIONS = new Map([
-    ["act_0", function invoke_toggleMobileUserMenu_0(ev) {
-        const _this = ev && ev.target;
-        toggleMobileUserMenu();
-    }],
-    ["act_3", function invoke_closeMobileUserMenu_3(ev) {
-        const _this = ev && ev.target;
-        closeMobileUserMenu();
-    }],
-    ["act_6", function invoke_toggleDropdown_6(ev) {
-        const _this = ev && ev.target;
-        toggleDropdown('new-project-dropdown');
-    }],
-    ["act_7", function invoke_closeDropdown_7(ev) {
-        const _this = ev && ev.target;
-        closeDropdown('new-project-dropdown');showCreateProjectModal();
-    }],
-    ["act_12", function invoke_openPendingPanel_12(ev) {
-        const _this = ev && ev.target;
-        openPendingPanel();
-    }],
-    ["act_17", function invoke_loadPendingInboxPanel_17(ev) {
-        const _this = ev && ev.target;
-        loadPendingInboxPanel();
-    }],
-    
-    
-    ["act_127", function invoke_closePendingPanel_127(ev) {
-        const _this = ev && ev.target;
-        closePendingPanel();
-    }],
-    ["act_128", function invoke_loadPendingShipments_128(ev) {
-        const _this = ev && ev.target;
-        loadPendingShipments();
-    }],
-    ["act_129", function invoke_onCancel_129(ev) {
-        const _this = ev && ev.target;
-        onCancel();
-    }],
-    ["act_130", function invoke_onKeepBoth_130(ev) {
-        const _this = ev && ev.target;
-        // 24.14-06 Task 2: conflict-modal.js is a separate entry bundle and
-        // no longer publishes window.on*; the shell crosses over the DOM
-        // bridge (names duplicated on purpose in conflict-modal.js), whose
-        // receiver runs its own onKeepBoth (resolve + close).
-        document.dispatchEvent(new CustomEvent('espejo:conflict-keep-both'));
-    }],
-    ["act_131", function invoke_onOverwrite_131(ev) {
-        const _this = ev && ev.target;
-        document.dispatchEvent(new CustomEvent('espejo:conflict-overwrite'));
-    }],
-    ["act_132", function invoke_closeChangesModal_132(ev) {
-        const _this = ev && ev.target;
-        closeChangesModal();
-    }],
-    // D-31: one delegated eye action reveals a credential in place. The value
-    // is never read or logged here — only the input's type and the button's
-    // accessible name change. act_131 is owned by the conflict modal and is
-    // deliberately not reused.
-    ["act_133", function invoke_revealCredential_133(ev) {
-        const _this = ev && ev.target;
-        const btn = _this && _this.closest ? _this.closest('[data-reveal-target]') : null;
-        if (!btn) return;
-        const field = document.getElementById(btn.dataset.revealTarget);
-        if (!field || (field.type !== 'password' && field.type !== 'text')) return;
-        const wasHidden = field.type === 'password';
-        field.type = wasHidden ? 'text' : 'password';
-        const label = wasHidden ? 'Ocultar' : 'Ver';
-        btn.setAttribute('aria-label', label);
-        btn.setAttribute('title', label);
-        btn.setAttribute('aria-pressed', wasHidden ? 'true' : 'false');
-    }],
-    
-    ["act_135", function invoke_this_135(ev) {
-        const _this = ev && ev.target;
-        _this.parentElement.remove();
-    }],
-]);
-
-// 24.6-02 membership resolution: two additive delegated actions reusing
-// `/api/projects/members`; no new route/screen. `include` = incluir membresía
-// (el cambio sigue pendiente); `exclude` = no incluir + rechazar con motivo.
-
-document.addEventListener("click", dispatchDomEvent);
-document.addEventListener("change", dispatchDomEvent);
+// 24.14-07: dispatchDomEvent lives in core/dom-helpers.js and the central
+// DOM_ACTIONS registry in features/shell/dom-actions.js (both imported
+// above). The shell keeps only the two delegated listeners here.
+document.addEventListener("click", (ev) => dispatchDomEvent(ev, DOM_ACTIONS));
+document.addEventListener("change", (ev) => dispatchDomEvent(ev, DOM_ACTIONS));
 // 24.14-02: the files domain registers its own delegated actions here (its
 // act_N keys left the central registry above; no central entries remain for it).
 initFilesActions();
@@ -392,30 +286,12 @@ initMembersTrash();
 // 24.14-05: the close guard installs its beforeunload/pagehide listeners
 // (idempotent; synchronous active-transfer abort on close).
 installCloseGuard();
-// 24.14-03 transitional bridges: the dashboard bodies in
-// projects-dashboard.js still call two shell-resident server loaders. They
-// cross through synchronous document CustomEvents (the shell answers in
-// this same dispatch); 24.14-06 moves the bodies and the bridges die.
-// The conexion loaders likewise stay in the shell until 24.14-04.
-document.addEventListener('espejo:load-server-dashboard', () => { loadServerDashboard(); });
-document.addEventListener('espejo:render-connection-blocks', (ev) => {
-    renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
-});
-// 24.14-04 transitional bridge: the dashboard poller (network-polling.js)
-// still needs loadIncomingShares, which stays shell-resident until the
-// shares domain moves (P6).
-// 24.14-04 transitional bridges: the contacts/users bodies in
-// users-contacts.js cross to still shell-resident loaders through
-// synchronous document CustomEvents; 24.14-06 moves the bodies and
-// the bridges die.
-document.addEventListener('espejo:load-dashboard', () => { loadDashboard().catch(() => {}); });
-document.addEventListener('espejo:revoke-from-server', async (ev) => {
-    const projectId = ev && ev.detail ? ev.detail.projectId : undefined;
-    if (!projectId) return;
-    await revokeFromServer(projectId);
-    try { await loadDashboard(); } catch (_) { /* best effort */ }
-});
-document.addEventListener('espejo:refresh-server-toggles', () => { try { refreshOpenProjectServerToggles(); } catch (e) { /* best effort */ } });
+// 24.14-07: server-domain bridges (espejo:load-server-dashboard /
+// espejo:render-connection-blocks / espejo:revoke-from-server /
+// espejo:refresh-server-toggles) are answered by initServerActions() in
+// features/server/server-actions.js, and espejo:load-dashboard by
+// initProjectsActions(). This multi-domain receiver (network + identity
+// card + contacts + incoming shares) stays shell-side by composition.
 document.addEventListener('espejo:load-connections-data', () => {
     loadNetwork();
     loadAcercaDe();
@@ -425,354 +301,22 @@ document.addEventListener('espejo:load-connections-data', () => {
 });
 // ===== end delegated data-action registry =====
 
-// ============ Tab System ============
-
-
-// 24.14-07: ARIA tablist keyboard nav is fused into the single boot listener below (arrow/Home/End preserved).
-
-
-
-        // (collaborator rows rendering moved with the body)
-        // (user rows, wiring, integrity and finalize tail moved with the body)
-
-
-// D-13/D-28: the hub is the only source of the capacity reason. It may arrive
-// in the data-folder payload or the decision matrix; the operator-only capacity
-// endpoint is never called from the client.
-
-
-// 23.17.1-05 (D-22/INV-11): action visibility now comes only from the backend.
-// The decision matrix requested with role=owner answers 403 unless the caller
-// really owns the project, so a response carrying project_id + role=owner is
-// the server's own verdict. No client-side ownership or role comparison is
-// used any more to show or hide an action button.
-
-// Explicit action -> capability map published by /api/sync/decision-matrix:
-// it lives with the projects domain in projects-dashboard.js since
-// 24.14-03. Only these actions carry an extra capability gate; the rest
-// rely on the owner-verified matrix response above.
-
-
-
-
-
-
-// D-24.9-01/08 (tracer): the cohesive inbox/parking block now lives in
-// features/sync/inbox-parking.js. app.js keeps only coordination: thin wrappers
-// that inject dependencies plus the window.* re-exposures below. There is no
-// second renderer, poller or event system left in app.js.
-
-
-// D-24.10-01 (tracer): project-tab management + navigation live in
-// features/ui/app-tabs.js. 24.14-03: the tab functions take no dependency
-// bag any more and read app-state.js live bindings directly; app.js imports
-// switchTab/loadTabs for the ARIA keyboard handler and startup only. No tab
-// logic remains here.
-
-
-
-
-
-
-
-
-// F-22.10-28: carga el detalle remoto desde GET /api/remote-projects (lista y
-// filtro por id remoto en cliente — el handler no expone GET por id). Jamas
-// toca /api/projects?id=.
-
-
-// 22.12-03 (D-11): la revision remota abre el MISMO sentenciador que el
-// owner, con rol colaborador. La matriz toma el project_id DEL PROPIETARIO
-// (rp.project_id), nunca el id de la fila remota: `project-remote-<id>`
-// nombra la pestana, no la matriz (regla de namespacing F-28 — resolver
-// contra la tabla local con el id remoto pintaria el proyecto equivocado).
-// Las columnas Propietario/Tu las adapta el modulo (changes.js, isOwner) y
-// el cierre hereda el repaint + auto-cierre con toast de D-15 sin codigo
-// extra aqui: todo vive en executeAction/closeChangesModal.
-
-// 22.8-04 (R9): el Sentenciador vive ahora dentro del modal definitivo
-// #changes-modal (index.html), no en una pestana ni en el overlay provisional
-// de 22.8-03. `panelContainer()` (changes.js) busca primero
-// `.tab-content.active #changes-container` y luego cae a un contenedor por
-// id — el modal trae el suyo, asi que el contrato del modulo no cambia.
-// El rol se deriva del proyecto activo (owner por owner_id) o se pasa explicito
-// desde la tarjeta del dashboard (las propias son 'owner'). Cerrar destruye el
-// estado del panel via destroyChangesPanel() para no colgar el proyecto previo.
-
-function closeChangesModal() {
-    const modal = document.getElementById('changes-modal');
-    if (!modal) return;
-    closeModalFromElement(modal);
-    // destroy() del modulo de cambios: resetea señales, cancela suscripciones
-    // y suelta el projectId — si se reabre con otro proyecto no queda estado
-    // del anterior (22.8-04 Task 1). 24.14-06 Task 2: cross-bundle via DOM
-    // event (espejo:destroy-changes), never a window global.
-    document.dispatchEvent(new CustomEvent('espejo:destroy-changes'));
-    // F-UAT-20 follow-up 2 (owner UAT 2026-10-13): closing the sentenciador
-    // is the "done reviewing" moment — repaint everything underneath so no
-    // stale pills/explorer survive it, whichever close path ran (Cerrar,
-    // auto-close on empty queue, ESC, backdrop). Best-effort by design:
-    // close must never fail because a refresh did.
-    try {
-        if (typeof loadDashboard === 'function') loadDashboard().catch(() => {});
-        if (typeof loadRemoteProjects === 'function') loadRemoteProjects().catch(() => {});
-        if (typeof filesLoadDir === 'function') filesLoadDir();
-    } catch (e) { console.error('closeChangesModal refresh failed:', e); }
-}
-
-// 22.11-05 (D-05): project-tab crown button. Opens the sentenciador and
-// injects the crown item on demand, firing elegir-colaborador -> confirmar ->
-// transferir through the existing transfer chain (verified backend contract:
-// owner-initiated, collaborator with rw only). Owner-only: the button itself
-// is hidden for collaborators.
-
-
-function setupNavigation() {
-    // No-op: tabs use onclick handlers in HTML
-}
-
-// ============ Server-validated path picker (22.11-01, D-09/D-10/D-12) ============
-// Syncthing-style text field for the create-project modal ONLY (full rollout
-// to the other location fields belongs to plan 05): plain input + native
-// datalist fed by GET /api/browse?current=, 180ms debounce with
-// AbortController aborting the previous flight, live existe/no-existe mark
-// beside the field. The server re-checks exists+isdir fail-closed on save —
-// the field value is never trusted.
-// D-24.10-05: showCreateProjectModal/setupProjectStoragePicker/
-
-
-// 22.11-05 (D-09/D-10/D-12 rollout): generic server-validated path picker —
-// plain text input + native datalist fed by GET /api/browse?current=, 180ms
-// debounce with AbortController aborting the previous flight, live
-// existe/no-existe mark beside the field. The server re-checks exists+isdir
-// fail-closed on save — the field value is never trusted. Relocation is the
-// exception: its destination does not exist yet (manual move after the app
-// closes), so allowMissing renders the mark informational and the save goes
-// through the relocate flag (containment still enforced server-side).
-
-
-
-
-
-
-
-
-// 24.14-02: formatBytes/renderEmptyState/renderSkeleton* live in ui/render-helpers.js (imported above).
-
-// Dashboard
-
-// 22.11-05 (D-16) is SUPERSEDED by F-UAT-02 (owner amendment 2026-10-12):
-// the hub no longer lives in the contact dropdown alone and there is no
-// separate Mis conexiones section — the per-contact connection cards are
-// MERGED into the Conexiones dashboard column next to the LAN peers
-// (buildConnectionsCards + bindConnectionsCards below).
-
-// F-UAT-02 (owner amendment 2026-10-12): no separate section — the
-// per-contact connection cards render INSIDE the Conexiones dashboard
-// column (loadDashboard assembles contacts + LAN peers). One card per
-// CONTACT (not per connection row): identity info (renderContactHub), the
-// projects shared with that contact in BOTH directions
-// (renderSharedProjects, which is what makes the view bilateral for
-// collaborators — F-UAT-03), and invite buttons for own projects where the
-// contact is not a member yet (same /api/projects/connections targets the
-// dropdown uses). Pending Accept/Reject rows live in the Conexiones column
-// (renderPendingSharesInConexiones); the retired config-card dropdown
-// (22.12-02 D-18) no longer hosts a per-contact copy.
-// 22.12-02 (D-17): `peersByDid` carries the LAN peers matched to these
-// contacts by DID — Compartir plus the En-la-red address live inside the
-// matching card, never as a second identity row.
-// 22.12-09: `peerByContactId` carries fallback matches against DID-less
-// contacts (IP bridge), looked up after the DID map.
-// 23.19-10 (Task 2): el desplegable de contacto permanece abierto tras una
-// recarga. El estado vive en localStorage y se restaura después de cada render.
-
-// Inline onclick only sees globals; app.js is an ES module, so publish it.
-
-
-
-// Bind Desvincularse + invite buttons on the freshly painted column.
-
-// Espera a que currentProject sea el proyecto pedido. Da techo: si la carga
-// falla, mejor devolver el control que dejar el botón colgado sin feedback.
-
-// 22.11-05 (D-16, F-22.11-03): add a LAN peer as contact. DID auto-cross
-// first (a contact with this DID may have appeared since the dashboard
-// painted); otherwise the shared DID-dialog path (crypto confirmation +
-// duplicate-merge, never hand-rolled here). The bare peer DID carries no
-// name, so the hostname suggests the display name and name-match stays a
-// fallback-only suggestion, never the key.
-
-
-// Projects
-//
-//(loadProjects() + renderProjects() se fueron con el refactor de navegacion a
-// tabs: apuntaban a #projects-grid, un id que index.html no monta desde que los
-// proyectos se pintan en #dash-projects (loadDashboard) y se abren como tabs
-// project-<id>. Como no les quedaba call site, eran una bomba de relojería: el
-// dia que algo los volviera a invocar, renderProjects() hacia grid.innerHTML
-// sobre null. El listado de proyectos vive en loadDashboard().)
-
-
-
-
-
-// G-22.12-3-6: clicking a remote project card opens Windows Explorer at the
-// remote project's local_path via the open-folder endpoint (server launches
-// explorer.exe). Replaces the redundant configuration tab.
-
-// 22.12-04 (D-03 retarget, T-22.12-11): loadIncomingCount + el intervalo
-// incomingCountPollInterval se jubilan — ningun `incoming-count-*` existe en
-// el arbol (medido: 0 nodos; el fetch solo alimentaba texto a getElementById
-// nulos) y el aviso de entrantes vive en pendingSharesStore (tarea 2). Se
-// borra la funcion entera en vez de dejar codigo muerto con llamadas vivas.
-
-// 22.12-03 (D-11): el panel Entrantes legacy del remoto se jubila — la
-// revision vive en el sentenciador (openRemoteChangesModal, rol colaborador).
-// Se conserva el flujo de decision (decide/download/conflict): solo cae el
-// panel inline (y desde 22.12-04 tambien el contador por proyecto).
-
-
-
-
-// 22.12-03 (D-11): renderIncoming retirado con el panel Entrantes legacy.
-// La revision remota vive en el sentenciador (rol colaborador). El flujo de
-// decision (decideIncoming/decideAllIncoming/downloadIncoming/showConflictModal)
-// sigue definido y expuesto: sus endpoints continuan vivos para la 22.12-04.
-
-
-// 22.8-03 R6: los miembros viven en la sidebar del proyecto, no en un modal.
-// Esta funcion pinta las mismas tres secciones que antes pintaba el modal
-// (miembros, invitaciones generadas, conexiones viables) dentro de
-// `#pd-members-<tabId>`. El render y sus handlers no cambian de clase, solo de
-// contenedor: permisos.spec.ts sigue anclando `.member-row` / `.member-folder`
-// con el markup escapado intacto.
-
-// Confirm revoke member with granular cleanup options (22-17)
-
-// Exclusiones permanentes (rechazo definitivo, D-03/D-06): lista en la
-// página del proyecto. Toda interpolación pasa por escapeHtml — el motivo y
-// la ruta son texto influido por colaboradores, nunca se concatenan crudo.
-// 22.11-05 (D-06): Exclusiones lives in its own toolbar window
-// (#exclusions-modal), never as an inline tab section. The list paints on
-// demand when the window opens; closing goes through closeModal, which
-// returns focus to the trigger via dataset.triggerId.
-
-
-
-// 22.11-05 (D-06): Papelera lives in its own toolbar window (#trash-modal),
-// never as an inline tab section (the per-tab toggle is gone with it).
-
-
-
-
-// El hub "Conexiones viables" invita a un usuario que YA existe en esta
-// instancia: el modal se abre con el usuario preseleccionado y al aceptar se
-// añade como miembro directamente (no hay token que copiar — la cuenta ya es
-// local, R22-07).
-// 22.12-02 (D-07): the known person's DID for the invite in flight —
-// carried on the members/invites POSTs so the backend matches by DID
-// first. Set by openInviteKnownMember, cleared by resetInviteKnownMember.
-// 22.12-07 (G-22.12-1-4 part 4a): the card's cross-machine dial address
-// (LAN peer matched by DID in openGeneralInvite). Null = same-instance
-// historical path. Set by openInviteKnownMember, cleared by reset.
-// 22.12-15 (G-22.12-2-6): the contact's bound server_url (LAN host source
-// for the IP fallback). Stored alongside _invitePeer so inviteToProject can
-// re-resolve against a fresh peers feed at submit time.
-
-
-
-// 22.12-02 (D-08): the card invite is a general person-invite — the project
-// is chosen AFTER in a picker with no default selection, so the flow never
-// implies the not-yet-shared project (F-UAT-23). The picker's Continuar
-// reuses the existing project-tab + member/invite modal path verbatim.
-// D-23.5-08: contact IDs with an outgoing "Invitar" sent, so the invitador
-// sees "Solicitud enviada" instead of re-offering Invitar (and never an
-// Aceptar/Rechazar prompt for their own request).
-
-
-
-
-// D-23.5-08: persona↔persona contact invite. Resolves the destination
-// (LAN DID → fusion IP → server_url → tailcat_addr), POSTs
-// /api/network/share with project_id:0, and tells the truth when there is
-// no address (nothing sent, no local row, honest toast).
-
-
-
-
-// File Explorer
-// 24.14-02: file explorer bodies + templates live in features/files/files.js
-// (initFilesActions registers its delegated actions from the shell bootstrap
-// below). No files wrapper remains here (INV-18).
-
-
-
-
-
-
-
-
-
-
-
-
-// 22.10-03 (F-13/F-14, D-09..D-12): pending-shares store — the single source
-// of pending-invitation truth (singleton imported from
-// features/sync/shares-store.js; 22.12-04 gates setShares on deep change so
-// identical polls publish nothing and the Conexiones block never flickers).
-// The old hash anti-flicker stays retired: no double source of pending truth.
-
-// Last /api/contacts payload + last /api/projects/connections rows by
-// user_id live in features/shell/app-state.js since 24.14-03 (live
-// bindings above); loadContacts refreshes them on every paint through the
-// setters.
-
-// D-24.9-01/08: pending-share renderers live in inbox-parking.js; app.js keeps
-// the store subscription and the dependency injection (serverMode and the
-// contacts cache are app-owned, so they travel in the bag at call time).
+// 24.14-07: tab system lives in features/ui/app-tabs.js (switchTab/loadTabs
+// imported above); the fused ARIA keyboard listener is at the top of the
+// single boot listener below.
+
+// 24.14-07: closeChangesModal lives in features/shell/changes-close.js
+// (imported above). setupNavigation was a literal no-op body; deleted
+// with its single boot call (zero behavior change).
+
+
+// 24.14-07: path-picker / file-explorer / dashboard section tombstones
+// retired; bodies live in features/files, features/ui/app-tabs.js and
+// ui/render-helpers.js (imported above). The pending-shares subscription
+// below stays in the shell (store coordination).
 
 pendingSharesStore.subscribe((p) => _renderPendingSharesInConexiones(p));
 pendingSharesStore.subscribe((p) => _renderPendingProjectShares(p));
-
-// Incoming LAN shares (22.10-03: the poll is kept, the passive list retired)
-// 23.9: the poll also carries this node's outgoing contact requests. When one
-// stops being pending the peer answered, so the agenda and the dashboard are
-// repainted here — the requester never needs an F5.
-
-
-
-// 23-Servidor: Servidor mode polling removed (gap closure 23-05)
-// Server management now happens in the Dashboard when server_mode=1
-// 22.12-04 (D-03 retarget, T-22.12-11): el intervalo de contadores de
-// entrantes se jubila — barria `[id^="incoming-count-"]` y esa familia de
-// nodos ya no existe en el arbol (0 nodos: cada tick era un no-op con coste
-// de query). El aviso de entrantes vive en pendingSharesStore (tarea 2) y el
-// dashboard repinta via startDashboardPolling. Se borran arranque y parada
-// en vez de dejar un intervalo muerto.
-
-// 22-23: Ping status polling for owner→collaborator notifications
-// Polls /api/projects/ping-status every 30s when a project tab is active
-
-
-
-
-// refreshProject reloads the current project's manifest and activity,
-// pulling any incoming changes from the owner.
-
-// 22.11-05 (D-07): Pendientes deleted — the pd-btn-pending button, the
-// pending-modal, showPendingPanel, reviewChanges, decideChange,
-// togglePermanentRefusalReason and refreshPendingCount are gone. The
-// sentenciador (changes modal) absorbs the surface: conflict resolution stays
-// in showOwnerConflictModal/resolveOwnerConflict, review/decide ride
-// the matrix allowed_actions through executeAction.
-
-// Persistent resources
-
-// 22-05: one clear label (the form) and one clear confirmation message —
-// no second confirmation step. The confirmation states what will happen:
-// the content arrives automatically, without a per-file review (22-14:
-// auto-sync is always on for persistent resources, no checkbox).
-
 
 // Init
 window.addEventListener('error', (e) => {
@@ -826,7 +370,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     if (!checkAuth()) return;
-    setupNavigation();
     setupDropdowns();
     setupFileExplorer();
 
@@ -867,79 +410,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     initConflictModalDelegation();
 });
 
-// Event delegation for conflict modal buttons (data-action attributes)
-function initConflictModalDelegation() {
-    document.addEventListener('click', async (e) => {
-        const target = e.target;
-        const action = target.dataset.action;
-        if (!action) return;
-
-        const overlay = target.closest('.conflict-modal-overlay');
-        if (!overlay) return;
-
-        const changeId = parseInt(target.dataset.changeId || '0');
-        const projectId = parseInt(target.dataset.projectId || '0');
-
-        const originalText = target.textContent;
-        target.textContent = 'Procesando...';
-        target.disabled = true;
-
-        try {
-            if (action === 'cancel') {
-                // Just close the modal
-                releaseFocusTrap(overlay);
-                overlay.remove();
-                return;
-            }
-
-            let endpoint;
-            let body;
-
-            if (overlay.querySelector('#conflict-modal-title')) {
-                // Collaborator conflict modal
-                endpoint = '/api/remote-projects/incoming/decide';
-                body = { id: changeId, decision: 'accept', conflict_resolution: action };
-            } else if (overlay.querySelector('#owner-conflict-title')) {
-                // F-UAT-01: owner-modal actions (mine/theirs/merged) belong to
-                // POST /api/sync/resolve — resolveOwnerConflict builds exactly
-                // that payload (incl. merged_content for 'merged').
-                // /api/sync/decide only accepts approve|reject on applied
-                // changes, so this branch always 400'd before.
-                await resolveOwnerConflict(changeId, projectId, action, target);
-                return;
-            } else {
-                return;
-            }
-
-            const resp = await apiRaw(endpoint, {
-                method: 'POST',
-                body: JSON.stringify(body),
-            });
-
-            if (resp.ok) {
-                const data = await resp.json().catch(() => ({}));
-                showToast(data.message || 'Conflicto resuelto', 'success');
-                releaseFocusTrap(overlay);
-                overlay.remove();
-                await loadRemoteProjects();
-                await loadDashboard();
-            } else {
-                const err = await resp.json().catch(() => ({}));
-                showToast('Error: ' + (err.error || resp.status), 'error');
-            }
-        } catch (err) {
-            showToast('Error de conexión: ' + err.message, 'error');
-        } finally {
-            target.textContent = originalText;
-            target.disabled = false;
-        }
-    });
-}
-
-// 23.17.1-07 (E-3) / Nyquist GAP-01: copyToClipboard is now imported from
-// core/clipboard.js — the one copier for both this bundle and the feature
-// modules. No local copy, no execCommand fallback that could lie about a copy.
-
+// 24.14-07: initConflictModalDelegation lives in features/sync/sync-actions.js (imported above).
 
 
 // 24.14-07: toast bridge by DOM (24.14-06 left the window pair for here).
@@ -971,7 +442,6 @@ document.addEventListener('espejo:refresh-surfaces', async (ev) => {
         }
     } catch (e) { console.error('post-action refresh failed:', e); }
 });
-// 24.14-06 Task 3: inbox/parking and sync-actions share exposures deleted
-// with the block above. index.html has zero inline handlers; the pending
-// panel buttons resolve through DOM_ACTIONS act_12/17/127/128 and the
-// sync-actions registrations to the same imported bodies.
+// 24.14-07: pending panel buttons resolve through the dom-actions.js
+// registry (act_12/17/127/128) and the sync-actions registrations to
+// the same imported bodies; no window surface remains.

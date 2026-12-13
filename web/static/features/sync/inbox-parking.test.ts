@@ -480,26 +480,31 @@ describe('D-24.12 migration gate (blocks 1-2)', () => {
         // and never re-exposed on window. Behavior (polling, rendering,
         // cancel) is pinned by the functional suites above and in
         // transfer-actions.test.ts — destinations only changed here.
+        // 24.14-07: the central DOM_ACTIONS registry (which imported the
+        // pending-panel bodies for act_12/17/127/128) moved from app.js to
+        // features/shell/dom-actions.js; pin reads shell + registry there.
+        const domActions = readFileSync(resolve(root, 'web/static/features/shell/dom-actions.js'), 'utf8');
+        const shell = app + '\n' + domActions;
         const names = [
             'renderPendingInboxEntries', 'loadPendingInboxPanel', 'startInboxPolling',
             'loadParkingInTransitPanel', 'startParkingInTransitPolling', 'loadPendingShipments',
             'openPendingPanel', 'closePendingPanel', 'openParkingPanel', 'cancelParkingEntry',
         ];
         for (const name of names) {
-            expect(app).not.toContain(`window.${name} = ${name};`);
-            expect(app).toContain(name);
+            expect(shell).not.toContain(`window.${name} = ${name};`);
+            expect(shell).toContain(name);
             const owner = name === 'cancelParkingEntry' ? transferActions : inboxParking;
             expect(owner).toContain(`function ${name}`);
         }
         // The pending-panel buttons resolve through the shell registry to
         // the same imported bodies (act_12/17/127/128), not window globals.
         for (const act of ['act_12', 'act_17', 'act_127', 'act_128']) {
-            expect(app).toContain(`["${act}"`);
+            expect(shell).toContain(`["${act}"`);
         }
-        expect(app).toContain('openPendingPanel();');
-        expect(app).toContain('loadPendingInboxPanel();');
-        expect(app).toContain('closePendingPanel();');
-        expect(app).toContain('loadPendingShipments();');
+        expect(shell).toContain('openPendingPanel();');
+        expect(shell).toContain('loadPendingInboxPanel();');
+        expect(shell).toContain('closePendingPanel();');
+        expect(shell).toContain('loadPendingShipments();');
     });
 
     it('no tabsDeps bag: dashboard branch uses the zero-arg inboxDeps adapter', () => {

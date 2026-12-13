@@ -982,3 +982,73 @@ export async function rejectShare(id) {
 // feed de actividad muestra la acción real del backend; los estados canónicos
 // viven solo en `CHANGE_STATE_LABELS` (parking-view.js).
 
+// 24.14-07: conflict-modal click delegation moved verbatim from app.js
+// (boot step 13 calls this import at the same point, same order).
+// Event delegation for conflict modal buttons (data-action attributes)
+export function initConflictModalDelegation() {
+    document.addEventListener('click', async (e) => {
+        const target = e.target;
+        const action = target.dataset.action;
+        if (!action) return;
+
+        const overlay = target.closest('.conflict-modal-overlay');
+        if (!overlay) return;
+
+        const changeId = parseInt(target.dataset.changeId || '0');
+        const projectId = parseInt(target.dataset.projectId || '0');
+
+        const originalText = target.textContent;
+        target.textContent = 'Procesando...';
+        target.disabled = true;
+
+        try {
+            if (action === 'cancel') {
+                // Just close the modal
+                releaseFocusTrap(overlay);
+                overlay.remove();
+                return;
+            }
+
+            let endpoint;
+            let body;
+
+            if (overlay.querySelector('#conflict-modal-title')) {
+                // Collaborator conflict modal
+                endpoint = '/api/remote-projects/incoming/decide';
+                body = { id: changeId, decision: 'accept', conflict_resolution: action };
+            } else if (overlay.querySelector('#owner-conflict-title')) {
+                // F-UAT-01: owner-modal actions (mine/theirs/merged) belong to
+                // POST /api/sync/resolve — resolveOwnerConflict builds exactly
+                // that payload (incl. merged_content for 'merged').
+                // /api/sync/decide only accepts approve|reject on applied
+                // changes, so this branch always 400'd before.
+                await resolveOwnerConflict(changeId, projectId, action, target);
+                return;
+            } else {
+                return;
+            }
+
+            const resp = await apiRaw(endpoint, {
+                method: 'POST',
+                body: JSON.stringify(body),
+            });
+
+            if (resp.ok) {
+                const data = await resp.json().catch(() => ({}));
+                showToast(data.message || 'Conflicto resuelto', 'success');
+                releaseFocusTrap(overlay);
+                overlay.remove();
+                await loadRemoteProjects();
+                await loadDashboard();
+            } else {
+                const err = await resp.json().catch(() => ({}));
+                showToast('Error: ' + (err.error || resp.status), 'error');
+            }
+        } catch (err) {
+            showToast('Error de conexión: ' + err.message, 'error');
+        } finally {
+            target.textContent = originalText;
+            target.disabled = false;
+        }
+    });
+}

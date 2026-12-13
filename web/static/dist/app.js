@@ -1,3 +1,55 @@
+// web/static/features/sync/shares-store.js
+function stableShareFields(s) {
+  const share = s || {};
+  return {
+    id: share.id,
+    status: share.status,
+    project_name: share.project_name || "",
+    from_name: share.from_name || "",
+    folder_path: share.folder_path || ""
+  };
+}
+function canonicalSharesKey(pending) {
+  const list = Array.isArray(pending) ? pending : [];
+  const rows = list.map(stableShareFields).sort((a, b) => {
+    const ai = Number(a.id);
+    const bi = Number(b.id);
+    if (!Number.isNaN(ai) && !Number.isNaN(bi)) return ai - bi;
+    return String(a.id) < String(b.id) ? -1 : 1;
+  });
+  return JSON.stringify(rows);
+}
+function sharesEqual(a, b) {
+  return canonicalSharesKey(a) === canonicalSharesKey(b);
+}
+var pendingSharesStore2 = {
+  state: [],
+  // pending shares from GET /api/network/shares
+  subscribers: [],
+  seenIds: /* @__PURE__ */ new Set(),
+  // share ids already notified (badge/toast fired)
+  primed: false,
+  // first poll is the baseline: no badge, no toast
+  _lastKey: null,
+  // canonical key of the last PUBLISHED payload
+  subscribe(fn) {
+    if (typeof fn === "function" && !this.subscribers.includes(fn)) this.subscribers.push(fn);
+  },
+  /**
+   * Publish only when the fetched state differs from the last published
+   * one. Returns true when subscribers ran, false when the poll was
+   * identical and correctly swallowed.
+   */
+  setShares(pending) {
+    const key = canonicalSharesKey(pending);
+    if (key === this._lastKey) return false;
+    this._lastKey = key;
+    this.state = pending || [];
+    this.subscribers.forEach((fn) => fn(this.state));
+    return true;
+  }
+};
+
 // web/static/core/api.ts
 var API_BASE = "/api";
 function isApiError(error) {
@@ -284,58 +336,6 @@ var gateApi = {
   setup: (data) => apiFetch("/gate/setup", { ...data, skipAuth: true }),
   validate: (data) => apiFetch("/gate/validate", { ...data, skipAuth: true }),
   lock: () => api.post("/gate/lock", {})
-};
-
-// web/static/features/sync/shares-store.js
-function stableShareFields(s) {
-  const share = s || {};
-  return {
-    id: share.id,
-    status: share.status,
-    project_name: share.project_name || "",
-    from_name: share.from_name || "",
-    folder_path: share.folder_path || ""
-  };
-}
-function canonicalSharesKey(pending) {
-  const list = Array.isArray(pending) ? pending : [];
-  const rows = list.map(stableShareFields).sort((a, b) => {
-    const ai = Number(a.id);
-    const bi = Number(b.id);
-    if (!Number.isNaN(ai) && !Number.isNaN(bi)) return ai - bi;
-    return String(a.id) < String(b.id) ? -1 : 1;
-  });
-  return JSON.stringify(rows);
-}
-function sharesEqual(a, b) {
-  return canonicalSharesKey(a) === canonicalSharesKey(b);
-}
-var pendingSharesStore2 = {
-  state: [],
-  // pending shares from GET /api/network/shares
-  subscribers: [],
-  seenIds: /* @__PURE__ */ new Set(),
-  // share ids already notified (badge/toast fired)
-  primed: false,
-  // first poll is the baseline: no badge, no toast
-  _lastKey: null,
-  // canonical key of the last PUBLISHED payload
-  subscribe(fn) {
-    if (typeof fn === "function" && !this.subscribers.includes(fn)) this.subscribers.push(fn);
-  },
-  /**
-   * Publish only when the fetched state differs from the last published
-   * one. Returns true when subscribers ran, false when the poll was
-   * identical and correctly swallowed.
-   */
-  setShares(pending) {
-    const key = canonicalSharesKey(pending);
-    if (key === this._lastKey) return false;
-    this._lastKey = key;
-    this.state = pending || [];
-    this.subscribers.forEach((fn) => fn(this.state));
-    return true;
-  }
 };
 
 // web/static/core/actions.js
@@ -1119,14 +1119,14 @@ function buildContactSharedModel(contact, shared) {
   const identity = contactIdentityKey(contact);
   const keyPrefix = identity || `contact:${contact.id}`;
   const seen2 = /* @__PURE__ */ new Set();
-  const projects2 = [];
+  const projects = [];
   const append = (list) => {
     (Array.isArray(list) ? list : []).forEach((p) => {
       if (!p) return;
       const key = `${p.id != null ? p.id : p.name}|${keyPrefix}`;
       if (seen2.has(key)) return;
       seen2.add(key);
-      projects2.push(p);
+      projects.push(p);
     });
   };
   append(shared && shared.their_projects_where_i_collaborate);
@@ -1135,9 +1135,9 @@ function buildContactSharedModel(contact, shared) {
     peerKey: keyPrefix,
     contactId: contact.id,
     displayName: displayContactName(contact),
-    hostedCount: projects2.length,
-    projects: projects2,
-    hasProjects: projects2.length > 0,
+    hostedCount: projects.length,
+    projects,
+    hasProjects: projects.length > 0,
     isServer: (contact.kind || "") === "server",
     isPending: false
   };
@@ -5602,6 +5602,58 @@ async function rejectShare(id) {
     showToast("Error de conexi\xF3n", "error");
   }
 }
+function initConflictModalDelegation() {
+  document.addEventListener("click", async (e) => {
+    const target = e.target;
+    const action = target.dataset.action;
+    if (!action) return;
+    const overlay = target.closest(".conflict-modal-overlay");
+    if (!overlay) return;
+    const changeId = parseInt(target.dataset.changeId || "0");
+    const projectId = parseInt(target.dataset.projectId || "0");
+    const originalText = target.textContent;
+    target.textContent = "Procesando...";
+    target.disabled = true;
+    try {
+      if (action === "cancel") {
+        releaseFocusTrap(overlay);
+        overlay.remove();
+        return;
+      }
+      let endpoint;
+      let body;
+      if (overlay.querySelector("#conflict-modal-title")) {
+        endpoint = "/api/remote-projects/incoming/decide";
+        body = { id: changeId, decision: "accept", conflict_resolution: action };
+      } else if (overlay.querySelector("#owner-conflict-title")) {
+        await resolveOwnerConflict(changeId, projectId, action, target);
+        return;
+      } else {
+        return;
+      }
+      const resp = await apiRaw(endpoint, {
+        method: "POST",
+        body: JSON.stringify(body)
+      });
+      if (resp.ok) {
+        const data = await resp.json().catch(() => ({}));
+        showToast(data.message || "Conflicto resuelto", "success");
+        releaseFocusTrap(overlay);
+        overlay.remove();
+        await loadRemoteProjects();
+        await loadDashboard();
+      } else {
+        const err = await resp.json().catch(() => ({}));
+        showToast("Error: " + (err.error || resp.status), "error");
+      }
+    } catch (err) {
+      showToast("Error de conexi\xF3n: " + err.message, "error");
+    } finally {
+      target.textContent = originalText;
+      target.disabled = false;
+    }
+  });
+}
 
 // web/static/features/network/share-card.js
 function pendingShareCardHtml(s, _legacyUnknownSender) {
@@ -6018,12 +6070,12 @@ function setPendingShipmentsSummary(entries) {
     toolbarText.appendChild(summary);
   }
   const rows = Array.isArray(entries) ? entries : [];
-  const projects2 = new Set(rows.map((e) => {
+  const projects = new Set(rows.map((e) => {
     if (!e) return null;
     const projectId = e.project_id !== void 0 ? e.project_id : e.ProjectID;
     return e.project_name || e.ProjectName || (projectId !== void 0 ? "Proyecto " + projectId : null);
   }).filter(Boolean));
-  summary.textContent = rows.length ? ` \xB7 ${rows.length} cambio(s) pendiente(s) en ${projects2.size} proyecto(s)` : "";
+  summary.textContent = rows.length ? ` \xB7 ${rows.length} cambio(s) pendiente(s) en ${projects.size} proyecto(s)` : "";
 }
 async function fetchPendingShipmentSource(url) {
   const resp = await apiRaw(url);
@@ -7163,8 +7215,33 @@ function initServerActions() {
     ["server-share-confirm", (ev) => {
       const el = actionEl2(ev);
       confirmSendToServer(parseInt(el && el.dataset ? el.dataset.projectId : "0", 10));
+    }],
+    ["projects-share-peer", (ev) => {
+      const el = actionEl2(ev);
+      if (el) showShareModal(el.dataset.peerIp || "", parseInt(el.dataset.peerPort || "0", 10) || 0, el.dataset.peerHost || "");
     }]
   ]));
+  document.addEventListener("espejo:load-server-dashboard", () => {
+    loadServerDashboard2();
+  });
+  document.addEventListener("espejo:render-connection-blocks", (ev) => {
+    renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
+  });
+  document.addEventListener("espejo:revoke-from-server", async (ev) => {
+    const projectId = ev && ev.detail ? ev.detail.projectId : void 0;
+    if (!projectId) return;
+    await revokeFromServer(projectId);
+    try {
+      await loadDashboard();
+    } catch (_) {
+    }
+  });
+  document.addEventListener("espejo:refresh-server-toggles", () => {
+    try {
+      refreshOpenProjectServerToggles();
+    } catch (e) {
+    }
+  });
 }
 var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking";
 async function pickDataFolder() {
@@ -10157,8 +10234,8 @@ async function loadDashboard() {
       // 22.11-05 (D-16): contacts for the LAN peer DID auto-cross below.
       apiRaw("/api/contacts")
     ]);
-    const projects2 = await projectsRes.json().catch(() => []) || [];
-    setDashboardProjectsCache(Array.isArray(projects2) ? projects2 : []);
+    const projects = await projectsRes.json().catch(() => []) || [];
+    setDashboardProjectsCache(Array.isArray(projects) ? projects : []);
     const peers = await peersRes.json().catch(() => []) || [];
     const activityData = await activityRes.json().catch(() => ({ activities: [], unread: 0 })) || {};
     const remoteProjects = await remoteProjectsRes.json().catch(() => []) || [];
@@ -10178,18 +10255,18 @@ async function loadDashboard() {
         greeting.textContent = name ? `Bienvenido, ${name}` : "Bienvenido";
       }
     }
-    const ownerProjectIdSet = new Set((projects2 || []).filter((p) => isOwnedByMe(p)).map((p) => p.id));
+    const ownerProjectIdSet = new Set((projects || []).filter((p) => isOwnedByMe(p)).map((p) => p.id));
     const remoteJoinedProjects = (remoteProjects || []).filter((rp) => !ownerProjectIdSet.has(rp.project_id));
-    const totalProjects = projects2.length + remoteJoinedProjects.length;
+    const totalProjects = projects.length + remoteJoinedProjects.length;
     document.getElementById("stat-projects").textContent = totalProjects;
     document.getElementById("stat-peers").textContent = peers.length;
     updateActivityBadge(activityData.unread || 0);
     const projContainer = document.getElementById("dash-projects");
     const projectDetails = captureDashboardDetails(projContainer);
-    if (projects2.length === 0 && remoteJoinedProjects.length === 0) {
+    if (projects.length === 0 && remoteJoinedProjects.length === 0) {
       projContainer.innerHTML = renderEmptyState({ message: "Sin proyectos todav\xEDa", hint: "Crea un proyecto local o \xFAnete a uno remoto con un token de invitaci\xF3n.", action: { variant: "primary", onclick: "showCreateProjectModal()", text: "Nuevo proyecto" } });
     } else {
-      const ownProjectsHtml = projects2.map((p) => {
+      const ownProjectsHtml = projects.map((p) => {
         const date = new Date(p.created_at).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
         const pendingCount = p.pending_count || 0;
         const isLocked = p.locked_until_synced || p.LockedUntilSynced;
@@ -10293,7 +10370,6 @@ async function loadDashboard() {
     } else {
       peersHtml = unmatchedPeers.map((p) => {
         const lastSeen = new Date(p.last_seen).toLocaleTimeString("es-ES");
-        const host = (p.hostname || p.ip).replace(/'/g, "\\'");
         const peerDid = p.did || "";
         const knownContact = (peerContacts || []).find((c) => lanPeerFusesIntoContact(p, c)) || null;
         const peerAction = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
@@ -10311,7 +10387,7 @@ async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" onclick="showShareModal('${p.ip}', ${p.port || 0}, '${host}')" title="Compartir proyecto con este PC" aria-label="Compartir proyecto">\u2709</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="Compartir proyecto con este PC" aria-label="Compartir proyecto">\u2709</button>
                             ${peerActionBtn}
                         </div>
                     </div>
@@ -11428,8 +11504,8 @@ async function openGeneralInvite(contactId) {
     sel.appendChild(placeholder);
     try {
       const resp = await apiRaw("/api/projects");
-      const projects2 = resp.ok ? await resp.json().catch(() => []) : [];
-      (projects2 || []).forEach((p) => {
+      const projects = resp.ok ? await resp.json().catch(() => []) : [];
+      (projects || []).forEach((p) => {
         const opt = document.createElement("option");
         opt.value = String(p.id);
         opt.textContent = p.name || "Proyecto " + p.id;
@@ -12834,8 +12910,8 @@ function safeProjectName(raw, rpId) {
   last = last.trim();
   return last || fallback;
 }
-function findProject(rpKey, projects2) {
-  const list = Array.isArray(projects2) ? projects2 : [];
+function findProject(rpKey, projects) {
+  const list = Array.isArray(projects) ? projects : [];
   for (const p of list) {
     if (!p) continue;
     if (String(p.id) === rpKey) return p;
@@ -12843,8 +12919,8 @@ function findProject(rpKey, projects2) {
   }
   return null;
 }
-function projectNameFor(rpKey, projects2) {
-  const p = findProject(rpKey, projects2);
+function projectNameFor(rpKey, projects) {
+  const p = findProject(rpKey, projects);
   if (!p) return "Proyecto " + rpKey;
   return safeProjectName(p.project_name || p.name, rpKey);
 }
@@ -13213,7 +13289,7 @@ function latestFailureAnyPhase(activity) {
   if (!failed) return null;
   return { failed, cause: shortCause(detailsText(failed)) };
 }
-function buildTransferRows(state, projects2, activity, dismissedSet) {
+function buildTransferRows(state, projects, activity, dismissedSet) {
   const source = state && typeof state === "object" ? state : {};
   const rows = [];
   const hidden = dismissedSet === void 0 ? dismissed : dismissedSet;
@@ -13234,7 +13310,7 @@ function buildTransferRows(state, projects2, activity, dismissedSet) {
     const bytes = toFiniteNumber(st.bytes);
     const total = toFiniteNumber(st.total);
     const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
-    const name = st.project_name || projectNameFor(parsed.rpId, projects2) || "";
+    const name = st.project_name || projectNameFor(parsed.rpId, projects) || "";
     const scopedActivity = activityForRp(activity, parsed.rpId, name);
     const actionResult = st.actionResult || st.action_result || null;
     const resolved = resolveRowStatus(st, scopedActivity, actionResult);
@@ -13409,8 +13485,8 @@ function _resetTransferPanelForTests() {
 }
 
 // web/static/features/sync/transfer-panel-actions.js
-function setTransferProjectsCache(projects2) {
-  transferProjectsCache = Array.isArray(projects2) ? projects2 : [];
+function setTransferProjectsCache(projects) {
+  transferProjectsCache = Array.isArray(projects) ? projects : [];
 }
 async function queryTransferStatus(kind, id) {
   try {
@@ -14109,10 +14185,10 @@ async function seedTransferPollingFromRemoteProjects() {
     const resp = await apiRaw("/api/remote-projects");
     if (!resp.ok) return;
     const remoteProjects = await resp.json();
-    const projects2 = Array.isArray(remoteProjects) ? remoteProjects : [];
-    transferProjectsCache = projects2;
+    const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
+    transferProjectsCache = projects;
     const knownIds = /* @__PURE__ */ new Set();
-    for (const project of projects2) {
+    for (const project of projects) {
       if (!project) continue;
       const rawId = project.id ?? project.project_id;
       if (rawId == null || rawId === "") continue;
@@ -14839,6 +14915,106 @@ function updateSubsystemStatus(key, ready) {
   }
 }
 
+// web/static/core/dom-helpers.js
+function dispatchDomEvent(ev, actions) {
+  const el = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
+  if (!el) return;
+  if (ev.type === "click" && el.matches && el.matches('input[type="checkbox"], input[type="radio"]')) return;
+  const fn = actions.get(el.dataset.action);
+  if (typeof fn === "function") fn(ev);
+}
+
+// web/static/features/shell/changes-close.js
+function closeChangesModal() {
+  const modal = document.getElementById("changes-modal");
+  if (!modal) return;
+  closeModalFromElement(modal);
+  document.dispatchEvent(new CustomEvent("espejo:destroy-changes"));
+  try {
+    if (typeof loadDashboard === "function") loadDashboard().catch(() => {
+    });
+    if (typeof loadRemoteProjects === "function") loadRemoteProjects().catch(() => {
+    });
+    if (typeof filesLoadDir === "function") filesLoadDir();
+  } catch (e) {
+    console.error("closeChangesModal refresh failed:", e);
+  }
+}
+
+// web/static/features/shell/dom-actions.js
+var DOM_ACTIONS = /* @__PURE__ */ new Map([
+  ["act_0", function invoke_toggleMobileUserMenu_0(ev) {
+    const _this = ev && ev.target;
+    toggleMobileUserMenu();
+  }],
+  ["act_3", function invoke_closeMobileUserMenu_3(ev) {
+    const _this = ev && ev.target;
+    closeMobileUserMenu();
+  }],
+  ["act_6", function invoke_toggleDropdown_6(ev) {
+    const _this = ev && ev.target;
+    toggleDropdown("new-project-dropdown");
+  }],
+  ["act_7", function invoke_closeDropdown_7(ev) {
+    const _this = ev && ev.target;
+    closeDropdown("new-project-dropdown");
+    showCreateProjectModal();
+  }],
+  ["act_12", function invoke_openPendingPanel_12(ev) {
+    const _this = ev && ev.target;
+    openPendingPanel();
+  }],
+  ["act_17", function invoke_loadPendingInboxPanel_17(ev) {
+    const _this = ev && ev.target;
+    loadPendingInboxPanel();
+  }],
+  ["act_127", function invoke_closePendingPanel_127(ev) {
+    const _this = ev && ev.target;
+    closePendingPanel();
+  }],
+  ["act_128", function invoke_loadPendingShipments_128(ev) {
+    const _this = ev && ev.target;
+    loadPendingShipments();
+  }],
+  ["act_129", function invoke_onCancel_129(ev) {
+    const _this = ev && ev.target;
+    onCancel();
+  }],
+  ["act_130", function invoke_onKeepBoth_130(ev) {
+    const _this = ev && ev.target;
+    document.dispatchEvent(new CustomEvent("espejo:conflict-keep-both"));
+  }],
+  ["act_131", function invoke_onOverwrite_131(ev) {
+    const _this = ev && ev.target;
+    document.dispatchEvent(new CustomEvent("espejo:conflict-overwrite"));
+  }],
+  ["act_132", function invoke_closeChangesModal_132(ev) {
+    const _this = ev && ev.target;
+    closeChangesModal();
+  }],
+  // D-31: one delegated eye action reveals a credential in place. The value
+  // is never read or logged here — only the input's type and the button's
+  // accessible name change. act_131 is owned by the conflict modal and is
+  // deliberately not reused.
+  ["act_133", function invoke_revealCredential_133(ev) {
+    const _this = ev && ev.target;
+    const btn = _this && _this.closest ? _this.closest("[data-reveal-target]") : null;
+    if (!btn) return;
+    const field = document.getElementById(btn.dataset.revealTarget);
+    if (!field || field.type !== "password" && field.type !== "text") return;
+    const wasHidden = field.type === "password";
+    field.type = wasHidden ? "text" : "password";
+    const label = wasHidden ? "Ocultar" : "Ver";
+    btn.setAttribute("aria-label", label);
+    btn.setAttribute("title", label);
+    btn.setAttribute("aria-pressed", wasHidden ? "true" : "false");
+  }],
+  ["act_135", function invoke_this_135(ev) {
+    const _this = ev && ev.target;
+    _this.parentElement.remove();
+  }]
+]);
+
 // web/static/features/files/files-actions.js
 var extraBindersStarted = false;
 function actionEl4(ev) {
@@ -15092,6 +15268,10 @@ function initProjectsActions() {
       if (el && id) purgeTrashItem(id);
     }]
   ]));
+  document.addEventListener("espejo:load-dashboard", () => {
+    loadDashboard().catch(() => {
+    });
+  });
   if (bulkSearchStarted) return;
   bulkSearchStarted = true;
   document.addEventListener("input", (ev) => {
@@ -15949,89 +16129,8 @@ async function loadViews() {
 }
 
 // web/static/app.js
-var projects = [];
-var activityStaleTimer = null;
-function dispatchDomEvent(ev) {
-  const el = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
-  if (!el) return;
-  if (ev.type === "click" && el.matches && el.matches('input[type="checkbox"], input[type="radio"]')) return;
-  const fn = DOM_ACTIONS.get(el.dataset.action);
-  if (typeof fn === "function") fn(ev);
-}
-var DOM_ACTIONS = /* @__PURE__ */ new Map([
-  ["act_0", function invoke_toggleMobileUserMenu_0(ev) {
-    const _this = ev && ev.target;
-    toggleMobileUserMenu();
-  }],
-  ["act_3", function invoke_closeMobileUserMenu_3(ev) {
-    const _this = ev && ev.target;
-    closeMobileUserMenu();
-  }],
-  ["act_6", function invoke_toggleDropdown_6(ev) {
-    const _this = ev && ev.target;
-    toggleDropdown("new-project-dropdown");
-  }],
-  ["act_7", function invoke_closeDropdown_7(ev) {
-    const _this = ev && ev.target;
-    closeDropdown("new-project-dropdown");
-    showCreateProjectModal();
-  }],
-  ["act_12", function invoke_openPendingPanel_12(ev) {
-    const _this = ev && ev.target;
-    openPendingPanel();
-  }],
-  ["act_17", function invoke_loadPendingInboxPanel_17(ev) {
-    const _this = ev && ev.target;
-    loadPendingInboxPanel();
-  }],
-  ["act_127", function invoke_closePendingPanel_127(ev) {
-    const _this = ev && ev.target;
-    closePendingPanel();
-  }],
-  ["act_128", function invoke_loadPendingShipments_128(ev) {
-    const _this = ev && ev.target;
-    loadPendingShipments();
-  }],
-  ["act_129", function invoke_onCancel_129(ev) {
-    const _this = ev && ev.target;
-    onCancel();
-  }],
-  ["act_130", function invoke_onKeepBoth_130(ev) {
-    const _this = ev && ev.target;
-    document.dispatchEvent(new CustomEvent("espejo:conflict-keep-both"));
-  }],
-  ["act_131", function invoke_onOverwrite_131(ev) {
-    const _this = ev && ev.target;
-    document.dispatchEvent(new CustomEvent("espejo:conflict-overwrite"));
-  }],
-  ["act_132", function invoke_closeChangesModal_132(ev) {
-    const _this = ev && ev.target;
-    closeChangesModal();
-  }],
-  // D-31: one delegated eye action reveals a credential in place. The value
-  // is never read or logged here — only the input's type and the button's
-  // accessible name change. act_131 is owned by the conflict modal and is
-  // deliberately not reused.
-  ["act_133", function invoke_revealCredential_133(ev) {
-    const _this = ev && ev.target;
-    const btn = _this && _this.closest ? _this.closest("[data-reveal-target]") : null;
-    if (!btn) return;
-    const field = document.getElementById(btn.dataset.revealTarget);
-    if (!field || field.type !== "password" && field.type !== "text") return;
-    const wasHidden = field.type === "password";
-    field.type = wasHidden ? "text" : "password";
-    const label = wasHidden ? "Ocultar" : "Ver";
-    btn.setAttribute("aria-label", label);
-    btn.setAttribute("title", label);
-    btn.setAttribute("aria-pressed", wasHidden ? "true" : "false");
-  }],
-  ["act_135", function invoke_this_135(ev) {
-    const _this = ev && ev.target;
-    _this.parentElement.remove();
-  }]
-]);
-document.addEventListener("click", dispatchDomEvent);
-document.addEventListener("change", dispatchDomEvent);
+document.addEventListener("click", (ev) => dispatchDomEvent(ev, DOM_ACTIONS));
+document.addEventListener("change", (ev) => dispatchDomEvent(ev, DOM_ACTIONS));
 initFilesActions();
 initProjectsActions();
 initNetworkActions();
@@ -16042,31 +16141,6 @@ initServerActions();
 initUiMiscActions();
 initMembersTrash();
 installCloseGuard();
-document.addEventListener("espejo:load-server-dashboard", () => {
-  loadServerDashboard2();
-});
-document.addEventListener("espejo:render-connection-blocks", (ev) => {
-  renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
-});
-document.addEventListener("espejo:load-dashboard", () => {
-  loadDashboard().catch(() => {
-  });
-});
-document.addEventListener("espejo:revoke-from-server", async (ev) => {
-  const projectId = ev && ev.detail ? ev.detail.projectId : void 0;
-  if (!projectId) return;
-  await revokeFromServer(projectId);
-  try {
-    await loadDashboard();
-  } catch (_) {
-  }
-});
-document.addEventListener("espejo:refresh-server-toggles", () => {
-  try {
-    refreshOpenProjectServerToggles();
-  } catch (e) {
-  }
-});
 document.addEventListener("espejo:load-connections-data", () => {
   loadNetwork();
   loadAcercaDe();
@@ -16075,23 +16149,6 @@ document.addEventListener("espejo:load-connections-data", () => {
   loadIncomingShares2().catch(() => {
   });
 });
-function closeChangesModal() {
-  const modal = document.getElementById("changes-modal");
-  if (!modal) return;
-  closeModalFromElement(modal);
-  document.dispatchEvent(new CustomEvent("espejo:destroy-changes"));
-  try {
-    if (typeof loadDashboard === "function") loadDashboard().catch(() => {
-    });
-    if (typeof loadRemoteProjects === "function") loadRemoteProjects().catch(() => {
-    });
-    if (typeof filesLoadDir === "function") filesLoadDir();
-  } catch (e) {
-    console.error("closeChangesModal refresh failed:", e);
-  }
-}
-function setupNavigation() {
-}
 pendingSharesStore2.subscribe((p) => renderPendingSharesInConexiones2(p));
 pendingSharesStore2.subscribe((p) => renderPendingProjectShares2(p));
 window.addEventListener("error", (e) => {
@@ -16135,7 +16192,6 @@ document.addEventListener("DOMContentLoaded", async () => {
     return;
   }
   if (!checkAuth()) return;
-  setupNavigation();
   setupDropdowns();
   setupFileExplorer();
   await loadViews();
@@ -16154,58 +16210,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   startDashboardPolling();
   initConflictModalDelegation();
 });
-function initConflictModalDelegation() {
-  document.addEventListener("click", async (e) => {
-    const target = e.target;
-    const action = target.dataset.action;
-    if (!action) return;
-    const overlay = target.closest(".conflict-modal-overlay");
-    if (!overlay) return;
-    const changeId = parseInt(target.dataset.changeId || "0");
-    const projectId = parseInt(target.dataset.projectId || "0");
-    const originalText = target.textContent;
-    target.textContent = "Procesando...";
-    target.disabled = true;
-    try {
-      if (action === "cancel") {
-        releaseFocusTrap(overlay);
-        overlay.remove();
-        return;
-      }
-      let endpoint;
-      let body;
-      if (overlay.querySelector("#conflict-modal-title")) {
-        endpoint = "/api/remote-projects/incoming/decide";
-        body = { id: changeId, decision: "accept", conflict_resolution: action };
-      } else if (overlay.querySelector("#owner-conflict-title")) {
-        await resolveOwnerConflict(changeId, projectId, action, target);
-        return;
-      } else {
-        return;
-      }
-      const resp = await apiRaw(endpoint, {
-        method: "POST",
-        body: JSON.stringify(body)
-      });
-      if (resp.ok) {
-        const data = await resp.json().catch(() => ({}));
-        showToast(data.message || "Conflicto resuelto", "success");
-        releaseFocusTrap(overlay);
-        overlay.remove();
-        await loadRemoteProjects();
-        await loadDashboard();
-      } else {
-        const err = await resp.json().catch(() => ({}));
-        showToast("Error: " + (err.error || resp.status), "error");
-      }
-    } catch (err) {
-      showToast("Error de conexi\xF3n: " + err.message, "error");
-    } finally {
-      target.textContent = originalText;
-      target.disabled = false;
-    }
-  });
-}
 document.addEventListener("espejo:toast", (ev) => {
   const detail = ev && ev.detail ? ev.detail : {};
   if (detail.message) showToast(detail.message, detail.type || "info");
