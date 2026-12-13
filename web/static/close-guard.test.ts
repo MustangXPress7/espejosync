@@ -267,6 +267,7 @@ describe('close-guard: cableado en close-guard.js + shell (24.14-05)', () => {
 	it('doRelocate consulta la guardia de cierre antes de POST /api/app/close', () => {
 		const doRelocate = sliceBetween(syncActionsSource, 'export async function doRelocate(location) {', '// pullNewRemoteProject');
 		expect(doRelocate).toContain('requestAppClose(CLOSE_GUARD_MESSAGE');
+		expect(syncActionsSource).toContain("import { CLOSE_GUARD_MESSAGE, requestAppClose } from './close-guard.js';");
 		expect(doRelocate).toContain('if (!mayClose) return;');
 		expect(doRelocate).toContain("await apiRaw('/api/app/close', { method: 'POST', body: '{}' })");
 	});

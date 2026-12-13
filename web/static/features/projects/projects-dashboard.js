@@ -4,13 +4,13 @@
 // (zero semantic change, D-24.14-07). No dependency bag: state comes
 // from features/shell/app-state.js live bindings, HTTP/DOM helpers
 // from core/ui/lib and the owning feature modules.
-import { apiRaw } from '../../core/api.js';
+import { apiRaw, contactsApi } from '../../core/api.js';
 import { copyToClipboard } from '../../core/clipboard.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus, releaseFocusTrap, restoreFocus } from '../../ui/modal-dropdown.js';
-import { renderEmptyState, renderSkeletonList, formatBytes, formatLastChecked, formatContactActivity, shortContactURL } from '../../ui/render-helpers.js';
+import { renderEmptyState, renderSkeletonList, formatBytes, formatLastChecked, formatContactActivity, shortContactDID, shortContactURL } from '../../ui/render-helpers.js';
 import { captureDashboardDetails, restoreDashboardDetails, hasActiveInlineEdit } from '../../ui/dashboard-state.js';
 import { currentUser, currentProject, filesCurrentPath, serverMode, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentProject, setFilesCurrentPath, setDashboardProjectsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
 // 24.14-04: the contacts hub/binder bodies live in the users domain;
@@ -18,11 +18,14 @@ import { currentUser, currentProject, filesCurrentPath, serverMode, dashboardPro
 import { renderContactHub, bindLeaveSharedProjectButtons, loadContacts } from '../users/users-contacts.js';
 import { openTabs, activeTabId, tabStates, closeTab, openProjectTab, renderRemoteProjectTab, loadProjectExtensionRules } from '../ui/app-tabs.js';
 import { filesLoadDir } from '../files/files.js';
-import { buildCardInviteBody, cardInviteFeedback, resolveCardInvitePeer } from '../users/card-invite.js';
+import { buildCardInviteBody, buildLanCardAction, cardInviteFeedback, resolveCardInvitePeer } from '../users/card-invite.js';
 import { displayContactName } from '../users/contact-name.js';
-import { isServerContact } from '../server/connections-source.js';
+import { submitDidContact } from '../users/did_dialog.js';
+import { buildConnectionCardModel, buildConnectionsViewModel, isServerContact } from '../server/connections-source.js';
 import { lanPeerFusesIntoContact } from '../network/lan-fusion.js';
 import { membershipPendingLinkHtml, membershipPendingSummary } from '../sync/parking-view.js';
+import { outgoingRequestForDid } from '../sync/pending-invites.js';
+import { pendingSharesStore } from '../sync/shares-store.js';
 import { markProjectStorageExists } from '../ui/app-modals.js';
 import { renderInviteLinkModal as _renderInviteLinkModal } from '../ui/app-modals.js';
 import { updateProjectServerToggle, revokeFromServer, sendToServer } from '../server/server-share.js';
@@ -30,7 +33,8 @@ import { updateProjectServerToggle, revokeFromServer, sendToServer } from '../se
 // re-exported under their original names for existing callers
 // (projects-actions.js); no local wrapper remains.
 export { updateProjectServerToggle, revokeFromServer, sendToServer };
-import { refreshPendingState as _refreshPendingState } from '../sync/inbox-parking.js';
+import { refreshPendingState as _refreshPendingState, renderPendingProjectShares, renderPendingSharesInConexiones } from '../sync/inbox-parking.js';
+import { loadIncomingShares } from '../sync/sync-actions.js';
 import { cancelParkingEntry as _cancelParkingEntry } from '../sync/transfer-actions.js';
 import { transferStore, renderTransferPanelState, setTransferProjectsCache } from '../sync/transfer-panel-actions.js';
 

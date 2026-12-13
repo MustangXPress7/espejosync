@@ -22,7 +22,7 @@ function canonicalSharesKey(pending) {
 function sharesEqual(a, b) {
   return canonicalSharesKey(a) === canonicalSharesKey(b);
 }
-var pendingSharesStore2 = {
+var pendingSharesStore = {
   state: [],
   // pending shares from GET /api/network/shares
   subscribers: [],
@@ -183,7 +183,7 @@ var identityApi = {
   get: () => api.get("/identity"),
   getPublicKey: (userId) => api.get(`/identity/public-key?user_id=${encodeURIComponent(userId)}`)
 };
-var contactsApi2 = {
+var contactsApi = {
   list: () => api.get("/contacts/"),
   create: (remoteUserId, displayName, tailcatAddr, did, serverUrl, tailcatPort) => api.post("/contacts/", {
     remote_user_id: remoteUserId,
@@ -483,7 +483,7 @@ function formatContactActivity(lastPingAt) {
   if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
   return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
 }
-function shortContactDID2(did) {
+function shortContactDID(did) {
   const d = did || "";
   if (d.length <= 28) return d;
   return d.slice(0, 20) + "\u2026" + d.slice(-6);
@@ -628,9 +628,9 @@ var currentUser = null;
 function setCurrentUser(v) {
   currentUser = v;
 }
-var serverMode2 = false;
+var serverMode = false;
 function setServerModeState(v) {
-  serverMode2 = v;
+  serverMode = v;
 }
 var serverModeKnown = false;
 function setServerModeKnownState(v) {
@@ -902,11 +902,11 @@ function mergeSilencedState(current, response) {
 
 // web/static/features/sync/sync-toast.js
 var TTL_MS = 5e3;
-var serverMode3 = false;
+var serverMode2 = false;
 var silenced = false;
 var seen = /* @__PURE__ */ new Set();
 function setServerMode(value) {
-  serverMode3 = !!value;
+  serverMode2 = !!value;
 }
 function isSyncToastSilenced() {
   return silenced;
@@ -915,7 +915,7 @@ function setSyncToastSilenced(value) {
   silenced = !!value;
 }
 function showSyncCompletedToast(operation, projectId) {
-  if (serverMode3 && silenced) return false;
+  if (serverMode2 && silenced) return false;
   const key = `${operation}:${projectId}`;
   if (seen.has(key)) return false;
   seen.add(key);
@@ -932,7 +932,7 @@ function showSyncCompletedToast(operation, projectId) {
 function _resetSyncToastForTests() {
   seen.clear();
   silenced = false;
-  serverMode3 = false;
+  serverMode2 = false;
 }
 
 // web/static/features/projects/extension-rules-settings.js
@@ -1142,7 +1142,7 @@ function buildContactSharedModel(contact, shared) {
     isPending: false
   };
 }
-function buildConnectionCardModel2(contact, shared, connection, peer, nameFor) {
+function buildConnectionCardModel(contact, shared, connection, peer, nameFor) {
   const isOwnerContact = !!contact.did && (!!shared?.owner_contact || !!connection?.is_owner);
   const hasServerURL = !!contact.server_url;
   const peerAddress = buildPeerAddress(peer);
@@ -1166,7 +1166,7 @@ function buildConnectionCardModel2(contact, shared, connection, peer, nameFor) {
     peer
   };
 }
-function buildConnectionsViewModel2({ contacts, sharedByContactId, connectionsByUserId, peersByDid, peerByContactId, nameFor }) {
+function buildConnectionsViewModel({ contacts, sharedByContactId, connectionsByUserId, peersByDid, peerByContactId, nameFor }) {
   const selected = selectConnectionContacts(contacts);
   return selected.map((contact) => {
     const shared = sharedByContactId ? sharedByContactId.get(contact.id) : void 0;
@@ -1174,7 +1174,7 @@ function buildConnectionsViewModel2({ contacts, sharedByContactId, connectionsBy
     let peer = void 0;
     if (contact.did && peersByDid) peer = peersByDid.get(contact.did);
     if (!peer && peerByContactId) peer = peerByContactId.get(contact.id);
-    return buildConnectionCardModel2(contact, shared, connection, peer, nameFor);
+    return buildConnectionCardModel(contact, shared, connection, peer, nameFor);
   });
 }
 var PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
@@ -3325,7 +3325,7 @@ function buildDidCreatePayload(did, displayName) {
   if (typed) payload.display_name = typed;
   return payload;
 }
-async function submitDidContact2({ did, displayName, existingContacts, createContact, updateContactName, inviteContact: inviteContact3, deliverInvite, autoInvite, shareContact, createShare, sendInvite, onCreated, invite }) {
+async function submitDidContact({ did, displayName, existingContacts, createContact, updateContactName, inviteContact: inviteContact3, deliverInvite, autoInvite, shareContact, createShare, sendInvite, onCreated, invite }) {
   const checked = validateDidInput(did);
   if (!checked.ok) {
     return { outcome: "invalid", tone: "error", message: checked.error, contactId: null };
@@ -3581,19 +3581,19 @@ function isWorkspaceCopia(entry) {
   if (!entry || typeof entry !== "object") return false;
   return entry.rejected === true || entry.state === "rejected" || entry.decision === "cancel" || entry.decision === "rejected";
 }
-function getWorkspaceCopyLabel2(entry) {
+function getWorkspaceCopyLabel(entry) {
   if (!entry || typeof entry !== "object") return "";
   if (isWorkspaceCopia(entry)) return WORKSPACE_COPY_LABELS.copy;
   if (entry.state === "applied") return WORKSPACE_COPY_LABELS.applied;
   if (entry.state === "delivered" || entry.acked === true) return WORKSPACE_COPY_LABELS.sent;
   return WORKSPACE_COPY_LABELS.pending;
 }
-function renderWorkspaceCopiaRow2(entry, escapeFn) {
+function renderWorkspaceCopiaRow(entry, escapeFn) {
   if (!isWorkspaceCopia(entry)) return "";
   const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
   const id = esc(String(entry.raw_id ?? entry.id ?? ""));
   const path = esc(String(entry.path ?? entry.original_path ?? ""));
-  const label = esc(getWorkspaceCopyLabel2(entry));
+  const label = esc(getWorkspaceCopyLabel(entry));
   return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-id="${id}" data-path="${path}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
 }
 
@@ -4445,7 +4445,7 @@ function inboxDeps() {
   return {
     api: apiRaw,
     escapeHtml,
-    shortContactDID: shortContactDID2,
+    shortContactDID,
     cancelParkingEntry,
     renderCancelButton,
     isCancellableParkingEntry,
@@ -4454,7 +4454,7 @@ function inboxDeps() {
     getParkingSourceBadge,
     renderCapacityWarning,
     loadDashboard,
-    getServerMode: () => serverMode2,
+    getServerMode: () => serverMode,
     getLastContactsCache: () => lastContactsCache
   };
 }
@@ -4505,7 +4505,7 @@ function loadTabData(tabId) {
     refreshInboxBadge(inboxDeps());
     loadParkingInTransitPanel(inboxDeps());
     startParkingInTransitPolling(inboxDeps());
-    if (serverMode2) {
+    if (serverMode) {
       loadPendingInboxPanel(inboxDeps());
       startInboxPolling(inboxDeps());
     }
@@ -4785,7 +4785,7 @@ function partitionPendingShares(shares) {
     outgoing: pending.filter(isOutgoingShare)
   };
 }
-function outgoingRequestForDid2(shares, did) {
+function outgoingRequestForDid(shares, did) {
   const target = String(did || "").trim();
   if (!target) return null;
   const list = Array.isArray(shares) ? shares : [];
@@ -4810,6 +4810,354 @@ function outgoingStatusChanges(previous, next) {
   return changed;
 }
 
+// web/static/features/sync/transfer-actions.js
+async function pushRemoteChanges(id) {
+  const ctl = new AbortController();
+  transferAborts.set(String(id), ctl);
+  try {
+    const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
+    if (!ok) {
+      renderTransferPanelState(transferStore.state);
+      return;
+    }
+    showTransferToast(id, "push");
+    let transferResult = null;
+    try {
+      const changes = await collectLocalChanges(id);
+      const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: ctl.signal });
+      if (pushResp.ok) {
+        const data = await pushResp.json().catch(() => ({}));
+        const count = data.count != null ? data.count : changes ? changes.length : 0;
+        const stateLabel = getParkingStateLabel({ ...data, state: data.state || "parked" });
+        showToast(`${count} cambios: ${stateLabel}`, "info");
+        transferResult = {
+          status: pushResp.status,
+          httpStatus: pushResp.status,
+          phase: "push",
+          responseStatus: typeof data.status === "string" ? data.status : ""
+        };
+        if (pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
+        await loadRemoteProjects();
+        await refreshPendingState();
+      } else {
+        const err = await pushResp.json().catch(() => ({}));
+        transferResult = {
+          error: err.error || pushResp.statusText || String(pushResp.status || ""),
+          status: pushResp.status,
+          httpStatus: pushResp.status,
+          phase: "push"
+        };
+        showToast("Error al enviar: " + (err.error || pushResp.status), "error");
+      }
+    } catch (e) {
+      transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
+      showToast("Error de conexi\xF3n: " + e.message, "error");
+    } finally {
+      await hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
+    }
+  } finally {
+    if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+  }
+}
+async function pullRemoteChanges(id) {
+  const ctl = new AbortController();
+  transferAborts.set(String(id), ctl);
+  try {
+    showTransferToast(id, "pull");
+    let transferResult = null;
+    try {
+      const resp = await apiRaw(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0, signal: ctl.signal });
+      if (resp.ok) {
+        transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
+        const data = await resp.json();
+        showToast(data.message || "Proyecto actualizado", "success");
+        if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
+          showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
+        }
+        try {
+          showSyncCompletedToast("pull", id);
+        } catch (e) {
+        }
+        await loadRemoteProjects();
+        emitIncomingChanges(id, []);
+      } else {
+        const err = await resp.json().catch(() => ({}));
+        transferResult = {
+          error: err.error || resp.statusText || String(resp.status || ""),
+          status: resp.status,
+          httpStatus: resp.status,
+          phase: "pull"
+        };
+        showToast("Error al actualizar: " + (err.error || resp.status), "error");
+      }
+    } catch (e) {
+      transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
+      showToast("Error de conexi\xF3n: " + e.message, "error");
+    } finally {
+      hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
+    }
+  } finally {
+    if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
+  }
+}
+async function restoreBackup(id, projectId) {
+  if (!await ConfirmationModal.show("Restaurar esta copia sobre el archivo actual?")) return;
+  try {
+    const resp = await apiRaw("/api/remote-projects/backups/restore", {
+      method: "POST",
+      body: JSON.stringify({ id })
+    });
+    if (resp.ok) {
+      const data = await resp.json();
+      showToast(data.message || "Copia restaurada", "success");
+      await loadBackupList(projectId);
+      await loadRemoteProjects();
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      showToast("Error al restaurar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function downloadBackup(id) {
+  try {
+    const resp = await apiRaw(`/api/remote-projects/backups/download?id=${id}`);
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      showToast("Error al descargar: " + (err.error || resp.status), "error");
+      return;
+    }
+    const blob = await resp.blob();
+    const disposition = resp.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename="?([^";]+)"?/);
+    const filename = match ? match[1] : `backup-${id}`;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  } catch (e) {
+    showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+async function cancelParkingEntry2(id, source) {
+  const numericId = typeof id === "number" ? id : parseInt(id, 10);
+  if (!Number.isFinite(numericId) || numericId <= 0) {
+    showToast("No se pudo cancelar el env\xEDo", "error");
+    return;
+  }
+  try {
+    const resp = await apiRaw("/api/parking/cancel", {
+      method: "POST",
+      body: JSON.stringify({ id: numericId, source })
+    });
+    if (!resp || !resp.ok) {
+      const err = resp ? await resp.json().catch(() => ({})) : {};
+      showToast(err.error || "No se pudo cancelar el env\xEDo", "error");
+      return;
+    }
+    showToast("Env\xEDo cancelado", "success");
+    loadPendingShipments();
+  } catch (e) {
+    showToast("Error de conexi\xF3n al cancelar", "error");
+  }
+}
+async function deleteBackup(id, projectId) {
+  if (!await ConfirmationModal.show("Borrar esta copia de seguridad?")) return;
+  try {
+    const resp = await apiRaw("/api/remote-projects/backups/delete", {
+      method: "POST",
+      body: JSON.stringify({ id })
+    });
+    if (resp.ok) {
+      showToast("Copia borrada", "success");
+      await loadBackupList(projectId);
+    } else {
+      const err = await resp.json().catch(() => ({}));
+      showToast("Error al borrar: " + (err.error || resp.status), "error");
+    }
+  } catch (e) {
+    showToast("Error de conexi\xF3n: " + e.message, "error");
+  }
+}
+function pushResponseIndicatesCompletion(pushResp, data) {
+  if (!pushResp || pushResp.ok !== true) return false;
+  const responseStatus = Number(pushResp.status || 0);
+  if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
+  if (responseStatus === 202) return false;
+  const payload = data && typeof data === "object" && !Array.isArray(data) ? data : {};
+  if (payload.status === "queued") return false;
+  if (payload.error) return false;
+  if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
+  if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
+  if (payload.push_completed === true || payload.completed === true) return true;
+  if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
+  return responseStatus === 200;
+}
+async function collectLocalChanges(remoteId) {
+  try {
+    const resp = await apiRaw(`/api/remote-projects/${remoteId}/local-changes`);
+    if (!resp.ok) return [];
+    const data = await resp.json();
+    return data.changes || [];
+  } catch (e) {
+    console.warn("[collectLocalChanges] failed:", e);
+    return [];
+  }
+}
+
+// web/static/features/sync/close-guard.js
+var CLOSE_GUARD_MESSAGE = "Hay transferencias en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?";
+function activeTransfersForClose(state) {
+  const source = state && typeof state === "object" ? state : {};
+  const out = [];
+  const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
+    "parked",
+    "applied",
+    "rejected",
+    "expired",
+    "completado",
+    "fallido",
+    "dismissed",
+    "idle"
+  ]);
+  for (const [key, st] of Object.entries(source)) {
+    if (!st || st.active !== true) continue;
+    if (typeof st.status === "string" && NON_BYTE_STATUSES.has(st.status)) continue;
+    const phase = st.phase;
+    if (phase !== "push" && phase !== "pull" && phase !== "upload" && phase !== "download") continue;
+    const hasEvidence = (Number(st.bytes) || 0) > 0 || Boolean(st.sawActive) || Boolean(st.actionResult);
+    if (!hasEvidence) continue;
+    out.push({
+      id: key,
+      rpId: st.rpId,
+      source: st.source || "",
+      direction: st.direction || "",
+      session_id: st.session_id || "",
+      phase,
+      project_name: st.project_name || "",
+      parked: Boolean(st.parked)
+    });
+  }
+  return out;
+}
+function buildCloseGuardMessage(active) {
+  const up = active.filter((t) => t.direction === "subiendo" || t.phase === "push" || t.phase === "upload").length;
+  const down = active.filter((t) => t.direction === "bajando" || t.phase === "pull" || t.phase === "download").length;
+  let msg = CLOSE_GUARD_MESSAGE;
+  if (up || down) {
+    msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?`;
+  }
+  return msg;
+}
+function interruptTransfers(active, deps) {
+  const { abortTransfer, cancelParkingEntry: cancelParkingEntry4, showToast: showToast2 } = deps || {};
+  for (const t of active) {
+    const key = String(t.id);
+    let interrupted = false;
+    if (abortTransfer) {
+      try {
+        interrupted = Boolean(abortTransfer(key));
+      } catch (_) {
+        interrupted = false;
+      }
+    }
+    if (interrupted) continue;
+    if (cancelParkingEntry4 && t.parked) {
+      const stored = typeof transferStore !== "undefined" && transferStore.state ? transferStore.state[String(t.id)] : void 0;
+      const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
+      if (Number.isFinite(parkingId) && parkingId > 0) {
+        try {
+          cancelParkingEntry4(parkingId, t.source || "");
+        } catch (_) {
+        }
+        continue;
+      }
+    }
+    if (showToast2) showToast2("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+  }
+}
+function requestAppClose(message, deps) {
+  const state = (deps && deps.state) ?? transferStore.state;
+  const ConfirmationModalImpl = (deps && deps.ConfirmationModal) ?? ConfirmationModal;
+  const interrupt = (deps && deps.interrupt) ?? interruptTransfers;
+  const cancelParkingEntryImpl = (deps && deps.cancelParkingEntry) ?? cancelParkingEntry2;
+  const showToastImpl = (deps && deps.showToast) ?? showToast;
+  const active = activeTransfersForClose(state);
+  if (!active || active.length === 0) return Promise.resolve(true);
+  return ConfirmationModalImpl.show(message || buildCloseGuardMessage(active), {
+    title: "Cerrar con transferencias en curso",
+    confirmText: "Cerrar e interrumpir",
+    cancelText: "Cancelar",
+    variant: "danger"
+  }).then((ok) => {
+    if (!ok) return false;
+    interrupt(active, {
+      cancelParkingEntry: cancelParkingEntryImpl,
+      showToast: showToastImpl,
+      abortTransfer: (key) => {
+        const ctl = transferAborts.get(key);
+        if (ctl && !ctl.signal.aborted) {
+          ctl.abort();
+          transferAborts.delete(key);
+          return true;
+        }
+        return false;
+      }
+    });
+    return true;
+  });
+}
+function guardCloseIntent() {
+  const active = activeTransfersForClose(transferStore.state);
+  if (!active || active.length === 0) return;
+  for (const t of active) {
+    const ctl = transferAborts.get(String(t.id));
+    if (ctl && !ctl.signal.aborted) ctl.abort();
+  }
+}
+function closeApp() {
+  return requestAppClose(CLOSE_GUARD_MESSAGE, {
+    state: transferStore.state,
+    ConfirmationModal,
+    interrupt: (active, d) => interruptTransfers(active, {
+      abortTransfer: (key) => {
+        const ctl = transferAborts.get(key);
+        if (ctl && !ctl.signal.aborted) {
+          ctl.abort();
+          transferAborts.delete(key);
+          return true;
+        }
+        return false;
+      },
+      cancelParkingEntry: (id, source) => cancelParkingEntry2(id, source),
+      showToast
+    })
+  }).then((ok) => {
+    if (ok) window.close();
+    return ok;
+  });
+}
+var closeGuardInstalled = false;
+function installCloseGuard() {
+  if (closeGuardInstalled) return;
+  closeGuardInstalled = true;
+  window.addEventListener("beforeunload", (e) => {
+    if (activeTransfersForClose(transferStore.state).length === 0) return;
+    const message = CLOSE_GUARD_MESSAGE;
+    e.returnValue = message;
+    e.preventDefault();
+    return message;
+  });
+  window.addEventListener("pagehide", () => {
+    guardCloseIntent();
+  });
+}
+
 // web/static/features/sync/sync-actions.js
 function actionEl(ev) {
   const t = ev && ev.target;
@@ -4830,7 +5178,7 @@ function initSyncActions() {
     }]
   ]));
   document.addEventListener("espejo:load-incoming-shares", () => {
-    loadIncomingShares2().catch(() => {
+    loadIncomingShares().catch(() => {
     });
   });
 }
@@ -5320,7 +5668,7 @@ async function removeRemoteProject(id) {
   }
 }
 var lastIncomingSharesPayload = null;
-async function loadIncomingShares2() {
+async function loadIncomingShares() {
   try {
     const resp = await apiRaw("/api/network/shares");
     if (!resp.ok) return;
@@ -5329,13 +5677,13 @@ async function loadIncomingShares2() {
     const answered = outgoingStatusChanges(lastIncomingSharesPayload || [], all);
     lastIncomingSharesPayload = all;
     const pending = all.filter((s) => (s.status || "pending") === "pending");
-    if (!pendingSharesStore2.primed) {
-      pending.forEach((s) => pendingSharesStore2.seenIds.add(s.id));
-      pendingSharesStore2.primed = true;
+    if (!pendingSharesStore.primed) {
+      pending.forEach((s) => pendingSharesStore.seenIds.add(s.id));
+      pendingSharesStore.primed = true;
     } else {
-      const fresh = pending.filter((s) => !pendingSharesStore2.seenIds.has(s.id));
+      const fresh = pending.filter((s) => !pendingSharesStore.seenIds.has(s.id));
       fresh.forEach((s) => {
-        pendingSharesStore2.seenIds.add(s.id);
+        pendingSharesStore.seenIds.add(s.id);
         const label = s.direction === "out" ? "Solicitud enviada" : "Nueva invitaci\xF3n";
         showToast(`${label}: ${s.project_name || "Proyecto"} \u2014 ${s.from_name || "sin nombre"}`, "info");
       });
@@ -5345,7 +5693,7 @@ async function loadIncomingShares2() {
         updateActivityBadge(cur + fresh.length);
       }
     }
-    const published = pendingSharesStore2.setShares(pending);
+    const published = pendingSharesStore.setShares(pending);
     if (answered.length > 0) {
       answered.forEach((a) => {
         const accepted = a.status === "accepted";
@@ -5393,7 +5741,7 @@ var acceptQueue = {
   }
 };
 function showAcceptShareModal(id, projectName, fromName) {
-  if (typeof serverMode !== "undefined" && serverMode) {
+  if (serverMode) {
     acceptQueue.enqueue(id, projectName);
     return;
   }
@@ -5447,13 +5795,11 @@ async function acceptShareDirect(shareId, projectName) {
         showToast(w, "warning");
       }
       showToast(data.message || "Proyecto a\xF1adido", "success");
-      await loadIncomingShares2();
+      await loadIncomingShares();
       await loadRemoteProjects();
       await loadContacts();
       try {
-        if (typeof loadServerDashboard === "function") {
-          await loadServerDashboard();
-        }
+        await loadServerDashboard();
       } catch (e) {
       }
       try {
@@ -5494,11 +5840,9 @@ async function rejectShareDirect(shareId) {
     if (resp.ok) {
       const data = await resp.json();
       showToast(data.message || "Solicitud rechazada", "success");
-      await loadIncomingShares2();
+      await loadIncomingShares();
       try {
-        if (typeof loadServerDashboard === "function") {
-          await loadServerDashboard();
-        }
+        await loadServerDashboard();
       } catch (e) {
       }
     } else {
@@ -5529,13 +5873,11 @@ async function acceptShare() {
         showToast(w, "warning");
       }
       showToast(data.message || "Proyecto a\xF1adido", "success");
-      await loadIncomingShares2();
+      await loadIncomingShares();
       await loadRemoteProjects();
       await loadContacts();
       try {
-        if (typeof loadServerDashboard === "function") {
-          await loadServerDashboard();
-        }
+        await loadServerDashboard();
       } catch (e) {
       }
       try {
@@ -5575,12 +5917,10 @@ async function reloadAfterPollAccept() {
   } catch (e) {
   }
   try {
-    await loadIncomingShares2();
+    await loadIncomingShares();
     await loadRemoteProjects();
     await loadContacts();
-    if (typeof loadServerDashboard === "function") {
-      await loadServerDashboard();
-    }
+    await loadServerDashboard();
   } catch (e) {
   }
 }
@@ -5597,7 +5937,7 @@ async function rejectShare(id) {
       method: "POST",
       body: JSON.stringify({ share_id: id })
     });
-    await loadIncomingShares2();
+    await loadIncomingShares();
   } catch (e) {
     showToast("Error de conexi\xF3n", "error");
   }
@@ -5737,206 +6077,6 @@ function bindShareCardActions(root, onAccept, onReject) {
   });
 }
 
-// web/static/features/sync/transfer-actions.js
-async function pushRemoteChanges(id) {
-  const ctl = new AbortController();
-  transferAborts.set(String(id), ctl);
-  try {
-    const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
-    if (!ok) {
-      renderTransferPanelState2(transferStore.state);
-      return;
-    }
-    showTransferToast(id, "push");
-    let transferResult = null;
-    try {
-      const changes = await collectLocalChanges(id);
-      const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: ctl.signal });
-      if (pushResp.ok) {
-        const data = await pushResp.json().catch(() => ({}));
-        const count = data.count != null ? data.count : changes ? changes.length : 0;
-        const stateLabel = getParkingStateLabel({ ...data, state: data.state || "parked" });
-        showToast(`${count} cambios: ${stateLabel}`, "info");
-        transferResult = {
-          status: pushResp.status,
-          httpStatus: pushResp.status,
-          phase: "push",
-          responseStatus: typeof data.status === "string" ? data.status : ""
-        };
-        if (pushResponseIndicatesCompletion(pushResp, data)) transferResult.ok = true;
-        await loadRemoteProjects();
-        await refreshPendingState();
-      } else {
-        const err = await pushResp.json().catch(() => ({}));
-        transferResult = {
-          error: err.error || pushResp.statusText || String(pushResp.status || ""),
-          status: pushResp.status,
-          httpStatus: pushResp.status,
-          phase: "push"
-        };
-        showToast("Error al enviar: " + (err.error || pushResp.status), "error");
-      }
-    } catch (e) {
-      transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
-      showToast("Error de conexi\xF3n: " + e.message, "error");
-    } finally {
-      await hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
-    }
-  } finally {
-    if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
-  }
-}
-async function pullRemoteChanges(id) {
-  const ctl = new AbortController();
-  transferAborts.set(String(id), ctl);
-  try {
-    showTransferToast(id, "pull");
-    let transferResult = null;
-    try {
-      const resp = await apiRaw(`/api/remote-projects/pull?id=${id}&force=1`, { method: "POST", timeout: 0, signal: ctl.signal });
-      if (resp.ok) {
-        transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
-        const data = await resp.json();
-        showToast(data.message || "Proyecto actualizado", "success");
-        if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
-          showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
-        }
-        try {
-          showSyncCompletedToast("pull", id);
-        } catch (e) {
-        }
-        await loadRemoteProjects();
-        emitIncomingChanges(id, []);
-      } else {
-        const err = await resp.json().catch(() => ({}));
-        transferResult = {
-          error: err.error || resp.statusText || String(resp.status || ""),
-          status: resp.status,
-          httpStatus: resp.status,
-          phase: "pull"
-        };
-        showToast("Error al actualizar: " + (err.error || resp.status), "error");
-      }
-    } catch (e) {
-      transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
-      showToast("Error de conexi\xF3n: " + e.message, "error");
-    } finally {
-      hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
-    }
-  } finally {
-    if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
-  }
-}
-async function restoreBackup(id, projectId) {
-  if (!await ConfirmationModal.show("Restaurar esta copia sobre el archivo actual?")) return;
-  try {
-    const resp = await apiRaw("/api/remote-projects/backups/restore", {
-      method: "POST",
-      body: JSON.stringify({ id })
-    });
-    if (resp.ok) {
-      const data = await resp.json();
-      showToast(data.message || "Copia restaurada", "success");
-      await loadBackupList(projectId);
-      await loadRemoteProjects();
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      showToast("Error al restaurar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function downloadBackup(id) {
-  try {
-    const resp = await apiRaw(`/api/remote-projects/backups/download?id=${id}`);
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      showToast("Error al descargar: " + (err.error || resp.status), "error");
-      return;
-    }
-    const blob = await resp.blob();
-    const disposition = resp.headers.get("Content-Disposition") || "";
-    const match = disposition.match(/filename="?([^";]+)"?/);
-    const filename = match ? match[1] : `backup-${id}`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
-  } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-async function cancelParkingEntry2(id, source) {
-  const numericId = typeof id === "number" ? id : parseInt(id, 10);
-  if (!Number.isFinite(numericId) || numericId <= 0) {
-    showToast("No se pudo cancelar el env\xEDo", "error");
-    return;
-  }
-  try {
-    const resp = await apiRaw("/api/parking/cancel", {
-      method: "POST",
-      body: JSON.stringify({ id: numericId, source })
-    });
-    if (!resp || !resp.ok) {
-      const err = resp ? await resp.json().catch(() => ({})) : {};
-      showToast(err.error || "No se pudo cancelar el env\xEDo", "error");
-      return;
-    }
-    showToast("Env\xEDo cancelado", "success");
-    loadPendingShipments();
-  } catch (e) {
-    showToast("Error de conexi\xF3n al cancelar", "error");
-  }
-}
-async function deleteBackup(id, projectId) {
-  if (!await ConfirmationModal.show("Borrar esta copia de seguridad?")) return;
-  try {
-    const resp = await apiRaw("/api/remote-projects/backups/delete", {
-      method: "POST",
-      body: JSON.stringify({ id })
-    });
-    if (resp.ok) {
-      showToast("Copia borrada", "success");
-      await loadBackupList(projectId);
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      showToast("Error al borrar: " + (err.error || resp.status), "error");
-    }
-  } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
-  }
-}
-function pushResponseIndicatesCompletion(pushResp, data) {
-  if (!pushResp || pushResp.ok !== true) return false;
-  const responseStatus = Number(pushResp.status || 0);
-  if (!Number.isFinite(responseStatus) || responseStatus < 200 || responseStatus >= 300) return false;
-  if (responseStatus === 202) return false;
-  const payload = data && typeof data === "object" && !Array.isArray(data) ? data : {};
-  if (payload.status === "queued") return false;
-  if (payload.error) return false;
-  if (payload.transfer_completed === true || payload.transferCompleted === true) return true;
-  if (payload.sync_push_received === true || payload.sync_push_completed === true) return true;
-  if (payload.push_completed === true || payload.completed === true) return true;
-  if (payload.status === "completed" || payload.status === "transfer_completed" || payload.status === "sync_push_received" || payload.status === "sync_push_completed") return true;
-  return responseStatus === 200;
-}
-async function collectLocalChanges(remoteId) {
-  try {
-    const resp = await apiRaw(`/api/remote-projects/${remoteId}/local-changes`);
-    if (!resp.ok) return [];
-    const data = await resp.json();
-    return data.changes || [];
-  } catch (e) {
-    console.warn("[collectLocalChanges] failed:", e);
-    return [];
-  }
-}
-
 // web/static/features/sync/inbox-parking.js
 var inboxPanelLoading = false;
 var inboxPollingStarted = false;
@@ -6044,7 +6184,7 @@ function renderParkingEntry(e, options = {}) {
   const origin = e.origin ? " \xB7 " + escapeHtml(e.origin) : "";
   const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
   const dest = e.dest_did || e.recipient || "";
-  const destText = dest ? " \xB7 Para: " + escapeHtml(shortContactDID2(String(dest))) : "";
+  const destText = dest ? " \xB7 Para: " + escapeHtml(shortContactDID(String(dest))) : "";
   const cancel = options.allowCancel !== false && isCancellableParkingEntry(e.source, e.state) ? renderCancelButton(e) : "";
   return `<div class="parking-row">
         <div class="parking-row-main">
@@ -6121,10 +6261,10 @@ function dedupePendingShipments(entries) {
 async function loadPendingShipments() {
   const list = document.getElementById("pending-shipments-list");
   if (!list) return;
-  const serverMode5 = document.body.dataset.serverMode === "on";
+  const serverMode4 = document.body.dataset.serverMode === "on";
   try {
     let entries;
-    if (serverMode5) {
+    if (serverMode4) {
       const [inbox, parking] = await Promise.allSettled([
         fetchPendingShipmentSource("/api/sync/inbox?all=1"),
         fetchPendingShipmentSource("/api/parking?view=pending")
@@ -6156,8 +6296,8 @@ async function loadPendingShipments() {
       list.innerHTML = '<div class="empty-state"><span>No hay env\xEDos pendientes.</span></div>';
       return;
     }
-    list.innerHTML = serverMode5 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false })).join("") : entries.map((e) => renderParkingEntry(e, {})).join("");
-    if (!serverMode5) {
+    list.innerHTML = serverMode4 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false })).join("") : entries.map((e) => renderParkingEntry(e, {})).join("");
+    if (!serverMode4) {
       list.querySelectorAll(".parking-cancel-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           cancelParkingEntry2(btn.dataset.id, btn.dataset.source);
@@ -6251,15 +6391,15 @@ function matchShareToContact(share, contacts) {
   if (!sender) return null;
   return (contacts || []).find((c) => norm(c.display_name) === sender) || null;
 }
-function renderPendingSharesInConexiones2(pending) {
+function renderPendingSharesInConexiones(pending) {
   const pend = partitionPendingShares(pending).contactRequests;
-  const serverMode5 = serverMode2;
+  const serverMode4 = serverMode;
   const colEl = document.getElementById("dash-peers");
-  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode5) {
+  if (colEl && !colEl.closest("#dashboard-server-mode")?.classList.contains("hidden") && serverMode4) {
   }
   document.querySelectorAll(".contact-pending-share, .conexiones-pending-entry").forEach((el) => el.remove());
   if (pend.length === 0) return;
-  if (serverMode5) {
+  if (serverMode4) {
     const srvContacts = document.getElementById("servidor-contacts");
     if (srvContacts) {
       pend.forEach((s) => {
@@ -6355,13 +6495,13 @@ function renderPendingSharesInConexiones2(pending) {
     );
   }
 }
-function renderPendingProjectShares2(pending) {
+function renderPendingProjectShares(pending) {
   document.querySelectorAll(".pending-project-share").forEach((el) => el.remove());
   const incoming = partitionPendingShares(pending).incomingProjects;
   if (incoming.length === 0) return;
-  const serverMode5 = serverMode2;
-  const targetId = serverMode5 ? "servidor-projects" : "dash-projects";
-  const colEl = document.getElementById(targetId) || document.getElementById(serverMode5 ? "dash-projects" : "servidor-projects");
+  const serverMode4 = serverMode;
+  const targetId = serverMode4 ? "servidor-projects" : "dash-projects";
+  const colEl = document.getElementById(targetId) || document.getElementById(serverMode4 ? "dash-projects" : "servidor-projects");
   if (!colEl) return;
   const heading = document.createElement("div");
   heading.className = "dash-column-group-title pending-project-share";
@@ -6379,7 +6519,7 @@ function renderPendingProjectShares2(pending) {
   bindShareCardActions(
     colEl,
     (id, projectName, fromName) => showAcceptShareModal(id, projectName, fromName),
-    (id) => serverMode5 ? rejectShareDirect(id) : rejectShare(id)
+    (id) => serverMode4 ? rejectShareDirect(id) : rejectShare(id)
   );
 }
 async function refreshInboxBadge() {
@@ -7194,7 +7334,7 @@ function initServerActions() {
       closeDropdown("new-project-dropdown");
       showAddServerModal();
     }],
-    ["act_16", () => loadServerDashboard2()],
+    ["act_16", () => loadServerDashboard()],
     ["act_18", () => pickDataFolder()],
     ["act_19", () => saveDataFolder()],
     ["act_20", () => showServerShareModal()],
@@ -7222,7 +7362,7 @@ function initServerActions() {
     }]
   ]));
   document.addEventListener("espejo:load-server-dashboard", () => {
-    loadServerDashboard2();
+    loadServerDashboard();
   });
   document.addEventListener("espejo:render-connection-blocks", (ev) => {
     renderConnectionBlocks(ev && ev.detail ? ev.detail.remoteProjects : []);
@@ -7569,7 +7709,7 @@ async function dejarDeAlojar(remoteId) {
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
       showToast(data.message || "Proyecto dejado de alojar", "success");
-      await loadServerDashboard2();
+      await loadServerDashboard();
     } else {
       const err = await resp.json().catch(() => ({}));
       showToast("Error al dejar de alojar: " + (err.error || resp.status), "error");
@@ -7586,7 +7726,7 @@ async function forzarSync(remoteId) {
       const data = await resp.json().catch(() => ({}));
       showToast(data.message || "Sincronizaci\xF3n iniciada", "success");
       try {
-        await loadServerDashboard2();
+        await loadServerDashboard();
       } catch (e) {
       }
     } else {
@@ -7731,17 +7871,17 @@ async function confirmShare() {
 // web/static/features/server/server-dashboard.js
 function resolveDeps2(deps) {
   return Object.assign({
-    getServerMode: () => serverMode2,
+    getServerMode: () => serverMode,
     getServerModeKnown: () => serverModeKnown,
     getOutgoingContactInvites: () => outgoingContactInvites,
     getLastContactsCache: () => lastContactsCache,
-    getPendingSharesState: () => pendingSharesStore2.state,
+    getPendingSharesState: () => pendingSharesStore.state,
     getTransferState: () => transferStore.state,
-    loadServerDashboard: loadServerDashboard2,
+    loadServerDashboard,
     api: apiRaw,
     escapeHtml,
     shortContactURL,
-    shortContactDID: shortContactDID2,
+    shortContactDID,
     formatBytes,
     PRESENCE_WINDOW_MS,
     displayContactName,
@@ -7762,8 +7902,8 @@ function resolveDeps2(deps) {
     deleteContactMutual,
     loadPendingInboxPanel,
     startInboxPolling,
-    renderPendingSharesInConexiones: renderPendingSharesInConexiones2,
-    renderPendingProjectShares: renderPendingProjectShares2,
+    renderPendingSharesInConexiones,
+    renderPendingProjectShares,
     hubCapacityReason,
     renderCapacityWarning,
     setFieldErrorState
@@ -7771,7 +7911,7 @@ function resolveDeps2(deps) {
 }
 function updateServerModeUI(deps) {
   deps = resolveDeps2(deps);
-  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
+  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
   const badge = document.getElementById("server-mode-badge");
   const dashboardServer = document.getElementById("dashboard-server-mode");
   const configPlaceholder = document.getElementById("server-config-placeholder");
@@ -7779,7 +7919,7 @@ function updateServerModeUI(deps) {
   const revertSection = document.getElementById("server-revert-section");
   const toggle = document.getElementById("server-mode-toggle");
   const mgmt = document.getElementById("dashboard-server-mgmt");
-  if (serverMode5) {
+  if (serverMode4) {
     if (badge) badge.classList.remove("hidden");
     if (dashboardServer) dashboardServer.classList.remove("hidden");
     if (configPlaceholder) configPlaceholder.classList.remove("hidden");
@@ -7801,10 +7941,10 @@ function updateServerModeUI(deps) {
 }
 function toggleClientSurfaces(deps) {
   deps = resolveDeps2(deps);
-  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
+  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
   const surfaces = document.querySelectorAll("[data-client-surface]");
   surfaces.forEach((el) => {
-    if (serverMode5) {
+    if (serverMode4) {
       el.classList.add("hidden");
       el.setAttribute("aria-hidden", "true");
     } else {
@@ -7841,13 +7981,13 @@ function renderServerDashboardState(state, errorMessage) {
 function serverPanelForbidden(deps) {
   deps = resolveDeps2(deps);
   const serverModeKnown3 = deps.getServerModeKnown ? deps.getServerModeKnown() : false;
-  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
-  return document.body.dataset.serverMode === "off" || serverModeKnown3 && !serverMode5;
+  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
+  return document.body.dataset.serverMode === "off" || serverModeKnown3 && !serverMode4;
 }
 function serverPanelAllowed(deps) {
   deps = resolveDeps2(deps);
-  const serverMode5 = deps.getServerMode ? deps.getServerMode() : false;
-  return serverMode5 === true && document.body.dataset.serverMode !== "off";
+  const serverMode4 = deps.getServerMode ? deps.getServerMode() : false;
+  return serverMode4 === true && document.body.dataset.serverMode !== "off";
 }
 var serverDashboardLoading = false;
 var serverDashboardPending = false;
@@ -8035,7 +8175,7 @@ function renderConnectionBlocksState(state, deps) {
     }
   });
 }
-async function loadServerDashboard2(deps) {
+async function loadServerDashboard(deps) {
   deps = resolveDeps2(deps);
   for (const key of ["getServerMode", "getServerModeKnown", "getOutgoingContactInvites", "getLastContactsCache", "getPendingSharesState", "getTransferState", "api", "escapeHtml", "shortContactURL", "shortContactDID", "formatBytes", "displayContactName", "contactStateLabel", "contactTypeLabel", "contactDetailStateLabel", "isAcceptedContact", "buildCollaboratorModel", "renderSharedProjects", "hasActiveInlineEdit", "captureDashboardDetails", "restoreDashboardDetails", "renderConnectionPresence", "dejarDeAlojar", "forzarSync", "inviteContact", "showCollaboratorLogs"]) {
     if (typeof deps[key] !== "function") {
@@ -8321,7 +8461,7 @@ async function loadServerDashboard2(deps) {
     if (serverPanelForbidden(deps) && lateMgmt) lateMgmt.classList.add("hidden");
     if (serverDashboardPending) {
       serverDashboardPending = false;
-      if (!serverPanelForbidden(deps)) loadServerDashboard2(deps).catch(() => {
+      if (!serverPanelForbidden(deps)) loadServerDashboard(deps).catch(() => {
       });
     }
   }
@@ -8388,15 +8528,15 @@ async function syncServerMode(deps) {
     const statusResp = await deps.api("/api/network/status");
     if (statusResp.ok) {
       const status = await statusResp.json();
-      const serverMode5 = status.server_mode === true;
-      deps.setServerModeState(serverMode5);
+      const serverMode4 = status.server_mode === true;
+      deps.setServerModeState(serverMode4);
       deps.setServerModeKnownState(true);
-      document.body.dataset.serverMode = serverMode5 ? "on" : "off";
-      deps.setSyncToastServerMode(serverMode5);
+      document.body.dataset.serverMode = serverMode4 ? "on" : "off";
+      deps.setSyncToastServerMode(serverMode4);
       deps.updateServerModeUI();
       deps.loadAutostartSetting();
       deps.loadAutoSyncIntervalSetting();
-      if (serverMode5) deps.loadSyncToastSilenced();
+      if (serverMode4) deps.loadSyncToastSilenced();
     }
   } catch (e) {
     console.error("[syncServerMode] server mode check failed:", e);
@@ -8841,7 +8981,7 @@ function renderSharedProjects(data, contact) {
 function renderContactHub(contact, shared) {
   if (!contact) return "";
   const verifyBadge = contact.did ? contact.verified_at ? ' <span class="badge-verified">verificado</span>' : ' <span class="badge-pending">sin verificar</span>' : "";
-  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID2(contact.did))}</code>${verifyBadge}</div>` : "";
+  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>` : "";
   const serverRow = contact.server_url ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>` : "";
   const tailcatRow = contact.tailcat_addr ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>` : "";
   const conn = contact.remote_user_id > 0 ? lastConnectionsCache.get(contact.remote_user_id) : void 0;
@@ -8853,14 +8993,14 @@ function renderContactHub(contact, shared) {
     if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">Invitable a:</span> ${targets.join(", ")}</div>`;
     if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">\xDAltima actividad:</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
   }
-  const isServerContact3 = !!(contact && contact.kind === "server");
+  const isServerContact2 = !!(contact && contact.kind === "server");
   let projectsHtml = "";
   if (shared && typeof shared === "object") {
     projectsHtml = renderSharedProjects(shared, contact);
   }
   const proyectosContent = [connRows, projectsHtml].filter(Boolean).join("");
   const redContent = [didRow, serverRow, tailcatRow].filter(Boolean).join("");
-  const projectsTitle = isServerContact3 ? "Proyectos alojados" : "Proyectos en com\xFAn";
+  const projectsTitle = isServerContact2 ? "Proyectos alojados" : "Proyectos en com\xFAn";
   let out = "";
   if (proyectosContent) {
     out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${projectsTitle}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
@@ -8966,8 +9106,8 @@ async function loadContacts() {
                 </div>
             `;
     }).join("");
-    renderPendingSharesInConexiones2(pendingSharesStore2.state);
-    renderPendingProjectShares2(pendingSharesStore2.state);
+    renderPendingSharesInConexiones(pendingSharesStore.state);
+    renderPendingProjectShares(pendingSharesStore.state);
   } catch (e) {
     console.error("Load contacts error:", e);
     listEl.innerHTML = renderEmptyState({ message: "Error al cargar contactos", hint: "Puede ser un problema temporal de conexi\xF3n.", action: { variant: "outline", dataAction: "act_30", text: "Reintentar" } });
@@ -9067,7 +9207,7 @@ async function submitAddContactDid() {
   };
   let contacts = typeof lastContactsCache !== "undefined" && lastContactsCache || [];
   try {
-    const fresh = await contactsApi2.list();
+    const fresh = await contactsApi.list();
     if (Array.isArray(fresh)) {
       setLastContactsCache(fresh);
       contacts = fresh;
@@ -9080,11 +9220,11 @@ async function submitAddContactDid() {
     const linkData = parseContactLink(rawDid);
     const did = linkData ? linkData.did : rawDid;
     const displayName = linkData ? linkData.name || "" : "";
-    result2 = await submitDidContact2({
+    result2 = await submitDidContact({
       did,
       displayName,
       existingContacts: contacts,
-      createContact: (payload) => contactsApi2.create(
+      createContact: (payload) => contactsApi.create(
         payload.remote_user_id,
         payload.display_name,
         linkData ? linkData.tailcat_addr : payload.tailcat_addr,
@@ -9124,7 +9264,7 @@ async function submitAddContactDid() {
     await loadContacts();
   } catch (e) {
   }
-  if (serverMode2) {
+  if (serverMode) {
     try {
       loadServerDashboardBridge();
     } catch (e) {
@@ -9928,7 +10068,7 @@ function cardInviteFeedback(args) {
   }
   return { kind: "success", text: "Miembro a\xF1adido al proyecto", showLink: false };
 }
-function buildLanCardAction2(contact, lanPeer) {
+function buildLanCardAction(contact, lanPeer) {
   const hasLan = !!lanPeer;
   const title = hasLan ? "Invitar o compartir un proyecto con este contacto en la red local" : "Invitar a esta persona a un proyecto (elegir\xE1s el proyecto despu\xE9s)";
   return `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}">\u2709</button>`;
@@ -9948,7 +10088,7 @@ async function loadRemoteProjects() {
     const remoteProjects = await response.json();
     setTransferProjectsCache(Array.isArray(remoteProjects) ? remoteProjects : []);
     renderConnectionBlocks2(remoteProjects);
-    renderTransferPanelState2(transferStore.state);
+    renderTransferPanelState(transferStore.state);
   } catch (e) {
     console.error("Remote projects error:", e);
   }
@@ -9956,7 +10096,7 @@ async function loadRemoteProjects() {
 function renderInviteLinkModal2(invite) {
   return renderInviteLinkModal(invite, { trapFocus });
 }
-function loadServerDashboard3() {
+function loadServerDashboard2() {
   document.dispatchEvent(new CustomEvent("espejo:load-server-dashboard"));
   return Promise.resolve();
 }
@@ -10220,7 +10360,7 @@ async function refreshBrowseSuggestions(inputId, listId, markId) {
   }
 }
 async function loadDashboard() {
-  if (serverMode2) loadServerDashboard3();
+  if (serverMode) loadServerDashboard2();
   try {
     const [projectsRes, peersRes, activityRes, remoteProjectsRes, peerContactsRes] = await Promise.all([
       apiRaw("/api/projects"),
@@ -11615,7 +11755,7 @@ async function inviteContact(contactId) {
     if (delivered) {
       outgoingContactInvites.add(contactId);
       try {
-        await loadServerDashboard3();
+        await loadServerDashboard2();
       } catch (e) {
       }
     }
@@ -12741,7 +12881,7 @@ function renderInviteLinkModal(invite, deps) {
     deps.trapFocus(inviteModal);
   }
 }
-var RemotePurgeModal2 = {
+var RemotePurgeModal = {
   _resolve: null,
   _overlay: null,
   _deps: null,
@@ -13723,7 +13863,7 @@ function showTransferToast(id, phase) {
   if (toast) toast.classList.remove("hidden");
   resetTransferAttempt(key);
   transferStore.startPolling(id, phase);
-  renderTransferPanelState2(transferStore.state);
+  renderTransferPanelState(transferStore.state);
 }
 function hideTransferToast(id, transferResult = null, phase = null) {
   if (activeToastTransferId === id || activeToastTransferId === String(id)) activeToastTransferId = null;
@@ -13732,7 +13872,7 @@ function hideTransferToast(id, transferResult = null, phase = null) {
   if (transferResult !== null) {
     return settleTransfer(id, phase, transferResult);
   }
-  renderTransferPanelState2(transferStore.state);
+  renderTransferPanelState(transferStore.state);
   return Promise.resolve();
 }
 function cancelTransfer(key) {
@@ -13747,14 +13887,14 @@ function cancelTransfer(key) {
     ctl.abort();
     transferAborts.delete(k);
     showToast("Transferencia interrumpida", "info");
-    renderTransferPanelState2(transferStore.state);
+    renderTransferPanelState(transferStore.state);
     return;
   }
   if (st.parked) {
     const parkingId = /^\d+$/.test(k) ? Number(k) : st.rpId != null ? Number(st.rpId) : null;
     if (Number.isFinite(parkingId) && parkingId > 0) {
       cancelParkingEntry2(parkingId, st.source || "");
-      renderTransferPanelState2(transferStore.state);
+      renderTransferPanelState(transferStore.state);
       return;
     }
   }
@@ -14154,7 +14294,7 @@ async function ensureTransferActivity(id, force = false, render = true) {
   if (querySucceeded) {
     transferActivityCache[key] = scoped;
   }
-  if (render) renderTransferPanelState2(transferStore.state);
+  if (render) renderTransferPanelState(transferStore.state);
   return Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
 }
 async function settleTransfer(id, phase, transferResult) {
@@ -14173,7 +14313,7 @@ async function settleTransfer(id, phase, transferResult) {
   if (!realFailure) {
     transferStore.state[id] = { ...transferStore.state[id], idle: true, resolvedStatus: "completado" };
   }
-  renderTransferPanelState2(transferStore.state);
+  renderTransferPanelState(transferStore.state);
   transferStore.maybeStop();
 }
 async function seedTransferPollingFromRemoteProjects() {
@@ -14198,7 +14338,7 @@ async function seedTransferPollingFromRemoteProjects() {
       if (transferStore.state[key] && transferStore.state[key].active === true) continue;
       transferStore.clear(key);
     }
-    renderTransferPanelState2(transferStore.state);
+    renderTransferPanelState(transferStore.state);
   } catch (e) {
     console.error("Remote projects error:", e);
   }
@@ -14306,7 +14446,7 @@ function transferClearCompleted(id) {
   transferCleared.add(key);
   persistTransferCleared();
   transferStore.clear(id);
-  renderTransferPanelState2(transferStore.state);
+  renderTransferPanelState(transferStore.state);
 }
 function getTransferPanelExpanded() {
   return transferPanelUserHidden !== true;
@@ -14321,7 +14461,7 @@ function setTransferPanelExpanded(next) {
     localStorage.setItem("transferPanelUserHidden", next ? "1" : "0");
   } catch (_) {
   }
-  renderTransferPanelState2(transferStore.state);
+  renderTransferPanelState(transferStore.state);
 }
 function syncTransferTopbarButton(rows) {
   const btn = document.getElementById("btn-transferencias");
@@ -14389,10 +14529,10 @@ if (typeof document !== "undefined") {
     } else {
       return;
     }
-    renderTransferPanelState2(transferStore.state);
+    renderTransferPanelState(transferStore.state);
   });
 }
-function renderTransferPanelState2(state) {
+function renderTransferPanelState(state) {
   if (typeof document === "undefined") return;
   const panel = document.getElementById("transfer-panel");
   if (!panel) return;
@@ -14472,7 +14612,7 @@ function renderTransferPanelState2(state) {
 }
 transferStore.subscribe(renderTransferToastState);
 transferStore.subscribe((state) => renderConnectionBlocksState(state, { formatBytes }));
-transferStore.subscribe(renderTransferPanelState2);
+transferStore.subscribe(renderTransferPanelState);
 function showBackupWindow(id) {
   const modal = document.getElementById("copies-panel-modal");
   if (!modal) return;
@@ -14639,7 +14779,7 @@ function initTransferActions() {
       if (op === "dismiss") {
         if (id === null) return;
         dismissed.add(String(id));
-        renderTransferPanelState2(transferStore.state);
+        renderTransferPanelState(transferStore.state);
         return;
       }
     }],
@@ -14664,154 +14804,6 @@ function initTransferActions() {
       if (backupId && projectId) deleteBackup(backupId, projectId);
     }]
   ]));
-}
-
-// web/static/features/sync/close-guard.js
-var CLOSE_GUARD_MESSAGE2 = "Hay transferencias en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?";
-function activeTransfersForClose(state) {
-  const source = state && typeof state === "object" ? state : {};
-  const out = [];
-  const NON_BYTE_STATUSES = /* @__PURE__ */ new Set([
-    "parked",
-    "applied",
-    "rejected",
-    "expired",
-    "completado",
-    "fallido",
-    "dismissed",
-    "idle"
-  ]);
-  for (const [key, st] of Object.entries(source)) {
-    if (!st || st.active !== true) continue;
-    if (typeof st.status === "string" && NON_BYTE_STATUSES.has(st.status)) continue;
-    const phase = st.phase;
-    if (phase !== "push" && phase !== "pull" && phase !== "upload" && phase !== "download") continue;
-    const hasEvidence = (Number(st.bytes) || 0) > 0 || Boolean(st.sawActive) || Boolean(st.actionResult);
-    if (!hasEvidence) continue;
-    out.push({
-      id: key,
-      rpId: st.rpId,
-      source: st.source || "",
-      direction: st.direction || "",
-      session_id: st.session_id || "",
-      phase,
-      project_name: st.project_name || "",
-      parked: Boolean(st.parked)
-    });
-  }
-  return out;
-}
-function buildCloseGuardMessage(active) {
-  const up = active.filter((t) => t.direction === "subiendo" || t.phase === "push" || t.phase === "upload").length;
-  const down = active.filter((t) => t.direction === "bajando" || t.phase === "pull" || t.phase === "download").length;
-  let msg = CLOSE_GUARD_MESSAGE2;
-  if (up || down) {
-    msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?`;
-  }
-  return msg;
-}
-function interruptTransfers(active, deps) {
-  const { abortTransfer, cancelParkingEntry: cancelParkingEntry4, showToast: showToast2 } = deps || {};
-  for (const t of active) {
-    const key = String(t.id);
-    let interrupted = false;
-    if (abortTransfer) {
-      try {
-        interrupted = Boolean(abortTransfer(key));
-      } catch (_) {
-        interrupted = false;
-      }
-    }
-    if (interrupted) continue;
-    if (cancelParkingEntry4 && t.parked) {
-      const stored = typeof transferStore !== "undefined" && transferStore.state ? transferStore.state[String(t.id)] : void 0;
-      const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
-      if (Number.isFinite(parkingId) && parkingId > 0) {
-        try {
-          cancelParkingEntry4(parkingId, t.source || "");
-        } catch (_) {
-        }
-        continue;
-      }
-    }
-    if (showToast2) showToast2("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
-  }
-}
-function requestAppClose2(message, deps) {
-  const state = (deps && deps.state) ?? transferStore.state;
-  const ConfirmationModalImpl = (deps && deps.ConfirmationModal) ?? ConfirmationModal;
-  const interrupt = (deps && deps.interrupt) ?? interruptTransfers;
-  const cancelParkingEntryImpl = (deps && deps.cancelParkingEntry) ?? cancelParkingEntry2;
-  const showToastImpl = (deps && deps.showToast) ?? showToast;
-  const active = activeTransfersForClose(state);
-  if (!active || active.length === 0) return Promise.resolve(true);
-  return ConfirmationModalImpl.show(message || buildCloseGuardMessage(active), {
-    title: "Cerrar con transferencias en curso",
-    confirmText: "Cerrar e interrumpir",
-    cancelText: "Cancelar",
-    variant: "danger"
-  }).then((ok) => {
-    if (!ok) return false;
-    interrupt(active, {
-      cancelParkingEntry: cancelParkingEntryImpl,
-      showToast: showToastImpl,
-      abortTransfer: (key) => {
-        const ctl = transferAborts.get(key);
-        if (ctl && !ctl.signal.aborted) {
-          ctl.abort();
-          transferAborts.delete(key);
-          return true;
-        }
-        return false;
-      }
-    });
-    return true;
-  });
-}
-function guardCloseIntent() {
-  const active = activeTransfersForClose(transferStore.state);
-  if (!active || active.length === 0) return;
-  for (const t of active) {
-    const ctl = transferAborts.get(String(t.id));
-    if (ctl && !ctl.signal.aborted) ctl.abort();
-  }
-}
-function closeApp() {
-  return requestAppClose2(CLOSE_GUARD_MESSAGE2, {
-    state: transferStore.state,
-    ConfirmationModal,
-    interrupt: (active, d) => interruptTransfers(active, {
-      abortTransfer: (key) => {
-        const ctl = transferAborts.get(key);
-        if (ctl && !ctl.signal.aborted) {
-          ctl.abort();
-          transferAborts.delete(key);
-          return true;
-        }
-        return false;
-      },
-      cancelParkingEntry: (id, source) => cancelParkingEntry2(id, source),
-      showToast
-    })
-  }).then((ok) => {
-    if (ok) window.close();
-    return ok;
-  });
-}
-var closeGuardInstalled = false;
-function installCloseGuard() {
-  if (closeGuardInstalled) return;
-  closeGuardInstalled = true;
-  window.addEventListener("beforeunload", (e) => {
-    if (activeTransfersForClose(transferStore.state).length === 0) return;
-    const message = CLOSE_GUARD_MESSAGE2;
-    e.returnValue = message;
-    e.preventDefault();
-    return message;
-  });
-  window.addEventListener("pagehide", () => {
-    guardCloseIntent();
-  });
 }
 
 // web/static/features/shell/backend-ready.js
@@ -16137,11 +16129,11 @@ document.addEventListener("espejo:load-connections-data", () => {
   loadAcercaDe();
   loadIdentityCard();
   loadContacts();
-  loadIncomingShares2().catch(() => {
+  loadIncomingShares().catch(() => {
   });
 });
-pendingSharesStore2.subscribe((p) => renderPendingSharesInConexiones2(p));
-pendingSharesStore2.subscribe((p) => renderPendingProjectShares2(p));
+pendingSharesStore.subscribe((p) => renderPendingSharesInConexiones(p));
+pendingSharesStore.subscribe((p) => renderPendingProjectShares(p));
 window.addEventListener("error", (e) => {
   console.error("Uncaught error:", e.error || e.message);
   showToast("Error JS: " + (e.error && e.error.message || e.message), "error");

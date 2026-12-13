@@ -25,6 +25,7 @@ import {
     formatSpeed,
 } from './transfer-panel.js';
 import { showSyncCompletedToast } from './sync-toast.js';
+import { getWorkspaceCopyLabel, renderWorkspaceCopiaRow } from './parking-view.js';
 import {
     cancelParkingEntry,
     pushRemoteChanges,

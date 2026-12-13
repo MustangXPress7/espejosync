@@ -95,6 +95,19 @@ describe('projects domain gate — Task 3 extension (24.14-03)', () => {
 		expect(appTabs).not.toContain('window.openCrownTransfer');
 	});
 
+	it('dashboard resolves migrated connection/pending callees by direct import (24.14 UAT regression)', () => {
+		expect(dest).toContain("import { apiRaw, contactsApi } from '../../core/api.js';");
+		expect(dest).toContain("buildConnectionCardModel, buildConnectionsViewModel, isServerContact } from '../server/connections-source.js'");
+		expect(dest).toContain('buildLanCardAction,');
+		expect(dest).toContain("import { submitDidContact } from '../users/did_dialog.js';");
+		expect(dest).toContain('shortContactDID,');
+		expect(dest).toContain("import { outgoingRequestForDid } from '../sync/pending-invites.js';");
+		expect(dest).toContain("import { pendingSharesStore } from '../sync/shares-store.js';");
+		expect(dest).toContain("renderPendingProjectShares, renderPendingSharesInConexiones } from '../sync/inbox-parking.js';");
+		expect(dest).toContain("import { loadIncomingShares } from '../sync/sync-actions.js';");
+		expect(app).not.toContain("from './features/server/connections-source.js'");
+	});
+
 	it('same endpoints, payloads and post-ack toasts as before the move', () => {
 		expect(dest).toContain("apiRaw('/api/projects/force-sync'");
 		expect(dest).toContain("showToast(hosted ? 'Proyecto eliminado; borrado en servidor solicitado' : 'Proyecto eliminado', 'success')");

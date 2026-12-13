@@ -17,6 +17,9 @@ import { pendingSharesStore } from './shares-store.js';
 import { outgoingStatusChanges } from './pending-invites.js';
 import { refreshPendingState } from './inbox-parking.js';
 import { setupServerPathPicker } from '../server/server-connections.js';
+import { CLOSE_GUARD_MESSAGE, requestAppClose } from './close-guard.js';
+import { RemotePurgeModal } from '../ui/app-modals.js';
+import { loadServerDashboard } from '../server/server-dashboard.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
 
@@ -751,7 +754,7 @@ const acceptQueue = {
 
 export function showAcceptShareModal(id, projectName, fromName) {
     // In server mode, accept directly using server data folder (via queue for D-09)
-    if (typeof serverMode !== 'undefined' && serverMode) {
+    if (serverModeState) {
         acceptQueue.enqueue(id, projectName);
         return;
     }
@@ -779,7 +782,7 @@ export async function acceptShareDirect(shareId, projectName) {
     // A contact handshake is mode-independent: either side can accept it. A
     // project invitation in a client instance needs its folder chosen, so it
     // goes through the existing folder modal instead of the server data dir.
-    if (!isContactRequest && !serverMode) {
+    if (!isContactRequest && !serverModeState) {
         showAcceptShareModal(shareId, projectName, '');
         return;
     }
@@ -818,11 +821,7 @@ export async function acceptShareDirect(shareId, projectName) {
             await loadIncomingShares();  // D-07: remove accepted invite immediately
             await loadRemoteProjects();
             await loadContacts();
-            try {
-                if (typeof loadServerDashboard === 'function') {
-                    await loadServerDashboard();
-                }
-            } catch (e) {}
+            try { await loadServerDashboard(); } catch (e) {}
             // Repaint the Proyectos column so the new card appears in place.
             try { await loadDashboard(); } catch (e) {}
             if (!isContactRequest) {
@@ -843,7 +842,7 @@ export async function acceptShareDirect(shareId, projectName) {
 
 export async function rejectShareDirect(shareId) {
     // Direct reject for server mode contact requests — no modal, direct API call
-    if (!serverMode) {
+    if (!serverModeState) {
         showToast('Error: esta función solo está disponible en modo servidor', 'error');
         return;
     }
@@ -857,11 +856,7 @@ export async function rejectShareDirect(shareId) {
             const data = await resp.json();
             showToast(data.message || 'Solicitud rechazada', 'success');
             await loadIncomingShares();
-            try {
-                if (typeof loadServerDashboard === 'function') {
-                    await loadServerDashboard();
-                }
-            } catch (e) {}
+            try { await loadServerDashboard(); } catch (e) {}
         } else {
             const err = await resp.json().catch(() => ({}));
             showToast('Error: ' + (err.error || resp.status) + (err.detail ? '\n' + err.detail : ''), 'error');
@@ -890,11 +885,7 @@ export async function acceptShare() {
             await loadRemoteProjects();
             // 22.10-03 (E1): the new contact appears in Conexiones at once.
             await loadContacts();
-            try {
-                if (typeof loadServerDashboard === 'function') {
-                    await loadServerDashboard();
-                }
-            } catch (e) {}
+            try { await loadServerDashboard(); } catch (e) {}
             // 23.9: the accepted invitation becomes a remote project card in
             // the Proyectos column, in place and without a reload.
             try { await loadDashboard(); } catch (e) {}
@@ -944,9 +935,7 @@ async function reloadAfterPollAccept() {
         await loadIncomingShares();
         await loadRemoteProjects();
         await loadContacts();
-        if (typeof loadServerDashboard === 'function') {
-            await loadServerDashboard();
-        }
+        await loadServerDashboard();
     } catch (e) { /* repaint is best-effort */ }
 }
 

@@ -960,4 +960,19 @@ describe('WR-05 positive rates below displayed precision are not printed as real
 	});
 });
 
+describe('24.14 UAT regression — migrated callees resolve by direct import', () => {
+	it('transfer-panel-actions imports the workspace-copy helpers from parking-view', () => {
+		expect(panelSource).toContain("import { getWorkspaceCopyLabel, renderWorkspaceCopiaRow } from './parking-view.js';");
+	});
+
+	it('sync-actions imports close-guard, RemotePurgeModal and loadServerDashboard directly', () => {
+		expect(syncActionsSource).toContain("import { CLOSE_GUARD_MESSAGE, requestAppClose } from './close-guard.js';");
+		expect(syncActionsSource).toContain("import { RemotePurgeModal } from '../ui/app-modals.js';");
+		expect(syncActionsSource).toContain("import { loadServerDashboard } from '../server/server-dashboard.js';");
+		expect(syncActionsSource).not.toContain("typeof loadServerDashboard");
+		expect(syncActionsSource).not.toContain("typeof serverMode !== 'undefined'");
+		expect(syncActionsSource).not.toContain('!serverMode)');
+	});
+});
+
 const STARTED_PULL = '2026-12-08T10:00:00Z';

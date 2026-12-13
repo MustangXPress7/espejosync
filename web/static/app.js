@@ -232,7 +232,7 @@ import { displayContactName } from './features/users/contact-name.js';
 // 23.17.1-11 (WR-04/D-25): el server_url del enlace compartido se valida
 // antes de persistirse y se escapa en el modal; módulo puro, esbuild lo inlinea.
 import { safeServerUrl, serverOptionHtml } from './features/users/server-url.js';
-import { buildConnectionsViewModel, buildConnectionCardModel, buildCollaboratorModel, PRESENCE_WINDOW_MS, isServerContact } from './features/server/connections-source.js';import { OWNER_RETRY_DELAYS_MS, retryOwnerReachability } from './features/server/owner-retry.js';
+import { OWNER_RETRY_DELAYS_MS, retryOwnerReachability } from './features/server/owner-retry.js';
 // 23.17.1 (bug 1): una solicitud pendiente nunca se pinta como aceptada;
 // módulo puro testado, esbuild lo inlinea en este bundle.
 import { contactStateLabel, contactTypeLabel, contactDetailStateLabel, isAcceptedContact } from './features/server/contact-state.js';
