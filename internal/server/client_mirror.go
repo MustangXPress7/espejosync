@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"strconv"
 	"time"
@@ -183,6 +185,10 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 		c.healEmptyCustodianMirror(rp)
 		if _, err := c.PullChanges(rp, principal); err != nil {
 			c.advanceAutoSyncBackoff(int64(rp.ID), err)
+			if !errors.Is(err, context.Canceled) {
+				c.Database.LogActivity(c.eventPrincipal(rp, principal), "sync_pull_failed", rp.ProjectName,
+					fmt.Sprintf("Descarga de cambios fallida: %v", err))
+			}
 			continue
 		}
 		c.resetAutoSyncBackoff(int64(rp.ID))
@@ -221,6 +227,10 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 		c.advanceAutoSyncBackoff(rpID, err)
 		slog.Error("auto-sync: first transfer failed", "rp_id", rpID, "project", rp.ProjectName,
 			"duration_ms", time.Since(start).Milliseconds(), "error", err)
+		if !errors.Is(err, context.Canceled) {
+			c.Database.LogActivity(c.eventPrincipal(rp, principal), "sync_pull_failed", rp.ProjectName,
+				fmt.Sprintf("Descarga de cambios fallida: %v", err))
+		}
 		return
 	}
 	c.resetAutoSyncBackoff(rpID)

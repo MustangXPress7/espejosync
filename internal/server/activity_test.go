@@ -654,6 +654,70 @@ func TestBackgroundPullResolvesOperator(t *testing.T) {
 	}
 }
 
+// TestAutoSyncSweepFailureWritesSyncPullFailed is the loop-driven failure
+// case for the periodic sweep (24.15-02): with a real operator seeded and
+// the only eligible remote pointing at an already-closed server, a real
+// autoSyncSweep must leave exactly one sync_pull_failed row attributed to
+// the operator, Path = the remote's project name, Details with the Spanish
+// handler prefix. Before 24.15-02 the sweep only backed off and continued,
+// so no row existed and the failure resolved to the generic cause.
+func TestAutoSyncSweepFailureWritesSyncPullFailed(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+
+	oper, err := d.CreateUser("oper", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("operator_user_id", fmt.Sprintf("%d", oper.ID)); err != nil {
+		t.Fatal(err)
+	}
+
+	localDir := filepath.Join(t.TempDir(), "local")
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// Capture a URL and close the server BEFORE registering the remote, so
+	// the sweep's PullChanges fails with connection refused.
+	dead := httptest.NewServer(http.NotFoundHandler())
+	deadURL := dead.URL
+	dead.Close()
+
+	addAutoSyncRemote(t, d, deadURL, localDir)
+
+	c := &SyncClient{Database: d}
+	c.autoSyncSweep(context.Background())
+
+	if !c.autoSyncBackingOff(1) {
+		t.Fatal("autoSyncSweep failure must keep the auto-sync backoff applied for rp 1")
+	}
+
+	rows, err := d.GetActivity(oper.ID, 50, 0)
+	if err != nil {
+		t.Fatalf("GetActivity failed: %v", err)
+	}
+	var failed []db.Activity
+	for _, a := range rows {
+		if a.Action == "sync_pull_failed" {
+			failed = append(failed, a)
+		}
+	}
+	if len(failed) != 1 {
+		t.Fatalf("expected exactly 1 sync_pull_failed row after autoSyncSweep failure, got %d: %+v", len(failed), failed)
+	}
+	row := failed[0]
+	if row.UserID != oper.ID {
+		t.Fatalf("sync_pull_failed attributed to user %d, want the operator %d (eventPrincipal)", row.UserID, oper.ID)
+	}
+	if row.Path != "proj" {
+		t.Fatalf("sync_pull_failed path = %q, want %q", row.Path, "proj")
+	}
+	if !strings.Contains(row.Details, "Descarga de cambios fallida: ") {
+		t.Fatalf("sync_pull_failed details missing Spanish prefix: %q", row.Details)
+	}
+}
+
 // TestZeroPrincipalWritesExplicitEvent asserts the genuine zero-principal
 // occurrence still leaves explicit event rows instead of silence: the
 // auto_sync_applied guard keeps its shape (no row), while sync_completed

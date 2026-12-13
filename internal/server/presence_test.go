@@ -939,6 +939,63 @@ func TestAutoSyncActivityZeroPrincipalSkipped(t *testing.T) {
 	}
 }
 
+// TestAutoSyncOneFailureWritesSyncPullFailed is the loop-driven failure case
+// for autoSyncOne (24.15-02): a background pull whose owner is unreachable
+// must leave exactly one durable sync_pull_failed row, attributed via
+// eventPrincipal to the share credential owner (no operator is seeded here,
+// so resolveAutoSyncPrincipal yields 0 and the credential owner wins), with
+// the Spanish handler prefix. Before 24.15-02 this branch only backed off
+// and logged, so the row was missing and the panel fell back to the generic
+// cause.
+func TestAutoSyncOneFailureWritesSyncPullFailed(t *testing.T) {
+	o := newMoveLargeOwner(t)
+
+	localDir := filepath.Join(t.TempDir(), "local")
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c, rp := o.addCollaboratorClient(t, localDir, nil)
+
+	// Owner unreachable: the loop-driven PullChanges must fail.
+	o.server.Close()
+
+	c.autoSyncOne(context.Background(), int64(rp.ID))
+
+	if !c.autoSyncBackingOff(int64(rp.ID)) {
+		t.Fatal("autoSyncOne failure must keep the auto-sync backoff applied")
+	}
+
+	failed := transferEventRows(t, o.database, "sync_pull_failed")
+	if len(failed) != 1 {
+		t.Fatalf("expected exactly 1 sync_pull_failed row after autoSyncOne failure, got %d: %+v", len(failed), failed)
+	}
+	row := failed[0]
+	if row.UserID != o.collabID {
+		t.Fatalf("sync_pull_failed attributed to user %d, want the credential owner %d (eventPrincipal)", row.UserID, o.collabID)
+	}
+	if row.Path != rp.ProjectName {
+		t.Fatalf("sync_pull_failed path = %q, want project name %q", row.Path, rp.ProjectName)
+	}
+	if !strings.Contains(row.Details, "Descarga de cambios fallida: ") {
+		t.Fatalf("sync_pull_failed details missing Spanish prefix: %q", row.Details)
+	}
+
+	// The row must also be visible to the attributed collaborator's feed.
+	feed, err := o.database.GetActivity(o.collabID, 50, 0)
+	if err != nil {
+		t.Fatalf("GetActivity failed: %v", err)
+	}
+	visible := 0
+	for _, a := range feed {
+		if a.Action == "sync_pull_failed" {
+			visible++
+		}
+	}
+	if visible != 1 {
+		t.Fatalf("expected the sync_pull_failed row visible exactly once to the collaborator, got %d", visible)
+	}
+}
+
 // TestBridgeMirrorActivityOwner drives a real mirror pull and asserts the
 // record is returned by the feed against the local project owner, not merely
 // that a row exists.
