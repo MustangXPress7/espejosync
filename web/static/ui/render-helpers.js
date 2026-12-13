@@ -1,7 +1,10 @@
 // 24.14-02: shared render/format helpers, moved verbatim from app.js.
-// Pure string builders (no state). renderEmptyState additionally accepts
-// action.dataAction, rendered as a delegated data-action instead of an
-// inline handler string; legacy action.onclick callers render unchanged.
+// Pure string builders (no state). renderEmptyState escapes every field
+// it interpolates (CR-02 review fix) and accepts only a delegated
+// action.dataAction — there is no legacy inline-handler action shape,
+// so callers must not pre-escape (that would double-escape).
+
+import { escapeHtml } from '../lib/escape.js';
 
 export function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
@@ -16,16 +19,16 @@ export function renderEmptyState(options = {}) {
     // so every existing call site renders exactly as before.
     const { message = 'No hay datos', hint = '', icon = '', action = null, colspan = null } = options;
     let html = '<div class="empty-state">';
-    if (icon) html += `<span class="empty-state-icon">${icon}</span>`;
-    html += `<span>${message}</span>`;
-    if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${hint}</span>`;
+    if (icon) html += `<span class="empty-state-icon">${escapeHtml(icon)}</span>`;
+    html += `<span>${escapeHtml(message)}</span>`;
+    if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${escapeHtml(hint)}</span>`;
     if (action) {
         const cls = action.variant === 'primary' ? 'btn btn-primary' : 'btn btn-outline';
-        const actionAttr = action.dataAction ? ` data-action="${action.dataAction}"` : ` onclick="${action.onclick}"`;
-        html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${action.text}</button></span>`;
+        const actionAttr = action.dataAction ? ` data-action="${escapeHtml(action.dataAction)}"` : '';
+        html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${escapeHtml(action.text)}</button></span>`;
     }
     html += '</div>';
-    if (colspan) return `<tr><td colspan="${colspan}">${html}</td></tr>`;
+    if (colspan) return `<tr><td colspan="${escapeHtml(colspan)}">${html}</td></tr>`;
     return html;
 }
 

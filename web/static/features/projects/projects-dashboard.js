@@ -432,7 +432,7 @@ export async function loadDashboard() {
         const projectDetails = captureDashboardDetails(projContainer);
 
         if (projects.length === 0 && remoteJoinedProjects.length === 0) {
-            projContainer.innerHTML = renderEmptyState({ message: 'Sin proyectos todavía', hint: 'Crea un proyecto local o únete a uno remoto con un token de invitación.', action: { variant: 'primary', onclick: 'showCreateProjectModal()', text: 'Nuevo proyecto' } });
+            projContainer.innerHTML = renderEmptyState({ message: 'Sin proyectos todavía', hint: 'Crea un proyecto local o únete a uno remoto con un token de invitación.', action: { variant: 'primary', dataAction: 'projects-new-project', text: 'Nuevo proyecto' } });
         } else {
             const ownProjectsHtml = projects.map(p => {
                 const date = new Date(p.created_at).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });

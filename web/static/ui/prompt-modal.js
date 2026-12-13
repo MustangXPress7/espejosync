@@ -103,7 +103,7 @@ export const FileBrowserModal = {
                 item.addEventListener('mouseleave', () => item.style.background = '');
             });
         } catch (e) {
-            list.innerHTML = renderEmptyState({ message: 'Error al cargar la carpeta', hint: escapeHtml(e.message || 'Error inesperado.'), action: { variant: 'outline', onclick: 'void 0', text: 'Reintentar' } });
+            list.innerHTML = renderEmptyState({ message: 'Error al cargar la carpeta', hint: e.message || 'Error inesperado.', action: { variant: 'outline', text: 'Reintentar' } });
             // Local retry binding: the browser modal instance is not global (T-23.1-13).
             const retryBtn = list.querySelector('.empty-state-action button');
             if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);

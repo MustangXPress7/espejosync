@@ -86,7 +86,7 @@ export function filesLoadDir() {
             }).join('');
             filesUpdateBulkBar();
         })
-        .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: 'Error al cargar: ' + escapeHtml(e.message || e), action: { variant: 'outline', dataAction: 'files-retry', text: 'Reintentar' }, colspan: 6 }); });
+        .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: 'Error al cargar: ' + (e.message || e), action: { variant: 'outline', dataAction: 'files-retry', text: 'Reintentar' }, colspan: 6 }); });
     filesUpdateBreadcrumb();
 }
 

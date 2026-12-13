@@ -22,7 +22,7 @@
 
 import { delegateActions } from '../../core/actions.js';
 import { trapFocus } from '../../ui/modal-dropdown.js';
-import { showInviteToProjectModal as _showInviteToProjectModal } from '../ui/app-modals.js';
+import { showInviteToProjectModal as _showInviteToProjectModal, showCreateProjectModal } from '../ui/app-modals.js';
 import { currentProject } from '../shell/app-state.js';
 import { activeTabId, switchTab, openProjectTab } from '../ui/app-tabs.js';
 import { filesBulkSearch, filesBulkSearchKey } from '../files/files.js';
@@ -86,6 +86,7 @@ export function initProjectsActions() {
 		['act_4', () => switchTab('dashboard')],
 		['act_13', () => switchTab('conexion')],
 		['act_79', () => createProject()],
+		['projects-new-project', () => showCreateProjectModal()],
 		['act_94', () => cancelGeneralInvite()],
 		['act_95', () => confirmGeneralInvite()],
 		['act_97', () => inviteToProject()],

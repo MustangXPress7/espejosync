@@ -427,16 +427,16 @@ function formatBytes(bytes) {
 function renderEmptyState(options = {}) {
   const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
   let html = '<div class="empty-state">';
-  if (icon) html += `<span class="empty-state-icon">${icon}</span>`;
-  html += `<span>${message}</span>`;
-  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${hint}</span>`;
+  if (icon) html += `<span class="empty-state-icon">${escapeHtml(icon)}</span>`;
+  html += `<span>${escapeHtml(message)}</span>`;
+  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${escapeHtml(hint)}</span>`;
   if (action) {
     const cls = action.variant === "primary" ? "btn btn-primary" : "btn btn-outline";
-    const actionAttr = action.dataAction ? ` data-action="${action.dataAction}"` : ` onclick="${action.onclick}"`;
-    html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${action.text}</button></span>`;
+    const actionAttr = action.dataAction ? ` data-action="${escapeHtml(action.dataAction)}"` : "";
+    html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${escapeHtml(action.text)}</button></span>`;
   }
   html += "</div>";
-  if (colspan) return `<tr><td colspan="${colspan}">${html}</td></tr>`;
+  if (colspan) return `<tr><td colspan="${escapeHtml(colspan)}">${html}</td></tr>`;
   return html;
 }
 function renderSkeletonTable(rows = 5, cols = 4) {
@@ -4942,7 +4942,7 @@ async function loadConflictDiff(changeId, projectId) {
     if (!resp.ok) throw new Error("Failed to load diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: e.message || "Error inesperado.", action: { variant: "outline", text: "Reintentar" } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadConflictDiff(changeId, projectId);
   }
@@ -4955,7 +4955,7 @@ async function loadPendingDiff(changeId, containerId) {
     if (!resp.ok) throw new Error("No se pudo cargar el diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: e.message || "Error inesperado.", action: { variant: "outline", text: "Reintentar" } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadPendingDiff(changeId, containerId);
   }
@@ -6225,7 +6225,7 @@ function openPendingPanel() {
   if (!panel.open) panel.showModal();
   loadPendingShipments();
   startParkingInTransitPolling();
-  const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
+  const closeBtn = panel.querySelector('button[data-action="act_127"]');
   if (closeBtn) closeBtn.focus();
 }
 function closePendingPanel() {
@@ -7154,7 +7154,7 @@ var FileBrowserModal = {
         item.addEventListener("mouseleave", () => item.style.background = "");
       });
     } catch (e) {
-      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: e.message || "Error inesperado.", action: { variant: "outline", text: "Reintentar" } });
       const retryBtn = list.querySelector(".empty-state-action button");
       if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
     }
@@ -9267,7 +9267,7 @@ function filesLoadDir() {
     filesUpdateBulkBar();
   }).catch((e) => {
     console.error("filesLoadDir error:", e);
-    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + escapeHtml(e.message || e), action: { variant: "outline", dataAction: "files-retry", text: "Reintentar" }, colspan: 6 });
+    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + (e.message || e), action: { variant: "outline", dataAction: "files-retry", text: "Reintentar" }, colspan: 6 });
   });
   filesUpdateBreadcrumb();
 }
@@ -10260,7 +10260,7 @@ async function loadDashboard() {
     const projContainer = document.getElementById("dash-projects");
     const projectDetails = captureDashboardDetails(projContainer);
     if (projects.length === 0 && remoteJoinedProjects.length === 0) {
-      projContainer.innerHTML = renderEmptyState({ message: "Sin proyectos todav\xEDa", hint: "Crea un proyecto local o \xFAnete a uno remoto con un token de invitaci\xF3n.", action: { variant: "primary", onclick: "showCreateProjectModal()", text: "Nuevo proyecto" } });
+      projContainer.innerHTML = renderEmptyState({ message: "Sin proyectos todav\xEDa", hint: "Crea un proyecto local o \xFAnete a uno remoto con un token de invitaci\xF3n.", action: { variant: "primary", dataAction: "projects-new-project", text: "Nuevo proyecto" } });
     } else {
       const ownProjectsHtml = projects.map((p) => {
         const date = new Date(p.created_at).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
@@ -15136,6 +15136,7 @@ function initProjectsActions() {
     ["act_4", () => switchTab("dashboard")],
     ["act_13", () => switchTab("conexion")],
     ["act_79", () => createProject()],
+    ["projects-new-project", () => showCreateProjectModal()],
     ["act_94", () => cancelGeneralInvite()],
     ["act_95", () => confirmGeneralInvite()],
     ["act_97", () => inviteToProject()],

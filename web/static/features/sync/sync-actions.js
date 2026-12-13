@@ -160,7 +160,7 @@ async function loadConflictDiff(changeId, projectId) {
         if (!resp.ok) throw new Error('Failed to load diff');
         renderDiffInto(container, await resp.json());
     } catch (e) {
-        container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: escapeHtml(e.message || 'Error inesperado.'), action: { variant: 'outline', onclick: 'void 0', text: 'Reintentar' } });
+        container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: e.message || 'Error inesperado.', action: { variant: 'outline', text: 'Reintentar' } });
         // The retry target is not a global handler: bind it locally instead of
         // interpolating ids into an inline onclick (T-23.1-13).
         const retryBtn = container.querySelector('.empty-state-action button');
@@ -178,7 +178,7 @@ async function loadPendingDiff(changeId, containerId) {
         if (!resp.ok) throw new Error('No se pudo cargar el diff');
         renderDiffInto(container, await resp.json());
     } catch (e) {
-        container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: escapeHtml(e.message || 'Error inesperado.'), action: { variant: 'outline', onclick: 'void 0', text: 'Reintentar' } });
+        container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: e.message || 'Error inesperado.', action: { variant: 'outline', text: 'Reintentar' } });
         const retryBtn = container.querySelector('.empty-state-action button');
         if (retryBtn) retryBtn.onclick = () => loadPendingDiff(changeId, containerId);
     }

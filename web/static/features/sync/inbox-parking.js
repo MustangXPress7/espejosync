@@ -390,7 +390,7 @@ export function openPendingPanel() {
     if (!panel.open) panel.showModal();
     loadPendingShipments();
     startParkingInTransitPolling();
-    const closeBtn = panel.querySelector('button[onclick="closePendingPanel()"]');
+    const closeBtn = panel.querySelector('button[data-action="act_127"]');
     if (closeBtn) closeBtn.focus();
 }
 
