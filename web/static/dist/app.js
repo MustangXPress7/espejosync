@@ -14414,6 +14414,8 @@ async function reseedTransferIdsFromRemoteProjects() {
         queryTransferStatus("push", id),
         queryTransferStatus("pull", id)
       ]);
+      const current = transferStore.state[key];
+      if (!current || current !== existing || current.active !== false) continue;
       let activePhase = null;
       if (push.active) activePhase = "push";
       else if (pull.active) activePhase = "pull";

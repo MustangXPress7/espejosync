@@ -681,6 +681,29 @@ describe('WR-02 a genuinely new attempt clears dismissal; probes never resurrect
 	});
 });
 
+describe('WR-03 stale reseed probe cannot resurrect a just-settled attempt', () => {
+	it('probe that settles the entry mid-await blocks the stale startPolling', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state[5] = { active: false, phase: 'pull', startedAt: 111 };
+		const settled = { active: false, phase: 'pull', startedAt: 222, resolvedStatus: 'completado' };
+		const startSpy = vi.spyOn(ctx.store, 'startPolling');
+		const helper = createReseedHelper(ctx, {
+			projects: [{ id: 5 }],
+			probe: (kind, id) => {
+				// A concurrent tick settles the attempt while the probe awaits.
+				if (Number(id) === 5 && kind === 'push') ctx.store.state[5] = settled;
+				return kind === 'pull'
+					? { ok: true, active: true, status: { active: true, phase: 'pull' } }
+					: { ok: true, active: false, status: {} };
+			},
+		});
+		await helper.fn();
+		expect(startSpy).not.toHaveBeenCalledWith(5, 'pull');
+		expect(startSpy).not.toHaveBeenCalledWith(5, 'push');
+		expect(ctx.store.state[5]).toBe(settled);   // identity untouched: no reset, no new attempt
+	});
+});
+
 function loadPushResponseIndicatesCompletion(): (pushResp: unknown, data: unknown) => boolean {
 	const source = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
 	return new Function(`${source}; return pushResponseIndicatesCompletion;`)();

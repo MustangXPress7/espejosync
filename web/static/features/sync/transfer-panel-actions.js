@@ -1030,6 +1030,13 @@ async function reseedTransferIdsFromRemoteProjects() {
                 queryTransferStatus('push', id),
                 queryTransferStatus('pull', id),
             ]);
+            // WR-03: a concurrent tick may have settled (or replaced) this
+            // entry while the probe was in flight. Only start a new attempt
+            // when the entry is still the exact settled object captured
+            // before the await; a stale "active" answer must not reset or
+            // resurrect a just-finished transfer.
+            const current = transferStore.state[key];
+            if (!current || current !== existing || current.active !== false) continue;
             let activePhase = null;
             if (push.active) activePhase = 'push';
             else if (pull.active) activePhase = 'pull';
