@@ -7,6 +7,9 @@ const html = readFileSync(resolve(root, 'web/index.html'), 'utf8');
 const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
 const css = readFileSync(resolve(root, 'web/static/style.css'), 'utf8');
 const panelSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel.js'), 'utf8');
+// 24.14-05: panel render/store/actions moved verbatim; panel-slice
+// assertions retarget to transfer-panel-actions.js (same strength).
+const panelActions = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 // D-24.11-01: renderConnectionBlocksState moved to server-dashboard.js; the
 // same assertions now read that module where noted below.
 const dashboardMod = readFileSync(resolve(root, 'web/static/features/server/server-dashboard.js'), 'utf8');
@@ -64,9 +67,9 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 	});
 
 	it('transferStore sigue siendo el único poseedor de setInterval para progreso; pollAcceptPullProgress solo registra y limpia', () => {
-		const storeStart = app.indexOf('const transferStore = {');
-		const storeEnd = app.indexOf('// Toast subscriber', storeStart);
-		const storeBlock = app.slice(storeStart, storeEnd);
+		const storeStart = panelActions.indexOf('const transferStore = {');
+		const storeEnd = panelActions.indexOf('// Toast subscriber', storeStart);
+		const storeBlock = panelActions.slice(storeStart, storeEnd);
 		expect(storeStart, 'falta transferStore').toBeGreaterThan(-1);
 		expect(storeEnd).toBeGreaterThan(storeStart);
 
@@ -97,39 +100,39 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 		expect(pollBlock, 'cleanup registrado').toContain('transferStore.onCompleteOnce');
 
 		// No stray `setInterval` reading pull/status anywhere in the transfer-panel render path.
-		const renderStart = app.indexOf('function renderTransferPanelState(');
-		const renderEnd = app.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
-		const renderBlock = app.slice(renderStart, renderEnd);
+		const renderStart = panelActions.indexOf('function renderTransferPanelState(');
+		const renderEnd = panelActions.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
+		const renderBlock = panelActions.slice(renderStart, renderEnd);
 		expect(renderBlock, 'renderTransferPanelState no puede crear timers').not.toContain('setInterval');
 		expect(renderBlock, 'renderTransferPanelState no puede hacer fetch').not.toContain('api(');
 	});
 
 	it('act_136: única acción registrada; handler reusa flujos de sync, sin peticiones push/pull propias', () => {
-		const act136Defs = [...app.matchAll(/\["act_136",/g)];
+		const act136Defs = [...panelActions.matchAll(/\["act_136",/g)];
 		expect(act136Defs, 'act_136 debe aparecer exactamente una vez en DOM_ACTIONS').toHaveLength(1);
-		expect(app, 'act_136 no puede redefinir act_135').not.toContain('["act_136", function invoke_this_135');
+		expect(panelActions, 'act_136 no puede redefinir act_135').not.toContain('["act_136", function invoke_this_135');
 
 		// act_135 permanece intacto.
-		const act135 = sliceBetween(app, '["act_135"', '["act_136"');
+		const act135 = sliceBetween(app, '["act_135"', 'async function resolveMembershipFromButton');
 		expect(act135, 'act_135 debe seguir borrando el toast actual').toContain('_this.parentElement.remove();');
 
 		const htmlAct136 = [...html.matchAll(/data-action="act_136"/g)];
 		expect(htmlAct136.length, 'data-action="act_136" estático de expansión').toBeGreaterThanOrEqual(1);
-		expect(app, 'data-action único para todas las filas; sin id por transferencia').not.toMatch(
+		expect(panelActions, 'data-action único para todas las filas; sin id por transferencia').not.toMatch(
 			/data-action="act_13\d_/,
 		);
 
-		const handlerStart = app.indexOf('["act_136"');
-		const handlerEnd = app.indexOf(']);', handlerStart);
-		const block = app.slice(handlerStart, handlerEnd);
+		const handlerStart = panelActions.indexOf('["act_136"');
+		const handlerEnd = panelActions.indexOf(']));', handlerStart);
+		const block = panelActions.slice(handlerStart, handlerEnd);
 
 		expect(block, 'lee data-op').toContain('btn.dataset.op');
 		expect(block, 'lee data-id').toContain('btn.dataset.id');
 		expect(block, 'data-id numérico antes de usarse').toContain('/^\\d+$/.test(String(rawId))');
 		expect(block, 'toggle conmuta aria-expanded').toContain('aria-expanded');
 		expect(block, 'toggle delega en el único helper de expansión').toContain('setTransferPanelExpanded(!expanded)');
-		expect(app, 'el helper conmuta la visibilidad del detalle').toContain('detail.hidden = !expanded');
-		expect(app, 'el helper sincroniza aria-expanded de la pastilla').toContain("btn.setAttribute('aria-expanded', expanded ? 'true' : 'false')");
+		expect(panelActions, 'el helper conmuta la visibilidad del detalle').toContain('detail.hidden = !expanded');
+		expect(panelActions, 'el helper sincroniza aria-expanded de la pastilla').toContain("btn.setAttribute('aria-expanded', expanded ? 'true' : 'false')");
 		expect(block, 'op toggle').toContain("op === 'toggle'");
 		expect(block, 'op retry').toContain("op === 'retry'");
 		expect(block, 'op dismiss').toContain("op === 'dismiss'");
@@ -147,10 +150,10 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 	});
 
 	it('render seguro: ningún dato del backend se interpola como markup; sin barra agregada', () => {
-		const renderStart = app.indexOf('function renderTransferPanelState(');
-		const renderEnd = app.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
-		const renderBlock = app.slice(renderStart, renderEnd);
-		const rowBlock = sliceBetween(app, 'function renderTransferPanelRow(', 'function announceTransferPanelChanges');
+		const renderStart = panelActions.indexOf('function renderTransferPanelState(');
+		const renderEnd = panelActions.indexOf('transferStore.subscribe(renderTransferToastState);', renderStart);
+		const renderBlock = panelActions.slice(renderStart, renderEnd);
+		const rowBlock = sliceBetween(panelActions, 'function renderTransferPanelRow(', 'function announceTransferPanelChanges');
 		const panel = sliceBetween(html, 'id="transfer-panel"', '<!-- Conflict Modal');
 
 		expect(renderBlock + rowBlock, 'sin innerHTML en el panel').not.toContain('innerHTML');
@@ -183,9 +186,9 @@ describe('transfer-panel single-surface gate (24.5-01)', () => {
 
 describe('transfer-panel retry... per-row retry reuses existing sync, never a parallel request', () => {
 	function handlerBlock(): string {
-		const handlerStart = app.indexOf('["act_136"');
-		const handlerEnd = app.indexOf(']);', handlerStart);
-		return app.slice(handlerStart, handlerEnd);
+		const handlerStart = panelActions.indexOf('["act_136"');
+		const handlerEnd = panelActions.indexOf(']));', handlerStart);
+		return panelActions.slice(handlerStart, handlerEnd);
 	}
 
 	function retryBlock(): string {
@@ -197,7 +200,7 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 	}
 
 	function rowBlock(): string {
-		return sliceBetween(app, 'function renderTransferPanelRow(', 'function retryReasonForStatus');
+		return sliceBetween(panelActions, 'function renderTransferPanelRow(', 'function retryReasonForStatus');
 	}
 
 	it('retry: la rama retry invoca pullRemoteChanges( y pushRemoteChanges( y no construye peticiones propias', () => {
@@ -239,9 +242,9 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 	it('retry: botones deshabilitados con motivo para subiendo/bajando/reintentando; habilitado en fallido', () => {
 		const row = rowBlock();
 		expect(row).toContain("['subiendo', 'bajando', 'reintentando', 'fallido'].includes(row.status)");
-		expect(app).toContain("if (status === 'subiendo') return 'No se puede reintentar mientras la transferencia está subiendo.';");
-		expect(app).toContain("if (status === 'bajando') return 'No se puede reintentar mientras la transferencia está bajando.';");
-		expect(app).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
+		expect(panelActions).toContain("if (status === 'subiendo') return 'No se puede reintentar mientras la transferencia está subiendo.';");
+		expect(panelActions).toContain("if (status === 'bajando') return 'No se puede reintentar mientras la transferencia está bajando.';");
+		expect(panelActions).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
 	});
 
 	it('retry: el estado reintentando concreto deshabilita reintento; fallido con dirección real lo habilita', () => {
@@ -272,7 +275,7 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 		);
 		expect(rowsReintentando[0].status).toBe('reintentando');
 		// Source gate ties the rendered disabled flag to this resolved status.
-		expect(app).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
+		expect(panelActions).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
 
 		const failed = buildTransferRows(
 			{ 1: { active: false, phase: 'pull' } },
@@ -290,9 +293,9 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 
 describe('24.5-GAP: the pill opens even with no transfers', () => {
 	it('zero rows is an explained empty state, not a forced hidden panel', () => {
-		const start = app.indexOf('function renderTransferPanelState(');
-		const end = app.indexOf('transferStore.subscribe(renderTransferToastState);', start);
-		const block = app.slice(start, end);
+		const start = panelActions.indexOf('function renderTransferPanelState(');
+		const end = panelActions.indexOf('transferStore.subscribe(renderTransferToastState);', start);
+		const block = panelActions.slice(start, end);
 		expect(block).toContain("empty.textContent = 'Sin transferencias en curso ni pendientes.'");
 		expect(block).toContain("hint.textContent = 'Aquí aparecerán las subidas y bajadas cuando sincronices un proyecto.'");
 		const emptyBranch = sliceBetween(block, 'if (rows.length === 0)', 'return;');
@@ -302,9 +305,9 @@ describe('24.5-GAP: the pill opens even with no transfers', () => {
 	});
 
 	it('the topbar control always has an accessible name', () => {
-		const start = app.indexOf('function syncTransferTopbarButton(');
-		const end = app.indexOf('function renderTransferPanelState(', start);
-		const block = app.slice(start, end);
+		const start = panelActions.indexOf('function syncTransferTopbarButton(');
+		const end = panelActions.indexOf('function renderTransferPanelState(', start);
+		const block = panelActions.slice(start, end);
 		expect(block).toContain("label.textContent = 'Transferencias';");
 	});
 });
@@ -319,16 +322,16 @@ describe('24.5-GAP: no fake in-progress or failed transfers', () => {
 	});
 
 	it('inactive without current failure evidence is retired, never rendered as fallido', () => {
-		expect(app).toContain('function isCurrentAttemptFailure(entry, startedAt)');
-		expect(app).toContain("(resolvedStatus === 'fallido' && realFailure)");
-		expect(app).toContain('idle: true, resolvedStatus: resolvedStatus');
-		expect(app).toContain("if (st && st.idle === true) return { status: 'neutral', cause: '' };");
+		expect(panelActions).toContain('function isCurrentAttemptFailure(entry, startedAt)');
+		expect(panelActions).toContain("(resolvedStatus === 'fallido' && realFailure)");
+		expect(panelActions).toContain('idle: true, resolvedStatus: resolvedStatus');
+		expect(panelActions).toContain("if (st && st.idle === true) return { status: 'neutral', cause: '' };");
 	});
 
 	it('settling a clean attempt flushes completion callbacks before retiring it', () => {
-		const start = app.indexOf('async function settleTransfer(');
-		const end = app.indexOf('async function seedTransferPollingFromRemoteProjects', start);
-		const block = app.slice(start, end);
+		const start = panelActions.indexOf('async function settleTransfer(');
+		const end = panelActions.indexOf('async function seedTransferPollingFromRemoteProjects', start);
+		const block = panelActions.slice(start, end);
 		expect(block).toContain('transferStore.flushCompletion(key)');
 		expect(block).toContain("idle: true, resolvedStatus: 'completado'");
 	});
@@ -344,18 +347,18 @@ describe('24.5-GAP: compact topbar pill, clear completed, honest cause', () => {
 	});
 
 	it('completed transfers can be removed: row + state, no files, no endpoint', () => {
-		const handler = sliceBetween(app, '["act_136"', ']);');
+		const handler = sliceBetween(panelActions, '["act_136"', ']));');
 		expect(handler).toContain("op === 'clear'");
 		expect(handler).toContain('transferClearCompleted(id);');
-		expect(app).toContain('transferStore.clear(id);');
-		expect(app).toContain("clearBtn.dataset.op = 'clear'");
-		expect(app).toContain("const renderClear = row.status === 'completado' || row.status === 'fallido';");
+		expect(panelActions).toContain('transferStore.clear(id);');
+		expect(panelActions).toContain("clearBtn.dataset.op = 'clear'");
+		expect(panelActions).toContain("const renderClear = row.status === 'completado' || row.status === 'fallido';");
 		expect(handler).not.toContain('fetch(');
 		expect(handler).not.toContain('api(');
 	});
 
 	it('failure cause comes from the real payload before the generic fallback', () => {
-		expect(app).toContain('transferFailureCause(this.state[id], actionResult)');
+		expect(panelActions).toContain('transferFailureCause(this.state[id], actionResult)');
 		expect(panelSource).toContain('statusPayloadCause(status) || actionResultCause(actionResult)');
 	});
 });
@@ -366,6 +369,7 @@ describe('transfer-panel direction is explicit, not colour-only (GAP UI-SPEC)', 
 		// forbids blue because lilac/yellow already mean other things in EXTRA3.
 		expect(css).not.toMatch(/#3b82f6/i);
 		expect(app).not.toMatch(/#3b82f6/i);
+		expect(panelActions).not.toMatch(/#3b82f6/i);
 		expect(ruleBodies(css, '.progress-ring.is-push').map(flat).join('\n')).toBe('');
 		expect(ruleBodies(css, '.conn-progress[data-direction="push"]').map(flat).join('\n')).toBe('');
 		expect(ruleBodies(css, '.transfer-panel-row--subiendo').map(flat).join('\n')).toBe('');
@@ -373,11 +377,11 @@ describe('transfer-panel direction is explicit, not colour-only (GAP UI-SPEC)', 
 	});
 
 	it('direction is carried by an arrow glyph plus the Spanish label', () => {
-		expect(app).toContain("if (direction === 'subiendo') return '↑ subiendo';");
-		expect(app).toContain("if (direction === 'bajando') return '↓ bajando';");
+		expect(panelActions).toContain("if (direction === 'subiendo') return '↑ subiendo';");
+		expect(panelActions).toContain("if (direction === 'bajando') return '↓ bajando';");
 		expect(dashboardMod).toContain("const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');");
-		expect(app).toContain("relevant.direction === 'subiendo' ? '↑ Subiendo'");
-		expect(app).toContain("relevant.direction === 'bajando' ? '↓ Bajando'");
+		expect(panelActions).toContain("relevant.direction === 'subiendo' ? '↑ Subiendo'");
+		expect(panelActions).toContain("relevant.direction === 'bajando' ? '↓ Bajando'");
 	});
 
 	it('soft directional hints reuse existing tokens; no new colour tokens', () => {

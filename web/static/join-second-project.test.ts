@@ -29,6 +29,8 @@ import { apiRaw } from './core/api.js';
 
 const root = process.cwd();
 const appSource = () => readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-05: trackBackgroundSync moved verbatim to transfer-panel-actions.js.
+const panelSource = () => readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 const indexHtml = () => readFileSync(resolve(root, 'web/index.html'), 'utf8');
 const appBundle = () => readFileSync(resolve(root, 'web/static/dist/app.js'), 'utf8').replace(/\nexport \{[\s\S]*$/, '');
 
@@ -93,7 +95,7 @@ describe('joinProjectWithToken + trackBackgroundSync wiring', () => {
     });
 
     it('trackBackgroundSync time-boxes each refresh independently of its overall deadline', () => {
-        const track = slice(appSource(), 'async function trackBackgroundSync(', '// removeRemoteProject');
+        const track = slice(panelSource(), 'async function trackBackgroundSync(', '// removeRemoteProject');
         expect(track).toContain('Promise.race');
         expect(track).toContain('loadRemoteProjects()');
     });

@@ -19,6 +19,8 @@ const read = (rel: string) => readFileSync(resolve(root, rel), 'utf8');
 const files = read('web/static/features/files/files.js');
 const filesActions = read('web/static/features/files/files-actions.js');
 const app = read('web/static/app.js');
+// 24.14-05: the manual-transfer listener lives in transfer-panel-actions.js.
+const panelActions = read('web/static/features/sync/transfer-panel-actions.js');
 const appTabs = read('web/static/features/ui/app-tabs.js');
 const appState = read('web/static/features/shell/app-state.js');
 // 24.14-03: the bulk-search input/keydown delegation moved with the
@@ -87,12 +89,12 @@ describe('files domain gate (24.14-02)', () => {
 		expect(files).toContain("from '../shell/app-state.js'");
 	});
 
-	it('manual transfers cross the espejo:manual-transfer bridge (store stays in the shell until P5)', () => {
+	it('manual transfers cross the espejo:manual-transfer bridge (listener in panel-actions since 24.14-05)', () => {
 		expect(files).toContain("new CustomEvent('espejo:manual-transfer'");
 		expect(files).not.toContain('transferStore');
 		expect(files).not.toContain('renderTransferPanelState');
-		expect(app).toContain("addEventListener('espejo:manual-transfer'");
-		expect(app).toContain('transferStore.tick()');
+		expect(panelActions).toContain("addEventListener('espejo:manual-transfer'");
+		expect(panelActions).toContain('transferStore.tick()');
 	});
 
 	it('explorer toolbar in app-tabs resolves through files-actions data-* (no window.* files handlers)', () => {

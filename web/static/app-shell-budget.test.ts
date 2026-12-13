@@ -58,10 +58,15 @@ const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) 
 // network/users/session migration (final measured 5488 / 189 / 78 / 8;
 // windowFeatures stays 7 — lock()'s redirect rides bare location.href so
 // no feature gained a window.* exposure).
+// 24.14-05 Task 3: lowered to the pre-declared P05 ceilings (lines 5800,
+// functions 145, windowApp 55) after the transfer-panel/actions + close-guard
+// migration and 17 verified-dead window.* deletions (final measured
+// 3856 / 128 / 52; windowFeatures stays 7 — no feature gained a window.*
+// exposure).
 const BUDGET = {
-	lines: 7500,
-	functions: 190,
-	windowApp: 85,
+	lines: 5800,
+	functions: 145,
+	windowApp: 55,
 	windowFeatures: 7,
 	onStar: 30,
 	escapeHtml: 1,

@@ -21,6 +21,9 @@ import {
 
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-05: panel/store/track/seed slices moved verbatim to
+// transfer-panel-actions.js; pollAcceptPullProgress stays in the shell.
+const panelSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 const actionsSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-actions.js'), 'utf8');
 
 const T0 = '2026-12-08T10:00:00Z';
@@ -191,8 +194,8 @@ describe('CR-01 per-attempt evidence cannot leak or override current evidence', 
 });
 
 function createTransferStoreForAttemptReset() {
-	const resetSource = sliceBetween(appSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
-	const transferStoreSource = sliceBetween(appSource, 'const transferStore = {', '// Toast subscriber');
+	const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+	const transferStoreSource = sliceBetween(panelSource, 'const transferStore = {', '// Toast subscriber');
 	const transferActionResults: Record<string, unknown> = {};
 	const transferActivityCache: Record<string, unknown[]> = {};
 	const transferActivityLoaded = new Set<string>();
@@ -257,7 +260,7 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 	it('trackBackgroundSync starts polling through the shared reset path', async () => {
 		const ctx = createTransferStoreForAttemptReset();
 		seedStaleAttempt(ctx);
-		const trackSource = sliceBetween(appSource, 'async function trackBackgroundSync', '// removeRemoteProject');
+		const trackSource = sliceBetween(panelSource, 'async function trackBackgroundSync', '// removeRemoteProject');
 		const trackBackgroundSync = new Function(
 			'transferStore',
 			'resolveTransferRowStatus',
@@ -272,7 +275,7 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 	it('seedTransferPollingFromRemoteProjects resets stale per-rpID attempt evidence', async () => {
 		const ctx = createTransferStoreForAttemptReset();
 		seedStaleAttempt(ctx);
-		const seedSource = sliceBetween(appSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		const seedSource = sliceBetween(panelSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
 		let rendered = false;
 		const seedTransferPollingFromRemoteProjects = new Function(
 			'apiRaw',
@@ -293,8 +296,8 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 		const ctx = createTransferStoreForAttemptReset();
 		seedStaleAttempt(ctx);
 		ctx.store.state[1].active = true;
-		const resetSource = sliceBetween(appSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
-		const showSource = sliceBetween(appSource, 'function showTransferToast(id, phase)', 'function hideTransferToast');
+		const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion').replace(/^export\s+/gm, '');
+		const showSource = sliceBetween(panelSource, 'function showTransferToast(id, phase)', 'function hideTransferToast').replace(/^export\s+/gm, '');
 		const showTransferToast = new Function(
 			'document',
 			'setTransferBar',
@@ -378,21 +381,30 @@ async function runPushRemoteChanges(status: number, data: Record<string, unknown
 	const hideTransferToast = vi.fn(async (_id: number, result: Record<string, unknown>, _phase: string) => {
 		transferResult = result;
 	});
-	const deps = {
-		ConfirmationModal: { show: async () => true },
-		showTransferToast: () => {},
-		api: async () => ({ ok: true, status, json: async () => data }),
-		showToast: () => {},
-		getParkingStateLabel: () => 'parked',
-		loadRemoteProjects: async () => {},
-		refreshPendingState: async () => {},
+	// 24.14-05: pushRemoteChanges is bag-free — collaborators arrive as
+	// module bindings, so the eval harness supplies them as Function params
+	// (apiRaw fake, real Map for transferAborts, own AbortController inside).
+	const pushRemoteChanges = new Function(
+		'ConfirmationModal', 'apiRaw', 'showToast', 'renderTransferPanelState',
+		'showTransferToast', 'hideTransferToast', 'getParkingStateLabel',
+		'loadRemoteProjects', 'refreshPendingState', 'transferStore',
+		'transferAborts', 'pushResponseIndicatesCompletion',
+		`${collectSource}\n${pushSource}; return pushRemoteChanges;`,
+	)(
+		{ show: async () => true },
+		async () => ({ ok: true, status, json: async () => data }),
+		() => {},
+		() => {},
+		() => {},
 		hideTransferToast,
-		renderTransferPanelState: () => {},
+		() => 'parked',
+		async () => {},
+		async () => {},
+		{ state: {} },
+		new Map(),
 		pushResponseIndicatesCompletion,
-		transferStore: { state: {} },
-	};
-	const pushRemoteChanges = new Function(`${collectSource}\n${pushSource}; return pushRemoteChanges;`)();
-	await pushRemoteChanges(1, deps);
+	);
+	await pushRemoteChanges(1);
 	if (!transferResult) throw new Error('hideTransferToast was not called');
 	transferResult.created_at = typeof transferResult.created_at === 'string' ? transferResult.created_at : T(2);
 	return { transferResult, hideTransferToast };
@@ -454,7 +466,7 @@ async function runTrackBackgroundSync(
 	resolvedStatus: string,
 	opts: { dismissed?: boolean; hasTransferState?: boolean; cause?: string } = {},
 ) {
-	const trackSource = sliceBetween(appSource, 'async function trackBackgroundSync', '// removeRemoteProject');
+	const trackSource = sliceBetween(panelSource, 'async function trackBackgroundSync', '// removeRemoteProject');
 	let completionCallback: (() => unknown) | null = null;
 	const startPolling = vi.fn();
 	const transferStore = {
@@ -523,7 +535,7 @@ describe('CR-03 trackBackgroundSync completion routing on retained inactive rows
 	});
 
 	it('no ad-hoc 120s fallback and no retained-row removal', () => {
-		const trackSource = sliceBetween(appSource, 'async function trackBackgroundSync', '// removeRemoteProject');
+		const trackSource = sliceBetween(panelSource, 'async function trackBackgroundSync', '// removeRemoteProject');
 		expect(trackSource).not.toContain('120000');
 		expect(trackSource).not.toContain('120_000');
 		expect(trackSource).not.toContain('setTimeout');
@@ -574,7 +586,7 @@ describe('WR-01 safeProjectName shortens absolute paths independently of markup'
 	it('preserves inert markup-only names without path separators; never publishes raw path fields', () => {
 		const nasty = '<img src=x onerror="alert(1)"> & <b>Proyecto</b>';
 		expect(nameFor(nasty)).toBe(nasty);
-		expect(appSource.slice(appSource.indexOf('function renderTransferPanelRow('), appSource.indexOf('function retryReasonForStatus'))).not.toMatch(
+		expect(panelSource.slice(panelSource.indexOf('function renderTransferPanelRow('), panelSource.indexOf('function retryReasonForStatus'))).not.toMatch(
 			/TransferState\.Path|folder_path|local_path|st\.Path|\.path\b/,
 		);
 	});
@@ -769,8 +781,8 @@ function setupRenderTransferPanelState(initialRows: PanelRow[]) {
 		'sensibleTransferRowButton',
 		'restoreTransferPanelFocus',
 		'renderTransferPanelRows',
-	].map(name => extractFunction(appSource, name));
-	const renderSource = sliceBetween(appSource, 'function renderTransferPanelState(state)', 'transferStore.subscribe(renderTransferToastState);');
+	].map(name => extractFunction(panelSource, name));
+	const renderSource = sliceBetween(panelSource, 'function renderTransferPanelState(state)', 'transferStore.subscribe(renderTransferToastState);');
 
 	const renderStateSource = extracted.join('\n') + '\n' + renderSource;
 	const params = [

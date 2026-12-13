@@ -3801,18 +3801,11 @@ window.closeMobileUserMenu = closeMobileUserMenu;
 
 // Agregando todas las funciones faltantes para onclick handlers
 window.acceptShare = acceptShare;
-window.activityMarkAllSeen = activityMarkAllSeen;
-window.openAlertsPanel = openAlertsPanel;
 // EXTRA1: el botón del panel usa el listener, pero la acción también queda
 // accesible al igual que el resto de handlers inline históricos.
-window.markAlertsAsRead = markAlertsAsRead;
 window.closeAlertsPanel = closeAlertsPanel;
-window.openContactAlerts = openContactAlerts;
 window.closeChangesModal = closeChangesModal;
-window.applyAlertsFilter = applyAlertsFilter;
-window.changeAlertsFilter = changeAlertsFilter;
 window.copyIdentityToken = copyIdentityToken;
-window.confirmShare = confirmShare;
 window.showAddServerModal = showAddServerModal;
 window.addServerFromLink = addServerFromLink;
 window.showServerShareModal = showServerShareModal;
@@ -3834,16 +3827,11 @@ window.closePendingPanel = closePendingPanel;
 window.openParkingPanel = openParkingPanel;
 window.cancelParkingEntry = cancelParkingEntry;
 window.setServerMode = setServerMode;
-window.setSyncToastSilencedToggle = setSyncToastSilencedToggle;
-window.resetInstance = resetInstance;
-window.pickDataFolder = pickDataFolder;
-window.saveDataFolder = saveDataFolder;
 // F-UAT-07: window.toggleMoreActions removed with the Mas dropdown.
 // (window.closeMoreActions died with it too — leaving the line referencing
 // the deleted function threw a startup ReferenceError that aborted the
 // whole exposure block below it: showShareModal, showInviteToProjectModal,
 // showExclusionsWindow, …).
-window.refreshShareFolderSuggestions = refreshShareFolderSuggestions;
 window.closeSendToServerModal = closeSendToServerModal;
 window.confirmSendToServer = confirmSendToServer;
 
@@ -3859,14 +3847,9 @@ window.confirmSendToServer = confirmSendToServer;
 // que ya expone su propio modulo conflict-modal.js + String, nativo). Cada nombre
 // tiene definicion top-level en este modulo; sin la asignacion el onclick inline
 // lanzaba ReferenceError por `type="module"`.
-window.activityMarkSeen = activityMarkSeen;
 window.changeRemoteLocation = changeRemoteLocation;
-window.decideAllIncoming = decideAllIncoming;
-window.decideIncoming = decideIncoming;
 window.downloadIncoming = downloadIncoming;
 window.rejectShare = rejectShare;
 window.removeRemoteProject = removeRemoteProject;
 window.showAcceptShareModal = showAcceptShareModal;
-window.showConflictModal = showConflictModal;
-window.showOwnerConflictModal = showOwnerConflictModal;
 window.showShareModal = showShareModal;
