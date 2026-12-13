@@ -58,7 +58,7 @@ describe('delegated data-action registry', () => {
 		expect(handlerKeys.has('act_138'), 'acciones sin handler: act_138').toBe(true);
 		expect(handlerKeys.has('act_139'), 'acciones sin handler: act_139').toBe(true);
 		// ensure no accidental duplicate registration
-		const occurrences = [...app.matchAll(/act_138/g)].length;
+		const occurrences = [...(app + featureText).matchAll(/act_138/g)].length;
 		expect(occurrences).toBeGreaterThan(0);
 	});
 

@@ -22,8 +22,10 @@ import {
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
 // 24.14-05: panel/store/track/seed slices moved verbatim to
-// transfer-panel-actions.js; pollAcceptPullProgress stays in the shell.
+// transfer-panel-actions.js; 24.14-06: pollAcceptPullProgress moved to
+// sync-actions.js with the shares domain.
 const panelSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
+const syncActionsSource = readFileSync(resolve(root, 'web/static/features/sync/sync-actions.js'), 'utf8');
 const actionsSource = readFileSync(resolve(root, 'web/static/features/sync/transfer-actions.js'), 'utf8');
 
 const T0 = '2026-12-08T10:00:00Z';
@@ -247,7 +249,7 @@ describe('CR-01 every attempt start resets per-rpID evidence', () => {
 	it('pollAcceptPullProgress starts polling through the shared reset path', () => {
 		const ctx = createTransferStoreForAttemptReset();
 		seedStaleAttempt(ctx);
-		const pollSource = sliceBetween(appSource, 'function pollAcceptPullProgress', 'async function rejectShare');
+		const pollSource = sliceBetween(syncActionsSource, 'function pollAcceptPullProgress', 'async function rejectShare').replace(/export\s*$/, '');
 		const pollAcceptPullProgress = new Function(
 			'transferStore',
 			'reloadAfterPollAccept',

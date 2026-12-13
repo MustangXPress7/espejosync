@@ -12,6 +12,9 @@
 
 // Shared helpers are re-exported so the single store / pending-invites source
 // of truth is reused instead of duplicated (D-24.9-13, INV-18).
+import { bindDialogClose } from '../ui/app-modals.js';
+import { serverMode as serverModeState, lastContactsCache } from '../shell/app-state.js';
+import { acceptShareDirect, showAcceptShareModal, rejectShareDirect, rejectShare } from './sync-actions.js';
 import { pendingShareCardHtml, bindShareCardActions } from '../network/share-card.js';
 import { partitionPendingShares } from './pending-invites.js';
 import { apiRaw } from '../../core/api.js';
@@ -83,12 +86,12 @@ export function renderPendingInboxEntries(entries, targetId = 'pending-inbox-lis
     </table></div>`;
 }
 
-export async function loadPendingInboxPanel(deps = {}) {
+export async function loadPendingInboxPanel() {
     if (inboxPanelLoading) return;
     inboxPanelLoading = true;
     const listEl = document.getElementById('pending-inbox-list');
     try {
-        const resp = await deps.api('/api/sync/inbox?all=1');
+        const resp = await apiRaw('/api/sync/inbox?all=1');
         if (!resp || !resp.ok) throw new Error('HTTP ' + (resp ? resp.status : 'sin respuesta'));
         const entries = await resp.json().catch(() => null);
         renderPendingInboxEntries(entries, 'pending-inbox-list');
@@ -104,12 +107,12 @@ export async function loadPendingInboxPanel(deps = {}) {
     }
 }
 
-export function startInboxPolling(deps = {}) {
+export function startInboxPolling() {
     if (inboxPollingStarted) return;
     inboxPollingStarted = true;
     try {
         setInterval(() => {
-            loadPendingInboxPanel(deps).catch(() => {});
+            loadPendingInboxPanel().catch(() => {});
             refreshInboxBadge().catch(() => {});
         }, 30000);
     } catch (e) {
@@ -353,12 +356,12 @@ export function startParkingInTransitPolling() {
 // Abre la ventana flotante de envíos pendientes (mismo patrón que Alertas).
 // Las filas no llevan botón de "marcar como visto": se van solas cuando el
 // backend deja de devolverlas (entrega confirmada o caducidad).
-export function openPendingPanel(deps = {}) {
+export function openPendingPanel() {
     const panel = document.getElementById('pending-panel-modal');
     if (!panel) return;
     panel.dataset.triggerId = 'btn-pendientes';
     panel.classList.remove('hidden');
-    deps.bindDialogClose('pending-panel-modal', handlePendingPanelClose);
+    bindDialogClose('pending-panel-modal', handlePendingPanelClose);
     if (!panel.open) panel.showModal();
     loadPendingShipments();
     startParkingInTransitPolling();
@@ -383,8 +386,8 @@ export function handlePendingPanelClose() {
 }
 
 // Compatibilidad: el botón usaba openParkingPanel() antes de 23.14-09.
-export function openParkingPanel(deps = {}) {
-    openPendingPanel(deps);
+export function openParkingPanel() {
+    openPendingPanel();
 }
 
 // --- Pending shares in Conexiones / Proyectos --------------------------------
@@ -412,14 +415,13 @@ export function matchShareToContact(share, contacts) {
 // repaints (loadDashboard calls it after bindConnectionsCards, since
 // painting cards wipes injected nodes). Previously injected nodes are
 // removed first, so re-render is idempotent with no hash.
-export function renderPendingSharesInConexiones(pending, deps = {}) {
+export function renderPendingSharesInConexiones(pending) {
     // Conexiones hosts the contact handshake only (B2). Project admission is a
     // connection plus the authority's grant, never a second project invite.
     // Outgoing rows are this node's own waiting state and are not actionable.
     const pend = partitionPendingShares(pending).contactRequests;
-    const serverMode = typeof deps.getServerMode === 'function' ? deps.getServerMode() : document.body.dataset.serverMode === 'on';
-    const lastContactsCache = typeof deps.getLastContactsCache === 'function' ? deps.getLastContactsCache() : [];
-    // Try normal dashboard column first
+    const serverMode = serverModeState;
+        // Try normal dashboard column first
     const colEl = document.getElementById('dash-peers');
     if (colEl && !colEl.closest('#dashboard-server-mode')?.classList.contains('hidden') && serverMode) {
         // In server mode, normal columns might be hidden; also try server dashboard
@@ -448,12 +450,12 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
             bindShareCardActions(srvContacts,
                 (id, projectName, fromName) => {
                     if (projectName === 'Contacto') {
-                        deps.acceptShareDirect(id, '');
+                        acceptShareDirect(id, '');
                     } else {
-                        deps.showAcceptShareModal(id, projectName, fromName);
+                        showAcceptShareModal(id, projectName, fromName);
                     }
                 },
-                (id) => deps.rejectShareDirect(id));
+                (id) => rejectShareDirect(id));
             return;
         }
         const srvDash = document.getElementById('dashboard-server-mode');
@@ -471,12 +473,12 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
                 bindShareCardActions(srvContacts2,
                     (id, projectName, fromName) => {
                         if (projectName === 'Contacto') {
-                            deps.acceptShareDirect(id, '');
+                            acceptShareDirect(id, '');
                         } else {
-                            deps.showAcceptShareModal(id, projectName, fromName);
+                            showAcceptShareModal(id, projectName, fromName);
                         }
                     },
-                    (id) => deps.rejectShareDirect(id));
+                    (id) => rejectShareDirect(id));
                 return;
             }
         }
@@ -498,12 +500,12 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
         bindShareCardActions(colEl,
             (id, projectName, fromName) => {
                 if (projectName === 'Contacto') {
-                    deps.acceptShareDirect(id, '');
+                    acceptShareDirect(id, '');
                 } else {
-                    deps.showAcceptShareModal(id, projectName, fromName);
+                    showAcceptShareModal(id, projectName, fromName);
                 }
             },
-            (id) => deps.rejectShare(id));
+            (id) => rejectShare(id));
         return;
     }
 
@@ -521,12 +523,12 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
         bindShareCardActions(srvContacts3,
             (id, projectName, fromName) => {
                 if (projectName === 'Contacto') {
-                    deps.acceptShareDirect(id, '');
+                    acceptShareDirect(id, '');
                 } else {
-                    deps.showAcceptShareModal(id, projectName, fromName);
+                    showAcceptShareModal(id, projectName, fromName);
                 }
             },
-            (id) => deps.rejectShareDirect(id));
+            (id) => rejectShareDirect(id));
     }
 }
 
@@ -536,13 +538,12 @@ export function renderPendingSharesInConexiones(pending, deps = {}) {
 // colaborador no tenía ningún sitio donde verlo y aceptarlo. Se restaura SOLO
 // este renderer (sin panel legacy, sin «Recibir proyecto por token»): usa el
 // mismo store y los mismos handlers que ya existen.
-export function renderPendingProjectShares(pending, deps = {}) {
+export function renderPendingProjectShares(pending) {
     document.querySelectorAll('.pending-project-share').forEach(el => el.remove());
     const incoming = partitionPendingShares(pending).incomingProjects;
     if (incoming.length === 0) return;
-    const serverMode = typeof deps.getServerMode === 'function' ? deps.getServerMode() : document.body.dataset.serverMode === 'on';
-    const lastContactsCache = typeof deps.getLastContactsCache === 'function' ? deps.getLastContactsCache() : [];
-
+    const serverMode = serverModeState;
+    
     const targetId = serverMode ? 'servidor-projects' : 'dash-projects';
     const colEl = document.getElementById(targetId) || document.getElementById(serverMode ? 'dash-projects' : 'servidor-projects');
     if (!colEl) return;
@@ -563,8 +564,8 @@ export function renderPendingProjectShares(pending, deps = {}) {
     });
 
     bindShareCardActions(colEl,
-        (id, projectName, fromName) => deps.showAcceptShareModal(id, projectName, fromName),
-        (id) => (serverMode ? deps.rejectShareDirect(id) : deps.rejectShare(id)));
+        (id, projectName, fromName) => showAcceptShareModal(id, projectName, fromName),
+        (id) => (serverMode ? rejectShareDirect(id) : rejectShare(id)));
 }
 
 // Single home of the inbox badge: this module is the only owner of the count

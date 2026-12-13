@@ -84,6 +84,28 @@ vi.mock('../projects/projects-dashboard.js', () => ({
     cancelParkingEntry: vi.fn(),
 }));
 
+// 24.14-06 etapa 1a: the pending-shares renderers import the accept/reject
+// owners directly from sync-actions.js; stub that seam at module level so
+// this suite never pulls the sync-actions graph (users-contacts/modal.js).
+const syncShareMocks = vi.hoisted(() => ({
+    acceptShareDirect: vi.fn(),
+    showAcceptShareModal: vi.fn(),
+    rejectShareDirect: vi.fn(),
+    rejectShare: vi.fn(),
+}));
+vi.mock('./sync-actions.js', () => ({
+    acceptShareDirect: syncShareMocks.acceptShareDirect,
+    showAcceptShareModal: syncShareMocks.showAcceptShareModal,
+    rejectShareDirect: syncShareMocks.rejectShareDirect,
+    rejectShare: syncShareMocks.rejectShare,
+    initSyncActions: vi.fn(),
+    loadIncomingShares: vi.fn(async () => {}),
+    pollAcceptPullProgress: vi.fn(),
+}));
+
+// 24.14-06 etapa 1a: live mode state flips through the real app-state setters.
+import { setServerModeState, setLastContactsCache } from '../shell/app-state.js';
+
 const root = resolve(process.cwd());
 
 function jsonResponse(body: unknown): Response {
@@ -353,30 +375,24 @@ describe('inbox-parking — refreshInboxBadge contracts (24.12-02)', () => {
 });
 
 describe('inbox-parking — WR-01 live getters flip (24.12-02)', () => {
-    it('same bag without rebuild paints dash-projects first and servidor-projects after the flip', () => {
+    it('live app-state flip paints dash-projects first and servidor-projects after the flip', () => {
         document.body.innerHTML = '<div id="dash-projects"></div><div id="servidor-projects"></div>';
-        const state = { serverMode: false, lastContactsCache: [] as unknown[] };
-        const bag = {
-            getServerMode: () => state.serverMode,
-            getLastContactsCache: () => state.lastContactsCache,
-            showAcceptShareModal: vi.fn(),
-            rejectShareDirect: vi.fn(),
-            rejectShare: vi.fn(),
-        };
+        setServerModeState(false);
+        setLastContactsCache([]);
         const incoming = [{
             id: 42, from_name: 'propi3', from_url: 'http://192.168.1.39:9595',
             project_id: 1, project_name: 'ttttttttttt', folder_path: '/',
             access: 'rw', status: 'pending', direction: 'in',
         }];
 
-        renderPendingProjectShares(incoming as any, bag as any);
+        renderPendingProjectShares(incoming as any);
         const dash = document.getElementById('dash-projects')!;
         const servidor = document.getElementById('servidor-projects')!;
         expect(dash.textContent).toContain('Invitaciones de proyecto');
         expect(dash.querySelectorAll('.pending-project-share').length).toBeGreaterThan(0);
 
-        state.serverMode = true;
-        renderPendingProjectShares(incoming as any, bag as any);
+        setServerModeState(true);
+        renderPendingProjectShares(incoming as any);
         expect(servidor.textContent).toContain('Invitaciones de proyecto');
         expect(dash.querySelectorAll('.pending-project-share')).toHaveLength(0);
     });
