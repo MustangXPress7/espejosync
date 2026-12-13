@@ -63,12 +63,18 @@ const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) 
 // migration and 17 verified-dead window.* deletions (final measured
 // 3856 / 128 / 52; windowFeatures stays 7 — no feature gained a window.*
 // exposure).
+// 24.14-06 Task 3: lowered to the pre-declared P06 ceilings (lines 1800,
+// functions 90, windowApp 10, windowFeatures 2, productive on* 2) after the
+// remaining sync/server/misc domains, the five *_Deps bags, the changes/
+// conflict DOM bridges and 31 verified-dead window.* deletions (final
+// measured 1105 / 6 / 2 / 0 / 1; the 2 surviving windowApp exposures are
+// the toast renderer pair documented for 24.14-07 in app.js).
 const BUDGET = {
-	lines: 5800,
-	functions: 145,
-	windowApp: 55,
-	windowFeatures: 7,
-	onStar: 30,
+	lines: 1800,
+	functions: 90,
+	windowApp: 10,
+	windowFeatures: 2,
+	onStar: 2,
 	escapeHtml: 1,
 	apiLocal: 0,
 	indexInline: 0,

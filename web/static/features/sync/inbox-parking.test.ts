@@ -464,23 +464,42 @@ describe('D-24.12 migration gate (blocks 1-2)', () => {
         expect(countDecl(app, 'refreshInboxBadge')).toBe(0);
     });
 
-    it('inbox window.* exposures survive in app.js; transfer/backup exposures moved (24.14-05)', () => {
+    it('inbox window.* exposures deleted in P6; surfaces resolve via owner imports + DOM_ACTIONS (24.14-06)', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+        const inboxParking = readFileSync(resolve(root, 'web/static/features/sync/inbox-parking.js'), 'utf8');
+        const transferActions = readFileSync(resolve(root, 'web/static/features/sync/transfer-actions.js'), 'utf8');
         // 24.14-05: push/pull/restore/download/deleteBackup and showBackupWindow
         // moved to feature modules; their window exposures were deleted.
         const moved = ['pushRemoteChanges', 'pullRemoteChanges', 'restoreBackup', 'downloadBackup', 'deleteBackup', 'showBackupWindow'];
         for (const name of moved) {
             expect(app).not.toContain(`window.${name} = ${name};`);
         }
-        // Inbox/parking exposures stay in the shell until P6.
+        // 24.14-06 Task 3: the inbox/parking exposures die with the rest of
+        // the verified-dead block. The mechanism pin replaces them: every
+        // surface is DEFINED in its owner module, IMPORTED by the shell,
+        // and never re-exposed on window. Behavior (polling, rendering,
+        // cancel) is pinned by the functional suites above and in
+        // transfer-actions.test.ts — destinations only changed here.
         const names = [
             'renderPendingInboxEntries', 'loadPendingInboxPanel', 'startInboxPolling',
             'loadParkingInTransitPanel', 'startParkingInTransitPolling', 'loadPendingShipments',
             'openPendingPanel', 'closePendingPanel', 'openParkingPanel', 'cancelParkingEntry',
         ];
         for (const name of names) {
-            expect(app).toContain(`window.${name} = ${name};`);
+            expect(app).not.toContain(`window.${name} = ${name};`);
+            expect(app).toContain(name);
+            const owner = name === 'cancelParkingEntry' ? transferActions : inboxParking;
+            expect(owner).toContain(`function ${name}`);
         }
+        // The pending-panel buttons resolve through the shell registry to
+        // the same imported bodies (act_12/17/127/128), not window globals.
+        for (const act of ['act_12', 'act_17', 'act_127', 'act_128']) {
+            expect(app).toContain(`["${act}"`);
+        }
+        expect(app).toContain('openPendingPanel();');
+        expect(app).toContain('loadPendingInboxPanel();');
+        expect(app).toContain('closePendingPanel();');
+        expect(app).toContain('loadPendingShipments();');
     });
 
     it('no tabsDeps bag: dashboard branch uses the zero-arg inboxDeps adapter', () => {

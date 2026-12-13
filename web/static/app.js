@@ -50,8 +50,9 @@ import { escapeText, escapeAttr, escapeHtml } from './lib/escape.js';
 // into this bundle; window.showToast below repoints to the imported function.
 import { showToast } from './ui/toast.js';
 // D-24.8-06 (wave 1): modal/dropdown/FAB block extracted to modal-dropdown.js.
-// Imported functions are re-exposed on window.* so HTML onclick handlers keep
-// working (esbuild inlines both into the same bundle).
+// 24.14-06 Task 3: the former window.* re-exposures die here — index.html has
+// zero inline handlers and every consumer imports these helpers directly
+// (verified: no productive reader of window.trapFocus et al. remains).
 import {
 	trapFocus,
 	releaseFocusTrap,
@@ -67,15 +68,6 @@ import {
 // second copy here); files.js imports the same modules directly.
 import { formatBytes, renderEmptyState, renderSkeletonTable, renderSkeletonCards, renderSkeletonList, formatLastChecked, shortContactDID, shortContactURL } from './ui/render-helpers.js';
 import { ConfirmationModal, PromptModal } from './ui/dialogs.js';
-window.trapFocus = trapFocus;
-window.releaseFocusTrap = releaseFocusTrap;
-window.restoreFocus = restoreFocus;
-window.closeModalFromElement = closeModalFromElement;
-window.closeModal = closeModal;
-window.toggleDropdown = toggleDropdown;
-window.setupDropdowns = setupDropdowns;
-window.syncMenuConnectionState = syncMenuConnectionState;
-window.closeDropdown = closeDropdown;
 // 23.9: contacto y proyecto comparten fila durable pero van a columnas
 // distintas del dashboard (Conexiones vs Proyectos). La clasificación vive en
 // un módulo puro y testado; esbuild lo inlinea en este bundle.
@@ -1074,25 +1066,19 @@ function initConflictModalDelegation() {
 
 
 
-window.isServerContact = isServerContact;
-window.copyToClipboard = copyToClipboard;
-// 23.17-05: stable global name for the clipboard helper, matching the contract
-// the inline-handler inventory documented for copyToken in join.html.
-window.copyToken = copyToClipboard;
+// 24.14-06 Task 3: the verified-dead window.* exposures die on this block
+// (no productive reader in web/ or e2e/ remains; consumers import directly
+// or cross via espejo:* DOM events). The ONLY survivors are the toast
+// pair, cross-bundle by necessity until P7: window.showToast is read by
+// sync-toast.js and sync-actions.js in this bundle, and
+// __espejoToastRenderer is read by core/events.ts publishToast in every
+// feature bundle. Left written for 24.14-07 — not resolved here.
 window.showToast = showToast;
 // 23.17.1-07 (F8): único renderizador de toast registrado para los bundles
 // de features; `core/events.ts` ya no conoce el nombre global de la UI.
 // 23.17.1 (bug 3): los toasts NO alimentan el panel de alertas — ese era el
 // array en memoria que dejaba el contador sin entradas tras recargar.
 window.__espejoToastRenderer = (message, type) => showToast(message, type);
-window.toggleMobileUserMenu = toggleMobileUserMenu;
-window.closeMobileUserMenu = closeMobileUserMenu;
-
-// Agregando todas las funciones faltantes para onclick handlers
-window.acceptShare = acceptShare;
-// EXTRA1: el botón del panel usa el listener, pero la acción también queda
-// accesible al igual que el resto de handlers inline históricos.
-window.closeChangesModal = closeChangesModal;
 
 // 24.14-06 Task 2: shell-side receivers for the changes.js bridge (names
 // duplicated on purpose in changes.js). close-changes is the single close
@@ -1112,39 +1098,7 @@ document.addEventListener('espejo:refresh-surfaces', async (ev) => {
         }
     } catch (e) { console.error('post-action refresh failed:', e); }
 });
-// 23.8-05: handler del botón "Reintentar" del panel de peticiones pendientes
-// (index.html usa onclick, que solo resuelve contra el scope global).
-window.renderPendingInboxEntries = renderPendingInboxEntries;
-window.loadPendingInboxPanel = loadPendingInboxPanel;
-window.startInboxPolling = startInboxPolling;
-window.loadParkingInTransitPanel = loadParkingInTransitPanel;
-window.startParkingInTransitPolling = startParkingInTransitPolling;
-// 23.14-09: ventana flotante de envíos pendientes (onclick del HTML).
-window.loadPendingShipments = loadPendingShipments;
-window.openPendingPanel = openPendingPanel;
-window.closePendingPanel = closePendingPanel;
-window.openParkingPanel = openParkingPanel;
-window.cancelParkingEntry = cancelParkingEntry;
-// F-UAT-07: window.toggleMoreActions removed with the Mas dropdown.
-// (window.closeMoreActions died with it too — leaving the line referencing
-// the deleted function threw a startup ReferenceError that aborted the
-// whole exposure block below it: showShareModal, showInviteToProjectModal,
-// showExclusionsWindow, …).
-
-// Handlers inline de index.html que faltaban en este bloque. Con los scripts
-// cargados como `type="module"`, una funcion de ambito de modulo no queda en
-// `window` por si sola: sin estas asignaciones, pulsar el elemento lanzaba
-// `ReferenceError: <fn> is not defined` y no hacia nada. Ninguno de estos botones
-// daba ningun error visible, solo se quedaba muerto.
-// La lista completa la vigila e2e/inline-handlers.spec.ts, que falla si vuelve a
-// colarse un handler inline sin export.
-
-// F-22.10-21: huerfanos del audit (40 inline - 38 aqui + onKeepBoth/onOverwrite,
-// que ya expone su propio modulo conflict-modal.js + String, nativo). Cada nombre
-// tiene definicion top-level en este modulo; sin la asignacion el onclick inline
-// lanzaba ReferenceError por `type="module"`.
-window.changeRemoteLocation = changeRemoteLocation;
-window.downloadIncoming = downloadIncoming;
-window.rejectShare = rejectShare;
-window.removeRemoteProject = removeRemoteProject;
-window.showAcceptShareModal = showAcceptShareModal;
+// 24.14-06 Task 3: inbox/parking and sync-actions share exposures deleted
+// with the block above. index.html has zero inline handlers; the pending
+// panel buttons resolve through DOM_ACTIONS act_12/17/127/128 and the
+// sync-actions registrations to the same imported bodies.
