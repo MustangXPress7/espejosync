@@ -1308,7 +1308,7 @@ function restoreDashboardDetails(root, snapshot) {
     if (open !== void 0) el.open = open;
   });
 }
-function hasActiveInlineEdit2(root) {
+function hasActiveInlineEdit(root) {
   if (!root || typeof root.contains !== "function") return false;
   const doc = root.ownerDocument || (typeof document !== "undefined" ? document : null);
   const active = doc && doc.activeElement;
@@ -7751,7 +7751,7 @@ function resolveDeps2(deps) {
     isAcceptedContact,
     buildCollaboratorModel,
     renderSharedProjects,
-    hasActiveInlineEdit: hasActiveInlineEdit2,
+    hasActiveInlineEdit,
     captureDashboardDetails,
     restoreDashboardDetails,
     renderConnectionPresence,

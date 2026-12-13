@@ -69,12 +69,20 @@ const countLocalApi = (src: string) => (src.match(/^(async )?function api\(/gm) 
 // conflict DOM bridges and 31 verified-dead window.* deletions (final
 // measured 1105 / 6 / 2 / 0 / 1; the 2 surviving windowApp exposures are
 // the toast renderer pair documented for 24.14-07 in app.js).
+// 24.14-07 Task 3: FINAL exit budgets (D-24.14-02) after the approved final
+// sweep (option A): bootstrap tail relocated, toast pair crossed by
+// espejo:toast, DOM_ACTIONS/dispatchDomEvent/closeChangesModal/
+// initConflictModalDelegation out of the shell, transitional espejo
+// bridges into their owner inits, setupNavigation no-op + dead state
+// deleted, last productive on* (dead peer onclick) converted to
+// data-action. Final measured 448 / 0 / 0 / 0 / 0. Lines/functions budgets
+// are the exit objectives themselves (strict <600 / <25 as <=599 / <=24).
 const BUDGET = {
-	lines: 1800,
-	functions: 90,
-	windowApp: 10,
-	windowFeatures: 2,
-	onStar: 2,
+	lines: 599,
+	functions: 24,
+	windowApp: 0,
+	windowFeatures: 0,
+	onStar: 0,
 	escapeHtml: 1,
 	apiLocal: 0,
 	indexInline: 0,

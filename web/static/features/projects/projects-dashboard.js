@@ -11,7 +11,7 @@ import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus, releaseFocusTrap, restoreFocus } from '../../ui/modal-dropdown.js';
 import { renderEmptyState, renderSkeletonList, formatBytes, formatLastChecked, formatContactActivity, shortContactURL } from '../../ui/render-helpers.js';
-import { captureDashboardDetails, restoreDashboardDetails } from '../../ui/dashboard-state.js';
+import { captureDashboardDetails, restoreDashboardDetails, hasActiveInlineEdit } from '../../ui/dashboard-state.js';
 import { currentUser, currentProject, filesCurrentPath, serverMode, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentProject, setFilesCurrentPath, setDashboardProjectsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
 // 24.14-04: the contacts hub/binder bodies live in the users domain;
 // imported directly (no cycle: users-contacts.js imports no dashboard code).
