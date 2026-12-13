@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
 	showSyncCompletedToast,
@@ -9,11 +10,18 @@ import {
 
 describe('sync-toast dedup', () => {
 	let toast: ReturnType<typeof vi.fn>;
+	// 24.14-07: sync-toast crosses by document espejo:toast (no global read);
+	// this listener stands in for the shell renderer.
+	const onToast = (ev: Event) => {
+		const detail = (ev as CustomEvent).detail || {};
+		toast(detail.message, detail.type);
+	};
 
 	beforeEach(() => {
 		_resetSyncToastForTests();
 		toast = vi.fn();
-		(globalThis as any).showToast = toast;
+		document.removeEventListener('espejo:toast', onToast);
+		document.addEventListener('espejo:toast', onToast);
 		vi.useRealTimers();
 	});
 

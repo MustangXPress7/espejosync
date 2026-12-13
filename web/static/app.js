@@ -47,8 +47,10 @@ import { decideJoinMode } from './features/server/join-mode-check.js';
 // vitest; esbuild inlines this module into the bundle like shares-store.
 import { escapeText, escapeAttr, escapeHtml } from './lib/escape.js';
 // D-24.8-03 (wave 5): toast logic lives in ui/toast.js. esbuild inlines it
-// into this bundle; window.showToast below repoints to the imported function.
+// into this bundle; the shell renderer below listens for espejo:toast.
 import { showToast } from './ui/toast.js';
+// 24.14-07: backend-readiness splash polling moved verbatim to its shell home.
+import { waitForBackendReady } from './features/shell/backend-ready.js';
 // D-24.8-06 (wave 1): modal/dropdown/FAB block extracted to modal-dropdown.js.
 // 24.14-06 Task 3: the former window.* re-exposures die here — index.html has
 // zero inline handlers and every consumer imports these helpers directly
@@ -91,6 +93,7 @@ import {
     pendingShipmentKey as _pendingShipmentKey,
     dedupePendingShipments as _dedupePendingShipments,
     loadPendingShipments,
+    bindParkingCleanup,
     loadParkingInTransitPanel,
     refreshPendingState,
     startParkingInTransitPolling,
@@ -264,118 +267,7 @@ let activityStaleTimer = null;
 
 
 
-// ============ Backend Readiness Polling (29-gap-04, hardened 22.7-08) ============
-// Polls /api/health with exponential backoff until 200 (all subsystems ready).
-// The splash screen in index.html is shown by default; this hides it on success.
-// Hardened with: defensive DOM queries, robust response parsing, 60s hard timeout, error logging.
-async function waitForBackendReady() {
-    const splash = document.getElementById('splash-screen');
-    const messageEl = document.getElementById('splash-message');
-    const subsystemsEl = document.getElementById('splash-subsystems');
-    const delays = [1000, 2000, 4000, 8000]; // exponential backoff in ms
-    const maxDelay = 30000; // cap at 30s
-    const deadline = Date.now() + 60000; // hard 60s timeout
-
-    let attempt = 0;
-    let subsystemsShown = false;
-    while (true) {
-        // Hard timeout: force-hide splash and continue app initialization
-        if (Date.now() > deadline) {
-            console.error('[waitForBackendReady] Hard timeout reached after 60s — forcing splash hide');
-            if (splash) splash.classList.add('hidden');
-            return;
-        }
-
-        try {
-            const resp = await fetch('/api/health', { credentials: 'same-origin' });
-            if (resp.ok) {
-                // 200 = all subsystems ready (db_ok, storage_ok, network_ok, gate_ok, http_ok)
-                // Mark all as ready, then fade out
-                updateSubsystemStatus('db', true);
-                updateSubsystemStatus('storage', true);
-                updateSubsystemStatus('network', true);
-                updateSubsystemStatus('gate', true);
-                updateSubsystemStatus('http', true);
-                // Brief pause to show all green, then fade out
-                await new Promise(r => setTimeout(r, 300));
-                if (splash) splash.classList.add('hidden');
-                return;
-            }
-            // 503 = degraded, update individual subsystem indicators
-            let data = {};
-            try {
-                data = await resp.json();
-            } catch (parseErr) {
-                console.error(`[waitForBackendReady] Attempt ${attempt + 1}: JSON parse error`, parseErr);
-                data = {};
-            }
-            // Defensive: if response missing expected keys, treat as degraded
-            const expectedKeys = ['db_ok', 'storage_ok', 'network_ok', 'gate_ok', 'http_ok'];
-            const hasExpectedKeys = expectedKeys.every(k => k in data);
-            if (!hasExpectedKeys) {
-                console.warn(`[waitForBackendReady] Attempt ${attempt + 1}: health response missing expected keys`, data);
-                data = {};
-            }
-            if (!subsystemsShown && subsystemsEl) {
-                subsystemsEl.style.display = 'flex';
-                subsystemsShown = true;
-            }
-            updateSubsystemStatus('db', data.db_ok);
-            updateSubsystemStatus('storage', data.storage_ok);
-            updateSubsystemStatus('network', data.network_ok);
-            updateSubsystemStatus('gate', data.gate_ok);
-            updateSubsystemStatus('http', data.http_ok);
-            const failed = [];
-            if (data.db_ok === false) failed.push('base de datos');
-            if (data.storage_ok === false) failed.push('almacenamiento');
-            if (data.network_ok === false) failed.push('red');
-            if (data.gate_ok === false) failed.push('puerta de acceso');
-            if (data.http_ok === false) failed.push('servidor HTTP');
-            if (messageEl) {
-                const detail = failed.length ? ' (' + failed.join(', ') + ')' : '';
-                messageEl.textContent = 'Iniciando EspejoSync...' + detail;
-            }
-        } catch (e) {
-            // Network error (backend not up yet) or any other caught exception
-            console.error(`[waitForBackendReady] Attempt ${attempt + 1}: caught exception`, e);
-            if (messageEl) {
-                messageEl.textContent = 'Iniciando EspejoSync... (conectando)';
-            }
-            // Keep all in checking state
-            updateSubsystemStatus('db', null);
-            updateSubsystemStatus('storage', null);
-            updateSubsystemStatus('network', null);
-            updateSubsystemStatus('gate', null);
-            updateSubsystemStatus('http', null);
-        }
-
-        // Exponential backoff
-        const delay = attempt < delays.length ? delays[attempt] : maxDelay;
-        await new Promise(r => setTimeout(r, delay));
-        attempt++;
-    }
-}
-
-function updateSubsystemStatus(key, ready) {
-    const el = document.getElementById('subsystem-' + key);
-    const statusEl = document.getElementById('subsystem-' + key + '-status');
-    const iconEl = el ? el.querySelector('.splash-subsystem-icon') : null;
-    if (!el || !statusEl || !iconEl) return;
-    el.classList.remove('ready', 'failed', 'checking');
-    if (ready === true) {
-        el.classList.add('ready');
-        iconEl.textContent = '✓';
-        statusEl.textContent = 'Listo';
-    } else if (ready === false) {
-        el.classList.add('failed');
-        iconEl.textContent = '✗';
-        statusEl.textContent = 'Falló';
-    } else {
-        el.classList.add('checking');
-        iconEl.textContent = '⏳';
-        statusEl.textContent = 'Comprobando...';
-    }
-}
+// 24.14-07: waitForBackendReady/updateSubsystemStatus (backoff 1/2/4/8s, cap 30s, deadline 60s) live in features/shell/backend-ready.js, imported above.
 
 // ===== 23.17-05: delegated data-action registry (generated from the former inline handlers) =====
 // Each entry is a named function; the attribute value only selects a key in a
@@ -536,29 +428,7 @@ document.addEventListener('espejo:load-connections-data', () => {
 // ============ Tab System ============
 
 
-// 23.17-05: standard ARIA tablist keyboard pattern. Arrow keys move selection
-// AND focus (with wrap); Home/End jump to the first/last tab. Tab is left alone
-// on purpose so keyboard users can leave the bar and land on the tabpanel.
-document.addEventListener('DOMContentLoaded', () => {
-    const bar = document.getElementById('tab-bar');
-    if (!bar) return;
-    bar.addEventListener('keydown', (e) => {
-        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-        const tabs = Array.from(bar.querySelectorAll('.tab[role="tab"]'));
-        const current = e.target.closest('.tab[role="tab"]');
-        if (!tabs.length || !current) return;
-        const i = tabs.indexOf(current);
-        let next = i;
-        if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
-        else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
-        else if (e.key === 'Home') next = 0;
-        else if (e.key === 'End') next = tabs.length - 1;
-        e.preventDefault();
-        const target = tabs[next];
-        target.focus();
-        switchTab(target.dataset.tab);
-    });
-});
+// 24.14-07: ARIA tablist keyboard nav is fused into the single boot listener below (arrow/Home/End preserved).
 
 
 
@@ -914,6 +784,30 @@ window.addEventListener('unhandledrejection', (e) => {
     showToast('Error JS: ' + (e.reason && e.reason.message || String(e.reason)), 'error');
 });
 document.addEventListener('DOMContentLoaded', async () => {
+    // 24.14-07 (fused ARIA tablist): standard keyboard pattern — Arrow keys
+    // move selection AND focus (with wrap); Home/End jump to the first/last
+    // tab. Tab is left alone so keyboard users can leave the bar and land
+    // on the tabpanel.
+    const tabBar = document.getElementById('tab-bar');
+    if (tabBar) {
+        tabBar.addEventListener('keydown', (e) => {
+            if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+            const tabs = Array.from(tabBar.querySelectorAll('.tab[role="tab"]'));
+            const current = e.target.closest('.tab[role="tab"]');
+            if (!tabs.length || !current) return;
+            const i = tabs.indexOf(current);
+            let next = i;
+            if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
+            else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
+            else if (e.key === 'Home') next = 0;
+            else if (e.key === 'End') next = tabs.length - 1;
+            e.preventDefault();
+            const target = tabs[next];
+            target.focus();
+            switchTab(target.dataset.tab);
+        });
+    }
+
     // 29-gap-04: wait for backend readiness before showing the app.
     // Polls /api/health with exponential backoff (1s, 2s, 4s, 8s, cap 30s).
     // The splash screen in index.html is visible by default; this hides it.
@@ -949,26 +843,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // section once the Conexión fragment is in the DOM.
     mountAppExtensionRulesSetting();
 
-    // 23.19-10 (Task 5): el servidor puede limpiar del panel «Pendientes» las
-    // filas ya entregadas; las que siguen `parked` no se tocan.
-    const parkingCleanup = document.getElementById('parking-cleanup-btn');
-    if (parkingCleanup && !parkingCleanup.dataset.bound) {
-        parkingCleanup.dataset.bound = '1';
-        parkingCleanup.addEventListener('click', async () => {
-            try {
-                const resp = await apiRaw('/api/parking/ack-fulfilled', { method: 'POST', body: '{}' });
-                if (resp.ok) {
-                    const data = await resp.json().catch(() => ({}));
-                    showToast(`Entradas entregadas limpiadas: ${data.acked || 0}.`, 'success');
-                } else {
-                    showToast('No se pudieron limpiar las entradas entregadas.', 'error');
-                }
-            } catch (e) {
-                showToast('No se pudieron limpiar las entradas entregadas.', 'error');
-            }
-            await loadPendingShipments();
-        });
-    }
+    // 23.19-10 (Task 5) / 24.14-07: parking cleanup binding lives in inbox-parking.js (dataset.bound guard preserved there).
+    bindParkingCleanup();
 
     // D-17/D-15: resolve the role only after the views exist. Running this
     // earlier (or from loadNetwork()) repainted the owner columns mid-flight.
@@ -1066,19 +942,16 @@ function initConflictModalDelegation() {
 
 
 
-// 24.14-06 Task 3: the verified-dead window.* exposures die on this block
-// (no productive reader in web/ or e2e/ remains; consumers import directly
-// or cross via espejo:* DOM events). The ONLY survivors are the toast
-// pair, cross-bundle by necessity until P7: window.showToast is read by
-// sync-toast.js and sync-actions.js in this bundle, and
-// __espejoToastRenderer is read by core/events.ts publishToast in every
-// feature bundle. Left written for 24.14-07 — not resolved here.
-window.showToast = showToast;
-// 23.17.1-07 (F8): único renderizador de toast registrado para los bundles
-// de features; `core/events.ts` ya no conoce el nombre global de la UI.
-// 23.17.1 (bug 3): los toasts NO alimentan el panel de alertas — ese era el
-// array en memoria que dejaba el contador sin entradas tras recargar.
-window.__espejoToastRenderer = (message, type) => showToast(message, type);
+// 24.14-07: toast bridge by DOM (24.14-06 left the window pair for here).
+// Every feature bundle's publishToast (and sync-toast) crosses over the
+// document espejo:toast event; this shell renderer — installed at bundle
+// evaluation, before any handler can emit — renders it. Toasts do NOT feed
+// the alerts panel (that was the in-memory array that lost its counter
+// entries on reload). No window surface remains on this path.
+document.addEventListener('espejo:toast', (ev) => {
+    const detail = ev && ev.detail ? ev.detail : {};
+    if (detail.message) showToast(detail.message, detail.type || 'info');
+});
 
 // 24.14-06 Task 2: shell-side receivers for the changes.js bridge (names
 // duplicated on purpose in changes.js). close-changes is the single close

@@ -683,12 +683,11 @@ export async function loadIncomingShares() {
             fresh.forEach(s => {
                 pendingSharesStore.seenIds.add(s.id);
                 // showToast sinks raw into innerHTML: escape the names here.
-                // 22.12-04 (tracer): arrival signal goes through window
-                // explicitly — per-bundle bus copies must never be subscribed
-                // across bundles (F-UAT-13), so the toast rides window.showToast
-                // (same function object as the local showToast, locked by name).
+                // 24.14-07: this module lives in the app bundle, so the arrival
+                // toast calls the imported showToast directly (the former
+                // window ride died with the espejo:toast bridge in P7).
                 const label = s.direction === 'out' ? 'Solicitud enviada' : 'Nueva invitación';
-                window.showToast(`${label}: ${s.project_name || 'Proyecto'} — ${s.from_name || 'sin nombre'}`, 'info');
+                showToast(`${label}: ${s.project_name || 'Proyecto'} — ${s.from_name || 'sin nombre'}`, 'info');
             });
             if (fresh.length > 0) {
                 const badge = document.getElementById('activity-badge');

@@ -426,9 +426,9 @@ var EventType = {
 var publishToast = (type, message, duration, action) => {
   events.emit(EventType.UI_TOAST, { type, message, duration, action });
   try {
-    const w = window;
-    const render = w.__espejoToastRenderer;
-    if (typeof render === "function") render(message, type);
+    if (typeof document !== "undefined") {
+      document.dispatchEvent(new CustomEvent("espejo:toast", { detail: { type, message, duration, action } }));
+    }
   } catch {
   }
 };

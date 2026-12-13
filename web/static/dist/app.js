@@ -379,7 +379,7 @@ var TITLES = {
   warning: "Advertencia",
   info: "Informaci\xF3n"
 };
-function showToast2(message, type = "info", title = "", duration = 4e3) {
+function showToast(message, type = "info", title = "", duration = 4e3) {
   const container = document.getElementById("toast-container");
   if (!container) return;
   const resolvedType = ICONS[type] ? type : "info";
@@ -407,10 +407,10 @@ function showToast2(message, type = "info", title = "", duration = 4e3) {
     }, duration);
   }
 }
-var showSuccess = (message, title = "", duration = 4e3) => showToast2(message, "success", title, duration);
-var showError = (message, title = "", duration = 4e3) => showToast2(message, "error", title, duration);
-var showWarning = (message, title = "", duration = 4e3) => showToast2(message, "warning", title, duration);
-var showInfo = (message, title = "", duration = 4e3) => showToast2(message, "info", title, duration);
+var showSuccess = (message, title = "", duration = 4e3) => showToast(message, "success", title, duration);
+var showError = (message, title = "", duration = 4e3) => showToast(message, "error", title, duration);
+var showWarning = (message, title = "", duration = 4e3) => showToast(message, "warning", title, duration);
+var showInfo = (message, title = "", duration = 4e3) => showToast(message, "info", title, duration);
 function dismissToasts() {
   const container = document.getElementById("toast-container");
   if (!container) return;
@@ -496,7 +496,7 @@ function shortContactURL(url) {
 
 // web/static/ui/modal-dropdown.js
 var previousActiveElement = null;
-function trapFocus2(element) {
+function trapFocus(element) {
   previousActiveElement = document.activeElement;
   const focusableSelectors = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
   const focusable = Array.from(element.querySelectorAll(focusableSelectors));
@@ -526,7 +526,7 @@ function trapFocus2(element) {
     }
   }
 }
-function releaseFocusTrap2(element) {
+function releaseFocusTrap(element) {
   if (element && element._trapHandler) {
     element.removeEventListener("keydown", element._trapHandler);
     element._trapHandler = null;
@@ -542,7 +542,7 @@ function restoreFocus() {
   previousActiveElement = null;
 }
 function closeModalFromElement(modal) {
-  releaseFocusTrap2(modal);
+  releaseFocusTrap(modal);
   modal.classList.remove("active");
   const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
   const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
@@ -700,12 +700,12 @@ var PromptModal = {
         if (e.key === "Enter") confirmBtn.click();
         if (e.key === "Escape") this.hide(null);
       });
-      trapFocus2(this._overlay);
+      trapFocus(this._overlay);
     });
   },
   hide(result2) {
     if (this._overlay) {
-      releaseFocusTrap2(this._overlay);
+      releaseFocusTrap(this._overlay);
       this._overlay.classList.remove("active");
       const overlay = this._overlay;
       setTimeout(() => overlay.remove(), 150);
@@ -767,7 +767,7 @@ var ConfirmationModal = {
         this._overlay = null;
         this._resolve(false);
         this._resolve = null;
-        showToast2("El modal de confirmaci\xF3n fall\xF3 al renderizar", "error");
+        showToast("El modal de confirmaci\xF3n fall\xF3 al renderizar", "error");
         return;
       }
       if (requireInput) {
@@ -791,7 +791,7 @@ var ConfirmationModal = {
       });
       this._overlay._confirmTimer = setTimeout(() => {
         if (this._resolve) {
-          showToast2("El modal de confirmaci\xF3n no obtuvo respuesta; se cancel\xF3.", "warning");
+          showToast("El modal de confirmaci\xF3n no obtuvo respuesta; se cancel\xF3.", "warning");
           this.hide(false);
         }
       }, 15e3);
@@ -801,7 +801,7 @@ var ConfirmationModal = {
       } else {
         confirmBtn.focus();
       }
-      trapFocus2(this._overlay);
+      trapFocus(this._overlay);
     });
   },
   hide(result2) {
@@ -810,7 +810,7 @@ var ConfirmationModal = {
         clearTimeout(this._overlay._confirmTimer);
         this._overlay._confirmTimer = null;
       }
-      releaseFocusTrap2(this._overlay);
+      releaseFocusTrap(this._overlay);
       this._overlay.classList.remove("active");
       const overlay = this._overlay;
       setTimeout(() => overlay.remove(), 150);
@@ -921,9 +921,11 @@ function showSyncCompletedToast(operation, projectId) {
   seen.add(key);
   setTimeout(() => seen.delete(key), TTL_MS);
   const msg = "Sincronizaci\xF3n completada";
-  const toastFn = typeof showToast === "function" && showToast || typeof globalThis !== "undefined" && typeof globalThis.showToast === "function" && globalThis.showToast || typeof window !== "undefined" && typeof window.showToast === "function" && window.showToast;
-  if (typeof toastFn === "function") {
-    toastFn(msg, "success");
+  try {
+    if (typeof document !== "undefined") {
+      document.dispatchEvent(new CustomEvent("espejo:toast", { detail: { type: "success", message: msg } }));
+    }
+  } catch {
   }
   return true;
 }
@@ -3735,9 +3737,9 @@ var EventType = {
 var publishToast = (type, message, duration, action) => {
   events.emit(EventType.UI_TOAST, { type, message, duration, action });
   try {
-    const w = window;
-    const render = w.__espejoToastRenderer;
-    if (typeof render === "function") render(message, type);
+    if (typeof document !== "undefined") {
+      document.dispatchEvent(new CustomEvent("espejo:toast", { detail: { type, message, duration, action } }));
+    }
   } catch {
   }
 };
@@ -4822,7 +4824,7 @@ function initSyncActions() {
       const el = actionEl(ev);
       const d = el && el.closest ? el.closest("[role=dialog]") : null;
       if (d) {
-        releaseFocusTrap2(d);
+        releaseFocusTrap(d);
         d.remove();
       }
     }]
@@ -4871,7 +4873,7 @@ function showConflictModal(changeId, projectId, path, size, hash2) {
         </div>
     `;
   document.body.appendChild(overlay);
-  trapFocus2(overlay);
+  trapFocus(overlay);
   overlay.querySelectorAll(".conflict-tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
       overlay.querySelectorAll(".conflict-tab-btn").forEach((b) => {
@@ -4974,16 +4976,16 @@ async function resolveConflict(changeId, projectId, resolution, btn) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast2(data.message || "Conflicto resuelto", "success");
-      releaseFocusTrap2(overlay);
+      showToast(data.message || "Conflicto resuelto", "success");
+      releaseFocusTrap(overlay);
       overlay.remove();
       await loadRemoteProjects();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status), "error");
+      showToast("Error: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   } finally {
     btn.textContent = originalText;
     btn.disabled = false;
@@ -5038,7 +5040,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
         </div>
     `;
   document.body.appendChild(overlay);
-  trapFocus2(overlay);
+  trapFocus(overlay);
   apiRaw(`/api/sync/pending-diff?change_id=${changeId}`).then((r) => r.json()).then((data) => {
     const ta = overlay.querySelector(`#owner-merge-${changeId}`);
     if (!ta) return;
@@ -5085,7 +5087,7 @@ async function resolveOwnerConflict(changeId, projectId, resolution, btn) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast2(data.message || "Conflicto resuelto", "success");
+      showToast(data.message || "Conflicto resuelto", "success");
       if (overlay) overlay.remove();
       const changesModal = document.getElementById("changes-modal");
       if (changesModal && changesModal.classList.contains("active") && currentProject && currentProject.id === projectId) {
@@ -5094,12 +5096,12 @@ async function resolveOwnerConflict(changeId, projectId, resolution, btn) {
       }
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status), "error");
+      showToast("Error: " + (err.error || resp.status), "error");
       btn.textContent = originalText;
       btn.disabled = false;
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
     btn.textContent = originalText;
     btn.disabled = false;
   }
@@ -5115,14 +5117,14 @@ async function decideAllIncoming(id, decision) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast2(data.message || `${verb}dos todos`, "success");
+      showToast(data.message || `${verb}dos todos`, "success");
       await refreshPendingState();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status), "error");
+      showToast("Error: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
   await loadRemoteProjects();
 }
@@ -5136,20 +5138,20 @@ async function decideIncoming(id, decision = "accept") {
       const data = await resp.json();
       const applied = decision === "accept" && data && data.count > 0;
       if (applied) {
-        showToast2(data.message || "Cambio aceptado", "success");
+        showToast(data.message || "Cambio aceptado", "success");
       } else if (decision === "accept") {
-        showToast2(data.message || "Cambio aceptado (pendiente en el arbol)", "info");
+        showToast(data.message || "Cambio aceptado (pendiente en el arbol)", "info");
       } else {
-        showToast2(data.message || "Cambio rechazado", "success");
+        showToast(data.message || "Cambio rechazado", "success");
       }
       await loadRemoteProjects();
       await refreshPendingState();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status), "error");
+      showToast("Error: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function downloadIncoming(changeId, projectId) {
@@ -5161,17 +5163,17 @@ async function downloadIncoming(changeId, projectId) {
     if (resp.ok) {
       const data = await resp.json();
       if (data && data.downloaded === true) {
-        showToast2(data.message || "Descarga completada", "success");
+        showToast(data.message || "Descarga completada", "success");
       } else {
-        showToast2(data.message || "Descarga recibida (pendiente de confirmaci\xF3n)", "info");
+        showToast(data.message || "Descarga recibida (pendiente de confirmaci\xF3n)", "info");
       }
       await loadRemoteProjects();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status), "error");
+      showToast("Error: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function changeRemoteLocation(id) {
@@ -5203,7 +5205,7 @@ function openRelocateModal(kind, id, currentPath) {
   if (currentEl) currentEl.textContent = currentPath || "Sin ubicaci\xF3n asignada";
   setupServerPathPicker("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
   refreshBrowseSuggestions("relocate-path", "relocate-path-list", "relocate-path-mark");
   input.focus();
   input.select();
@@ -5212,7 +5214,7 @@ function confirmRelocate() {
   const input = document.getElementById("relocate-path");
   const location2 = input ? input.value.trim() : "";
   if (!location2) {
-    showToast2("Pega la nueva ruta donde mover\xE1s la carpeta", "warning");
+    showToast("Pega la nueva ruta donde mover\xE1s la carpeta", "warning");
     return;
   }
   showRelocationWarning(location2);
@@ -5247,16 +5249,16 @@ function showRelocationWarning(location2) {
   overlay.querySelector('[data-action="confirm"]').onclick = async () => {
     document.removeEventListener("keydown", onKey);
     overlay.remove();
-    releaseFocusTrap2(overlay);
+    releaseFocusTrap(overlay);
     await doRelocate(location2);
   };
-  trapFocus2(overlay);
+  trapFocus(overlay);
   overlay.querySelector('[data-action="cancel"]').focus();
 }
 function closeRelocationWarning(overlay) {
   if (!overlay) return;
   document.body.contains(overlay) && overlay.remove();
-  releaseFocusTrap2(overlay);
+  releaseFocusTrap(overlay);
 }
 async function doRelocate(location2) {
   if (!relocateTarget) return;
@@ -5267,7 +5269,7 @@ async function doRelocate(location2) {
     const resp = await apiRaw(url, { method: "PUT", body: JSON.stringify(body) });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error: " + resp.status, "error");
+      showToast(err.error || "Error: " + resp.status, "error");
       return;
     }
     closeModal("relocate-modal");
@@ -5281,9 +5283,9 @@ async function doRelocate(location2) {
       await apiRaw("/api/app/close", { method: "POST", body: "{}" });
     } catch (e) {
     }
-    showToast2("Ubicaci\xF3n guardada. Cerrando la app para que muevas la carpeta\u2026", "info");
+    showToast("Ubicaci\xF3n guardada. Cerrando la app para que muevas la carpeta\u2026", "info");
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 async function removeRemoteProject(id) {
@@ -5303,18 +5305,18 @@ async function removeRemoteProject(id) {
     const resp = await apiRaw(`/api/remote-projects?id=${id}&scope=${scope}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al quitar el proyecto remoto (" + resp.status + ")", "error");
+      showToast(err.error || "Error al quitar el proyecto remoto (" + resp.status + ")", "error");
       return;
     }
     const data = await resp.json().catch(() => ({}));
     if (data.quarantined_to) {
-      showToast2("Proyecto quitado. La carpeta se ha apartado a: " + data.quarantined_to, "success");
+      showToast("Proyecto quitado. La carpeta se ha apartado a: " + data.quarantined_to, "success");
     } else {
-      showToast2("Proyecto quitado y estado interno eliminado", "success");
+      showToast("Proyecto quitado y estado interno eliminado", "success");
     }
     await loadRemoteProjects();
   } catch (e) {
-    showToast2("Error al quitar proyecto remoto", "error");
+    showToast("Error al quitar proyecto remoto", "error");
   }
 }
 var lastIncomingSharesPayload = null;
@@ -5335,7 +5337,7 @@ async function loadIncomingShares2() {
       fresh.forEach((s) => {
         pendingSharesStore2.seenIds.add(s.id);
         const label = s.direction === "out" ? "Solicitud enviada" : "Nueva invitaci\xF3n";
-        window.showToast(`${label}: ${s.project_name || "Proyecto"} \u2014 ${s.from_name || "sin nombre"}`, "info");
+        showToast(`${label}: ${s.project_name || "Proyecto"} \u2014 ${s.from_name || "sin nombre"}`, "info");
       });
       if (fresh.length > 0) {
         const badge = document.getElementById("activity-badge");
@@ -5347,7 +5349,7 @@ async function loadIncomingShares2() {
     if (answered.length > 0) {
       answered.forEach((a) => {
         const accepted = a.status === "accepted";
-        showToast2(
+        showToast(
           accepted ? "Tu contacto acept\xF3 la solicitud: ya est\xE1 verificado" : "Tu contacto rechaz\xF3 la solicitud",
           accepted ? "success" : "info"
         );
@@ -5408,7 +5410,7 @@ function showAcceptShareModal(id, projectName, fromName) {
     if (ac) ac.dataset.triggerId = acceptTrigger.id;
   }
   acceptModal.classList.add("active");
-  trapFocus2(acceptModal);
+  trapFocus(acceptModal);
 }
 async function acceptShareDirect(shareId, projectName) {
   const isContactRequest = !projectName || projectName === "Contacto";
@@ -5431,9 +5433,9 @@ async function acceptShareDirect(shareId, projectName) {
       const safeName = (projectName || "Proyecto").replace(/[<>:"/\\|?*]/g, "_").trim() || "Proyecto";
       localPath = dataFolder ? dataFolder.replace(/[\/\\]+$/, "") + "/" + safeName : safeName;
       localPath = localPath.replace(/\\/g, "/");
-      showToast2("Aceptando invitaci\xF3n en carpeta de datos del servidor...", "info");
+      showToast("Aceptando invitaci\xF3n en carpeta de datos del servidor...", "info");
     } else {
-      showToast2("Aceptando solicitud de contacto...", "info");
+      showToast("Aceptando solicitud de contacto...", "info");
     }
     const resp = await apiRaw("/api/network/shares/accept", {
       method: "POST",
@@ -5442,9 +5444,9 @@ async function acceptShareDirect(shareId, projectName) {
     if (resp.ok) {
       const data = await resp.json();
       for (const w of data.warnings || []) {
-        showToast2(w, "warning");
+        showToast(w, "warning");
       }
-      showToast2(data.message || "Proyecto a\xF1adido", "success");
+      showToast(data.message || "Proyecto a\xF1adido", "success");
       await loadIncomingShares2();
       await loadRemoteProjects();
       await loadContacts();
@@ -5465,7 +5467,7 @@ async function acceptShareDirect(shareId, projectName) {
         } catch (e) {
         }
       } else {
-        showToast2("Solicitud aceptada", "success");
+        showToast("Solicitud aceptada", "success");
         try {
           await loadContacts();
         } catch (e) {
@@ -5473,15 +5475,15 @@ async function acceptShareDirect(shareId, projectName) {
       }
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
+      showToast("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function rejectShareDirect(shareId) {
   if (!serverMode) {
-    showToast2("Error: esta funci\xF3n solo est\xE1 disponible en modo servidor", "error");
+    showToast("Error: esta funci\xF3n solo est\xE1 disponible en modo servidor", "error");
     return;
   }
   try {
@@ -5491,7 +5493,7 @@ async function rejectShareDirect(shareId) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast2(data.message || "Solicitud rechazada", "success");
+      showToast(data.message || "Solicitud rechazada", "success");
       await loadIncomingShares2();
       try {
         if (typeof loadServerDashboard === "function") {
@@ -5501,10 +5503,10 @@ async function rejectShareDirect(shareId) {
       }
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
+      showToast("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function acceptShare() {
@@ -5512,7 +5514,7 @@ async function acceptShare() {
   const shareId = parseInt(modal.dataset.shareId);
   const localPath = document.getElementById("accept-share-local").value.trim();
   if (!localPath) {
-    showToast2("Debes indicar una carpeta local", "warning");
+    showToast("Debes indicar una carpeta local", "warning");
     return;
   }
   try {
@@ -5524,9 +5526,9 @@ async function acceptShare() {
       const data = await resp.json();
       closeModal("accept-share-modal");
       for (const w of data.warnings || []) {
-        showToast2(w, "warning");
+        showToast(w, "warning");
       }
-      showToast2(data.message || "Proyecto a\xF1adido", "success");
+      showToast(data.message || "Proyecto a\xF1adido", "success");
       await loadIncomingShares2();
       await loadRemoteProjects();
       await loadContacts();
@@ -5547,10 +5549,10 @@ async function acceptShare() {
       }
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
+      showToast("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function resolveRemoteIdByProject(ownerProjectId, localPath) {
@@ -5597,7 +5599,7 @@ async function rejectShare(id) {
     });
     await loadIncomingShares2();
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 
@@ -5702,7 +5704,7 @@ async function pushRemoteChanges(id) {
         const data = await pushResp.json().catch(() => ({}));
         const count = data.count != null ? data.count : changes ? changes.length : 0;
         const stateLabel = getParkingStateLabel({ ...data, state: data.state || "parked" });
-        showToast2(`${count} cambios: ${stateLabel}`, "info");
+        showToast(`${count} cambios: ${stateLabel}`, "info");
         transferResult = {
           status: pushResp.status,
           httpStatus: pushResp.status,
@@ -5720,11 +5722,11 @@ async function pushRemoteChanges(id) {
           httpStatus: pushResp.status,
           phase: "push"
         };
-        showToast2("Error al enviar: " + (err.error || pushResp.status), "error");
+        showToast("Error al enviar: " + (err.error || pushResp.status), "error");
       }
     } catch (e) {
       transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
-      showToast2("Error de conexi\xF3n: " + e.message, "error");
+      showToast("Error de conexi\xF3n: " + e.message, "error");
     } finally {
       await hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
     }
@@ -5743,9 +5745,9 @@ async function pullRemoteChanges(id) {
       if (resp.ok) {
         transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
         const data = await resp.json();
-        showToast2(data.message || "Proyecto actualizado", "success");
+        showToast(data.message || "Proyecto actualizado", "success");
         if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
-          showToast2(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
+          showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
         }
         try {
           showSyncCompletedToast("pull", id);
@@ -5761,11 +5763,11 @@ async function pullRemoteChanges(id) {
           httpStatus: resp.status,
           phase: "pull"
         };
-        showToast2("Error al actualizar: " + (err.error || resp.status), "error");
+        showToast("Error al actualizar: " + (err.error || resp.status), "error");
       }
     } catch (e) {
       transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
-      showToast2("Error de conexi\xF3n: " + e.message, "error");
+      showToast("Error de conexi\xF3n: " + e.message, "error");
     } finally {
       hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
     }
@@ -5782,15 +5784,15 @@ async function restoreBackup(id, projectId) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast2(data.message || "Copia restaurada", "success");
+      showToast(data.message || "Copia restaurada", "success");
       await loadBackupList(projectId);
       await loadRemoteProjects();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error al restaurar: " + (err.error || resp.status), "error");
+      showToast("Error al restaurar: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function downloadBackup(id) {
@@ -5798,7 +5800,7 @@ async function downloadBackup(id) {
     const resp = await apiRaw(`/api/remote-projects/backups/download?id=${id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error al descargar: " + (err.error || resp.status), "error");
+      showToast("Error al descargar: " + (err.error || resp.status), "error");
       return;
     }
     const blob = await resp.blob();
@@ -5814,13 +5816,13 @@ async function downloadBackup(id) {
     a.remove();
     URL.revokeObjectURL(url);
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function cancelParkingEntry2(id, source) {
   const numericId = typeof id === "number" ? id : parseInt(id, 10);
   if (!Number.isFinite(numericId) || numericId <= 0) {
-    showToast2("No se pudo cancelar el env\xEDo", "error");
+    showToast("No se pudo cancelar el env\xEDo", "error");
     return;
   }
   try {
@@ -5830,13 +5832,13 @@ async function cancelParkingEntry2(id, source) {
     });
     if (!resp || !resp.ok) {
       const err = resp ? await resp.json().catch(() => ({})) : {};
-      showToast2(err.error || "No se pudo cancelar el env\xEDo", "error");
+      showToast(err.error || "No se pudo cancelar el env\xEDo", "error");
       return;
     }
-    showToast2("Env\xEDo cancelado", "success");
+    showToast("Env\xEDo cancelado", "success");
     loadPendingShipments();
   } catch (e) {
-    showToast2("Error de conexi\xF3n al cancelar", "error");
+    showToast("Error de conexi\xF3n al cancelar", "error");
   }
 }
 async function deleteBackup(id, projectId) {
@@ -5847,14 +5849,14 @@ async function deleteBackup(id, projectId) {
       body: JSON.stringify({ id })
     });
     if (resp.ok) {
-      showToast2("Copia borrada", "success");
+      showToast("Copia borrada", "success");
       await loadBackupList(projectId);
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error al borrar: " + (err.error || resp.status), "error");
+      showToast("Error al borrar: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 function pushResponseIndicatesCompletion(pushResp, data) {
@@ -6114,6 +6116,26 @@ async function loadPendingShipments() {
     console.warn("[loadPendingShipments]", e);
     setPendingShipmentsSummary([]);
     list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los env\xEDos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
+  }
+}
+function bindParkingCleanup() {
+  const parkingCleanup = document.getElementById("parking-cleanup-btn");
+  if (parkingCleanup && !parkingCleanup.dataset.bound) {
+    parkingCleanup.dataset.bound = "1";
+    parkingCleanup.addEventListener("click", async () => {
+      try {
+        const resp = await apiRaw("/api/parking/ack-fulfilled", { method: "POST", body: "{}" });
+        if (resp.ok) {
+          const data = await resp.json().catch(() => ({}));
+          showToast(`Entradas entregadas limpiadas: ${data.acked || 0}.`, "success");
+        } else {
+          showToast("No se pudieron limpiar las entradas entregadas.", "error");
+        }
+      } catch (e) {
+        showToast("No se pudieron limpiar las entradas entregadas.", "error");
+      }
+      await loadPendingShipments();
+    });
   }
 }
 async function loadParkingInTransitPanel() {
@@ -6396,14 +6418,14 @@ async function retryOwnerReachability({ serverUrl, probe, onRecovered, sleepFn }
 function resolveDeps(deps) {
   return Object.assign({
     api: apiRaw,
-    showToast: showToast2,
+    showToast,
     ConfirmationModal,
     escapeHtml,
     hubAdmissionCapabilities,
     hubCapacityReason,
     isProjectLockedState,
-    trapFocus: trapFocus2,
-    releaseFocusTrap: releaseFocusTrap2,
+    trapFocus,
+    releaseFocusTrap,
     restoreFocus,
     closeModal,
     loadContacts,
@@ -6997,6 +7019,114 @@ async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
   setTimeoutImpl(() => clearIntervalImpl(checkInterval), 2 * 60 * 1e3);
 }
 
+// web/static/ui/prompt-modal.js
+var FileBrowserModal = {
+  _resolve: null,
+  _overlay: null,
+  _triggerId: null,
+  _currentPath: "",
+  show(initialPath = "") {
+    return new Promise((resolve) => {
+      this._resolve = resolve;
+      this.hide();
+      const active = document.activeElement;
+      if (active && active.id) this._triggerId = active.id;
+      else this._triggerId = null;
+      this._overlay = document.createElement("div");
+      this._overlay.className = "modal active";
+      this._overlay.style.zIndex = "250";
+      this._overlay.setAttribute("role", "dialog");
+      this._overlay.setAttribute("aria-modal", "true");
+      this._overlay.setAttribute("aria-labelledby", "browse-title");
+      this._overlay.innerHTML = `
+                <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
+                    <h3 id="browse-title">Seleccionar carpeta</h3>
+                    <div class="browse-breadcrumb" id="browse-breadcrumb" style="font-size:var(--fs-sm);color:var(--text-secondary);margin:var(--space-2) 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+                    <div id="browse-list" style="flex:1;overflow-y:auto;min-height:200px;max-height:400px;border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-1);"></div>
+                    <div class="modal-actions" style="margin-top:var(--space-3);">
+                        <button class="btn btn-secondary" data-action="cancel">Cancelar</button>
+                        <button class="btn btn-primary" data-action="select" disabled>Seleccionar</button>
+                    </div>
+                </div>
+            `;
+      this._overlay.appendChild(this._overlay.querySelector(".modal-content"));
+      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
+      const selectBtn = this._overlay.querySelector('[data-action="select"]');
+      cancelBtn.addEventListener("click", () => this.hide(null));
+      selectBtn.addEventListener("click", () => this.hide(this._currentPath));
+      this._overlay.addEventListener("click", (e) => {
+        if (e.target === this._overlay) this.hide(null);
+      });
+      document.body.appendChild(this._overlay);
+      trapFocus(this._overlay);
+      this._loadBrowse(initialPath || "");
+    });
+  },
+  async _loadBrowse(path) {
+    const list = this._overlay.querySelector("#browse-list");
+    const breadcrumb = this._overlay.querySelector("#browse-breadcrumb");
+    const selectBtn = this._overlay.querySelector('[data-action="select"]');
+    list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
+    try {
+      const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : "/api/browse";
+      const resp = await apiRaw(url);
+      if (!resp.ok) throw new Error("browse failed");
+      const data = await resp.json();
+      this._currentPath = data.path;
+      breadcrumb.textContent = data.path;
+      let html = "";
+      if (data.parent) {
+        html += `<div class="browse-item" data-path="${escapeHtml(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+                    <span style="opacity:0.5;">\u{1F4C2}</span><span>...</span>
+                </div>`;
+      }
+      for (const dir of data.directories || []) {
+        html += `<div class="browse-item" data-path="${escapeHtml(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
+                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml(dir.name)}</span>
+                </div>`;
+      }
+      if (!data.directories || data.directories.length === 0) {
+        html = renderEmptyState({ message: "Sin subcarpetas", hint: "Puedes seleccionar esta carpeta aunque no tenga subcarpetas." });
+      }
+      list.innerHTML = html;
+      selectBtn.disabled = false;
+      list.querySelectorAll(".browse-item").forEach((item) => {
+        item.addEventListener("click", () => {
+          this._loadBrowse(item.dataset.path);
+        });
+        item.addEventListener("dblclick", () => {
+          this._currentPath = item.dataset.path;
+          this.hide(item.dataset.path);
+        });
+        item.addEventListener("mouseenter", () => item.style.background = "var(--surface)");
+        item.addEventListener("mouseleave", () => item.style.background = "");
+      });
+    } catch (e) {
+      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
+      const retryBtn = list.querySelector(".empty-state-action button");
+      if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
+    }
+  },
+  hide(result2) {
+    if (this._overlay) {
+      releaseFocusTrap(this._overlay);
+      this._overlay.classList.remove("active");
+      const overlay = this._overlay;
+      setTimeout(() => overlay.remove(), 150);
+      this._overlay = null;
+    }
+    if (this._triggerId) {
+      const trigger = document.getElementById(this._triggerId);
+      if (trigger) trigger.focus();
+      this._triggerId = null;
+    }
+    if (this._resolve) {
+      this._resolve(result2 !== void 0 ? result2 : null);
+      this._resolve = null;
+    }
+  }
+};
+
 // web/static/features/server/server-actions.js
 function actionEl2(ev) {
   const t = ev && ev.target;
@@ -7076,7 +7206,7 @@ async function saveDataFolder() {
   const input = document.getElementById("data-folder-path");
   const newPath = input ? input.value.trim() : "";
   if (!newPath) {
-    showToast2("Indica una carpeta de datos", "warning");
+    showToast("Indica una carpeta de datos", "warning");
     return;
   }
   let confirmOverwrite = false;
@@ -7102,7 +7232,7 @@ async function saveDataFolder() {
     }
     if (resp && resp.ok) {
       const d = await resp.json().catch(() => ({}));
-      showToast2("Reinicia la app para aplicar", "success");
+      showToast("Reinicia la app para aplicar", "success");
       setTimeout(() => {
         try {
           location.reload();
@@ -7117,11 +7247,11 @@ async function saveDataFolder() {
       } catch (e) {
       }
       setFieldErrorState("data-folder-path", "data-folder-error", msg);
-      showToast2(msg, "error");
+      showToast(msg, "error");
     }
   } catch (e) {
     console.error("[saveDataFolder]", e);
-    showToast2("No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.", "error");
+    showToast("No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.", "error");
   }
 }
 function showJoinProjectModal() {
@@ -7129,7 +7259,7 @@ function showJoinProjectModal() {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
   document.getElementById("join-token").value = "";
   document.getElementById("join-local").value = "";
   setJoinSubmitting(false);
@@ -7157,20 +7287,20 @@ async function joinProjectWithToken() {
 async function performJoinProjectWithToken() {
   const token = extractJoinToken(document.getElementById("join-token").value);
   if (!token) {
-    showToast2("Introduce el token de invitaci\xF3n", "warning");
+    showToast("Introduce el token de invitaci\xF3n", "warning");
     return;
   }
   const payload = decodeJoinToken(token);
   const baseUrl = payload?.server_url || window.location.origin;
   const localPath = document.getElementById("join-local").value.trim();
   if (payload?.server_url && /localhost|127\.0\.0\.1/.test(payload.server_url)) {
-    showToast2("El token apunta a una URL local (localhost). El token se gener\xF3 antes de configurar el acceso y no funcionar\xE1. Pide al propietario que genere un token nuevo con el t\xFAnel activo.", "warning");
+    showToast("El token apunta a una URL local (localhost). El token se gener\xF3 antes de configurar el acceso y no funcionar\xE1. Pide al propietario que genere un token nuevo con el t\xFAnel activo.", "warning");
   }
   if (payload?.server_url && baseUrl !== window.location.origin) {
     const targetHealth = await probeServerHealth(baseUrl);
     const decision = decideJoinMode(payload, targetHealth);
     if (decision.message) {
-      showToast2(decision.message, decision.level || "warning");
+      showToast(decision.message, decision.level || "warning");
     }
     if (!decision.allow) {
       return;
@@ -7179,7 +7309,7 @@ async function performJoinProjectWithToken() {
   const proxyJoin = !!payload?.server_url && baseUrl !== window.location.origin;
   if (proxyJoin) {
     if (!localPath) {
-      showToast2("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
+      showToast("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
       return;
     }
     try {
@@ -7189,13 +7319,13 @@ async function performJoinProjectWithToken() {
       });
       if (!resp.ok) {
         const body = await resp.json().catch(() => ({}));
-        showToast2("No se pudo unir al proyecto: " + (body.error || resp.status), "error");
+        showToast("No se pudo unir al proyecto: " + (body.error || resp.status), "error");
         return;
       }
       const data = await resp.json();
       closeModal("join-project-modal");
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
-      showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
+      showToast("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
       const saveResp = await apiRaw("/api/remote-projects", {
         method: "POST",
         body: JSON.stringify({
@@ -7221,18 +7351,18 @@ async function performJoinProjectWithToken() {
       }).catch(() => null);
       if (saveResp && saveResp.ok) {
         const saved = await saveResp.json().catch(() => ({}));
-        showToast2("Sincronizando proyecto en segundo plano...", "info");
+        showToast("Sincronizando proyecto en segundo plano...", "info");
         trackBackgroundSync2(saved.remote_project_id || saved.id).catch(() => {
         });
       } else if (saveResp) {
         const saveBody = await saveResp.json().catch(() => ({}));
-        showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
+        showToast("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
       } else {
-        showToast2("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
+        showToast("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
       }
       await loadDashboard();
     } catch (e) {
-      showToast2("Error de conexi\xF3n: " + e.message, "error");
+      showToast("Error de conexi\xF3n: " + e.message, "error");
     }
     return;
   }
@@ -7243,7 +7373,7 @@ async function performJoinProjectWithToken() {
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      showToast2("Token inv\xE1lido: " + (body.error || response.status), "error");
+      showToast("Token inv\xE1lido: " + (body.error || response.status), "error");
       return;
     }
     const invite = await response.json();
@@ -7269,7 +7399,7 @@ async function performJoinProjectWithToken() {
       const warnings = Array.isArray(data.warnings) ? data.warnings : [];
       for (const w of warnings) {
         if (String(w).indexOf("propietario") !== -1) {
-          showToast2(AUTHORITY_NO_SIGNAL_TEXT, "warning");
+          showToast(AUTHORITY_NO_SIGNAL_TEXT, "warning");
           startOwnerReachabilityRetry(payload.server_url || baseUrl);
         } else {
           console.warn("[join] warning:", w);
@@ -7279,12 +7409,12 @@ async function performJoinProjectWithToken() {
       });
       await loadDashboard();
       if (crossInstance && !localPath) {
-        showToast2("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
+        showToast("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
         return;
       }
       closeModal("join-project-modal");
       const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
-      showToast2("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
+      showToast("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
       if (crossInstance) {
         const saveResp = await apiRaw("/api/remote-projects", {
           method: "POST",
@@ -7305,23 +7435,23 @@ async function performJoinProjectWithToken() {
         }).catch(() => null);
         if (saveResp && saveResp.ok) {
           const saved = await saveResp.json().catch(() => ({}));
-          showToast2("Sincronizando proyecto en segundo plano...", "info");
+          showToast("Sincronizando proyecto en segundo plano...", "info");
           trackBackgroundSync2(saved.remote_project_id || saved.id).catch(() => {
           });
         } else if (saveResp) {
           const saveBody = await saveResp.json().catch(() => ({}));
-          showToast2("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
+          showToast("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
         } else {
-          showToast2("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
+          showToast("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
         }
       }
       await loadDashboard();
     } else {
       const body = await acceptResp.json().catch(() => ({}));
-      showToast2("Error al unirse: " + (body.error || acceptResp.status), "error");
+      showToast("Error al unirse: " + (body.error || acceptResp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 function sleep(ms) {
@@ -7361,33 +7491,33 @@ async function dejarDeAlojar(remoteId) {
     });
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
-      showToast2(data.message || "Proyecto dejado de alojar", "success");
+      showToast(data.message || "Proyecto dejado de alojar", "success");
       await loadServerDashboard2();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error al dejar de alojar: " + (err.error || resp.status), "error");
+      showToast("Error al dejar de alojar: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function forzarSync(remoteId) {
-  showToast2("Sincronizando\u2026", "info");
+  showToast("Sincronizando\u2026", "info");
   try {
     const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: "POST" });
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
-      showToast2(data.message || "Sincronizaci\xF3n iniciada", "success");
+      showToast(data.message || "Sincronizaci\xF3n iniciada", "success");
       try {
         await loadServerDashboard2();
       } catch (e) {
       }
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error al sincronizar: " + (err.error || resp.status), "error");
+      showToast("Error al sincronizar: " + (err.error || resp.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function showCollaboratorLogs(userId) {
@@ -7395,7 +7525,7 @@ async function showCollaboratorLogs(userId) {
   try {
     const resp = await apiRaw(`/api/activity?user_id=${userId}&limit=50`);
     if (!resp.ok) {
-      showToast2("No se pudo cargar la actividad", "error");
+      showToast("No se pudo cargar la actividad", "error");
       return;
     }
     const data = await resp.json();
@@ -7428,7 +7558,7 @@ async function showCollaboratorLogs(userId) {
       size: "lg"
     });
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function refreshShareFolderSuggestions() {
@@ -7457,7 +7587,7 @@ async function showShareModal(ip, port, hostname) {
     owned = [];
   }
   if (owned.length === 0) {
-    showToast2("Primero crea un proyecto para poder compartirlo.", "warning");
+    showToast("Primero crea un proyecto para poder compartirlo.", "warning");
     return;
   }
   const select = document.getElementById("share-project");
@@ -7476,7 +7606,7 @@ async function showShareModal(ip, port, hostname) {
   shareModal.dataset.peerIp = ip;
   shareModal.dataset.peerPort = port;
   shareModal.classList.add("active");
-  trapFocus2(shareModal);
+  trapFocus(shareModal);
 }
 async function confirmShare() {
   const modal = document.getElementById("share-modal");
@@ -7486,15 +7616,15 @@ async function confirmShare() {
   const folder = document.getElementById("share-folder").value.trim() || "/";
   const access = "rw";
   if (!ip || !port) {
-    showToast2("Error: datos del peer no disponibles", "error");
+    showToast("Error: datos del peer no disponibles", "error");
     return;
   }
   if (!projectId) {
-    showToast2("Selecciona un proyecto", "warning");
+    showToast("Selecciona un proyecto", "warning");
     return;
   }
   if (!folder.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(folder)) {
-    showToast2("Carpeta inv\xE1lida: usa una ruta dentro del proyecto como / o /footage", "warning");
+    showToast("Carpeta inv\xE1lida: usa una ruta dentro del proyecto como / o /footage", "warning");
     return;
   }
   try {
@@ -7508,16 +7638,16 @@ async function confirmShare() {
       if (data && data.server_url && data.token) {
         renderInviteLinkModal(data);
       } else {
-        showToast2(data.message || "Invitaci\xF3n enviada correctamente", "success");
+        showToast(data.message || "Invitaci\xF3n enviada correctamente", "success");
       }
       loadDashboard();
     } else {
       const err = await response.json().catch(() => ({}));
-      showToast2("Error al compartir: " + (err.error || response.status) + (err.detail ? " \u2014 " + err.detail : ""), "error");
+      showToast("Error al compartir: " + (err.error || response.status) + (err.detail ? " \u2014 " + err.detail : ""), "error");
       if (err && err.server_url && err.token) renderInviteLinkModal(err);
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 
@@ -8124,7 +8254,7 @@ async function loadServerDashboard2(deps) {
 function resolveDeps3(deps) {
   return Object.assign({
     api: apiRaw,
-    showToast: showToast2,
+    showToast,
     confirm: (msg) => confirm(msg),
     setServerModeState,
     setServerModeKnownState,
@@ -8135,7 +8265,7 @@ function resolveDeps3(deps) {
     loadSyncToastSilenced,
     browsePickerState: browsePickerState2,
     refreshBrowseSuggestions,
-    trapFocus: trapFocus2,
+    trapFocus,
     ConfirmationModal,
     closeModal,
     loadContacts,
@@ -8438,7 +8568,7 @@ function showContactShareModal() {
   if (copyBtn) copyBtn.style.display = "none";
   if (link) link.value = "";
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
 }
 function toggleContactShareOptIn(checked) {
   const cta = document.getElementById("contact-share-generate");
@@ -8459,7 +8589,7 @@ async function generateContactLink() {
   } catch (e) {
   }
   if (!did) {
-    showToast2("No se pudo leer la identidad", "error");
+    showToast("No se pudo leer la identidad", "error");
     return;
   }
   let tailcatAddr = "";
@@ -8478,7 +8608,7 @@ async function generateContactLink() {
   } catch (e) {
   }
   if (!tailcatAddr) {
-    showToast2("Activa Tailcat antes de generar el enlace de contacto", "error");
+    showToast("Activa Tailcat antes de generar el enlace de contacto", "error");
     return;
   }
   const tailcatPort = window.location.port || "9091";
@@ -8510,11 +8640,11 @@ function copyContactLink() {
     setTimeout(() => closeModal("contact-share-modal"), 300);
   };
   copyToClipboard(input.value).then(() => {
-    showToast2("Enlace de contacto copiado", "success");
+    showToast("Enlace de contacto copiado", "success");
     doClose();
   }).catch(() => {
     input.select();
-    showToast2("No se pudo copiar el enlace", "error");
+    showToast("No se pudo copiar el enlace", "error");
   });
 }
 async function loadUsers() {
@@ -8567,7 +8697,7 @@ async function createUser() {
   const username = document.getElementById("new-username").value;
   const password = document.getElementById("new-password").value;
   if (!username || !password) {
-    showToast2("Nombre y contrase\xF1a requeridos", "warning");
+    showToast("Nombre y contrase\xF1a requeridos", "warning");
     return;
   }
   try {
@@ -8582,10 +8712,10 @@ async function createUser() {
       await loadUsers();
     } else {
       const error = await response.json();
-      showToast2(error.error || "Error al crear usuario", "error");
+      showToast(error.error || "Error al crear usuario", "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 async function deleteUser(id) {
@@ -8593,9 +8723,9 @@ async function deleteUser(id) {
   try {
     const response = await apiRaw(`/api/users/delete?id=${id}`, { method: "DELETE" });
     if (response.ok) await loadUsers();
-    else showToast2("Error al eliminar", "error");
+    else showToast("Error al eliminar", "error");
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 function renderSharedProjects(data, contact) {
@@ -8698,7 +8828,7 @@ async function leaveSharedProject(contactId, btn) {
   const contact = (lastContactsCache || []).find((c) => c.id === contactId);
   const contactTailcat = contact ? contact.tailcat_addr || "" : "";
   if (!contactTailcat) {
-    showToast2("Sin direcci\xF3n de contacto: nada se ha tocado", "warning");
+    showToast("Sin direcci\xF3n de contacto: nada se ha tocado", "warning");
     return;
   }
   let rows = [];
@@ -8709,11 +8839,11 @@ async function leaveSharedProject(contactId, btn) {
   }
   const matches = (rows || []).filter((rp) => !rp.revoked_at && rp.project_id === ownerProjectId && rp.tailcat_addr === contactTailcat);
   if (matches.length === 0) {
-    showToast2("No se encontr\xF3 el proyecto remoto en esta instancia; nada se ha tocado", "warning");
+    showToast("No se encontr\xF3 el proyecto remoto en esta instancia; nada se ha tocado", "warning");
     return;
   }
   if (matches.length > 1) {
-    showToast2("Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos", "warning");
+    showToast("Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos", "warning");
     return;
   }
   await removeRemoteProjectBridge(matches[0].id);
@@ -8812,7 +8942,7 @@ async function saveContactName(contactId, btn) {
   if (!input) return;
   const newName = input.value.trim();
   if (!newName) {
-    showToast2("El nombre no puede estar vac\xEDo", "warning");
+    showToast("El nombre no puede estar vac\xEDo", "warning");
     return;
   }
   try {
@@ -8827,13 +8957,13 @@ async function saveContactName(contactId, btn) {
       setCardBtnHidden(card, ".contact-edit-btn", false);
       setCardBtnHidden(card, ".contact-alerts-btn", false);
       setCardBtnHidden(card, ".contact-delete-btn", false);
-      showToast2("Nombre actualizado", "success");
+      showToast("Nombre actualizado", "success");
     } else {
       const err = await response.json();
-      showToast2(err.error || "Error al guardar", "error");
+      showToast(err.error || "Error al guardar", "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 function showAddContactDidModal() {
@@ -8849,7 +8979,7 @@ function showAddContactDidModal() {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
   if (didEl) didEl.focus();
 }
 async function submitAddContactDid() {
@@ -8860,7 +8990,7 @@ async function submitAddContactDid() {
       errEl.textContent = msg;
       errEl.classList.remove("hidden");
     }
-    showToast2(msg, "error");
+    showToast(msg, "error");
   };
   let contacts = typeof lastContactsCache !== "undefined" && lastContactsCache || [];
   try {
@@ -8916,7 +9046,7 @@ async function submitAddContactDid() {
     return;
   }
   closeModal("add-contact-did-modal");
-  showToast2(result2.message, result2.tone || "info");
+  showToast(result2.message, result2.tone || "info");
   try {
     await loadContacts();
   } catch (e) {
@@ -8955,13 +9085,13 @@ async function deleteContact(contactId) {
         if (body && body.message) msg = body.message;
       } catch (e) {
       }
-      showToast2(msg, "success");
+      showToast(msg, "success");
       await loadContacts();
     } else {
-      showToast2("Error al eliminar", "error");
+      showToast("Error al eliminar", "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 async function deleteContactMutual(contactId) {
@@ -8987,15 +9117,15 @@ async function deleteContactMutual(contactId) {
         if (body && body.message) msg = body.message;
       } catch (e) {
       }
-      showToast2(msg, "success");
+      showToast(msg, "success");
       await loadContacts();
       loadDashboardBridge();
       loadServerDashboardBridge();
     } else {
-      showToast2("Error al eliminar", "error");
+      showToast("Error al eliminar", "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 
@@ -9381,7 +9511,7 @@ function filesClearSelection() {
 async function filesBulkAction(tabId, action) {
   const paths = filesGetSelectedPaths();
   if (paths.length === 0) {
-    showToast2("No hay archivos seleccionados", "warning");
+    showToast("No hay archivos seleccionados", "warning");
     return;
   }
   const actionLabels = {
@@ -9427,22 +9557,22 @@ async function filesBulkAction(tabId, action) {
     });
     const result2 = await resp.json();
     if (!resp.ok) {
-      showToast2(result2.error || "Error en acci\xF3n en lote", "error");
+      showToast(result2.error || "Error en acci\xF3n en lote", "error");
       return;
     }
     const succeeded = result2.succeeded || [];
     const failed = result2.failed || [];
     if (succeeded.length > 0) {
-      showToast2(`${succeeded.length} elemento${succeeded.length !== 1 ? "s" : ""} ${action === "delete" ? "eliminado" : "actualizado"}${succeeded.length !== 1 ? "s" : ""} correctamente`, "success");
+      showToast(`${succeeded.length} elemento${succeeded.length !== 1 ? "s" : ""} ${action === "delete" ? "eliminado" : "actualizado"}${succeeded.length !== 1 ? "s" : ""} correctamente`, "success");
     }
     if (failed.length > 0) {
       const reasons = failed.map((f) => `${f.path}: ${f.reason}`).join("; ");
-      showToast2(`${failed.length} fallaron: ${reasons}`, "error");
+      showToast(`${failed.length} fallaron: ${reasons}`, "error");
     }
     filesClearSelection();
     filesLoadDir();
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 var BULK_EDIT_KINDS = {
@@ -9473,14 +9603,14 @@ function showBulkEditModal(tabId) {
   const targetTabId = tabId || activeTabId;
   const selected = filesGetSelectedPaths();
   if (selected.length === 0) {
-    showToast2("No hay archivos seleccionados", "warning");
+    showToast("No hay archivos seleccionados", "warning");
     return;
   }
   const state = tabStates[targetTabId] || {};
   const query = (state.bulkSearch || "").trim().toLowerCase();
   const candidates = query ? selected.filter((p) => (p.split("/").pop() || p).toLowerCase().includes(query)) : selected;
   if (candidates.length === 0) {
-    showToast2("Ning\xFAn archivo seleccionado coincide con la b\xFAsqueda", "warning");
+    showToast("Ning\xFAn archivo seleccionado coincide con la b\xFAsqueda", "warning");
     return;
   }
   const summary = document.getElementById("bulk-edit-summary");
@@ -9508,7 +9638,7 @@ function showBulkEditModal(tabId) {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
 }
 function filesBulkEditKindChanged() {
   const kindSelect = document.getElementById("bulk-edit-kind");
@@ -9526,7 +9656,7 @@ async function submitBulkEdit() {
   if (!modal || !list || !kindSelect || !currentProject) return;
   const checked = Array.from(list.querySelectorAll(".bulk-edit-file:checked")).map((cb) => cb.value);
   if (checked.length === 0) {
-    showToast2("Selecciona al menos un archivo", "warning");
+    showToast("Selecciona al menos un archivo", "warning");
     return;
   }
   const kind = BULK_EDIT_KINDS[kindSelect.value] ? kindSelect.value : "persistent";
@@ -9539,26 +9669,26 @@ async function submitBulkEdit() {
     });
     const result2 = await resp.json();
     if (!resp.ok) {
-      showToast2(result2.error || "Error al editar los archivos", "error");
+      showToast(result2.error || "Error al editar los archivos", "error");
       return;
     }
     const succeeded = result2.succeeded || [];
     const failed = result2.failed || [];
     if (succeeded.length > 0) {
       const n = succeeded.length;
-      showToast2(`${n} archivo${n !== 1 ? "s" : ""} marcado${n !== 1 ? "s" : ""} como ${BULK_EDIT_KINDS[kind].label}`, "success");
+      showToast(`${n} archivo${n !== 1 ? "s" : ""} marcado${n !== 1 ? "s" : ""} como ${BULK_EDIT_KINDS[kind].label}`, "success");
     }
     if (failed.length > 0) {
       const MAX_SHOWN = 3;
       const shown = failed.slice(0, MAX_SHOWN).map((f) => `${f.path}: ${filesBulkFailureText(f.reason)} \u2014 omitido`).join("; ");
       const rest = failed.length > MAX_SHOWN ? `; y ${failed.length - MAX_SHOWN} m\xE1s` : "";
-      showToast2(`${failed.length} sin editar: ${shown}${rest}`, "error");
+      showToast(`${failed.length} sin editar: ${shown}${rest}`, "error");
     }
     closeModal("bulk-edit-modal");
     filesClearSelection();
     filesLoadDir();
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   } finally {
     if (submitBtn) submitBtn.disabled = false;
   }
@@ -9580,14 +9710,14 @@ function filesHandleUpload(fileList) {
   for (let i = 0; i < fileList.length; i++) formData.append("files", fileList[i]);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `/api/files?action=upload&project_id=${currentProject.id}`);
-  showToast2("Subiendo archivo(s)...", "info", "Transferencia", 3e4);
+  showToast("Subiendo archivo(s)...", "info", "Transferencia", 3e4);
   registerManualTransfer(currentProject.id, "push", currentProject.name || "Proyecto " + currentProject.id);
   xhr.upload.onprogress = (ev) => {
     if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
   };
   xhr.onload = () => {
     if (xhr.status === 200) {
-      showToast2("Archivo(s) subido(s)", "success");
+      showToast("Archivo(s) subido(s)", "success");
       document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "completado" } }));
       filesLoadDir();
       return;
@@ -9598,11 +9728,11 @@ function filesHandleUpload(fileList) {
       if (data && data.error) msg = String(data.error);
     } catch (_) {
     }
-    showToast2(msg, "error");
+    showToast(msg, "error");
     document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "fallido" } }));
   };
   xhr.onerror = () => {
-    showToast2("Error de conexi\xF3n al subir", "error");
+    showToast("Error de conexi\xF3n al subir", "error");
     document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "fallido" } }));
   };
   xhr.send(formData);
@@ -9614,13 +9744,13 @@ function filesMkdir() {
     apiRaw(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
       method: "POST",
       body: JSON.stringify({ path: filesCurrentPath, name })
-    }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al crear carpeta", "error"));
+    }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast("Error al crear carpeta", "error"));
   });
 }
 async function filesDelete(path, name) {
   if (!currentProject) return;
   if (!await ConfirmationModal.show('Eliminar "' + name + '"?')) return;
-  apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast2("Error al eliminar", "error"));
+  apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast("Error al eliminar", "error"));
 }
 function filesDownload(path, name) {
   if (!currentProject) return;
@@ -9751,7 +9881,7 @@ async function loadRemoteProjects() {
   }
 }
 function renderInviteLinkModal2(invite) {
-  return renderInviteLinkModal(invite, { trapFocus: trapFocus2 });
+  return renderInviteLinkModal(invite, { trapFocus });
 }
 function loadServerDashboard3() {
   document.dispatchEvent(new CustomEvent("espejo:load-server-dashboard"));
@@ -9768,7 +9898,7 @@ function dispatchOpenChanges(projectId, explicitRole) {
 function dispatchCrownTransfer(projectId) {
   if (!currentProject || currentProject.id !== projectId) return;
   if (!currentUser || currentProject.owner_id !== currentUser.id) {
-    showToast2("Solo el propietario puede transferir la corona", "warning");
+    showToast("Solo el propietario puede transferir la corona", "warning");
     return;
   }
   dispatchOpenChanges(projectId, "owner");
@@ -9926,7 +10056,7 @@ async function loadProjectTabData(tabId) {
       }
       loadProjectExtensionRules(tabId);
     } catch (e) {
-      showToast2("Error al cargar proyecto", "error");
+      showToast("Error al cargar proyecto", "error");
     }
   }
 }
@@ -9944,13 +10074,13 @@ async function loadRemoteProjectTabData(tabId) {
     const list = await response.json();
     const rp = (list || []).find((r) => r.id === remoteId);
     if (!rp) {
-      showToast2("Proyecto remoto no encontrado", "error");
+      showToast("Proyecto remoto no encontrado", "error");
       return;
     }
     state.remoteProject = rp;
     renderRemoteProjectTab(tabId, rp);
   } catch (e) {
-    showToast2("Error al cargar proyecto remoto", "error");
+    showToast("Error al cargar proyecto remoto", "error");
   }
 }
 async function openRemoteChangesModal(remoteId) {
@@ -9965,12 +10095,12 @@ async function openRemoteChangesModal(remoteId) {
       if (rp && typeof tabStates !== "undefined" && tabStates[tabId]) tabStates[tabId].remoteProject = rp;
     }
     if (!rp) {
-      showToast2("Proyecto remoto no encontrado", "error");
+      showToast("Proyecto remoto no encontrado", "error");
       return;
     }
     dispatchOpenChanges(rp.project_id, "collaborator");
   } catch (e) {
-    showToast2("Error al abrir la revisi\xF3n", "error");
+    showToast("Error al abrir la revisi\xF3n", "error");
   }
 }
 function markBrowsePath(markId, state, allowMissing) {
@@ -10363,7 +10493,7 @@ async function addPeerAsContact(btn) {
     const contacts = resp.ok ? await resp.json().catch(() => []) : [];
     const existing = (contacts || []).find((c) => c.did && c.did === did);
     if (existing) {
-      showToast2(`Ya es contacto: ${existing.display_name || existing.username || "contacto"}`, "info");
+      showToast(`Ya es contacto: ${existing.display_name || existing.username || "contacto"}`, "info");
       await loadDashboard();
       return;
     }
@@ -10383,17 +10513,17 @@ async function addPeerAsContact(btn) {
       }
     });
     if (result2.outcome === "invalid") {
-      showToast2(result2.message, "error");
+      showToast(result2.message, "error");
       return;
     }
-    showToast2(
+    showToast(
       result2.outcome === "duplicate-merged" ? result2.message : `Contacto agregado: ${hostname || "nuevo contacto"}`,
       result2.outcome === "duplicate-merged" ? "warning" : result2.tone || "success"
     );
     await loadDashboard();
   } catch (e) {
     const msg = e && e.data && e.data.error || "Error de conexi\xF3n";
-    showToast2(msg, "error");
+    showToast(msg, "error");
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -10403,28 +10533,28 @@ async function openProjectFolder(id) {
     const resp = await apiRaw(`/api/projects/open-folder?project_id=${id}`, { method: "POST" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "No se pudo abrir la carpeta", "error");
+      showToast(err.error || "No se pudo abrir la carpeta", "error");
       return;
     }
     const data = await resp.json().catch(() => ({}));
     if (data && (data.opened || data.message === "Carpeta abierta en el explorador de archivos")) {
-      showToast2("Carpeta abierta en el explorador de archivos", "success");
+      showToast("Carpeta abierta en el explorador de archivos", "success");
       return;
     }
     if (data && data.path) {
       try {
         await copyToClipboard(data.path);
-        showToast2("Ruta copiada al portapapeles: " + data.path, "info");
+        showToast("Ruta copiada al portapapeles: " + data.path, "info");
         return;
       } catch (_) {
       }
       const copyBox = prompt("Copia esta ruta manualmente:", data.path);
-      if (copyBox !== null) showToast2("Ruta lista para copiar", "info");
+      if (copyBox !== null) showToast("Ruta lista para copiar", "info");
       return;
     }
-    showToast2("Carpeta del proyecto abierta", "success");
+    showToast("Carpeta del proyecto abierta", "success");
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function openRemoteProjectFolder(id) {
@@ -10432,12 +10562,12 @@ async function openRemoteProjectFolder(id) {
     const resp = await apiRaw(`/api/remote-projects/open-folder?id=${id}`, { method: "POST" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "No se pudo abrir la carpeta", "error");
+      showToast(err.error || "No se pudo abrir la carpeta", "error");
       return;
     }
-    showToast2("Carpeta abierta en el explorador de archivos", "success");
+    showToast("Carpeta abierta en el explorador de archivos", "success");
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function closeCreatedProject() {
@@ -10463,7 +10593,7 @@ function matchCreatedProject(list, { name, storage_path: storage, id } = {}) {
   return matches.length === 1 ? matches[0] : null;
 }
 async function reconcileCreatedProject(name, storage, id) {
-  showToast2("Est\xE1 tardando; verificando\u2026", "warning");
+  showToast("Est\xE1 tardando; verificando\u2026", "warning");
   let serverReachable = false;
   let matched = null;
   try {
@@ -10476,13 +10606,13 @@ async function reconcileCreatedProject(name, storage, id) {
   }
   if (matched) {
     await closeCreatedProject();
-    showToast2("Proyecto creado; ha tardado m\xE1s de lo esperado", "success");
+    showToast("Proyecto creado; ha tardado m\xE1s de lo esperado", "success");
     return;
   }
   if (serverReachable) {
-    showToast2("No se pudo confirmar; revisa si se cre\xF3", "error");
+    showToast("No se pudo confirmar; revisa si se cre\xF3", "error");
   } else {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 async function createProject() {
@@ -10490,11 +10620,11 @@ async function createProject() {
   const desc = document.getElementById("project-desc").value;
   const storage = document.getElementById("project-storage").value.trim();
   if (!name) {
-    showToast2("Nombre del proyecto requerido", "warning");
+    showToast("Nombre del proyecto requerido", "warning");
     return;
   }
   if (!storage) {
-    showToast2("La ubicaci\xF3n f\xEDsica es obligatoria. Indica la carpeta local donde vivir\xE1n los archivos del proyecto.", "warning");
+    showToast("La ubicaci\xF3n f\xEDsica es obligatoria. Indica la carpeta local donde vivir\xE1n los archivos del proyecto.", "warning");
     return;
   }
   const btn = document.querySelector('#create-project-modal [data-testid="create-project-btn"]');
@@ -10524,9 +10654,9 @@ async function createProject() {
     }
     const body = await response.json().catch(() => ({}));
     if (response.status === 400 && body.error && body.error.indexOf("no existe en el servidor") !== -1) {
-      showToast2(body.error, "error");
+      showToast(body.error, "error");
     } else {
-      showToast2("Error al crear proyecto: " + (body.error || response.status), "error");
+      showToast("Error al crear proyecto: " + (body.error || response.status), "error");
     }
   } catch (e) {
     await reconcileCreatedProject(name, storage, createdId);
@@ -10590,7 +10720,7 @@ async function openProject(id, name) {
     tabStates[tabId].filesCurrentPath = "/";
     filesLoadDir();
   } catch (e) {
-    showToast2("Error al cargar proyecto", "error");
+    showToast("Error al cargar proyecto", "error");
   }
 }
 function isProjectLockedState(projectId) {
@@ -10683,14 +10813,14 @@ async function lockProject2(projectId, btnEl) {
     });
     if (resp.ok) {
       completed = true;
-      showToast2(unlocking ? "Proyecto desbloqueado" : "Proyecto bloqueado hasta sincronizar", "success");
+      showToast(unlocking ? "Proyecto desbloqueado" : "Proyecto bloqueado hasta sincronizar", "success");
       syncLockedUi(pid, !unlocking, btn);
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || (unlocking ? "Error al desbloquear" : "Error al bloquear"), "error");
+      showToast(err.error || (unlocking ? "Error al desbloquear" : "Error al bloquear"), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -10714,14 +10844,14 @@ async function forceSyncProject2(projectId) {
       body: JSON.stringify({ project_id: pid })
     });
     if (resp.ok) {
-      showToast2("Env\xEDo iniciado: el colaborador recibir\xE1 los cambios en su pr\xF3xima sincronizaci\xF3n", "success");
+      showToast("Env\xEDo iniciado: el colaborador recibir\xE1 los cambios en su pr\xF3xima sincronizaci\xF3n", "success");
       await refreshPendingState2();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al enviar", "error");
+      showToast(err.error || "Error al enviar", "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -10751,20 +10881,20 @@ async function deleteProject() {
         revocationOK = false;
       }
       if (!revocationOK) {
-        showToast2("No se pudo quitar el proyecto del servidor; el proyecto local se conserva", "error");
+        showToast("No se pudo quitar el proyecto del servidor; el proyecto local se conserva", "error");
         return;
       }
     }
     const response = await apiRaw(`/api/projects?id=${currentProject.id}`, { method: "DELETE" });
     if (response.ok) {
       closeTab(activeTabId);
-      showToast2(hosted ? "Proyecto eliminado; borrado en servidor solicitado" : "Proyecto eliminado", "success");
+      showToast(hosted ? "Proyecto eliminado; borrado en servidor solicitado" : "Proyecto eliminado", "success");
     } else {
       const err = await response.json();
-      showToast2(err.error || "Error al eliminar proyecto", "error");
+      showToast(err.error || "Error al eliminar proyecto", "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 async function loadMembersSidebar2(tabId) {
@@ -10959,7 +11089,7 @@ async function loadMembersSidebar2(tabId) {
           if (rc) rc.dataset.triggerId = revokeTrigger.id;
         }
         revokeModal.classList.add("active");
-        trapFocus2(revokeModal);
+        trapFocus(revokeModal);
       });
     });
     container.querySelectorAll('[data-action="leave-project"]').forEach((btn) => {
@@ -10970,7 +11100,7 @@ async function loadMembersSidebar2(tabId) {
           await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: "DELETE" });
           await loadMembersSidebar2(activeTabId);
         } catch (err) {
-          showToast2("Error al abandonar proyecto", "error");
+          showToast("Error al abandonar proyecto", "error");
         }
       });
     });
@@ -10990,19 +11120,19 @@ async function loadMembersSidebar2(tabId) {
           });
           const data = await resp.json();
           if (!resp.ok) {
-            showToast2(data.error || "Error al enviar", "error");
+            showToast(data.error || "Error al enviar", "error");
             return;
           }
           const failed = data.failed || [];
           if (data.enqueued > 0 && failed.length === 0) {
-            showToast2(`Env\xEDo programado: los cambios no persistentes llegar\xE1n a ${name} para revisi\xF3n`, "success");
+            showToast(`Env\xEDo programado: los cambios no persistentes llegar\xE1n a ${name} para revisi\xF3n`, "success");
           } else if (data.enqueued > 0) {
-            showToast2(`Env\xEDo parcial: ${data.enqueued} programada(s), ${failed.length} fallida(s) (${failed.map((f) => f.reason).join(", ")})`, "warning");
+            showToast(`Env\xEDo parcial: ${data.enqueued} programada(s), ${failed.length} fallida(s) (${failed.map((f) => f.reason).join(", ")})`, "warning");
           } else {
-            showToast2(`No se pudo programar: ${failed.map((f) => f.reason).join(", ")}`, "error");
+            showToast(`No se pudo programar: ${failed.map((f) => f.reason).join(", ")}`, "error");
           }
         } catch (err) {
-          showToast2("Error de conexi\xF3n", "error");
+          showToast("Error de conexi\xF3n", "error");
         }
       });
     });
@@ -11022,20 +11152,20 @@ async function loadMembersSidebar2(tabId) {
           );
           if (!resp.ok) {
             const data = await resp.json().catch(() => ({}));
-            showToast2(data.error || "No se pudo borrar la invitaci\xF3n", "error");
+            showToast(data.error || "No se pudo borrar la invitaci\xF3n", "error");
             return;
           }
-          showToast2("Invitaci\xF3n borrada", "success");
+          showToast("Invitaci\xF3n borrada", "success");
           await loadMembersSidebar2(activeTabId);
         } catch (err) {
-          showToast2("Error de conexi\xF3n", "error");
+          showToast("Error de conexi\xF3n", "error");
         }
       });
     });
     container.querySelectorAll('[data-action="copy-invite"]').forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         const link = e.currentTarget.dataset.link;
-        copyToClipboard(link).then(() => showToast2("Enlace de invitaci\xF3n copiado", "success")).catch(() => showToast2("No se pudo copiar el enlace", "error"));
+        copyToClipboard(link).then(() => showToast("Enlace de invitaci\xF3n copiado", "success")).catch(() => showToast("No se pudo copiar el enlace", "error"));
       });
     });
     container.querySelectorAll('[data-action="invite-known"]').forEach((btn) => {
@@ -11046,7 +11176,7 @@ async function loadMembersSidebar2(tabId) {
       });
     });
   } catch (e) {
-    showToast2("Error al cargar miembros", "error");
+    showToast("Error al cargar miembros", "error");
   }
 }
 async function confirmRevokeMember() {
@@ -11072,13 +11202,13 @@ async function confirmRevokeMember() {
     const resp = await apiRaw(`/api/projects/members?${params.toString()}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al revocar miembro", "error");
+      showToast(err.error || "Error al revocar miembro", "error");
       return;
     }
-    showToast2(`Acceso revocado a ${target.userName || ""}`, "success");
+    showToast(`Acceso revocado a ${target.userName || ""}`, "success");
     await loadMembersSidebar2(activeTabId);
   } catch (err) {
-    showToast2("Error de conexi\xF3n: " + err.message, "error");
+    showToast("Error de conexi\xF3n: " + err.message, "error");
   }
   revokeTarget = null;
 }
@@ -11090,7 +11220,7 @@ function showExclusionsWindow() {
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
   loadProjectExclusions();
 }
 async function loadProjectExclusions() {
@@ -11100,7 +11230,7 @@ async function loadProjectExclusions() {
     const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al cargar exclusiones", "error");
+      showToast(err.error || "Error al cargar exclusiones", "error");
       return;
     }
     const exclusions = await resp.json();
@@ -11125,7 +11255,7 @@ async function loadProjectExclusions() {
                 </div>`;
     }).join("");
   } catch (e) {
-    showToast2("Error al cargar exclusiones", "error");
+    showToast("Error al cargar exclusiones", "error");
   }
 }
 async function revertProjectExclusion(exclusionId) {
@@ -11135,13 +11265,13 @@ async function revertProjectExclusion(exclusionId) {
     const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}&id=${exclusionId}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al revertir la exclusi\xF3n", "error");
+      showToast(err.error || "Error al revertir la exclusi\xF3n", "error");
       return;
     }
-    showToast2("Contenido re-incluido", "success");
+    showToast("Contenido re-incluido", "success");
     loadProjectExclusions();
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 function showTrashWindow() {
@@ -11152,7 +11282,7 @@ function showTrashWindow() {
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
   loadProjectTrash();
 }
 async function loadProjectTrash() {
@@ -11163,7 +11293,7 @@ async function loadProjectTrash() {
     const resp = await apiRaw(`/api/trash?project_id=${currentProject.id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al cargar la papelera", "error");
+      showToast(err.error || "Error al cargar la papelera", "error");
       return;
     }
     const payload = await resp.json();
@@ -11191,7 +11321,7 @@ async function loadProjectTrash() {
                 </div>`;
     }).join("");
   } catch (e) {
-    showToast2("Error al cargar la papelera", "error");
+    showToast("Error al cargar la papelera", "error");
   }
 }
 async function restoreTrashItem(trashId) {
@@ -11200,14 +11330,14 @@ async function restoreTrashItem(trashId) {
     const resp = await apiRaw("/api/trash/restore", { method: "POST", body: JSON.stringify({ id: trashId }) });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      showToast2(data.error || "Error al restaurar el archivo", "error");
+      showToast(data.error || "Error al restaurar el archivo", "error");
       return;
     }
-    showToast2("Restaurado en " + (data.restored_path || "tu carpeta"), "success");
+    showToast("Restaurado en " + (data.restored_path || "tu carpeta"), "success");
     loadProjectTrash();
     filesLoadDir();
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 async function purgeTrashItem(trashId) {
@@ -11217,13 +11347,13 @@ async function purgeTrashItem(trashId) {
     const resp = await apiRaw("/api/trash/purge", { method: "POST", body: JSON.stringify({ id: trashId }) });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al eliminar el archivo", "error");
+      showToast(err.error || "Error al eliminar el archivo", "error");
       return;
     }
-    showToast2("Archivo eliminado definitivamente", "success");
+    showToast("Archivo eliminado definitivamente", "success");
     loadProjectTrash();
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAddr) {
@@ -11243,7 +11373,7 @@ function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAd
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
 }
 function resetInviteKnownMember() {
   _inviteKnownDid = "";
@@ -11270,7 +11400,7 @@ async function openGeneralInvite(contactId) {
     }
   }
   if (!contact) {
-    showToast2("Contacto no encontrado", "error");
+    showToast("Contacto no encontrado", "error");
     return;
   }
   let invitePeer = null;
@@ -11316,7 +11446,7 @@ async function openGeneralInvite(contactId) {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
   if (sel) sel.focus();
 }
 async function confirmGeneralInvite() {
@@ -11325,7 +11455,7 @@ async function confirmGeneralInvite() {
   const sel = document.getElementById("invite-pick-project");
   const pid = sel ? parseInt(sel.value, 10) : NaN;
   if (!pid) {
-    showToast2("Elige un proyecto para invitar a esta persona", "warning");
+    showToast("Elige un proyecto para invitar a esta persona", "warning");
     return;
   }
   const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : "Proyecto " + pid;
@@ -11342,7 +11472,7 @@ function cancelGeneralInvite() {
 async function inviteContact(contactId) {
   const contact = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.id === contactId);
   if (!contact) {
-    showToast2("Contacto no encontrado", "error");
+    showToast("Contacto no encontrado", "error");
     return;
   }
   let _remoteProjectsForGate = [];
@@ -11354,12 +11484,12 @@ async function inviteContact(contactId) {
   } catch (e) {
   }
   if (isServerContact(contact, _remoteProjectsForGate)) {
-    showToast2("Este contacto ya es un colaborador alojado en el servidor", "info");
+    showToast("Este contacto ya es un colaborador alojado en el servidor", "info");
     return;
   }
   const project = currentProject;
   if (!project || !project.id) {
-    showToast2("Selecciona un proyecto para invitar", "warning");
+    showToast("Selecciona un proyecto para invitar", "warning");
     return;
   }
   let peer = null;
@@ -11380,7 +11510,7 @@ async function inviteContact(contactId) {
   } catch (e) {
   }
   if (!peer && !contact.tailcat_addr && !contact.server_url) {
-    showToast2("No hay direcci\xF3n de red para este contacto; no se puede enviar la invitaci\xF3n.", "warning");
+    showToast("No hay direcci\xF3n de red para este contacto; no se puede enviar la invitaci\xF3n.", "warning");
     return;
   }
   const body = buildCardInviteBody({
@@ -11405,10 +11535,10 @@ async function inviteContact(contactId) {
     const parked = response.ok && data && data.parked === true;
     if (parked) {
       if (data.token) renderInviteLinkModal2(data);
-      showToast2("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
+      showToast("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
     } else {
       if (response.ok && fb.showLink && data && data.token) renderInviteLinkModal2(data);
-      showToast2(fb.text, fb.kind);
+      showToast(fb.text, fb.kind);
     }
     if (delivered) {
       outgoingContactInvites.add(contactId);
@@ -11418,7 +11548,7 @@ async function inviteContact(contactId) {
       }
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
 }
 async function inviteToProject() {
@@ -11476,20 +11606,20 @@ async function inviteToProject() {
         closeModal("invite-project-modal");
         resetInviteKnownMember();
         if (directDelivered) {
-          showToast2("Invitaci\xF3n entregada al colaborador; aparecer\xE1 en sus Pendientes al despertar.", "success");
+          showToast("Invitaci\xF3n entregada al colaborador; aparecer\xE1 en sus Pendientes al despertar.", "success");
         } else if (parked) {
           if (data.token) renderInviteLinkModal2(data);
-          showToast2("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
+          showToast("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
         } else {
           if (fb.showLink && data && data.token) renderInviteLinkModal2(data);
-          showToast2(fb.text, fb.kind);
+          showToast(fb.text, fb.kind);
         }
         await loadMembersSidebar2(activeTabId);
       } else {
-        showToast2(fb.text, fb.kind);
+        showToast(fb.text, fb.kind);
       }
     } catch (e) {
-      showToast2("Error de conexi\xF3n: " + e.message, "error");
+      showToast("Error de conexi\xF3n: " + e.message, "error");
     }
     if (btn) {
       btn.disabled = false;
@@ -11508,10 +11638,10 @@ async function inviteToProject() {
       renderInviteLinkModal2(invite);
     } else {
       const body = await response.json().catch(() => ({}));
-      showToast2("Error al invitar: " + (body.error || response.status), "error");
+      showToast("Error al invitar: " + (body.error || response.status), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   }
   if (btn) {
     btn.disabled = false;
@@ -11523,7 +11653,7 @@ function copyInviteLink() {
   if (!input) return;
   copyToClipboard(input.value).then(() => closeModal("invite-link-modal")).catch(() => {
     input.select();
-    showToast2("No se pudo copiar el enlace", "error");
+    showToast("No se pudo copiar el enlace", "error");
   });
 }
 function updateActivityBadge(count) {
@@ -11597,7 +11727,7 @@ function showPingToast(incoming, lastPing) {
 async function refreshProject() {
   if (!currentProject || !activeTabId) return;
   try {
-    showToast2("Sincronizando con el propietario\u2026", "info");
+    showToast("Sincronizando con el propietario\u2026", "info");
     const tabId = activeTabId;
     if (tabId.startsWith("project-")) {
       await loadProjectTabData(tabId);
@@ -11607,7 +11737,7 @@ async function refreshProject() {
       document.title = originalDocumentTitle;
     }
   } catch (e) {
-    showToast2("Error al sincronizar: " + e.message, "error");
+    showToast("Error al sincronizar: " + e.message, "error");
   }
 }
 async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
@@ -11617,7 +11747,7 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
   loadProjectExtensionRules(`project-${currentProject.id}`);
   const capsPersistent = await projectActionCapabilities(currentProject.id);
   const authorityPersistent = hasMatrixAuthority(capsPersistent, currentProject.id);
@@ -11678,10 +11808,10 @@ async function confirmMarkPersistent() {
       await showPersistentPanel(false);
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2(err.error || "Error al marcar como persistente", "error");
+      showToast(err.error || "Error al marcar como persistente", "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n", "error");
+    showToast("Error de conexi\xF3n", "error");
   }
 }
 async function unmarkPersistent(resourcePath) {
@@ -11694,7 +11824,7 @@ async function unmarkPersistent(resourcePath) {
     await showPersistentPanel();
     filesLoadDir();
   } catch (e) {
-    showToast2("Error al quitar protecci\xF3n", "error");
+    showToast("Error al quitar protecci\xF3n", "error");
   }
 }
 
@@ -11915,10 +12045,10 @@ async function copyIdentityToken(ev) {
   }
   if (!token) token = (await fetchIdentity() || {}).user_id || "";
   if (!token) {
-    showToast2("Token de identidad no disponible", "warning");
+    showToast("Token de identidad no disponible", "warning");
     return;
   }
-  copyToClipboard(token).then(() => showToast2("Token de identidad copiado", "success")).catch(() => showToast2("No se pudo copiar el token", "error"));
+  copyToClipboard(token).then(() => showToast("Token de identidad copiado", "success")).catch(() => showToast("No se pudo copiar el token", "error"));
 }
 async function getCurrentUserDID() {
   const identity = await fetchIdentity();
@@ -11963,11 +12093,11 @@ async function setSyncToastSilencedToggle(enabled) {
       const data = await resp.json();
       setSyncToastSilenced(mergeSilencedState(void 0, data));
     } else {
-      showToast2("No se pudo guardar la preferencia", "error");
+      showToast("No se pudo guardar la preferencia", "error");
     }
   } catch (e) {
     console.error("[setSyncToastSilencedToggle]", e);
-    showToast2("No se pudo guardar la preferencia", "error");
+    showToast("No se pudo guardar la preferencia", "error");
   }
 }
 async function loadAutostartSetting() {
@@ -12004,11 +12134,11 @@ async function setAutostartToggle(enabled) {
     });
     if (!resp.ok) throw new Error("autostart POST rejected");
     if (toggle) toggle.checked = enabled;
-    showToast2(enabled ? "Arranque con el sistema activado" : "Arranque con el sistema desactivado", "info");
+    showToast(enabled ? "Arranque con el sistema activado" : "Arranque con el sistema desactivado", "info");
   } catch (e) {
     console.error("[setAutostartToggle]", e);
     if (toggle) toggle.checked = !enabled;
-    showToast2("No se pudo cambiar el arranque autom\xE1tico", "error");
+    showToast("No se pudo cambiar el arranque autom\xE1tico", "error");
   }
 }
 async function loadAutoSyncIntervalSetting() {
@@ -12039,10 +12169,10 @@ async function setAutoSyncInterval(seconds) {
     const s = Number(data.autosync_interval_seconds) || seconds;
     if (slider) slider.value = s;
     if (valueEl) valueEl.textContent = s + "s";
-    showToast2("Intervalo de auto-sync: " + s + "s", "info");
+    showToast("Intervalo de auto-sync: " + s + "s", "info");
   } catch (e) {
     console.error("[setAutoSyncInterval]", e);
-    showToast2("No se pudo guardar el intervalo de auto-sync", "error");
+    showToast("No se pudo guardar el intervalo de auto-sync", "error");
   }
 }
 var appExtensionRulesController = null;
@@ -12054,8 +12184,8 @@ function mountAppExtensionRulesSetting() {
   appExtensionRulesController = createExtensionRulesController({
     root,
     api: apiRaw,
-    onSaved: () => showToast2("Reglas por extensi\xF3n guardadas.", "success"),
-    onError: (phase) => showToast2(
+    onSaved: () => showToast("Reglas por extensi\xF3n guardadas.", "success"),
+    onError: (phase) => showToast(
       phase === "invalid" ? "Extensi\xF3n no v\xE1lida. Usa un punto y hasta 15 caracteres." : phase === "load" ? "No se pudieron cargar las reglas por extensi\xF3n." : "No se pudieron guardar las reglas por extensi\xF3n.",
       "error"
     )
@@ -12094,7 +12224,7 @@ async function resetInstance() {
   try {
     const resp = await apiRaw("/api/server/reset", { method: "POST", body: JSON.stringify({ confirm: "RESET" }) });
     if (resp.ok) {
-      showToast2("Instancia reseteada. Reinicia la app para aplicar.", "success");
+      showToast("Instancia reseteada. Reinicia la app para aplicar.", "success");
       setTimeout(() => {
         try {
           location.reload();
@@ -12102,11 +12232,11 @@ async function resetInstance() {
         }
       }, 1500);
     } else {
-      showToast2("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+      showToast("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
     }
   } catch (e) {
     console.error("[resetInstance] Error:", e);
-    showToast2("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+    showToast("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
   }
   return false;
 }
@@ -12228,14 +12358,14 @@ function alertsLastReadAt() {
 async function markAlertsAsRead() {
   const ok = await activityMarkAllSeen();
   if (!ok) {
-    showToast2("No se pudieron marcar las alertas como le\xEDdas", "error");
+    showToast("No se pudieron marcar las alertas como le\xEDdas", "error");
     return;
   }
   try {
     localStorage.setItem(ALERTS_LAST_READ_KEY, String(Date.now()));
   } catch (e) {
   }
-  showToast2("Alertas marcadas como le\xEDdas", "info");
+  showToast("Alertas marcadas como le\xEDdas", "info");
   loadAlertsPanelPage();
 }
 function ensureAlertsMarkReadButton(panel) {
@@ -12363,124 +12493,18 @@ function changeAlertsFilter(value) {
     loadAlertsPanelPage(0);
   }
 }
-var FileBrowserModal = {
-  _resolve: null,
-  _overlay: null,
-  _triggerId: null,
-  _currentPath: "",
-  show(initialPath = "") {
-    return new Promise((resolve) => {
-      this._resolve = resolve;
-      this.hide();
-      const active = document.activeElement;
-      if (active && active.id) this._triggerId = active.id;
-      else this._triggerId = null;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal active";
-      this._overlay.style.zIndex = "250";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
-      this._overlay.setAttribute("aria-labelledby", "browse-title");
-      this._overlay.innerHTML = `
-                <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
-                    <h3 id="browse-title">Seleccionar carpeta</h3>
-                    <div class="browse-breadcrumb" id="browse-breadcrumb" style="font-size:var(--fs-sm);color:var(--text-secondary);margin:var(--space-2) 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
-                    <div id="browse-list" style="flex:1;overflow-y:auto;min-height:200px;max-height:400px;border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-1);"></div>
-                    <div class="modal-actions" style="margin-top:var(--space-3);">
-                        <button class="btn btn-secondary" data-action="cancel">Cancelar</button>
-                        <button class="btn btn-primary" data-action="select" disabled>Seleccionar</button>
-                    </div>
-                </div>
-            `;
-      this._overlay.appendChild(this._overlay.querySelector(".modal-content"));
-      const cancelBtn = this._overlay.querySelector('[data-action="cancel"]');
-      const selectBtn = this._overlay.querySelector('[data-action="select"]');
-      cancelBtn.addEventListener("click", () => this.hide(null));
-      selectBtn.addEventListener("click", () => this.hide(this._currentPath));
-      this._overlay.addEventListener("click", (e) => {
-        if (e.target === this._overlay) this.hide(null);
-      });
-      document.body.appendChild(this._overlay);
-      trapFocus(this._overlay);
-      this._loadBrowse(initialPath || "");
-    });
-  },
-  async _loadBrowse(path) {
-    const list = this._overlay.querySelector("#browse-list");
-    const breadcrumb = this._overlay.querySelector("#browse-breadcrumb");
-    const selectBtn = this._overlay.querySelector('[data-action="select"]');
-    list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
-    try {
-      const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : "/api/browse";
-      const resp = await apiRaw(url);
-      if (!resp.ok) throw new Error("browse failed");
-      const data = await resp.json();
-      this._currentPath = data.path;
-      breadcrumb.textContent = data.path;
-      let html = "";
-      if (data.parent) {
-        html += `<div class="browse-item" data-path="${escapeHtml(data.parent)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">\u{1F4C2}</span><span>...</span>
-                </div>`;
-      }
-      for (const dir of data.directories || []) {
-        html += `<div class="browse-item" data-path="${escapeHtml(dir.path)}" style="padding:var(--space-2);cursor:pointer;border-radius:var(--radius);display:flex;align-items:center;gap:var(--space-2);">
-                    <span style="opacity:0.5;">\u{1F4C1}</span><span>${escapeHtml(dir.name)}</span>
-                </div>`;
-      }
-      if (!data.directories || data.directories.length === 0) {
-        html = renderEmptyState({ message: "Sin subcarpetas", hint: "Puedes seleccionar esta carpeta aunque no tenga subcarpetas." });
-      }
-      list.innerHTML = html;
-      selectBtn.disabled = false;
-      list.querySelectorAll(".browse-item").forEach((item) => {
-        item.addEventListener("click", () => {
-          this._loadBrowse(item.dataset.path);
-        });
-        item.addEventListener("dblclick", () => {
-          this._currentPath = item.dataset.path;
-          this.hide(item.dataset.path);
-        });
-        item.addEventListener("mouseenter", () => item.style.background = "var(--surface)");
-        item.addEventListener("mouseleave", () => item.style.background = "");
-      });
-    } catch (e) {
-      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: escapeHtml(e.message || "Error inesperado."), action: { variant: "outline", onclick: "void 0", text: "Reintentar" } });
-      const retryBtn = list.querySelector(".empty-state-action button");
-      if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
-    }
-  },
-  hide(result2) {
-    if (this._overlay) {
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
-      const overlay = this._overlay;
-      setTimeout(() => overlay.remove(), 150);
-      this._overlay = null;
-    }
-    if (this._triggerId) {
-      const trigger = document.getElementById(this._triggerId);
-      if (trigger) trigger.focus();
-      this._triggerId = null;
-    }
-    if (this._resolve) {
-      this._resolve(result2 !== void 0 ? result2 : null);
-      this._resolve = null;
-    }
-  }
-};
 
 // web/static/features/ui/app-modals.js
 function resolveDeps4(deps) {
   return Object.assign({
     getCurrentUser: () => currentUser,
-    trapFocus: trapFocus2,
+    trapFocus,
     fetchIdentity,
     getCurrentProject: () => currentProject,
     resetInviteKnownMember,
     refreshProjectStorageSuggestions,
     escapeHtml,
-    releaseFocusTrap: releaseFocusTrap2
+    releaseFocusTrap
   }, deps);
 }
 function bindDialogClose(panelId, onClose) {
@@ -12710,13 +12734,13 @@ var RemotePurgeModal2 = {
   },
   _dismiss(scope) {
     if (!this._overlay && !this._resolve) return;
-    const releaseFocusTrap4 = this._deps && this._deps.releaseFocusTrap;
-    if (typeof releaseFocusTrap4 !== "function") {
+    const releaseFocusTrap3 = this._deps && this._deps.releaseFocusTrap;
+    if (typeof releaseFocusTrap3 !== "function") {
       throw new TypeError("RemotePurgeModal._dismiss requires a complete modals deps bag (releaseFocusTrap)");
     }
     const resolve = this._resolve;
     if (this._overlay) {
-      releaseFocusTrap4(this._overlay);
+      releaseFocusTrap3(this._overlay);
       this._overlay.classList.remove("active");
       const overlay = this._overlay;
       setTimeout(() => overlay.remove(), 150);
@@ -13643,14 +13667,14 @@ function cancelTransfer(key) {
   const k = String(key);
   const st = transferStore.state[k];
   if (!st) {
-    showToast2("No se encontr\xF3 la transferencia", "error");
+    showToast("No se encontr\xF3 la transferencia", "error");
     return;
   }
   const ctl = transferAborts.get(k);
   if (ctl && !ctl.signal.aborted) {
     ctl.abort();
     transferAborts.delete(k);
-    showToast2("Transferencia interrumpida", "info");
+    showToast("Transferencia interrumpida", "info");
     renderTransferPanelState2(transferStore.state);
     return;
   }
@@ -13662,7 +13686,7 @@ function cancelTransfer(key) {
       return;
     }
   }
-  showToast2("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+  showToast("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
 }
 function setTransferBar(pct, phase) {
   const fill = document.getElementById("transfer-bar-fill");
@@ -14475,7 +14499,7 @@ async function trackBackgroundSync2(remoteProjectId) {
     if (resolved.status === "fallido") {
       const cause = resolved.cause || "No se pudo completar la transferencia.";
       try {
-        showToast2("La sincronizaci\xF3n no se pudo completar: " + cause, "error");
+        showToast("La sincronizaci\xF3n no se pudo completar: " + cause, "error");
       } catch (e) {
       }
     }
@@ -14615,7 +14639,7 @@ function buildCloseGuardMessage(active) {
   return msg;
 }
 function interruptTransfers(active, deps) {
-  const { abortTransfer, cancelParkingEntry: cancelParkingEntry4, showToast: showToast3 } = deps || {};
+  const { abortTransfer, cancelParkingEntry: cancelParkingEntry4, showToast: showToast2 } = deps || {};
   for (const t of active) {
     const key = String(t.id);
     let interrupted = false;
@@ -14638,7 +14662,7 @@ function interruptTransfers(active, deps) {
         continue;
       }
     }
-    if (showToast3) showToast3("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+    if (showToast2) showToast2("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
   }
 }
 function requestAppClose2(message, deps) {
@@ -14646,7 +14670,7 @@ function requestAppClose2(message, deps) {
   const ConfirmationModalImpl = (deps && deps.ConfirmationModal) ?? ConfirmationModal;
   const interrupt = (deps && deps.interrupt) ?? interruptTransfers;
   const cancelParkingEntryImpl = (deps && deps.cancelParkingEntry) ?? cancelParkingEntry2;
-  const showToastImpl = (deps && deps.showToast) ?? showToast2;
+  const showToastImpl = (deps && deps.showToast) ?? showToast;
   const active = activeTransfersForClose(state);
   if (!active || active.length === 0) return Promise.resolve(true);
   return ConfirmationModalImpl.show(message || buildCloseGuardMessage(active), {
@@ -14695,7 +14719,7 @@ function closeApp() {
         return false;
       },
       cancelParkingEntry: (id, source) => cancelParkingEntry2(id, source),
-      showToast: showToast2
+      showToast
     })
   }).then((ok) => {
     if (ok) window.close();
@@ -14716,6 +14740,103 @@ function installCloseGuard() {
   window.addEventListener("pagehide", () => {
     guardCloseIntent();
   });
+}
+
+// web/static/features/shell/backend-ready.js
+async function waitForBackendReady() {
+  const splash = document.getElementById("splash-screen");
+  const messageEl = document.getElementById("splash-message");
+  const subsystemsEl = document.getElementById("splash-subsystems");
+  const delays = [1e3, 2e3, 4e3, 8e3];
+  const maxDelay = 3e4;
+  const deadline = Date.now() + 6e4;
+  let attempt = 0;
+  let subsystemsShown = false;
+  while (true) {
+    if (Date.now() > deadline) {
+      console.error("[waitForBackendReady] Hard timeout reached after 60s \u2014 forcing splash hide");
+      if (splash) splash.classList.add("hidden");
+      return;
+    }
+    try {
+      const resp = await fetch("/api/health", { credentials: "same-origin" });
+      if (resp.ok) {
+        updateSubsystemStatus("db", true);
+        updateSubsystemStatus("storage", true);
+        updateSubsystemStatus("network", true);
+        updateSubsystemStatus("gate", true);
+        updateSubsystemStatus("http", true);
+        await new Promise((r) => setTimeout(r, 300));
+        if (splash) splash.classList.add("hidden");
+        return;
+      }
+      let data = {};
+      try {
+        data = await resp.json();
+      } catch (parseErr) {
+        console.error(`[waitForBackendReady] Attempt ${attempt + 1}: JSON parse error`, parseErr);
+        data = {};
+      }
+      const expectedKeys = ["db_ok", "storage_ok", "network_ok", "gate_ok", "http_ok"];
+      const hasExpectedKeys = expectedKeys.every((k) => k in data);
+      if (!hasExpectedKeys) {
+        console.warn(`[waitForBackendReady] Attempt ${attempt + 1}: health response missing expected keys`, data);
+        data = {};
+      }
+      if (!subsystemsShown && subsystemsEl) {
+        subsystemsEl.style.display = "flex";
+        subsystemsShown = true;
+      }
+      updateSubsystemStatus("db", data.db_ok);
+      updateSubsystemStatus("storage", data.storage_ok);
+      updateSubsystemStatus("network", data.network_ok);
+      updateSubsystemStatus("gate", data.gate_ok);
+      updateSubsystemStatus("http", data.http_ok);
+      const failed = [];
+      if (data.db_ok === false) failed.push("base de datos");
+      if (data.storage_ok === false) failed.push("almacenamiento");
+      if (data.network_ok === false) failed.push("red");
+      if (data.gate_ok === false) failed.push("puerta de acceso");
+      if (data.http_ok === false) failed.push("servidor HTTP");
+      if (messageEl) {
+        const detail = failed.length ? " (" + failed.join(", ") + ")" : "";
+        messageEl.textContent = "Iniciando EspejoSync..." + detail;
+      }
+    } catch (e) {
+      console.error(`[waitForBackendReady] Attempt ${attempt + 1}: caught exception`, e);
+      if (messageEl) {
+        messageEl.textContent = "Iniciando EspejoSync... (conectando)";
+      }
+      updateSubsystemStatus("db", null);
+      updateSubsystemStatus("storage", null);
+      updateSubsystemStatus("network", null);
+      updateSubsystemStatus("gate", null);
+      updateSubsystemStatus("http", null);
+    }
+    const delay = attempt < delays.length ? delays[attempt] : maxDelay;
+    await new Promise((r) => setTimeout(r, delay));
+    attempt++;
+  }
+}
+function updateSubsystemStatus(key, ready) {
+  const el = document.getElementById("subsystem-" + key);
+  const statusEl = document.getElementById("subsystem-" + key + "-status");
+  const iconEl = el ? el.querySelector(".splash-subsystem-icon") : null;
+  if (!el || !statusEl || !iconEl) return;
+  el.classList.remove("ready", "failed", "checking");
+  if (ready === true) {
+    el.classList.add("ready");
+    iconEl.textContent = "\u2713";
+    statusEl.textContent = "Listo";
+  } else if (ready === false) {
+    el.classList.add("failed");
+    iconEl.textContent = "\u2717";
+    statusEl.textContent = "Fall\xF3";
+  } else {
+    el.classList.add("checking");
+    iconEl.textContent = "\u23F3";
+    statusEl.textContent = "Comprobando...";
+  }
 }
 
 // web/static/features/files/files-actions.js
@@ -14800,15 +14921,15 @@ async function resolveMembershipFromButton(ev, decision) {
       body: JSON.stringify({ project_id: projectId, did, change_id: changeId, action: "resolve_membership", decision })
     });
   } catch (e) {
-    showToast2(e && e.message || "Error al resolver la membres\xEDa", "error");
+    showToast(e && e.message || "Error al resolver la membres\xEDa", "error");
     return;
   }
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    showToast2(err.error || "No se pudo resolver la membres\xEDa", "error");
+    showToast(err.error || "No se pudo resolver la membres\xEDa", "error");
     return;
   }
-  showToast2(decision === "include" ? "Miembro incluido; el cambio sigue pendiente" : "Miembro no incluido; cambio rechazado", "success");
+  showToast(decision === "include" ? "Miembro incluido; el cambio sigue pendiente" : "Miembro no incluido; cambio rechazado", "success");
   const container = btn.closest ? btn.closest('[id^="pd-members-"]') : null;
   const tabId = container && container.id ? container.id.slice("pd-members-".length) : activeTabId;
   try {
@@ -14893,7 +15014,7 @@ function initProjectsActions() {
     ["projects-invite", () => showInviteToProjectModal({
       getCurrentProject: () => currentProject,
       resetInviteKnownMember,
-      trapFocus: trapFocus2
+      trapFocus
     })],
     ["projects-open-changes", (ev) => {
       const el = actionEl5(ev);
@@ -15265,19 +15386,19 @@ function showNetworkStatusModal() {
     detailsEl.style.display = reason ? "block" : "none";
   }
   modal.classList.add("active");
-  trapFocus2(modal);
+  trapFocus(modal);
 }
 async function refreshNetworkStatus() {
   await loadUnifiedStatus();
-  showToast2("Estado actualizado", "info");
+  showToast("Estado actualizado", "info");
 }
 async function forceNetworkReconnect() {
   try {
     await networkAction("stop");
-    showToast2("T\xFAnel desconectado: ahora se usa la ruta LAN. Para volver a Internet, inicia el t\xFAnel desde Conexi\xF3n.", "info");
+    showToast("T\xFAnel desconectado: ahora se usa la ruta LAN. Para volver a Internet, inicia el t\xFAnel desde Conexi\xF3n.", "info");
     await loadUnifiedStatus();
   } catch (e) {
-    showToast2("Error al desconectar el t\xFAnel", "error");
+    showToast("Error al desconectar el t\xFAnel", "error");
   }
 }
 async function loadTLSStatus() {
@@ -15331,14 +15452,14 @@ async function regenerateTLSCert() {
   try {
     const resp = await apiRaw("/api/network/tls/regenerate", { method: "POST" });
     if (resp.ok) {
-      showToast2("Certificado TLS regenerado", "success");
+      showToast("Certificado TLS regenerado", "success");
       loadTLSStatus();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || "desconocido"), "error");
+      showToast("Error: " + (err.error || "desconocido"), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   } finally {
     btn.textContent = orig;
     btn.disabled = false;
@@ -15349,7 +15470,7 @@ async function downloadCACert() {
     const resp = await apiRaw("/api/cert/ca");
     if (!resp.ok) {
       if (resp.status === 404) {
-        showToast2("CA no disponible (TLS deshabilitado)", "info");
+        showToast("CA no disponible (TLS deshabilitado)", "info");
         return;
       }
       throw new Error("No se pudo descargar CA");
@@ -15361,24 +15482,24 @@ async function downloadCACert() {
     a.download = "ca.pem";
     a.click();
     URL.revokeObjectURL(url);
-    showToast2("CA descargado como ca.pem", "success");
+    showToast("CA descargado como ca.pem", "success");
   } catch (e) {
-    showToast2("Error descargando CA: " + e.message, "error");
+    showToast("Error descargando CA: " + e.message, "error");
   }
 }
 async function saveCustomTLSCerts(btnEl) {
   const cert = document.getElementById("tls-cert-input").value.trim();
   const key = document.getElementById("tls-key-input").value.trim();
   if (!cert || !key) {
-    showToast2("Certificado y clave son requeridos", "warning");
+    showToast("Certificado y clave son requeridos", "warning");
     return;
   }
   if (!cert.includes("-----BEGIN CERTIFICATE-----")) {
-    showToast2("El certificado debe comenzar con -----BEGIN CERTIFICATE-----", "warning");
+    showToast("El certificado debe comenzar con -----BEGIN CERTIFICATE-----", "warning");
     return;
   }
   if (!key.includes("-----BEGIN PRIVATE KEY-----") && !key.includes("-----BEGIN RSA PRIVATE KEY-----")) {
-    showToast2("La clave privada debe comenzar con -----BEGIN PRIVATE KEY----- o -----BEGIN RSA PRIVATE KEY-----", "warning");
+    showToast("La clave privada debe comenzar con -----BEGIN PRIVATE KEY----- o -----BEGIN RSA PRIVATE KEY-----", "warning");
     return;
   }
   const btn = btnEl || null;
@@ -15393,13 +15514,13 @@ async function saveCustomTLSCerts(btnEl) {
       body: JSON.stringify({ cert_pem: cert, key_pem: key })
     });
     if (resp.ok) {
-      showToast2("Certificados personalizados guardados. Reinicia el servidor para aplicar.", "success");
+      showToast("Certificados personalizados guardados. Reinicia el servidor para aplicar.", "success");
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast2("Error: " + (err.error || "No se pudo guardar"), "error");
+      showToast("Error: " + (err.error || "No se pudo guardar"), "error");
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
   } finally {
     if (btn) {
       btn.textContent = orig;
@@ -15595,47 +15716,47 @@ async function networkAction(action, config = null) {
       await loadNetwork();
       if (action === "tls_enable" || action === "tls_disable") {
         if (data.restart_required) {
-          showToast2(data.message || (action === "tls_enable" ? "HTTPS se activar\xE1 al reiniciar EspejoSync." : "HTTPS se desactivar\xE1 al reiniciar EspejoSync."), "info");
+          showToast(data.message || (action === "tls_enable" ? "HTTPS se activar\xE1 al reiniciar EspejoSync." : "HTTPS se desactivar\xE1 al reiniciar EspejoSync."), "info");
         } else {
-          showToast2(data.message || "Configuraci\xF3n HTTPS actualizada.", "success");
+          showToast(data.message || "Configuraci\xF3n HTTPS actualizada.", "success");
         }
         loadReadiness();
       } else if (action === "lan") {
         if (data.external_url) {
-          showToast2(`Modo LAN (por defecto). Tu URL para compartir:
+          showToast(`Modo LAN (por defecto). Tu URL para compartir:
 ${data.external_url}`, "info");
         }
       } else if (action === "firewall") {
         if (data.needs_admin) {
           const hint = data.hint || "Ejecuta como administrador y vuelve a intentarlo.";
-          showToast2("No se pudieron agregar las reglas de firewall:\n\n" + hint, "warning");
+          showToast("No se pudieron agregar las reglas de firewall:\n\n" + hint, "warning");
         } else {
-          showToast2(data.message || `Regla de firewall agregada en el puerto ${data.port}.
+          showToast(data.message || `Regla de firewall agregada en el puerto ${data.port}.
 El colaborador ya deber\xEDa poder conectarse.`, "success");
         }
         loadFirewallDiagnostics();
       } else if (action === "stop") {
-        showToast2("Tunnel detenido. Has vuelto a modo LAN.", "info");
+        showToast("Tunnel detenido. Has vuelto a modo LAN.", "info");
       } else if (action === "internet" && data.tunnel_url === "Waiting for tunnel URL...") {
-        showToast2("Tunnel iniciado. Esperando la URL (puede tardar unos segundos)... vuelve a la pestana Red en unos instantes.", "info");
+        showToast("Tunnel iniciado. Esperando la URL (puede tardar unos segundos)... vuelve a la pestana Red en unos instantes.", "info");
       } else if (action === "internet" && data.tunnel_kind === "named" && data.tunnel_url) {
-        showToast2(`T\xFAnel nombrado iniciado: ${data.tunnel_url}`, "success");
+        showToast(`T\xFAnel nombrado iniciado: ${data.tunnel_url}`, "success");
       } else if (action === "frp" && data.tunnel_url === "Waiting for tunnel URL...") {
-        showToast2("FRP tunnel iniciado. Esperando la URL del servidor...", "info");
+        showToast("FRP tunnel iniciado. Esperando la URL del servidor...", "info");
       } else if (action === "named_tunnel") {
-        showToast2(data.message || "T\xFAnel nombrado guardado. Ya puedes pulsar Exponer servidor.", "success");
+        showToast(data.message || "T\xFAnel nombrado guardado. Ya puedes pulsar Exponer servidor.", "success");
       } else if (action === "clear_named_tunnel") {
-        showToast2("Volviste al t\xFAnel quick (URL aleatoria trycloudflare.com)", "info");
+        showToast("Volviste al t\xFAnel quick (URL aleatoria trycloudflare.com)", "info");
       } else if (action === "relay") {
-        showToast2("Relay iniciado. Comparte token y dominio base con tus colaboradores.", "success");
+        showToast("Relay iniciado. Comparte token y dominio base con tus colaboradores.", "success");
       } else if (action === "relay_stop") {
-        showToast2("Relay detenido.", "info");
+        showToast("Relay detenido.", "info");
       } else if (action === "set_lan_invite_host") {
-        showToast2(data.message || "Host de invitaci\xF3n actualizado.", data.lan_invite_host ? "success" : "info");
+        showToast(data.message || "Host de invitaci\xF3n actualizado.", data.lan_invite_host ? "success" : "info");
       } else if (action === "tailcat") {
-        showToast2("T\xFAnel Tailcat iniciado. La direcci\xF3n se incluye en las nuevas invitaciones.", "success");
+        showToast("T\xFAnel Tailcat iniciado. La direcci\xF3n se incluye en las nuevas invitaciones.", "success");
       } else if (action === "tailcat_stop") {
-        showToast2("T\xFAnel Tailcat detenido (la direcci\xF3n sigue siendo la misma para los colaboradores).", "info");
+        showToast("T\xFAnel Tailcat detenido (la direcci\xF3n sigue siendo la misma para los colaboradores).", "info");
       }
       return true;
     } else {
@@ -15650,11 +15771,11 @@ El colaborador ya deber\xEDa poder conectarse.`, "success");
       }
       let alertMsg = errMsg;
       if (hint) alertMsg += "\n\n\u2192 " + hint;
-      showToast2(alertMsg, "error");
+      showToast(alertMsg, "error");
       return false;
     }
   } catch (e) {
-    showToast2("Error de conexi\xF3n: " + e.message, "error");
+    showToast("Error de conexi\xF3n: " + e.message, "error");
     return false;
   }
 }
@@ -15670,10 +15791,10 @@ async function toggleTailcat() {
 function copyTailcatAddr() {
   const input = document.getElementById("net-tailcat-addr");
   if (!input || !input.value) {
-    showToast2("Sin direcci\xF3n tailcat", "warning");
+    showToast("Sin direcci\xF3n tailcat", "warning");
     return;
   }
-  copyToClipboard(input.value).then(() => showToast2("Direcci\xF3n tailcat copiada", "success")).catch(() => showToast2("No se pudo copiar la direcci\xF3n tailcat", "error"));
+  copyToClipboard(input.value).then(() => showToast("Direcci\xF3n tailcat copiada", "success")).catch(() => showToast("No se pudo copiar la direcci\xF3n tailcat", "error"));
 }
 function startReadinessPolling() {
   if (readinessPollInterval) clearInterval(readinessPollInterval);
@@ -15830,101 +15951,6 @@ async function loadViews() {
 // web/static/app.js
 var projects = [];
 var activityStaleTimer = null;
-async function waitForBackendReady() {
-  const splash = document.getElementById("splash-screen");
-  const messageEl = document.getElementById("splash-message");
-  const subsystemsEl = document.getElementById("splash-subsystems");
-  const delays = [1e3, 2e3, 4e3, 8e3];
-  const maxDelay = 3e4;
-  const deadline = Date.now() + 6e4;
-  let attempt = 0;
-  let subsystemsShown = false;
-  while (true) {
-    if (Date.now() > deadline) {
-      console.error("[waitForBackendReady] Hard timeout reached after 60s \u2014 forcing splash hide");
-      if (splash) splash.classList.add("hidden");
-      return;
-    }
-    try {
-      const resp = await fetch("/api/health", { credentials: "same-origin" });
-      if (resp.ok) {
-        updateSubsystemStatus("db", true);
-        updateSubsystemStatus("storage", true);
-        updateSubsystemStatus("network", true);
-        updateSubsystemStatus("gate", true);
-        updateSubsystemStatus("http", true);
-        await new Promise((r) => setTimeout(r, 300));
-        if (splash) splash.classList.add("hidden");
-        return;
-      }
-      let data = {};
-      try {
-        data = await resp.json();
-      } catch (parseErr) {
-        console.error(`[waitForBackendReady] Attempt ${attempt + 1}: JSON parse error`, parseErr);
-        data = {};
-      }
-      const expectedKeys = ["db_ok", "storage_ok", "network_ok", "gate_ok", "http_ok"];
-      const hasExpectedKeys = expectedKeys.every((k) => k in data);
-      if (!hasExpectedKeys) {
-        console.warn(`[waitForBackendReady] Attempt ${attempt + 1}: health response missing expected keys`, data);
-        data = {};
-      }
-      if (!subsystemsShown && subsystemsEl) {
-        subsystemsEl.style.display = "flex";
-        subsystemsShown = true;
-      }
-      updateSubsystemStatus("db", data.db_ok);
-      updateSubsystemStatus("storage", data.storage_ok);
-      updateSubsystemStatus("network", data.network_ok);
-      updateSubsystemStatus("gate", data.gate_ok);
-      updateSubsystemStatus("http", data.http_ok);
-      const failed = [];
-      if (data.db_ok === false) failed.push("base de datos");
-      if (data.storage_ok === false) failed.push("almacenamiento");
-      if (data.network_ok === false) failed.push("red");
-      if (data.gate_ok === false) failed.push("puerta de acceso");
-      if (data.http_ok === false) failed.push("servidor HTTP");
-      if (messageEl) {
-        const detail = failed.length ? " (" + failed.join(", ") + ")" : "";
-        messageEl.textContent = "Iniciando EspejoSync..." + detail;
-      }
-    } catch (e) {
-      console.error(`[waitForBackendReady] Attempt ${attempt + 1}: caught exception`, e);
-      if (messageEl) {
-        messageEl.textContent = "Iniciando EspejoSync... (conectando)";
-      }
-      updateSubsystemStatus("db", null);
-      updateSubsystemStatus("storage", null);
-      updateSubsystemStatus("network", null);
-      updateSubsystemStatus("gate", null);
-      updateSubsystemStatus("http", null);
-    }
-    const delay = attempt < delays.length ? delays[attempt] : maxDelay;
-    await new Promise((r) => setTimeout(r, delay));
-    attempt++;
-  }
-}
-function updateSubsystemStatus(key, ready) {
-  const el = document.getElementById("subsystem-" + key);
-  const statusEl = document.getElementById("subsystem-" + key + "-status");
-  const iconEl = el ? el.querySelector(".splash-subsystem-icon") : null;
-  if (!el || !statusEl || !iconEl) return;
-  el.classList.remove("ready", "failed", "checking");
-  if (ready === true) {
-    el.classList.add("ready");
-    iconEl.textContent = "\u2713";
-    statusEl.textContent = "Listo";
-  } else if (ready === false) {
-    el.classList.add("failed");
-    iconEl.textContent = "\u2717";
-    statusEl.textContent = "Fall\xF3";
-  } else {
-    el.classList.add("checking");
-    iconEl.textContent = "\u23F3";
-    statusEl.textContent = "Comprobando...";
-  }
-}
 function dispatchDomEvent(ev) {
   const el = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
   if (!el) return;
@@ -16049,26 +16075,6 @@ document.addEventListener("espejo:load-connections-data", () => {
   loadIncomingShares2().catch(() => {
   });
 });
-document.addEventListener("DOMContentLoaded", () => {
-  const bar = document.getElementById("tab-bar");
-  if (!bar) return;
-  bar.addEventListener("keydown", (e) => {
-    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
-    const tabs = Array.from(bar.querySelectorAll('.tab[role="tab"]'));
-    const current = e.target.closest('.tab[role="tab"]');
-    if (!tabs.length || !current) return;
-    const i = tabs.indexOf(current);
-    let next = i;
-    if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
-    else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === "Home") next = 0;
-    else if (e.key === "End") next = tabs.length - 1;
-    e.preventDefault();
-    const target = tabs[next];
-    target.focus();
-    switchTab(target.dataset.tab);
-  });
-});
 function closeChangesModal() {
   const modal = document.getElementById("changes-modal");
   if (!modal) return;
@@ -16090,13 +16096,32 @@ pendingSharesStore2.subscribe((p) => renderPendingSharesInConexiones2(p));
 pendingSharesStore2.subscribe((p) => renderPendingProjectShares2(p));
 window.addEventListener("error", (e) => {
   console.error("Uncaught error:", e.error || e.message);
-  showToast2("Error JS: " + (e.error && e.error.message || e.message), "error");
+  showToast("Error JS: " + (e.error && e.error.message || e.message), "error");
 });
 window.addEventListener("unhandledrejection", (e) => {
   console.error("Unhandled rejection:", e.reason);
-  showToast2("Error JS: " + (e.reason && e.reason.message || String(e.reason)), "error");
+  showToast("Error JS: " + (e.reason && e.reason.message || String(e.reason)), "error");
 });
 document.addEventListener("DOMContentLoaded", async () => {
+  const tabBar = document.getElementById("tab-bar");
+  if (tabBar) {
+    tabBar.addEventListener("keydown", (e) => {
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+      const tabs = Array.from(tabBar.querySelectorAll('.tab[role="tab"]'));
+      const current = e.target.closest('.tab[role="tab"]');
+      if (!tabs.length || !current) return;
+      const i = tabs.indexOf(current);
+      let next = i;
+      if (e.key === "ArrowRight") next = (i + 1) % tabs.length;
+      else if (e.key === "ArrowLeft") next = (i - 1 + tabs.length) % tabs.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = tabs.length - 1;
+      e.preventDefault();
+      const target = tabs[next];
+      target.focus();
+      switchTab(target.dataset.tab);
+    });
+  }
   await waitForBackendReady();
   try {
     const resp = await fetch("/api/gate/status", { credentials: "same-origin" });
@@ -16117,24 +16142,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   bindActions(document.getElementById("main-content"));
   await seedTransferPollingFromRemoteProjects();
   mountAppExtensionRulesSetting();
-  const parkingCleanup = document.getElementById("parking-cleanup-btn");
-  if (parkingCleanup && !parkingCleanup.dataset.bound) {
-    parkingCleanup.dataset.bound = "1";
-    parkingCleanup.addEventListener("click", async () => {
-      try {
-        const resp = await apiRaw("/api/parking/ack-fulfilled", { method: "POST", body: "{}" });
-        if (resp.ok) {
-          const data = await resp.json().catch(() => ({}));
-          showToast2(`Entradas entregadas limpiadas: ${data.acked || 0}.`, "success");
-        } else {
-          showToast2("No se pudieron limpiar las entradas entregadas.", "error");
-        }
-      } catch (e) {
-        showToast2("No se pudieron limpiar las entradas entregadas.", "error");
-      }
-      await loadPendingShipments();
-    });
-  }
+  bindParkingCleanup();
   await syncServerMode();
   loadUnifiedStatus().catch(() => {
   });
@@ -16160,7 +16168,7 @@ function initConflictModalDelegation() {
     target.disabled = true;
     try {
       if (action === "cancel") {
-        releaseFocusTrap2(overlay);
+        releaseFocusTrap(overlay);
         overlay.remove();
         return;
       }
@@ -16181,25 +16189,27 @@ function initConflictModalDelegation() {
       });
       if (resp.ok) {
         const data = await resp.json().catch(() => ({}));
-        showToast2(data.message || "Conflicto resuelto", "success");
-        releaseFocusTrap2(overlay);
+        showToast(data.message || "Conflicto resuelto", "success");
+        releaseFocusTrap(overlay);
         overlay.remove();
         await loadRemoteProjects();
         await loadDashboard();
       } else {
         const err = await resp.json().catch(() => ({}));
-        showToast2("Error: " + (err.error || resp.status), "error");
+        showToast("Error: " + (err.error || resp.status), "error");
       }
     } catch (err) {
-      showToast2("Error de conexi\xF3n: " + err.message, "error");
+      showToast("Error de conexi\xF3n: " + err.message, "error");
     } finally {
       target.textContent = originalText;
       target.disabled = false;
     }
   });
 }
-window.showToast = showToast2;
-window.__espejoToastRenderer = (message, type) => showToast2(message, type);
+document.addEventListener("espejo:toast", (ev) => {
+  const detail = ev && ev.detail ? ev.detail : {};
+  if (detail.message) showToast(detail.message, detail.type || "info");
+});
 document.addEventListener("espejo:close-changes", () => {
   closeChangesModal();
 });

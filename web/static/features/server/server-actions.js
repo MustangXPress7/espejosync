@@ -21,7 +21,8 @@ import { trackBackgroundSync } from '../sync/transfer-panel-actions.js';
 import { loadContacts } from '../users/users-contacts.js';
 import { loadDashboard, markBrowsePath, isOwnedByMe } from '../projects/projects-dashboard.js';
 import { renderInviteLinkModal, showServerShareModal } from '../ui/app-modals.js';
-import { setFieldErrorState, FileBrowserModal } from '../ui/ui-misc-actions.js';
+import { setFieldErrorState } from '../ui/ui-misc-actions.js';
+import { FileBrowserModal } from '../../ui/prompt-modal.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
 

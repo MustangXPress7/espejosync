@@ -29,6 +29,7 @@ import {
 } from './parking-view.js';
 import { cancelParkingEntry } from './transfer-actions.js';
 import { loadDashboard } from '../projects/projects-dashboard.js';
+import { showToast } from '../../ui/toast.js';
 
 export { pendingShareCardHtml, bindShareCardActions, partitionPendingShares };
 
@@ -323,6 +324,30 @@ export async function loadPendingShipments() {
         console.warn('[loadPendingShipments]', e);
         setPendingShipmentsSummary([]);
         list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los envíos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
+    }
+}
+
+// 24.14-07: parking cleanup binding, moved verbatim from app.js boot. The
+// server can clear already-delivered rows from the Pendientes panel; rows
+// still `parked` are never touched. dataset.bound guard preserved.
+export function bindParkingCleanup() {
+    const parkingCleanup = document.getElementById('parking-cleanup-btn');
+    if (parkingCleanup && !parkingCleanup.dataset.bound) {
+        parkingCleanup.dataset.bound = '1';
+        parkingCleanup.addEventListener('click', async () => {
+            try {
+                const resp = await apiRaw('/api/parking/ack-fulfilled', { method: 'POST', body: '{}' });
+                if (resp.ok) {
+                    const data = await resp.json().catch(() => ({}));
+                    showToast(`Entradas entregadas limpiadas: ${data.acked || 0}.`, 'success');
+                } else {
+                    showToast('No se pudieron limpiar las entradas entregadas.', 'error');
+                }
+            } catch (e) {
+                showToast('No se pudieron limpiar las entradas entregadas.', 'error');
+            }
+            await loadPendingShipments();
+        });
     }
 }
 

@@ -7,8 +7,8 @@
  * completion events (e.g. background sync + manual pull landing together)
  * produces one toast instead of N.
  *
- * Pure logic + a thin showToast call so it is unit-testable under vitest
- * without booting the SPA. esbuild inlines this module into dist/app.js.
+ * Pure logic + a thin espejo:toast dispatch so it is unit-testable under
+ * vitest without booting the SPA. esbuild inlines this module into dist/app.js.
  */
 
 const TTL_MS = 5000;
@@ -41,13 +41,16 @@ export function showSyncCompletedToast(operation, projectId) {
 	setTimeout(() => seen.delete(key), TTL_MS);
 
 	const msg = 'Sincronización completada';
-	const toastFn =
-		(typeof showToast === 'function' && showToast) ||
-		(typeof globalThis !== 'undefined' && typeof globalThis.showToast === 'function' && globalThis.showToast) ||
-		(typeof window !== 'undefined' && typeof window.showToast === 'function' && window.showToast);
-	if (typeof toastFn === 'function') {
-		toastFn(msg, 'success');
-	}
+	// 24.14-07: the shell renderer listens for espejo:toast on document and is
+	// installed when the app bundle evaluates — before any sync can complete
+	// (completion only happens after boot, from user-triggered work). With no
+	// renderer mounted (tests, no shell) the dispatch is a silent no-op, as
+	// the old global fallback was. Never a new global.
+	try {
+		if (typeof document !== 'undefined') {
+			document.dispatchEvent(new CustomEvent('espejo:toast', { detail: { type: 'success', message: msg } }));
+		}
+	} catch { /* no renderer mounted — silent no-op */ }
 	return true;
 }
 

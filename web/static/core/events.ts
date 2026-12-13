@@ -238,16 +238,16 @@ export interface ConfirmEventData {
 }
 
 // Helper functions for common events
-// 23.17.1-07 (D-25/F8): el bus es el único método de publicación. El puente
-// directo a `window.showToast` se retira; la UI registra un único
-// renderizador (`window.__espejoToastRenderer`) y aquí solo se publica el
-// evento y se invoca ese renderizador registrado.
+// 24.14-07: publishToast emits on the per-bundle bus AND crosses bundles via
+// a document `espejo:toast` CustomEvent; the shell renderer listens there.
+// The former window-renderer read is gone. With no renderer mounted (tests,
+// no shell) the dispatch is a silent no-op — the bus emit above still stands.
 export const publishToast = (type: ToastEventData['type'], message: string, duration?: number, action?: ToastEventData['action']) => {
 	events.emit(EventType.UI_TOAST, { type, message, duration, action });
 	try {
-		const w = window as any;
-		const render = w.__espejoToastRenderer;
-		if (typeof render === 'function') render(message, type);
+		if (typeof document !== 'undefined') {
+			document.dispatchEvent(new CustomEvent('espejo:toast', { detail: { type, message, duration, action } }));
+		}
 	} catch { /* renderer absent (tests) — bus emit above still stands */ }
 };
 
