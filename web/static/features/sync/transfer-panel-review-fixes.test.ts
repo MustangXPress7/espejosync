@@ -997,6 +997,7 @@ interface PanelRow {
 	status: string;
 	cause: string;
 	phase: 'push' | 'pull' | null;
+	active?: boolean;
 }
 
 function makePanelRow(overrides: Partial<PanelRow> = {}): PanelRow {
@@ -1048,6 +1049,7 @@ function setupRenderTransferPanelState(initialRows: PanelRow[]) {
 		'NEUTRAL_SPEED',
 		'STATUS_LABELS',
 		'formatBytes',
+		'transferAborts',
 	];
 	let currentRows = initialRows;
 	const renderTransferPanelState = new Function(...params, `${renderStateSource}; return renderTransferPanelState;`)(
@@ -1061,6 +1063,7 @@ function setupRenderTransferPanelState(initialRows: PanelRow[]) {
 		NEUTRAL_SPEED,
 		{ subiendo: 'subiendo', bajando: 'bajando', reintentando: 'reintentando', completado: 'completado', fallido: 'fallido', neutral: 'sin estado' },
 		(value: number) => `${value} B`,
+		new Map(),
 	) as (state: Record<string, unknown>) => void;
 
 	document.body.innerHTML = `
@@ -1094,10 +1097,12 @@ describe('WR-04 keyed in-place rendering preserves focus, disabled reasons, aria
 		const firstLi = list.querySelector('[data-rp-id="1"]') as HTMLElement;
 		const secondLi = list.querySelector('[data-rp-id="2"]') as HTMLElement;
 		const firstRetry = firstLi.querySelector('.transfer-panel-retry') as HTMLButtonElement;
-		const firstDismiss = firstLi.querySelector('.transfer-panel-dismiss') as HTMLButtonElement;
 		const progress = firstLi.querySelector('progress') as HTMLProgressElement;
 		expect(firstRetry.disabled).toBe(false);
-		expect(firstDismiss).toBeTruthy();
+		// D-24.15-03 deliberately flips the old WR-04 pin: a fallido row with a
+		// known direction shows Reintentar as its ONLY action, so Ocultar aviso
+		// must be absent here. Do not "restore" dismiss-alongside-retry.
+		expect(firstLi.querySelector('.transfer-panel-dismiss')).toBeNull();
 		expect(progress.hasAttribute('value')).toBe(true);
 
 		render([
@@ -1140,11 +1145,15 @@ describe('WR-04 keyed in-place rendering preserves focus, disabled reasons, aria
 		render([makePanelRow({ status: 'reintentando', cause: 'Reintentando', pct: 10 })]);
 		expect(document.activeElement).toBe(retry);   // retry remains rendered but disabled
 
-		const dismissSetup = setupRenderTransferPanelState([makePanelRow({ status: 'fallido' })]);
+		// D-24.15-03: with a known direction a fallido row's only button is
+		// Reintentar, so the dismiss-focus pin now uses a fallido row without a
+		// known direction — where Ocultar aviso is the sole action. The focus
+		// assertions below stay exactly as strong as before.
+		const dismissSetup = setupRenderTransferPanelState([makePanelRow({ status: 'fallido', phase: null })]);
 		dismissSetup.render();
 		const dismiss = dismissSetup.list.querySelector('.transfer-panel-dismiss') as HTMLButtonElement;
 		dismiss.focus();
-		dismissSetup.render([makePanelRow({ status: 'fallido', cause: 'Corte actualizado' })]);
+		dismissSetup.render([makePanelRow({ status: 'fallido', phase: null, cause: 'Corte actualizado' })]);
 		expect(document.activeElement).toBe(dismiss);
 		dismissSetup.render([makePanelRow({ status: 'completado', cause: '', pct: 100 })]);
 		expect(document.activeElement).not.toBe(document.body);
@@ -1188,6 +1197,109 @@ describe('WR-04 keyed in-place rendering preserves focus, disabled reasons, aria
 		expect(order2).toEqual(order1);
 		expect(order1).toContain('transfer-panel-retry');
 		expect(order1).toContain('transfer-panel-retry-reason');
+	});
+});
+
+describe('D-24.15-03 failed row is minimal: name + honest cause + exactly one primary action', () => {
+	function actionButtons(li: HTMLElement): HTMLElement[] {
+		return Array.from(li.querySelectorAll('.transfer-panel-row-actions button')) as HTMLElement[];
+	}
+
+	it('Test 1 — fallido with known direction (pull): name + cause by textContent and only enabled Reintentar', () => {
+		const { list, render } = setupRenderTransferPanelState([
+			makePanelRow({ status: 'fallido', phase: 'pull', cause: 'No responde el propietario al descargar el manifiesto' }),
+		]);
+		render();
+		const li = list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		expect(li.querySelector('.transfer-panel-name')?.textContent).toBe('Proyecto A');
+		expect(li.querySelector('.transfer-panel-cause')?.textContent).toBe('No responde el propietario al descargar el manifiesto');
+		const retry = li.querySelector('.transfer-panel-retry') as HTMLButtonElement;
+		expect(retry).toBeTruthy();
+		expect(retry.disabled).toBe(false);
+		expect(actionButtons(li)).toHaveLength(1);
+		expect(actionButtons(li)[0]).toBe(retry);
+		expect(li.querySelector('.transfer-panel-dismiss')).toBeNull();
+		expect(li.querySelector('.transfer-panel-clear')).toBeNull();
+		expect(li.querySelector('.transfer-panel-cancel')).toBeNull();
+		expect(li.querySelector('.transfer-panel-cancel-reason')).toBeNull();
+		expect(li.querySelector('.transfer-panel-retry-reason')).toBeNull();
+	});
+
+	it('Test 2 — fallido without known direction (phase null): only Ocultar aviso, no retry button at all', () => {
+		const { list, render } = setupRenderTransferPanelState([
+			makePanelRow({ status: 'fallido', phase: null, cause: 'No responde el propietario al descargar el manifiesto' }),
+		]);
+		render();
+		const li = list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		expect(li.querySelector('.transfer-panel-name')?.textContent).toBe('Proyecto A');
+		expect(li.querySelector('.transfer-panel-cause')?.textContent).toBe('No responde el propietario al descargar el manifiesto');
+		const dismiss = li.querySelector('.transfer-panel-dismiss') as HTMLButtonElement;
+		expect(dismiss).toBeTruthy();
+		expect(dismiss.textContent).toBe('Ocultar aviso');
+		expect(actionButtons(li)).toHaveLength(1);
+		expect(actionButtons(li)[0]).toBe(dismiss);
+		expect(li.querySelector('.transfer-panel-retry')).toBeNull();
+		expect(li.querySelector('.transfer-panel-clear')).toBeNull();
+		expect(li.querySelector('.transfer-panel-cancel')).toBeNull();
+		expect(li.querySelector('.transfer-panel-cancel-reason')).toBeNull();
+		expect(li.querySelector('.transfer-panel-retry-reason')).toBeNull();
+	});
+
+	it('Test 3 — fallido still marked active never shows Interrumpir or its reason, even after a bajando render', () => {
+		const { list, render } = setupRenderTransferPanelState([
+			makePanelRow({ status: 'bajando', direction: 'bajando', active: true }),
+		]);
+		render();
+		const li = list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		// Guardian: the in-flight render really carries the cancel controls, so
+		// the terminal render below must actively prune them (button AND reason).
+		expect(li.querySelector('.transfer-panel-cancel')).toBeTruthy();
+		expect(li.querySelector('.transfer-panel-cancel-reason')?.textContent).toBe('No se puede interrumpir esta transferencia desde aquí.');
+		render([makePanelRow({ status: 'fallido', active: true, cause: 'Corte real al descargar' })]);
+		expect(li.querySelector('.transfer-panel-name')?.textContent).toBe('Proyecto A');
+		expect(li.querySelector('.transfer-panel-cause')?.textContent).toBe('Corte real al descargar');
+		expect(li.querySelector('.transfer-panel-cancel')).toBeNull();
+		expect(li.querySelector('.transfer-panel-cancel-reason')).toBeNull();
+		expect(li.querySelector('.transfer-panel-clear')).toBeNull();
+		expect(li.querySelector('.transfer-panel-dismiss')).toBeNull();
+		expect(li.querySelector('.transfer-panel-retry-reason')).toBeNull();
+		expect(actionButtons(li)).toHaveLength(1);
+		expect((li.querySelector('.transfer-panel-retry') as HTMLButtonElement).disabled).toBe(false);
+	});
+
+	it('Test 4 — non-terminal rows keep current INV-13 behaviour (guardian, must already pass)', () => {
+		const uploading = setupRenderTransferPanelState([
+			makePanelRow({ status: 'subiendo', direction: 'subiendo', phase: 'pull', active: true }),
+		]);
+		uploading.render();
+		const upLi = uploading.list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		const upRetry = upLi.querySelector('.transfer-panel-retry') as HTMLButtonElement;
+		expect(upRetry.disabled).toBe(true);
+		expect(upLi.querySelector('.transfer-panel-retry-reason')?.textContent).toContain('subiendo');
+		const upCancel = upLi.querySelector('.transfer-panel-cancel') as HTMLButtonElement;
+		expect(upCancel).toBeTruthy();
+		expect(upCancel.disabled).toBe(true);
+		expect(upLi.querySelector('.transfer-panel-cancel-reason')?.textContent).toBe('No se puede interrumpir esta transferencia desde aquí.');
+
+		const downloading = setupRenderTransferPanelState([
+			makePanelRow({ status: 'bajando', direction: 'bajando', phase: 'push', active: true }),
+		]);
+		downloading.render();
+		const downLi = downloading.list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		const downRetry = downLi.querySelector('.transfer-panel-retry') as HTMLButtonElement;
+		expect(downRetry.disabled).toBe(true);
+		expect(downLi.querySelector('.transfer-panel-retry-reason')?.textContent).toContain('bajando');
+		expect((downLi.querySelector('.transfer-panel-cancel') as HTMLButtonElement).disabled).toBe(true);
+		expect(downLi.querySelector('.transfer-panel-cancel-reason')?.textContent).toBe('No se puede interrumpir esta transferencia desde aquí.');
+
+		const completed = setupRenderTransferPanelState([
+			makePanelRow({ status: 'completado', phase: 'pull', cause: '', pct: 100 }),
+		]);
+		completed.render();
+		const doneLi = completed.list.querySelector('[data-rp-id="1"]') as HTMLElement;
+		expect(doneLi.querySelector('.transfer-panel-retry')).toBeNull();
+		expect(doneLi.querySelector('.transfer-panel-dismiss')?.textContent).toBe('Ocultar aviso');
+		expect(doneLi.querySelector('.transfer-panel-clear')?.textContent).toBe('Eliminar');
 	});
 });
 
