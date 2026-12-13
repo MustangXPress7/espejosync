@@ -14,6 +14,11 @@ import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
+// 24.14-05 follow-up: the P05 inbox-parking imports (cancelParkingEntry,
+// loadDashboard) pull projects-dashboard.js -> app-tabs.js -> detail.js
+// into this suite's graph; detail.js is TS-flavoured JS that Rolldown
+// cannot parse, so mock it like inbox-parking.test.ts / app-tabs.test.ts.
+vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
 vi.mock('../../ui/confirm.js', () => ({ confirmDangerous: vi.fn(async () => true) }));
 vi.mock('../../ui/dialogs.js', () => ({
     ConfirmationModal: { show: vi.fn(async () => true) },
