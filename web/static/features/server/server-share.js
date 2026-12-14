@@ -618,7 +618,10 @@ export async function pollForServerAcceptAndSync(projectId, serverContactId, dep
     const setIntervalImpl = typeof deps.setInterval === 'function' ? deps.setInterval : setInterval;
     const clearIntervalImpl = typeof deps.clearInterval === 'function' ? deps.clearInterval : clearInterval;
     const setTimeoutImpl = typeof deps.setTimeout === 'function' ? deps.setTimeout : setTimeout;
-    // Try to register owner-side remote_project tracking row (fix for 23.4 toggle)
+    // Register the owner-side remote_project tracking row (fix for 23.4
+    // toggle). 24.15-06: this row is the observation anchor whose id seeds
+    // the transfer panel — creating it is NOT acceptance; only
+    // hosted_confirmed on the row (below) celebrates success.
     try {
         const contactsResp = await deps.api('/api/contacts/');
         if (contactsResp.ok) {
@@ -651,33 +654,20 @@ export async function pollForServerAcceptAndSync(projectId, serverContactId, dep
             const serverContact = (server || []).find(c => String(c.id) === String(serverContactId));
             if (!serverContact) return;
 
-            let rp = (rows || []).find(r =>
+            // 24.15-06 (G-24.15-3c): pure observation — the tracking row
+            // created above is only the anchor this poll watches (and the
+            // rp.id that seeds the transfer panel); its mere existence is
+            // NEVER acceptance. Success requires the custodian's independent
+            // signal on that row: own-register shape (local_path
+            // absent/empty + this server's URL + not revoked) AND
+            // hosted_confirmed === true. The old re-register-and-re-read
+            // shortcut observed its own auto-registration and celebrated a
+            // hosting the custodian may never have accepted — removed.
+            const rp = (rows || []).find(r =>
                 r.server_url === serverContact.server_url &&
                 r.project_id === projectId &&
-                !r.revoked_at
+                isConfirmedHostedRemoteProject(r)
             );
-            if (!rp) {
-                // Try to register again if missing
-                try {
-                    await deps.api('/api/remote-projects/own-register', {
-                        method: 'POST',
-                        body: JSON.stringify({
-                            project_id: projectId,
-                            server_url: serverContact.server_url,
-                            server_name: serverContact.display_name || ''
-                        })
-                    }).catch(() => {});
-                    const resp2 = await deps.api('/api/remote-projects');
-                    if (resp2.ok) {
-                        const rows2 = await resp2.json().catch(() => []);
-                        rp = (rows2 || []).find(r =>
-                            r.server_url === serverContact.server_url &&
-                            r.project_id === projectId &&
-                            !r.revoked_at
-                        );
-                    }
-                } catch (e) {}
-            }
             if (rp) {
                 clearIntervalImpl(checkInterval);
                 try { await deps.loadContacts(); } catch (e) {}

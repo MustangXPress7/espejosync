@@ -624,9 +624,13 @@ describe('24.11-03 pollForServerAcceptAndSync (2000ms interval, 2min stop)', () 
         const state = makeState();
         state.openTabs = [{ id: 'project-7', type: 'project', projectId: 7 }];
         const row = { id: 99, server_url: SERVER_URL, project_id: 7, revoked_at: null, hosted_confirmed: true };
-        // Poll initial phase + first tick fetch miss the row; the retry
-        // fetch inside the tick (after own-register) finds it. The toggle
-        // repaint then reads the hosted row too.
+        // 24.15-06: the own-register tracking row is still created up front
+        // (it anchors observation and seeds the transfer panel via its id),
+        // but its mere existence is no longer acceptance. Sequence accounting:
+        // the initial refreshOpenProjectServerToggles fetch and the first
+        // tick both observe no confirmed row; the second tick observes the
+        // same row now carrying hosted_confirmed (custodian accepted) ->
+        // success exactly once.
         const { api, deps, timers, tick } = pollSetup(state, [[], [], [row]]);
 
         await pollForServerAcceptAndSync(7, 5, deps);
@@ -637,10 +641,41 @@ describe('24.11-03 pollForServerAcceptAndSync (2000ms interval, 2min stop)', () 
 
         await tick();
         await new Promise((r) => setTimeout(r, 0));
+        expect(deps.pollAcceptPullProgress).not.toHaveBeenCalled();
+
+        await tick();
+        await new Promise((r) => setTimeout(r, 0));
 
         expect(timers.clearInterval).toHaveBeenCalledWith(42);
+        expect(deps.pollAcceptPullProgress).toHaveBeenCalledTimes(1);
         expect(deps.pollAcceptPullProgress).toHaveBeenCalledWith(99, 'Srv');
         expect(document.getElementById('pd-send-server-label-project-7')?.textContent).toBe('En servidor');
+    });
+
+    it('24.15-06: own-register row WITHOUT hosted_confirmed never counts as acceptance', async () => {
+        const state = makeState();
+        state.openTabs = [{ id: 'project-7', type: 'project', projectId: 7 }];
+        // Real own-register payload shape (no local_path) but the custodian
+        // has not accepted yet: no hosted_confirmed.
+        const row = { id: 99, server_url: SERVER_URL, project_id: 7, revoked_at: null };
+        const { deps, timers, tick, fireTimeout } = pollSetup(state, [[row]]);
+
+        await pollForServerAcceptAndSync(7, 5, deps);
+        await tick();
+        await new Promise((r) => setTimeout(r, 0));
+        await tick();
+        await new Promise((r) => setTimeout(r, 0));
+
+        // No success actions while unconfirmed, however often the row shows.
+        expect(timers.clearInterval).not.toHaveBeenCalledWith(42);
+        expect(deps.pollAcceptPullProgress).not.toHaveBeenCalled();
+        expect(document.getElementById('pd-send-server-label-project-7')?.textContent).not.toBe('En servidor');
+
+        // Timeout without confirmation: honest silent stop, still no mark.
+        fireTimeout();
+        expect(timers.clearInterval).toHaveBeenCalledWith(42);
+        expect(deps.pollAcceptPullProgress).not.toHaveBeenCalled();
+        expect(document.getElementById('pd-send-server-label-project-7')?.textContent).not.toBe('En servidor');
     });
 
     it('no accepted row: the timeout callback stops the interval (honest stop)', async () => {

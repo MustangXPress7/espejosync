@@ -1019,6 +1019,13 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		type remoteProjectView struct {
 			db.RemoteProject
 			HasFiles bool `json:"has_files"`
+			// 24.15-06 (G-24.15-3c): additive boolean only — whether the
+			// custodian independently confirmed hosting for this project.
+			// True solely when both hosted credentials are persisted
+			// owner-side, which only the custodian's join/accept callback
+			// can write; the auto-created own-register tracking row can
+			// never produce it. The credential values never serialize.
+			HostedConfirmed bool `json:"hosted_confirmed"`
 		}
 		views := make([]remoteProjectView, 0, len(projects))
 		for _, p := range projects {
@@ -1033,7 +1040,10 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			views = append(views, remoteProjectView{RemoteProject: p, HasFiles: hasFiles})
+			hostedUser, _ := s.database.GetSetting(hostedSyncUserKey(p.ProjectID))
+			hostedPass, _ := s.database.GetSetting(hostedSyncPassKey(p.ProjectID))
+			hostedConfirmed := hostedUser != "" && hostedPass != ""
+			views = append(views, remoteProjectView{RemoteProject: p, HasFiles: hasFiles, HostedConfirmed: hostedConfirmed})
 		}
 		json.NewEncoder(w).Encode(views)
 	case "POST":

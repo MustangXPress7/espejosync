@@ -110,6 +110,21 @@ func (s *Server) handleRemoteProjectRevokeLocal(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	// 24.15-06 (G-24.15-3c): supersede this project's hosted credentials to
+	// empty so the custodian's confirmation signal (hosted_confirmed on
+	// GET /api/remote-projects) cannot resurrect on a tracking row recreated
+	// by a later re-send. Best-effort like the server notice below: a failure
+	// is logged, never fatal to the already-applied revoke. Re-acceptance
+	// rewrites both settings via the join/accept callback before
+	// hosted_confirmed can read true again. Custodian-side revoke
+	// (handleRemoteProjectRevoke) deliberately does not touch settings.
+	if err := s.database.SetSetting(hostedSyncUserKey(req.ProjectID), ""); err != nil {
+		slog.Warn("revoke-local: failed to supersede hosted sync user setting", "project_id", req.ProjectID, "error", err)
+	}
+	if err := s.database.SetSetting(hostedSyncPassKey(req.ProjectID), ""); err != nil {
+		slog.Warn("revoke-local: failed to supersede hosted sync pass setting", "project_id", req.ProjectID, "error", err)
+	}
+
 	// D-23.5-04: for each revoked project, delete the local folder when
 	// LocalPath is set (guarded so the owner's own-register row, whose
 	// local_path is '', never deletes real data), then perform a best-effort

@@ -7158,30 +7158,9 @@ async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
       const server = serverResp.ok ? await serverResp.json().catch(() => []) : [];
       const serverContact = (server || []).find((c) => String(c.id) === String(serverContactId));
       if (!serverContact) return;
-      let rp = (rows || []).find(
-        (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
+      const rp = (rows || []).find(
+        (r) => r.server_url === serverContact.server_url && r.project_id === projectId && isConfirmedHostedRemoteProject(r)
       );
-      if (!rp) {
-        try {
-          await deps.api("/api/remote-projects/own-register", {
-            method: "POST",
-            body: JSON.stringify({
-              project_id: projectId,
-              server_url: serverContact.server_url,
-              server_name: serverContact.display_name || ""
-            })
-          }).catch(() => {
-          });
-          const resp2 = await deps.api("/api/remote-projects");
-          if (resp2.ok) {
-            const rows2 = await resp2.json().catch(() => []);
-            rp = (rows2 || []).find(
-              (r) => r.server_url === serverContact.server_url && r.project_id === projectId && !r.revoked_at
-            );
-          }
-        } catch (e) {
-        }
-      }
       if (rp) {
         clearIntervalImpl(checkInterval);
         try {
