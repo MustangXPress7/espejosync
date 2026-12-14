@@ -63,7 +63,36 @@ func (c *SyncClient) setReadAuth(req *http.Request, rp *db.RemoteProject) {
 			}
 		}
 	}
+	// 24.15-09 (G-24.15-4E): the owner's own-register tracking row carries
+	// only the server's display name as username with an empty password
+	// (server_remote_own_register.go) — a dead end. When the row has no
+	// usable pair, fall back to the hosted pair persisted in THIS node's
+	// settings at host/accept time. The token above still wins, and a
+	// complete row pair is never overridden.
+	if (rp.Username == "" || rp.Password == "") && c.Database != nil && rp.ProjectID != 0 {
+		user, uerr := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
+		pass, perr := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
+		if uerr == nil && perr == nil && strings.TrimSpace(user) != "" && strings.TrimSpace(pass) != "" {
+			req.SetBasicAuth(user, pass)
+			return
+		}
+	}
 	req.SetBasicAuth(rp.Username, rp.Password)
+}
+
+// isOwnRegisterShape reports whether rp is the OWNER's own-register
+// tracking row ("sent to server") rather than a joined collaborator row:
+// a server_url and project id are present, there is NO local workspace
+// (LocalPath empty — the backend mirror of the projects-dashboard.js
+// discriminator), it was not revoked, and the row itself carries no
+// complete sync pair (the own-register writer stores only the server
+// name with an empty password; its usable credential is the stored
+// invite token or the hosted pair in settings). A joined row with a
+// complete pair but no folder does NOT match: it keeps aborting.
+func isOwnRegisterShape(rp *db.RemoteProject) bool {
+	return rp != nil && rp.ServerURL != "" && rp.ProjectID != 0 &&
+		rp.LocalPath == "" && rp.RevokedAt == nil &&
+		(rp.Username == "" || rp.Password == "")
 }
 
 // localTreeEmpty reports whether a project folder holds no user files. The
@@ -646,7 +675,14 @@ func (c *SyncClient) logPullSyncEvents(rp *db.RemoteProject, actingPrincipal int
 }
 
 func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (int, error) {
-	if rp.LocalPath == "" {
+	// 24.15-09 (G-24.15-4E): the owner's own-register tracking row has no
+	// local workspace by design. It pulls DEFERRED-ONLY (deferred_inbox
+	// import + the custodian-side ack of member_added): no ETag fast path
+	// (a 304 would short-circuit before the pull body that carries the
+	// deferred rows) and no tree/manifest apply (there is no folder).
+	// Joined rows without a folder keep aborting exactly as before.
+	deferredOnly := isOwnRegisterShape(rp)
+	if rp.LocalPath == "" && !deferredOnly {
 		return 0, fmt.Errorf("no local folder configured for this project")
 	}
 	if rp.RevokedAt != nil {
@@ -679,8 +715,10 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	// Fast path (RP-01): if we already know the owner's manifest, ask for an
 	// ETag comparison first. A 304 skips the delta computation entirely.
 	// Owners without the manifest endpoint simply answer non-304 and we
-	// proceed with the full pull.
-	if rp.LastManifest != "" {
+	// proceed with the full pull. Deferred-only own-register pulls skip
+	// this fast path entirely: a 304 would return before the pull body
+	// that serves deferred_inbox (and acks member_added custodian-side).
+	if !deferredOnly && rp.LastManifest != "" {
 		mURL := strings.TrimSuffix(rp.ServerURL, "/") + "/api/sync/manifest?project_id=" +
 			strconv.FormatInt(rp.ProjectID, 10)
 		mreqFactory := func() (*http.Request, error) {
@@ -854,6 +892,14 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 		slog.Warn("sync/pull: failed to acknowledge delivered parking rows", "project_id", rp.ProjectID, "error", ackErr)
 	} else if acked > 0 {
 		slog.Info("sync/pull: acknowledged delivered parking rows", "project_id", rp.ProjectID, "count", acked)
+	}
+
+	// Deferred-only own-register pull ends here: the deferred import and
+	// the local parking ack above are the whole job. No tree/manifest
+	// apply, no folder writes (there is no local folder on this row).
+	if deferredOnly {
+		slog.Info("sync/pull: own-register deferred-only pull complete", "rp_id", rp.ID, "project_id", rp.ProjectID)
+		return 0, nil
 	}
 
 	// Mirror the owner's project_file marks for the collaborator's workspace.

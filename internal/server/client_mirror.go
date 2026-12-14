@@ -249,7 +249,7 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 				hasToken = true
 			}
 		}
-		if !autoSyncEligible(rp, hasToken) {
+		if !autoSyncEligible(rp, hasToken, c.hasHostedSettingsPair(rp)) {
 			continue
 		}
 		if c.autoSyncBackingOff(int64(rp.ID)) {
@@ -280,7 +280,7 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 			hasToken = true
 		}
 	}
-	if !autoSyncEligible(rp, hasToken) {
+	if !autoSyncEligible(rp, hasToken, c.hasHostedSettingsPair(rp)) {
 		return
 	}
 
@@ -310,14 +310,23 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 // projects and half-configured rows are all left alone. A row is eligible when
 // it has Basic Auth credentials or a stored invite token: setReadAuth uses the
 // token for reads/pulls, and a real 401 backs off via the normal path.
-func autoSyncEligible(rp *db.RemoteProject, hasInviteToken bool) bool {
+//
+// 24.15-09 (G-24.15-4E): the owner's own-register tracking row (no
+// LocalPath by design) is eligible for a deferred-only pull when a usable
+// credential exists — a stored invite token or the hosted pair persisted
+// in this node's settings. The LocalPath requirement lifts ONLY for that
+// shape (isOwnRegisterShape); every other guard stays intact.
+func autoSyncEligible(rp *db.RemoteProject, hasInviteToken bool, hasHostedSettingsPair bool) bool {
 	if rp == nil || rp.ID == 0 {
 		return false
 	}
 	if rp.RevokedAt != nil {
 		return false
 	}
-	if rp.ServerURL == "" || rp.ProjectID == 0 || rp.LocalPath == "" {
+	if rp.ServerURL == "" || rp.ProjectID == 0 {
+		return false
+	}
+	if rp.LocalPath == "" && !isOwnRegisterShape(rp) {
 		return false
 	}
 	if rp.IsBridge {
@@ -326,11 +335,24 @@ func autoSyncEligible(rp *db.RemoteProject, hasInviteToken bool) bool {
 	// Without any credential the pull cannot authenticate; retrying every sweep
 	// would just log the same 401 forever. A stored invite token is enough for
 	// read/pull auth (setReadAuth); Basic Auth may be minted later by a
-	// successful pull.
-	if (rp.Username == "" || rp.Password == "") && !hasInviteToken {
+	// successful pull. The settings hosted pair counts the same way for
+	// own-register rows (setReadAuth falls back to it).
+	if (rp.Username == "" || rp.Password == "") && !hasInviteToken && !hasHostedSettingsPair {
 		return false
 	}
 	return true
+}
+
+// hasHostedSettingsPair reports whether this node's settings hold a
+// complete hosted credential pair for rp's project (written at
+// host/accept time or reconciled by a hydrated pull).
+func (c *SyncClient) hasHostedSettingsPair(rp *db.RemoteProject) bool {
+	if c == nil || c.Database == nil || rp == nil || rp.ProjectID == 0 {
+		return false
+	}
+	user, uerr := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
+	pass, perr := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
+	return uerr == nil && perr == nil && user != "" && pass != ""
 }
 
 // autoSyncBackoff tracks per-project retry delay for the auto-sync sweep. Only

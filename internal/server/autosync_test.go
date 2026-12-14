@@ -112,7 +112,46 @@ func TestAutoSyncEligibility(t *testing.T) {
 		}, false, false},
 	}
 	for _, tc := range cases {
-		if got := autoSyncEligible(tc.rp, tc.hasToken); got != tc.want {
+		if got := autoSyncEligible(tc.rp, tc.hasToken, false); got != tc.want {
+			t.Errorf("%s: autoSyncEligible = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestAutoSyncEligibleOwnRegisterShape pins 24.15-09 Task 2 Test 1: the
+// owner's own-register tracking row (server_url present, LocalPath empty,
+// not revoked, not bridge, useless server-name username) is eligible for
+// a deferred-only pull when a stored token OR the settings hosted pair
+// is usable — and never without any credential, when revoked, or when
+// bridge. A joined row (complete pair, no folder) stays ineligible.
+func TestAutoSyncEligibleOwnRegisterShape(t *testing.T) {
+	now := time.Now()
+	ownRegister := func() *db.RemoteProject {
+		return &db.RemoteProject{
+			ID: 21, ServerURL: "http://custodio:9595", ProjectID: 21,
+			Username: "servidofeo", // server display name, empty password
+		}
+	}
+	cases := []struct {
+		name       string
+		mutate     func(rp *db.RemoteProject)
+		hasToken   bool
+		hasHosted  bool
+		want       bool
+	}{
+		{"own-register with hosted settings pair", func(rp *db.RemoteProject) {}, false, true, true},
+		{"own-register with stored token", func(rp *db.RemoteProject) {}, true, false, true},
+		{"own-register without any credential", func(rp *db.RemoteProject) {}, false, false, false},
+		{"own-register revoked", func(rp *db.RemoteProject) { rp.RevokedAt = &now }, false, true, false},
+		{"own-register bridge", func(rp *db.RemoteProject) { rp.IsBridge = true }, false, true, false},
+		{"joined complete pair without folder", func(rp *db.RemoteProject) {
+			rp.Username, rp.Password = "collab_user", "collab_pass"
+		}, false, true, false},
+	}
+	for _, tc := range cases {
+		rp := ownRegister()
+		tc.mutate(rp)
+		if got := autoSyncEligible(rp, tc.hasToken, tc.hasHosted); got != tc.want {
 			t.Errorf("%s: autoSyncEligible = %v, want %v", tc.name, got, tc.want)
 		}
 	}
