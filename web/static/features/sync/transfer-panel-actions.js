@@ -155,11 +155,35 @@ export const transferStore = {
                 rpId: id,
             };
             if (source) entry.source = source;
-            if (direction) entry.direction = direction;
+            // S4: a genuinely new push/pull attempt must never inherit the
+            // previous attempt's direction or bytes. The showTransferToast
+            // path passes no direction, so direction derives from the phase
+            // here; without this, a push started after any pull kept
+            // direction='pull' and buildTransferRows painted "↓ bajando"
+            // (at the previous attempt's bytes) until the first live tick.
+            // An explicit direction param (compound-keyed callers passing
+            // 'upload'/'download') still wins. Phase-null boot/reseed probes
+            // keep the settled row's bytes, but normalize direction to the
+            // retained phase so a stale alias cannot repaint backwards.
+            if (phase === 'push' || phase === 'pull') {
+                entry.direction = direction || phase;
+                entry.bytes = 0;
+                entry.total = 0;
+                delete entry.resolvedStatus;
+            } else if (!direction && (prev.phase === 'push' || prev.phase === 'pull')) {
+                entry.direction = prev.phase;
+            } else if (direction) {
+                entry.direction = direction;
+            }
             if (sessionID) entry.session_id = sessionID;
             this.state[key] = entry;
         } else if (phase && prev.phase !== phase) {
-            this.state[key] = { ...prev, phase };
+            // S4: same reset on an already-active entry whose phase switches
+            // (e.g. reseed probe flips pull→push): direction follows the new
+            // phase and inherited bytes/conclusion are dropped, never painted.
+            const switched = { ...prev, phase, direction: direction || phase, bytes: 0, total: 0 };
+            delete switched.resolvedStatus;
+            this.state[key] = switched;
         }
         this.ensureTimer();
     },
@@ -640,6 +664,10 @@ function renderTransferPanelRow(row) {
     const li = document.createElement('li');
     li.className = 'transfer-panel-row';
     li.setAttribute('data-rp-id', String(row.rpId));
+    // S4: DOM identity is the FULL row key (row.id, the compound store key),
+    // not rpId alone — tick materializes one row per live direction, and
+    // rpId-only keying collapsed push+pull into a single <li>.
+    li.setAttribute('data-row-key', String(row.id !== undefined && row.id !== null ? row.id : row.rpId));
 
     const head = document.createElement('div');
     head.className = 'transfer-panel-row-head';
@@ -682,6 +710,7 @@ function updateTransferPanelRow(li, row) {
     const status = row.status || 'neutral';
     li.className = 'transfer-panel-row transfer-panel-row--' + status;
     li.setAttribute('data-rp-id', String(row.rpId));
+    li.setAttribute('data-row-key', String(row.id !== undefined && row.id !== null ? row.id : row.rpId));   // S4: full compound row identity
     const dir = row.phase === 'push' ? 'push' : (row.phase === 'pull' ? 'pull' : '');
     li.dataset.direction = dir;
     li.classList.toggle('transfer-panel-row--push', dir === 'push');
@@ -742,7 +771,10 @@ function updateTransferPanelRow(li, row) {
     }
 
     const idText = String(row.rpId);
-    const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, '-');
+    // S4: reason-span ids derive from the full row key so two coexisting
+    // rows for one rpId (push + pull compounds) never duplicate the same
+    // aria-describedby id. Legacy rows (row.id === String(rpId)) unchanged.
+    const idKey = String(row.id !== undefined && row.id !== null ? row.id : row.rpId).replace(/[^a-zA-Z0-9_-]/g, '-');
     const retryDirectionKnown = row.phase === 'push' || row.phase === 'pull';
     // D-24.15-03 (INV-12/13, INV-18 pruning): a fallido row shows exactly one
     // primary action — Reintentar when the direction is known, Ocultar aviso
@@ -1314,6 +1346,11 @@ function captureTransferPanelFocus(list, panel) {
     const rowId = containingRow && typeof containingRow.getAttribute === 'function'
         ? (containingRow.getAttribute('data-rp-id') || '')
         : '';
+    // S4: capture the full row key too — with push+pull rows sharing one
+    // rpId, rpId/index alone would restore focus into the wrong row.
+    const rowKey = containingRow && typeof containingRow.getAttribute === 'function'
+        ? (containingRow.getAttribute('data-row-key') || '')
+        : '';
     const rowElements = list && typeof list.querySelectorAll === 'function'
         ? Array.from(list.querySelectorAll('.transfer-panel-row'))
         : [];
@@ -1324,7 +1361,10 @@ function captureTransferPanelFocus(list, panel) {
         op: getAttr('data-op') || dataset.op || '',
         id: getAttr('data-id') || dataset.id || '',
         rowId,
-        rowIndex: rowId ? rowElements.findIndex(row => row.getAttribute('data-rp-id') === rowId) : -1,
+        rowKey,
+        rowIndex: rowKey
+            ? rowElements.findIndex(row => row.getAttribute('data-row-key') === rowKey)
+            : (rowId ? rowElements.findIndex(row => row.getAttribute('data-rp-id') === rowId) : -1),
         wasInsideList: Boolean(list && typeof list.contains === 'function' && list.contains(active)),
         wasInsidePanel: Boolean(panel && typeof panel.contains === 'function' && panel.contains(active)),
     };
@@ -1340,13 +1380,23 @@ function findTransferButton(root, predicate) {
 
 function matchingTransferButton(list, snapshot) {
     if (!snapshot || !snapshot.action || !snapshot.op || !snapshot.id) return null;
-    return findTransferButton(list, button => {
+    const matches = button => {
         const data = button.dataset || {};
         const getAttr = typeof button.getAttribute === 'function' ? button.getAttribute.bind(button) : () => null;
         return (getAttr('data-action') || data.action) === snapshot.action &&
             (getAttr('data-op') || data.op) === snapshot.op &&
             (getAttr('data-id') || data.id) === snapshot.id;
-    });
+    };
+    // S4: prefer the button inside the snapshot's own row (full row key);
+    // retry/dismiss/clear carry only rpId in data-id, so two coexisting
+    // rows for one rpId would otherwise both match the first row's button.
+    if (snapshot.rowKey) {
+        const inOwnRow = findTransferButton(list, button => matches(button) &&
+            typeof button.closest === 'function' &&
+            (() => { const r = button.closest('.transfer-panel-row'); return r && r.getAttribute('data-row-key') === snapshot.rowKey; })());
+        if (inOwnRow) return inOwnRow;
+    }
+    return findTransferButton(list, matches);
 }
 
 function sensibleTransferRowButton(row) {
@@ -1365,9 +1415,11 @@ function restoreTransferPanelFocus(list, toggleBtn, snapshot) {
 
     if (!target && list && typeof list.querySelectorAll === 'function') {
         const rows = Array.from(list.querySelectorAll('.transfer-panel-row'));
-        const rowIndex = snapshot.rowIndex >= 0 ? snapshot.rowIndex : snapshot.rowId
-            ? rows.findIndex(row => row.getAttribute('data-rp-id') === snapshot.rowId)
-            : -1;
+        const rowIndex = snapshot.rowIndex >= 0 ? snapshot.rowIndex : snapshot.rowKey
+            ? rows.findIndex(row => row.getAttribute('data-row-key') === snapshot.rowKey)
+            : snapshot.rowId
+                ? rows.findIndex(row => row.getAttribute('data-rp-id') === snapshot.rowId)
+                : -1;
         const preferredRow = rowIndex >= 0
             ? (rows[Math.min(rowIndex, rows.length - 1)] || rows[rowIndex - 1] || rows[0])
             : rows[0];
@@ -1378,24 +1430,29 @@ function restoreTransferPanelFocus(list, toggleBtn, snapshot) {
 }
 
 function renderTransferPanelRows(list, rows) {
+    // S4: reconcile by the FULL row key (row.id — the compound store key),
+    // never rpId alone. tick() materializes one compound row per live
+    // direction (24.15-08); rpId-only keying collapsed a live push+pull
+    // pair into one <li>, overwritten last by whichever row built last
+    // (pull → persistent "↓ bajando" with the push bytes erased).
     const existing = new Map();
     for (const child of Array.from(list.children)) {
         if (!child || child.nodeType !== 1 || !child.classList || !child.classList.contains('transfer-panel-row')) {
             if (child && typeof child.remove === 'function') child.remove();
             continue;
         }
-        const key = child.getAttribute('data-rp-id') || '';
+        const key = child.getAttribute('data-row-key') || child.getAttribute('data-rp-id') || '';
         if (key && !existing.has(key)) existing.set(key, child);
         else if (typeof child.remove === 'function') child.remove();
     }
 
     const seen = new Set();
     for (const row of rows) {
-        const key = String(row.rpId);
+        const key = String(row.id !== undefined && row.id !== null ? row.id : row.rpId);
         seen.add(key);
         const retained = existing.get(key);
         if (retained) {
-            updateTransferPanelRow(retained, row);   // keyed per rpID; retain DOM + focus
+            updateTransferPanelRow(retained, row);   // keyed per row id; retain DOM + focus
         } else {
             list.appendChild(renderTransferPanelRow(row));   // rebuild only newly appearing rows
         }
@@ -1619,7 +1676,7 @@ export function renderTransferPanelState(state) {
         summary.textContent = [relevant.name, dirLabel, pctText, panelStatusLabel(relevant.status), speedText].filter(Boolean).join(' · ');
     }
 
-    if (list) renderTransferPanelRows(list, rows);   // keyed per rpID, in place
+    if (list) renderTransferPanelRows(list, rows);   // keyed per full row id, in place
     if (detail) detail.hidden = !expanded;
     if (list) { list.scrollTop = listScrollTop; list.scrollLeft = listScrollLeft; }
     panel.scrollTop = panelScrollTop;

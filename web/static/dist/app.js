@@ -13781,11 +13781,22 @@ var transferStore = {
         rpId: id
       };
       if (source) entry.source = source;
-      if (direction) entry.direction = direction;
+      if (phase === "push" || phase === "pull") {
+        entry.direction = direction || phase;
+        entry.bytes = 0;
+        entry.total = 0;
+        delete entry.resolvedStatus;
+      } else if (!direction && (prev.phase === "push" || prev.phase === "pull")) {
+        entry.direction = prev.phase;
+      } else if (direction) {
+        entry.direction = direction;
+      }
       if (sessionID) entry.session_id = sessionID;
       this.state[key] = entry;
     } else if (phase && prev.phase !== phase) {
-      this.state[key] = { ...prev, phase };
+      const switched = { ...prev, phase, direction: direction || phase, bytes: 0, total: 0 };
+      delete switched.resolvedStatus;
+      this.state[key] = switched;
     }
     this.ensureTimer();
   },
@@ -14115,6 +14126,7 @@ function renderTransferPanelRow(row) {
   const li = document.createElement("li");
   li.className = "transfer-panel-row";
   li.setAttribute("data-rp-id", String(row.rpId));
+  li.setAttribute("data-row-key", String(row.id !== void 0 && row.id !== null ? row.id : row.rpId));
   const head = document.createElement("div");
   head.className = "transfer-panel-row-head";
   head.appendChild(makePanelSpan("transfer-panel-name", ""));
@@ -14146,6 +14158,7 @@ function updateTransferPanelRow(li, row) {
   const status = row.status || "neutral";
   li.className = "transfer-panel-row transfer-panel-row--" + status;
   li.setAttribute("data-rp-id", String(row.rpId));
+  li.setAttribute("data-row-key", String(row.id !== void 0 && row.id !== null ? row.id : row.rpId));
   const dir = row.phase === "push" ? "push" : row.phase === "pull" ? "pull" : "";
   li.dataset.direction = dir;
   li.classList.toggle("transfer-panel-row--push", dir === "push");
@@ -14198,7 +14211,7 @@ function updateTransferPanelRow(li, row) {
     cause.remove();
   }
   const idText = String(row.rpId);
-  const idKey = idText.replace(/[^a-zA-Z0-9_-]/g, "-");
+  const idKey = String(row.id !== void 0 && row.id !== null ? row.id : row.rpId).replace(/[^a-zA-Z0-9_-]/g, "-");
   const retryDirectionKnown = row.phase === "push" || row.phase === "pull";
   const renderRetry = ["subiendo", "bajando", "reintentando"].includes(row.status) || row.status === "fallido" && retryDirectionKnown;
   const renderDismiss = row.status === "completado" || row.status === "fallido" && !retryDirectionKnown;
@@ -14636,6 +14649,7 @@ function captureTransferPanelFocus(list, panel) {
   const getAttr = typeof active.getAttribute === "function" ? active.getAttribute.bind(active) : () => null;
   const containingRow = typeof active.closest === "function" ? active.closest(".transfer-panel-row") : null;
   const rowId = containingRow && typeof containingRow.getAttribute === "function" ? containingRow.getAttribute("data-rp-id") || "" : "";
+  const rowKey = containingRow && typeof containingRow.getAttribute === "function" ? containingRow.getAttribute("data-row-key") || "" : "";
   const rowElements = list && typeof list.querySelectorAll === "function" ? Array.from(list.querySelectorAll(".transfer-panel-row")) : [];
   return {
     element: active,
@@ -14644,7 +14658,8 @@ function captureTransferPanelFocus(list, panel) {
     op: getAttr("data-op") || dataset.op || "",
     id: getAttr("data-id") || dataset.id || "",
     rowId,
-    rowIndex: rowId ? rowElements.findIndex((row) => row.getAttribute("data-rp-id") === rowId) : -1,
+    rowKey,
+    rowIndex: rowKey ? rowElements.findIndex((row) => row.getAttribute("data-row-key") === rowKey) : rowId ? rowElements.findIndex((row) => row.getAttribute("data-rp-id") === rowId) : -1,
     wasInsideList: Boolean(list && typeof list.contains === "function" && list.contains(active)),
     wasInsidePanel: Boolean(panel && typeof panel.contains === "function" && panel.contains(active))
   };
@@ -14656,11 +14671,19 @@ function findTransferButton(root, predicate) {
 }
 function matchingTransferButton(list, snapshot) {
   if (!snapshot || !snapshot.action || !snapshot.op || !snapshot.id) return null;
-  return findTransferButton(list, (button) => {
+  const matches = (button) => {
     const data = button.dataset || {};
     const getAttr = typeof button.getAttribute === "function" ? button.getAttribute.bind(button) : () => null;
     return (getAttr("data-action") || data.action) === snapshot.action && (getAttr("data-op") || data.op) === snapshot.op && (getAttr("data-id") || data.id) === snapshot.id;
-  });
+  };
+  if (snapshot.rowKey) {
+    const inOwnRow = findTransferButton(list, (button) => matches(button) && typeof button.closest === "function" && (() => {
+      const r = button.closest(".transfer-panel-row");
+      return r && r.getAttribute("data-row-key") === snapshot.rowKey;
+    })());
+    if (inOwnRow) return inOwnRow;
+  }
+  return findTransferButton(list, matches);
 }
 function sensibleTransferRowButton(row) {
   if (!row) return null;
@@ -14673,7 +14696,7 @@ function restoreTransferPanelFocus(list, toggleBtn, snapshot) {
   if (!target && snapshot.idValue === "transfer-panel-toggle") target = toggleBtn;
   if (!target && list && typeof list.querySelectorAll === "function") {
     const rows = Array.from(list.querySelectorAll(".transfer-panel-row"));
-    const rowIndex = snapshot.rowIndex >= 0 ? snapshot.rowIndex : snapshot.rowId ? rows.findIndex((row) => row.getAttribute("data-rp-id") === snapshot.rowId) : -1;
+    const rowIndex = snapshot.rowIndex >= 0 ? snapshot.rowIndex : snapshot.rowKey ? rows.findIndex((row) => row.getAttribute("data-row-key") === snapshot.rowKey) : snapshot.rowId ? rows.findIndex((row) => row.getAttribute("data-rp-id") === snapshot.rowId) : -1;
     const preferredRow = rowIndex >= 0 ? rows[Math.min(rowIndex, rows.length - 1)] || rows[rowIndex - 1] || rows[0] : rows[0];
     target = sensibleTransferRowButton(preferredRow || rows[0]);
   }
@@ -14687,13 +14710,13 @@ function renderTransferPanelRows(list, rows) {
       if (child && typeof child.remove === "function") child.remove();
       continue;
     }
-    const key = child.getAttribute("data-rp-id") || "";
+    const key = child.getAttribute("data-row-key") || child.getAttribute("data-rp-id") || "";
     if (key && !existing.has(key)) existing.set(key, child);
     else if (typeof child.remove === "function") child.remove();
   }
   const seen2 = /* @__PURE__ */ new Set();
   for (const row of rows) {
-    const key = String(row.rpId);
+    const key = String(row.id !== void 0 && row.id !== null ? row.id : row.rpId);
     seen2.add(key);
     const retained = existing.get(key);
     if (retained) {
