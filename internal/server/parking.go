@@ -187,6 +187,14 @@ func parkingViewFilter(view string) func(ParkingEntry) bool {
 		case "pending-delivery":
 			return pendingDelivery(e)
 		case "pending":
+			// G-24.15-3f: a delivered member_added notice is fulfilled the
+			// moment the owner's pull serves it (unlike a delivered change,
+			// it awaits no authority decision), so it leaves this view.
+			// Parked notices and delivered rows of every other Kind keep
+			// the admission below unchanged.
+			if e.Source == "pending_inbox" && e.Kind == "member_added" && e.State == "delivered" {
+				return false
+			}
 			// Rows already pushed to a collaborator are fulfilled for this
 			// node (`to_collaborator`); rows delivered TO the authority still
 			// await a decision and must stay visible (23.18 custodian contract).

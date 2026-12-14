@@ -1499,6 +1499,20 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 
+	// G-24.15-3f: the member_added notice served above was addressed to the
+	// project owner (the only puller this branch reaches, OwnerID filter
+	// upstream). Ack it delivered so it leaves the queued serve set; a
+	// failed ack is logged and the row is simply re-served on the next
+	// pull — never silently dropped. No other Kind is acked here.
+	for _, e := range deferredInbox {
+		if e.Kind != "member_added" {
+			continue
+		}
+		if err := h.Database.MarkInboxDelivered(e.ID); err != nil {
+			slog.Warn("member_added: failed to ack delivered notice", "id", e.ID, "error", err)
+		}
+	}
+
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"project_name":       project.Name,
 		"manifest":           manifest.Marshal(),

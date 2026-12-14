@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -167,5 +168,163 @@ func TestInboxListForDIDNeverServesMemberAddedToSubject(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), "[]") && len(entries) != 0 {
 		t.Fatalf("unexpected entries served to subject: %+v", entries)
+	}
+}
+
+// TestMemberAddedDeliveredLeavesPendingView locks G-24.15-3f: serving
+// member_added to the project owner through the pull must ack the row
+// (delivered, out of GetQueuedInbox, never re-served) AND drop it from the
+// pending projection the Pendientes window reads. The ack alone is not
+// enough: parkingViewFilter admits delivered+to_authority rows because a
+// delivered collaborator change still awaits the authority decision
+// (23.18), so the delivered member_added notice needs its own scoped
+// exclusion. The delivered change_delta fence row must stay visible.
+func TestMemberAddedDeliveredLeavesPendingView(t *testing.T) {
+	srv := newTestServerWithWiring(t)
+	d := srv.database
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+
+	owner, err := d.CreateUser("member_added_ack_owner", "pass", "user", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// GateMiddleware injects the operator as the parking caller, so the
+	// owner must be the operator for the real gate cookie to see the project.
+	if err := d.SetSetting("operator_user_id", strconv.FormatInt(owner.ID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	proj, err := d.CreateProject("member-added-ack", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddProjectMember(proj.ID, owner.ID, "/", "rw"); err != nil {
+		t.Fatal(err)
+	}
+
+	enqueueMemberAdded(d, proj.ID, memberAddedSubjectDID, "Subject")
+	var memberAddedID int64
+	for _, e := range func() []db.InboxEntry {
+		entries, err := d.GetInboxForProject(proj.ID)
+		if err != nil {
+			t.Fatalf("GetInboxForProject before pull: %v", err)
+		}
+		return entries
+	}() {
+		if e.Kind == "member_added" {
+			memberAddedID = e.ID
+		}
+	}
+	if memberAddedID == 0 {
+		t.Fatalf("member_added notice was not parked for the project")
+	}
+
+	// Fence (23.18): a collaborator change already delivered to the
+	// authority still awaits the authority's decision, so it must remain
+	// in view=pending even after the member_added ack lands.
+	changeID, err := d.EnqueueInboxReceived(proj.ID, "did:ed25519:ack-fence-collab", "change_delta", `{"path":"fence.mp4"}`, time.Now().Add(24*time.Hour).Format(time.RFC3339))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.MarkInboxDelivered(changeID); err != nil {
+		t.Fatal(err)
+	}
+
+	cookie, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetchPending := func() []ParkingEntry {
+		t.Helper()
+		url := "/api/parking?project_id=" + strconv.FormatInt(proj.ID, 10) + "&view=pending"
+		req := httptest.NewRequest(http.MethodGet, url, nil)
+		req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookie})
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200 (body: %s)", url, rec.Code, rec.Body.String())
+		}
+		var out struct {
+			Entries []ParkingEntry `json:"entries"`
+		}
+		if err := json.NewDecoder(rec.Body).Decode(&out); err != nil {
+			t.Fatalf("decode %s: %v", url, err)
+		}
+		return out.Entries
+	}
+	hasPending := func(entries []ParkingEntry, kind, state string) bool {
+		for _, e := range entries {
+			if e.ProjectID == proj.ID && e.Source == "pending_inbox" && e.Kind == kind && e.State == state {
+				return true
+			}
+		}
+		return false
+	}
+
+	// (c) Before any owner pull, the parked member_added notice is still
+	// pending, and the delivered change awaiting a decision is too.
+	before := fetchPending()
+	if !hasPending(before, "member_added", "parked") {
+		t.Fatalf("parked member_added missing from view=pending before pull: %+v", before)
+	}
+	if !hasPending(before, "change_delta", "delivered") {
+		t.Fatalf("delivered change missing from view=pending before pull: %+v", before)
+	}
+
+	// The owner's pull serves the notice...
+	served := false
+	for _, e := range pullDeferredKinds(t, mux, proj.ID, "member_added_ack_owner") {
+		if e.Kind == "member_added" && e.ID == memberAddedID {
+			served = true
+		}
+	}
+	if !served {
+		t.Fatalf("owner pull did not serve the parked member_added notice")
+	}
+
+	// ...and acks it: out of the queued serve set, row now delivered.
+	queued, err := d.GetQueuedInbox(200)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range queued {
+		if e.ID == memberAddedID {
+			t.Fatalf("member_added row still queued after owner pull served it: %+v", e)
+		}
+	}
+	inbox, err := d.GetInboxForProject(proj.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivered := false
+	for _, e := range inbox {
+		if e.ID == memberAddedID && e.Status == "delivered" {
+			delivered = true
+		}
+	}
+	if !delivered {
+		t.Fatalf("member_added row not marked delivered after owner pull: %+v", inbox)
+	}
+
+	// A second owner pull never re-serves it.
+	for _, e := range pullDeferredKinds(t, mux, proj.ID, "member_added_ack_owner") {
+		if e.Kind == "member_added" {
+			t.Fatalf("second owner pull re-served the delivered member_added notice: %+v", e)
+		}
+	}
+
+	// (a) The pending projection no longer shows the delivered notice...
+	after := fetchPending()
+	for _, e := range after {
+		if e.ProjectID == proj.ID && e.Kind == "member_added" {
+			t.Fatalf("delivered member_added still in view=pending after owner pull: %+v", e)
+		}
+	}
+	// (b) ...but the delivered collaborator change awaiting a decision
+	// stays visible (23.18 fence).
+	if !hasPending(after, "change_delta", "delivered") {
+		t.Fatalf("delivered change left view=pending after member_added ack: %+v", after)
 	}
 }
