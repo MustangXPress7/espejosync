@@ -636,7 +636,11 @@ func (c *SyncClient) logPullSyncEvents(rp *db.RemoteProject, actingPrincipal int
 	default:
 		completed = "Sincronizacion completada (auto-sync): sin cambios nuevos"
 	}
-	if err := c.Database.LogActivity(who, "sync_completed", repPath, completed); err != nil {
+	// 24.15-05 (G-24.15-3b): sync_completed carries the PROJECT name as path
+	// (like sync_push_received/sync_pull_received on the sync handlers) so
+	// the panel's per-project activity filter keeps this row in the rpId
+	// cache; changes_published above keeps the first-file path for the feed.
+	if err := c.Database.LogActivity(who, "sync_completed", projectName, completed); err != nil {
 		slog.Warn("sync/pull: failed to log sync_completed", "project", projectName, "error", err)
 	}
 }

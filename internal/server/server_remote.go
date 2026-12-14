@@ -162,6 +162,13 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	// 24.15-05 (G-24.15-3b): durable emitter-side success row. Reaching here
+	// means PushChanges (or the Tailcat fallback) succeeded — the queued-202
+	// owner-offline path returned above and must NOT log success: enqueued
+	// is not completed. Vocabulary the panel already recognizes as push
+	// success (phaseNames in transfer-panel.js).
+	s.database.LogActivity(userID, "sync_push_completed", rp.ProjectName,
+		fmt.Sprintf("Envío de cambios completado (%s)", rp.ProjectName))
 	// Report transfer at the real byte boundary after a successful push.
 	// Only real bytes are reported: pushBytes > 0 means actual bytes crossed
 	// the wire. real_ack=false because canonical apply happens on the owner

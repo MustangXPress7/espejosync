@@ -830,3 +830,64 @@ describe('transfer-panel 24.9-06: una fila por transferencia con metadatos de or
 		expect(resolveRowStatus('fallido', [], null).status).toBe('fallido');
 	});
 });
+
+// 24.15-05 Task 1 (tracer, G-24.15-3b): tick() persists its honest conclusion
+// in resolvedStatus for EVERY settled row (post-refresh) and the render
+// consumes it as the single terminal source; *_received / sync_completed /
+// sync_push_completed are sufficient success evidence without a started pair.
+describe('24.15-05 resolvedStatus is the single terminal source (G-24.15-3b)', () => {
+	it('(i) resolvedStatus completado with empty activity resolves completado', () => {
+		const result = resolveRowStatus({ active: false, phase: 'push', resolvedStatus: 'completado' }, [], null);
+		expect(result.status).toBe('completado');
+	});
+
+	it('(i) resolvedStatus fallido preserves the real cause; unknown values are ignored (T-24.15-10)', () => {
+		const failed = resolveRowStatus(
+			{ active: false, phase: 'push', resolvedStatus: 'fallido', cause: 'Corte real de red hacia el propietario.' },
+			[],
+			null,
+		);
+		expect(failed.status).toBe('fallido');
+		expect(failed.cause).toContain('Corte real de red');
+
+		const invented = resolveRowStatus({ active: false, phase: 'push', resolvedStatus: 'completado-inventado' }, [], null);
+		expect(invented.status).not.toBe('completado');
+	});
+
+	it('(ii) sync_push_received without a started pair resolves completado', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'push' },
+			[{ action: 'sync_push_received', path: 'Proyecto A', created_at: '2026-12-08T10:00:05Z' }],
+			null,
+		);
+		expect(result.status).toBe('completado');
+	});
+
+	it('(iii) background pull with only sync_completed (project path) resolves completado, never fallido', () => {
+		const startedAt = Date.parse('2026-12-08T10:00:00Z');
+		const result = resolveRowStatus(
+			{ active: false, phase: 'pull', startedAt },
+			[{ action: 'sync_completed', path: 'Proyecto A', created_at: '2026-12-08T10:00:30Z' }],
+			null,
+		);
+		expect(result.status).toBe('completado');
+		expect(result.status).not.toBe('fallido');
+	});
+
+	it('(iv) emitter with only sync_push_completed resolves completado', () => {
+		const result = resolveRowStatus(
+			{ active: false, phase: 'push' },
+			[{ action: 'sync_push_completed', path: 'Proyecto A', created_at: '2026-12-08T10:00:05Z' }],
+			null,
+		);
+		expect(result.status).toBe('completado');
+	});
+
+	it('(v) idle seeded probe (phase-null, idle+neutral persisted) produces no row', () => {
+		const st = { active: false, phase: null, idle: true, resolvedStatus: 'neutral' };
+		expect(resolveRowStatus(st, [], null).status).toBe('neutral');
+		const rows = buildTransferRows({ 7: st }, [{ id: 7, project_name: 'Proyecto G' }], [], new Set());
+		expect(rows.find(r => String(r.rpId) === '7')).toBeUndefined();
+		expect(rows.some(r => r.status === 'fallido')).toBe(false);
+	});
+});

@@ -13248,7 +13248,10 @@ function phaseNames(phase) {
     return {
       started: "sync_pull_started",
       failed: "sync_pull_failed",
-      success: ["sync_pull_received", "sync_pull_success", "sync_pull_completed"]
+      // 24.15-05 (G-24.15-3b): a background pull's durable success is
+      // sync_completed (written with the project name as path by
+      // logPullSyncEvents), so it must count as pull success here.
+      success: ["sync_pull_received", "sync_pull_success", "sync_pull_completed", "sync_completed"]
     };
   }
   return null;
@@ -13364,6 +13367,16 @@ function resolveRowStatus(status, activity, actionResult) {
   }
   if (st.active === false) {
     const phaseForEvidence = phaseSupported2 ? phase : null;
+    if (st.resolvedStatus === "completado" || st.resolvedStatus === "fallido" || st.resolvedStatus === "neutral" || st.resolvedStatus === "reintentando") {
+      if (st.resolvedStatus === "fallido") {
+        return result("fallido", transferFailureCause(st, actionResult));
+      }
+      if (st.resolvedStatus === "reintentando") {
+        const retry = phaseForEvidence ? reintentandoEvidence(relevantActivity, phaseForEvidence) : null;
+        return result("reintentando", retry ? retry.cause : shortCause(actionResultError(actionResult), ""));
+      }
+      return result(st.resolvedStatus);
+    }
     const resultPositiveAck = hasPositiveAck(
       actionResult,
       Boolean(actionResult && typeof actionResult === "object" && actionResult.numeric2xxMeansCompletion === true)
@@ -13372,6 +13385,14 @@ function resolveRowStatus(status, activity, actionResult) {
     const successAtMs = phaseForEvidence ? latestSuccessAtMs(relevantActivity, phaseForEvidence) : null;
     if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
       return result("completado");
+    }
+    const anySuccess = latestSuccessAnyPhase(relevantActivity);
+    if (anySuccess) {
+      const anyFailure = latestFailureAnyPhase(relevantActivity);
+      if (!anyFailure) return result("completado");
+      const successAt = createdAtMs(anySuccess);
+      const failedAt = createdAtMs(anyFailure.failed);
+      if (successAt > 0 && failedAt > 0 && successAt > failedAt) return result("completado");
     }
     if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
       if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
@@ -13432,7 +13453,8 @@ function latestSuccessAnyPhase(activity) {
     "sync_push_completed",
     "sync_pull_received",
     "sync_pull_success",
-    "sync_pull_completed"
+    "sync_pull_completed",
+    "sync_completed"
   ]);
 }
 function buildTransferRows(state, projects, activity, dismissedSet) {
@@ -13476,6 +13498,7 @@ function buildTransferRows(state, projects, activity, dismissedSet) {
       "idle"
     ]);
     const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
+    if (st.idle === true && st.active !== true && !phase && !(bytes > 0) && !(total > 0)) continue;
     rows.push({
       id: rpKey,
       rpId,
@@ -13831,14 +13854,28 @@ var transferStore = {
       this.state[id] = { ...prev, active: false };
       const activityForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
       const actionResult = transferActionResults[key] || null;
+      const viewWithoutResolvedStatus = (view) => {
+        const stripped = { ...view || {} };
+        delete stripped.resolvedStatus;
+        return stripped;
+      };
       let resolved;
       try {
-        resolved = resolveRowStatus(this.state[id], activityForId, actionResult);
+        resolved = resolveRowStatus(viewWithoutResolvedStatus(this.state[id]), activityForId, actionResult);
       } catch (_) {
         resolved = { status: "fallido", cause: transferFailureCause(this.state[id], actionResult) };
       }
       if (resolved.status === "fallido" || resolved.status === "reintentando" || Boolean(transferActionResults[key])) {
         await ensureTransferActivity(id, transferActivityLoaded.has(key));
+      }
+      try {
+        resolved = resolveRowStatus(
+          viewWithoutResolvedStatus(this.state[id]),
+          Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [],
+          actionResult
+        );
+      } catch (_) {
+        resolved = { status: "fallido", cause: transferFailureCause(this.state[id], actionResult) };
       }
       const currentPhase = this.state[id] && this.state[id].phase;
       if (currentPhase !== "push" && currentPhase !== "pull") {
@@ -13862,7 +13899,7 @@ var transferStore = {
         }
         const refreshedForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
         try {
-          resolved = resolveRowStatus(this.state[id], refreshedForId, actionResult);
+          resolved = resolveRowStatus(viewWithoutResolvedStatus(this.state[id]), refreshedForId, actionResult);
         } catch (_) {
           resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
         }
@@ -13872,7 +13909,9 @@ var transferStore = {
       const sawActive = Boolean(prev.sawActive);
       const cleanTerminal = resolvedStatus === "completado" || resolvedStatus === "fallido" && realFailure;
       const shouldRetire = cleanTerminal;
-      if (shouldRetire) {
+      const noRealAttempt = !sawActive && !actionResult && relevantActivity.length === 0;
+      this.state[id] = { ...this.state[id], resolvedStatus };
+      if (shouldRetire || noRealAttempt) {
         this.state[id] = { ...this.state[id], idle: true, resolvedStatus };
       }
       this.flushCompletion(id);
@@ -14255,7 +14294,10 @@ var TRANSFER_ACTIVITY_ACTIONS = /* @__PURE__ */ new Set([
   "sync_pull_failed",
   "sync_pull_received",
   "sync_pull_success",
-  "sync_pull_completed"
+  "sync_pull_completed",
+  // 24.15-05 (G-24.15-3b): background-pull success row; without it the
+  // per-rpId activity cache filters the evidence out before resolution.
+  "sync_completed"
 ]);
 function transferActivityType(entry) {
   const raw = entry?.action ?? entry?.type ?? "";

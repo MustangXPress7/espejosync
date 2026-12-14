@@ -318,7 +318,10 @@ function phaseNames(phase) {
         return {
             started: 'sync_pull_started',
             failed: 'sync_pull_failed',
-            success: ['sync_pull_received', 'sync_pull_success', 'sync_pull_completed'],
+            // 24.15-05 (G-24.15-3b): a background pull's durable success is
+            // sync_completed (written with the project name as path by
+            // logPullSyncEvents), so it must count as pull success here.
+            success: ['sync_pull_received', 'sync_pull_success', 'sync_pull_completed', 'sync_completed'],
         };
     }
     return null;
@@ -465,6 +468,23 @@ export function resolveRowStatus(status, activity, actionResult) {
 
     if (st.active === false) {
         const phaseForEvidence = phaseSupported ? phase : null;
+        // 24.15-05 (G-24.15-3b, T-24.15-10): tick() persists its post-refresh
+        // conclusion in resolvedStatus for EVERY settled row and the render
+        // consumes it as the single terminal source — before any fallback
+        // could re-derive "fallido" from thinner evidence. Only the four
+        // values tick() itself writes are honored; anything else is ignored
+        // and the evidence flow below decides.
+        if (st.resolvedStatus === 'completado' || st.resolvedStatus === 'fallido' ||
+            st.resolvedStatus === 'neutral' || st.resolvedStatus === 'reintentando') {
+            if (st.resolvedStatus === 'fallido') {
+                return result('fallido', transferFailureCause(st, actionResult));
+            }
+            if (st.resolvedStatus === 'reintentando') {
+                const retry = phaseForEvidence ? reintentandoEvidence(relevantActivity, phaseForEvidence) : null;
+                return result('reintentando', retry ? retry.cause : shortCause(actionResultError(actionResult), ''));
+            }
+            return result(st.resolvedStatus);
+        }
         const resultPositiveAck = hasPositiveAck(
             actionResult,
             Boolean(actionResult && typeof actionResult === 'object' && actionResult.numeric2xxMeansCompletion === true),
@@ -476,6 +496,19 @@ export function resolveRowStatus(status, activity, actionResult) {
         // when matching `*_failed` evidence is not newer than success evidence.
         if (resultPositiveAck && !hasContradictingFailure(relevantActivity, phaseForEvidence, ackAtMs)) {
             return result('completado');
+        }
+        // *_received (and sync_completed / sync_push_completed) are sufficient
+        // success evidence on their own — no started→success pair is required.
+        // A newer *_failed still contradicts them, and unknown ordering falls
+        // through to the honest failure handling below instead of inventing
+        // a success (INV-12). The started pair stays as an additional path.
+        const anySuccess = latestSuccessAnyPhase(relevantActivity);
+        if (anySuccess) {
+            const anyFailure = latestFailureAnyPhase(relevantActivity);
+            if (!anyFailure) return result('completado');
+            const successAt = createdAtMs(anySuccess);
+            const failedAt = createdAtMs(anyFailure.failed);
+            if (successAt > 0 && failedAt > 0 && successAt > failedAt) return result('completado');
         }
         if (phaseForEvidence && hasStartedSuccessEvidence(relevantActivity, phaseForEvidence)) {
             if (!hasContradictingFailure(relevantActivity, phaseForEvidence, successAtMs)) {
@@ -552,6 +585,7 @@ function latestSuccessAnyPhase(activity) {
     return latestMatching(activity, [
         'sync_push_received', 'sync_push_success', 'sync_push_completed',
         'sync_pull_received', 'sync_pull_success', 'sync_pull_completed',
+        'sync_completed',
     ]);
 }
 
@@ -616,6 +650,13 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
         // Una fila con estado terminal o sin bytes no es una transferencia
         // activa de bytes aunque `active` sea true.
         const activeByteTransfer = isActive && phaseSupported(phase) && !NON_BYTE_STATUSES.has(renderedStatus);
+
+        // 24.15-05 (G-24.15-3b): an idle seeded probe settled by tick()
+        // (idle:true, no real attempt, no phase, no progress) paints no row.
+        // Mirrors the render filter in transfer-panel-actions.js so the row
+        // builder and the render agree; a settled real transfer keeps its
+        // phase/progress and stays visible.
+        if (st.idle === true && st.active !== true && !phase && !(bytes > 0) && !(total > 0)) continue;
 
         rows.push({
             id: rpKey,

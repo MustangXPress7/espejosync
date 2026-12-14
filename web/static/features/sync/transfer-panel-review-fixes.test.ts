@@ -1744,4 +1744,52 @@ describe('IN-02 backup list escapes backend ids interpolated into innerHTML attr
 	});
 });
 
+// 24.15-05 Task 1 (tracer, G-24.15-3b): tick() must persist its conclusion
+// from a recompute AFTER this tick's own /api/activity refresh, never from
+// the pre-refresh cache; an evidence-less idle probe settles idle+neutral.
+describe('24.15-05 tick post-refresh recompute (G-24.15-3b)', () => {
+	it('(vi) success arriving only in this tick activity refresh settles completado, never neutral/fallido', async () => {
+		const success = { action: 'sync_push_received', path: 'Proyecto G', project_id: 9, created_at: T(10) };
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=9') return { ok: true, json: async () => ({ active: false }) };
+			if (url === '/api/remote-projects/pull/status?id=9') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [success] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		// sawActive long ago: well outside the 60 s start-grace window, and the
+		// pre-refresh activity cache is empty, so the provisional resolution
+		// can only be fallido (degraded to neutral without a recompute).
+		ctx.store.state[9] = { active: true, phase: 'push', sawActive: true, startedAt: Date.now() - 120000, bytes: 5, total: 10 };
+
+		await ctx.store.tick();
+
+		expect(apiRaw).toHaveBeenCalledWith('/api/activity?type=sync');
+		expect(ctx.store.state[9].resolvedStatus).toBe('completado');
+		const rows = buildTransferRows(ctx.store.state, [{ id: 9, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 9);
+		expect(row?.status).toBe('completado');
+		expect(row?.status).not.toBe('neutral');
+		expect(row?.status).not.toBe('fallido');
+	});
+
+	it('idle probe with no real attempt settles idle+neutral and produces no row', async () => {
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=7') return { ok: true, json: async () => ({ active: false }) };
+			if (url === '/api/remote-projects/pull/status?id=7') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		ctx.store.state[7] = { active: true, phase: null, idle: false, initial: true, sawActive: false, startedAt: Date.now() - 120000 };
+
+		await ctx.store.tick();
+
+		expect(ctx.store.state[7].idle).toBe(true);
+		expect(ctx.store.state[7].resolvedStatus).toBe('neutral');
+		const rows = buildTransferRows(ctx.store.state, [{ id: 7, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		expect(rows.find(r => r.rpId === 7)).toBeUndefined();
+	});
+});
+
 const STARTED_PULL = '2026-12-08T10:00:00Z';

@@ -287,9 +287,18 @@ export const transferStore = {
             this.state[id] = { ...prev, active: false };
             const activityForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
             const actionResult = transferActionResults[key] || null;
+            // 24.15-05 (G-24.15-3b): a stale resolvedStatus from a previous
+            // attempt (carried in by the spread above) must never decide
+            // this settle — every resolution view below is built WITHOUT it,
+            // so the persisted conclusion always comes from current evidence.
+            const viewWithoutResolvedStatus = (view) => {
+                const stripped = { ...(view || {}) };
+                delete stripped.resolvedStatus;
+                return stripped;
+            };
             let resolved;
             try {
-                resolved = resolveRowStatus(this.state[id], activityForId, actionResult);
+                resolved = resolveRowStatus(viewWithoutResolvedStatus(this.state[id]), activityForId, actionResult);
             } catch (_) {
                 resolved = { status: 'fallido', cause: transferFailureCause(this.state[id], actionResult) };
             }
@@ -299,6 +308,21 @@ export const transferStore = {
                 Boolean(transferActionResults[key])
             ) {
                 await ensureTransferActivity(id, transferActivityLoaded.has(key));   // refresh matching sync_* evidence
+            }
+            // Post-refresh recompute (24.15-05): the provisional above only
+            // decides whether to refresh. The conclusion that gets persisted
+            // is ALWAYS recomputed from the activity cache as this tick left
+            // it — never from the pre-refresh cache — so success evidence
+            // that arrives in this tick's own refresh settles 'completado'
+            // instead of degrading to 'neutral' (INV-12).
+            try {
+                resolved = resolveRowStatus(
+                    viewWithoutResolvedStatus(this.state[id]),
+                    Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [],
+                    actionResult,
+                );
+            } catch (_) {
+                resolved = { status: 'fallido', cause: transferFailureCause(this.state[id], actionResult) };
             }
             const currentPhase = this.state[id] && this.state[id].phase;
             if (currentPhase !== 'push' && currentPhase !== 'pull') {
@@ -334,7 +358,7 @@ export const transferStore = {
                 }
                 // Fall through to normal resolution with refreshed evidence.
                 const refreshedForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
-                try { resolved = resolveRowStatus(this.state[id], refreshedForId, actionResult); }
+                try { resolved = resolveRowStatus(viewWithoutResolvedStatus(this.state[id]), refreshedForId, actionResult); }
                 catch (_) { resolved = { status: 'fallido', cause: 'No se pudo completar la transferencia.' }; }
             }
             const realFailure = Boolean(actionResult && actionResult.error) ||
@@ -352,7 +376,16 @@ export const transferStore = {
             // evidencia actual. Sin conclusión, se mantiene visible aunque el
             // servidor no reporte active:true (común en subidas push).
             const shouldRetire = cleanTerminal;
-            if (shouldRetire) {
+            // 24.15-05 (G-24.15-3b): persist the post-refresh conclusion on
+            // EVERY settled row, not only clean terminals — the render
+            // consumes resolvedStatus as the single terminal source, and a
+            // settle degraded to 'neutral' must never fall back to the old
+            // "fallido" default. A probe with no real attempt (never active,
+            // no action result, no relevant activity) also settles idle so
+            // the render hides it instead of painting a phantom failure.
+            const noRealAttempt = !sawActive && !actionResult && relevantActivity.length === 0;
+            this.state[id] = { ...this.state[id], resolvedStatus: resolvedStatus };
+            if (shouldRetire || noRealAttempt) {
                 this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolvedStatus };
             }
             this.flushCompletion(id);
@@ -820,6 +853,9 @@ const TRANSFER_ACTIVITY_ACTIONS = new Set([
     'sync_push_success', 'sync_push_completed',
     'sync_pull_started', 'sync_pull_failed', 'sync_pull_received',
     'sync_pull_success', 'sync_pull_completed',
+    // 24.15-05 (G-24.15-3b): background-pull success row; without it the
+    // per-rpId activity cache filters the evidence out before resolution.
+    'sync_completed',
 ]);
 
 function transferActivityType(entry) {
