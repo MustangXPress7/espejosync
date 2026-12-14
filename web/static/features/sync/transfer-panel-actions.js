@@ -264,33 +264,77 @@ export const transferStore = {
             }
             this.errorStreak = 0;
 
-            let activeStatus = null;
-            if (push.active) activeStatus = push.status;
-            else if (pull.active) activeStatus = pull.status;
+            // 24.15-08 (G-24.15-4D): each live direction materializes in its
+            // OWN compound entry (transferStoreKey from the payload's
+            // source/direction/session_id), so push+pull in flight at the
+            // same time paint two independent bars. The plain numeric entry
+            // survives only as the polling/settle anchor (flagged `anchor`):
+            // polling stays numeric-only (WR-05) and the settle path below
+            // keeps its per-id evidence logic; the anchor never renders
+            // alongside compound rows (buildTransferRows skips it).
+            const liveReports = [];
+            if (push.active) liveReports.push({ endpoint: 'push', status: push.status });
+            if (pull.active) liveReports.push({ endpoint: 'pull', status: pull.status });
+            const hasLiveReport = liveReports.length > 0;
+            // Legacy inference below (`prev.sawActive`) refers to any live report.
+            var activeStatus = hasLiveReport ? liveReports[0].status : null;
 
-            if (activeStatus) {
+            if (hasLiveReport) {
                 // A currently active attempt invalidates any stale POST
                 // `ok` / `error`; matching sync_* evidence wins over old results.
                 transferActionResults[key] = null;
-                // 24.15-05 (G-24.15-3e): direction/phase come from THIS live
-                // report (the direction-specific status endpoint that just
-                // answered active), never from historical cached activity.
-                const liveDirection = activeStatus.direction
-                    || (activeStatus.phase === 'push' || activeStatus.phase === 'upload' ? 'push'
-                    : activeStatus.phase === 'pull' || activeStatus.phase === 'download' ? 'pull' : null);
-                const livePhase = activeStatus.phase === 'push' || activeStatus.phase === 'pull'
-                    ? activeStatus.phase
-                    : (liveDirection === 'push' || liveDirection === 'upload') ? 'push'
-                    : (liveDirection === 'pull' || liveDirection === 'download') ? 'pull'
-                    : (push.active ? 'push' : 'pull');
-                this.state[id] = {
-                    ...activeStatus,
-                    direction: liveDirection || (push.active ? 'push' : 'pull'),
-                    phase: livePhase,
-                    active: true,
-                    sawActive: true,
-                    initial: false,
-                };
+                const liveCompoundKeys = new Set();
+                let anchorWritten = false;
+                for (const report of liveReports) {
+                    const liveStatus = report.status || {};
+                    // 24.15-05 (G-24.15-3e): direction/phase come from THIS live
+                    // report (the direction-specific status endpoint that just
+                    // answered active), never from historical cached activity.
+                    const liveDirection = liveStatus.direction
+                        || (liveStatus.phase === 'push' || liveStatus.phase === 'upload' ? 'push'
+                        : liveStatus.phase === 'pull' || liveStatus.phase === 'download' ? 'pull' : null);
+                    const livePhase = liveStatus.phase === 'push' || liveStatus.phase === 'pull'
+                        ? liveStatus.phase
+                        : (liveDirection === 'push' || liveDirection === 'upload') ? 'push'
+                        : (liveDirection === 'pull' || liveDirection === 'download') ? 'pull'
+                        : report.endpoint;
+                    const directionForKey = liveDirection || report.endpoint;
+                    const compoundKey = this.transferStoreKey(
+                        id, liveStatus.source || '', directionForKey, liveStatus.session_id || '');
+                    liveCompoundKeys.add(compoundKey);
+                    this.state[compoundKey] = {
+                        ...(this.state[compoundKey] || {}),
+                        ...liveStatus,
+                        direction: directionForKey,
+                        phase: livePhase,
+                        active: true,
+                        sawActive: true,
+                        initial: false,
+                        rpId: id,
+                    };
+                    if (!anchorWritten) {
+                        this.state[id] = {
+                            ...liveStatus,
+                            direction: directionForKey,
+                            phase: livePhase,
+                            active: true,
+                            sawActive: true,
+                            initial: false,
+                            anchor: true,
+                        };
+                        anchorWritten = true;
+                    }
+                }
+                // Compound siblings whose direction is no longer live are
+                // stale: mark them inactive (a later settle overwrites their
+                // conclusion) so they cannot paint a frozen phantom bar
+                // beside the live direction.
+                for (const siblingKey of Object.keys(this.state)) {
+                    if (!siblingKey.startsWith(key + '|') || liveCompoundKeys.has(siblingKey)) continue;
+                    const stale = { ...this.state[siblingKey], active: false, idle: true };
+                    delete stale.resolvedStatus;
+                    this.state[siblingKey] = stale;
+                }
                 if (
                     transferActivityLoaded.has(key) &&
                     hasCachedTransferConclusion(transferActivityCache[key] || [])
@@ -411,6 +455,20 @@ export const transferStore = {
             this.state[id] = { ...this.state[id], resolvedStatus: resolvedStatus };
             if (shouldRetire || noRealAttempt) {
                 this.state[id] = { ...this.state[id], idle: true, resolvedStatus: resolvedStatus };
+            }
+            // 24.15-08 (G-24.15-4D): both endpoints read inactive, so every
+            // per-direction compound entry for this id settles with the same
+            // per-id conclusion. A completed conclusion retires those rows
+            // automatically in the render; a stale TTL pull sibling settles
+            // inactive here instead of repainting «bajando» forever.
+            for (const siblingKey of Object.keys(this.state)) {
+                if (!siblingKey.startsWith(key + '|')) continue;
+                this.state[siblingKey] = {
+                    ...this.state[siblingKey],
+                    active: false,
+                    idle: this.state[id].idle === true ? true : (this.state[siblingKey].idle === true),
+                    resolvedStatus: resolvedStatus,
+                };
             }
             this.flushCompletion(id);
         }
@@ -1432,6 +1490,9 @@ export function renderTransferPanelState(state) {
     const sourceState = state && typeof state === 'object' ? state : {};
     const renderState = {};
     for (const [key, st] of Object.entries(sourceState)) {
+        // 24.15-08 (G-24.15-4D): a tick-settled completado row retires on its
+        // own (mirrors buildTransferRows); fallido rows are never filtered here.
+        if (st && st.active === false && st.resolvedStatus === 'completado') continue;
         if (st && st.idle === true) {
             // No ocultar filas que lleven datos de progreso reales, una fase de
             // transferencia conocida (push/pull) o que estén activas. El

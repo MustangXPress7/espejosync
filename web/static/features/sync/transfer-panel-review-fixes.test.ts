@@ -1766,11 +1766,10 @@ describe('24.15-05 tick post-refresh recompute (G-24.15-3b)', () => {
 
 		expect(apiRaw).toHaveBeenCalledWith('/api/activity?type=sync');
 		expect(ctx.store.state[9].resolvedStatus).toBe('completado');
+		// 24.15-08 (G-24.15-4D): a tick-settled completado row retires
+		// automatically — it no longer stays painted for manual dismiss.
 		const rows = buildTransferRows(ctx.store.state, [{ id: 9, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
-		const row = rows.find(r => r.rpId === 9);
-		expect(row?.status).toBe('completado');
-		expect(row?.status).not.toBe('neutral');
-		expect(row?.status).not.toBe('fallido');
+		expect(rows.find(r => r.rpId === 9)).toBeUndefined();
 	});
 
 	it('idle probe with no real attempt settles idle+neutral and produces no row', async () => {
@@ -1790,6 +1789,86 @@ describe('24.15-05 tick post-refresh recompute (G-24.15-3b)', () => {
 		const rows = buildTransferRows(ctx.store.state, [{ id: 7, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
 		expect(rows.find(r => r.rpId === 7)).toBeUndefined();
 	});
+});
+
+// 24.15-08 Task 1 (G-24.15-4D): tick materializes one compound entry per
+// live direction (push+pull coexist), a tick-settled completado retires on
+// its own while a fallido persists until the user dismisses it, and a stale
+// TTL pull sibling settles with the completed push instead of painting a
+// phantom «bajando sync».
+describe('24.15-08 tick per-direction entries and completion retirement (G-24.15-4D)', () => {
+	it('(i) push and pull active in the same tick produce two independent rows', async () => {
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=21') {
+				return { ok: true, json: async () => ({ active: true, phase: 'push', source: 'sync', direction: 'push', session_id: 'sess-push-21', bytes: 30, total: 100 }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=21') {
+				return { ok: true, json: async () => ({ active: true, phase: 'pull', source: 'sync', direction: 'pull', session_id: 'sess-pull-21', bytes: 70, total: 100 }) };
+			}
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		ctx.store.state[21] = { active: true, phase: null, sawActive: false, startedAt: Date.now() - 120000 };
+
+		await ctx.store.tick();
+
+		const rows = buildTransferRows(ctx.store.state, [{ id: 21, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		const mine = rows.filter(r => r.rpId === 21);
+		expect(mine).toHaveLength(2);
+		const up = mine.find(r => r.direction === 'subiendo');
+		const down = mine.find(r => r.direction === 'bajando');
+		expect(up?.bytes).toBe(30);
+		expect(up?.pct).toBe(30);
+		expect(down?.bytes).toBe(70);
+		expect(down?.pct).toBe(70);
+		expect(up?.id).not.toBe(down?.id);
+	});
+
+	it('(ii) a tick-settled fallido persists until the user dismisses it', async () => {
+		const failed = { action: 'sync_push_failed', path: 'Proyecto G', project_id: 22, details: 'Envío de cambios fallido: corte real.', created_at: T(10) };
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=22') return { ok: true, json: async () => ({ active: false }) };
+			if (url === '/api/remote-projects/pull/status?id=22') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [failed] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		ctx.store.state[22] = { active: true, phase: 'push', sawActive: true, startedAt: 0, bytes: 5, total: 10 };
+
+		await ctx.store.tick();
+
+		expect(ctx.store.state[22].resolvedStatus).toBe('fallido');
+		const rows = buildTransferRows(ctx.store.state, [{ id: 22, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 22);
+		expect(row?.status).toBe('fallido');
+		// Only the user's dismissal removes it (INV-12: no auto-hide of failures).
+		ctx.transferDismissed.add('22');
+		const after = buildTransferRows(ctx.store.state, [{ id: 22, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		expect(after.find(r => r.rpId === 22)).toBeUndefined();
+	});
+
+	it('(iii) a stale TTL pull sibling settles with the completed push: no bajando phantom', async () => {
+		const success = { action: 'sync_push_received', path: 'Proyecto G', project_id: 23, created_at: T(10) };
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=23') return { ok: true, json: async () => ({ active: false }) };
+			if (url === '/api/remote-projects/pull/status?id=23') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [success] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		ctx.store.state[23] = { active: true, phase: 'push', sawActive: true, startedAt: Date.now() - 120000, bytes: 10, total: 10 };
+		// Stale TTL pull entry: frozen bytes==total, source=sync, still marked
+		// live in state from an earlier materialization — the phantom bar.
+		ctx.store.state['23|sync|pull|'] = { active: true, phase: 'pull', direction: 'pull', source: 'sync', session_id: '', bytes: 40, total: 40, sawActive: true };
+
+		await ctx.store.tick();
+
+		expect(ctx.store.state[23].resolvedStatus).toBe('completado');
+		expect(ctx.store.state['23|sync|pull|'].active).toBe(false);
+		const rows = buildTransferRows(ctx.store.state, [{ id: 23, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		expect(rows.find(r => r.rpId === 23)).toBeUndefined();
+	}, 20000);
 });
 
 // 24.15-05 Task 2 (G-24.15-3e frontend): direction comes from the LIVE report,
@@ -1979,13 +2058,13 @@ describe('24.15-05 custodian seeds hosted local projects (G-24.15-3d)', () => {
 			{ id: 12, project_id: 7, project_name: 'remoto-proyecto7' },
 			{ id: 7, name: 'media' },
 		];
+		// 24.15-08 (G-24.15-4D): both tick-settled completado rows retire
+		// automatically; the collision name resolution above (resolvedStatus
+		// completado for both ids) is what now drives the retirement. The
+		// local-wins naming itself stays pinned by the seed/cache tests.
 		const rows = buildTransferRows(ctx.store.state, collisionProjects, {}, ctx.transferDismissed);
-		const row7 = rows.find(r => r.rpId === 7);
-		const row12 = rows.find(r => r.rpId === 12);
-		expect(row7?.name).toBe('media');
-		expect(row7?.status).toBe('completado');
-		expect(row12?.name).toBe('remoto-proyecto7');
-		expect(row12?.status).toBe('completado');
+		expect(rows.find(r => r.rpId === 7)).toBeUndefined();
+		expect(rows.find(r => r.rpId === 12)).toBeUndefined();
 	});
 });
 

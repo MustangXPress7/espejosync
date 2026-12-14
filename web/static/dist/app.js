@@ -13465,10 +13465,19 @@ function buildTransferRows(state, projects, activity, dismissedSet) {
   const source = state && typeof state === "object" ? state : {};
   const rows = [];
   const hidden = dismissedSet === void 0 ? dismissed : dismissedSet;
+  const rpIdsWithCompound = /* @__PURE__ */ new Set();
+  const rpIdsWithActive = /* @__PURE__ */ new Set();
+  for (const [k, v] of Object.entries(source)) {
+    if (!v || typeof v !== "object") continue;
+    const p = parseTransferStoreKey(k);
+    if (k.includes("|")) rpIdsWithCompound.add(p.rpId);
+    if (v.active === true) rpIdsWithActive.add(p.rpId);
+  }
   for (const [rpKey, st] of Object.entries(source)) {
     if (!st) continue;
     if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
     const parsed = parseTransferStoreKey(rpKey);
+    if (!rpKey.includes("|") && st.anchor === true && rpIdsWithCompound.has(parsed.rpId)) continue;
     const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
     const src = parsed.source || st.source || "";
     const dirRaw = parsed.direction || st.direction || "";
@@ -13488,8 +13497,8 @@ function buildTransferRows(state, projects, activity, dismissedSet) {
     const scopedActivity = activityForRp(activity, parsed.rpId, name);
     const actionResult = st.actionResult || st.action_result || null;
     const resolved = resolveRowStatus(st, scopedActivity, actionResult);
-    if (st.active === false && resolved.status === "completado") {
-    }
+    if (st.active === false && st.resolvedStatus === "completado") continue;
+    if (rpKey.includes("|") && st.active !== true && rpIdsWithActive.has(parsed.rpId) && resolved.status !== "fallido" && resolved.status !== "reintentando") continue;
     const renderedStatus = resolved.status;
     const renderedCause = resolved.cause;
     const isActive = st.active === true;
@@ -13846,21 +13855,56 @@ var transferStore = {
         continue;
       }
       this.errorStreak = 0;
-      let activeStatus = null;
-      if (push.active) activeStatus = push.status;
-      else if (pull.active) activeStatus = pull.status;
-      if (activeStatus) {
+      const liveReports = [];
+      if (push.active) liveReports.push({ endpoint: "push", status: push.status });
+      if (pull.active) liveReports.push({ endpoint: "pull", status: pull.status });
+      const hasLiveReport = liveReports.length > 0;
+      var activeStatus = hasLiveReport ? liveReports[0].status : null;
+      if (hasLiveReport) {
         transferActionResults[key] = null;
-        const liveDirection = activeStatus.direction || (activeStatus.phase === "push" || activeStatus.phase === "upload" ? "push" : activeStatus.phase === "pull" || activeStatus.phase === "download" ? "pull" : null);
-        const livePhase = activeStatus.phase === "push" || activeStatus.phase === "pull" ? activeStatus.phase : liveDirection === "push" || liveDirection === "upload" ? "push" : liveDirection === "pull" || liveDirection === "download" ? "pull" : push.active ? "push" : "pull";
-        this.state[id] = {
-          ...activeStatus,
-          direction: liveDirection || (push.active ? "push" : "pull"),
-          phase: livePhase,
-          active: true,
-          sawActive: true,
-          initial: false
-        };
+        const liveCompoundKeys = /* @__PURE__ */ new Set();
+        let anchorWritten = false;
+        for (const report of liveReports) {
+          const liveStatus = report.status || {};
+          const liveDirection = liveStatus.direction || (liveStatus.phase === "push" || liveStatus.phase === "upload" ? "push" : liveStatus.phase === "pull" || liveStatus.phase === "download" ? "pull" : null);
+          const livePhase = liveStatus.phase === "push" || liveStatus.phase === "pull" ? liveStatus.phase : liveDirection === "push" || liveDirection === "upload" ? "push" : liveDirection === "pull" || liveDirection === "download" ? "pull" : report.endpoint;
+          const directionForKey = liveDirection || report.endpoint;
+          const compoundKey = this.transferStoreKey(
+            id,
+            liveStatus.source || "",
+            directionForKey,
+            liveStatus.session_id || ""
+          );
+          liveCompoundKeys.add(compoundKey);
+          this.state[compoundKey] = {
+            ...this.state[compoundKey] || {},
+            ...liveStatus,
+            direction: directionForKey,
+            phase: livePhase,
+            active: true,
+            sawActive: true,
+            initial: false,
+            rpId: id
+          };
+          if (!anchorWritten) {
+            this.state[id] = {
+              ...liveStatus,
+              direction: directionForKey,
+              phase: livePhase,
+              active: true,
+              sawActive: true,
+              initial: false,
+              anchor: true
+            };
+            anchorWritten = true;
+          }
+        }
+        for (const siblingKey of Object.keys(this.state)) {
+          if (!siblingKey.startsWith(key + "|") || liveCompoundKeys.has(siblingKey)) continue;
+          const stale = { ...this.state[siblingKey], active: false, idle: true };
+          delete stale.resolvedStatus;
+          this.state[siblingKey] = stale;
+        }
         if (transferActivityLoaded.has(key) && hasCachedTransferConclusion(transferActivityCache[key] || [])) {
           await ensureTransferActivity(id, true);
         }
@@ -13928,6 +13972,15 @@ var transferStore = {
       this.state[id] = { ...this.state[id], resolvedStatus };
       if (shouldRetire || noRealAttempt) {
         this.state[id] = { ...this.state[id], idle: true, resolvedStatus };
+      }
+      for (const siblingKey of Object.keys(this.state)) {
+        if (!siblingKey.startsWith(key + "|")) continue;
+        this.state[siblingKey] = {
+          ...this.state[siblingKey],
+          active: false,
+          idle: this.state[id].idle === true ? true : this.state[siblingKey].idle === true,
+          resolvedStatus
+        };
       }
       this.flushCompletion(id);
     }
@@ -14744,6 +14797,7 @@ function renderTransferPanelState(state) {
   const sourceState = state && typeof state === "object" ? state : {};
   const renderState = {};
   for (const [key, st] of Object.entries(sourceState)) {
+    if (st && st.active === false && st.resolvedStatus === "completado") continue;
     if (st && st.idle === true) {
       const hasProgress = (Number(st.bytes) || 0) > 0 || (Number(st.total) || 0) > 0;
       const hasPhase = st.phase === "push" || st.phase === "pull";

@@ -614,11 +614,28 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
     const source = state && typeof state === 'object' ? state : {};
     const rows = [];
     const hidden = dismissedSet === undefined ? dismissed : dismissedSet;
+    // 24.15-08 (G-24.15-4D): tick() materializes one compound entry per live
+    // direction and keeps the plain numeric entry only as the polling/settle
+    // anchor (flagged `anchor:true`). Precompute which rpIds have compound
+    // rows and which have any live entry, so the anchor itself never paints
+    // a duplicate bar and a direction that just went inactive does not paint
+    // a stale row while its sibling is still live.
+    const rpIdsWithCompound = new Set();
+    const rpIdsWithActive = new Set();
+    for (const [k, v] of Object.entries(source)) {
+        if (!v || typeof v !== 'object') continue;
+        const p = parseTransferStoreKey(k);
+        if (k.includes('|')) rpIdsWithCompound.add(p.rpId);
+        if (v.active === true) rpIdsWithActive.add(p.rpId);
+    }
     for (const [rpKey, st] of Object.entries(source)) {
         if (!st) continue;
         if (idIsDismissed(rpKey, /^\d+$/.test(rpKey) ? Number(rpKey) : rpKey, hidden)) continue;
 
         const parsed = parseTransferStoreKey(rpKey);
+        // The numeric anchor is polling/settle bookkeeping once per-direction
+        // compound entries exist for this rpId; it must not render alongside them.
+        if (!rpKey.includes('|') && st.anchor === true && rpIdsWithCompound.has(parsed.rpId)) continue;
         const rpId = /^\d+$/.test(parsed.rpId) ? Number(parsed.rpId) : parsed.rpId;
         const src = parsed.source || st.source || '';
         const dirRaw = parsed.direction || st.direction || '';
@@ -646,13 +663,18 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
         const scopedActivity = activityForRp(activity, parsed.rpId, name);
         const actionResult = st.actionResult || st.action_result || null;
         const resolved = resolveRowStatus(st, scopedActivity, actionResult);
-        // Completed rows stay visible so the user can dismiss them. Failures
-        // and retries stay visible until dismissed too (INV-12: never hide a
-        // failure or invent a success).
-        if (st.active === false && resolved.status === 'completado') {
-            // Row is terminal completed; keep it in the list with a dismiss
-            // button so the user can clear it when ready.
-        }
+        // 24.15-08 (G-24.15-4D): a row tick() already settled as completado
+        // and marked inactive retires automatically — no manual dismiss.
+        // The retirement requires that persisted conclusion; bytes==total by
+        // appearance alone never retires a row. Completed rows without a
+        // persisted tick conclusion keep today's dismissable rendering, and
+        // fallido rows always persist until the user dismisses them (INV-12).
+        if (st.active === false && st.resolvedStatus === 'completado') continue;
+        // A compound sibling that went inactive while another direction of
+        // the same rpId is still live is stale bookkeeping, not a second
+        // terminal row — unless it carries real failure/retry evidence.
+        if (rpKey.includes('|') && st.active !== true && rpIdsWithActive.has(parsed.rpId) &&
+            resolved.status !== 'fallido' && resolved.status !== 'reintentando') continue;
         const renderedStatus = resolved.status;
         const renderedCause = resolved.cause;
         const isActive = st.active === true;

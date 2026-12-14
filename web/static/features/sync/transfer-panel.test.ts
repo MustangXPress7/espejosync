@@ -187,6 +187,57 @@ describe('transfer-panel completed rows are terminal in the panel', () => {
 	});
 });
 
+// 24.15-08 Task 1 (G-24.15-4D): a row settled by tick() with
+// resolvedStatus 'completado' and already inactive is retired from the
+// render automatically (no manual dismiss). A row whose bytes merely
+// equal total, without that persisted conclusion, is never retired by
+// appearance; a settled 'fallido' row persists until the user dismisses it.
+describe('transfer-panel 24.15-08 settled completion retires automatically (G-24.15-4D)', () => {
+	const projects = [{ id: 7, project_name: 'Proyecto G' }];
+
+	it('(ii) completada asentada por tick (resolvedStatus completado + inactiva) no produce fila', () => {
+		const state = {
+			7: makeStatus({ active: false, phase: 'push', bytes: 10, total: 10, resolvedStatus: 'completado', idle: true }),
+		};
+		const rows = buildTransferRows(state, projects, [], new Set());
+		expect(rows.find(r => String(r.rpId) === '7')).toBeUndefined();
+	});
+
+	it('(ii) bytes==total sin conclusión completado NO se retira por aspecto', () => {
+		const state = { 7: makeStatus({ active: false, phase: 'push', bytes: 10, total: 10 }) };
+		const rows = buildTransferRows(state, projects, [], new Set());
+		expect(rows).toHaveLength(1);
+		expect(rows[0].status).not.toBe('completado');
+	});
+
+	it('(ii) fallida asentada persiste hasta que el usuario la descarta', () => {
+		const state = {
+			7: makeStatus({ active: false, phase: 'pull', bytes: 3, total: 10, resolvedStatus: 'fallido', idle: true }),
+		};
+		const visible = buildTransferRows(state, projects, [], new Set());
+		expect(visible).toHaveLength(1);
+		expect(visible[0].status).toBe('fallido');
+		const hidden = buildTransferRows(state, projects, [], new Set(['7']));
+		expect(hidden).toHaveLength(0);
+	});
+
+	it('(i) dos entradas compuestas push+pull del mismo rpId producen dos filas independientes', () => {
+		const state = {
+			'7|sync|push|sess-push-1': makeStatus({ phase: 'push', direction: 'push', source: 'sync', session_id: 'sess-push-1', bytes: 10, total: 100 }),
+			'7|sync|pull|sess-pull-1': makeStatus({ phase: 'pull', direction: 'pull', source: 'sync', session_id: 'sess-pull-1', bytes: 50, total: 100 }),
+		};
+		const rows = buildTransferRows(state, projects, [], new Set());
+		expect(rows).toHaveLength(2);
+		const up = rows.find(r => r.direction === 'subiendo');
+		const down = rows.find(r => r.direction === 'bajando');
+		expect(up?.bytes).toBe(10);
+		expect(up?.pct).toBe(10);
+		expect(down?.bytes).toBe(50);
+		expect(down?.pct).toBe(50);
+		expect(up?.id).not.toBe(down?.id);
+	});
+});
+
 describe('transfer-panel resolveRowStatus', () => {
 	it('maps push/pull, neutral otherwise', () => {
 		expect(resolveRowStatus(makeStatus({ phase: 'push' }), [], null)).toMatchObject({ status: 'subiendo' });
