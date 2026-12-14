@@ -17,6 +17,8 @@ import {
 	formatSpeed,
 	sampleTransferSpeed,
 	NEUTRAL_SPEED,
+	STATUS_LABELS,
+	sourceDisplayLabel,
 	_resetTransferPanelForTests,
 } from './transfer-panel.js';
 import { escapeHtml } from '../../lib/escape.js';
@@ -2321,5 +2323,150 @@ describe('24.15-11 S3: servidofeo custodian seed+reseed chain', () => {
 		const row = rows.find(r => r.rpId === 1);
 		expect(row?.status).toBe('bajando');
 		expect(row?.bytes).toBe(250);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// S4 (uat-direction-serveronce.md, HEAD 13999c1): emitter upload row painted
+// "↓ bajando" instead of "↑ subiendo". Two cooperating panel defects:
+// (1) renderTransferPanelRows reconciled DOM by rpId only, so the two live
+//     per-direction compound rows collapsed into one <li> (last write wins);
+// (2) startPolling retained a previous attempt's direction when a push
+//     started, so the pre-first-report row inherited "bajando".
+// Composed here from the REAL transferStore.tick (createComposedUatCtx), the
+// REAL imported buildTransferRows, and the REAL renderTransferPanelRows /
+// renderTransferPanelRow / updateTransferPanelRow extracted verbatim from
+// transfer-panel-actions.js. Only leaf display deps (formatBytes) and the
+// abort registry are stubbed; STATUS_LABELS + sourceDisplayLabel are the
+// real imports.
+// ---------------------------------------------------------------------------
+
+function createRealRenderTransferPanelRows() {
+	const names = [
+		'makePanelSpan',
+		'panelStatusLabel',
+		'panelDirectionLabel',
+		'panelDirectionText',
+		'formatTransferBytes',
+		'renderTransferPanelRow',
+		'updateTransferPanelRow',
+		'retryReasonForStatus',
+		'renderTransferPanelRows',
+	];
+	const src = names.map(name => extractFunction(panelSource, name)).join('\n');
+	const factory = new Function(
+		'document',
+		'STATUS_LABELS',
+		'NEUTRAL_SPEED',
+		'formatBytes',
+		'sourceDisplayLabel',
+		'transferAborts',
+		`${src}\nreturn renderTransferPanelRows;`,
+	);
+	return factory(
+		document,
+		STATUS_LABELS,
+		NEUTRAL_SPEED,
+		(value: number) => `${value} B`,
+		sourceDisplayLabel,
+		new Map(),
+	) as (list: HTMLElement, rows: ReturnType<typeof buildTransferRows>) => void;
+}
+
+describe('S4: two live directions coexist in the panel (no DOM collapse)', () => {
+	it('push+pull active: render twice keeps two rows, push labeled subiendo with its own bytes', async () => {
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=1') {
+				return { ok: true, json: async () => ({ active: true, direction: 'push', phase: 'push', source: 'remote_projects', bytes: 8388608, total: 68158217, id: '1', staged: false, parked: false, real_ack: false }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=1') {
+				return { ok: true, json: async () => ({ active: true, direction: 'pull', phase: 'pull', source: 'remote_projects', bytes: 5000, total: 5000, id: '1', staged: false, parked: false, real_ack: false }) };
+			}
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedUatCtx(apiRaw, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }]);
+		const renderTransferPanelRows = createRealRenderTransferPanelRows();
+		document.body.innerHTML = '<ul id="transfer-panel-list"></ul>';
+		const list = document.getElementById('transfer-panel-list') as HTMLElement;
+
+		ctx.store.startPolling(1, 'push');
+		await ctx.store.tick();
+		const rows1 = buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }], {}, ctx.transferDismissed);
+		expect(rows1).toHaveLength(2);
+		renderTransferPanelRows(list, rows1);
+		const firstChildren = Array.from(list.children) as HTMLElement[];
+
+		await ctx.store.tick();   // second publish: retained-node reconciliation path
+		const rows2 = buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }], {}, ctx.transferDismissed);
+		renderTransferPanelRows(list, rows2);
+
+		expect(list.children.length).toBe(2);
+		// Retained nodes are updated in place, never rebuilt per publish.
+		expect(Array.from(list.children)).toEqual(firstChildren);
+		const texts = firstChildren.map(li => li.textContent || '');
+		const pushText = texts.find(t => t.includes('subiendo'));
+		const pullText = texts.find(t => t.includes('bajando'));
+		expect(pushText).toBeDefined();
+		expect(pullText).toBeDefined();
+		expect(pushText).toContain('↑ subiendo');
+		expect(pushText).toContain('8388608 B / 68158217 B');
+		expect(pullText).toContain('↓ bajando');
+		expect(pullText).toContain('5000 B / 5000 B');
+	});
+
+	it('neighbor: push-only renders exactly one row across repeated renders', async () => {
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=1') {
+				return { ok: true, json: async () => ({ active: true, direction: 'push', phase: 'push', source: 'remote_projects', bytes: 100, total: 200, id: '1' }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=1') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedUatCtx(apiRaw, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }]);
+		const renderTransferPanelRows = createRealRenderTransferPanelRows();
+		document.body.innerHTML = '<ul id="transfer-panel-list"></ul>';
+		const list = document.getElementById('transfer-panel-list') as HTMLElement;
+
+		ctx.store.startPolling(1, 'push');
+		await ctx.store.tick();
+		renderTransferPanelRows(list, buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }], {}, ctx.transferDismissed));
+		await ctx.store.tick();
+		renderTransferPanelRows(list, buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }], {}, ctx.transferDismissed));
+
+		expect(list.children.length).toBe(1);
+		expect(list.children[0].textContent).toContain('↑ subiendo');
+	});
+});
+
+describe('S4: startPolling push after a pull attempt never paints bajando pre-report', () => {
+	it('new attempt: seeded pull entry + startPolling(push) → subiendo at zero bytes before any tick', async () => {
+		const apiRaw = vi.fn(async () => ({ ok: false, json: async () => ({}) }));
+		const ctx = createComposedUatCtx(apiRaw, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }]);
+		ctx.store.state[1] = { active: false, idle: true, phase: 'pull', direction: 'pull', source: 'remote_projects', bytes: 1000, total: 1000, sawActive: true, startedAt: Date.now() - 60000 };
+
+		ctx.store.startPolling(1, 'push');   // the showTransferToast path: no direction param
+
+		const rows = buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }], {}, ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 1);
+		expect(row?.direction).toBe('subiendo');
+		expect(row?.phase).toBe('push');
+		expect(row?.bytes).toBe(0);
+		expect(row?.total).toBe(0);
+	});
+
+	it('already-active switch: startPolling(push) over an active pull entry resets direction and bytes', async () => {
+		const apiRaw = vi.fn(async () => ({ ok: false, json: async () => ({}) }));
+		const ctx = createComposedUatCtx(apiRaw, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }]);
+		ctx.store.state[1] = { active: true, phase: 'pull', direction: 'pull', source: 'remote_projects', bytes: 1000, total: 1000, sawActive: true, startedAt: Date.now() - 60000 };
+
+		ctx.store.startPolling(1, 'push');
+
+		const rows = buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }], {}, ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 1);
+		expect(row?.direction).toBe('subiendo');
+		expect(row?.phase).toBe('push');
+		expect(row?.bytes).toBe(0);
 	});
 });
