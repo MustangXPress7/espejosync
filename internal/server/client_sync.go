@@ -321,8 +321,12 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 				mw.Close()
 				return sentCount, err
 			}
-			pr := &progressReader{r: f, total: op.Size, rp: rp, c: c}
-			if _, err := io.Copy(part, pr); err != nil {
+			// 24.15-11 (S1/Z4): no progress reporting here — this copy only
+			// fills the in-memory multipart buffer, so reporting it froze
+			// the panel at bytes==total before any network byte moved.
+			// Progress is reported against the real HTTP request body in
+			// reqFactory below.
+			if _, err := io.Copy(part, f); err != nil {
 				f.Close()
 				mw.Close()
 				return sentCount, err
@@ -336,10 +340,15 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		contentType := mw.FormDataContentType()
 		url := baseURL + "/api/sync/push"
 		reqFactory := func() (*http.Request, error) {
-			req, err := http.NewRequest("POST", url, bytes.NewReader(reqBody))
+			// 24.15-11 (S1/Z4): track the actual wire transmission — the
+			// transport reads this wrapper as it sends the multipart body,
+			// and each retry factory call starts a fresh reader/counter.
+			pr := &progressReader{r: bytes.NewReader(reqBody), total: int64(len(reqBody)), rp: rp, c: c}
+			req, err := http.NewRequest("POST", url, pr)
 			if err != nil {
 				return nil, err
 			}
+			req.ContentLength = int64(len(reqBody))
 			req.Header.Set("Content-Type", contentType)
 			// B+C: the signed token is now a write grant too, so the push path
 			// uses the same token-first auth as reads. Rows without a token
@@ -1971,7 +1980,7 @@ type progressReader struct {
 func (p *progressReader) Read(b []byte) (int, error) {
 	n, err := p.r.Read(b)
 	p.sent += int64(n)
-	if p.c.OnProgress != nil {
+	if n > 0 && p.c.OnProgress != nil {
 		total := p.total
 		if total <= 0 {
 			total = -1
