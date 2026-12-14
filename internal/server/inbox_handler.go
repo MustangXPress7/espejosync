@@ -417,7 +417,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 			projectName = p.Name
 		}
 		ReportTransferDetailed(
-			resolveTransferRpID(h.Database, req.ProjectID), "push", "http", 0, 0,
+			req.ProjectID, "push", "http", 0, 0,
 			"inbox", "push", projectName, "", "", "",
 			"", "transfer", "",
 			false, false, false,

@@ -10,8 +10,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-
-	"espejosync/internal/db"
 )
 
 // TransferState is the live progress of one remote-project sync operation
@@ -142,21 +140,13 @@ func ReportTransferDetailed(
 	}
 }
 
-// resolveTransferRpID maps a local projectID to the id the receiving
-// node's panel polls: the remote_projects row id when one exists for
-// that project, else the projectID itself (custodian fallback — hosted
-// projects live in the projects table, and the panel seed from plan
-// 24.15-05 polls that fallback id). Never returns a guessed id: with the
-// fallback the result is always an id the caller provably received
-// (24.15-04, G-24.15-2/3d).
-func resolveTransferRpID(database *db.Database, projectID int64) int64 {
-	if database != nil && projectID != 0 {
-		if rp, err := database.GetRemoteProjectByProjectID(projectID); err == nil && rp != nil {
-			return int64(rp.ID)
-		}
-	}
-	return projectID
-}
+// 24.15-08 (G-24.15-4D, S1): receiver-side reports key by the VERIFIED
+// projectID from the request itself — the same id the panel seed polls
+// for a local/hosted project. The former resolveTransferRpID lookup
+// (first remote_projects row by project_id, no discriminator) attributed
+// live progress to a colliding row id the panel may not poll for that
+// project, so received uploads never lit up (G-24.15-2 rerun test 2).
+// Emitter-side reports keep their rp.ID semantics untouched.
 
 // receiverSniffLimit bounds the prefix sniffed for the multipart
 // project_id field while a push body is still arriving.
@@ -181,22 +171,21 @@ type receiverProgressReader struct {
 	r            io.Reader
 	sent         int64
 	total        int64
-	database     *db.Database
-	rpID         int64 // resolved rpID; 0 until known
+	rpID         int64 // verified projectID once known; 0 until known
 	sessionID    string
 	sniff        []byte
 	sniffDone    bool
 	liveReported bool
 }
 
-func newReceiverProgressReader(r io.Reader, database *db.Database, tokenProjectID, contentLength int64, sessionID string) *receiverProgressReader {
+func newReceiverProgressReader(r io.Reader, tokenProjectID, contentLength int64, sessionID string) *receiverProgressReader {
 	total := contentLength
 	if total <= 0 {
 		total = -1
 	}
-	p := &receiverProgressReader{r: r, total: total, database: database, sessionID: sessionID}
+	p := &receiverProgressReader{r: r, total: total, sessionID: sessionID}
 	if tokenProjectID > 0 {
-		p.rpID = resolveTransferRpID(database, tokenProjectID)
+		p.rpID = tokenProjectID
 		p.sniffDone = true
 	}
 	return p
@@ -237,7 +226,7 @@ func (p *receiverProgressReader) sniffInto(chunk []byte) {
 		p.sniff = append(p.sniff, chunk[:take]...)
 	}
 	if id, ok := sniffMultipartProjectID(p.sniff); ok {
-		p.rpID = resolveTransferRpID(p.database, id)
+		p.rpID = id
 		p.sniff = nil
 		p.sniffDone = true
 		return

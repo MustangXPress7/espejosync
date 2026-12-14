@@ -140,12 +140,13 @@ func addResolvedRpFixture(t *testing.T, d *db.Database, projectID int64) int64 {
 // when the live report is asserted.
 func TestTransferReceiverPushLiveReportDuringMultipart(t *testing.T) {
 	h, d, project, collabID := setupUploadFixture(t)
-	resolvedRpID := addResolvedRpFixture(t, d, project.ID)
+	_ = addResolvedRpFixture(t, d, project.ID) // colliding row stays in the DB (24.15-08 regression shape)
+	reportID := project.ID                     // receiver reports key by the verified projectID, never the polymorphic row id
 	receiverInstanceID, _ := d.GetOrCreateInstanceID()
 
 	// A live pull entry for the same rpID must survive the push clear.
-	ReportTransferDetailed(resolvedRpID, "pull", "http", 77, 88, "sync", "pull", project.Name, "", "", "", "", "transfer", "sess-pull-live", false, false, false)
-	defer clearTransferComposite(resolvedRpID, "sync", "pull", "sess-pull-live")
+	ReportTransferDetailed(reportID, "pull", "http", 77, 88, "sync", "pull", project.Name, "", "", "", "", "transfer", "sess-pull-live", false, false, false)
+	defer clearTransferComposite(reportID, "sync", "pull", "sess-pull-live")
 
 	var mu sync.Mutex
 	var reports []TransferState
@@ -223,8 +224,8 @@ func TestTransferReceiverPushLiveReportDuringMultipart(t *testing.T) {
 		t.Fatalf("handler finished before body completed; live=%+v", live)
 	default:
 	}
-	if live.ID != strconv.FormatInt(resolvedRpID, 10) {
-		t.Errorf("live report id=%q, want resolved rpID %d", live.ID, resolvedRpID)
+	if live.ID != strconv.FormatInt(reportID, 10) {
+		t.Errorf("live report id=%q, want resolved rpID %d", live.ID, reportID)
 	}
 	if live.SessionID != receiverInstanceID {
 		t.Errorf("live report session_id=%q, want receiver instance %q", live.SessionID, receiverInstanceID)
@@ -254,8 +255,8 @@ func TestTransferReceiverPushLiveReportDuringMultipart(t *testing.T) {
 	for _, st := range reports {
 		if st.ProjectName == project.Name && st.Bytes == int64(len(content)) && st.Direction == "push" {
 			finalFound = true
-			if st.ID != strconv.FormatInt(resolvedRpID, 10) {
-				t.Errorf("final report id=%q, want resolved rpID %d", st.ID, resolvedRpID)
+			if st.ID != strconv.FormatInt(reportID, 10) {
+				t.Errorf("final report id=%q, want resolved rpID %d", st.ID, reportID)
 			}
 		}
 	}
@@ -263,22 +264,23 @@ func TestTransferReceiverPushLiveReportDuringMultipart(t *testing.T) {
 	if !finalFound {
 		t.Errorf("no final push report with project name and %d bytes; reports=%+v", len(content), reports)
 	}
-	if st, ok := transferByIDDirection(resolvedRpID, "push"); ok {
+	if st, ok := transferByIDDirection(reportID, "push"); ok {
 		t.Errorf("push entry still readable after handler with live report: %+v, want cleared", st)
 	}
-	if st, ok := transferByIDDirection(resolvedRpID, "pull"); !ok || st.Bytes != 77 {
+	if st, ok := transferByIDDirection(reportID, "pull"); !ok || st.Bytes != 77 {
 		t.Errorf("pull entry after push clear: ok=%v st=%+v, want intact pull bytes 77", ok, st)
 	}
 }
 
-// TestTransferChunkReportsUnderResolvedRpID (24.15-04 Task 2, Tests 2+3):
-// a chunked upload reports under the resolved rpID (never sess.ID as the
-// key); a partial chunk reads active through pull... push/status; the
-// completing chunk clears exactly its composite and leaves the other
-// direction intact.
-func TestTransferChunkReportsUnderResolvedRpID(t *testing.T) {
+// TestTransferChunkReportsUnderProjectID (24.15-04 Task 2, Tests 2+3;
+// remapped by 24.15-08): a chunked upload reports under the verified
+// projectID (never sess.ID as the key, never the polymorphic remote row
+// id); a partial chunk reads active through push/status; the completing
+// chunk clears exactly its composite and leaves the other direction intact.
+func TestTransferChunkReportsUnderProjectID(t *testing.T) {
 	h, d, project, collabID := setupUploadFixture(t)
-	resolvedRpID := addResolvedRpFixture(t, d, project.ID)
+	_ = addResolvedRpFixture(t, d, project.ID) // colliding row stays in the DB (24.15-08 regression shape)
+	reportID := project.ID                     // receiver reports key by the verified projectID, never the polymorphic row id
 	mux, cookieVal := receiverStatusMux(t)
 
 	content := bytes.Repeat([]byte("0123456789"), 100) // 1000 B
@@ -295,7 +297,7 @@ func TestTransferChunkReportsUnderResolvedRpID(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &init); err != nil || init.UploadID == "" {
 		t.Fatalf("init payload: %s (%v)", rec.Body.String(), err)
 	}
-	defer clearTransferComposite(resolvedRpID, "upload", "upload", init.UploadID)
+	defer clearTransferComposite(reportID, "upload", "upload", init.UploadID)
 
 	sendChunk := func(offset int64, chunk []byte) *httptest.ResponseRecorder {
 		target := fmt.Sprintf("/api/sync/upload/chunk?upload_id=%s&offset=%d", init.UploadID, offset)
@@ -311,34 +313,34 @@ func TestTransferChunkReportsUnderResolvedRpID(t *testing.T) {
 	if rec := sendChunk(0, content[:400]); rec.Code != http.StatusOK {
 		t.Fatalf("chunk1: expected 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	st := receiverGetStatus(t, mux, cookieVal, "push", resolvedRpID)
+	st := receiverGetStatus(t, mux, cookieVal, "push", reportID)
 	if !st.Active || st.Direction != "upload" || st.Bytes != 400 || st.Total != int64(len(content)) {
-		t.Errorf("push/status after partial chunk = %+v, want active upload 400/%d under rpID %d", st, len(content), resolvedRpID)
+		t.Errorf("push/status after partial chunk = %+v, want active upload 400/%d under rpID %d", st, len(content), reportID)
 	}
 	transferMu.Lock()
 	_, wrongKey := transfers[init.UploadID]
-	_, rightKey := transfers[transferCompositeKey(resolvedRpID, "upload", "upload", init.UploadID)]
+	_, rightKey := transfers[transferCompositeKey(reportID, "upload", "upload", init.UploadID)]
 	transferMu.Unlock()
 	if wrongKey {
 		t.Errorf("chunk reported under legacy sess.ID key %q", init.UploadID)
 	}
 	if !rightKey {
-		t.Errorf("no composite entry under rpID %d for upload session %q", resolvedRpID, init.UploadID)
+		t.Errorf("no composite entry under rpID %d for upload session %q", reportID, init.UploadID)
 	}
 
 	// Seed a live pull for the same rpID, then complete the upload: only
 	// the upload composite may be cleared.
-	ReportTransferDetailed(resolvedRpID, "pull", "http", 55, 66, "sync", "pull", project.Name, "", "", "", "", "transfer", "sess-pull-chunk", false, false, false)
-	defer clearTransferComposite(resolvedRpID, "sync", "pull", "sess-pull-chunk")
+	ReportTransferDetailed(reportID, "pull", "http", 55, 66, "sync", "pull", project.Name, "", "", "", "", "transfer", "sess-pull-chunk", false, false, false)
+	defer clearTransferComposite(reportID, "sync", "pull", "sess-pull-chunk")
 
 	if rec := sendChunk(400, content[400:]); rec.Code != http.StatusOK {
 		t.Fatalf("chunk2: expected 200, got %d (%s)", rec.Code, rec.Body.String())
 	}
-	st = receiverGetStatus(t, mux, cookieVal, "push", resolvedRpID)
+	st = receiverGetStatus(t, mux, cookieVal, "push", reportID)
 	if st.Active {
 		t.Errorf("push/status active=%v after completing chunk, want cleared (%+v)", st.Active, st)
 	}
-	pull := receiverGetStatus(t, mux, cookieVal, "pull", resolvedRpID)
+	pull := receiverGetStatus(t, mux, cookieVal, "pull", reportID)
 	if !pull.Active || pull.Direction != "pull" || pull.Bytes != 55 {
 		t.Errorf("pull/status = %+v after upload clear, want intact pull bytes 55", pull)
 	}
@@ -351,7 +353,8 @@ func TestTransferChunkReportsUnderResolvedRpID(t *testing.T) {
 // clear on handler return would fail the first assertion.
 func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
 	h, d, project, collabID := setupUploadFixture(t)
-	resolvedRpID := addResolvedRpFixture(t, d, project.ID)
+	_ = addResolvedRpFixture(t, d, project.ID) // colliding row stays in the DB (24.15-08 regression shape)
+	reportID := project.ID                     // receiver reports key by the verified projectID, never the polymorphic row id
 	mux, cookieVal := receiverStatusMux(t)
 
 	content := []byte("download observable after handler return")
@@ -359,7 +362,7 @@ func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(projDir, "download.txt"), content, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	defer clearTransferComposite(resolvedRpID, "sync", "download", "")
+	defer clearTransferComposite(reportID, "sync", "download", "")
 
 	target := "/api/sync/file?project_id=" + strconv.FormatInt(project.ID, 10) + "&path=download.txt"
 	rec := doSyncReq(h, "GET", target, "", collabID, "")
@@ -371,18 +374,18 @@ func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
 	}
 
 	// Handler has returned; the report must still be observable.
-	st := receiverGetStatus(t, mux, cookieVal, "pull", resolvedRpID)
+	st := receiverGetStatus(t, mux, cookieVal, "pull", reportID)
 	if !st.Active || st.Direction != "download" || st.Bytes != int64(len(content)) {
 		t.Errorf("pull/status after download handler return = %+v, want active download bytes %d", st, len(content))
 	}
-	push := receiverGetStatus(t, mux, cookieVal, "push", resolvedRpID)
+	push := receiverGetStatus(t, mux, cookieVal, "push", reportID)
 	if push.Active {
 		t.Errorf("push/status active=%v for download entry, want false", push.Active)
 	}
 
 	// Backdate past the TTL: the same status must now read inactive.
 	transferMu.Lock()
-	key := transferCompositeKey(resolvedRpID, "sync", "download", "")
+	key := transferCompositeKey(reportID, "sync", "download", "")
 	entry, ok := transfers[key]
 	if !ok {
 		transferMu.Unlock()
@@ -392,7 +395,7 @@ func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
 	transfers[key] = entry
 	transferMu.Unlock()
 
-	st = receiverGetStatus(t, mux, cookieVal, "pull", resolvedRpID)
+	st = receiverGetStatus(t, mux, cookieVal, "pull", reportID)
 	if st.Active {
 		t.Errorf("pull/status active=%v after TTL backdate, want false (%+v)", st.Active, st)
 	}
@@ -495,5 +498,181 @@ func TestTransferExpiredEntryNeverActive(t *testing.T) {
 	}
 	if st := receiverGetStatus(t, mux, cookieVal, "pull", rpID); st.Active {
 		t.Errorf("pull/status active=%v for expired entry, want false (%+v)", st.Active, st)
+	}
+}
+
+// addCollidingRpFixture inserts a dummy remote row (so ids offset) plus ONE
+// colliding remote_projects row whose project_id equals the local
+// projectID but whose server_url is a different node. Returns the
+// colliding row's id, which must differ from projectID. 24.15-08: the
+// receiver must NOT key live reports under this row's id.
+func addCollidingRpFixture(t *testing.T, d *db.Database, projectID int64) int64 {
+	t.Helper()
+	if err := d.AddRemoteProject("http://127.0.0.1:1", "dummy", 999999, "/", "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.AddRemoteProject("http://127.0.0.1:2", "media-colision", projectID, "/", "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	rp, err := d.GetRemoteProjectByProjectID(projectID)
+	if err != nil || rp == nil {
+		t.Fatalf("GetRemoteProjectByProjectID(%d): rp=%v err=%v", projectID, rp, err)
+	}
+	if int64(rp.ID) == projectID {
+		t.Fatalf("fixture broken: colliding row id %d equals projectID %d", rp.ID, projectID)
+	}
+	return int64(rp.ID)
+}
+
+// TestTransferReceiverReportsUnderProjectIDNoRowCollision (24.15-08 Task 2,
+// Test 1): a slow-pipe multipart reception with NO remote row for the
+// seeded id beyond one colliding row (same project_id, different
+// server_url) must read ACTIVE under the seeded projectID during
+// reception and clear exact at completion — today the live report keys
+// under the colliding row id, so the seeded id reads inactive throughout.
+func TestTransferReceiverReportsUnderProjectIDNoRowCollision(t *testing.T) {
+	h, d, project, collabID := setupUploadFixture(t)
+	collidingID := addCollidingRpFixture(t, d, project.ID)
+	mux, cookieVal := receiverStatusMux(t)
+
+	content := bytes.Repeat([]byte("y"), 2000)
+	pr, pw := io.Pipe()
+	req := httptest.NewRequest("POST", "/api/sync/push", pr)
+	req.ContentLength = -1
+	rec := httptest.NewRecorder()
+	req = withUserID(req, collabID)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.ServeHTTP(rec, req)
+	}()
+	cleanupBlocked := func() {
+		_ = pw.CloseWithError(io.ErrUnexpectedEOF)
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+		}
+	}
+
+	mw := multipart.NewWriter(pw)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	if err := mw.WriteField("project_id", strconv.FormatInt(project.ID, 10)); err != nil {
+		cleanupBlocked()
+		t.Fatalf("write project_id: %v", err)
+	}
+	_ = mw.WriteField("instance_id", "inst-sender")
+	_ = mw.WriteField("instance_name", "PC-Collab")
+	opsJSON, _ := json.Marshal([]espsync.Op{{Type: "upload", Path: "clip.txt", Size: int64(len(content))}})
+	_ = mw.WriteField("ops", string(opsJSON))
+	manifest := espsync.Manifest{"clip.txt": {Hash: shaHex(content), Size: int64(len(content))}}
+	_ = mw.WriteField("manifest", manifest.Marshal())
+	part, err := mw.CreateFormFile("clip.txt", "clip.txt")
+	if err != nil {
+		cleanupBlocked()
+		t.Fatalf("create file part: %v", err)
+	}
+	if _, err := part.Write(content[:300]); err != nil {
+		cleanupBlocked()
+		t.Fatalf("write partial file content: %v", err)
+	}
+
+	// DURING reception (body still open): push/status under the SEEDED
+	// projectID must read active; under the colliding row id it must not.
+	deadline := time.Now().Add(10 * time.Second)
+	var during receiverStatus
+	for {
+		during = receiverGetStatus(t, mux, cookieVal, "push", project.ID)
+		if during.Active {
+			break
+		}
+		if time.Now().After(deadline) {
+			cleanupBlocked()
+			t.Fatalf("push/status under seeded projectID %d never read active during reception (colliding row %d)", project.ID, collidingID)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if during.Direction != "push" || during.Bytes <= 0 {
+		cleanupBlocked()
+		t.Fatalf("live push/status = %+v, want active push with sent > 0", during)
+	}
+	if st := receiverGetStatus(t, mux, cookieVal, "push", collidingID); st.Active {
+		cleanupBlocked()
+		t.Fatalf("push/status under colliding row id %d active (%+v), want inactive: report must key by projectID", collidingID, st)
+	}
+
+	if _, err := part.Write(content[300:]); err != nil {
+		cleanupBlocked()
+		t.Fatalf("write rest of file: %v", err)
+	}
+	if err := mw.Close(); err != nil {
+		cleanupBlocked()
+		t.Fatalf("close multipart: %v", err)
+	}
+	_ = pw.Close()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("handler did not finish after body completed")
+	}
+	if rec.Code != http.StatusOK {
+		t.Fatalf("push: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if st := receiverGetStatus(t, mux, cookieVal, "push", project.ID); st.Active {
+		t.Errorf("push/status active=%v after completion, want exact clear (%+v)", st.Active, st)
+	}
+}
+
+// TestTransferChunkReportsUnderProjectIDNoRowCollision (24.15-08 Task 2,
+// Test 2): chunked variant of the same fixture — a partial chunk reports
+// under the verified projectID, not under the colliding row id, and the
+// completing chunk clears exact under the projectID.
+func TestTransferChunkReportsUnderProjectIDNoRowCollision(t *testing.T) {
+	h, d, project, collabID := setupUploadFixture(t)
+	collidingID := addCollidingRpFixture(t, d, project.ID)
+	mux, cookieVal := receiverStatusMux(t)
+
+	content := bytes.Repeat([]byte("0123456789"), 100) // 1000 B
+	pid := strconv.FormatInt(project.ID, 10)
+	initBody := fmt.Sprintf(`{"project_id":%s,"path":"media/video.mp4","size":%d,"sha256":%q,"instance_id":"instA","instance_name":"PC-Collab"}`,
+		pid, len(content), shaHex(content))
+	rec := doSyncReq(h, "POST", "/api/sync/upload/init", initBody, collabID, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("init: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var init struct {
+		UploadID string `json:"upload_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &init); err != nil || init.UploadID == "" {
+		t.Fatalf("init payload: %s (%v)", rec.Body.String(), err)
+	}
+	defer clearTransferComposite(project.ID, "upload", "upload", init.UploadID)
+
+	sendChunk := func(offset int64, chunk []byte) *httptest.ResponseRecorder {
+		target := fmt.Sprintf("/api/sync/upload/chunk?upload_id=%s&offset=%d", init.UploadID, offset)
+		r := reqWithUser("PUT", target, "", collabID, "")
+		r.Body = io.NopCloser(bytes.NewReader(chunk))
+		r.Header.Set("X-Chunk-Sha256", shaHex(chunk))
+		wrec := httptest.NewRecorder()
+		h.ServeHTTP(wrec, r)
+		return wrec
+	}
+
+	if rec := sendChunk(0, content[:400]); rec.Code != http.StatusOK {
+		t.Fatalf("chunk1: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	st := receiverGetStatus(t, mux, cookieVal, "push", project.ID)
+	if !st.Active || st.Direction != "upload" || st.Bytes != 400 || st.Total != int64(len(content)) {
+		t.Errorf("push/status after partial chunk = %+v, want active upload 400/%d under projectID %d", st, len(content), project.ID)
+	}
+	if st := receiverGetStatus(t, mux, cookieVal, "push", collidingID); st.Active {
+		t.Errorf("push/status under colliding row id %d active (%+v), want inactive", collidingID, st)
+	}
+
+	if rec := sendChunk(400, content[400:]); rec.Code != http.StatusOK {
+		t.Fatalf("chunk2: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	st = receiverGetStatus(t, mux, cookieVal, "push", project.ID)
+	if st.Active {
+		t.Errorf("push/status active=%v after completing chunk, want exact clear under projectID (%+v)", st.Active, st)
 	}
 }

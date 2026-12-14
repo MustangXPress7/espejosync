@@ -188,7 +188,7 @@ func (h *BridgeHandler) handleBridgePush(w http.ResponseWriter, r *http.Request)
 	}
 	if bridgeBytes > 0 {
 		ReportTransferDetailed(
-			resolveTransferRpID(h.Database, projectID), "push", "http", bridgeBytes, bridgeBytes,
+			projectID, "push", "http", bridgeBytes, bridgeBytes,
 			"bridge", "push", project.Name, "", "", "",
 			"", "transfer", instanceID,
 			false, false, false,
@@ -751,7 +751,7 @@ func (h *BridgeHandler) handleBridgeForcePush(w http.ResponseWriter, r *http.Req
 	}
 	if forcePushBytes > 0 {
 		ReportTransferDetailed(
-			resolveTransferRpID(h.Database, projectID), "push", "http", forcePushBytes, forcePushBytes,
+			projectID, "push", "http", forcePushBytes, forcePushBytes,
 			"bridge", "push", project.Name, "", "", "",
 			"", "transfer", "",
 			false, false, false,

@@ -605,13 +605,13 @@ func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) 
 	received := sess.Received
 	uploadMu.Unlock()
 
-	// Report real bytes received for this chunk under the resolved rpID
-	// (never sess.ID as the key: the panel polls numeric rpIDs). The
+	// Report real bytes received for this chunk under the session's
+	// verified projectID (24.15-08; never sess.ID as the key). The
 	// session id rides in sessionID so every chunk updates the same
 	// composite key; intermediate chunks clear nothing, and only the
 	// chunk that completes the session clears that exact key.
 	if project != nil && received > 0 {
-		rpID := resolveTransferRpID(h.Database, sess.ProjectID)
+		rpID := sess.ProjectID
 		ReportTransferDetailed(
 			rpID, "upload", "http", received, sess.Size,
 			"upload", "upload", project.Name, "", "", "",
@@ -676,7 +676,7 @@ func (h *SyncHandler) handleUploadComplete(w http.ResponseWriter, r *http.Reques
 	// (staged as pending change; authority applies it at review).
 	if project, perr := h.projectForUpload(sess.ProjectID); perr == nil && project != nil {
 		ReportTransferDetailed(
-			resolveTransferRpID(h.Database, sess.ProjectID), "upload", "http", sess.Size, sess.Size,
+			sess.ProjectID, "upload", "http", sess.Size, sess.Size,
 			"upload", "upload", project.Name, "", "", "",
 			"", "transfer", sess.ID, false, false, false,
 		)

@@ -452,15 +452,16 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 	slog.Info("push pipeline", "stage", "handle_push_start", "user_id", userID)
 
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
-	// Live receiver reporting (24.15-04, G-24.15-2): wrap the body BEFORE
-	// parsing so progress is reported during reception under the resolved
-	// rpID, not once at the end under the local projectID. The sessionID
+	// Live receiver reporting (24.15-04, G-24.15-2; remapped 24.15-08):
+	// wrap the body BEFORE parsing so progress is reported during reception
+	// under the verified projectID (token or sniffed), the id the panel
+	// seed polls. The sessionID
 	// is captured here (receiver instance) so the live reports and the
 	// post-parse final report update the SAME composite key; the deferred
 	// exact clear runs only when the wrapper actually reported live —
 	// a sole post-completion final report is governed by the read TTL.
 	transferSessionID, _ := h.Database.GetOrCreateInstanceID()
-	progressBody := newReceiverProgressReader(r.Body, h.Database, GetTokenProject(r), r.ContentLength, transferSessionID)
+	progressBody := newReceiverProgressReader(r.Body, GetTokenProject(r), r.ContentLength, transferSessionID)
 	r.Body = progressBody
 	defer func() {
 		if progressBody.liveReported {
@@ -872,7 +873,7 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 	}
 	if pushBytes > 0 {
 		ReportTransferDetailed(
-			resolveTransferRpID(h.Database, projectID), "push", "http", pushBytes, pushBytes,
+			projectID, "push", "http", pushBytes, pushBytes,
 			"sync", "push", project.Name, "", "", "",
 			"", "transfer", transferSessionID,
 			false, false, false,
@@ -1492,7 +1493,7 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	}
 	if pullBytes > 0 {
 		ReportTransferDetailed(
-			resolveTransferRpID(h.Database, project.ID), "pull", "http", pullBytes, pullBytes,
+			project.ID, "pull", "http", pullBytes, pullBytes,
 			"sync", "pull", project.Name, "", "", "",
 			"", "transfer", "",
 			false, false, false,
@@ -1959,7 +1960,7 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	// Report real downloaded bytes only after streaming completes.
 	// real_ack=false: this serves an already-applied file, not a new apply.
 	ReportTransferDetailed(
-		resolveTransferRpID(h.Database, projectID), "download", "http", cw.written, info.Size(),
+		projectID, "download", "http", cw.written, info.Size(),
 		"sync", "download", project.Name, "", "", "",
 		"", "transfer", "",
 		false, false, false,
