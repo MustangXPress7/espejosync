@@ -1164,7 +1164,7 @@ func drainHostedDelete(database *db.Database, entry db.InboxEntry) bool {
 		return false
 	}
 
-	dataRoot, err := resolveDataRoot("", database, "")
+	dataRoot, err := ResolveDataRoot("", database, "")
 	if err != nil || strings.TrimSpace(dataRoot) == "" {
 		dataRoot = "./data"
 	}

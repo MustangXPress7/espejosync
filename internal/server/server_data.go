@@ -84,7 +84,7 @@ type serverCapacityInfo struct {
 // object in process (T-23.17.1-05): /api/server/capacity is operator-only and
 // must never be called with a collaborator's session.
 func resolveServerDataRoot(database *db.Database, storageRoot string) string {
-	root, err := resolveDataRoot("", database, "")
+	root, err := ResolveDataRoot("", database, "")
 	if err != nil || strings.TrimSpace(root) == "" {
 		root = ""
 	}

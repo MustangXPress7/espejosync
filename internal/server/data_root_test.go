@@ -3,16 +3,17 @@ package server
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
 	"espejosync/internal/db"
 )
 
-// TestDataRootDefaultBesideExe: no flag/setting → data_root is folder beside exe
-func TestDataRootDefaultBesideExe(t *testing.T) {
+// TestResolveDataRootBesideExe: no flag/setting → data_root is folder beside exe
+func TestResolveDataRootBesideExe(t *testing.T) {
 	exeDir := t.TempDir()
-	root, err := resolveDataRoot("", nil, exeDir)
+	root, err := ResolveDataRoot("", nil, exeDir)
 	if err != nil {
 		t.Fatalf("resolveDataRoot: %v", err)
 	}
@@ -21,10 +22,10 @@ func TestDataRootDefaultBesideExe(t *testing.T) {
 	}
 }
 
-// TestDataRootFromCLIFlag: --data-root X → all derived paths under X
-func TestDataRootFromCLIFlag(t *testing.T) {
+// TestResolveDataRootCLIFlag: --data-root X → all derived paths under X
+func TestResolveDataRootCLIFlag(t *testing.T) {
 	customRoot := filepath.Join(t.TempDir(), "custom-data")
-	root, err := resolveDataRoot(customRoot, nil, "")
+	root, err := ResolveDataRoot(customRoot, nil, "")
 	if err != nil {
 		t.Fatalf("resolveDataRoot: %v", err)
 	}
@@ -41,8 +42,8 @@ func TestDataRootFromCLIFlag(t *testing.T) {
 	}
 }
 
-// TestDataRootFromSettings: server_data_dir setting → used as data_root
-func TestDataRootFromSettings(t *testing.T) {
+// TestResolveDataRootSettings: server_data_dir setting → used as data_root
+func TestResolveDataRootSettings(t *testing.T) {
 	d := newTestDB(t)
 	t.Cleanup(func() { d.Close() })
 
@@ -51,7 +52,7 @@ func TestDataRootFromSettings(t *testing.T) {
 		t.Fatalf("SetSetting: %v", err)
 	}
 
-	root, err := resolveDataRoot("", d, "")
+	root, err := ResolveDataRoot("", d, "")
 	if err != nil {
 		t.Fatalf("resolveDataRoot: %v", err)
 	}
@@ -166,5 +167,118 @@ func TestAllDerivedPathsPassResolvePath(t *testing.T) {
 	expectedTemp := filepath.Join(dataRoot, "temp")
 	if tempDir != expectedTemp {
 		t.Fatalf("tempDir = %q, want %q", tempDir, expectedTemp)
+	}
+}
+
+// TestResolveDataRootInvocationStylesSameRoot pins G-24.15-4B: boot derives
+// exeDir once from os.Executable(), so the three invocation styles —
+// double-click/full path, ".\espejosync.exe" in console, bare name via PATH —
+// all hand the resolver the same absolute exeDir and must land on the same
+// root, never on a cwd-relative ./data.
+func TestResolveDataRootInvocationStylesSameRoot(t *testing.T) {
+	exeDir, err := filepath.Abs(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	styles := []string{".\\espejosync.exe", "espejosync.exe", filepath.Join(exeDir, "espejosync.exe")}
+	for _, style := range styles {
+		// Boot passes filepath.Dir(os.Executable()) for every style: the
+		// resolver sees the identical absolute exeDir each time.
+		root, err := ResolveDataRoot("", nil, exeDir)
+		if err != nil {
+			t.Fatalf("style %q: %v", style, err)
+		}
+		if root != exeDir {
+			t.Fatalf("style %q: root = %q, want exeDir %q", style, root, exeDir)
+		}
+	}
+}
+
+// TestResolveDataRootFromRealExeDirDB pins the settings source: server_data_dir
+// is read from the real database beside the exe (<exeDir>/database/
+// espejosync.db), the CLI flag still wins over it, and a DB without the
+// setting falls back to exeDir.
+func TestResolveDataRootFromRealExeDirDB(t *testing.T) {
+	exeDir := t.TempDir()
+	dbDir := filepath.Join(exeDir, "database")
+	if err := os.MkdirAll(dbDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	realDB, err := db.New(filepath.Join(dbDir, "espejosync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer realDB.Close()
+
+	root, err := ResolveDataRoot("", realDB, exeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != exeDir {
+		t.Fatalf("no setting: root = %q, want exeDir %q", root, exeDir)
+	}
+
+	custom := filepath.Join(t.TempDir(), "moved-data")
+	if err := realDB.SetSetting("server_data_dir", custom); err != nil {
+		t.Fatal(err)
+	}
+	root, err = ResolveDataRoot("", realDB, exeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != custom {
+		t.Fatalf("setting in real exeDir DB: root = %q, want %q", root, custom)
+	}
+
+	flagRoot := filepath.Join(t.TempDir(), "flag-data")
+	root, err = ResolveDataRoot(flagRoot, realDB, exeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != flagRoot {
+		t.Fatalf("CLI flag must win: root = %q, want %q", root, flagRoot)
+	}
+}
+
+// TestResolveDataRootBootSourcePin pins main()'s boot block itself: the data
+// root must come from os.Executable() via server.ResolveDataRoot, with no
+// os.Args[0] derivation, no settings read from a pre-resolution
+// db.New(config.Database.Path), and no cwd-relative "./data" fallback in the
+// boot resolution block.
+func TestResolveDataRootBootSourcePin(t *testing.T) {
+	_, thisFile, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("runtime.Caller failed")
+	}
+	mainPath := filepath.Join(filepath.Dir(thisFile), "..", "..", "main.go")
+	data, err := os.ReadFile(mainPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+
+	if !strings.Contains(src, "os.Executable()") {
+		t.Error("main.go boot does not derive exeDir from os.Executable()")
+	}
+	if !strings.Contains(src, "server.ResolveDataRoot") {
+		t.Error("main.go boot does not call server.ResolveDataRoot")
+	}
+	if strings.Contains(src, "os.Args[0]") {
+		t.Error("main.go still derives a path from os.Args[0]")
+	}
+
+	start := strings.Index(src, "// Resolve data_root")
+	if start < 0 {
+		start = strings.Index(src, "ResolveDataRoot")
+	}
+	end := strings.Index(src, "// Create all subdirectories")
+	if start < 0 || end < 0 || end <= start {
+		t.Fatalf("cannot bound boot block (start=%d end=%d)", start, end)
+	}
+	block := src[start:end]
+	for _, banned := range []string{"os.Args[0]", "db.New(config.Database.Path)", `"./data"`} {
+		if strings.Contains(block, banned) {
+			t.Errorf("boot block still contains %s", banned)
+		}
 	}
 }

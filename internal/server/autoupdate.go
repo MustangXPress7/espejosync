@@ -50,7 +50,7 @@ var dataRootFn = func() string {
 	if err == nil {
 		dir = filepath.Dir(exe)
 	}
-	root, _ := resolveDataRoot("", nil, dir)
+	root, _ := ResolveDataRoot("", nil, dir)
 	if strings.TrimSpace(root) == "" {
 		root = "./data"
 	}

@@ -1138,9 +1138,12 @@ func applyServerModePreset(database *db.Database, bridge *BridgeHandler, network
 	return true
 }
 
-// resolveDataRoot resolves the data root path using the priority:
+// ResolveDataRoot resolves the data root path using the priority:
 // CLI flag → settings KV server_data_dir → folder beside exe → ./data fallback.
-func resolveDataRoot(cliFlag string, db *db.Database, exeDir string) (string, error) {
+// Exported (24.15-10, G-24.15-4B) so main()'s boot resolves through this single
+// tested path with exeDir derived from os.Executable() instead of hand-rolling
+// an invocation-dependent resolution.
+func ResolveDataRoot(cliFlag string, db *db.Database, exeDir string) (string, error) {
 	if cliFlag != "" {
 		return cliFlag, nil
 	}
