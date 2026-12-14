@@ -272,7 +272,25 @@ export const transferStore = {
                 // A currently active attempt invalidates any stale POST
                 // `ok` / `error`; matching sync_* evidence wins over old results.
                 transferActionResults[key] = null;
-                this.state[id] = { ...activeStatus, active: true, sawActive: true, initial: false };
+                // 24.15-05 (G-24.15-3e): direction/phase come from THIS live
+                // report (the direction-specific status endpoint that just
+                // answered active), never from historical cached activity.
+                const liveDirection = activeStatus.direction
+                    || (activeStatus.phase === 'push' || activeStatus.phase === 'upload' ? 'push'
+                    : activeStatus.phase === 'pull' || activeStatus.phase === 'download' ? 'pull' : null);
+                const livePhase = activeStatus.phase === 'push' || activeStatus.phase === 'pull'
+                    ? activeStatus.phase
+                    : (liveDirection === 'push' || liveDirection === 'upload') ? 'push'
+                    : (liveDirection === 'pull' || liveDirection === 'download') ? 'pull'
+                    : (push.active ? 'push' : 'pull');
+                this.state[id] = {
+                    ...activeStatus,
+                    direction: liveDirection || (push.active ? 'push' : 'pull'),
+                    phase: livePhase,
+                    active: true,
+                    sawActive: true,
+                    initial: false,
+                };
                 if (
                     transferActivityLoaded.has(key) &&
                     hasCachedTransferConclusion(transferActivityCache[key] || [])
@@ -325,7 +343,13 @@ export const transferStore = {
                 resolved = { status: 'fallido', cause: transferFailureCause(this.state[id], actionResult) };
             }
             const currentPhase = this.state[id] && this.state[id].phase;
-            if (currentPhase !== 'push' && currentPhase !== 'pull') {
+            // 24.15-05 (G-24.15-3e): historical inference is legacy-only. It
+            // runs only when NO live report ever arrived for this id (no
+            // sawActive from a previous tick and no active status now);
+            // once a live report exists, its direction/phase is authoritative
+            // and cached failures of the other direction cannot flip the
+            // row to "bajando".
+            if (!prev.sawActive && !activeStatus && currentPhase !== 'push' && currentPhase !== 'pull') {
                 const inferredPhase = inferTransferPhaseFromActivity(transferActivityCache[key] || []);
                 if (inferredPhase) this.state[id] = { ...this.state[id], phase: inferredPhase };
             }

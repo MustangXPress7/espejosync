@@ -1792,4 +1792,55 @@ describe('24.15-05 tick post-refresh recompute (G-24.15-3b)', () => {
 	});
 });
 
+// 24.15-05 Task 2 (G-24.15-3e frontend): direction comes from the LIVE report,
+// never from historical activity inference, once a live report exists.
+describe('24.15-05 live direction beats historical activity (G-24.15-3e)', () => {
+	it('Test 1: live push tick paints subiendo despite cached sync_pull_failed; settle never flips phase to pull', async () => {
+		let pushCalls = 0;
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=11') {
+				pushCalls++;
+				return pushCalls === 1
+					? { ok: true, json: async () => ({ active: true, direction: 'push', bytes: 5, total: 10 }) }
+					: { ok: true, json: async () => ({ active: false }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=11') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) {
+				return { ok: true, json: async () => ({ activities: [{ action: 'sync_pull_failed', path: 'Proyecto G', project_id: 11, details: 'Descarga de cambios fallida: corte anterior.', created_at: T(1) }] }) };
+			}
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		ctx.store.state[11] = { active: true, phase: null, sawActive: false, startedAt: Date.now() - 120000 };
+
+		await ctx.store.tick();   // live push report (direction push, no phase in payload)
+		let rows = buildTransferRows(ctx.store.state, [{ id: 11, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		expect(rows.find(r => r.rpId === 11)?.direction).toBe('subiendo');
+
+		await ctx.store.tick();   // settle tick: cached pull failure is present
+		expect(ctx.store.state[11].phase).not.toBe('pull');
+		expect(ctx.store.state[11].phase).toBe('push');
+		rows = buildTransferRows(ctx.store.state, [{ id: 11, project_name: 'Proyecto G' }], {}, ctx.transferDismissed);
+		expect(rows.find(r => r.rpId === 11)?.direction).toBe('subiendo');
+		expect(rows.find(r => r.rpId === 11)?.phase).toBe('push');
+	});
+
+	it('Test 2: with phase null and never a live report, legacy activity inference still runs', async () => {
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=3') return { ok: true, json: async () => ({ active: false }) };
+			if (url === '/api/remote-projects/pull/status?id=3') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) {
+				return { ok: true, json: async () => ({ activities: [{ action: 'sync_pull_failed', path: 'Proyecto G', project_id: 3, details: 'Descarga de cambios fallida: corte anterior.', created_at: T(1) }] }) };
+			}
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		ctx.store.state[3] = { active: true, phase: null, sawActive: false, startedAt: Date.now() - 120000 };
+
+		await ctx.store.tick();
+
+		expect(ctx.store.state[3].phase).toBe('pull');
+	});
+});
+
 const STARTED_PULL = '2026-12-08T10:00:00Z';

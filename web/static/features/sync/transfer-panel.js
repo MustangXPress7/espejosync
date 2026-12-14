@@ -620,9 +620,15 @@ export function buildTransferRows(state, projects, activity, dismissedSet) {
         let phase = st.phase;
         if (!phase && dirRaw === 'upload') phase = PUSH_PHASE;
         else if (!phase && dirRaw === 'download') phase = PULL_PHASE;
+        // 24.15-05 (G-24.15-3e): an explicit direction (store key or
+        // st.direction, both folded into dirRaw above) wins over a residual
+        // st.phase from an earlier attempt; the phase only decides the
+        // direction when no explicit direction exists.
+        if (dirRaw === 'push' || dirRaw === 'upload') phase = PUSH_PHASE;
+        else if (dirRaw === 'pull' || dirRaw === 'download') phase = PULL_PHASE;
         let direction = 'neutral';
-        if (phase === PUSH_PHASE || dirRaw === 'push' || dirRaw === 'upload') direction = 'subiendo';
-        else if (phase === PULL_PHASE || dirRaw === 'pull' || dirRaw === 'download') direction = 'bajando';
+        if (phase === PUSH_PHASE) direction = 'subiendo';
+        else if (phase === PULL_PHASE) direction = 'bajando';
 
         const bytes = toFiniteNumber(st.bytes);
         const total = toFiniteNumber(st.total);

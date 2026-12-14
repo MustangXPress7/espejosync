@@ -891,3 +891,21 @@ describe('24.15-05 resolvedStatus is the single terminal source (G-24.15-3b)', (
 		expect(rows.some(r => r.status === 'fallido')).toBe(false);
 	});
 });
+
+// 24.15-05 Task 2 (G-24.15-3e frontend): explicit live direction wins over a
+// residual phase from an earlier attempt; historical activity never flips a
+// live upload into "bajando".
+describe('24.15-05 explicit direction beats residual phase (G-24.15-3e)', () => {
+	it('Test 3: st.direction push/upload gana sobre st.phase pull residual', () => {
+		for (const direction of ['push', 'upload']) {
+			const rows = buildTransferRows(
+				{ 1: makeStatus({ phase: 'pull', direction }) },
+				[{ id: 1, project_name: 'Proyecto A' }],
+				[],
+				new Set(),
+			);
+			expect(rows[0].direction).toBe('subiendo');
+			expect(rows[0].phase).toBe('push');
+		}
+	});
+});

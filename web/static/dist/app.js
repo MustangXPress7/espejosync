@@ -13472,9 +13472,11 @@ function buildTransferRows(state, projects, activity, dismissedSet) {
     let phase = st.phase;
     if (!phase && dirRaw === "upload") phase = PUSH_PHASE;
     else if (!phase && dirRaw === "download") phase = PULL_PHASE;
+    if (dirRaw === "push" || dirRaw === "upload") phase = PUSH_PHASE;
+    else if (dirRaw === "pull" || dirRaw === "download") phase = PULL_PHASE;
     let direction = "neutral";
-    if (phase === PUSH_PHASE || dirRaw === "push" || dirRaw === "upload") direction = "subiendo";
-    else if (phase === PULL_PHASE || dirRaw === "pull" || dirRaw === "download") direction = "bajando";
+    if (phase === PUSH_PHASE) direction = "subiendo";
+    else if (phase === PULL_PHASE) direction = "bajando";
     const bytes = toFiniteNumber(st.bytes);
     const total = toFiniteNumber(st.total);
     const pct = total > 0 ? Math.max(0, Math.min(100, Math.round(bytes * 100 / total))) : null;
@@ -13845,7 +13847,16 @@ var transferStore = {
       else if (pull.active) activeStatus = pull.status;
       if (activeStatus) {
         transferActionResults[key] = null;
-        this.state[id] = { ...activeStatus, active: true, sawActive: true, initial: false };
+        const liveDirection = activeStatus.direction || (activeStatus.phase === "push" || activeStatus.phase === "upload" ? "push" : activeStatus.phase === "pull" || activeStatus.phase === "download" ? "pull" : null);
+        const livePhase = activeStatus.phase === "push" || activeStatus.phase === "pull" ? activeStatus.phase : liveDirection === "push" || liveDirection === "upload" ? "push" : liveDirection === "pull" || liveDirection === "download" ? "pull" : push.active ? "push" : "pull";
+        this.state[id] = {
+          ...activeStatus,
+          direction: liveDirection || (push.active ? "push" : "pull"),
+          phase: livePhase,
+          active: true,
+          sawActive: true,
+          initial: false
+        };
         if (transferActivityLoaded.has(key) && hasCachedTransferConclusion(transferActivityCache[key] || [])) {
           await ensureTransferActivity(id, true);
         }
@@ -13878,7 +13889,7 @@ var transferStore = {
         resolved = { status: "fallido", cause: transferFailureCause(this.state[id], actionResult) };
       }
       const currentPhase = this.state[id] && this.state[id].phase;
-      if (currentPhase !== "push" && currentPhase !== "pull") {
+      if (!prev.sawActive && !activeStatus && currentPhase !== "push" && currentPhase !== "pull") {
         const inferredPhase = inferTransferPhaseFromActivity(transferActivityCache[key] || []);
         if (inferredPhase) this.state[id] = { ...this.state[id], phase: inferredPhase };
       }
