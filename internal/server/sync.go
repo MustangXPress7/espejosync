@@ -1579,6 +1579,17 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 		"collaborator_changes": collaboratorChanges,
 	})
 
+	// 24.15-11 (S1/Z5): the pull-served final report above was only a
+	// delivery marker at the real byte boundary — leaving it readable
+	// painted a static bytes==total "bajando" phantom on the custodian
+	// (and the pulling node) until the 5-minute TTL expired. Clear that
+	// exact composite key now that the response is delivered, mirroring
+	// the chunk-session final clear in upload.go. Live download reports
+	// (direction download, separate key) are untouched.
+	if pullBytes > 0 {
+		clearTransferComposite(project.ID, "sync", "pull", "")
+	}
+
 	// D-14/BL-01: a pull only serves content — it never releases the lock.
 	// locked_until_synced is an explicit owner decision and stays set until
 	// POST /api/projects/unlock, even after the collaborator has pulled. An
