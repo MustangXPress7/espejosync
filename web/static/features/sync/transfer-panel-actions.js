@@ -1113,6 +1113,22 @@ async function settleTransfer(id, phase, transferResult) {
         transferStore.state[id] = { ...transferStore.state[id], idle: true, resolvedStatus: 'completado' };
     }
 
+    // 24.15-11 (fix 5): the compound sibling rows materialized by tick()
+    // must settle with the same conclusion — settling only the anchor
+    // left them rendering the stale pre-settle status (neutral/error)
+    // beside a completado anchor. Mirrors the tick settle loop: clean
+    // success retires siblings, real failure marks them fallido while
+    // preserving each sibling's own idle flag.
+    for (const siblingKey of Object.keys(transferStore.state)) {
+        if (!siblingKey.startsWith(key + '|')) continue;
+        const sibling = transferStore.state[siblingKey];
+        if (!realFailure) {
+            transferStore.state[siblingKey] = { ...sibling, active: false, idle: true, resolvedStatus: 'completado' };
+        } else {
+            transferStore.state[siblingKey] = { ...sibling, active: false, resolvedStatus: 'fallido' };
+        }
+    }
+
     renderTransferPanelState(transferStore.state);
     transferStore.maybeStop();
 }

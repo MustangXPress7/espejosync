@@ -14500,6 +14500,15 @@ async function settleTransfer(id, phase, transferResult) {
   if (!realFailure) {
     transferStore.state[id] = { ...transferStore.state[id], idle: true, resolvedStatus: "completado" };
   }
+  for (const siblingKey of Object.keys(transferStore.state)) {
+    if (!siblingKey.startsWith(key + "|")) continue;
+    const sibling = transferStore.state[siblingKey];
+    if (!realFailure) {
+      transferStore.state[siblingKey] = { ...sibling, active: false, idle: true, resolvedStatus: "completado" };
+    } else {
+      transferStore.state[siblingKey] = { ...sibling, active: false, resolvedStatus: "fallido" };
+    }
+  }
   renderTransferPanelState(transferStore.state);
   transferStore.maybeStop();
 }

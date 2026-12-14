@@ -2253,6 +2253,25 @@ describe('24.15-11 FE-B/FE-D: colliding local/remote names both match activity',
 		expect(ctx.store.state[1]?.resolvedStatus).toBe('completado');
 	});
 
+	it('fix5: settleTransfer propagates the conclusion to compound sibling rows', async () => {
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url.startsWith('/api/activity')) {
+				return { ok: true, json: async () => ({ activities: [{ action: 'sync_push_received', path: 'Proyeyeye', created_at: new Date().toISOString() }] }) };
+			}
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedUatCtx(apiRaw, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }]);
+		ctx.store.state[1] = { active: true, phase: 'push', sawActive: true, startedAt: Date.now() - 5000, bytes: 400, total: 1000 };
+		ctx.store.state['1|sync|push|'] = { active: true, phase: 'push', direction: 'push', source: 'sync', sawActive: true, startedAt: Date.now() - 5000, bytes: 400, total: 1000 };
+
+		await ctx.settleTransfer(1, 'push', { ok: true });
+
+		const sibling = ctx.store.state['1|sync|push|'] as Record<string, unknown> | undefined;
+		expect(sibling?.active).toBe(false);
+		expect(sibling?.idle).toBe(true);
+		expect(sibling?.resolvedStatus).toBe('completado');
+	});
+
 });
 
 // 24.15-11 S3 (servidofeo shape): custodian DB has NO projects row, the
