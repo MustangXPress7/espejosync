@@ -1913,7 +1913,15 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 	// The authority stores them and returns them on every later collaborator
 	// join, so Basic Auth succeeds against the custodio (E2E paso 11).
 	hostedUser, hostedPass := "", ""
-	if IsServerMode(h.database) && !isContactRequest {
+	// 24.15-09 (G-24.15-4C): emit the hosted pair whenever this accept is
+	// going to complete the hosting queue below (same admission as the
+	// remote row), NOT only in server mode. The old IsServerMode gate
+	// diverged from that queue: a manual accept with server_mode=0 hosted
+	// the project but sent an empty pair, the owner-side settings write
+	// never fired, and "En servidor" stayed off forever. Either the accept
+	// hosts and emits, or it does not host — no third "hosted, unannounced"
+	// state. Contact requests carry no project and stay excluded.
+	if !isContactRequest {
 		hostedUser, hostedPass, err = ensureHostedSyncCredentials(h.database, share.ProjectID)
 		if err != nil {
 			slog.Warn("network/shares/accept: failed to prepare hosted credentials", "error", err)

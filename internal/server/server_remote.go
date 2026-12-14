@@ -1033,6 +1033,21 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 			// can write; the auto-created own-register tracking row can
 			// never produce it. The credential values never serialize.
 			HostedConfirmed bool `json:"hosted_confirmed"`
+			// 24.15-09 (G-24.15-4C sub-cause): additive boolean — whether
+			// this row is the owner's own-register tracking row. Backend
+			// computed because the JS discriminator (empty local_path)
+			// breaks on the same-node shape: handleAcceptShare writes the
+			// accept folder (this node's OWN workspace) into local_path
+			// (network_readiness.go UpdateRemoteProjectLocalPath), so the
+			// row carries a non-empty local_path yet is still the owner's
+			// tracking row. True when server_url is set, project is not
+			// revoked, and either local_path is empty OR it equals the
+			// local project's own storage_path (same node). A genuinely
+			// joined collaborator row (local_path = another node's
+			// workspace, never equal to the colliding local project's
+			// storage_path) stays false. hosted_confirmed remains the
+			// separate, stricter signal for the toggle.
+			OwnRegister bool `json:"own_register"`
 		}
 		views := make([]remoteProjectView, 0, len(projects))
 		for _, p := range projects {
@@ -1050,7 +1065,15 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 			hostedUser, _ := s.database.GetSetting(hostedSyncUserKey(p.ProjectID))
 			hostedPass, _ := s.database.GetSetting(hostedSyncPassKey(p.ProjectID))
 			hostedConfirmed := hostedUser != "" && hostedPass != ""
-			views = append(views, remoteProjectView{RemoteProject: p, HasFiles: hasFiles, HostedConfirmed: hostedConfirmed})
+			ownRegister := false
+			if strings.TrimSpace(p.ServerURL) != "" && p.ProjectID != 0 && p.RevokedAt == nil {
+				if strings.TrimSpace(p.LocalPath) == "" {
+					ownRegister = true
+				} else if lp, err := s.database.GetProject(p.ProjectID); err == nil && lp != nil && lp.StoragePath != "" {
+					ownRegister = strings.EqualFold(filepath.Clean(p.LocalPath), filepath.Clean(lp.StoragePath))
+				}
+			}
+			views = append(views, remoteProjectView{RemoteProject: p, HasFiles: hasFiles, HostedConfirmed: hostedConfirmed, OwnRegister: ownRegister})
 		}
 		json.NewEncoder(w).Encode(views)
 	case "POST":

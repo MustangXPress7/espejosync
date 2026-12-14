@@ -160,6 +160,32 @@ describe('24.11-03 updateProjectServerToggle (hosted / locked / no-server states
         expect(btn.classList.contains('dash-host-server')).toBe(false);
     });
 
+    // 24.15-09 (G-24.15-4C sub-cause, 13/12+14/12 evidence): same-node
+    // accept writes the node's OWN workspace into local_path
+    // (...\\TEST\\proyeserverrr). The backend marks own_register=true for
+    // that exact shape; with hosted_confirmed the toggle must light even
+    // though local_path is NON-empty. Test 1 above (joined row, no
+    // own_register, foreign local_path) stays OFF.
+    it('24.15-09: own-register row with own-workspace local_path + own_register + hosted_confirmed paints "En servidor"', async () => {
+        const state = makeState();
+        const deps = makeDeps(state, {
+            api: vi.fn(async (url: string) => {
+                if (url === '/api/remote-projects') {
+                    return jsonOk([{ project_id: 7, server_url: SERVER_URL, local_path: 'C:\\Users\\User\\Desktop\\TEST\\proyeserverrr', own_register: true, revoked_at: null, hosted_confirmed: true }]);
+                }
+                if (url === '/api/contacts/') return jsonOk([serverContact]);
+                return jsonOk({});
+            }),
+        });
+
+        await updateProjectServerToggle('project-7', 7, deps);
+
+        const btn = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
+        const label = document.getElementById('pd-send-server-label-project-7') as HTMLElement;
+        expect(label.textContent).toBe('En servidor');
+        expect(btn.classList.contains('dash-host-server')).toBe(true);
+    });
+
     it('24.15-06 Test 2: own-register row (no local_path) + hosted_confirmed paints "En servidor" and revokes', async () => {
         const state = makeState();
         const deps = makeDeps(state, {

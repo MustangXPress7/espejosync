@@ -10143,7 +10143,10 @@ function isOwnedByMe(project) {
   return owner != null && mine != null && owner === mine;
 }
 function isOwnRegisterRemoteProject(rp) {
-  return !!rp && !rp.local_path && !!rp.server_url && !rp.revoked_at;
+  if (!rp) return false;
+  if (rp.own_register === true) return !!rp.server_url && !rp.revoked_at;
+  if (rp.own_register === false) return false;
+  return !rp.local_path && !!rp.server_url && !rp.revoked_at;
 }
 function isConfirmedHostedRemoteProject(rp) {
   return isOwnRegisterRemoteProject(rp) && rp.hosted_confirmed === true;

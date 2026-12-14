@@ -876,6 +876,29 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 		}
 	}
 
+	// 24.15-09 (G-24.15-4C): reconciliation for accepts that completed
+	// hosting without a live callback (authority offline at accept, or
+	// manual accept before the emission-gate fix). The pull response
+	// already carries the pair the custodian issued at host time —
+	// persist it into THIS node's hosted settings keys so
+	// hosted_confirmed lights on the next remote-projects read, with no
+	// new credential minted (INV-01/10) and no callback required.
+	// Independent of the row-credential refresh above: a row can already
+	// carry the pair while the settings keys were never written.
+	if out.WriteUsername != "" && out.WritePassword != "" && c.Database != nil && rp.ProjectID != 0 {
+		curUser, _ := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
+		curPass, _ := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
+		if curUser != out.WriteUsername || curPass != out.WritePassword {
+			if err := c.Database.SetSetting(hostedSyncUserKey(rp.ProjectID), out.WriteUsername); err != nil {
+				slog.Warn("sync/pull: failed to persist hosted settings user", "rp_id", rp.ID, "error", err)
+			} else if err := c.Database.SetSetting(hostedSyncPassKey(rp.ProjectID), out.WritePassword); err != nil {
+				slog.Warn("sync/pull: failed to persist hosted settings pass", "rp_id", rp.ID, "error", err)
+			} else {
+				slog.Info("sync/pull: hosted_confirmed reconciled into settings", "rp_id", rp.ID, "project_id", rp.ProjectID)
+			}
+		}
+	}
+
 	// 23.18 (D-07): the custodian serves parked authority-signed rows in this
 	// same pull. Import them into our pending panel with the single parking
 	// writer; idempotent by signed token, best-effort like the rest of the

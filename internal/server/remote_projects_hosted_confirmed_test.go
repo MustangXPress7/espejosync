@@ -87,6 +87,93 @@ func hostedConfirmedFixture(t *testing.T) hostedConfirmedFixtureT {
 	return f
 }
 
+// TestRemoteProjectsOwnRegisterOwnerWorkspaceShape pins the 24.15-09 4C
+// sub-cause: on the owner/custodian same node, handleAcceptShare writes the
+// accept folder into the remote row's local_path (the node's OWN workspace
+// for that project). That row must still compute own_register=true (with
+// hosted_confirmed from the settings pair), while a genuinely joined
+// collaborator row — local_path = a DIFFERENT node's workspace, never equal
+// to the colliding local project's storage_path — stays own_register=false.
+func TestRemoteProjectsOwnRegisterOwnerWorkspaceShape(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	oper, err := d.CreateUser("oper", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("operator_user_id", fmt.Sprintf("%d", oper.ID)); err != nil {
+		t.Fatal(err)
+	}
+	ownDir := filepath.Join(t.TempDir(), "proyeserverrr")
+	if err := os.MkdirAll(ownDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ownProj, err := d.CreateProject("proyeserverrr", "", ownDir, oper.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	joinedDir := filepath.Join(t.TempDir(), "PROYECTO")
+	if err := os.MkdirAll(joinedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	joinedProj, err := d.CreateProject("Proyeyeye", "", filepath.Join(t.TempDir(), "otra-cosa"), oper.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Owner same-node row: local_path == own project storage_path.
+	if err := d.AddRemoteProject("http://custodio:9595", "proyeserverrr", ownProj.ID, "/", "rw", "hosted_1", "pass", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	own_rp, err := d.GetRemoteProjectByProjectID(ownProj.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateRemoteProjectLocalPath(int64(own_rp.ID), ownDir); err != nil {
+		t.Fatal(err)
+	}
+	// Joined collaborator row: local_path is the other node's workspace.
+	if err := d.AddRemoteProject("http://192.168.1.34:9595", "Proyeyeye", joinedProj.ID, "/", "rw", "collab_1_x", "pass", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	joined_rp, err := d.GetRemoteProjectByProjectID(joinedProj.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateRemoteProjectLocalPath(int64(joined_rp.ID), joinedDir); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []int64{ownProj.ID, joinedProj.ID} {
+		_ = d.SetSetting(hostedSyncUserKey(pid), "hosted-user")
+		_ = d.SetSetting(hostedSyncPassKey(pid), "hosted-pass")
+	}
+
+	s := &Server{database: d}
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjects(rec, reqWithUser("GET", "/api/remote-projects", "", oper.ID, ""))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var rows []struct {
+		ProjectID       int64 `json:"project_id"`
+		HostedConfirmed bool  `json:"hosted_confirmed"`
+		OwnRegister     bool  `json:"own_register"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	byID := map[int64]struct{ conf, own bool }{}
+	for _, r := range rows {
+		byID[r.ProjectID] = struct{ conf, own bool }{r.HostedConfirmed, r.OwnRegister}
+	}
+	if got := byID[ownProj.ID]; !got.conf || !got.own {
+		t.Errorf("owner workspace row: hosted_confirmed=%v own_register=%v, want true/true", got.conf, got.own)
+	}
+	if got := byID[joinedProj.ID]; got.own {
+		t.Errorf("joined collaborator row: own_register=true, want false (other-node workspace must never light the toggle)")
+	}
+}
+
 func (f hostedConfirmedFixtureT) get(t *testing.T) (map[int64]bool, string) {
 	t.Helper()
 	rec := httptest.NewRecorder()

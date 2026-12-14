@@ -173,8 +173,23 @@ export function isOwnedByMe(project) {
 // appears on fresh joined rows) and never the bare project_id integer (which
 // collides across nodes) — is the discriminator. Single home: the dashboard
 // filter and the server-share hosting checks all consume this predicate.
+//
+// 24.15-09 (G-24.15-4C sub-cause): 13/12 + 14/12 evidence — on the
+// owner/custodian same node, handleAcceptShare writes the accept folder
+// (this node's OWN workspace: ...\TEST\proyeserverrr / proyecserver) into
+// the row's local_path, so the legacy empty-local_path shape never fires
+// there and the toggle stayed off despite hosted credentials being
+// present. The backend now computes own_register authoritatively
+// (server_url + not revoked + local_path empty OR equal to the local
+// project's own storage_path); trust it when present. A joined row from
+// another node carries own_register=false/absent with a foreign
+// local_path and still never lights the toggle. The legacy shape remains
+// the fallback for payloads without the field (unit fixtures, caches).
 export function isOwnRegisterRemoteProject(rp) {
-    return !!rp && !rp.local_path && !!rp.server_url && !rp.revoked_at;
+    if (!rp) return false;
+    if (rp.own_register === true) return !!rp.server_url && !rp.revoked_at;
+    if (rp.own_register === false) return false;
+    return !rp.local_path && !!rp.server_url && !rp.revoked_at;
 }
 
 // 24.15-06 (G-24.15-3c): confirmed hosting needs, on top of the own-register
