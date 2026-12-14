@@ -343,6 +343,49 @@ func remoteApprovedMemberForCaller(d *db.Database, projectID, userID int64, r *h
 	return false
 }
 
+// isPullProjectOwner is the single owner predicate for handlePull
+// (24.15-09, G-24.15-4E): a caller is the project owner when either the
+// local project matches (project.OwnerID == userID, the 24.15-07 path) OR
+// the project is hosted/synthetic and the caller resolves to the bound
+// owner DID (GetHostedProjectOwnerDID) through a candidate DID
+// (callerRemoteMemberDIDs, incl. the token audience) backed by an approved
+// remote owner member row. Fail-closed: without a bound DID or without the
+// approved owner row, hosted never resolves an owner, so member_added is
+// never served to a collaborator, to the subject it describes, or to a
+// hosted non-owner user.
+func isPullProjectOwner(d *db.Database, project *db.Project, hosted bool, userID int64, r *http.Request) bool {
+	if d == nil || project == nil || project.ID <= 0 {
+		return false
+	}
+	if project.OwnerID > 0 && userID > 0 && userID == project.OwnerID {
+		return true
+	}
+	if !hosted {
+		return false
+	}
+	boundDID, err := d.GetHostedProjectOwnerDID(project.ID)
+	if err != nil || strings.TrimSpace(boundDID) == "" {
+		return false
+	}
+	bound := normalizeInviteDID(boundDID)
+	var member *db.ProjectMember
+	if userID > 0 {
+		if m, mErr := d.GetProjectMember(project.ID, userID); mErr == nil {
+			member = m
+		}
+	}
+	for _, candidate := range callerRemoteMemberDIDs(d, project.ID, userID, r, member) {
+		if !strings.EqualFold(normalizeInviteDID(candidate), bound) {
+			continue
+		}
+		m, mErr := d.GetRemoteProjectMember(project.ID, candidate)
+		if mErr == nil && m != nil && m.Status == "approved" && strings.EqualFold(strings.TrimSpace(m.Role), "owner") {
+			return true
+		}
+	}
+	return false
+}
+
 func callerRemoteMemberDIDs(d *db.Database, projectID, userID int64, r *http.Request, member *db.ProjectMember) []string {
 	var candidates []string
 	seen := make(map[string]bool)
@@ -1397,8 +1440,9 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 			// delivery 5), never to the member it describes. Serving it to
 			// every project puller leaked "Se ha unido un miembro" into the
 			// new collaborator's own queue. Only the owner's pull receives it;
-			// hosted/synthetic projects have no local OwnerID, so none is served.
-			if e.Kind == "member_added" && !(project.OwnerID > 0 && userID == project.OwnerID) {
+			// the single isPullProjectOwner resolver also covers hosted
+			// synthetic projects (OwnerID=0) via the bound owner DID.
+			if e.Kind == "member_added" && !isPullProjectOwner(h.Database, project, hosted, userID, r) {
 				continue
 			}
 			if e.ProjectID == req.ProjectID {
@@ -1453,7 +1497,7 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	// is the grant. Mark delivered rows so they are not re-sent on later pulls.
 	var collaboratorChanges []map[string]interface{}
 	if hosted {
-		isOwner := h.Database.IsProjectOwner(project.ID, userID)
+		isOwner := isPullProjectOwner(h.Database, project, hosted, userID, r)
 		tokenScoped := GetTokenProject(r) == project.ID
 		if isOwner || tokenScoped {
 			pending, perr := h.Database.GetPendingChanges(project.ID)
