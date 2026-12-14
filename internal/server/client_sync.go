@@ -69,15 +69,29 @@ func (c *SyncClient) setReadAuth(req *http.Request, rp *db.RemoteProject) {
 	// usable pair, fall back to the hosted pair persisted in THIS node's
 	// settings at host/accept time. The token above still wins, and a
 	// complete row pair is never overridden.
-	if (rp.Username == "" || rp.Password == "") && c.Database != nil && rp.ProjectID != 0 {
-		user, uerr := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
-		pass, perr := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
-		if uerr == nil && perr == nil && strings.TrimSpace(user) != "" && strings.TrimSpace(pass) != "" {
+	if (rp.Username == "" || rp.Password == "") {
+		if user, pass, ok := c.hostedSettingsPair(rp); ok {
 			req.SetBasicAuth(user, pass)
 			return
 		}
 	}
 	req.SetBasicAuth(rp.Username, rp.Password)
+}
+
+// hostedSettingsPair returns the custodian-issued hosted pair persisted in
+// THIS node's settings at host/accept time (24.15-09), when complete. It is
+// the same stored fallback setReadAuth replays for incomplete row pairs;
+// the 401 recovery below consults it before refusing to drop a dead token.
+func (c *SyncClient) hostedSettingsPair(rp *db.RemoteProject) (string, string, bool) {
+	if c == nil || c.Database == nil || rp == nil || rp.ProjectID == 0 {
+		return "", "", false
+	}
+	user, uerr := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
+	pass, perr := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
+	if uerr == nil && perr == nil && strings.TrimSpace(user) != "" && strings.TrimSpace(pass) != "" {
+		return user, pass, true
+	}
+	return "", "", false
 }
 
 // isOwnRegisterShape reports whether rp is the OWNER's own-register
@@ -130,8 +144,9 @@ func rulesFingerprintKey(rp *db.RemoteProject) string {
 }
 
 // clearRejectedReadToken drops an invite token the custodian just rejected
-// with 401. The row keeps its sync credentials, so the very next read falls
-// back to Basic Auth instead of replaying an expired token forever. It is a
+// with 401. The row keeps its sync credentials — or, for token-only rows,
+// this node's hosted settings pair — so the very next read falls back to
+// Basic Auth instead of replaying an expired token forever. It is a
 // transport-level repair only: no membership, grant or approval is changed
 // (INV-01/10).
 func (c *SyncClient) clearRejectedReadToken(rp *db.RemoteProject) bool {
@@ -143,10 +158,16 @@ func (c *SyncClient) clearRejectedReadToken(rp *db.RemoteProject) bool {
 	// no Basic Auth pair; clearing it there leaves the share unable to
 	// authenticate at all, so its last_seen_at stops advancing and the UI
 	// shows "Sin señal" forever. Keep the token and surface the 401 honestly.
+	// 24.15-13 (S5): the hosted settings pair counts as a fallback that can
+	// take over — setReadAuth already replays it for incomplete row pairs,
+	// so refusing to clear here wedged token-only rows forever after the
+	// first token invalidation even though a usable stored pair existed.
 	if strings.TrimSpace(rp.Username) == "" || strings.TrimSpace(rp.Password) == "" {
-		slog.Warn("sync/pull: rejected invite token kept because no sync credentials can take over",
-			"rp_id", rp.ID)
-		return false
+		if _, _, hasSettings := c.hostedSettingsPair(rp); !hasSettings {
+			slog.Warn("sync/pull: rejected invite token kept because no sync credentials can take over",
+				"rp_id", rp.ID)
+			return false
+		}
 	}
 	token, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID))
 	if err != nil || strings.TrimSpace(token) == "" {
@@ -158,6 +179,48 @@ func (c *SyncClient) clearRejectedReadToken(rp *db.RemoteProject) bool {
 	}
 	slog.Warn("sync/pull: stored invite token rejected; falling back to sync credentials", "rp_id", rp.ID)
 	return true
+}
+
+// adoptHostedSettingsPair replaces a complete row pair the custodian just
+// rejected (401) with the hosted pair persisted in this node's settings at
+// host/accept time. It fires only after a real 401 and only when the stored
+// settings pair differs; the retry is still authenticated by the custodian,
+// so a wrong settings pair simply 401s again (INV-12/13: no credential is
+// invented here, only the already-stored copy is replayed).
+func (c *SyncClient) adoptHostedSettingsPair(rp *db.RemoteProject) bool {
+	if c == nil || c.Database == nil || rp == nil {
+		return false
+	}
+	if strings.TrimSpace(rp.Username) == "" || strings.TrimSpace(rp.Password) == "" {
+		// Incomplete row pair: setReadAuth already falls back to the
+		// settings pair, so a 401 against it cannot be healed by adopting.
+		return false
+	}
+	user, pass, ok := c.hostedSettingsPair(rp)
+	if !ok || (user == rp.Username && pass == rp.Password) {
+		return false
+	}
+	if err := c.Database.SetRemoteProjectCredentials(int64(rp.ID), user, pass); err != nil {
+		slog.Warn("sync/auth: failed to persist hosted settings credentials after 401", "rp_id", rp.ID, "error", err)
+		return false
+	}
+	rp.Username = user
+	rp.Password = pass
+	c.ResetBridgeAuth(int64(rp.ID))
+	slog.Warn("sync/auth: stored credentials rejected; falling back to hosted settings credentials", "rp_id", rp.ID)
+	return true
+}
+
+// recoverRejectedAuthAfter401 advances the stored-credential fallback chain
+// by one step after a 401 and reports whether a retry is worthwhile: first
+// drop a rejected invite token when a fallback pair exists (row pair or
+// hosted settings pair), then adopt the settings pair over a rejected row
+// pair. Callers bound the attempts; this helper never claims success itself.
+func (c *SyncClient) recoverRejectedAuthAfter401(rp *db.RemoteProject) bool {
+	if c.clearRejectedReadToken(rp) {
+		return true
+	}
+	return c.adoptHostedSettingsPair(rp)
 }
 
 // PushChanges computes the delta between the collaborator's local folder and
@@ -362,6 +425,22 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		if err != nil {
 			slog.Info("push pipeline", "stage", "push_http_request_end", "rp_id", rp.ID, "project_id", rp.ProjectID, "duration_ms", time.Since(startTotal).Milliseconds(), "error", err)
 			return sentCount, err
+		}
+		// 24.15-13 (S5): push shares pull's token-first auth (setReadAuth in
+		// reqFactory), so it shares the bounded 401 recovery too — drop a
+		// rejected token or adopt the hosted settings pair and retry —
+		// instead of wedging on the first invalidation forever.
+		for attempt := 0; resp.StatusCode == http.StatusUnauthorized && attempt < 2; attempt++ {
+			if !c.recoverRejectedAuthAfter401(rp) {
+				break
+			}
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			resp, err = DoWithRetry(context.Background(), clientFactory(rp, true), reqFactory, DefaultRetryConfig())
+			if err != nil {
+				slog.Info("push pipeline", "stage", "push_http_request_end", "rp_id", rp.ID, "project_id", rp.ProjectID, "duration_ms", time.Since(startTotal).Milliseconds(), "error", err)
+				return sentCount, err
+			}
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
@@ -803,28 +882,34 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 		return req, nil
 	}
 
-	resp, err := DoWithRetry(context.Background(), client, reqFactory, DefaultRetryConfig())
-	if err != nil && rp.TailcatAddr != "" {
-		// Dial/connect failure with Tailcat fallback available: retry
-		// through the tunnel instead of the dead LAN address.
-		tunnelClient := c.tunnelClientFor(rp, false)
-		resp, err = DoWithRetry(context.Background(), tunnelClient, reqFactory, DefaultRetryConfig())
+	doPull := func() (*http.Response, error) {
+		r, err := DoWithRetry(context.Background(), client, reqFactory, DefaultRetryConfig())
+		if err != nil && rp.TailcatAddr != "" {
+			// Dial/connect failure with Tailcat fallback available: retry
+			// through the tunnel instead of the dead LAN address.
+			tunnelClient := c.tunnelClientFor(rp, false)
+			r, err = DoWithRetry(context.Background(), tunnelClient, reqFactory, DefaultRetryConfig())
+		}
+		return r, err
 	}
+	resp, err := doPull()
 	if err != nil {
 		return 0, err
 	}
 	// A stored invite token can expire or be superseded by a fresh join while
 	// the authority is asleep. Retrying it forever produced the 401 loop the
-	// owner saw ("token de invitación inválido o caducado"). One recovery:
-	// drop the stale token and let setReadAuth fall back to the sync
-	// credentials already stored on the row (INV-12 — no success is claimed).
-	if resp.StatusCode == http.StatusUnauthorized && c.clearRejectedReadToken(rp) {
-		resp.Body.Close()
-		resp, err = DoWithRetry(context.Background(), client, reqFactory, DefaultRetryConfig())
-		if err != nil && rp.TailcatAddr != "" {
-			tunnelClient := c.tunnelClientFor(rp, false)
-			resp, err = DoWithRetry(context.Background(), tunnelClient, reqFactory, DefaultRetryConfig())
+	// owner saw ("token de invitación inválido o caducado"). Recovery, at most
+	// two steps and never claiming success itself (INV-12/13): drop the stale
+	// token when a fallback pair exists (row pair or hosted settings pair) so
+	// setReadAuth falls back to Basic Auth, then adopt the hosted settings
+	// pair over a complete-but-stale row pair the custodian just rejected
+	// ("invalid credentials" forever, 24.15-13 S5).
+	for attempt := 0; resp.StatusCode == http.StatusUnauthorized && attempt < 2; attempt++ {
+		if !c.recoverRejectedAuthAfter401(rp) {
+			break
 		}
+		resp.Body.Close()
+		resp, err = doPull()
 		if err != nil {
 			return 0, err
 		}
