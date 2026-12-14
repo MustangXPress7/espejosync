@@ -397,3 +397,103 @@ func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
 		t.Errorf("pull/status active=%v after TTL backdate, want false (%+v)", st.Active, st)
 	}
 }
+
+// TestTransferPullFirstPushStatusMuxAuth (24.15-04 Task 3, G-24.15-3e):
+// mux+auth regression through the real route table — a pull reported
+// FIRST for an rpID must not make push/status return pull/download
+// bytes (active:false for push), a later push report reads as push
+// without displacing the pull, exact clear of the push leaves the pull
+// intact, and the endpoints stay behind the gate cookie.
+func TestTransferPullFirstPushStatusMuxAuth(t *testing.T) {
+	mux, cookieVal := receiverStatusMux(t)
+	const rpID = 910501
+
+	// No cookie: the gate must reject before any status is served.
+	req := httptest.NewRequest("GET", fmt.Sprintf("/api/remote-projects/push/status?id=%d", rpID), nil)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("push/status without gate cookie: got %d, want 401", rec.Code)
+	}
+
+	// Pull reported first.
+	ReportTransferDetailed(rpID, "pull", "http", 700, 900, "sync", "pull", "media", "", "", "", "", "transfer", "sess-pull-3", false, false, false)
+	defer clearTransferComposite(rpID, "sync", "pull", "sess-pull-3")
+
+	push := receiverGetStatus(t, mux, cookieVal, "push", rpID)
+	if push.Active {
+		t.Errorf("push/status active=%v (%+v) with only a pull entry, want false", push.Active, push)
+	}
+	pull := receiverGetStatus(t, mux, cookieVal, "pull", rpID)
+	if !pull.Active || pull.Direction != "pull" || pull.Bytes != 700 {
+		t.Errorf("pull/status = %+v, want active pull bytes 700", pull)
+	}
+
+	// Later push report: reads as push, pull remains.
+	ReportTransferDetailed(rpID, "push", "http", 300, 900, "sync", "push", "media", "", "", "", "", "transfer", "sess-push-3", false, false, false)
+	push = receiverGetStatus(t, mux, cookieVal, "push", rpID)
+	if !push.Active || push.Direction != "push" || push.Phase != "push" || push.Bytes != 300 {
+		t.Errorf("push/status = %+v after push report, want active push bytes 300", push)
+	}
+	pull = receiverGetStatus(t, mux, cookieVal, "pull", rpID)
+	if !pull.Active || pull.Direction != "pull" || pull.Bytes != 700 {
+		t.Errorf("pull/status = %+v after push report, want pull intact bytes 700", pull)
+	}
+
+	// Exact clear of the push leaves the pull untouched.
+	clearTransferComposite(rpID, "sync", "push", "sess-push-3")
+	push = receiverGetStatus(t, mux, cookieVal, "push", rpID)
+	if push.Active {
+		t.Errorf("push/status active=%v after exact push clear, want false", push.Active)
+	}
+	pull = receiverGetStatus(t, mux, cookieVal, "pull", rpID)
+	if !pull.Active || pull.Direction != "pull" || pull.Bytes != 700 {
+		t.Errorf("pull/status = %+v after push clear, want intact pull bytes 700", pull)
+	}
+}
+
+// TestTransferExpiredEntryNeverActive (24.15-04 Task 3, G-24.15-3d):
+// entries whose UpdatedAt is older than the 5-minute read TTL never
+// read active on either status endpoint, in either direction.
+func TestTransferExpiredEntryNeverActive(t *testing.T) {
+	mux, cookieVal := receiverStatusMux(t)
+	const rpID = 910502
+
+	ReportTransferDetailed(rpID, "push", "http", 10, 20, "sync", "push", "media", "", "", "", "", "transfer", "sess-push-ttl", false, false, false)
+	ReportTransferDetailed(rpID, "pull", "http", 30, 40, "sync", "pull", "media", "", "", "", "", "transfer", "sess-pull-ttl", false, false, false)
+	defer func() {
+		clearTransferComposite(rpID, "sync", "push", "sess-push-ttl")
+		clearTransferComposite(rpID, "sync", "pull", "sess-pull-ttl")
+	}()
+
+	// Sanity: both directions read active while fresh.
+	if st := receiverGetStatus(t, mux, cookieVal, "push", rpID); !st.Active {
+		t.Fatalf("fresh push/status inactive (%+v)", st)
+	}
+	if st := receiverGetStatus(t, mux, cookieVal, "pull", rpID); !st.Active {
+		t.Fatalf("fresh pull/status inactive (%+v)", st)
+	}
+
+	// Backdate both entries past the TTL.
+	transferMu.Lock()
+	for _, key := range []string{
+		transferCompositeKey(rpID, "sync", "push", "sess-push-ttl"),
+		transferCompositeKey(rpID, "sync", "pull", "sess-pull-ttl"),
+	} {
+		entry, ok := transfers[key]
+		if !ok {
+			transferMu.Unlock()
+			t.Fatalf("entry %q not found in transfers map", key)
+		}
+		entry.UpdatedAt = time.Now().Add(-6 * time.Minute)
+		transfers[key] = entry
+	}
+	transferMu.Unlock()
+
+	if st := receiverGetStatus(t, mux, cookieVal, "push", rpID); st.Active {
+		t.Errorf("push/status active=%v for expired entry, want false (%+v)", st.Active, st)
+	}
+	if st := receiverGetStatus(t, mux, cookieVal, "pull", rpID); st.Active {
+		t.Errorf("pull/status active=%v for expired entry, want false (%+v)", st.Active, st)
+	}
+}
