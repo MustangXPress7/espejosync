@@ -165,6 +165,18 @@ export function isOwnedByMe(project) {
     return owner != null && mine != null && owner === mine;
 }
 
+// 24.15-06 (G-24.15-3a): a remote_projects row is the OWNER's own-register
+// tracking row ("sent to server") when it carries no local_path (absent or
+// empty in the payload — the backend serializes it with omitempty) but does
+// carry a server_url, and it was not revoked. Joined rows always carry the
+// absolute workspace local_path, so local_path — never folder_path ('/' also
+// appears on fresh joined rows) and never the bare project_id integer (which
+// collides across nodes) — is the discriminator. Single home: the dashboard
+// filter and the server-share hosting checks all consume this predicate.
+export function isOwnRegisterRemoteProject(rp) {
+    return !!rp && !rp.local_path && !!rp.server_url && !rp.revoked_at;
+}
+
 export async function projectActionCapabilities(projectId) {
     // Prefer the exact object changes.js loaded, so both modules consume one
     // backend response instead of a second copy derived in the client.
@@ -417,10 +429,13 @@ export async function loadDashboard() {
         // lives in the Conexión tab panel (#readiness-panel, loadReadiness)
         // and the connected state in the +Nuevo menu. No dashboard fetch.
 
-        // 23.4 fix: hosted rows created by owner for "sent to server" tracking
-        // must NOT appear as "remote joined projects" cards.
-        const ownerProjectIdSet = new Set((projects || []).filter(p => isOwnedByMe(p)).map(p => p.id));
-        const remoteJoinedProjects = (remoteProjects || []).filter(rp => !ownerProjectIdSet.has(rp.project_id));
+        // 23.4 fix + 24.15-06 (G-24.15-3a): hosted rows created by owner for
+        // "sent to server" tracking must NOT appear as "remote joined projects"
+        // cards. Discriminate by row shape (isOwnRegisterRemoteProject:
+        // local_path absent/empty + server_url), never by the bare project_id
+        // integer — that id is polymorphic and collides across nodes (a joined
+        // project with project_id=1 must coexist with my own project id=1).
+        const remoteJoinedProjects = (remoteProjects || []).filter(rp => !isOwnRegisterRemoteProject(rp));
 
         const totalProjects = projects.length + remoteJoinedProjects.length;
         document.getElementById('stat-projects').textContent = totalProjects;

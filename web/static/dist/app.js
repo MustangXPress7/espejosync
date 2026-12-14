@@ -10163,6 +10163,9 @@ function isOwnedByMe(project) {
   const mine = currentUser.id;
   return owner != null && mine != null && owner === mine;
 }
+function isOwnRegisterRemoteProject(rp) {
+  return !!rp && !rp.local_path && !!rp.server_url && !rp.revoked_at;
+}
 async function projectActionCapabilities(projectId) {
   let shared = null;
   if (typeof document !== "undefined") {
@@ -10391,8 +10394,7 @@ async function loadDashboard() {
         greeting.textContent = name ? `Bienvenido, ${name}` : "Bienvenido";
       }
     }
-    const ownerProjectIdSet = new Set((projects || []).filter((p) => isOwnedByMe(p)).map((p) => p.id));
-    const remoteJoinedProjects = (remoteProjects || []).filter((rp) => !ownerProjectIdSet.has(rp.project_id));
+    const remoteJoinedProjects = (remoteProjects || []).filter((rp) => !isOwnRegisterRemoteProject(rp));
     const totalProjects = projects.length + remoteJoinedProjects.length;
     document.getElementById("stat-projects").textContent = totalProjects;
     document.getElementById("stat-peers").textContent = peers.length;

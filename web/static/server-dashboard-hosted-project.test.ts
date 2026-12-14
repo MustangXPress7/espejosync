@@ -103,4 +103,66 @@ describe('dashboard del servidor con proyecto alojado', () => {
 		// La tarjeta del colaborador (propietario alojado) también debe pintarse.
 		expect(contactsEl.textContent).toContain('propi2');
 	});
+
+	// 24.15-06 (G-24.15-3a): un proyecto propio id=1 y uno de colaborador unido
+	// con project_id=1 conviven en el dashboard. El discriminador es local_path:
+	// la fila unida trae la ruta absoluta del espacio de trabajo; la fila
+	// own-register ("En servidor" del propietario) llega SIN local_path
+	// (omitido por omitempty en el payload real), solo con folder_path '/'.
+	// El caso dispara el trigger de producción real: el CustomEvent
+	// 'espejo:refresh-surfaces' que el bundle escucha en app.js y que invoca
+	// el loadDashboard interno donde vive el filtro.
+	it('colisión id=1: la tarjeta unida se pinta y la own-register no cuenta como unida', async () => {
+		const joinedRow = {
+			id: 41,
+			project_id: 1,
+			project_name: 'Proyecto unido',
+			server_url: 'http://custodio:9091',
+			local_path: 'C:/espacios/proyecto-unido',
+		};
+		const ownRegisterRow = {
+			id: 42,
+			project_id: 1,
+			project_name: 'Proyecto propio',
+			server_url: 'http://custodio:9091',
+			folder_path: '/',
+			// Sin local_path: así llega la fila own-register real (omitempty).
+		};
+		Object.defineProperty(globalThis, 'fetch', {
+			configurable: true,
+			writable: true,
+			value: vi.fn(async (url: string) => {
+				if (url === '/api/projects') {
+					return jsonResponse([{ id: 1, name: 'Proyecto propio', owner_id: 1, created_at: '2026-01-01T00:00:00Z' }]);
+				}
+				if (url === '/api/remote-projects') return jsonResponse([joinedRow, ownRegisterRow]);
+				if (url === '/api/network/peers') return jsonResponse([]);
+				if (url === '/api/contacts') return jsonResponse([]);
+				if (url.startsWith('/api/activity')) return jsonResponse({ activities: [], unread: 0 });
+				return jsonResponse({});
+			}),
+		});
+		document.body.innerHTML = `
+			<div id="dash-greeting"><span class="dash-greeting-text"></span></div>
+			<span id="stat-projects"></span>
+			<span id="stat-peers"></span>
+			<div id="dash-projects"></div>
+			<div id="dash-peers"></div>
+		`;
+
+		document.dispatchEvent(new CustomEvent('espejo:refresh-surfaces', { detail: { surfaces: ['dashboard'] } }));
+
+		const dashProjects = document.getElementById('dash-projects') as HTMLElement;
+		await vi.waitFor(() => {
+			expect(dashProjects.querySelector('.project-card[data-role="owner"]')).not.toBeNull();
+		}, { timeout: 3000 });
+
+		const remoteCards = dashProjects.querySelectorAll('.project-card[data-role="remote"]');
+		// La fila unida cuenta como unida y pinta su tarjeta…
+		expect(remoteCards).toHaveLength(1);
+		expect(remoteCards[0].getAttribute('data-remote-id')).toBe('41');
+		// …y la own-register no cuenta como unida ni pinta tarjeta remota.
+		expect(dashProjects.querySelector('[data-remote-id="42"]')).toBeNull();
+		expect(document.getElementById('stat-projects')?.textContent).toBe('2');
+	});
 });
