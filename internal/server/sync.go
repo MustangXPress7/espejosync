@@ -259,8 +259,8 @@ func enqueueMemberAdded(database *db.Database, projectID int64, memberDID, membe
 		return
 	}
 	payload, err := json.Marshal(map[string]interface{}{
-		"project_id": projectID,
-		"member_did": memberDID,
+		"project_id":  projectID,
+		"member_did":  memberDID,
 		"member_name": memberName,
 	})
 	if err != nil {
@@ -452,6 +452,21 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 	slog.Info("push pipeline", "stage", "handle_push_start", "user_id", userID)
 
 	r.Body = http.MaxBytesReader(w, r.Body, 512<<20)
+	// Live receiver reporting (24.15-04, G-24.15-2): wrap the body BEFORE
+	// parsing so progress is reported during reception under the resolved
+	// rpID, not once at the end under the local projectID. The sessionID
+	// is captured here (receiver instance) so the live reports and the
+	// post-parse final report update the SAME composite key; the deferred
+	// exact clear runs only when the wrapper actually reported live —
+	// a sole post-completion final report is governed by the read TTL.
+	transferSessionID, _ := h.Database.GetOrCreateInstanceID()
+	progressBody := newReceiverProgressReader(r.Body, h.Database, GetTokenProject(r), r.ContentLength, transferSessionID)
+	r.Body = progressBody
+	defer func() {
+		if progressBody.liveReported {
+			clearTransferComposite(progressBody.rpID, "sync", "push", transferSessionID)
+		}
+	}()
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
 		slog.Info("push pipeline", "stage", "handle_push_parse_end", "duration_ms", time.Since(startTotal).Milliseconds(), "error", err)
 		http.Error(w, `{"error":"invalid form data or payload too large"}`, http.StatusBadRequest)
@@ -857,9 +872,9 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 	}
 	if pushBytes > 0 {
 		ReportTransferDetailed(
-			int64(projectID), "push", "http", pushBytes, pushBytes,
+			resolveTransferRpID(h.Database, projectID), "push", "http", pushBytes, pushBytes,
 			"sync", "push", project.Name, "", "", "",
-			strconv.FormatInt(projectID, 10), "transfer", instanceID,
+			"", "transfer", transferSessionID,
 			false, false, false,
 		)
 	}
@@ -1477,28 +1492,28 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	}
 	if pullBytes > 0 {
 		ReportTransferDetailed(
-			int64(project.ID), "pull", "http", pullBytes, pullBytes,
+			resolveTransferRpID(h.Database, project.ID), "pull", "http", pullBytes, pullBytes,
 			"sync", "pull", project.Name, "", "", "",
-			strconv.FormatInt(project.ID, 10), "transfer", "",
+			"", "transfer", "",
 			false, false, false,
 		)
 	}
 
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"project_name":        project.Name,
-		"manifest":            manifest.Marshal(),
-		"ops":                 ops,
-		"auto_sync_paths":     autoSyncPaths,
-		"force_push_paths":    forcePushPaths,
-		"project_file_paths":  projectFilePathsList,
+		"project_name":       project.Name,
+		"manifest":           manifest.Marshal(),
+		"ops":                ops,
+		"auto_sync_paths":    autoSyncPaths,
+		"force_push_paths":   forcePushPaths,
+		"project_file_paths": projectFilePathsList,
 		// 23.19-fix: the authority's rule POLICY travels with the tree, not
 		// just its result (persistent marks). The custodian and collaborators
 		// mirror it into their own project instance so rules are visible and
 		// future pushes classify files the same way while the owner sleeps.
-		"extension_rules":     effectiveRules,
-		"write_username":      writeUsername,
-		"write_password":      writePassword,
-		"deferred_inbox":      deferredInbox,
+		"extension_rules": effectiveRules,
+		"write_username":  writeUsername,
+		"write_password":  writePassword,
+		"deferred_inbox":  deferredInbox,
 		// Pending changes parked by collaborators in this custodian, delivered
 		// to the owner on pull so changes flow servidor→owner even when the
 		// server cannot push proactively.
@@ -1930,9 +1945,9 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	// Report real downloaded bytes only after streaming completes.
 	// real_ack=false: this serves an already-applied file, not a new apply.
 	ReportTransferDetailed(
-		int64(projectID), "download", "http", cw.written, info.Size(),
+		resolveTransferRpID(h.Database, projectID), "download", "http", cw.written, info.Size(),
 		"sync", "download", project.Name, "", "", "",
-		strconv.FormatInt(projectID, 10), "transfer", "",
+		"", "transfer", "",
 		false, false, false,
 	)
 }

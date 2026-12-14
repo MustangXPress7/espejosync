@@ -605,13 +605,21 @@ func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) 
 	received := sess.Received
 	uploadMu.Unlock()
 
-	// Report real bytes received for this chunk.
+	// Report real bytes received for this chunk under the resolved rpID
+	// (never sess.ID as the key: the panel polls numeric rpIDs). The
+	// session id rides in sessionID so every chunk updates the same
+	// composite key; intermediate chunks clear nothing, and only the
+	// chunk that completes the session clears that exact key.
 	if project != nil && received > 0 {
+		rpID := resolveTransferRpID(h.Database, sess.ProjectID)
 		ReportTransferDetailed(
-			int64(sess.ProjectID), "upload", "http", received, sess.Size,
+			rpID, "upload", "http", received, sess.Size,
 			"upload", "upload", project.Name, "", "", "",
-			sess.ID, "transfer", "", false, false, false,
+			"", "transfer", sess.ID, false, false, false,
 		)
+		if received >= sess.Size {
+			clearTransferComposite(rpID, "upload", "upload", sess.ID)
+		}
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{"received": received})
@@ -668,9 +676,9 @@ func (h *SyncHandler) handleUploadComplete(w http.ResponseWriter, r *http.Reques
 	// (staged as pending change; authority applies it at review).
 	if project, perr := h.projectForUpload(sess.ProjectID); perr == nil && project != nil {
 		ReportTransferDetailed(
-			int64(sess.ProjectID), "upload", "http", sess.Size, sess.Size,
+			resolveTransferRpID(h.Database, sess.ProjectID), "upload", "http", sess.Size, sess.Size,
 			"upload", "upload", project.Name, "", "", "",
-			sess.ID, "transfer", "", false, false, false,
+			"", "transfer", sess.ID, false, false, false,
 		)
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{

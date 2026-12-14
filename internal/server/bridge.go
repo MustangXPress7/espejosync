@@ -34,12 +34,12 @@ type BridgePullRequest struct {
 
 // BridgeStatusResponse represents the bridge status for a project.
 type BridgeStatusResponse struct {
-	ProjectID        int64     `json:"project_id"`
-	BridgeNodeID     *int64    `json:"bridge_node_id,omitempty"`
-	BridgeInstanceID string    `json:"bridge_instance_id,omitempty"`
+	ProjectID        int64          `json:"project_id"`
+	BridgeNodeID     *int64         `json:"bridge_node_id,omitempty"`
+	BridgeInstanceID string         `json:"bridge_instance_id,omitempty"`
 	QueueStats       map[string]int `json:"queue_stats,omitempty"`
-	LastSyncAt       *time.Time `json:"last_sync_at,omitempty"`
-	IsBridgeActive   bool       `json:"is_bridge_active"`
+	LastSyncAt       *time.Time     `json:"last_sync_at,omitempty"`
+	IsBridgeActive   bool           `json:"is_bridge_active"`
 }
 
 // handleBridgePush receives a multipart push (same format as /api/sync/push)
@@ -143,12 +143,12 @@ func (h *BridgeHandler) handleBridgePush(w http.ResponseWriter, r *http.Request)
 	opsJSON, _ := json.Marshal(ops)
 
 	payload, err := json.Marshal(map[string]interface{}{
-		"manifest":     manifestJSON,
-		"ops":          string(opsJSON),
-		"instance_id":  instanceID,
+		"manifest":      manifestJSON,
+		"ops":           string(opsJSON),
+		"instance_id":   instanceID,
 		"instance_name": instanceName,
-		"pending_user": fmt.Sprintf("%d", userID),
-		"pushed_at":    time.Now().UTC().Format(time.RFC3339),
+		"pending_user":  fmt.Sprintf("%d", userID),
+		"pushed_at":     time.Now().UTC().Format(time.RFC3339),
 	})
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "failed to build payload")
@@ -188,19 +188,19 @@ func (h *BridgeHandler) handleBridgePush(w http.ResponseWriter, r *http.Request)
 	}
 	if bridgeBytes > 0 {
 		ReportTransferDetailed(
-			int64(projectID), "push", "http", bridgeBytes, bridgeBytes,
+			resolveTransferRpID(h.Database, projectID), "push", "http", bridgeBytes, bridgeBytes,
 			"bridge", "push", project.Name, "", "", "",
-			strconv.FormatInt(projectID, 10), "transfer", instanceID,
+			"", "transfer", instanceID,
 			false, false, false,
 		)
 	}
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"message":        "push enqueued for forwarding",
-		"status":         "queued",
-		"pending":        len(ops),
+		"message":         "push enqueued for forwarding",
+		"status":          "queued",
+		"pending":         len(ops),
 		"bridge_queue_id": bridgeQueueID,
-		"staged_paths":   extractPathsFromOps(ops),
+		"staged_paths":    extractPathsFromOps(ops),
 	})
 }
 
@@ -342,9 +342,9 @@ func (h *BridgeHandler) handleBridgePull(w http.ResponseWriter, r *http.Request)
 				}
 				// Mark as delivered (state transition: parked -> delivered)
 				_, _ = h.Database.Exec(
-			`UPDATE parking SET state = 'delivered', raw_status = 'delivered', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND source = 'bridge_queues'`,
-			e.ID,
-		)
+					`UPDATE parking SET state = 'delivered', raw_status = 'delivered', updated_at = CURRENT_TIMESTAMP WHERE id = ? AND source = 'bridge_queues'`,
+					e.ID,
+				)
 			}
 		}
 	}
@@ -358,10 +358,10 @@ func (h *BridgeHandler) handleBridgePull(w http.ResponseWriter, r *http.Request)
 	}
 
 	resp := map[string]interface{}{
-		"manifest":    manifestToServe,
-		"ops":         []interface{}{}, // bridge doesn't have ops, serves as passthrough
-		"stale":       state == nil || state.LastSyncAt == nil || time.Since(*state.LastSyncAt) > 24*time.Hour,
-		"bridge":      true,
+		"manifest":      manifestToServe,
+		"ops":           []interface{}{}, // bridge doesn't have ops, serves as passthrough
+		"stale":         state == nil || state.LastSyncAt == nil || time.Since(*state.LastSyncAt) > 24*time.Hour,
+		"bridge":        true,
 		"review_status": reviewStatus,
 	}
 	if len(forcePushPaths) > 0 {
@@ -487,13 +487,13 @@ func (h *BridgeHandler) handleBridgeStatus(w http.ResponseWriter, r *http.Reques
 	resp.IsBridgeActive = project.BridgeNodeID != nil
 
 	respMap := map[string]interface{}{
-		"project_id":        resp.ProjectID,
-		"bridge_node_id":    resp.BridgeNodeID,
+		"project_id":         resp.ProjectID,
+		"bridge_node_id":     resp.BridgeNodeID,
 		"bridge_instance_id": resp.BridgeInstanceID,
-		"queue_stats":       resp.QueueStats,
-		"last_sync_at":      resp.LastSyncAt,
-		"is_bridge_active":  resp.IsBridgeActive,
-		"bridge_enabled":    h.BridgeEnabled,
+		"queue_stats":        resp.QueueStats,
+		"last_sync_at":       resp.LastSyncAt,
+		"is_bridge_active":   resp.IsBridgeActive,
+		"bridge_enabled":     h.BridgeEnabled,
 	}
 	writeJSON(w, http.StatusOK, respMap)
 }
@@ -514,8 +514,8 @@ func (h *BridgeHandler) handleBridgeEnable(w http.ResponseWriter, r *http.Reques
 
 	userID := GetUserID(r)
 	var req struct {
-		ProjectID     int64 `json:"project_id"`
-		BridgeNodeID  int64 `json:"bridge_node_id"`
+		ProjectID    int64 `json:"project_id"`
+		BridgeNodeID int64 `json:"bridge_node_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.ProjectID == 0 {
 		jsonError(w, http.StatusBadRequest, "project_id and bridge_node_id required")
@@ -751,9 +751,9 @@ func (h *BridgeHandler) handleBridgeForcePush(w http.ResponseWriter, r *http.Req
 	}
 	if forcePushBytes > 0 {
 		ReportTransferDetailed(
-			int64(projectID), "push", "http", forcePushBytes, forcePushBytes,
+			resolveTransferRpID(h.Database, projectID), "push", "http", forcePushBytes, forcePushBytes,
 			"bridge", "push", project.Name, "", "", "",
-			strconv.FormatInt(projectID, 10), "transfer", "",
+			"", "transfer", "",
 			false, false, false,
 		)
 	}

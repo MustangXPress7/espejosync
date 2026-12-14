@@ -1,13 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	"espejosync/internal/db"
 )
 
 // TransferState is the live progress of one remote-project sync operation
@@ -88,8 +92,13 @@ func ReportTransferDetailed(
 	// directions never overwrite each other. rpID == 0 keeps the legacy
 	// key ("0"), preserving the old behaviour for unattributed reports.
 	key := defaultTransferKey(rpID, id)
+	effectiveID := id
 	if id == "" && rpID != 0 {
 		key = transferCompositeKey(rpID, source, direction, sessionID)
+		// The stored ID keeps its documented default (String(rpID)) even
+		// though the map key is composite: status payloads and captured
+		// states keep carrying the numeric id the panel polls by.
+		effectiveID = strconv.FormatInt(rpID, 10)
 	}
 	st := transfers[key]
 
@@ -103,7 +112,7 @@ func ReportTransferDetailed(
 			Origin:      origin,
 			Destination: destination,
 			Server:      server,
-			ID:          id,
+			ID:          effectiveID,
 			Kind:        kind,
 			SessionID:   sessionID,
 			Staged:      staged,
@@ -120,7 +129,7 @@ func ReportTransferDetailed(
 	st.Origin = origin
 	st.Destination = destination
 	st.Server = server
-	st.ID = id
+	st.ID = effectiveID
 	st.Kind = kind
 	st.SessionID = sessionID
 	st.Staged = staged
@@ -133,6 +142,143 @@ func ReportTransferDetailed(
 	}
 }
 
+// resolveTransferRpID maps a local projectID to the id the receiving
+// node's panel polls: the remote_projects row id when one exists for
+// that project, else the projectID itself (custodian fallback — hosted
+// projects live in the projects table, and the panel seed from plan
+// 24.15-05 polls that fallback id). Never returns a guessed id: with the
+// fallback the result is always an id the caller provably received
+// (24.15-04, G-24.15-2/3d).
+func resolveTransferRpID(database *db.Database, projectID int64) int64 {
+	if database != nil && projectID != 0 {
+		if rp, err := database.GetRemoteProjectByProjectID(projectID); err == nil && rp != nil {
+			return int64(rp.ID)
+		}
+	}
+	return projectID
+}
+
+// receiverSniffLimit bounds the prefix sniffed for the multipart
+// project_id field while a push body is still arriving.
+const receiverSniffLimit = 8 << 10
+
+// receiverProgressReader wraps a push request body and reports real
+// received bytes DURING reception (24.15-04, G-24.15-2), mirroring the
+// emitter-side progressReader: every Read adds the bytes actually read
+// and, once the rpID is known, reports sent = body bytes read so far
+// with total = ContentLength (or -1 when unknown). ParseMultipartForm
+// remains the only parser; as it pulls Reads from this wrapper, reports
+// fire while the client is still sending — never fabricated bytes and
+// never a total invented from ops not yet received (INV-12).
+//
+// rpID resolution, in order: a verified token project known before the
+// body starts, else a bounded sniff of the first 8 KiB for the
+// project_id field the emitter writes first. If the pattern never
+// appears in that prefix the sniff disables itself and NO live report
+// is emitted (never under a wrong id); the post-parse final report
+// still lands under the resolved id.
+type receiverProgressReader struct {
+	r            io.Reader
+	sent         int64
+	total        int64
+	database     *db.Database
+	rpID         int64 // resolved rpID; 0 until known
+	sessionID    string
+	sniff        []byte
+	sniffDone    bool
+	liveReported bool
+}
+
+func newReceiverProgressReader(r io.Reader, database *db.Database, tokenProjectID, contentLength int64, sessionID string) *receiverProgressReader {
+	total := contentLength
+	if total <= 0 {
+		total = -1
+	}
+	p := &receiverProgressReader{r: r, total: total, database: database, sessionID: sessionID}
+	if tokenProjectID > 0 {
+		p.rpID = resolveTransferRpID(database, tokenProjectID)
+		p.sniffDone = true
+	}
+	return p
+}
+
+func (p *receiverProgressReader) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if n > 0 {
+		p.sent += int64(n)
+		if p.rpID == 0 && !p.sniffDone {
+			p.sniffInto(b[:n])
+		}
+		if p.rpID != 0 {
+			p.liveReported = true
+			ReportTransferDetailed(
+				p.rpID, "push", "http", p.sent, p.total,
+				"sync", "push", "", "", "", "",
+				"", "transfer", p.sessionID, false, false, false,
+			)
+		}
+	}
+	return n, err
+}
+
+func (p *receiverProgressReader) Close() error {
+	if c, ok := p.r.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
+func (p *receiverProgressReader) sniffInto(chunk []byte) {
+	if len(p.sniff) < receiverSniffLimit {
+		take := len(chunk)
+		if room := receiverSniffLimit - len(p.sniff); take > room {
+			take = room
+		}
+		p.sniff = append(p.sniff, chunk[:take]...)
+	}
+	if id, ok := sniffMultipartProjectID(p.sniff); ok {
+		p.rpID = resolveTransferRpID(p.database, id)
+		p.sniff = nil
+		p.sniffDone = true
+		return
+	}
+	if len(p.sniff) >= receiverSniffLimit {
+		p.sniff = nil
+		p.sniffDone = true
+	}
+}
+
+// sniffMultipartProjectID extracts the project_id field value from a
+// multipart prefix: the value after the name="project_id" header block,
+// up to its line terminator. The terminator must be present in the
+// buffer, so a value split across Reads is never parsed half-way.
+func sniffMultipartProjectID(buf []byte) (int64, bool) {
+	marker := []byte(`name="project_id"`)
+	i := bytes.Index(buf, marker)
+	if i < 0 {
+		return 0, false
+	}
+	rest := buf[i+len(marker):]
+	j := bytes.Index(rest, []byte("\r\n\r\n"))
+	if j < 0 {
+		return 0, false
+	}
+	val := rest[j+4:]
+	end := bytes.Index(val, []byte("\r\n"))
+	if end < 0 {
+		if k := bytes.IndexByte(val, '\n'); k >= 0 {
+			end = k
+		} else {
+			return 0, false
+		}
+	}
+	id, err := strconv.ParseInt(strings.TrimSpace(string(val[:end])), 10, 64)
+	if err != nil || id <= 0 {
+		return 0, false
+	}
+	return id, true
+}
+
 // testHookReportTransferDetailed, when non-nil, captures the last
 // TransferState reported by ReportTransferDetailed. Used by tests to verify
 // the call site without racing the deferred ClearTransfer in handlers. Nil in
@@ -142,7 +288,7 @@ var testHookReportTransferDetailed func(TransferState)
 // ReportTransfer records byte progress; called from SyncClient.OnProgress.
 // Thin wrapper around ReportTransferDetailed preserving the existing
 // signature and defaults (source='remote_projects', direction=phase,
-// session_id='').
+// session_id=”).
 func ReportTransfer(rpID int64, phase, transport string, sent, total int64) {
 	ReportTransferDetailed(
 		rpID, phase, transport, sent, total,
