@@ -1957,7 +1957,7 @@ describe('24.15-05 custodian seeds hosted local projects (G-24.15-3d)', () => {
 		expect(ctx.store.state[99]).toBeUndefined();         // orphan dropped, known ids kept
 		const cache = seeded.getCache();
 		expect(cache.find((p: Record<string, unknown>) => String(p.id) === '7')?.name).toBe('media');   // local wins tie
-		expect(cache.some((p: Record<string, unknown>) => p.project_name === 'remoto-colision')).toBe(false);  // deduped out
+		expect(cache.some((p: Record<string, unknown>) => p.project_name === 'remoto-colision')).toBe(true);  // 24.15-11 FE-B: colliding remote row KEPT beside local (both names match activity)
 		expect(cache.find((p: Record<string, unknown>) => String(p.id) === '12')?.project_name).toBe('remoto-proyecto7');
 	});
 
@@ -2195,5 +2195,112 @@ describe('24.15-11 FE-F2: *_started must not defeat the pre-report grace (S1)', 
 		const row = rows.find(r => r.rpId === 1);
 		expect(row?.status).toBe('subiendo');
 		expect(row?.bytes).toBe(8388608);
+	});
+});
+
+// 24.15-11 FE-B/FE-D (debug): local project 1 (name "LocalOne") and remote
+// row id=1/project_id=1 ("Proyeyeye") collide numerically. Backend success
+// evidence carries ONLY the remote name as path, so a single-name filter
+// (local-first) drops it: the tick then settles neutral at partial pct
+// instead of completado. Both names must match (fix 4).
+describe('24.15-11 FE-B/FE-D: colliding local/remote names both match activity', () => {
+	const dualCache = [
+		{ id: 1, name: 'LocalOne' },
+		{ id: 1, project_id: 1, project_name: 'Proyeyeye' },
+	];
+
+	it('FE-B push: remote-named success evidence settles completado despite local name collision', async () => {
+		let pushActive = true;
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=1') {
+				return { ok: true, json: async () => (pushActive ? { active: true, direction: 'push', phase: 'push', source: 'remote_projects', bytes: 500, total: 1000 } : { active: false }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=1') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) {
+				return { ok: true, json: async () => ({ activities: [{ action: 'sync_push_received', path: 'Proyeyeye', created_at: new Date().toISOString() }] }) };
+			}
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedUatCtx(apiRaw, dualCache);
+		ctx.store.startPolling(1, 'push');
+		await ctx.store.tick();   // live push materializes
+		expect(ctx.store.state[1]?.sawActive).toBe(true);
+
+		pushActive = false;
+		await ctx.store.tick();   // settles with remote-named success evidence
+		expect(ctx.store.state[1]?.resolvedStatus).toBe('completado');
+	});
+
+	it('FE-D pull mirror: remote-named success evidence settles completado despite local name collision', async () => {
+		let pullActive = true;
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/pull/status?id=1') {
+				return { ok: true, json: async () => (pullActive ? { active: true, direction: 'pull', phase: 'pull', source: 'remote_projects', bytes: 700, total: 1000 } : { active: false }) };
+			}
+			if (url === '/api/remote-projects/push/status?id=1') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) {
+				return { ok: true, json: async () => ({ activities: [{ action: 'sync_pull_received', path: 'Proyeyeye', created_at: new Date().toISOString() }] }) };
+			}
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedUatCtx(apiRaw, dualCache);
+		ctx.store.startPolling(1, 'pull');
+		await ctx.store.tick();
+		expect(ctx.store.state[1]?.sawActive).toBe(true);
+
+		pullActive = false;
+		await ctx.store.tick();
+		expect(ctx.store.state[1]?.resolvedStatus).toBe('completado');
+	});
+
+});
+
+// 24.15-11 S3 (servidofeo shape): custodian DB has NO projects row, the
+// operator UI seeds purely from /api/remote-projects row id=1
+// "proyeserverrr". The seed must arm polling for id 1, and the reseed
+// probe must discover a later live pull report and paint it.
+describe('24.15-11 S3: servidofeo custodian seed+reseed chain', () => {
+	it('seed with empty /api/projects keeps numeric id=1 polling armed', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		const seedSource = sliceBetween(panelSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		const seeded = new Function(
+			'apiRaw',
+			'transferStore',
+			'renderTransferPanelState',
+			'transferProjectsCache',
+			`${seedSource}; return seedTransferPollingFromRemoteProjects;`,
+		)(vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects') return { ok: true, json: async () => [{ id: 1, project_id: 1, project_name: 'proyeserverrr', server_url: 'http://192.168.1.40:9595' }] };
+			if (url === '/api/projects') return { ok: true, json: async () => [] };
+			return { ok: false, json: async () => ({}) };
+		}), ctx.store, () => {}, []);
+		await seeded();
+
+		expect(ctx.store.state[1]).toBeDefined();
+		expect(ctx.store.state[1]?.active).toBe(true);   // startPolling armed
+	});
+
+	it('reseed probe discovers a live pull report for the seeded custodian id and paints bajando', async () => {
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects') return { ok: true, json: async () => [{ id: 1, project_id: 1, project_name: 'proyeserverrr' }] };
+			if (url === '/api/projects') return { ok: true, json: async () => [] };
+			if (url === '/api/remote-projects/pull/status?id=1') {
+				return { ok: true, json: async () => ({ active: true, direction: 'pull', phase: 'pull', source: 'sync', bytes: 250, total: 1000, project_name: 'proyeserverrr' }) };
+			}
+			if (url === '/api/remote-projects/push/status?id=1') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		// Boot-seeded idle entry (first tick settled it inactive).
+		ctx.store.state[1] = { active: false, phase: null, sawActive: false, startedAt: Date.now() - 120000 };
+
+		await ctx.reseedTransferIdsFromRemoteProjects();
+		await ctx.store.tick();
+
+		const rows = buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'proyeserverrr' }], {}, ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 1);
+		expect(row?.status).toBe('bajando');
+		expect(row?.bytes).toBe(250);
 	});
 });

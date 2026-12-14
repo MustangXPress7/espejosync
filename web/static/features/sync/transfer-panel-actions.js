@@ -1028,8 +1028,16 @@ function activityMatchesRp(entry, id, projectName) {
     for (const field of idFields) {
         if (entry?.[field] != null && String(entry[field]) === key) return true;
     }
-    if (projectName && entry?.path === projectName) return true;
-    if (projectName && entry?.project_name === projectName) return true;
+    // 24.15-11 (FE-B/FE-D): accept one name or every name bound to this id.
+    // Backend activity payloads carry only a path (never id fields), and a
+    // local id colliding with a remote rp.id/project_id binds TWO names —
+    // matching only the local-first name dropped the remote-named success
+    // evidence and settled perfect transfers neutral.
+    const names = Array.isArray(projectName) ? projectName : [projectName];
+    for (const name of names) {
+        if (name && entry?.path === name) return true;
+        if (name && entry?.project_name === name) return true;
+    }
     return false;
 }
 
@@ -1037,8 +1045,21 @@ function filterTransferActivity(all, id) {
     const list = Array.isArray(all) ? all.filter(Boolean) : [];
     const relevant = list.filter(entry => TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)));
     if (relevant.length === 0) return [];
-    const projectName = transferProjectName(id);
-    return relevant.filter(entry => activityMatchesRp(entry, id, projectName));
+    // 24.15-11 (FE-B/FE-D): collect EVERY cached name for this id (local
+    // and colliding remote rows alike, kept side by side in the cache
+    // since this fix) plus the legacy local-first name as fallback.
+    const key = String(id);
+    const names = new Set();
+    for (const project of transferProjectsCache || []) {
+        if (!project) continue;
+        if (String(project.id) === key || String(project.project_id || '') === key) {
+            const n = project.project_name || project.name || '';
+            if (n) names.add(n);
+        }
+    }
+    const fallbackName = transferProjectName(id);
+    if (fallbackName) names.add(fallbackName);
+    return relevant.filter(entry => activityMatchesRp(entry, id, [...names]));
 }
 
 async function ensureTransferActivity(id, force = false, render = true) {
@@ -1120,17 +1141,19 @@ export async function seedTransferPollingFromRemoteProjects() {
         } catch (_) {
             localProjects = [];
         }
-        // Merge into the name cache, locals first, deduped by
-        // String(id ?? project_id) keeping the FIRST row: on an exact
-        // numeric tie (remote rp.id == local id) the LOCAL row stays and
-        // the colliding remote row is dropped from the cache.
+        // Merge into the name cache, locals first, deduped per row kind:
+        // 24.15-11 (FE-B/FE-D) a colliding remote row (rp.id == local id)
+        // is KEPT beside the local row — activity evidence arrives under
+        // the remote name, so dropping it filtered success out and the
+        // tick settled perfect transfers neutral. Row display still
+        // prefers the local name (transferProjectName pass 1).
         const mergedProjects = [];
         const mergedKeys = new Set();
         for (const project of [...localProjects, ...projects]) {
             if (!project) continue;
             const dedupRaw = project.id ?? project.project_id;
             if (dedupRaw == null || dedupRaw === '') continue;
-            const dedupKey = String(dedupRaw);
+            const dedupKey = (project.project_id == null ? 'local:' : 'remote:') + String(dedupRaw);
             if (mergedKeys.has(dedupKey)) continue;
             mergedKeys.add(dedupKey);
             mergedProjects.push(project);
@@ -1189,8 +1212,8 @@ async function reseedTransferIdsFromRemoteProjects() {
         const remoteProjects = await resp.json();
         const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
         // 24.15-05 (G-24.15-3d): hosted LOCAL ids are known ids too. Same
-        // merge as the boot seed (locals first, dedup keeping the first
-        // row) so the name cache never loses the local project on a
+        // merge as the boot seed (locals first, dedup per row kind since
+        // 24.15-11 FE-B/FE-D) so the name cache keeps BOTH names on a
         // numeric collision; /api/projects failure = remote-only, as today.
         let localProjects = [];
         try {
@@ -1208,7 +1231,7 @@ async function reseedTransferIdsFromRemoteProjects() {
             if (!project) continue;
             const dedupRaw = project.id ?? project.project_id;
             if (dedupRaw == null || dedupRaw === '') continue;
-            const dedupKey = String(dedupRaw);
+            const dedupKey = (project.project_id == null ? 'local:' : 'remote:') + String(dedupRaw);
             if (mergedKeys.has(dedupKey)) continue;
             mergedKeys.add(dedupKey);
             mergedProjects.push(project);

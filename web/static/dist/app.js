@@ -14437,16 +14437,29 @@ function activityMatchesRp(entry, id, projectName) {
   for (const field of idFields) {
     if (entry?.[field] != null && String(entry[field]) === key) return true;
   }
-  if (projectName && entry?.path === projectName) return true;
-  if (projectName && entry?.project_name === projectName) return true;
+  const names = Array.isArray(projectName) ? projectName : [projectName];
+  for (const name of names) {
+    if (name && entry?.path === name) return true;
+    if (name && entry?.project_name === name) return true;
+  }
   return false;
 }
 function filterTransferActivity(all, id) {
   const list = Array.isArray(all) ? all.filter(Boolean) : [];
   const relevant = list.filter((entry) => TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)));
   if (relevant.length === 0) return [];
-  const projectName = transferProjectName(id);
-  return relevant.filter((entry) => activityMatchesRp(entry, id, projectName));
+  const key = String(id);
+  const names = /* @__PURE__ */ new Set();
+  for (const project of transferProjectsCache || []) {
+    if (!project) continue;
+    if (String(project.id) === key || String(project.project_id || "") === key) {
+      const n = project.project_name || project.name || "";
+      if (n) names.add(n);
+    }
+  }
+  const fallbackName = transferProjectName(id);
+  if (fallbackName) names.add(fallbackName);
+  return relevant.filter((entry) => activityMatchesRp(entry, id, [...names]));
 }
 async function ensureTransferActivity(id, force = false, render = true) {
   const key = String(id);
@@ -14514,7 +14527,7 @@ async function seedTransferPollingFromRemoteProjects() {
       if (!project) continue;
       const dedupRaw = project.id ?? project.project_id;
       if (dedupRaw == null || dedupRaw === "") continue;
-      const dedupKey = String(dedupRaw);
+      const dedupKey = (project.project_id == null ? "local:" : "remote:") + String(dedupRaw);
       if (mergedKeys.has(dedupKey)) continue;
       mergedKeys.add(dedupKey);
       mergedProjects.push(project);
@@ -14563,7 +14576,7 @@ async function reseedTransferIdsFromRemoteProjects() {
       if (!project) continue;
       const dedupRaw = project.id ?? project.project_id;
       if (dedupRaw == null || dedupRaw === "") continue;
-      const dedupKey = String(dedupRaw);
+      const dedupKey = (project.project_id == null ? "local:" : "remote:") + String(dedupRaw);
       if (mergedKeys.has(dedupKey)) continue;
       mergedKeys.add(dedupKey);
       mergedProjects.push(project);
