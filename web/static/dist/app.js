@@ -6672,7 +6672,7 @@ async function updateProjectServerToggle(tabId, projectId, deps) {
     const r = await deps.api("/api/remote-projects");
     if (r.ok) {
       const rps = await r.json().catch(() => []) || [];
-      sent = rps.some((rp) => rp.project_id === pid3 && !rp.revoked_at);
+      sent = rps.some((rp) => rp.project_id === pid3 && isConfirmedHostedRemoteProject(rp));
     }
   } catch (e) {
   }
@@ -10166,6 +10166,9 @@ function isOwnedByMe(project) {
 function isOwnRegisterRemoteProject(rp) {
   return !!rp && !rp.local_path && !!rp.server_url && !rp.revoked_at;
 }
+function isConfirmedHostedRemoteProject(rp) {
+  return isOwnRegisterRemoteProject(rp) && rp.hosted_confirmed === true;
+}
 async function projectActionCapabilities(projectId) {
   let shared = null;
   if (typeof document !== "undefined") {
@@ -10417,7 +10420,7 @@ async function loadDashboard() {
           const su = String(c && c.server_url ? c.server_url : "").trim();
           return su !== "" && /:\/\//.test(su);
         });
-        const isSentToServerDash = (remoteProjects || []).some((rp) => rp.project_id === p.id && !rp.revoked_at);
+        const isSentToServerDash = (remoteProjects || []).some((rp) => rp.project_id === p.id && isConfirmedHostedRemoteProject(rp));
         const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="Proyecto en servidor: clic para pasarlo a local" aria-label="En servidor">En servidor</button>` : isLocked ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor" aria-label="Env\xEDo a servidor bloqueado">\u2601</button>` : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="Servidor disponible: clic para alojar este proyecto" aria-label="Enviar a servidor">\u2601</button>` : "";
         return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? "true" : "false"}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head">

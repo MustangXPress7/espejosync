@@ -177,6 +177,16 @@ export function isOwnRegisterRemoteProject(rp) {
     return !!rp && !rp.local_path && !!rp.server_url && !rp.revoked_at;
 }
 
+// 24.15-06 (G-24.15-3c): confirmed hosting needs, on top of the own-register
+// shape, the custodian's independent signal — hosted_confirmed === true (the
+// hosted credentials only the custodian's join/accept callback can persist
+// owner-side; the auto-created tracking row can never satisfy it). Single
+// definition consumed by the dashboard pill and the project-tab toggle so
+// the two checks cannot diverge.
+export function isConfirmedHostedRemoteProject(rp) {
+    return isOwnRegisterRemoteProject(rp) && rp.hosted_confirmed === true;
+}
+
 export async function projectActionCapabilities(projectId) {
     // Prefer the exact object changes.js loaded, so both modules consume one
     // backend response instead of a second copy derived in the client.
@@ -478,7 +488,7 @@ export async function loadDashboard() {
                     const su = String(c && c.server_url ? c.server_url : '').trim();
                     return su !== '' && /:\/\//.test(su);
                 });
-                const isSentToServerDash = (remoteProjects || []).some(rp => rp.project_id === p.id && !rp.revoked_at);
+                const isSentToServerDash = (remoteProjects || []).some(rp => rp.project_id === p.id && isConfirmedHostedRemoteProject(rp));
                 // E19-UI/EXTRA3: "En servidor" es un hecho del custodio, no un
                 // envío local: se decide ANTES del bloqueo para que un proyecto
                 // alojado siga ofreciendo "En servidor" y su revocación.

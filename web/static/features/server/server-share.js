@@ -56,7 +56,7 @@ import { escapeHtml } from '../../lib/escape.js';
 import { trapFocus, releaseFocusTrap, restoreFocus, closeModal } from '../../ui/modal-dropdown.js';
 import { currentUser, lastContactsCache, setLastContactsCache } from '../shell/app-state.js';
 import { openTabs, activeTabId, tabStates } from '../ui/app-tabs.js';
-import { hubAdmissionCapabilities, hubCapacityReason, isProjectLockedState, loadDashboard } from '../projects/projects-dashboard.js';
+import { hubAdmissionCapabilities, hubCapacityReason, isConfirmedHostedRemoteProject, isProjectLockedState, loadDashboard } from '../projects/projects-dashboard.js';
 import { loadContacts } from '../users/users-contacts.js';
 import { pollAcceptPullProgress } from '../sync/sync-actions.js';
 // 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
@@ -111,7 +111,11 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
         const r = await deps.api('/api/remote-projects');
         if (r.ok) {
             const rps = await r.json().catch(() => []) || [];
-            sent = rps.some(rp => rp.project_id === pid3 && !rp.revoked_at);
+            // 24.15-06 (G-24.15-3c): same single predicate as the dashboard —
+            // own-register shape AND custodian-confirmed hosting. A joined row
+            // colliding on project_id, or an unconfirmed auto-registered row,
+            // never paints "En servidor" here.
+            sent = rps.some(rp => rp.project_id === pid3 && isConfirmedHostedRemoteProject(rp));
         }
     } catch (e) { /* best effort */ }
 

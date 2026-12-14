@@ -117,7 +117,7 @@ describe('24.11-03 updateProjectServerToggle (hosted / locked / no-server states
         const state = makeState();
         const deps = makeDeps(state, {
             api: vi.fn(async (url: string) => {
-                if (url === '/api/remote-projects') return jsonOk([{ project_id: 7, server_url: SERVER_URL, revoked_at: null }]);
+                if (url === '/api/remote-projects') return jsonOk([{ project_id: 7, server_url: SERVER_URL, revoked_at: null, hosted_confirmed: true }]);
                 return jsonOk({});
             }),
         });
@@ -133,6 +133,95 @@ describe('24.11-03 updateProjectServerToggle (hosted / locked / no-server states
         expect(btn.title).toBe('Quitar proyecto del servidor');
         expect(btn.disabled).toBe(false);
         expect(typeof btn.onclick).toBe('function');
+    });
+
+    // 24.15-06 (G-24.15-3c): the "En servidor" mark requires BOTH the
+    // own-register row shape (local_path absent/empty + server_url, never an
+    // absolute joined local_path) AND hosted_confirmed === true (the
+    // custodian-issued signal persisted via join/accept). A bare project_id
+    // match — by collision or by mere auto-registration — never suffices.
+    it('24.15-06 Test 1: a JOINED row with the same project_id never paints "En servidor"', async () => {
+        const state = makeState();
+        const deps = makeDeps(state, {
+            api: vi.fn(async (url: string) => {
+                if (url === '/api/remote-projects') {
+                    return jsonOk([{ project_id: 7, server_url: SERVER_URL, local_path: 'C:/espacios/unido', revoked_at: null, hosted_confirmed: true }]);
+                }
+                if (url === '/api/contacts/') return jsonOk([serverContact]);
+                return jsonOk({});
+            }),
+        });
+
+        await updateProjectServerToggle('project-7', 7, deps);
+
+        const btn = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
+        const label = document.getElementById('pd-send-server-label-project-7') as HTMLElement;
+        expect(label.textContent).not.toBe('En servidor');
+        expect(btn.classList.contains('dash-host-server')).toBe(false);
+    });
+
+    it('24.15-06 Test 2: own-register row (no local_path) + hosted_confirmed paints "En servidor" and revokes', async () => {
+        const state = makeState();
+        const deps = makeDeps(state, {
+            api: vi.fn(async (url: string) => {
+                if (url === '/api/remote-projects') {
+                    return jsonOk([{ project_id: 7, server_url: SERVER_URL, revoked_at: null, hosted_confirmed: true }]);
+                }
+                return jsonOk({});
+            }),
+        });
+
+        await updateProjectServerToggle('project-7', 7, deps);
+
+        const btn = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
+        const label = document.getElementById('pd-send-server-label-project-7') as HTMLElement;
+        expect(label.textContent).toBe('En servidor');
+        expect(btn.classList.contains('dash-host-server')).toBe(true);
+        expect(typeof btn.onclick).toBe('function');
+    });
+
+    it('24.15-06 Test 3: own-register row WITHOUT hosted_confirmed (custodian has not accepted) does not paint "En servidor"', async () => {
+        const state = makeState();
+        const deps = makeDeps(state, {
+            api: vi.fn(async (url: string) => {
+                if (url === '/api/remote-projects') {
+                    return jsonOk([{ project_id: 7, server_url: SERVER_URL, revoked_at: null }]);
+                }
+                if (url === '/api/contacts/') return jsonOk([serverContact]);
+                return jsonOk({});
+            }),
+        });
+
+        await updateProjectServerToggle('project-7', 7, deps);
+
+        const btn = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
+        const label = document.getElementById('pd-send-server-label-project-7') as HTMLElement;
+        expect(label.textContent).not.toBe('En servidor');
+        expect(btn.classList.contains('dash-host-server')).toBe(false);
+        expect(label.textContent).toBe('Enviar a servidor');
+    });
+
+    it('24.15-06 Test 4: revoked own-register row, or another project\'s row, never marks hosting', async () => {
+        const state = makeState();
+        const deps = makeDeps(state, {
+            api: vi.fn(async (url: string) => {
+                if (url === '/api/remote-projects') {
+                    return jsonOk([
+                        { project_id: 7, server_url: SERVER_URL, revoked_at: '2026-01-02T00:00:00Z', hosted_confirmed: true },
+                        { project_id: 8, server_url: SERVER_URL, revoked_at: null, hosted_confirmed: true },
+                    ]);
+                }
+                if (url === '/api/contacts/') return jsonOk([serverContact]);
+                return jsonOk({});
+            }),
+        });
+
+        await updateProjectServerToggle('project-7', 7, deps);
+
+        const btn = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
+        const label = document.getElementById('pd-send-server-label-project-7') as HTMLElement;
+        expect(label.textContent).not.toBe('En servidor');
+        expect(btn.classList.contains('dash-host-server')).toBe(false);
     });
 
     it('locked and not hosted: send is blocked with the reason visible and no lilac accent', async () => {
@@ -173,7 +262,7 @@ describe('24.11-03 updateProjectServerToggle (hosted / locked / no-server states
         const state = makeState();
         const deps = makeDeps(state, {
             api: vi.fn(async (url: string) => {
-                if (url === '/api/remote-projects') return jsonOk([{ project_id: 9, server_url: SERVER_URL, revoked_at: null }]);
+                if (url === '/api/remote-projects') return jsonOk([{ project_id: 9, server_url: SERVER_URL, revoked_at: null, hosted_confirmed: true }]);
                 return jsonOk({});
             }),
         });
@@ -205,7 +294,7 @@ describe('24.11-03 updateProjectServerToggle (hosted / locked / no-server states
         document.body.insertAdjacentHTML('beforeend', toggleDom('project-9'));
         const deps = makeDeps(state, {
             api: vi.fn(async (url: string) => {
-                if (url === '/api/remote-projects') return jsonOk([{ project_id: 9, server_url: SERVER_URL, revoked_at: null }]);
+                if (url === '/api/remote-projects') return jsonOk([{ project_id: 9, server_url: SERVER_URL, revoked_at: null, hosted_confirmed: true }]);
                 if (url === '/api/contacts/') return jsonOk([serverContact]);
                 return jsonOk({});
             }),
@@ -534,7 +623,7 @@ describe('24.11-03 pollForServerAcceptAndSync (2000ms interval, 2min stop)', () 
     it('accepted row appears: stops polling, refreshes and hands off to progress polling', async () => {
         const state = makeState();
         state.openTabs = [{ id: 'project-7', type: 'project', projectId: 7 }];
-        const row = { id: 99, server_url: SERVER_URL, project_id: 7, revoked_at: null };
+        const row = { id: 99, server_url: SERVER_URL, project_id: 7, revoked_at: null, hosted_confirmed: true };
         // Poll initial phase + first tick fetch miss the row; the retry
         // fetch inside the tick (after own-register) finds it. The toggle
         // repaint then reads the hosted row too.
