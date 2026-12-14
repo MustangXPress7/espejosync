@@ -401,9 +401,17 @@ export const transferStore = {
             // A boot probe over every remote project must not invent a failed
             // transfer for an idle project. Known in-session transfers,
             // matching durable sync events, or real action results are needed.
-            let relevantActivity = (transferActivityCache[key] || []).filter(entry =>
-                entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)),
-            );
+            // 24.15-11 (S1): *_started is in-progress evidence, never a
+            // conclusion — the handlers log sync_push_started /
+            // sync_pull_started BEFORE the client runs, so counting them
+            // defeated the start grace below and settled the attempt
+            // blind on the first inactive poll (emitter invisible until
+            // the 10 s reseed). Relevant-for-settle activity excludes them.
+            let relevantActivity = (transferActivityCache[key] || []).filter(entry => {
+                if (!entry) return false;
+                const type = transferActivityType(entry);
+                return TRANSFER_ACTIVITY_ACTIONS.has(type) && !type.endsWith('_started');
+            });
             const hadRealTransfer =
                 prev.phase === 'push' || prev.phase === 'pull' ||
                 Boolean(transferActionResults[key]);
@@ -417,9 +425,11 @@ export const transferStore = {
             if (hadRealTransfer && withinStartGrace && !actionResult && relevantActivity.length === 0) {
                 // Refresh activity so a fast-completing transfer can resolve early.
                 await ensureTransferActivity(id, transferActivityLoaded.has(key));
-                relevantActivity = (transferActivityCache[key] || []).filter(entry =>
-                    entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry)),
-                );
+                relevantActivity = (transferActivityCache[key] || []).filter(entry => {
+                    if (!entry) return false;
+                    const type = transferActivityType(entry);
+                    return TRANSFER_ACTIVITY_ACTIONS.has(type) && !type.endsWith('_started');
+                });
                 if (relevantActivity.length === 0) {
                     this.state[id] = { ...prev, active: true, initial: true, idle: false };
                     continue;

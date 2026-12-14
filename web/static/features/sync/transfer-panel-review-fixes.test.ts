@@ -2090,3 +2090,110 @@ describe('24.15-05 custodian seeds hosted local projects (G-24.15-3d)', () => {
 });
 
 const STARTED_PULL = '2026-12-08T10:00:00Z';
+
+// 24.15-11 (UAT debug FE-F2/FE-B/FE-D): composed real tick + real
+// ensure/filter + real settleTransfer over the real store. Only apiRaw
+// (HTTP boundary) and the final repaint are injected; resolveRowStatus /
+// buildTransferRows are the genuine imports.
+function createComposedUatCtx(
+	apiRaw: (url: string) => Promise<{ ok: boolean; json: () => Promise<unknown> }>,
+	projectsCache: Array<Record<string, unknown>> = [],
+) {
+	const resetSource = sliceBetween(panelSource, 'function resetTransferAttempt', 'function hasCachedTransferConclusion');
+	const transferStoreSource = sliceBetween(panelSource, 'const transferStore = {', '// Toast subscriber');
+	const querySource = extractFunction(panelSource, 'queryTransferStatus');
+	const hasCachedSource = extractFunction(panelSource, 'hasCachedTransferConclusion');
+	const actionsSetSource = sliceBetween(panelSource, 'const TRANSFER_ACTIVITY_ACTIONS', 'function transferActivityType');
+	const activityTypeSource = extractFunction(panelSource, 'transferActivityType');
+	const entryAtSource = extractFunction(panelSource, 'transferEntryAt');
+	const isCurrentSource = extractFunction(panelSource, 'isCurrentAttemptFailure');
+	const inferSource = extractFunction(panelSource, 'inferTransferPhaseFromActivity');
+	const projectNameSource = extractFunction(panelSource, 'transferProjectName');
+	const matchesSource = extractFunction(panelSource, 'activityMatchesRp');
+	const filterSource = extractFunction(panelSource, 'filterTransferActivity');
+	const ensureSource = extractFunction(panelSource, 'ensureTransferActivity');
+	const settleSource = sliceBetween(panelSource, 'async function settleTransfer(', 'export async function seedTransferPollingFromRemoteProjects');
+	const transferActionResults: Record<string, unknown> = {};
+	const transferActivityCache: Record<string, unknown[]> = {};
+	const transferActivityLoaded = new Set<string>();
+	const transferDismissed = new Set<string>();
+	const transferCleared = new Set<string>();
+	const persistTransferCleared = vi.fn(() => {});
+	const renderTransferPanelState = vi.fn(() => {});
+	const reseedStub = vi.fn(async () => {});
+	const factory = new Function(
+		'apiRaw',
+		'setInterval',
+		'clearInterval',
+		'transferActionResults',
+		'transferActivityCache',
+		'transferActivityLoaded',
+		'renderTransferPanelState',
+		'resolveRowStatus',
+		'transferFailureCause',
+		'transferDismissed',
+		'transferCleared',
+		'persistTransferCleared',
+		'transferProjectsCache',
+		'reseedTransferIdsFromRemoteProjects',
+		`${querySource}\n${resetSource}\n${hasCachedSource}\n${transferStoreSource}\n${actionsSetSource}\n${activityTypeSource}\n${entryAtSource}\n${isCurrentSource}\n${inferSource}\n${projectNameSource}\n${matchesSource}\n${filterSource}\n${ensureSource}\n${settleSource}\nreturn { transferStore, settleTransfer };`,
+	);
+	const composed = factory(
+		apiRaw,
+		vi.fn(() => 12345),
+		() => {},
+		transferActionResults,
+		transferActivityCache,
+		transferActivityLoaded,
+		renderTransferPanelState,
+		resolveRowStatus,
+		transferFailureCause,
+		transferDismissed,
+		transferCleared,
+		persistTransferCleared,
+		projectsCache,
+		reseedStub,
+	) as {
+		transferStore: ReturnType<typeof createTransferStoreForAttemptReset>['store'];
+		settleTransfer: (id: number, phase: string, result: Record<string, unknown>) => Promise<void>;
+	};
+	return {
+		store: composed.transferStore,
+		settleTransfer: composed.settleTransfer,
+		renderTransferPanelState,
+		transferDismissed,
+		transferCleared,
+		transferActionResults,
+		transferActivityCache,
+		transferActivityLoaded,
+		projectsCache,
+	};
+}
+
+describe('24.15-11 FE-F2: *_started must not defeat the pre-report grace (S1)', () => {
+	it('first inactive tick with only sync_push_started keeps polling; next live tick paints subiendo', async () => {
+		let pushActive = false;
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects/push/status?id=1') {
+				return { ok: true, json: async () => (pushActive ? { active: true, direction: 'push', phase: 'push', source: 'remote_projects', bytes: 8388608, total: 68158217 } : { active: false }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=1') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) {
+				return { ok: true, json: async () => ({ activities: [{ action: 'sync_push_started', path: 'Proyeyeye', details: 'Envío de cambios iniciado (Proyeyeye)', created_at: new Date().toISOString() }] }) };
+			}
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedUatCtx(apiRaw, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }]);
+		ctx.store.startPolling(1, 'push');
+
+		await ctx.store.tick();   // backend still hashing manifest: no live report yet
+		expect(ctx.store.state[1]?.active).toBe(true);   // grace: keep polling, do not settle blind
+
+		pushActive = true;
+		await ctx.store.tick();   // first real emitter report arrives
+		const rows = buildTransferRows(ctx.store.state, [{ id: 1, project_id: 1, project_name: 'Proyeyeye' }], {}, ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 1);
+		expect(row?.status).toBe('subiendo');
+		expect(row?.bytes).toBe(8388608);
+	});
+});

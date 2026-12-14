@@ -13944,17 +13944,21 @@ var transferStore = {
         const inferredPhase = inferTransferPhaseFromActivity(transferActivityCache[key] || []);
         if (inferredPhase) this.state[id] = { ...this.state[id], phase: inferredPhase };
       }
-      let relevantActivity = (transferActivityCache[key] || []).filter(
-        (entry) => entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry))
-      );
+      let relevantActivity = (transferActivityCache[key] || []).filter((entry) => {
+        if (!entry) return false;
+        const type = transferActivityType(entry);
+        return TRANSFER_ACTIVITY_ACTIONS.has(type) && !type.endsWith("_started");
+      });
       const hadRealTransfer = prev.phase === "push" || prev.phase === "pull" || Boolean(transferActionResults[key]);
       const neverSawActive = !prev.sawActive;
       const withinStartGrace = neverSawActive && Date.now() - (prev.startedAt || 0) < 6e4;
       if (hadRealTransfer && withinStartGrace && !actionResult && relevantActivity.length === 0) {
         await ensureTransferActivity(id, transferActivityLoaded.has(key));
-        relevantActivity = (transferActivityCache[key] || []).filter(
-          (entry) => entry && TRANSFER_ACTIVITY_ACTIONS.has(transferActivityType(entry))
-        );
+        relevantActivity = (transferActivityCache[key] || []).filter((entry) => {
+          if (!entry) return false;
+          const type = transferActivityType(entry);
+          return TRANSFER_ACTIVITY_ACTIONS.has(type) && !type.endsWith("_started");
+        });
         if (relevantActivity.length === 0) {
           this.state[id] = { ...prev, active: true, initial: true, idle: false };
           continue;
