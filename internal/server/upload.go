@@ -672,15 +672,10 @@ func (h *SyncHandler) handleUploadComplete(w http.ResponseWriter, r *http.Reques
 		jsonError(w, statusForUploadErr(err.Error()), err.Error())
 		return
 	}
-	// Report real bytes staged by the completed upload. real_ack=false
-	// (staged as pending change; authority applies it at review).
-	if project, perr := h.projectForUpload(sess.ProjectID); perr == nil && project != nil {
-		ReportTransferDetailed(
-			sess.ProjectID, "upload", "http", sess.Size, sess.Size,
-			"upload", "upload", project.Name, "", "", "",
-			"", "transfer", sess.ID, false, false, false,
-		)
-	}
+	// 24.15-08 (G-24.15-4D, S3): no post-completion re-report here. The
+	// completing chunk already reported the final bytes before its exact
+	// clear; re-reporting without a later clear re-armed the entry until
+	// the TTL and painted the phantom «bajando» row. Deleted (INV-18).
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"change_id": changeID,
 		"message":   "subida completa",

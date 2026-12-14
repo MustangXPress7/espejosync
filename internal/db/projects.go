@@ -72,8 +72,21 @@ func (db *Database) GetProject(id int64) (*Project, error) {
 	return p, nil
 }
 
+// ListAllProjects returns every project row with the same shape as
+// ListProjects but without the owner/member filter. 24.15-08: the
+// server_admin operator view (ProjectsHandler.handleList) uses it so the
+// custodian panel seeds hosted ids (T-24.15-15: gate stays gateMW,
+// response fields unchanged); it predates that use for upload GC.
 func (db *Database) ListAllProjects() ([]Project, error) {
-	rows, err := db.conn.Query(`SELECT id, name, description, owner_id, '', storage_path, quota_bytes, storage_mode, created_at, COALESCE(locked_until_synced, 0), 0, 0 FROM projects ORDER BY id`)
+	rows, err := db.conn.Query(
+		`SELECT p.id, p.name, p.description, p.owner_id, COALESCE(u.display_name, u.username), p.storage_path, p.quota_bytes, p.storage_mode, p.created_at,
+		 COALESCE(p.locked_until_synced, 0),
+		 (SELECT COUNT(*) FROM project_members WHERE project_id = p.id) as member_count,
+		 (SELECT COUNT(*) FROM parking WHERE source = 'pending_changes' AND project_id = p.id AND raw_status = 'pending') as pending_count
+		 FROM projects p
+		 JOIN users u ON p.owner_id = u.id
+		 ORDER BY p.created_at DESC`,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -319,7 +332,6 @@ func (db *Database) TransferProjectOwnership(projectID, currentOwnerID, newOwner
 
 	return tx.Commit()
 }
-
 
 func (db *Database) CreateProjectInvite(projectID, createdBy int64, targetUserID *int64, folderPath, access string, expiresAt time.Time) (*ProjectInvite, error) {
 	token := generateToken()

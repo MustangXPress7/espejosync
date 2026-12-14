@@ -75,7 +75,18 @@ func (h *ProjectsHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projects, err := h.Database.ListProjects(userID)
+	// 24.15-08 (G-24.15-3d rerun test 3, S2): the server_admin operator
+	// sees every hosted project so the custodian transfer panel seeds
+	// (and polls) hosted ids; any other caller keeps the owner/member
+	// filter untouched. Same gateMW, same bare []db.Project response,
+	// no new endpoint (INV-18, T-24.15-15).
+	var projects []db.Project
+	var err error
+	if h.Database.IsServerAdmin(userID) {
+		projects, err = h.Database.ListAllProjects()
+	} else {
+		projects, err = h.Database.ListProjects(userID)
+	}
 	if err != nil {
 		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
 		return

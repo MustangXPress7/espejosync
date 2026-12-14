@@ -1979,6 +1979,27 @@ describe('24.15-05 custodian seeds hosted local projects (G-24.15-3d)', () => {
 		expect(ctx.store.state[7]).toBeUndefined();
 	});
 
+	it('(24.15-08 pin) remote empty + hosted local from /api/projects: knownIds seeds the hosted id and orphan reconciliation does not clear it', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state[99] = { active: false, phase: 'pull' };   // settled orphan: must be dropped
+		const seedSource = sliceBetween(panelSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		const seeded = new Function(
+			'apiRaw',
+			'transferStore',
+			'renderTransferPanelState',
+			'transferProjectsCache',
+			`${seedSource}; return seedTransferPollingFromRemoteProjects;`,
+		)(vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects') return { ok: true, json: async () => [] };
+			if (url === '/api/projects') return { ok: true, json: async () => [{ id: 7, name: 'media-alojada' }] };
+			return { ok: false, json: async () => ({}) };
+		}), ctx.store, () => {}, []);
+		await seeded();
+
+		expect(ctx.store.state[7]).toBeDefined();            // hosted id seeded for polling (knownIds containment)
+		expect(ctx.store.state[99]).toBeUndefined();         // settled orphan still reconciled away
+	});
+
 	it('(b) idle local project seeded via reseed settles with no row; (c) a later live push appears as subiendo', async () => {
 		let pushActive = false;
 		const apiRaw = vi.fn(async (url: string) => {

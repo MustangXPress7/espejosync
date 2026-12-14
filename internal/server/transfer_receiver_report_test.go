@@ -676,3 +676,58 @@ func TestTransferChunkReportsUnderProjectIDNoRowCollision(t *testing.T) {
 		t.Errorf("push/status active=%v after completing chunk, want exact clear under projectID (%+v)", st.Active, st)
 	}
 }
+
+// TestUploadCompleteStatusInactiveAfterComplete (24.15-08 Task 3, S3):
+// after a chunked upload completes via handleUploadComplete, push/status
+// under the projectID must read INACTIVE — the completing chunk already
+// reported final bytes before its exact clear, and the post-completion
+// re-report used to re-arm the entry until the 5-minute TTL (the phantom
+// «bajando» source).
+func TestUploadCompleteStatusInactiveAfterComplete(t *testing.T) {
+	h, d, project, collabID := setupUploadFixture(t)
+	_ = d
+	mux, cookieVal := receiverStatusMux(t)
+
+	content := bytes.Repeat([]byte("0123456789"), 100) // 1000 B
+	pid := strconv.FormatInt(project.ID, 10)
+	initBody := fmt.Sprintf(`{"project_id":%s,"path":"media/video.mp4","size":%d,"sha256":%q,"instance_id":"instA","instance_name":"PC-Collab"}`,
+		pid, len(content), shaHex(content))
+	rec := doSyncReq(h, "POST", "/api/sync/upload/init", initBody, collabID, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("init: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	var init struct {
+		UploadID string `json:"upload_id"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &init); err != nil || init.UploadID == "" {
+		t.Fatalf("init payload: %s (%v)", rec.Body.String(), err)
+	}
+	defer clearTransferComposite(project.ID, "upload", "upload", init.UploadID)
+
+	sendChunk := func(offset int64, chunk []byte) *httptest.ResponseRecorder {
+		target := fmt.Sprintf("/api/sync/upload/chunk?upload_id=%s&offset=%d", init.UploadID, offset)
+		r := reqWithUser("PUT", target, "", collabID, "")
+		r.Body = io.NopCloser(bytes.NewReader(chunk))
+		r.Header.Set("X-Chunk-Sha256", shaHex(chunk))
+		wrec := httptest.NewRecorder()
+		h.ServeHTTP(wrec, r)
+		return wrec
+	}
+	if rec := sendChunk(0, content[:400]); rec.Code != http.StatusOK {
+		t.Fatalf("chunk1: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if rec := sendChunk(400, content[400:]); rec.Code != http.StatusOK {
+		t.Fatalf("chunk2: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	rec = doSyncReq(h, "POST", "/api/sync/upload/complete",
+		fmt.Sprintf(`{"upload_id":%q}`, init.UploadID), collabID, "application/json")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("complete: expected 200, got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	st := receiverGetStatus(t, mux, cookieVal, "push", project.ID)
+	if st.Active {
+		t.Errorf("push/status active=%v after handleUploadComplete, want inactive with no TTL re-arm (%+v)", st.Active, st)
+	}
+}
