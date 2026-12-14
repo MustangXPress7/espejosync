@@ -1,7 +1,9 @@
 package server
 
 import (
+	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,13 +25,13 @@ type TransferState struct {
 	Total       int64     `json:"total"`
 	StartedAt   time.Time `json:"started_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
-	Source      string    `json:"source"`      // "remote_projects" | "server_push" | ...
-	Direction   string    `json:"direction"`   // "push" | "pull" | "upload" | "download" | ""
+	Source      string    `json:"source"`    // "remote_projects" | "server_push" | ...
+	Direction   string    `json:"direction"` // "push" | "pull" | "upload" | "download" | ""
 	ProjectName string    `json:"project_name"`
 	Origin      string    `json:"origin"`
 	Destination string    `json:"destination"`
 	Server      string    `json:"server"`
-	ID          string    `json:"id"`          // canonical detailed id (defaults strconv.FormatInt(rpID,10))
+	ID          string    `json:"id"` // canonical detailed id (defaults strconv.FormatInt(rpID,10))
 	Kind        string    `json:"kind"`
 	SessionID   string    `json:"session_id"`
 	Staged      bool      `json:"staged"`
@@ -53,6 +55,20 @@ func defaultTransferKey(rpID int64, id string) string {
 	return id
 }
 
+// transferCompositeKey builds the direction-isolated map key
+// rpID|source|direction|session_id (24.15-04, G-24.15-3e). Receiver call
+// sites that pass an empty id get this key so a pull/download can never
+// overwrite a live push (and vice versa) under the single legacy key.
+func transferCompositeKey(rpID int64, source, direction, sessionID string) string {
+	return fmt.Sprintf("%d|%s|%s|%s", rpID, source, direction, sessionID)
+}
+
+// transferReadTTL bounds how long a reported entry stays readable through
+// the status endpoints. It governs post-completion reports (pull served,
+// download, inbox, bridge, upload commit) that intentionally do not clear
+// on handler return (24.15-04): they expire by TTL instead of lingering.
+const transferReadTTL = 5 * time.Minute
+
 // ReportTransferDetailed records real byte progress with full transfer
 // metadata and stores it keyed by id/source/direction/session_id when
 // available. Only real verified byte events at verified in/out points; no
@@ -65,25 +81,34 @@ func ReportTransferDetailed(
 	transferMu.Lock()
 	defer transferMu.Unlock()
 
+	// Key discipline (24.15-04): a non-empty id keeps the legacy keying
+	// exactly (ReportTransfer and the emitter callers keep working and
+	// clearTransferKeyed removes only that legacy entry). An empty id with
+	// a resolved rpID keys by rpID|source|direction|session_id so receiver
+	// directions never overwrite each other. rpID == 0 keeps the legacy
+	// key ("0"), preserving the old behaviour for unattributed reports.
 	key := defaultTransferKey(rpID, id)
+	if id == "" && rpID != 0 {
+		key = transferCompositeKey(rpID, source, direction, sessionID)
+	}
 	st := transfers[key]
 
 	if st.Phase != phase || time.Since(st.UpdatedAt) > time.Minute {
 		st = TransferState{
-			Phase:        phase,
-			StartedAt:    time.Now(),
-			Source:       source,
-			Direction:    direction,
-			ProjectName:  projectName,
-			Origin:       origin,
-			Destination:  destination,
-			Server:       server,
-			ID:           id,
-			Kind:         kind,
-			SessionID:    sessionID,
-			Staged:       staged,
-			Parked:       parked,
-			RealAck:      realAck,
+			Phase:       phase,
+			StartedAt:   time.Now(),
+			Source:      source,
+			Direction:   direction,
+			ProjectName: projectName,
+			Origin:      origin,
+			Destination: destination,
+			Server:      server,
+			ID:          id,
+			Kind:        kind,
+			SessionID:   sessionID,
+			Staged:      staged,
+			Parked:      parked,
+			RealAck:     realAck,
 		}
 	}
 	st.Transport = transport
@@ -132,6 +157,16 @@ func ClearTransfer(rpID int64) {
 	transferMu.Unlock()
 }
 
+// clearTransferComposite removes exactly the composite entry built from
+// its four coordinates — never a prefix sweep by rpID, which would be
+// direction-blind and could delete a live entry of the other direction
+// (24.15-04, G-24.15-3e). Same exact-key pattern as ClearTransferByKey.
+func clearTransferComposite(rpID int64, source, direction, sessionID string) {
+	transferMu.Lock()
+	delete(transfers, transferCompositeKey(rpID, source, direction, sessionID))
+	transferMu.Unlock()
+}
+
 // ClearTransferByKey removes a transfer stored under a detailed id/source/
 // direction/session_id key.
 func ClearTransferByKey(key string) {
@@ -168,6 +203,73 @@ func transferByID(rpID int64) (TransferState, bool) {
 	prefix := legacy + "|"
 	for key, st := range transfers {
 		if strings.HasPrefix(key, prefix) {
+			return st, true
+		}
+	}
+	return TransferState{}, false
+}
+
+// transferMatchesDirection reports whether st belongs to the requested
+// direction family: "push" accepts direction/phase push|upload, "pull"
+// accepts pull|download (case-insensitive). Anything else (e.g. legacy
+// "conflict_resolved" or "descargando" phases) matches neither direction.
+func transferMatchesDirection(st TransferState, want string) bool {
+	var accepted [2]string
+	switch strings.ToLower(want) {
+	case "push":
+		accepted = [2]string{"push", "upload"}
+	case "pull":
+		accepted = [2]string{"pull", "download"}
+	default:
+		return false
+	}
+	for _, v := range []string{st.Direction, st.Phase} {
+		lv := strings.ToLower(strings.TrimSpace(v))
+		if lv == accepted[0] || lv == accepted[1] {
+			return true
+		}
+	}
+	return false
+}
+
+// transferByIDDirection returns the most recent live entry for rpID that
+// belongs to want ("push" or "pull"): candidates are the legacy entry plus
+// every composite entry under the <rpID>| prefix. Entries whose UpdatedAt
+// is older than transferReadTTL are ignored (they govern post-completion
+// reports with no clear on handler return); a zero UpdatedAt is treated as
+// untimestamped fixture data, never as expired, because production reports
+// always stamp UpdatedAt in ReportTransferDetailed.
+func transferByIDDirection(rpID int64, want string) (TransferState, bool) {
+	transferMu.Lock()
+	defer transferMu.Unlock()
+	legacy := strconv.FormatInt(rpID, 10)
+	type candidate struct {
+		key string
+		st  TransferState
+	}
+	var cands []candidate
+	if st, ok := transfers[legacy]; ok {
+		cands = append(cands, candidate{legacy, st})
+	}
+	prefix := legacy + "|"
+	for key, st := range transfers {
+		if strings.HasPrefix(key, prefix) {
+			cands = append(cands, candidate{key, st})
+		}
+	}
+	// Deterministic most-recent-first order (key breaks UpdatedAt ties).
+	sort.Slice(cands, func(i, j int) bool {
+		if cands[i].st.UpdatedAt.Equal(cands[j].st.UpdatedAt) {
+			return cands[i].key < cands[j].key
+		}
+		return cands[i].st.UpdatedAt.Before(cands[j].st.UpdatedAt)
+	})
+	for i := len(cands) - 1; i >= 0; i-- {
+		st := cands[i].st
+		if !st.UpdatedAt.IsZero() && time.Since(st.UpdatedAt) > transferReadTTL {
+			continue
+		}
+		if transferMatchesDirection(st, want) {
 			return st, true
 		}
 	}
@@ -231,7 +333,7 @@ func (s *Server) handleTransferStatus(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	st, ok := transferByID(id)
+	st, ok := transferByIDDirection(id, "push")
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"active": false})
 		return
@@ -241,10 +343,11 @@ func (s *Server) handleTransferStatus(w http.ResponseWriter, r *http.Request) {
 
 // handlePullStatus answers GET /api/remote-projects/pull/status?id=N for the
 // background accept-pull progress (22.12-01, D-01/D-02). Same shape as the
-// push status route, gated the same way (T-22.12-02): only an in-flight pull
-// phase reports active — a push (or any other phase) for the same id reads
+// push status route, gated the same way (T-22.12-02): only a pull-family
+// (pull|download) entry reports active — a push entry for the same id reads
 // inactive here, so the contact pastilla never paints push bytes as pull
-// progress.
+// progress. Direction filtering is symmetric in handleTransferStatus
+// (24.15-04): each endpoint reads only its own direction family.
 func (s *Server) handlePullStatus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
 		jsonError(w, http.StatusMethodNotAllowed, "method not allowed")
@@ -255,8 +358,8 @@ func (s *Server) handlePullStatus(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid id")
 		return
 	}
-	st, ok := transferByID(id)
-	if !ok || st.Phase != "pull" {
+	st, ok := transferByIDDirection(id, "pull")
+	if !ok {
 		writeJSON(w, http.StatusOK, map[string]interface{}{"active": false})
 		return
 	}
