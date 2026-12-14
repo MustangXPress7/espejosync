@@ -299,7 +299,7 @@ func (c *SyncClient) streamClient() *http.Client {
 // transfers. All transport-route selection lives here (INV-14 — un solo
 // Dial(node), sin selector de modos).
 func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
-	if node == nil || node.TailcatAddr == "" {
+	if node == nil {
 		if stream {
 			return c.streamClient()
 		}
@@ -313,6 +313,14 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 	// without a re-invite. Building the transport must not create the tailcat
 	// client: it is created lazily, only when the fallback actually fires, so
 	// co-located LAN syncs never pay the relay round-trip wave.
+	//
+	// 24.15-10 (G-24.15-4A): this IP-literal race runs for LAN-only rows too
+	// (TailcatAddr == ""). A custodian DHCP move across restart used to be
+	// fatal for exactly those rows — the plain client dialed the dead stored
+	// IP forever — because healing was gated on having a tunnel identity.
+	// The tunnel fallback below is now the only TailcatAddr-gated step: with
+	// no tunnel identity and no fresh address, the direct probe error is
+	// returned honestly (INV-12) instead of inventing a route.
 	if u, err := url.Parse(node.ServerURL); err == nil && net.ParseIP(u.Hostname()) != nil {
 		dialPort := tailcatDialPort(node)
 		// DID resolution is a DB read plus an in-memory peer lookup: do it
@@ -320,6 +328,7 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 		// waiting out the stale direct probe first.
 		var didOnce stdSync.Once
 		var altAddr string
+		var persistOnce stdSync.Once
 		dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 			didOnce.Do(func() { altAddr = c.didResolvedAddr(node, addr) })
 			start := time.Now()
@@ -334,6 +343,7 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 					if via == altAddr {
 						slog.Info("Dial: LAN healed via DID-resolved address",
 							"from", addr, "to", altAddr, "elapsed_ms", elapsed)
+						c.persistHealedLANURL(node, altAddr, &persistOnce)
 					} else {
 						slog.Info("Dial: direct LAN dial succeeded", "addr", addr, "elapsed_ms", elapsed)
 					}
@@ -341,6 +351,9 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 				}
 				slog.Info("Dial: LAN unavailable, tunnel fallback needed",
 					"addr", addr, "did_addr", altAddr, "elapsed_ms", elapsed, "error", probeErr)
+				if node.TailcatAddr == "" {
+					return nil, probeErr
+				}
 			} else {
 				conn, probeErr := c.probeDirect(ctx, network, addr)
 				if probeErr == nil {
@@ -351,10 +364,20 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 				// No fresh DID address: the tunnel is genuinely needed.
 				slog.Info("Dial: LAN unavailable, tunnel fallback needed",
 					"addr", addr, "elapsed_ms", time.Since(start).Milliseconds(), "error", probeErr)
+				if node.TailcatAddr == "" {
+					return nil, probeErr
+				}
 			}
 			return c.dialTailcat(ctx, node, dialPort)
 		}
 		return c.hybridClient(dial, stream)
+	}
+	if node.TailcatAddr == "" {
+		// Hostname URL without a tunnel identity keeps the plain path.
+		if stream {
+			return c.streamClient()
+		}
+		return c.httpClient()
 	}
 	// El puerto a dialar por el túnel es SIEMPRE el puerto TCP que el servidor
 	// tailcat del owner sirve (su puerto HTTP), nunca el puerto del server_url:
@@ -370,6 +393,39 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 		return c.dialTailcat(ctx, node, dialPort)
 	}
 	return c.hybridClient(dial, stream)
+}
+
+// persistHealedLANURL records a discovery-healed LAN address back onto the
+// remote-project row (24.15-10, G-24.15-4A) so the next dial needs no healing
+// race and the row survives custodian restarts without a re-join. Only the
+// winning altAddr of dialLanRace — resolved by Discovery.ResolveDialable
+// from the private-LAN peer table, never from a network payload — is
+// persisted, keeping the row's scheme and every other field untouched via
+// the existing UpdateRemoteProjectConnection funnel. Best-effort by design:
+// a persistence failure is logged and never fails the connection already won.
+// Revoked rows are skipped because the funnel clears revoked_at.
+func (c *SyncClient) persistHealedLANURL(node *db.RemoteProject, altAddr string, once *stdSync.Once) {
+	once.Do(func() {
+		if c == nil || c.Database == nil || node == nil || node.ID <= 0 || node.RevokedAt != nil {
+			return
+		}
+		scheme := "http"
+		if u, err := url.Parse(node.ServerURL); err == nil && u.Scheme != "" {
+			scheme = u.Scheme
+		}
+		fresh := scheme + "://" + altAddr
+		if err := c.Database.UpdateRemoteProjectConnection(
+			int64(node.ID), fresh, node.ProjectName, node.FolderPath,
+			node.Access, node.Username, node.Password,
+			node.TailcatAddr, node.TailcatPort); err != nil {
+			slog.Warn("Dial: LAN healed but persisting fresh server_url failed",
+				"rp_id", node.ID, "error", err)
+			return
+		}
+		slog.Info("Dial: LAN healed server_url persisted",
+			"rp_id", node.ID, "from", node.ServerURL, "to", fresh)
+		node.ServerURL = fresh
+	})
 }
 
 // clientFor returns the HTTP client to talk to a remote project. It is a thin

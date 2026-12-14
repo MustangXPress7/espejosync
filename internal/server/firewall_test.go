@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"runtime"
 	"strings"
 	"testing"
@@ -268,4 +269,121 @@ func TestFirewallSetupPersist(t *testing.T) {
 			t.Errorf("expected firewall_setup_result=skipped_existing, got %q", v)
 		}
 	})
+}
+
+// TestEnsureFirewallRulesReAddsWhenRuleForOtherExeOrPort is G-24.15-4A's
+// firewall half: a same-named EspejoSync rule bound to ANOTHER exe or ANOTHER
+// port must not short-circuit ensureFirewallRules — the rule is re-ensured
+// for the exe+port actually running. A rule that already matches the current
+// exe+port stays an idempotent no-op.
+func TestEnsureFirewallRulesReAddsWhenRuleForOtherExeOrPort(t *testing.T) {
+	exePath, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name       string
+		state      firewallRuleState
+		wantAdd    bool
+		wantExeSub string
+	}{
+		{
+			name:    "other exe re-adds",
+			state:   firewallRuleState{Program: `C:\other\espejosync.exe`, LocalPort: "8080"},
+			wantAdd: true,
+		},
+		{
+			name:    "other port re-adds",
+			state:   firewallRuleState{Program: exePath, LocalPort: "9595"},
+			wantAdd: true,
+		},
+		{
+			name:    "relative program counts as mismatch",
+			state:   firewallRuleState{Program: "espejosync.exe", LocalPort: "8080"},
+			wantAdd: true,
+		},
+		{
+			name:    "matching exe and port is a no-op",
+			state:   firewallRuleState{Program: exePath, LocalPort: "8080"},
+			wantAdd: false,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := newTestDB(t)
+			defer d.Close()
+			h := newTestNetworkHandler(t, d)
+
+			h.testFirewallRuleState = func() (firewallRuleState, bool) { return tc.state, true }
+			h.testIsElevated = func() bool { return true }
+			adds := 0
+			h.testAddFirewallRule = func(name, proto, port, p string) error {
+				adds++
+				return nil
+			}
+
+			rulesAdded, needsAdmin, err := h.ensureFirewallRules()
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if needsAdmin {
+				t.Error("expected needsAdmin=false when elevated")
+			}
+			if tc.wantAdd {
+				if !rulesAdded || adds != 2 {
+					t.Fatalf("mismatched rule: rulesAdded=%v adds=%d, want re-add of both rules", rulesAdded, adds)
+				}
+			} else if rulesAdded || adds != 0 {
+				t.Fatalf("matching rule: rulesAdded=%v adds=%d, want untouched no-op", rulesAdded, adds)
+			}
+		})
+	}
+}
+
+// TestFirewallRuleOutputMatchesExePort pins the netsh verbose parser: only a
+// Program+LocalPort pair equal to the running exe and port counts as a match.
+func TestFirewallRuleOutputMatchesExePort(t *testing.T) {
+	verbose := "Rule Name:                            EspejoSync\r\n" +
+		"Program:                              C:\\other\\espejosync.exe\r\n" +
+		"LocalPort:                            9595\r\n"
+	if firewallRuleMatchesExePort(verbose, `C:\other\espejosync.exe`, "9595") != true {
+		t.Error("exact program+port pair should match")
+	}
+	if firewallRuleMatchesExePort(verbose, `C:\other\espejosync.exe`, "8080") {
+		t.Error("same program, different port must not match")
+	}
+	if firewallRuleMatchesExePort(verbose, `C:\mine\espejosync.exe`, "9595") {
+		t.Error("different program, same port must not match")
+	}
+	if firewallRuleMatchesExePort("Rule Name: EspejoSync\r\n", `C:\other\espejosync.exe`, "9595") {
+		t.Error("output without program/localport must not match")
+	}
+}
+
+// TestEnableLANInternalReEnsuresFirewallRules pins the startup path: enabling
+// LAN at boot re-ensures the firewall rules for the current exe+port
+// best-effort (a needsAdmin outcome is logged, never elevated, never blocking).
+func TestEnableLANInternalReEnsuresFirewallRules(t *testing.T) {
+	if getLANIP() == "" {
+		t.Skip("no LAN IP on this machine; enableLANInternalLocked settles without IP")
+	}
+	d := newTestDB(t)
+	defer d.Close()
+	h := newTestNetworkHandler(t, d)
+
+	h.testFirewallRuleState = func() (firewallRuleState, bool) {
+		return firewallRuleState{Program: `C:\stale\espejosync.exe`, LocalPort: "9091"}, true
+	}
+	h.testIsElevated = func() bool { return true }
+	adds := 0
+	h.testAddFirewallRule = func(name, proto, port, p string) error {
+		adds++
+		return nil
+	}
+
+	h.EnableLANInternal()
+	if adds != 2 {
+		t.Fatalf("EnableLANInternal did not re-ensure firewall rules: adds=%d, want 2", adds)
+	}
 }

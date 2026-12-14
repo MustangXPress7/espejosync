@@ -281,6 +281,7 @@ type NetworkHandler struct {
 	testStartTailcat    func() error
 	testInstallCA       func(certPath string) error
 	testRulesExist      func() bool
+	testFirewallRuleState func() (firewallRuleState, bool)
 	testIsElevated      func() bool
 	testAddFirewallRule func(name, proto, port, exePath string) error
 	testResolveHost     func(ctx context.Context, host string) ([]string, error)
@@ -1186,7 +1187,60 @@ func (h *NetworkHandler) handleStopRelay(w http.ResponseWriter, r *http.Request)
 
 // --- Firewall handling ---
 
+// firewallRuleState is the exe+port binding of the existing EspejoSync
+// firewall rule, as observed for the current-rule check (24.15-10,
+// G-24.15-4A): a same-named rule bound to another exe or port does not cover
+// the running binary, so existence alone is not a match.
+type firewallRuleState struct {
+	Program   string
+	LocalPort string
+}
+
+// firewallRuleStateMatches reports whether an observed rule binding covers
+// the currently running exe and port. An empty or relative program never
+// matches an absolute executable path, so it counts as a mismatch.
+func firewallRuleStateMatches(state firewallRuleState, exePath, port string) bool {
+	program := strings.Trim(strings.TrimSpace(state.Program), `"`)
+	if program == "" || exePath == "" {
+		return false
+	}
+	return strings.EqualFold(program, exePath) && strings.TrimSpace(state.LocalPort) == port
+}
+
+// firewallRuleMatchesExePort parses `netsh show rule name=EspejoSync verbose`
+// output and reports whether any Program/LocalPort pair equals the running
+// exe and port. Lines are matched on their netsh keys, case-insensitively.
+func firewallRuleMatchesExePort(output, exePath, port string) bool {
+	var program string
+	for _, line := range strings.Split(output, "\n") {
+		trimmed := strings.TrimSpace(line)
+		lower := strings.ToLower(trimmed)
+		switch {
+		case strings.HasPrefix(lower, "program:"):
+			program = strings.TrimSpace(trimmed[len("program:"):])
+		case strings.HasPrefix(lower, "localport:"):
+			localPort := strings.TrimSpace(trimmed[len("localport:"):])
+			if firewallRuleStateMatches(firewallRuleState{Program: program, LocalPort: localPort}, exePath, port) {
+				return true
+			}
+			program = ""
+		}
+	}
+	return false
+}
+
 func (h *NetworkHandler) checkFirewallRulesExist() bool {
+	if h.testFirewallRuleState != nil {
+		state, exists := h.testFirewallRuleState()
+		if !exists {
+			return false
+		}
+		exePath, err := os.Executable()
+		if err != nil {
+			return false
+		}
+		return firewallRuleStateMatches(state, exePath, fmt.Sprintf("%d", h.port))
+	}
 	if runtime.GOOS != "windows" {
 		return true
 	}
@@ -1194,7 +1248,6 @@ func (h *NetworkHandler) checkFirewallRulesExist() bool {
 	if err != nil {
 		return false
 	}
-	exeName := strings.ToLower(filepathBase(exePath))
 	cmd := exec.Command("netsh", "advfirewall", "firewall", "show", "rule",
 		fmt.Sprintf("name=%s", "EspejoSync"),
 		"verbose")
@@ -1203,8 +1256,7 @@ func (h *NetworkHandler) checkFirewallRulesExist() bool {
 	if err != nil {
 		return false
 	}
-	return strings.Contains(strings.ToLower(string(output)), exeName) ||
-		strings.Contains(string(output), "EspejoSync")
+	return firewallRuleMatchesExePort(string(output), exePath, fmt.Sprintf("%d", h.port))
 }
 
 func filepathBase(path string) string {
