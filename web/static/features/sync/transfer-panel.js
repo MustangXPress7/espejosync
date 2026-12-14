@@ -92,6 +92,15 @@ function safeProjectName(raw, rpId) {
 
 function findProject(rpKey, projects) {
     const list = Array.isArray(projects) ? projects : [];
+    // 24.15-05 (G-24.15-3d): two passes. Pass 1 matches LOCAL rows
+    // (project_id == null, the /api/projects shape) by id, so a remote row
+    // whose rp.id or project_id numerically collides with a local id can
+    // never shadow the local project. Pass 2 is the legacy OR id/project_id,
+    // unchanged for genuinely remote ids with no local claimant.
+    for (const p of list) {
+        if (!p) continue;
+        if (p.project_id == null && String(p.id) === rpKey) return p;
+    }
     for (const p of list) {
         if (!p) continue;
         if (String(p.id) === rpKey) return p;

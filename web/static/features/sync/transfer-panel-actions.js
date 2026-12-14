@@ -933,6 +933,18 @@ function inferTransferPhaseFromActivity(activity) {
 
 function transferProjectName(id) {
     const key = String(id);
+    // 24.15-05 (G-24.15-3d): two passes over the merged cache. Pass 1 matches
+    // LOCAL rows (project_id == null, the /api/projects shape) by id, so a
+    // remote row whose rp.id or project_id collides numerically with a
+    // local id never shadows the local name — and the custodian's
+    // path-scoped evidence (sync_push_received with path = local name)
+    // survives filterTransferActivity. Pass 2 is the legacy OR, unchanged.
+    for (const project of transferProjectsCache) {
+        if (!project) continue;
+        if (project.project_id == null && String(project.id) === key) {
+            return project.project_name || project.name || '';
+        }
+    }
     for (const project of transferProjectsCache) {
         if (!project) continue;
         if (String(project.id) === key || String(project.project_id || '') === key) {
@@ -1027,10 +1039,38 @@ export async function seedTransferPollingFromRemoteProjects() {
         if (!resp.ok) return;
         const remoteProjects = await resp.json();
         const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
-        transferProjectsCache = projects;
+        // 24.15-05 (G-24.15-3d): also seed hosted LOCAL projects on the
+        // custodian. /api/projects is an existing gateMW endpoint (no new
+        // surface); its failure keeps today's remote-only behavior.
+        let localProjects = [];
+        try {
+            const localResp = await apiRaw('/api/projects');
+            if (localResp.ok) {
+                const localData = await localResp.json();
+                localProjects = Array.isArray(localData) ? localData : [];
+            }
+        } catch (_) {
+            localProjects = [];
+        }
+        // Merge into the name cache, locals first, deduped by
+        // String(id ?? project_id) keeping the FIRST row: on an exact
+        // numeric tie (remote rp.id == local id) the LOCAL row stays and
+        // the colliding remote row is dropped from the cache.
+        const mergedProjects = [];
+        const mergedKeys = new Set();
+        for (const project of [...localProjects, ...projects]) {
+            if (!project) continue;
+            const dedupRaw = project.id ?? project.project_id;
+            if (dedupRaw == null || dedupRaw === '') continue;
+            const dedupKey = String(dedupRaw);
+            if (mergedKeys.has(dedupKey)) continue;
+            mergedKeys.add(dedupKey);
+            mergedProjects.push(project);
+        }
+        transferProjectsCache = mergedProjects;
 
         const knownIds = new Set();
-        for (const project of projects) {
+        for (const project of mergedProjects) {
             if (!project) continue;
             const rawId = project.id ?? project.project_id;
             if (rawId == null || rawId === '') continue;
@@ -1080,10 +1120,35 @@ async function reseedTransferIdsFromRemoteProjects() {
         if (!resp.ok) return;
         const remoteProjects = await resp.json();
         const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
-        transferProjectsCache = projects;
+        // 24.15-05 (G-24.15-3d): hosted LOCAL ids are known ids too. Same
+        // merge as the boot seed (locals first, dedup keeping the first
+        // row) so the name cache never loses the local project on a
+        // numeric collision; /api/projects failure = remote-only, as today.
+        let localProjects = [];
+        try {
+            const localResp = await apiRaw('/api/projects');
+            if (localResp.ok) {
+                const localData = await localResp.json();
+                localProjects = Array.isArray(localData) ? localData : [];
+            }
+        } catch (_) {
+            localProjects = [];
+        }
+        const mergedProjects = [];
+        const mergedKeys = new Set();
+        for (const project of [...localProjects, ...projects]) {
+            if (!project) continue;
+            const dedupRaw = project.id ?? project.project_id;
+            if (dedupRaw == null || dedupRaw === '') continue;
+            const dedupKey = String(dedupRaw);
+            if (mergedKeys.has(dedupKey)) continue;
+            mergedKeys.add(dedupKey);
+            mergedProjects.push(project);
+        }
+        transferProjectsCache = mergedProjects;
 
         const knownIds = new Set();
-        for (const project of projects) {
+        for (const project of mergedProjects) {
             if (!project) continue;
             const rawId = project.id ?? project.project_id;
             if (rawId == null || rawId === '') continue;

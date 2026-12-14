@@ -909,3 +909,34 @@ describe('24.15-05 explicit direction beats residual phase (G-24.15-3e)', () => 
 		}
 	});
 });
+
+// 24.15-05 Task 3 (G-24.15-3d): two-pass name resolution — a local project
+// always wins its own id over a remote row colliding on rp.id or project_id,
+// while a genuinely remote id without a local claimant still resolves remote.
+describe('24.15-05 two-pass local-first name resolution (G-24.15-3d)', () => {
+	const collisionProjects = [
+		{ id: 7, project_id: 99, project_name: 'remoto-colision' },   // rp.id == local id
+		{ id: 12, project_id: 7, project_name: 'remoto-proyecto7' },  // project_id == local id
+		{ id: 7, name: 'media' },                                     // local row, LAST on purpose
+	];
+
+	it('id 7 resolves the local name media despite both remote collisions', () => {
+		const rows = buildTransferRows(
+			{ 7: makeStatus({ phase: 'push' }) },
+			collisionProjects,
+			[],
+			new Set(),
+		);
+		expect(rows.find(r => String(r.rpId) === '7')?.name).toBe('media');
+	});
+
+	it('id 12 (genuinely remote, no local claimant) still resolves remoto-proyecto7', () => {
+		const rows = buildTransferRows(
+			{ 12: makeStatus({ phase: 'push' }) },
+			collisionProjects,
+			[],
+			new Set(),
+		);
+		expect(rows.find(r => String(r.rpId) === '12')?.name).toBe('remoto-proyecto7');
+	});
+});

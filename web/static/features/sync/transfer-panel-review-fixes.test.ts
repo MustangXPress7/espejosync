@@ -1843,4 +1843,150 @@ describe('24.15-05 live direction beats historical activity (G-24.15-3e)', () =>
 	});
 });
 
+// 24.15-05 Task 3 (G-24.15-3d): the custodian panel seeds hosted LOCAL project
+// ids from /api/projects, merges them into the name cache (local row wins an
+// exact numeric tie), and path-scoped evidence for a local id survives the
+// activity filter even under remote numeric collisions.
+describe('24.15-05 custodian seeds hosted local projects (G-24.15-3d)', () => {
+	it('(a) seed polls /api/projects id 7, protects it from orphan cleanup, and merges cache with local winner', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		ctx.store.state[99] = { active: false, phase: 'pull' };   // settled orphan: must be dropped
+		const seedSource = sliceBetween(panelSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		const seeded = new Function(
+			'apiRaw',
+			'transferStore',
+			'renderTransferPanelState',
+			'transferProjectsCache',
+			`${seedSource}; return { seedTransferPollingFromRemoteProjects, getCache: () => transferProjectsCache };`,
+		)(vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects') {
+				return {
+					ok: true,
+					json: async () => [
+						{ id: 7, project_id: 99, project_name: 'remoto-colision', server_url: 'http://x' },
+						{ id: 12, project_id: 7, project_name: 'remoto-proyecto7', server_url: 'http://x' },
+					],
+				};
+			}
+			if (url === '/api/projects') return { ok: true, json: async () => [{ id: 7, name: 'media' }] };
+			return { ok: false, json: async () => ({}) };
+		}), ctx.store, () => {}, []);
+		await seeded.seedTransferPollingFromRemoteProjects();
+
+		expect(ctx.store.state[7]).toBeDefined();            // local id polling
+		expect(ctx.store.state[12]).toBeDefined();           // remote id polling
+		expect(ctx.store.state[99]).toBeUndefined();         // orphan dropped, known ids kept
+		const cache = seeded.getCache();
+		expect(cache.find((p: Record<string, unknown>) => String(p.id) === '7')?.name).toBe('media');   // local wins tie
+		expect(cache.some((p: Record<string, unknown>) => p.project_name === 'remoto-colision')).toBe(false);  // deduped out
+		expect(cache.find((p: Record<string, unknown>) => String(p.id) === '12')?.project_name).toBe('remoto-proyecto7');
+	});
+
+	it('(a2) /api/projects failure keeps remote-only seeding', async () => {
+		const ctx = createTransferStoreForAttemptReset();
+		const seedSource = sliceBetween(panelSource, 'async function seedTransferPollingFromRemoteProjects', 'function captureTransferPanelFocus');
+		const seedTransferPollingFromRemoteProjects = new Function(
+			'apiRaw',
+			'transferStore',
+			'renderTransferPanelState',
+			`${seedSource}; return seedTransferPollingFromRemoteProjects;`,
+		)(vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects') return { ok: true, json: async () => [{ id: 12, project_id: 7, project_name: 'remoto-proyecto7' }] };
+			return { ok: false, json: async () => ({}) };   // /api/projects fails
+		}), ctx.store, () => {});
+		await seedTransferPollingFromRemoteProjects();
+
+		expect(ctx.store.state[12]).toBeDefined();
+		expect(ctx.store.state[7]).toBeUndefined();
+	});
+
+	it('(b) idle local project seeded via reseed settles with no row; (c) a later live push appears as subiendo', async () => {
+		let pushActive = false;
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects') return { ok: true, json: async () => [] };
+			if (url === '/api/projects') return { ok: true, json: async () => [{ id: 7, name: 'media' }] };
+			if (url === '/api/remote-projects/push/status?id=7') {
+				return { ok: true, json: async () => (pushActive ? { active: true, phase: 'push', bytes: 4, total: 9 } : { active: false }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=7') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) return { ok: true, json: async () => ({ activities: [] }) };
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		await ctx.reseedTransferIdsFromRemoteProjects();
+		expect(ctx.store.state[7]).toBeDefined();   // seeded from /api/projects
+
+		await ctx.store.tick();   // idle settle
+		expect(ctx.store.state[7].idle).toBe(true);
+		expect(ctx.store.state[7].resolvedStatus).toBe('neutral');
+		let rows = buildTransferRows(ctx.store.state, [{ id: 7, name: 'media' }], {}, ctx.transferDismissed);
+		expect(rows.find(r => r.rpId === 7)).toBeUndefined();   // (b) no row, never fallido
+
+		pushActive = true;
+		await ctx.reseedTransferIdsFromRemoteProjects();   // idle-known probe discovers the live push
+		await ctx.store.tick();   // (c) live push after idle probe
+		rows = buildTransferRows(ctx.store.state, [{ id: 7, name: 'media' }], {}, ctx.transferDismissed);
+		const row = rows.find(r => r.rpId === 7);
+		expect(row?.direction).toBe('subiendo');
+		expect(row?.status).toBe('subiendo');
+	});
+
+	it('(d-colisión) path-scoped local evidence survives remote collisions; genuine remote 12 still resolves', async () => {
+		let push7Active = true;
+		const apiRaw = vi.fn(async (url: string) => {
+			if (url === '/api/remote-projects') {
+				return {
+					ok: true,
+					json: async () => [
+						{ id: 7, project_id: 99, project_name: 'remoto-colision', server_url: 'http://x' },
+						{ id: 12, project_id: 7, project_name: 'remoto-proyecto7', server_url: 'http://x' },
+					],
+				};
+			}
+			if (url === '/api/projects') return { ok: true, json: async () => [{ id: 7, name: 'media' }] };
+			if (url === '/api/remote-projects/push/status?id=7') {
+				return { ok: true, json: async () => (push7Active ? { active: true, phase: 'push', bytes: 5, total: 10 } : { active: false }) };
+			}
+			if (url === '/api/remote-projects/pull/status?id=7') return { ok: true, json: async () => ({ active: false }) };
+			if (url === '/api/remote-projects/push/status?id=12') return { ok: true, json: async () => ({ active: false }) };
+			if (url === '/api/remote-projects/pull/status?id=12') return { ok: true, json: async () => ({ active: false }) };
+			if (url.startsWith('/api/activity')) {
+				return {
+					ok: true,
+					json: async () => ({
+						activities: [
+							{ action: 'sync_push_received', path: 'media', created_at: T(10) },
+							{ action: 'sync_push_received', path: 'remoto-proyecto7', created_at: T(11) },
+						],
+					}),
+				};
+			}
+			return { ok: false, json: async () => ({}) };
+		});
+		const ctx = createComposedTickAndReseed(apiRaw);
+		await ctx.reseedTransferIdsFromRemoteProjects();
+		// 12 was live a moment ago (sawActive, outside grace); 7's push goes live below.
+		ctx.store.state[12] = { ...ctx.store.state[12], active: true, phase: 'push', sawActive: true, startedAt: Date.now() - 120000, bytes: 1, total: 2 };
+
+		await ctx.store.tick();   // 7 live push; 12 settles from its path-scoped evidence
+		push7Active = false;
+		await ctx.store.tick();   // 7 settles from sync_push_received path='media'
+
+		expect(ctx.store.state[7].resolvedStatus).toBe('completado');
+		expect(ctx.store.state[12].resolvedStatus).toBe('completado');
+		const collisionProjects = [
+			{ id: 7, project_id: 99, project_name: 'remoto-colision' },
+			{ id: 12, project_id: 7, project_name: 'remoto-proyecto7' },
+			{ id: 7, name: 'media' },
+		];
+		const rows = buildTransferRows(ctx.store.state, collisionProjects, {}, ctx.transferDismissed);
+		const row7 = rows.find(r => r.rpId === 7);
+		const row12 = rows.find(r => r.rpId === 12);
+		expect(row7?.name).toBe('media');
+		expect(row7?.status).toBe('completado');
+		expect(row12?.name).toBe('remoto-proyecto7');
+		expect(row12?.status).toBe('completado');
+	});
+});
+
 const STARTED_PULL = '2026-12-08T10:00:00Z';

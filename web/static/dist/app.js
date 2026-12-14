@@ -13034,6 +13034,10 @@ function findProject(rpKey, projects) {
   const list = Array.isArray(projects) ? projects : [];
   for (const p of list) {
     if (!p) continue;
+    if (p.project_id == null && String(p.id) === rpKey) return p;
+  }
+  for (const p of list) {
+    if (!p) continue;
     if (String(p.id) === rpKey) return p;
     if (p.project_id != null && String(p.project_id) === rpKey) return p;
   }
@@ -14355,6 +14359,12 @@ function transferProjectName(id) {
   const key = String(id);
   for (const project of transferProjectsCache) {
     if (!project) continue;
+    if (project.project_id == null && String(project.id) === key) {
+      return project.project_name || project.name || "";
+    }
+  }
+  for (const project of transferProjectsCache) {
+    if (!project) continue;
     if (String(project.id) === key || String(project.project_id || "") === key) {
       return project.project_name || project.name || "";
     }
@@ -14428,9 +14438,30 @@ async function seedTransferPollingFromRemoteProjects() {
     if (!resp.ok) return;
     const remoteProjects = await resp.json();
     const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
-    transferProjectsCache = projects;
+    let localProjects = [];
+    try {
+      const localResp = await apiRaw("/api/projects");
+      if (localResp.ok) {
+        const localData = await localResp.json();
+        localProjects = Array.isArray(localData) ? localData : [];
+      }
+    } catch (_) {
+      localProjects = [];
+    }
+    const mergedProjects = [];
+    const mergedKeys = /* @__PURE__ */ new Set();
+    for (const project of [...localProjects, ...projects]) {
+      if (!project) continue;
+      const dedupRaw = project.id ?? project.project_id;
+      if (dedupRaw == null || dedupRaw === "") continue;
+      const dedupKey = String(dedupRaw);
+      if (mergedKeys.has(dedupKey)) continue;
+      mergedKeys.add(dedupKey);
+      mergedProjects.push(project);
+    }
+    transferProjectsCache = mergedProjects;
     const knownIds = /* @__PURE__ */ new Set();
-    for (const project of projects) {
+    for (const project of mergedProjects) {
       if (!project) continue;
       const rawId = project.id ?? project.project_id;
       if (rawId == null || rawId === "") continue;
@@ -14456,9 +14487,30 @@ async function reseedTransferIdsFromRemoteProjects() {
     if (!resp.ok) return;
     const remoteProjects = await resp.json();
     const projects = Array.isArray(remoteProjects) ? remoteProjects : [];
-    transferProjectsCache = projects;
+    let localProjects = [];
+    try {
+      const localResp = await apiRaw("/api/projects");
+      if (localResp.ok) {
+        const localData = await localResp.json();
+        localProjects = Array.isArray(localData) ? localData : [];
+      }
+    } catch (_) {
+      localProjects = [];
+    }
+    const mergedProjects = [];
+    const mergedKeys = /* @__PURE__ */ new Set();
+    for (const project of [...localProjects, ...projects]) {
+      if (!project) continue;
+      const dedupRaw = project.id ?? project.project_id;
+      if (dedupRaw == null || dedupRaw === "") continue;
+      const dedupKey = String(dedupRaw);
+      if (mergedKeys.has(dedupKey)) continue;
+      mergedKeys.add(dedupKey);
+      mergedProjects.push(project);
+    }
+    transferProjectsCache = mergedProjects;
     const knownIds = /* @__PURE__ */ new Set();
-    for (const project of projects) {
+    for (const project of mergedProjects) {
       if (!project) continue;
       const rawId = project.id ?? project.project_id;
       if (rawId == null || rawId === "") continue;
