@@ -1908,11 +1908,18 @@ func (h *SyncHandler) handleManifestGet(w http.ResponseWriter, r *http.Request) 
 type countingResponseWriter struct {
 	http.ResponseWriter
 	written int64
+	// onWrite, when set, fires after each successful Write with the
+	// running total of bytes actually streamed (24.15-11 S3: live
+	// download reporting on the custodian during a served pull).
+	onWrite func(written int64)
 }
 
 func (w *countingResponseWriter) Write(p []byte) (int, error) {
 	n, err := w.ResponseWriter.Write(p)
 	w.written += int64(n)
+	if n > 0 && w.onWrite != nil {
+		w.onWrite(w.written)
+	}
 	return n, err
 }
 
@@ -2011,6 +2018,18 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	// the client aborts or the network fails mid-download; reporting
 	// info.Size() up front would over-report transfer progress (WR-01).
 	cw := &countingResponseWriter{ResponseWriter: w}
+	// 24.15-11 (S3): report live during streaming (real written bytes
+	// only, same composite key as the final report below) so the
+	// custodian UI paints "bajando" DURING a hosted pull download
+	// instead of showing nothing until each file completes.
+	cw.onWrite = func(written int64) {
+		ReportTransferDetailed(
+			projectID, "download", "http", written, info.Size(),
+			"sync", "download", project.Name, "", "", "",
+			"", "transfer", "",
+			false, false, false,
+		)
+	}
 	http.ServeContent(cw, r, info.Name(), info.ModTime(), f)
 	// Report real downloaded bytes only after streaming completes.
 	// real_ack=false: this serves an already-applied file, not a new apply.
