@@ -1125,9 +1125,10 @@ func notifyHostedCopyRevoked(database *db.Database, projectID, ownerID int64, ow
 // additional signal, never a second deletion.
 func drainHostedDelete(database *db.Database, entry db.InboxEntry) bool {
 	var p struct {
-		ProjectID int64  `json:"project_id"`
-		OwnerID   int64  `json:"owner_id"`
-		OwnerDID  string `json:"owner_did"`
+		ProjectID       int64  `json:"project_id"`
+		OwnerID         int64  `json:"owner_id"`
+		OwnerDID        string `json:"owner_did"`
+		GlobalProjectID string `json:"global_project_id"`
 	}
 	if err := json.Unmarshal([]byte(entry.Payload), &p); err != nil {
 		slog.Warn("hosted delete: bad payload", "id", entry.ID, "error", err)
@@ -1165,6 +1166,23 @@ func drainHostedDelete(database *db.Database, entry db.InboxEntry) bool {
 		return false
 	}
 
+	// SC3: a command carrying a global project identity purges ONLY the
+	// remote row that gid names (plus the rp.ProjectID == projectID fence).
+	// Resolution runs BEFORE any parking cancellation, so a gid that names
+	// no live row refuses having purged and cancelled nothing — it never
+	// falls back to the arbitrary same-int row. An empty gid (legacy
+	// queued/emitted commands) keeps today's path byte-for-byte below.
+	gid := strings.TrimSpace(p.GlobalProjectID)
+	var gidRP *db.RemoteProject
+	if gid != "" {
+		rp, rerr := database.GetRemoteProjectByGlobalID(gid)
+		if rerr != nil || rp == nil || rp.RevokedAt != nil || rp.ProjectID != projectID {
+			slog.Warn("hosted delete: global id fence mismatch, refusing", "id", entry.ID, "project_id", projectID, "global_project_id", gid, "error", rerr)
+			return false
+		}
+		gidRP = rp
+	}
+
 	dataRoot, err := ResolveDataRoot("", database, "")
 	if err != nil || strings.TrimSpace(dataRoot) == "" {
 		dataRoot = "./data"
@@ -1189,7 +1207,15 @@ func drainHostedDelete(database *db.Database, entry db.InboxEntry) bool {
 	//    WR-04: a missing remote row means an earlier attempt already purged
 	//    this project. A retry after a failed notice must finish the notice
 	//    without repeating os.RemoveAll or the purge.
-	if rp, rerr := database.GetRemoteProjectByProjectID(projectID); rerr == nil && rp != nil {
+	// SC3: with gid the purge target is the gid-resolved row above; without
+	// gid the legacy int lookup picks the row exactly as before.
+	purgeRow := gidRP
+	if purgeRow == nil {
+		if rp, rerr := database.GetRemoteProjectByProjectID(projectID); rerr == nil && rp != nil {
+			purgeRow = rp
+		}
+	}
+	if rp := purgeRow; rp != nil {
 		localPath := strings.TrimSpace(rp.LocalPath)
 		if localPath == "" {
 			localPath = projectDirFor(project, storageRoot)

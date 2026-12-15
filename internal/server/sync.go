@@ -271,10 +271,10 @@ func enqueueMemberAdded(database *db.Database, projectID int64, memberDID, membe
 	// node resolves its LOCAL project row by this stable id, never by the
 	// custodian's local numeric id, which collides across nodes.
 	payload, err := json.Marshal(map[string]interface{}{
-		"project_id":         projectID,
-		"member_did":         memberDID,
-		"member_name":        memberName,
-		"global_project_id":  globalProjectIDFor(database, projectID),
+		"project_id":        projectID,
+		"member_did":        memberDID,
+		"member_name":       memberName,
+		"global_project_id": globalProjectIDFor(database, projectID),
 	})
 	if err != nil {
 		slog.Warn("member_added: failed to marshal payload", "project_id", projectID, "member_did", memberDID, "error", err)
@@ -548,17 +548,29 @@ type resolvedSyncProject struct {
 }
 
 // resolveSyncProject resolves a sync request's project. With a non-empty
-// global identity the resolution is by that identity ONLY: a live hosted
+// global identity the resolution is by that identity ONLY: the local
+// project whose global_id equals the gid, or a live hosted
 // remote_projects row named by the gid (whose integer id must equal the
-// supplied projectID when one was supplied), else a local project whose
-// global_id equals the gid. A gid that names nothing live, a revoked row,
-// or a local homonym with a different global_id refuses fail-closed (404)
-// and never falls back to the same-int local tree (INV-16). With no gid the
-// exact legacy path runs byte-for-byte: local project first, hosted
-// remote row as fallback.
+// supplied projectID when one was supplied). The local match is probed
+// first because the two coincide only when this node originated the
+// project (a custodian's same-int homonym carries a DIFFERENT gid and
+// never matches); when both name the gid — e.g. this node's own tracking
+// row for its project — the local tree is the canonical one. A gid that
+// names nothing live, a revoked row, or a local homonym with a different
+// global_id refuses fail-closed (404) and never falls back to the
+// same-int local tree (INV-16). With no gid the exact legacy path runs
+// byte-for-byte: local project first, hosted remote row as fallback.
 func (h *SyncHandler) resolveSyncProject(projectID int64, gid string) resolvedSyncProject {
 	gid = strings.TrimSpace(gid)
 	if gid != "" {
+		if projectID > 0 {
+			if local, err := h.Database.GetProjectByID(projectID); err == nil && local != nil {
+				if localGID, gerr := h.Database.GlobalIDForProject(local.ID); gerr == nil &&
+					strings.EqualFold(strings.TrimSpace(localGID), gid) {
+					return resolvedSyncProject{project: local}
+				}
+			}
+		}
 		if rp, err := h.Database.GetRemoteProjectByGlobalID(gid); err == nil && rp != nil {
 			if rp.RevokedAt == nil && (projectID <= 0 || rp.ProjectID == projectID) {
 				return resolvedSyncProject{
@@ -568,14 +580,6 @@ func (h *SyncHandler) resolveSyncProject(projectID int64, gid string) resolvedSy
 				}
 			}
 			return resolvedSyncProject{status: http.StatusNotFound, msg: "project not found"}
-		}
-		if projectID > 0 {
-			if local, err := h.Database.GetProjectByID(projectID); err == nil && local != nil {
-				if localGID, gerr := h.Database.GlobalIDForProject(local.ID); gerr == nil &&
-					strings.EqualFold(strings.TrimSpace(localGID), gid) {
-					return resolvedSyncProject{project: local}
-				}
-			}
 		}
 		return resolvedSyncProject{status: http.StatusNotFound, msg: "project not found"}
 	}
@@ -1063,14 +1067,17 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 	// row the forwarder never sees the change and the owner never receives it.
 	if hosted && created > 0 {
 		bridgePayload, _ := json.Marshal(map[string]interface{}{
-			"manifest":         r.FormValue("manifest"),
-			"ops":              r.FormValue("ops"),
-			"instance_id":      instanceID,
-			"instance_name":    instanceName,
-			"pending_user":     fmt.Sprintf("%d", userID),
-			"author_did":       authorDID,
-			"pushed_at":        time.Now().UTC().Format(time.RFC3339),
-			"persistent_marks": r.FormValue("persistent_marks"),
+			"manifest":      r.FormValue("manifest"),
+			"ops":           r.FormValue("ops"),
+			"instance_id":   instanceID,
+			"instance_name": instanceName,
+			"pending_user":  fmt.Sprintf("%d", userID),
+			"author_did":    authorDID,
+			// SC3: the forwarder resolves the owner row by this gid when
+			// present; empty on pre-gid rows keeps the legacy routing.
+			"global_project_id": resolvedGlobalID(h.Database, resolved),
+			"pushed_at":         time.Now().UTC().Format(time.RFC3339),
+			"persistent_marks":  r.FormValue("persistent_marks"),
 		})
 		if berr := h.Database.EnqueueBridgePush(projectID, instanceID, fmt.Sprintf("%d", userID), string(bridgePayload), userID); berr != nil {
 			slog.Error("sync/push: failed to queue hosted change for authority", "project_id", projectID, "error", berr)

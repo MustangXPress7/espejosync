@@ -687,7 +687,8 @@ func (s *Server) removeStagedBridgeShipment(id, projectID, memberUserID int64, p
 // quede bloqueada (Pitfall 7).
 //
 // Autorización: el dueño del proyecto local puede cancelar sus filas; las filas
-// globales (project_id = 0) exigen operador.
+// globales (project_id = 0) exigen operador. Si varios proyectos vivos
+// comparten el id local (SC3), solo el operador puede cancelar.
 func (s *Server) handleParkingCancel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
@@ -729,16 +730,50 @@ func (s *Server) handleParkingCancel(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if projectID > 0 {
-		project, err := s.database.GetProjectByID(projectID)
-		if err != nil {
-			// 23.14: the entry may belong to a collaborator's remote project
-			// (when the collaborator cancels their own queued push). There is no
-			// local project row in that case.
-			rp, rpErr := s.database.GetRemoteProjectByProjectID(projectID)
-			if rpErr != nil || rp == nil || rp.RevokedAt != nil {
-				http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		// SC3: authorize against the row's own candidate set for this
+		// integer. The parking row carries no gid (GetParkingRowMeta
+		// projects only this DB's parking.project_id + legacy_id), so
+		// every live project sharing the int is a candidate. Exactly one
+		// candidate keeps today's authorization; several candidates
+		// sharing the int cannot authorize a non-operator (fail-closed)
+		// and delete/release nothing; the operator may still cancel.
+		var localProject *db.Project
+		if p, err := s.database.GetProjectByID(projectID); err == nil && p != nil {
+			localProject = p
+		}
+		var remoteCandidates []*db.RemoteProject
+		if all, err := s.database.ListRemoteProjects(); err == nil {
+			for i := range all {
+				if all[i].ProjectID == projectID && all[i].RevokedAt == nil {
+					remoteCandidates = append(remoteCandidates, &all[i])
+				}
+			}
+		}
+		candidateCount := len(remoteCandidates)
+		if localProject != nil {
+			candidateCount++
+		}
+		if candidateCount == 0 {
+			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+			return
+		}
+		opID, opErr := s.database.GetOperatorUserID()
+		isOperator := opErr == nil && opID != 0 && opID == userID
+		if candidateCount > 1 {
+			if !isOperator {
+				http.Error(w, `{"error":"no se puede cancelar: hay varios proyectos con el mismo id local"}`, http.StatusForbidden)
 				return
 			}
+		} else if localProject != nil {
+			if localProject.OwnerID != userID {
+				http.Error(w, `{"error":"only the owner can cancel this entry"}`, http.StatusForbidden)
+				return
+			}
+		} else {
+			// 23.14: the entry belongs to a collaborator's remote project
+			// (when the collaborator cancels their own queued push). There
+			// is no local project row in that case.
+			rp := remoteCandidates[0]
 			// WR-02/INV-16: a global project_id match is an IDOR. The remote
 			// project's sync credential must belong to the authenticated caller;
 			// otherwise any user able to name a hosted project id could cancel
@@ -749,9 +784,6 @@ func (s *Server) handleParkingCancel(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, `{"error":"not your project"}`, http.StatusForbidden)
 				return
 			}
-		} else if project.OwnerID != userID {
-			http.Error(w, `{"error":"only the owner can cancel this entry"}`, http.StatusForbidden)
-			return
 		}
 	} else {
 		// Fila global (project_id = 0): solo el operador puede cancelarla.

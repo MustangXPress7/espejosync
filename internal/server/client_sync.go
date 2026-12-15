@@ -69,7 +69,7 @@ func (c *SyncClient) setReadAuth(req *http.Request, rp *db.RemoteProject) {
 	// usable pair, fall back to the hosted pair persisted in THIS node's
 	// settings at host/accept time. The token above still wins, and a
 	// complete row pair is never overridden.
-	if (rp.Username == "" || rp.Password == "") {
+	if rp.Username == "" || rp.Password == "" {
 		if user, pass, ok := c.hostedSettingsPair(rp); ok {
 			req.SetBasicAuth(user, pass)
 			return
@@ -146,6 +146,34 @@ func rulesFingerprintKey(rp *db.RemoteProject) string {
 		return "sync_rules_fingerprint:" + strings.TrimSpace(rp.GlobalProjectID)
 	}
 	return fmt.Sprintf("sync_rules_fingerprint:%d", rp.ID)
+}
+
+// wireGlobalProjectID returns the global identity a sync request to this
+// row's server may carry (SC3). AddRemoteProject prefills
+// remote_projects.global_project_id from a same-int LOCAL project; on a
+// bridge node that local project is the mirror itself, so the prefilled
+// value names the mirror, not the owner's project — sending it makes the
+// owner refuse a perfectly good legacy request with 404. A bridge mirror
+// whose gid differs from its local mirror project's gid carries a signed
+// authority binding and sends it normally; every non-mirror row sends its
+// stored gid exactly as before.
+func (c *SyncClient) wireGlobalProjectID(rp *db.RemoteProject) string {
+	if c == nil || rp == nil {
+		return ""
+	}
+	gid := strings.TrimSpace(rp.GlobalProjectID)
+	if gid == "" || c.Database == nil || !c.isBridgeMirror(rp) {
+		return gid
+	}
+	state, err := c.Database.GetBridgeStateByRemote(int64(rp.ID))
+	if err != nil || state == nil || state.LocalProjectID == 0 {
+		return gid
+	}
+	localGID, err := c.Database.GlobalIDForProject(state.LocalProjectID)
+	if err == nil && strings.EqualFold(strings.TrimSpace(localGID), gid) {
+		return ""
+	}
+	return gid
 }
 
 // clearRejectedReadToken drops an invite token the custodian just rejected
@@ -353,7 +381,7 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		var body bytes.Buffer
 		mw := multipart.NewWriter(&body)
 		mw.WriteField("project_id", strconv.FormatInt(rp.ProjectID, 10))
-		if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		if gid := c.wireGlobalProjectID(rp); gid != "" {
 			mw.WriteField("global_project_id", gid)
 		}
 		mw.WriteField("manifest", localManifest.Marshal())
@@ -519,7 +547,7 @@ func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, source
 		"instance_id":   instanceID,
 		"instance_name": instanceName,
 	}
-	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+	if gid := c.wireGlobalProjectID(rp); gid != "" {
 		initPayload["global_project_id"] = gid
 	}
 	if sourcePath != "" {
@@ -820,7 +848,7 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	if !deferredOnly && rp.LastManifest != "" {
 		mURL := strings.TrimSuffix(rp.ServerURL, "/") + "/api/sync/manifest?project_id=" +
 			strconv.FormatInt(rp.ProjectID, 10)
-		if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		if gid := c.wireGlobalProjectID(rp); gid != "" {
 			mURL += "&global_project_id=" + url.QueryEscape(gid)
 		}
 		mreqFactory := func() (*http.Request, error) {
@@ -885,7 +913,7 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 		"project_id": rp.ProjectID,
 		"since":      rp.LastManifest,
 	}
-	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+	if gid := c.wireGlobalProjectID(rp); gid != "" {
 		pullPayload["global_project_id"] = gid
 	}
 	reqBodyBytes, _ := json.Marshal(pullPayload)
@@ -939,16 +967,16 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	}
 
 	var out struct {
-		ProjectName        string                   `json:"project_name"`
-		Manifest           string                   `json:"manifest"`
-		Ops                []sync.Op                `json:"ops"`
-		AutoSyncPaths      []string                 `json:"auto_sync_paths"`
-		ForcePushPaths     []string                 `json:"force_push_paths"`
-		ProjectFilePaths   []string                 `json:"project_file_paths"`
-		ExtensionRules     map[string]string        `json:"extension_rules"`
-		WriteUsername      string                   `json:"write_username"`
-		WritePassword      string                   `json:"write_password"`
-		DeferredInbox      []db.InboxEntry          `json:"deferred_inbox"`
+		ProjectName         string                   `json:"project_name"`
+		Manifest            string                   `json:"manifest"`
+		Ops                 []sync.Op                `json:"ops"`
+		AutoSyncPaths       []string                 `json:"auto_sync_paths"`
+		ForcePushPaths      []string                 `json:"force_push_paths"`
+		ProjectFilePaths    []string                 `json:"project_file_paths"`
+		ExtensionRules      map[string]string        `json:"extension_rules"`
+		WriteUsername       string                   `json:"write_username"`
+		WritePassword       string                   `json:"write_password"`
+		DeferredInbox       []db.InboxEntry          `json:"deferred_inbox"`
 		CollaboratorChanges []map[string]interface{} `json:"collaborator_changes"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
@@ -1840,7 +1868,7 @@ func (c *SyncClient) downloadFile(base string, rp *db.RemoteProject, rel, dst, e
 
 	fileURL := base + "/api/sync/file?project_id=" + strconv.FormatInt(rp.ProjectID, 10) +
 		"&path=" + url.QueryEscape(rel)
-	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+	if gid := c.wireGlobalProjectID(rp); gid != "" {
 		fileURL += "&global_project_id=" + url.QueryEscape(gid)
 	}
 

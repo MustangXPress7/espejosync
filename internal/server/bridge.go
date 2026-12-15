@@ -148,7 +148,10 @@ func (h *BridgeHandler) handleBridgePush(w http.ResponseWriter, r *http.Request)
 		"instance_id":   instanceID,
 		"instance_name": instanceName,
 		"pending_user":  fmt.Sprintf("%d", userID),
-		"pushed_at":     time.Now().UTC().Format(time.RFC3339),
+		// SC3: pass the request gid (when the client sent one) through to
+		// the forwarder so it can resolve the owner row by gid.
+		"global_project_id": strings.TrimSpace(r.FormValue("global_project_id")),
+		"pushed_at":         time.Now().UTC().Format(time.RFC3339),
 	})
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "failed to build payload")

@@ -1012,6 +1012,97 @@ func isOwnerOnline(database *db.Database, projectID int64) (bool, error) {
 	return online, nil
 }
 
+// isRemoteProjectOnline is the row-scoped presence form (SC3): it queries
+// last_seen_at by remote row id for the exact row drainToRecipient
+// resolved, so a same-int homonym's presence never stands in for it. The
+// int-keyed isOwnerOnline above is kept unchanged for its other callers.
+func isRemoteProjectOnline(database *db.Database, remoteProjectID int64) (bool, error) {
+	row := database.QueryRow(
+		`SELECT last_seen_at FROM remote_projects WHERE id = ? AND revoked_at IS NULL`,
+		remoteProjectID,
+	)
+	var lastSeen sql.NullTime
+	if err := row.Scan(&lastSeen); err != nil {
+		if err == sql.ErrNoRows {
+			slog.Debug("isRemoteProjectOnline", "remote_project_id", remoteProjectID, "online", false)
+			return false, nil
+		}
+		slog.Warn("isRemoteProjectOnline: scan failed", "remote_project_id", remoteProjectID, "error", err)
+		return false, err
+	}
+	if !lastSeen.Valid {
+		slog.Debug("isRemoteProjectOnline", "remote_project_id", remoteProjectID, "online", false)
+		return false, nil
+	}
+	online := time.Since(lastSeen.Time) <= 5*time.Minute
+	slog.Debug("isRemoteProjectOnline", "remote_project_id", remoteProjectID, "online", online)
+	return online, nil
+}
+
+// boundOwnerDIDForRemote returns the owner DID bound to one remote row:
+// the global-keyed binding when the row carries a gid (never an int
+// fallback, so a same-int homonym cannot corroborate), else the legacy
+// int-keyed binding.
+func boundOwnerDIDForRemote(database *db.Database, rp *db.RemoteProject) string {
+	if database == nil || rp == nil {
+		return ""
+	}
+	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		if did, err := database.GetHostedProjectOwnerDIDGlobal(gid); err == nil {
+			return strings.TrimSpace(did)
+		}
+		return ""
+	}
+	did, err := database.GetHostedProjectOwnerDID(rp.ProjectID)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(did)
+}
+
+// resolveDrainRecipient picks the single remote row a change_delta may be
+// pushed to (SC3). With a gid it resolves by gid only, fenced by
+// rp.ProjectID == projectID. Without one, exactly one live candidate row
+// for the int keeps today's behaviour; with several candidates the DestDID
+// must corroborate exactly one row's bound owner DID. Zero or ambiguous
+// candidates return nil so the drain refuses instead of misrouting.
+func resolveDrainRecipient(database *db.Database, projectID int64, gid, destDID string) *db.RemoteProject {
+	if gid = strings.TrimSpace(gid); gid != "" {
+		rp, err := database.GetRemoteProjectByGlobalID(gid)
+		if err != nil || rp == nil || rp.RevokedAt != nil || rp.ProjectID != projectID {
+			return nil
+		}
+		return rp
+	}
+	all, err := database.ListRemoteProjects()
+	if err != nil {
+		return nil
+	}
+	var candidates []*db.RemoteProject
+	for i := range all {
+		if all[i].ProjectID == projectID && all[i].RevokedAt == nil {
+			candidates = append(candidates, &all[i])
+		}
+	}
+	if len(candidates) == 1 {
+		return candidates[0]
+	}
+	if len(candidates) == 0 || strings.TrimSpace(destDID) == "" {
+		return nil
+	}
+	var matched []*db.RemoteProject
+	for _, rp := range candidates {
+		ownerDID := boundOwnerDIDForRemote(database, rp)
+		if ownerDID != "" && strings.EqualFold(normalizeInviteDID(ownerDID), normalizeInviteDID(destDID)) {
+			matched = append(matched, rp)
+		}
+	}
+	if len(matched) != 1 {
+		return nil
+	}
+	return matched[0]
+}
+
 // drainToRecipient transports a change_delta to its recipient, addressed by
 // project_id + dest_did (D-01). It never decides on content, writes an approval
 // state or exposes an approval handler — the authority alone arbitrates
@@ -1026,10 +1117,11 @@ func isOwnerOnline(database *db.Database, projectID int64) (bool, error) {
 func drainToRecipient(database *db.Database, syncClient *SyncClient, entry db.InboxEntry) bool {
 	// Parse the payload with Changes field (plus ProjectID, MemberDID, FromName)
 	var payload struct {
-		ProjectID int64                    `json:"project_id"`
-		MemberDID string                   `json:"member_did"`
-		FromName  string                   `json:"from_name"`
-		Changes   []map[string]interface{} `json:"changes"`
+		ProjectID       int64                    `json:"project_id"`
+		GlobalProjectID string                   `json:"global_project_id"`
+		MemberDID       string                   `json:"member_did"`
+		FromName        string                   `json:"from_name"`
+		Changes         []map[string]interface{} `json:"changes"`
 	}
 	if err := json.Unmarshal([]byte(entry.Payload), &payload); err != nil {
 		slog.Warn("inbox worker: bad change_delta payload", "id", entry.ID, "error", err)
@@ -1058,21 +1150,25 @@ func drainToRecipient(database *db.Database, syncClient *SyncClient, entry db.In
 		return true
 	}
 
+	// SC3: resolve the recipient row by gid/DestDID before any push. An
+	// unresolved or ambiguous same-int routing refuses (false -> retry
+	// with the existing backoff) instead of pushing against an arbitrary
+	// same-int row.
+	rp := resolveDrainRecipient(database, projectID, payload.GlobalProjectID, destDID)
+	if rp == nil {
+		slog.Warn("inbox worker: ambiguous or unresolved change_delta recipient, refusing", "project_id", projectID, "dest_did", destDID, "global_project_id", strings.TrimSpace(payload.GlobalProjectID))
+		return false
+	}
+
 	// Presence is advisory: last_seen_at only moves on a successful exchange,
 	// so gating the retry on it would deadlock the queue until some other
 	// traffic refreshes it. Try the push; a real failure re-queues below.
-	online, err := isOwnerOnline(database, projectID)
+	// SC3: presence is read for the resolved row only.
+	online, err := isRemoteProjectOnline(database, int64(rp.ID))
 	if err != nil {
-		slog.Warn("inbox worker: isOwnerOnline failed", "project_id", projectID, "error", err)
+		slog.Warn("inbox worker: isRemoteProjectOnline failed", "project_id", projectID, "remote_project_id", rp.ID, "error", err)
 	} else if !online {
 		slog.Info("inbox worker: recipient marked offline, attempting push anyway", "project_id", projectID, "dest_did", destDID)
-	}
-
-	// Look up the remote project to get the bridge credentials
-	rp, err := database.GetRemoteProjectByProjectID(projectID)
-	if err != nil {
-		slog.Warn("inbox worker: remote project not found", "project_id", projectID, "error", err)
-		return false
 	}
 
 	// Re-compute the delta and push to the recipient using the existing

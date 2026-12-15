@@ -259,10 +259,19 @@ func (h *ProjectsHandler) handleDeleteHostedCopy(w http.ResponseWriter, r *http.
 	if ident, ierr := NewIdentityHandler(h.Database).GetOrCreateIdentity(); ierr == nil && ident != nil {
 		ownerDID = ident.UserID
 	}
+	// SC3: the hub command carries the project's stable global identity so
+	// the custodian purges exactly the remote row that gid names, never a
+	// same-int homonym. Empty only when this node cannot resolve it
+	// (pre-gid projects), in which case the hub keeps the legacy path.
+	globalProjectID := ""
+	if gid, gerr := h.Database.GlobalIDForProject(projectID); gerr == nil {
+		globalProjectID = strings.TrimSpace(gid)
+	}
 	payload, jerr := json.Marshal(map[string]interface{}{
-		"project_id": projectID,
-		"owner_id":   userID,
-		"owner_did":  ownerDID,
+		"project_id":        projectID,
+		"owner_id":          userID,
+		"owner_did":         ownerDID,
+		"global_project_id": globalProjectID,
 	})
 	if jerr != nil {
 		http.Error(w, `{"error":"failed to build command"}`, http.StatusInternalServerError)
