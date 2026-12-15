@@ -344,6 +344,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		if strings.TrimSpace(req.MemberDID) == "" {
 			memberDIDNorm = callerDIDNorm
 		} else if !strings.EqualFold(memberDIDNorm, callerDIDNorm) {
+			slog.Warn("inbox: denial", "principal", "basic", "check", "member_did_mismatch", "project_id", req.ProjectID, "member_did", req.MemberDID)
 			http.Error(w, `{"error":"member_did does not match authenticated caller"}`, http.StatusForbidden)
 			return
 		}
@@ -369,6 +370,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 	if req.Kind == "project_invite" {
 		token := tokenFromParkedPayload(req.Payload)
 		if !h.verifyInviteToken(req.ProjectID, req.MemberDID, token) {
+			slog.Warn("inbox: denial", "principal", "invite_token", "check", "invite_token_rejected", "project_id", req.ProjectID, "member_did", req.MemberDID)
 			http.Error(w, `{"error":"invitación no válida o caducada"}`, http.StatusForbidden)
 			return
 		}
@@ -377,6 +379,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		// enqueue. The hub only presents the signed token; no private key ever
 		// reaches it. A missing, expired, revoked, wrong-project or wrong-scope
 		// credential is rejected with a single Spanish JSON error and queues nothing.
+		slog.Warn("inbox: denial", "principal", "delegation", "check", "delegation_rejected", "project_id", req.ProjectID, "member_did", req.MemberDID)
 		http.Error(w, `{"error":"delegación inválida o caducada"}`, http.StatusForbidden)
 		return
 	}
@@ -388,6 +391,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 	if req.Kind == "change_delta" {
 		m, err := h.Database.GetRemoteProjectMember(req.ProjectID, req.MemberDID)
 		if err != nil || m == nil || m.Status != "approved" {
+			slog.Warn("inbox: denial", "principal", "basic", "check", "not_approved_member", "project_id", req.ProjectID, "member_did", req.MemberDID)
 			http.Error(w, `{"error":"not an approved member of this project"}`, http.StatusForbidden)
 			return
 		}

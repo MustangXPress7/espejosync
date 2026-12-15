@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -44,13 +45,22 @@ func ReadTokenAuth(database *db.Database, fallback func(http.Handler) http.Handl
 			payload, err := validateReadTokenGrant(database, token, readCallerDID(r))
 			if err != nil {
 				if errors.Is(err, ErrGrantAudienceMismatch) {
+					// Denial logging (24.15-15/G-24.15-5B): principal type,
+					// failed check and path — never the token itself.
+					slog.Warn("sync/token-auth: denial", "principal", "token", "check", "audience_mismatch", "path", r.URL.Path)
 					http.Error(w, `{"error":"la invitación está dirigida a otro destinatario"}`, http.StatusForbidden)
 					return
 				}
+				slog.Warn("sync/token-auth: denial", "principal", "token", "check", "grant_validation_failed", "path", r.URL.Path, "error", err.Error())
 				reject()
 				return
 			}
 			if payload == nil || payload.ProjectID <= 0 {
+				projectID := int64(0)
+				if payload != nil {
+					projectID = payload.ProjectID
+				}
+				slog.Warn("sync/token-auth: denial", "principal", "token", "check", "missing_project", "path", r.URL.Path, "project_id", projectID)
 				reject()
 				return
 			}

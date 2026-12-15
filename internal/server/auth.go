@@ -37,6 +37,7 @@ func AuthMiddleware(database *db.Database) func(http.Handler) http.Handler {
 
 			username, password, ok := r.BasicAuth()
 			if !ok {
+				slog.Warn("sync/auth: denial", "principal", "basic", "check", "missing_credentials", "path", r.URL.Path)
 				w.Header().Set("WWW-Authenticate", `Basic realm="EspejoSync"`)
 				http.Error(w, `{"error":"auth required"}`, http.StatusUnauthorized)
 				return
@@ -82,6 +83,7 @@ func AuthMiddlewareWithLimiter(database *db.Database, limiter *AuthLimiter) func
 
 			// Check global IP limit first
 			if retryAfter, blocked := limiter.CheckGlobal(ip); blocked {
+				slog.Warn("sync/auth: denial", "principal", "basic", "check", "rate_limited_global", "path", r.URL.Path, "remote", ip)
 				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 				http.Error(w, `{"error":"too many requests"}`, http.StatusTooManyRequests)
 				return
@@ -89,6 +91,7 @@ func AuthMiddlewareWithLimiter(database *db.Database, limiter *AuthLimiter) func
 
 			username, password, ok := r.BasicAuth()
 			if !ok {
+				slog.Warn("sync/auth: denial", "principal", "basic", "check", "missing_credentials", "path", r.URL.Path, "remote", ip)
 				w.Header().Set("WWW-Authenticate", `Basic realm="EspejoSync"`)
 				http.Error(w, `{"error":"auth required"}`, http.StatusUnauthorized)
 				return
@@ -96,10 +99,12 @@ func AuthMiddlewareWithLimiter(database *db.Database, limiter *AuthLimiter) func
 
 			user, err := database.GetUser(username)
 			if err != nil {
+				slog.Warn("sync/auth: denial", "principal", "basic", "check", "unknown_principal", "path", r.URL.Path, "username", username)
 				// Record failure before responding (account enumeration mitigation)
 				retryAfter, blocked := limiter.RecordFailure(ip, username)
 				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 				if blocked {
+					slog.Warn("sync/auth: denial", "principal", "basic", "check", "rate_limited_auth_failures", "path", r.URL.Path, "username", username)
 					http.Error(w, `{"error":"too many requests"}`, http.StatusTooManyRequests)
 					return
 				}
@@ -108,10 +113,12 @@ func AuthMiddlewareWithLimiter(database *db.Database, limiter *AuthLimiter) func
 			}
 
 			if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(password)); err != nil {
+				slog.Warn("sync/auth: denial", "principal", "basic", "check", "wrong_password", "path", r.URL.Path, "username", username)
 				// Record failure before responding (account enumeration mitigation)
 				retryAfter, blocked := limiter.RecordFailure(ip, username)
 				w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 				if blocked {
+					slog.Warn("sync/auth: denial", "principal", "basic", "check", "rate_limited_auth_failures", "path", r.URL.Path, "username", username)
 					http.Error(w, `{"error":"too many requests"}`, http.StatusTooManyRequests)
 					return
 				}
