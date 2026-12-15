@@ -17,7 +17,10 @@ import (
 type JoinTokenPayload struct {
 	ServerURL   string `json:"server_url"`
 	ProjectID   int64  `json:"project_id"`
-	ProjectName string `json:"project_name"`
+	// GlobalProjectID is the stable cross-node project identity carried inside
+	// the signed invite. It never comes from a free request parameter (T-24.15-21).
+	GlobalProjectID string `json:"global_project_id,omitempty"`
+	ProjectName     string `json:"project_name"`
 	// FolderPath se conserva en el payload por compatibilidad con tokens
 	// ya emitidos, pero NO es un ambito de lectura: el grant se valida solo
 	// por project_id + access (D-24.7-06, opcion B). pull/manifest/file no
@@ -71,16 +74,21 @@ func GenerateJoinToken(secret []byte, serverURL, projectName string, projectID i
 // GenerateJoinTokenWithPort mints the signed invitation embedding the full
 // Tailcat connection info: the owner's tc address AND the exact TCP service
 // port to dial through the tunnel.
-func GenerateJoinTokenWithPort(secret []byte, serverURL, projectName string, projectID int64, folderPath, access string, expiresAt time.Time, tcAddr string, tcPort int) (string, error) {
+func GenerateJoinTokenWithPort(secret []byte, serverURL, projectName string, projectID int64, folderPath, access string, expiresAt time.Time, tcAddr string, tcPort int, globalProjectID ...string) (string, error) {
+	gid := ""
+	if len(globalProjectID) > 0 {
+		gid = strings.TrimSpace(globalProjectID[0])
+	}
 	return generateJoinToken(secret, JoinTokenPayload{
-		ServerURL:   serverURL,
-		ProjectID:   projectID,
-		ProjectName: projectName,
-		FolderPath:  folderPath,
-		Access:      access,
-		ExpiresAt:   expiresAt.UTC().Format(time.RFC3339),
-		TcAddr:      tcAddr,
-		TcPort:      tcPort,
+		ServerURL:       serverURL,
+		ProjectID:       projectID,
+		GlobalProjectID: gid,
+		ProjectName:     projectName,
+		FolderPath:      folderPath,
+		Access:          access,
+		ExpiresAt:       expiresAt.UTC().Format(time.RFC3339),
+		TcAddr:          tcAddr,
+		TcPort:          tcPort,
 	})
 }
 
@@ -95,14 +103,19 @@ func GenerateJoinTokenWithPort(secret []byte, serverURL, projectName string, pro
 // the local node otherwise) and the dedicated custodian_* claims carry the
 // same values. The three-segment format — payload.HMAC.Ed25519 — and the
 // HMAC segment consumed by /api/project/join are unchanged (G-23.18-1).
-func GenerateAuthorityJoinTokenForCustodian(secret []byte, identity *crypto.Identity, serverURL, custodianURL, custodianTcAddr string, custodianTcPort int, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, certFingerprint string) (string, error) {
+func GenerateAuthorityJoinTokenForCustodian(secret []byte, identity *crypto.Identity, serverURL, custodianURL, custodianTcAddr string, custodianTcPort int, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, certFingerprint string, globalProjectID ...string) (string, error) {
 	if identity == nil || len(identity.PrivateKey) != ed25519.PrivateKeySize {
 		return "", errors.New("autoridad sin identidad Ed25519; no se puede firmar la invitación")
 	}
 	tc := strings.TrimSpace(custodianTcAddr)
+	gid := ""
+	if len(globalProjectID) > 0 {
+		gid = strings.TrimSpace(globalProjectID[0])
+	}
 	payload := JoinTokenPayload{
 		ServerURL:       serverURL,
 		ProjectID:       projectID,
+		GlobalProjectID: gid,
 		ProjectName:     projectName,
 		FolderPath:      folderPath,
 		Access:          access,

@@ -380,13 +380,67 @@ func (db *Database) GetRemoteProjectByID(id int64) (*RemoteProject, error) {
 	return scanRemoteProject(row)
 }
 
-func (db *Database) GetRemoteProjectByProjectID(projectID int64) (*RemoteProject, error) {
+const remoteProjectColumns = `id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at`
+
+// GetRemoteProjectByProjectID resolves a remote row by local project id. When
+// a global identity is supplied it discriminates by that identity instead, so
+// two owners whose local project id is 1 cannot resolve each other's row (G-24.15-5A).
+// A supplied but empty global id is a fence: it never falls back to the local id.
+func (db *Database) GetRemoteProjectByProjectID(projectID int64, globalID ...string) (*RemoteProject, error) {
+	if len(globalID) > 0 {
+		gid := strings.TrimSpace(globalID[0])
+		if gid == "" {
+			return nil, sql.ErrNoRows
+		}
+		row := db.conn.QueryRow(
+			`SELECT `+remoteProjectColumns+`
+			 FROM remote_projects WHERE global_project_id = ?
+			 ORDER BY (project_id = ?) DESC, joined_at DESC LIMIT 1`,
+			gid, projectID,
+		)
+		p, err := scanRemoteProject(row)
+		if err == nil {
+			p.GlobalProjectID = gid
+		}
+		return p, err
+	}
 	row := db.conn.QueryRow(
-		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at
+		`SELECT `+remoteProjectColumns+`
 		 FROM remote_projects WHERE project_id = ?`,
 		projectID,
 	)
-	return scanRemoteProject(row)
+	p, err := scanRemoteProject(row)
+	if err == nil {
+		db.loadRemoteProjectGlobal(p)
+	}
+	return p, err
+}
+
+// GetRemoteProjectByGlobalID resolves a remote row solely by its stable global
+// identity. The local integer id is not part of the key.
+func (db *Database) GetRemoteProjectByGlobalID(globalID string) (*RemoteProject, error) {
+	gid := strings.TrimSpace(globalID)
+	if gid == "" {
+		return nil, sql.ErrNoRows
+	}
+	row := db.conn.QueryRow(
+		`SELECT `+remoteProjectColumns+`
+		 FROM remote_projects WHERE global_project_id = ?
+		 ORDER BY joined_at DESC LIMIT 1`,
+		gid,
+	)
+	p, err := scanRemoteProject(row)
+	if err == nil {
+		p.GlobalProjectID = gid
+	}
+	return p, err
+}
+
+func (db *Database) loadRemoteProjectGlobal(p *RemoteProject) {
+	if p == nil {
+		return
+	}
+	_ = db.conn.QueryRow(`SELECT global_project_id FROM remote_projects WHERE id = ?`, p.ID).Scan(&p.GlobalProjectID)
 }
 
 func scanRemoteProject(row *sql.Row) (*RemoteProject, error) {
@@ -487,13 +541,34 @@ func (db *Database) TouchRemoteProjectLastSeen(id int64) error {
 }
 
 
-func (db *Database) GetProjectManifestCache(projectID int64) (string, error) {
+func (db *Database) GetProjectManifestCache(projectID int64, globalID ...string) (string, error) {
+	if len(globalID) > 0 && strings.TrimSpace(globalID[0]) != "" {
+		var manifest string
+		gid := strings.TrimSpace(globalID[0])
+		err := db.conn.QueryRow(`SELECT manifest FROM project_manifest_cache WHERE global_project_id = ?`, gid).Scan(&manifest)
+		return manifest, err
+	}
 	var manifest string
 	err := db.conn.QueryRow(`SELECT manifest FROM project_manifest_cache WHERE project_id = ?`, projectID).Scan(&manifest)
 	if err != nil {
 		return "", err
 	}
 	return manifest, nil
+}
+
+// SetProjectManifestCacheGlobal stores a project's cached manifest under its
+// stable global identity, so a transferred/recreated local row keeps its cache.
+func (db *Database) SetProjectManifestCacheGlobal(globalID, manifest string) error {
+	gid := strings.TrimSpace(globalID)
+	if gid == "" {
+		return nil
+	}
+	_, err := db.conn.Exec(
+		`INSERT INTO project_manifest_cache (project_id, global_project_id, manifest) VALUES (?, ?, ?)
+		 ON CONFLICT(global_project_id) WHERE global_project_id <> '' DO UPDATE SET manifest = excluded.manifest, updated_at = CURRENT_TIMESTAMP`,
+		0, gid, manifest,
+	)
+	return err
 }
 
 func (db *Database) ListCollaboratorRemoteProjects() ([]RemoteProject, error) {
@@ -570,12 +645,33 @@ func (db *Database) RegisterBridgeMirror(rpID, localProjectID int64) (string, er
 	return instanceID, nil
 }
 
-func (db *Database) FindRemoteProjectForReconnect(projectID int64, projectName string) (*RemoteProject, error) {
+// FindRemoteProjectForReconnect matches by the project's global identity when
+// one is supplied. A row with an empty global id is never used for a global
+// reconnect (fence): it fails honestly instead of pairing by the local id.
+func (db *Database) FindRemoteProjectForReconnect(projectID int64, projectName string, globalID ...string) (*RemoteProject, error) {
+	if len(globalID) > 0 {
+		gid := strings.TrimSpace(globalID[0])
+		if gid == "" {
+			return nil, sql.ErrNoRows
+		}
+		p, err := scanRemoteProject(db.conn.QueryRow(
+			`SELECT `+remoteProjectColumns+`
+			 FROM remote_projects
+			 WHERE global_project_id = ? AND is_bridge = 0
+			 ORDER BY (project_name = ?) DESC, joined_at DESC
+			 LIMIT 1`,
+			gid, projectName,
+		))
+		if err == nil {
+			p.GlobalProjectID = gid
+		}
+		return p, err
+	}
 	p := &RemoteProject{}
 	var revokedAt, lastSeenAt sql.NullTime
 	var autoApply, isBridge int
 	err := db.conn.QueryRow(
-		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at
+		`SELECT `+remoteProjectColumns+`
 		 FROM remote_projects
 		 WHERE project_id = ? AND is_bridge = 0
 		 ORDER BY (project_name = ?) DESC, joined_at DESC
@@ -593,6 +689,7 @@ func (db *Database) FindRemoteProjectForReconnect(projectID int64, projectName s
 	if lastSeenAt.Valid {
 		p.LastSeenAt = &lastSeenAt.Time
 	}
+	db.loadRemoteProjectGlobal(p)
 	return p, nil
 }
 

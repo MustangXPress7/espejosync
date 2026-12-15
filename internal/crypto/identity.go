@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -89,10 +90,11 @@ func UserIDFromPublicKey(pub ed25519.PublicKey) string {
 // JWT claims for invitation tokens
 type InvitationClaims struct {
 	jwt.RegisteredClaims
-	ProjectID   int    `json:"project_id"`
-	ProjectName string `json:"project_name"`
-	Access      string `json:"access"`
-	FolderPath  string `json:"folder_path"`
+	ProjectID       int    `json:"project_id"`
+	GlobalProjectID string `json:"global_project_id,omitempty"`
+	ProjectName     string `json:"project_name"`
+	Access          string `json:"access"`
+	FolderPath      string `json:"folder_path"`
 }
 
 // SignJWT creates an EdDSA JWT token with the given payload and private key.
@@ -148,6 +150,7 @@ func CreateInvitationToken(
 	folderPath string,
 	expiresInDays int,
 	privateKey ed25519.PrivateKey,
+	globalProjectID ...string,
 ) (string, error) {
 	now := time.Now()
 	exp := now.AddDate(0, 0, expiresInDays)
@@ -155,6 +158,10 @@ func CreateInvitationToken(
 		exp = now.AddDate(0, 0, 7) // default 7 days
 	}
 	
+	gid := ""
+	if len(globalProjectID) > 0 {
+		gid = strings.TrimSpace(globalProjectID[0])
+	}
 	claims := InvitationClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer:    issuerUserID,
@@ -165,11 +172,19 @@ func CreateInvitationToken(
 			IssuedAt:  jwt.NewNumericDate(now),
 			ID:        "", // JWT ID (optional)
 		},
-		ProjectID:   projectID,
-		ProjectName: projectName,
-		Access:      access,
-		FolderPath:  folderPath,
+		ProjectID:       projectID,
+		GlobalProjectID: gid,
+		ProjectName:     projectName,
+		Access:          access,
+		FolderPath:      folderPath,
 	}
-	
+
 	return SignJWT(claims, privateKey)
+}
+
+// GetInvitationClaims verifies an EdDSA invitation and returns its claims.
+// It is a named alias of VerifyJWT so callers can read the signed global
+// project identity without depending on the low-level verifier name.
+func GetInvitationClaims(tokenString string, publicKey ed25519.PublicKey) (*InvitationClaims, error) {
+	return VerifyJWT(tokenString, publicKey)
 }

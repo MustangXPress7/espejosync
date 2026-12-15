@@ -86,8 +86,8 @@ func (c *SyncClient) hostedSettingsPair(rp *db.RemoteProject) (string, string, b
 	if c == nil || c.Database == nil || rp == nil || rp.ProjectID == 0 {
 		return "", "", false
 	}
-	user, uerr := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
-	pass, perr := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
+	user, uerr := getHostedSyncUserSetting(c.Database, rp)
+	pass, perr := getHostedSyncPassSetting(c.Database, rp)
 	if uerr == nil && perr == nil && strings.TrimSpace(user) != "" && strings.TrimSpace(pass) != "" {
 		return user, pass, true
 	}
@@ -139,6 +139,11 @@ func localTreeEmpty(dir string) bool {
 func rulesFingerprintKey(rp *db.RemoteProject) string {
 	if rp == nil {
 		return "sync_rules_fingerprint:0"
+	}
+	// G-24.15-5A: key by the stable global identity so a transferred or
+	// recreated local row keeps its rules fingerprint.
+	if strings.TrimSpace(rp.GlobalProjectID) != "" {
+		return "sync_rules_fingerprint:" + strings.TrimSpace(rp.GlobalProjectID)
 	}
 	return fmt.Sprintf("sync_rules_fingerprint:%d", rp.ID)
 }
@@ -980,12 +985,16 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	// Independent of the row-credential refresh above: a row can already
 	// carry the pair while the settings keys were never written.
 	if out.WriteUsername != "" && out.WritePassword != "" && c.Database != nil && rp.ProjectID != 0 {
-		curUser, _ := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
-		curPass, _ := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
+		curUser, _ := getHostedSyncUserSetting(c.Database, rp)
+		curPass, _ := getHostedSyncPassSetting(c.Database, rp)
 		if curUser != out.WriteUsername || curPass != out.WritePassword {
-			if err := c.Database.SetSetting(hostedSyncUserKey(rp.ProjectID), out.WriteUsername); err != nil {
+			userKey, passKey := hostedSyncUserKey(rp.ProjectID), hostedSyncPassKey(rp.ProjectID)
+			if strings.TrimSpace(rp.GlobalProjectID) != "" {
+				userKey, passKey = hostedSyncUserKeyGlobal(rp.GlobalProjectID), hostedSyncPassKeyGlobal(rp.GlobalProjectID)
+			}
+			if err := c.Database.SetSetting(userKey, out.WriteUsername); err != nil {
 				slog.Warn("sync/pull: failed to persist hosted settings user", "rp_id", rp.ID, "error", err)
-			} else if err := c.Database.SetSetting(hostedSyncPassKey(rp.ProjectID), out.WritePassword); err != nil {
+			} else if err := c.Database.SetSetting(passKey, out.WritePassword); err != nil {
 				slog.Warn("sync/pull: failed to persist hosted settings pass", "rp_id", rp.ID, "error", err)
 			} else {
 				slog.Info("sync/pull: hosted_confirmed reconciled into settings", "rp_id", rp.ID, "project_id", rp.ProjectID)

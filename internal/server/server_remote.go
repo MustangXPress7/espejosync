@@ -1062,8 +1062,8 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			hostedUser, _ := s.database.GetSetting(hostedSyncUserKey(p.ProjectID))
-			hostedPass, _ := s.database.GetSetting(hostedSyncPassKey(p.ProjectID))
+			hostedUser, _ := getHostedSyncUserSetting(s.database, &p)
+			hostedPass, _ := getHostedSyncPassSetting(s.database, &p)
 			hostedConfirmed := hostedUser != "" && hostedPass != ""
 			ownRegister := false
 			if strings.TrimSpace(p.ServerURL) != "" && p.ProjectID != 0 && p.RevokedAt == nil {
@@ -1103,7 +1103,7 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		// tunnel). Retarget the existing row in place — one remote project per
 		// owner project, synced over whichever transport is current — instead
 		// of leaving a dead LAN-URL duplicate that can never reach the owner.
-		existing, findErr := s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName)
+		existing, findErr := s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName, globalIDFromShareToken(req.Token))
 		var rp *db.RemoteProject
 		var err error
 		if findErr == nil && existing != nil {

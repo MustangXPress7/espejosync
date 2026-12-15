@@ -848,6 +848,17 @@ func hostedInviteCustodian(database *db.Database, projectID int64, ownURL string
 	return true, serverURL, tcAddr, tcPort, nil
 }
 
+// globalIDFromShareToken reads the signed global project identity from an
+// authority token. Only the token's signature vouches for it; an empty result
+// means an older token without the claim and callers keep the legacy path.
+func globalIDFromShareToken(token string) string {
+	claims, err := ValidateJoinTokenByDID(strings.TrimSpace(token))
+	if err != nil || claims == nil {
+		return ""
+	}
+	return strings.TrimSpace(claims.GlobalProjectID)
+}
+
 // mintInviteForProject is the single mint + fail-closed point shared by the
 // four invite entries (share, cross-machine, degraded card and manual link).
 // authorityURL is where the live join validates the HMAC; the custodian triple
@@ -869,8 +880,11 @@ func mintInviteForProject(database *db.Database, secret []byte, identity *crypto
 	if !hosted {
 		certFP = strings.TrimSpace(localCertFingerprint)
 	}
+	// G-24.15-5A: the signed invite carries the project's stable global
+	// identity, never just the local integer that repeats on every node.
+	globalID, _ := database.GlobalIDForProject(projectID)
 	token, err = GenerateAuthorityJoinTokenForCustodian(secret, identity, authorityURL, custURL, custTcAddr, custTcPort,
-		projectName, projectID, folderPath, access, recipientDID, expiresAt, certFP)
+		projectName, projectID, folderPath, access, recipientDID, expiresAt, certFP, globalID)
 	if err != nil {
 		return "", "", "", 0, hosted, err
 	}
@@ -1922,7 +1936,7 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 	// hosts and emits, or it does not host — no third "hosted, unannounced"
 	// state. Contact requests carry no project and stay excluded.
 	if !isContactRequest {
-		hostedUser, hostedPass, err = ensureHostedSyncCredentials(h.database, share.ProjectID)
+		hostedUser, hostedPass, err = ensureHostedSyncCredentials(h.database, share.ProjectID, globalIDFromShareToken(share.Token))
 		if err != nil {
 			slog.Warn("network/shares/accept: failed to prepare hosted credentials", "error", err)
 			hostedUser, hostedPass = "", ""
@@ -2162,7 +2176,7 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 	// (e.g. a Tailcat tunnel connection joined earlier), retarget that row
 	// instead of creating a LAN-URL duplicate. The LAN accept carries no
 	// tunnel address, so any stale tailcat_addr is cleared here.
-	existing, findErr := h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName)
+	existing, findErr := h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName, globalIDFromShareToken(share.Token))
 	if findErr == nil && existing != nil {
 		if err := h.database.UpdateRemoteProjectConnection(int64(existing.ID), remoteServerURL, share.ProjectName, share.FolderPath, share.Access, joined.Username, joined.Password, remoteTcAddr, remoteTcPort); err != nil {
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
@@ -2248,7 +2262,11 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		if strings.TrimSpace(trustedOwnerDID) == "" {
 			trustedOwnerDID = share.FromDID
 		}
-		bindHostedProjectOwner(h.database, share.ProjectID, trustedOwnerDID)
+		globalID := globalIDFromShareToken(share.Token)
+		if globalID != "" {
+			_ = h.database.SetRemoteProjectGlobalID(int64(rp.ID), globalID)
+		}
+		bindHostedProjectOwner(h.database, share.ProjectID, trustedOwnerDID, globalID)
 		// Bug 6 / PRODUCT "entrega diferida" + INV-09/10/16: redeeming an
 		// authority-signed token IS the grant. Register the redeeming
 		// collaborator as an approved member on this node with the signed

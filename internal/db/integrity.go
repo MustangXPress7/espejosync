@@ -149,22 +149,60 @@ func columnExists(database *Database, table, column string) bool {
 // OWNER's namespace on a custodian (no local projects row by design), so
 // the project_id orphan scans must skip them. Best-effort: missing tables
 // simply contribute nothing.
+// queryLocalProjectIDsForGlobal maps a global project identity to the local
+// project ids that carry it (both owned and remote rows). Best-effort: tables
+// or columns missing on an older schema contribute nothing.
+func (database *Database) queryLocalProjectIDsForGlobal(globalID string) []int64 {
+	var out []int64
+	for _, q := range []string{
+		`SELECT id FROM projects WHERE global_id = ?`,
+		`SELECT project_id FROM remote_projects WHERE global_project_id = ?`,
+	} {
+		rows, err := database.Query(q, globalID)
+		if err != nil {
+			continue
+		}
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err == nil && id > 0 {
+				out = append(out, id)
+			}
+		}
+		rows.Close()
+	}
+	return out
+}
+
 func hostedBoundProjectIDs(database *Database) map[int64]bool {
 	bound := make(map[int64]bool)
 	if tableExists(database, "settings") {
 		rows, err := database.Query(`SELECT key, value FROM settings WHERE key LIKE 'hosted_owner_did:%'`)
 		if err == nil {
+			type globalBinding struct{ key, value string }
+			var globals []globalBinding
 			for rows.Next() {
 				var key, value string
 				if err := rows.Scan(&key, &value); err != nil || strings.TrimSpace(value) == "" {
 					continue
 				}
-				id, perr := strconv.ParseInt(strings.TrimPrefix(key, "hosted_owner_did:"), 10, 64)
+				suffix := strings.TrimPrefix(key, "hosted_owner_did:")
+				id, perr := strconv.ParseInt(suffix, 10, 64)
 				if perr == nil && id > 0 {
 					bound[id] = true
+					continue
+				}
+				// Global-keyed binding: resolve it to the local project ids it
+				// owns so orphan scans still skip the owner namespace (T-24.15-22).
+				if suffix != "" {
+					globals = append(globals, globalBinding{key: suffix, value: value})
 				}
 			}
 			rows.Close()
+			for _, g := range globals {
+				for _, row := range database.queryLocalProjectIDsForGlobal(g.key) {
+					bound[row] = true
+				}
+			}
 		}
 	}
 	if tableExists(database, "remote_project_members") {

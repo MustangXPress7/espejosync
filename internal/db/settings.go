@@ -53,6 +53,23 @@ func HostedProjectOwnerDIDKey(projectID int64) string {
 	return "hosted_owner_did:" + strconv.FormatInt(projectID, 10)
 }
 
+// HostedProjectOwnerDIDKeyGlobal keys the trusted owner binding by the
+// project's global identity. Two owners whose local project id is 1 no longer
+// share one setting key (G-24.15-5A).
+func HostedProjectOwnerDIDKeyGlobal(globalID string) string {
+	return "hosted_owner_did:" + strings.TrimSpace(globalID)
+}
+
+// SetHostedProjectOwnerDIDGlobal records the owner DID under the global id.
+func (db *Database) SetHostedProjectOwnerDIDGlobal(globalID, ownerDID string) error {
+	ownerDID = strings.TrimSpace(ownerDID)
+	globalID = strings.TrimSpace(globalID)
+	if globalID == "" || ownerDID == "" {
+		return fmt.Errorf("invalid hosted project owner binding")
+	}
+	return db.SetSetting(HostedProjectOwnerDIDKeyGlobal(globalID), ownerDID)
+}
+
 // SetHostedProjectOwnerDID records the trusted owner DID for a hosted project.
 // Empty DIDs are refused so an unverified identity is never bound.
 func (db *Database) SetHostedProjectOwnerDID(projectID int64, ownerDID string) error {
@@ -68,6 +85,20 @@ func (db *Database) SetHostedProjectOwnerDID(projectID int64, ownerDID string) e
 func (db *Database) GetHostedProjectOwnerDID(projectID int64) (string, error) {
 	if projectID <= 0 {
 		return "", fmt.Errorf("invalid project id")
+	}
+	// Prefer the global-keyed binding when this node can resolve the project's
+	// global identity (from a local project or a remote row). Falls back to the
+	// legacy local-id key so rows created before v64 keep working.
+	var globalID string
+	if gid, err := db.GlobalIDForProject(projectID); err == nil {
+		globalID = gid
+	} else if rp, err := db.GetRemoteProjectByProjectID(projectID); err == nil && rp != nil {
+		globalID = rp.GlobalProjectID
+	}
+	if strings.TrimSpace(globalID) != "" {
+		if did, err := db.GetSetting(HostedProjectOwnerDIDKeyGlobal(globalID)); err == nil && strings.TrimSpace(did) != "" {
+			return did, nil
+		}
 	}
 	did, settingErr := db.GetSetting(HostedProjectOwnerDIDKey(projectID))
 	if settingErr == nil && strings.TrimSpace(did) != "" {
@@ -85,6 +116,21 @@ func (db *Database) GetHostedProjectOwnerDID(projectID int64) (string, error) {
 		return "", fmt.Errorf("no owner binding for hosted project %d: %w", projectID, settingErr)
 	}
 	return "", fmt.Errorf("no owner binding for hosted project %d", projectID)
+}
+
+// GetHostedProjectOwnerDIDGlobal reads the owner binding by global identity.
+// It never falls back to the local integer key: a caller that knows the global
+// id must fail closed rather than bind another owner's project.
+func (db *Database) GetHostedProjectOwnerDIDGlobal(globalID string) (string, error) {
+	globalID = strings.TrimSpace(globalID)
+	if globalID == "" {
+		return "", fmt.Errorf("invalid global project id")
+	}
+	did, err := db.GetSetting(HostedProjectOwnerDIDKeyGlobal(globalID))
+	if err != nil || strings.TrimSpace(did) == "" {
+		return "", fmt.Errorf("no owner binding for global project %s", globalID)
+	}
+	return did, nil
 }
 
 // Query exposes the underlying connection for read-only queries used by

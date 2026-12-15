@@ -350,8 +350,8 @@ func (c *SyncClient) hasHostedSettingsPair(rp *db.RemoteProject) bool {
 	if c == nil || c.Database == nil || rp == nil || rp.ProjectID == 0 {
 		return false
 	}
-	user, uerr := c.Database.GetSetting(hostedSyncUserKey(rp.ProjectID))
-	pass, perr := c.Database.GetSetting(hostedSyncPassKey(rp.ProjectID))
+	user, uerr := getHostedSyncUserSetting(c.Database, rp)
+	pass, perr := getHostedSyncPassSetting(c.Database, rp)
 	return uerr == nil && perr == nil && user != "" && pass != ""
 }
 

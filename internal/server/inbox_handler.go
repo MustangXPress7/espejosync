@@ -27,14 +27,37 @@ type InboxHandler struct {
 // accept handler and by tests, so the delegation gate always reads exactly what
 // the join wrote. An empty DID is a no-op: a hub must never bind an identity it
 // did not actually receive from the owner.
-func bindHostedProjectOwner(database *db.Database, projectID int64, ownerDID string) {
+func bindHostedProjectOwner(database *db.Database, projectID int64, ownerDID string, globalID ...string) {
 	ownerDID = strings.TrimSpace(ownerDID)
 	if database == nil || projectID <= 0 || ownerDID == "" {
+		return
+	}
+	if len(globalID) > 0 && strings.TrimSpace(globalID[0]) != "" {
+		gid := strings.TrimSpace(globalID[0])
+		if err := database.SetHostedProjectOwnerDIDGlobal(gid, ownerDID); err != nil {
+			slog.Warn("inbox: could not bind hosted project owner by global id", "global_id", gid, "error", err)
+		}
 		return
 	}
 	if err := database.SetHostedProjectOwnerDID(projectID, ownerDID); err != nil {
 		slog.Warn("inbox: could not bind hosted project owner", "project_id", projectID, "error", err)
 	}
+}
+
+// globalProjectIDFor resolves the stable identity for a hosted project. It
+// prefers the remote row's global id, then the local project's, so verification
+// keys off the global identity whenever the data is available.
+func globalProjectIDFor(database *db.Database, projectID int64) string {
+	if database == nil || projectID <= 0 {
+		return ""
+	}
+	if rp, err := database.GetRemoteProjectByProjectID(projectID); err == nil && rp != nil && strings.TrimSpace(rp.GlobalProjectID) != "" {
+		return rp.GlobalProjectID
+	}
+	if gid, err := database.GlobalIDForProject(projectID); err == nil && strings.TrimSpace(gid) != "" {
+		return gid
+	}
+	return ""
 }
 
 // verifyPushDelegation gates a collaborator push on the owner's project-scoped
@@ -52,8 +75,23 @@ func (h *InboxHandler) verifyPushDelegation(projectID int64, token string) bool 
 	if h.RevokedDelegations != nil && h.RevokedDelegations[token] {
 		return false
 	}
-	audience := crypto.DelegationAudienceForProject(projectID)
-	claims, err := crypto.VerifyDelegationScoped(token, audience, "send", "receive")
+	// The delegation audience is bound to the global project identity when
+	// known (G-24.15-5A); the legacy local-id audience is accepted only as a
+	// fallback for tokens minted before the migration.
+	globalID := globalProjectIDFor(h.Database, projectID)
+	audiences := []string{}
+	if globalID != "" {
+		audiences = append(audiences, crypto.DelegationAudienceForGlobalProject(globalID))
+	}
+	audiences = append(audiences, crypto.DelegationAudienceForProject(projectID))
+	var claims *crypto.DelegationClaims
+	var err error
+	for _, audience := range audiences {
+		claims, err = crypto.VerifyDelegationScoped(token, audience, "send", "receive")
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		return false
 	}
@@ -61,6 +99,11 @@ func (h *InboxHandler) verifyPushDelegation(projectID int64, token string) bool 
 	// anyone. Compare case-insensitively (DIDs are canonical but storage may
 	// mix case) against the trusted owner received at accept time.
 	ownerDID, err := h.Database.GetHostedProjectOwnerDID(projectID)
+	if globalID != "" {
+		if globalOwner, gerr := h.Database.GetHostedProjectOwnerDIDGlobal(globalID); gerr == nil && strings.TrimSpace(globalOwner) != "" {
+			ownerDID, err = globalOwner, nil
+		}
+	}
 	if err != nil || strings.TrimSpace(ownerDID) == "" {
 		return false
 	}
@@ -86,10 +129,20 @@ func (h *InboxHandler) verifyInviteToken(projectID int64, recipient, token strin
 	if err != nil || claims == nil || claims.ProjectID != projectID {
 		return false
 	}
+	globalID := globalProjectIDFor(h.Database, projectID)
+	if globalID != "" && strings.TrimSpace(claims.GlobalProjectID) != "" &&
+		!strings.EqualFold(strings.TrimSpace(claims.GlobalProjectID), globalID) {
+		return false
+	}
 	if !strings.EqualFold(normalizeInviteDID(claims.Audience), normalizeInviteDID(recipient)) {
 		return false
 	}
 	ownerDID, err := h.Database.GetHostedProjectOwnerDID(projectID)
+	if globalID != "" {
+		if globalOwner, gerr := h.Database.GetHostedProjectOwnerDIDGlobal(globalID); gerr == nil && strings.TrimSpace(globalOwner) != "" {
+			ownerDID, err = globalOwner, nil
+		}
+	}
 	if err != nil || strings.TrimSpace(ownerDID) == "" {
 		return false
 	}

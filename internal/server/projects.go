@@ -1715,13 +1715,63 @@ func (h *ProjectInviteHandler) handleDelete(w http.ResponseWriter, r *http.Reque
 func hostedSyncUserKey(projectID int64) string { return fmt.Sprintf("hosted_sync_user:%d", projectID) }
 func hostedSyncPassKey(projectID int64) string { return fmt.Sprintf("hosted_sync_pass:%d", projectID) }
 
-func ensureHostedSyncCredentials(d *db.Database, projectID int64) (string, string, error) {
-	user, _ := d.GetSetting(hostedSyncUserKey(projectID))
-	pass, _ := d.GetSetting(hostedSyncPassKey(projectID))
+// Global-keyed credential settings. Two owners whose local project id is 1
+// must not share one hosted_* pair on the same custodian (G-24.15-5A).
+func hostedSyncUserKeyGlobal(globalID string) string {
+	return "hosted_sync_user:" + strings.TrimSpace(globalID)
+}
+func hostedSyncPassKeyGlobal(globalID string) string {
+	return "hosted_sync_pass:" + strings.TrimSpace(globalID)
+}
+
+// getHostedSyncUserSetting reads the hosted user for a remote project by its
+// global identity first, falling back to the legacy local-id key so rows
+// created before v64 keep working.
+func getHostedSyncUserSetting(d *db.Database, rp *db.RemoteProject) (string, error) {
+	if rp != nil && strings.TrimSpace(rp.GlobalProjectID) != "" {
+		if v, err := d.GetSetting(hostedSyncUserKeyGlobal(rp.GlobalProjectID)); err == nil && strings.TrimSpace(v) != "" {
+			return v, nil
+		}
+	}
+	pid := int64(0)
+	if rp != nil {
+		pid = rp.ProjectID
+	}
+	return d.GetSetting(hostedSyncUserKey(pid))
+}
+
+func getHostedSyncPassSetting(d *db.Database, rp *db.RemoteProject) (string, error) {
+	if rp != nil && strings.TrimSpace(rp.GlobalProjectID) != "" {
+		if v, err := d.GetSetting(hostedSyncPassKeyGlobal(rp.GlobalProjectID)); err == nil && strings.TrimSpace(v) != "" {
+			return v, nil
+		}
+	}
+	pid := int64(0)
+	if rp != nil {
+		pid = rp.ProjectID
+	}
+	return d.GetSetting(hostedSyncPassKey(pid))
+}
+
+func ensureHostedSyncCredentials(d *db.Database, projectID int64, globalID ...string) (string, string, error) {
+	gid := ""
+	if len(globalID) > 0 {
+		gid = strings.TrimSpace(globalID[0])
+	}
+	userKey, passKey := hostedSyncUserKey(projectID), hostedSyncPassKey(projectID)
+	if gid != "" {
+		userKey, passKey = hostedSyncUserKeyGlobal(gid), hostedSyncPassKeyGlobal(gid)
+	}
+	user, _ := d.GetSetting(userKey)
+	pass, _ := d.GetSetting(passKey)
 	if user != "" && pass != "" {
 		return user, pass, nil
 	}
-	user = fmt.Sprintf("hosted_%d", projectID)
+	identityKey := fmt.Sprintf("%d", projectID)
+	if gid != "" {
+		identityKey = gid
+	}
+	user = "hosted_" + identityKey
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
 		return "", "", err
@@ -1730,10 +1780,10 @@ func ensureHostedSyncCredentials(d *db.Database, projectID int64) (string, strin
 	if _, err := d.CreateUser(user, pass, "user", 0); err != nil {
 		return "", "", err
 	}
-	if err := d.SetSetting(hostedSyncUserKey(projectID), user); err != nil {
+	if err := d.SetSetting(userKey, user); err != nil {
 		return "", "", err
 	}
-	if err := d.SetSetting(hostedSyncPassKey(projectID), pass); err != nil {
+	if err := d.SetSetting(passKey, pass); err != nil {
 		return "", "", err
 	}
 	return user, pass, nil
@@ -1892,8 +1942,12 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	// the authority so collaborators that join later receive an account the
 	// custodio recognises instead of an owner-only one.
 	if !isContactRequest && strings.TrimSpace(req.HostedSyncUser) != "" && req.HostedSyncPass != "" {
-		_ = h.Database.SetSetting(hostedSyncUserKey(payload.ProjectID), req.HostedSyncUser)
-		_ = h.Database.SetSetting(hostedSyncPassKey(payload.ProjectID), req.HostedSyncPass)
+		userKey, passKey := hostedSyncUserKey(payload.ProjectID), hostedSyncPassKey(payload.ProjectID)
+		if payload.GlobalProjectID != "" {
+			userKey, passKey = hostedSyncUserKeyGlobal(payload.GlobalProjectID), hostedSyncPassKeyGlobal(payload.GlobalProjectID)
+		}
+		_ = h.Database.SetSetting(userKey, req.HostedSyncUser)
+		_ = h.Database.SetSetting(passKey, req.HostedSyncPass)
 	}
 
 	warnings := []string{}

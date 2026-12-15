@@ -785,6 +785,19 @@ var migrations = []func(db *Database) error{
 	// used to collide between two owners whose local project is 1. Append-only:
 	// no previous step is edited. migrate() sets user_version = len(migrations).
 	migrateV64,
+	// v65 — 24.15-14 (G-24.15-5A): the manifest cache also stores the stable
+	// global identity, so two projects sharing a local id on one custodian do
+	// not share a cached manifest. Backfill from the local project row, or
+	// from the remote row's global id for collaborator-side caches keyed by
+	// the owner's local id. Append-only: v64 above is not edited.
+	mig(
+		`ALTER TABLE project_manifest_cache ADD COLUMN global_project_id TEXT NOT NULL DEFAULT ''`,
+		`UPDATE project_manifest_cache SET global_project_id = COALESCE(
+			(SELECT global_id FROM projects WHERE projects.id = project_manifest_cache.project_id),
+			(SELECT global_project_id FROM remote_projects WHERE remote_projects.project_id = project_manifest_cache.project_id AND remote_projects.global_project_id <> '' ORDER BY id LIMIT 1), '')
+		 WHERE (global_project_id = '' OR global_project_id IS NULL)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_manifest_cache_global ON project_manifest_cache(global_project_id) WHERE global_project_id <> ''`,
+	),
 }
 
 // GenerateGlobalProjectID returns a UUID v4 string. It is the stable identity
