@@ -584,7 +584,7 @@ export async function networkAction(action, config = null) {
         if (config) {
             options.body = JSON.stringify(config);
         }
-        const response = await apiRaw(`/api/network?action=${action}`, options);
+        const response = await apiRaw(`/api/network/?action=${action}`, options);
         if (response.ok) {
             const data = await response.json().catch(() => ({}));
             await loadNetwork();

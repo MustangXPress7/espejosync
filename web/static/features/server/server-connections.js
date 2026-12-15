@@ -72,7 +72,7 @@ export async function setServerMode(enabled, deps) {
     const msg = 'Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.';
     if (!deps.confirm(msg)) return false;
     try {
-        const resp = await deps.api('/api/network?action=set_server_mode', { method: 'POST', body: JSON.stringify({ enabled }) });
+        const resp = await deps.api('/api/network/?action=set_server_mode', { method: 'POST', body: JSON.stringify({ enabled }) });
         if (resp && resp.ok) {
             deps.showToast('Cambio guardado: reinicia para aplicar', 'info');
             // Update UI immediately
@@ -328,7 +328,7 @@ export async function addServerFromLink(deps) {
     // local_only shortcut (that marked the server verified before answering)
     // and no manual /api/network/share: the same durable handshake as any DID.
     try {
-        const resp = await deps.api('/api/contacts', {
+        const resp = await deps.api('/api/contacts/', {
             method: 'POST',
             body: JSON.stringify({
                 did,

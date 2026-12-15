@@ -106,7 +106,7 @@ describe('24.11-02 setServerMode / syncServerMode (mode state via live setters)'
 
         expect(result).toBe(true);
         expect(deps.confirm).toHaveBeenCalledWith('Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.');
-        expect(deps.api).toHaveBeenCalledWith('/api/network?action=set_server_mode', {
+        expect(deps.api).toHaveBeenCalledWith('/api/network/?action=set_server_mode', {
             method: 'POST',
             body: JSON.stringify({ enabled: true }),
         });
@@ -372,7 +372,7 @@ describe('24.11-02 addServerFromLink', () => {
         );
         expect(api).toHaveBeenCalledTimes(1);
         const [url, opts] = api.mock.calls[0] as unknown[];
-        expect(url).toBe('/api/contacts');
+        expect(url).toBe('/api/contacts/');
         expect(opts).toMatchObject({ method: 'POST' });
         expect(JSON.parse((opts as { body: string }).body)).toEqual({
             did: DID, display_name: 'Srv', server_url: SERVER_URL, tailcat_addr: '', kind: 'server',

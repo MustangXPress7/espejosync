@@ -61,12 +61,23 @@ export async function apiRaw(url: string, options: FetchOptions = {}): Promise<R
 		else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
 	}
 	try {
+		// qt5 (INV-12/13): a POST must never silently degrade to a GET via a
+		// 301 (ServeMux canonicalization). Non-GET/HEAD defaults to manual
+		// redirect handling, placed before ...rest so an explicit caller
+		// redirect option still wins; GET/HEAD keep follow so legitimate
+		// redirects and the 401 -> /gate flow below survive untouched.
+		const method = (options.method || 'GET').toUpperCase();
+		const redirectDefault: RequestRedirect | undefined = (method === 'GET' || method === 'HEAD') ? undefined : 'manual';
 		const response = await fetch(url, {
 			credentials: 'same-origin',
+			...(redirectDefault ? { redirect: redirectDefault } : {}),
 			...rest,
 			signal: controller.signal,
 			headers: { 'Content-Type': 'application/json', ...(options.headers as Record<string, string> | undefined) },
 		});
+		if (response.type === 'opaqueredirect') {
+			throw new Error('Solicitud rechazada: redirección no seguida.');
+		}
 		if (response.status === 401) {
 			window.location.href = '/gate';
 			throw new Error('Sesión expirada.');

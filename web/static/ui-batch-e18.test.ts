@@ -74,7 +74,7 @@ describe('E18 — badge de autoridad en el servidor', () => {
                 if (url === '/api/remote-projects') return jsonResponse([hostedRow]);
                 if (url === '/api/db/integrity') return jsonResponse({ findings: [] });
                 if (url === '/api/contacts/' || url === '/api/contacts') return jsonResponse([ownerContact]);
-                if (url === '/api/network?action=set_server_mode') return jsonResponse({ ok: true });
+                if (url === '/api/network/?action=set_server_mode') return jsonResponse({ ok: true });
                 return jsonResponse({});
             }),
         });

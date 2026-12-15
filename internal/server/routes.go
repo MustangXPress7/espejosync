@@ -104,6 +104,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/users/server-admin/grant", gateMW(http.HandlerFunc(s.admin.GrantServerAdmin)))
 	mux.Handle("/api/users/server-admin/revoke", gateMW(http.HandlerFunc(s.admin.RevokeServerAdmin)))
 	mux.Handle("/api/contacts/", gateMW(s.contacts))
+	// Exact bare root (qt5): without it ServeMux 301s POST /api/contacts to
+	// /api/contacts/, which a redirect-following client degrades to a GET 200
+	// list — a false success that never ran the POST effect (INV-12/13).
+	mux.Handle("/api/contacts", gateMW(s.contacts))
 	// Contact-request answer (public, token-authorized): the peer that accepted
 	// a contact request calls back here so both sides finish with the other's
 	// DID and addresses. The exact pattern beats the /api/contacts/ subtree on
@@ -198,6 +202,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	// for Cloudflare/FRP/relay/UPnP while the handler keeps the code covered
 	// by direct tests for when those features return.
 	mux.Handle("/api/network/", gateMW(betaNetworkSurface(s.network)))
+	// Exact bare root (qt5): same 301 POST->GET false-success hazard as
+	// /api/contacts — POST /api/network?action=... must reach the handler.
+	mux.Handle("/api/network", gateMW(betaNetworkSurface(s.network)))
 
 	// Firewall status & diagnostics (behind gate)
 	mux.Handle("/api/network/firewall-status", gateMW(http.HandlerFunc(s.network.handleFirewallStatus)))

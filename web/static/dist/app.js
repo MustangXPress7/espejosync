@@ -86,12 +86,18 @@ async function apiRaw(url, options = {}) {
     else externalSignal.addEventListener("abort", () => controller.abort(), { once: true });
   }
   try {
+    const method = (options.method || "GET").toUpperCase();
+    const redirectDefault = method === "GET" || method === "HEAD" ? void 0 : "manual";
     const response = await fetch(url, {
       credentials: "same-origin",
+      ...redirectDefault ? { redirect: redirectDefault } : {},
       ...rest,
       signal: controller.signal,
       headers: { "Content-Type": "application/json", ...options.headers }
     });
+    if (response.type === "opaqueredirect") {
+      throw new Error("Solicitud rechazada: redirecci\xF3n no seguida.");
+    }
     if (response.status === 401) {
       window.location.href = "/gate";
       throw new Error("Sesi\xF3n expirada.");
@@ -8480,7 +8486,7 @@ async function setServerMode2(enabled, deps) {
   const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
   if (!deps.confirm(msg)) return false;
   try {
-    const resp = await deps.api("/api/network?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
+    const resp = await deps.api("/api/network/?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
     if (resp && resp.ok) {
       deps.showToast("Cambio guardado: reinicia para aplicar", "info");
       deps.setServerModeState(enabled);
@@ -8682,7 +8688,7 @@ DID: ${did}`;
     return;
   }
   try {
-    const resp = await deps.api("/api/contacts", {
+    const resp = await deps.api("/api/contacts/", {
       method: "POST",
       body: JSON.stringify({
         did,
@@ -16189,7 +16195,7 @@ async function networkAction(action, config = null) {
     if (config) {
       options.body = JSON.stringify(config);
     }
-    const response = await apiRaw(`/api/network?action=${action}`, options);
+    const response = await apiRaw(`/api/network/?action=${action}`, options);
     if (response.ok) {
       const data = await response.json().catch(() => ({}));
       await loadNetwork();
