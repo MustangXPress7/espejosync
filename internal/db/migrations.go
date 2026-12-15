@@ -1,9 +1,12 @@
 package db
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 )
 
@@ -776,6 +779,184 @@ var migrations = []func(db *Database) error{
 	// un cambio, el motivo se guarda en la fila de parking para que el
 	// colaborador pueda leerlo sin que se cree un cambio nuevo observable.
 	mig(`ALTER TABLE parking ADD COLUMN rejection_reason TEXT NOT NULL DEFAULT ''`),
+	// v64 — 24.15-14 (G-24.15-5A): the local project_id is not a global
+	// identity. Add a stable global id to projects and to remote_projects,
+	// backfill deterministically, and rekey the hosted settings/username that
+	// used to collide between two owners whose local project is 1. Append-only:
+	// no previous step is edited. migrate() sets user_version = len(migrations).
+	migrateV64,
+}
+
+// GenerateGlobalProjectID returns a UUID v4 string. It is the stable identity
+// of a project across nodes; the local integer id stays an internal detail.
+func GenerateGlobalProjectID() string {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		panic("crypto/rand.Read failed: " + err.Error())
+	}
+	b[6] = (b[6] & 0x0f) | 0x40 // version 4
+	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
+	h := hex.EncodeToString(b[:])
+	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
+}
+
+// migrateV64 adds and backfills the global project identity in a single
+// transactional step. Existing rows get one generated id (stable on replay);
+// remote rows inherit the id of their local project; orphan rows stay empty.
+// Hosted settings keys and hosted_* usernames are migrated to the global
+// format with the old keys removed, so no two live keys survive.
+func migrateV64(db *Database) error {
+	if err := execM(db,
+		`ALTER TABLE projects ADD COLUMN global_id TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE remote_projects ADD COLUMN global_project_id TEXT NOT NULL DEFAULT ''`,
+		`CREATE INDEX IF NOT EXISTS idx_projects_global_id ON projects(global_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_remote_projects_global ON remote_projects(global_project_id)`,
+	); err != nil {
+		return err
+	}
+
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return err
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	// One stable id per project; replay leaves already-filled rows untouched.
+	rows, err := tx.Query(`SELECT id FROM projects WHERE global_id = '' OR global_id IS NULL`)
+	if err != nil {
+		return err
+	}
+	var projectIDs []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		projectIDs = append(projectIDs, id)
+	}
+	rows.Close()
+	for _, id := range projectIDs {
+		if _, err := tx.Exec(`UPDATE projects SET global_id = ? WHERE id = ? AND (global_id = '' OR global_id IS NULL)`, GenerateGlobalProjectID(), id); err != nil {
+			return fmt.Errorf("v64 backfill projects: %w", err)
+		}
+	}
+
+	// Remote rows inherit the local project's global id; orphans stay empty.
+	if _, err := tx.Exec(`UPDATE remote_projects SET global_project_id =
+		(SELECT global_id FROM projects WHERE projects.id = remote_projects.project_id)
+		WHERE (global_project_id = '' OR global_project_id IS NULL)
+		  AND EXISTS (SELECT 1 FROM projects WHERE projects.id = remote_projects.project_id)`); err != nil {
+		return fmt.Errorf("v64 backfill remote_projects: %w", err)
+	}
+
+	// Rekey hosted settings that were keyed by the local id. The mapping uses
+	// both projects (owner namespace) and remote rows (custodian namespace).
+	mapping := map[int64]string{}
+	if rows, err := tx.Query(`SELECT id, global_id FROM projects WHERE global_id <> ''`); err == nil {
+		for rows.Next() {
+			var id int64
+			var gid string
+			if err := rows.Scan(&id, &gid); err == nil {
+				mapping[id] = gid
+			}
+		}
+		rows.Close()
+	}
+	if rows, err := tx.Query(`SELECT project_id, global_project_id FROM remote_projects WHERE global_project_id <> ''`); err == nil {
+		for rows.Next() {
+			var id int64
+			var gid string
+			if err := rows.Scan(&id, &gid); err == nil {
+				if _, exists := mapping[id]; !exists {
+					mapping[id] = gid
+				}
+			}
+		}
+		rows.Close()
+	}
+	for _, prefix := range []string{"hosted_owner_did:", "hosted_sync_user:", "hosted_sync_pass:"} {
+		keyRows, err := tx.Query(`SELECT key, value FROM settings WHERE key LIKE ?`, prefix+"%")
+		if err != nil {
+			continue
+		}
+		type rekey struct{ old, newer, value string }
+		var rekeys []rekey
+		for keyRows.Next() {
+			var key, value string
+			if err := keyRows.Scan(&key, &value); err != nil {
+				continue
+			}
+			suffix := strings.TrimPrefix(key, prefix)
+			id, perr := strconv.ParseInt(suffix, 10, 64)
+			gid, mapped := mapping[id]
+			if perr != nil || !mapped || gid == suffix {
+				continue
+			}
+			rekeys = append(rekeys, rekey{old: key, newer: prefix + gid, value: value})
+		}
+		keyRows.Close()
+		for _, rk := range rekeys {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)`, rk.newer, rk.value); err != nil {
+				return fmt.Errorf("v64 rekey settings: %w", err)
+			}
+			if _, err := tx.Exec(`DELETE FROM settings WHERE key = ?`, rk.old); err != nil {
+				return fmt.Errorf("v64 delete old setting: %w", err)
+			}
+		}
+	}
+
+	// Rename hosted_<id> users to hosted_<global> when a mapping exists and
+	// the target name is free, so the credential pair stays project-scoped.
+	userRows, err := tx.Query(`SELECT id, username FROM users WHERE username LIKE 'hosted_%'`)
+	if err == nil {
+		type rename struct{ id int64; to string }
+		var renames []rename
+		for userRows.Next() {
+			var id int64
+			var username string
+			if err := userRows.Scan(&id, &username); err != nil {
+				continue
+			}
+			suffix := strings.TrimPrefix(username, "hosted_")
+			gid, mapped := mapping[parseHostedSuffix(suffix)]
+			if !mapped || gid == suffix {
+				continue
+			}
+			var exists int
+			if err := tx.QueryRow(`SELECT COUNT(*) FROM users WHERE username = ?`, "hosted_"+gid).Scan(&exists); err != nil || exists > 0 {
+				continue
+			}
+			renames = append(renames, rename{id: id, to: "hosted_" + gid})
+		}
+		userRows.Close()
+		for _, r := range renames {
+			if _, err := tx.Exec(`UPDATE users SET username = ? WHERE id = ?`, r.to, r.id); err != nil {
+				return fmt.Errorf("v64 rename hosted user: %w", err)
+			}
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	committed = true
+	return nil
+}
+
+// parseHostedSuffix accepts either the local integer id or a global id string;
+// only integer suffixes are rekeyed by migrateV64.
+func parseHostedSuffix(s string) int64 {
+	id, err := strconv.ParseInt(s, 10, 64)
+	if err != nil {
+		return -1
+	}
+	return id
 }
 
 // mig converts a list of SQL statements into a versioned migration step.

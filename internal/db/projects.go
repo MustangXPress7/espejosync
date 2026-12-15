@@ -34,9 +34,13 @@ func (db *Database) IsProjectLocked(projectID int64) (bool, error) {
 }
 
 func (db *Database) CreateProject(name, description, storagePath string, ownerID int64) (*Project, error) {
+	// G-24.15-5A: the project's identity is global from creation, not the local
+	// integer id. The local id stays an internal detail and may repeat on
+	// another node.
+	gid := GenerateGlobalProjectID()
 	result, err := db.conn.Exec(
-		`INSERT INTO projects (name, description, storage_path, owner_id) VALUES (?, ?, ?, ?)`,
-		name, description, storagePath, ownerID,
+		`INSERT INTO projects (name, description, storage_path, owner_id, global_id) VALUES (?, ?, ?, ?, ?)`,
+		name, description, storagePath, ownerID, gid,
 	)
 	if err != nil {
 		return nil, err
@@ -49,6 +53,7 @@ func (db *Database) CreateProject(name, description, storagePath string, ownerID
 		Description: description,
 		StoragePath: storagePath,
 		OwnerID:     ownerID,
+		GlobalID:    gid,
 	}, nil
 }
 

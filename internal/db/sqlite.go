@@ -173,6 +173,7 @@ type RemoteProject struct {
 	ID               int    `json:"id"`
 	ServerURL        string `json:"server_url"`
 	ProjectID        int64  `json:"project_id"`
+	GlobalProjectID  string `json:"global_project_id,omitempty"`
 	ProjectName      string `json:"project_name"`
 	FolderPath       string `json:"folder_path"`
 	Access           string `json:"access"`

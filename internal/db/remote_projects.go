@@ -11,10 +11,33 @@ func (db *Database) AddRemoteProject(serverURL, projectName string, projectID in
 	// 22.6-B3: a name of " " looks blank on screen but is not equal to "", so
 	// it survives every "is the name empty?" check downstream and leaves a card
 	// with nothing on its title line. Trim on the way in.
+	// G-24.15-5A: when this node owns the local project, carry its global id
+	// into the remote row. A collaborator's row has no local project and keeps
+	// an empty global id until the signed invite supplies it.
+	globalID, _ := db.GlobalIDForProject(projectID)
 	_, err := db.conn.Exec(
-		`INSERT OR REPLACE INTO remote_projects (server_url, project_id, project_name, folder_path, access, username, password, tailcat_addr, tailcat_port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		serverURL, projectID, strings.TrimSpace(projectName), folderPath, access, username, password, tailcatAddr, tailcatPort,
+		`INSERT OR REPLACE INTO remote_projects (server_url, project_id, global_project_id, project_name, folder_path, access, username, password, tailcat_addr, tailcat_port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		serverURL, projectID, globalID, strings.TrimSpace(projectName), folderPath, access, username, password, tailcatAddr, tailcatPort,
 	)
+	return err
+}
+
+// GlobalIDForProject returns the stable global identity of a local project.
+// An empty result (or an error) means the id is not known on this node.
+func (db *Database) GlobalIDForProject(projectID int64) (string, error) {
+	var gid string
+	err := db.conn.QueryRow(`SELECT global_id FROM projects WHERE id = ?`, projectID).Scan(&gid)
+	return gid, err
+}
+
+// SetRemoteProjectGlobalID binds a remote row to the global identity carried
+// by the authority-signed invitation. It never overwrites a known identity.
+func (db *Database) SetRemoteProjectGlobalID(id int64, globalID string) error {
+	globalID = strings.TrimSpace(globalID)
+	if globalID == "" {
+		return nil
+	}
+	_, err := db.conn.Exec(`UPDATE remote_projects SET global_project_id = ? WHERE id = ? AND (global_project_id = '' OR global_project_id IS NULL)`, globalID, id)
 	return err
 }
 

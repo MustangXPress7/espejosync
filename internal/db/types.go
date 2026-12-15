@@ -22,6 +22,7 @@ type User struct {
 
 type Project struct {
 	ID           int64         `json:"id"`
+	GlobalID     string        `json:"global_id,omitempty"`
 	Name         string        `json:"name"`
 	Description  string        `json:"description"`
 	OwnerID      int64         `json:"owner_id"`
