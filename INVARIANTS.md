@@ -31,6 +31,9 @@ medio de cada proyecto.
 **Comprobación:** los errores del custodio usan códigos de capacidad o política;
 no existe un estado `approved_by_custodian`.
 
+Sirve un espejo del estado ya aprobado por la autoridad; hacerlo no es aprobar,
+decidir ni replicar un custodio adicional.
+
 **Entrega diferida en el custodio (aclaración de INV-01/02/10):** el custodio
 puede parkar y servir decisiones **ya firmadas por la autoridad**
 (`project_invite`, `contact_request`, aviso de `delete_hosted_copy` ya ejecutado,
@@ -53,6 +56,10 @@ Con la autoridad desconectada, un grant válido puede listar, descargar y
 sincronizar el proyecto desde el custodio.
 
 **Por qué:** la disponibilidad es la razón de existir del custodio.
+
+El espejo del custodio se actualiza solo con decisiones aprobadas; los cambios
+no decididos permanecen en el parking y los borrados aprobados son restaurables
+desde la papelera existente.
 
 **Comprobación:** E2E que apaga el nodo de la autoridad y hace pull desde el
 custodio; debe devolver 200 y el árbol vigente.

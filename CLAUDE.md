@@ -106,11 +106,11 @@ Un cambio sigue `draft → parked → applied`, con `rejected` y
 
 `expired` como salidas. `parked` no es "enviado"; `applied` no es "aprobado por
 
-el colaborador". No cambies esos nombres ni sus significados. `approved` está
+el colaborador". No cambies esos nombres ni sus significados. `approved` es un
 
-reservado como estado de miembro (`remote_project_members.status`); no es un
+estado real de cambio persistido en `parking.state` (PRODUCT.md:151,167-181);
 
-estado de cambio.
+`remote_project_members.status` es un estado de miembro, separado.
 
 ## Arquitectura del repositorio
 
@@ -350,9 +350,9 @@ cambiar el modelo, se cambia `PRODUCT.md` en el mismo PR, con una razón.
 
    `rejected`, `expired`). No lo confundas con `pending`/`accepted` legacy.
 
-   `approved` no es estado de cambio: es estado de miembro
+   `approved` es estado de cambio real en `parking.state`; el estado de miembro
 
-   (`remote_project_members.status`), separado.
+   (`remote_project_members.status`) es distinto y no se confunde con él.
 
 3. Si el bug es de red, mira `network*.go` y el firewall de Windows.
 

@@ -329,6 +329,12 @@ producción nunca escribía.
 
 
 
+## El custodio como espejo y órdenes en diferido
+
+El servidor no aprueba contenido (INV-01/02), pero sí sirve un **espejo del estado que la autoridad ya aprobó**. Un cambio enviado por un colaborador entra en el parking y no altera ese espejo hasta que la autoridad decide. Si la autoridad aprueba un borrado, el archivo se mueve a la papelera del proyecto (`.espejosync/trash`), que el manifiesto excluye y de la que puede restaurarse con los endpoints ya existentes. No se añade retención ni versiones nuevas en el custodio: la papelera existente es la recuperación.
+
+Las decisiones que la autoridad firma mientras está desconectada —invitaciones, grants, revocaciones y órdenes ya tomadas— se entregan en diferido por la misma cola `parking`. El custodio guarda la orden firmada y la sirve cuando el destinatario despierta; no la interpreta, no la completa y no emite credencial nueva. Así la autoridad puede actuar en cualquier momento sin que el servidor se convierta en árbitro.
+
 ## El espacio de trabajo
 
 

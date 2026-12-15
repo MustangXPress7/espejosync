@@ -21,6 +21,7 @@ merge. Un PR que solo añade no se acepta.
 - Eventos con audiencia y estado.
 - Papelera, backups y snapshots manuales (seguridad, no workflow).
 - Pathguard, rate-limit, cookies y aislamiento por proyecto.
+- El espejo de lectura que sirve el custodio en modo servidor: es el mismo custodio sirviendo el estado aprobado bajo un grant válido, no una réplica ni un custodio adicional (no cae bajo «múltiples custodios o réplicas»).
 - Binario único, SQLite puro Go y `//go:embed`.
 
 ## Se retira de la beta
