@@ -20,9 +20,7 @@ import (
 // Separators are normalised to "/" before scanning because the tests also
 // run on the Windows dev machine, where filepath.Join yields backslashes.
 func platformDefaultRoot(exeDir, appImageEnv, home, xdgDataHome string) string {
-	normalized := strings.ReplaceAll(exeDir, "\\", "/")
-	normalized = strings.TrimSuffix(normalized, "/")
-	if strings.HasSuffix(normalized, ".app/Contents/MacOS") && home != "" {
+	if inAppBundleMacOS(exeDir) && home != "" {
 		return filepath.Join(home, "Library", "Application Support", "EspejoSync")
 	}
 	if appImageEnv != "" {
@@ -33,4 +31,18 @@ func platformDefaultRoot(exeDir, appImageEnv, home, xdgDataHome string) string {
 		return filepath.Join(base, "espejosync")
 	}
 	return ""
+}
+
+// inAppBundleMacOS reports whether path lies inside a macOS .app bundle's
+// Contents/MacOS directory. It accepts both the bundle executable file
+// path (…/EspejoSync.app/Contents/MacOS/espejosync) and its directory
+// (…/EspejoSync.app/Contents/MacOS), and normalises separators so it also
+// works on the Windows dev machine. This is the single home of the bundle
+// scan: platformDefaultRoot (data root) and packagedGuidance (updater
+// gate, 24.16-03) both build on it instead of duplicating the marker.
+func inAppBundleMacOS(path string) bool {
+	normalized := strings.ReplaceAll(path, "\\", "/")
+	normalized = strings.TrimSuffix(normalized, "/")
+	return strings.Contains(normalized, ".app/Contents/MacOS/") ||
+		strings.HasSuffix(normalized, ".app/Contents/MacOS")
 }

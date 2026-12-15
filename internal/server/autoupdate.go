@@ -69,6 +69,49 @@ var exePathFn = func() string {
 	return p
 }
 
+// packagedGuidance is the pure core of the packaged-install updater gate
+// (24.16-03, D-24.16-06). It reports, in Spanish for the tray's showAbout
+// channel, how a packaged install must be updated — or "" when the binary
+// is a flat install (tar.gz, Windows) that the internal updater may
+// replace as today:
+//
+//   - Inside a .app bundle (Contents/MacOS scan shared with the Wave 1
+//     data-root core, inAppBundleMacOS) or under a Homebrew Caskroom
+//     (belt and braces: after `brew install` the exe lives in
+//     /Applications/EspejoSync.app/…, and the Caskroom marker covers the
+//     staging layout under both /opt/homebrew and /usr/local) → guide to
+//     `brew upgrade --cask espejosync`. Replacing the exe inside a signed
+//     .app would break its ad-hoc seal and kill the app on Apple Silicon.
+//   - Running from an AppImage ($APPIMAGE set; the exe path is the
+//     ephemeral /tmp/.mount… mount, never a replacement target — the env
+//     var is the signal) → guide to downloading the new AppImage.
+//
+// Separators are normalised to "/" before scanning, like the data-root
+// core, so the tests also run on the Windows dev machine.
+func packagedGuidance(exePath, appImageEnv string) string {
+	normalized := strings.ReplaceAll(exePath, "\\", "/")
+	if inAppBundleMacOS(normalized) || strings.Contains(normalized, "Caskroom/espejosync/") {
+		return "Esta instalación se actualiza con Homebrew: brew upgrade --cask espejosync"
+	}
+	if appImageEnv != "" {
+		return "Descarga la nueva versión del AppImage y sustituye el fichero anterior"
+	}
+	return ""
+}
+
+// packagedInstall reports whether the running install is packaged (bundle,
+// Caskroom or AppImage) and, if so, the guidance to surface instead of
+// replacing the binary. Fed by os.Executable() and $APPIMAGE, following
+// the dataRootFn/exePathFn seam pattern so tests can override it.
+var packagedInstall = func() (bool, string) {
+	exe, err := os.Executable()
+	if err != nil {
+		exe = ""
+	}
+	guidance := packagedGuidance(exe, os.Getenv("APPIMAGE"))
+	return guidance != "", guidance
+}
+
 // Check queries the published manifest at manifestURL and returns the update
 // available for the current os/arch. When no asset matches the current
 // platform, it returns a zero UpdateInfo (no update) without error.
@@ -225,6 +268,15 @@ func Apply(ctx context.Context, info UpdateInfo, confirmed bool) error {
 	}
 	if strings.TrimSpace(info.URL) == "" {
 		return fmt.Errorf("sin actualización disponible")
+	}
+
+	// Packaged-install gate (24.16-03, D-24.16-06): refuse BEFORE any
+	// download, temp dir or exe handling when the running binary lives
+	// inside a .app/Caskroom/AppImage package. The tray surfaces this
+	// error verbatim via showAbout, so no new dialog or endpoint exists
+	// (INV-18). Flat installs (Windows, tar.gz) fall through untouched.
+	if packaged, guidance := packagedInstall(); packaged {
+		return fmt.Errorf("%s", guidance)
 	}
 
 	dataRoot := dataRootFn()

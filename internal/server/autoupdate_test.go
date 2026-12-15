@@ -237,6 +237,130 @@ func TestCheckLegacyDoesNotFilterVersion(t *testing.T) {
 	}
 }
 
+// TestPackagedInstallGuidance covers the pure packaged-install detection
+// behind the updater gate (24.16-03, D-24.16-06): a .app bundle or a
+// Homebrew Caskroom layout must yield the brew guidance, a running
+// AppImage the download guidance, and a flat binary (tar.gz, Windows) no
+// guidance. Named TestPackagedInstall* so the plan verify regex runs it.
+func TestPackagedInstallGuidance(t *testing.T) {
+	const brewGuidance = "Esta instalación se actualiza con Homebrew: brew upgrade --cask espejosync"
+	const appImageGuidance = "Descarga la nueva versión del AppImage y sustituye el fichero anterior"
+	cases := []struct {
+		name     string
+		exePath  string
+		appImage string
+		want     string
+	}{
+		{"app bundle", "/Applications/EspejoSync.app/Contents/MacOS/espejosync", "", brewGuidance},
+		{"app bundle backslashes", `C:\Applications\EspejoSync.app\Contents\MacOS\espejosync`, "", brewGuidance},
+		{"caskroom homebrew prefix", "/opt/homebrew/Caskroom/espejosync/0.2.3/EspejoSync.app/Contents/MacOS/espejosync", "", brewGuidance},
+		{"caskroom intel prefix without bundle", "/usr/local/Caskroom/espejosync/0.2.3/espejosync", "", brewGuidance},
+		{"caskroom homebrew prefix without bundle", "/opt/homebrew/Caskroom/espejosync/0.2.3/espejosync", "", brewGuidance},
+		{"appimage mount", "/tmp/.mountEspejoSyncAbC123/espejosync", "/opt/EspejoSync.AppImage", appImageGuidance},
+		{"flat tarball binary", "/home/user/espejosync/espejosync", "", ""},
+		{"flat darwin binary", "/opt/espejosync/espejosync", "", ""},
+		{"windows exe", `C:\Users\user\espejosync.exe`, "", ""},
+		{"empty exe without appimage", "", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := packagedGuidance(tc.exePath, tc.appImage); got != tc.want {
+				t.Errorf("packagedGuidance(%q, %q) = %q, want %q", tc.exePath, tc.appImage, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestApplyRefusesPackagedInstall proves the gate in Apply (24.16-03,
+// D-24.16-06): with a packaged install, Apply returns the honest guidance
+// BEFORE downloading anything, creating the temp download, resolving the
+// data root, or touching the running executable.
+func TestApplyRefusesPackagedInstall(t *testing.T) {
+	const guidance = "Esta instalación se actualiza con Homebrew: brew upgrade --cask espejosync"
+
+	oldPackaged, oldExe, oldDataRoot := packagedInstall, exePathFn, dataRootFn
+	defer func() { packagedInstall, exePathFn, dataRootFn = oldPackaged, oldExe, oldDataRoot }()
+
+	sentinel := filepath.Join(t.TempDir(), "espejosync-sentinel")
+	if err := os.WriteFile(sentinel, []byte("ORIGINAL-EXE-BYTES"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dataRoot := t.TempDir()
+
+	exeCalls, dataRootCalls := 0, 0
+	packagedInstall = func() (bool, string) { return true, guidance }
+	exePathFn = func() string { exeCalls++; return sentinel }
+	dataRootFn = func() string { dataRootCalls++; return dataRoot }
+
+	// Deliberately unreachable URL: if Apply tried to download, it would
+	// fail with a network error instead of returning the guidance.
+	info := UpdateInfo{Version: "beta 0.3.0", URL: "http://127.0.0.1:1/never-downloaded", SHA256: strings.Repeat("0", 64)}
+	err := Apply(context.Background(), info, true)
+	if err == nil {
+		t.Fatal("expected Apply to refuse a packaged install, got nil error")
+	}
+	if err.Error() != guidance {
+		t.Fatalf("expected guidance error %q, got %q", guidance, err.Error())
+	}
+	if exeCalls != 0 {
+		t.Fatalf("exePathFn must not be consulted for a packaged install, got %d calls", exeCalls)
+	}
+	if dataRootCalls != 0 {
+		t.Fatalf("dataRootFn must not be consulted before the packaged gate, got %d calls", dataRootCalls)
+	}
+	after, readErr := os.ReadFile(sentinel)
+	if readErr != nil {
+		t.Fatalf("sentinel exe unreadable after refusal: %v", readErr)
+	}
+	if string(after) != "ORIGINAL-EXE-BYTES" {
+		t.Fatalf("sentinel exe was mutated: %q", after)
+	}
+	// No download temp may have been created under the data root.
+	tempDownload := filepath.Join(dataRoot, "temp", "espejosync-update.bin")
+	if _, statErr := os.Stat(tempDownload); !os.IsNotExist(statErr) {
+		t.Fatalf("no download temp may exist after refusal, stat err = %v", statErr)
+	}
+}
+
+// TestApplyNonPackagedProceeds proves the unchanged path (24.16-03,
+// D-24.16-03): with no packaged install, Apply passes the gate and enters
+// the existing download path (here it fails on the unreachable URL instead
+// of returning any guidance, and the sentinel exe stays intact).
+func TestApplyNonPackagedProceeds(t *testing.T) {
+	oldPackaged, oldExe, oldDataRoot := packagedInstall, exePathFn, dataRootFn
+	defer func() { packagedInstall, exePathFn, dataRootFn = oldPackaged, oldExe, oldDataRoot }()
+
+	sentinel := filepath.Join(t.TempDir(), "espejosync-sentinel")
+	if err := os.WriteFile(sentinel, []byte("ORIGINAL-EXE-BYTES"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	dataRoot := t.TempDir()
+
+	dataRootCalls := 0
+	packagedInstall = func() (bool, string) { return false, "" }
+	exePathFn = func() string { return sentinel }
+	dataRootFn = func() string { dataRootCalls++; return dataRoot }
+
+	info := UpdateInfo{Version: "beta 0.3.0", URL: "http://127.0.0.1:1/never-downloaded", SHA256: strings.Repeat("0", 64)}
+	err := Apply(context.Background(), info, true)
+	if err == nil {
+		t.Fatal("expected the download to fail against the unreachable URL, got nil error")
+	}
+	if strings.Contains(err.Error(), "brew upgrade") || strings.Contains(err.Error(), "AppImage") {
+		t.Fatalf("non-packaged install must not return packaged guidance, got %q", err.Error())
+	}
+	if dataRootCalls == 0 {
+		t.Fatal("non-packaged Apply must proceed past the gate into the download path (dataRootFn never called)")
+	}
+	after, readErr := os.ReadFile(sentinel)
+	if readErr != nil {
+		t.Fatalf("sentinel exe unreadable: %v", readErr)
+	}
+	if string(after) != "ORIGINAL-EXE-BYTES" {
+		t.Fatalf("sentinel exe was mutated: %q", after)
+	}
+}
+
 func TestNoAutoUpdateOnStartup(t *testing.T) {
 	_, thisFile, _, _ := runtime.Caller(0)
 	mainPath := filepath.Join(filepath.Dir(thisFile), "..", "..", "main.go")
