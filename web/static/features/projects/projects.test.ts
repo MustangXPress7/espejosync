@@ -172,6 +172,11 @@ describe('snapshots contract (261215-u5o Task 1)', () => {
 	});
 });
 
+// qt8 (261215-wcz): the previously untracked projects modules now tracked
+// from a fresh clone must not reference undefined namespaces.
+const detailSrc = read('web/static/features/projects/detail.js');
+const listSrc = read('web/static/features/projects/list.js');
+
 // 261215-u5o Task 2: honest controls — no dead or misleading affordances.
 describe('honest controls contract (261215-u5o Task 2)', () => {
 	const syncActions = read('web/static/features/sync/sync-actions.js');
@@ -210,5 +215,23 @@ describe('honest controls contract (261215-u5o Task 2)', () => {
 		expect(leave).toContain('if (!resp.ok)');
 		expect(leave).toContain("err.error || 'Error al abandonar el proyecto'");
 		expect(leave.indexOf('!resp.ok')).toBeLessThan(leave.indexOf('loadMembersSidebar(activeTabId)'));
+	});
+});
+
+describe('qt8 release hygiene — tracked projects modules (261215-wcz Task 1)', () => {
+	it('detail.js addPersistent posts the real persistent contract, no persistent.add', () => {
+		expect(detailSrc).toContain("await api.post('/projects/persistent', { project_id: projectId, resource_path: data.resource_path, kind: data.kind });");
+		expect(detailSrc).not.toContain('persistent.add');
+		// The GET function shape loadPersistent relies on stays intact.
+		expect(detailSrc).toContain('projectsApi.persistent(projectId)');
+	});
+
+	it('list.js uses the defined projectsApi facade, never api.projects', () => {
+		expect(listSrc).toContain('projectsApi.');
+		expect(listSrc).not.toContain('api.projects.');
+	});
+
+	it('api.ts persistent remains the GET function (no .add wrapper added)', () => {
+		expect(apiTs).toContain('persistent: (projectId: number) => api.get(`/projects/persistent?project_id=${projectId}`)');
 	});
 });

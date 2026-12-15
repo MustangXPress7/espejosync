@@ -6482,7 +6482,7 @@ async function deleteInvite(projectId, inviteId) {
 }
 async function addPersistent(projectId, data) {
   try {
-    await projectsApi.persistent.add(projectId, data);
+    await api.post("/projects/persistent", { project_id: projectId, resource_path: data.resource_path, kind: data.kind });
     await loadPersistent(projectId);
   } catch (error) {
     console.error("Failed to add persistent resource:", error);
