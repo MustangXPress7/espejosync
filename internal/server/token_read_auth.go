@@ -79,6 +79,7 @@ func ReadTokenAuth(database *db.Database, fallback func(http.Handler) http.Handl
 			ctx = context.WithValue(ctx, TokenUserKey, payload.Audience)
 			ctx = context.WithValue(ctx, TokenAccessKey, payload.Access)
 			ctx = context.WithValue(ctx, TokenFolderKey, payload.FolderPath)
+			ctx = context.WithValue(ctx, TokenGlobalProjectKey, strings.TrimSpace(payload.GlobalProjectID))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
@@ -99,7 +100,15 @@ func validateReadTokenGrant(database *db.Database, token, callerDID string) (*Jo
 	}
 	ownerDID := ""
 	if database != nil {
-		ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
+		// SC3: a token carrying a global project identity binds its owner
+		// by that identity only; the int-keyed binding could name a
+		// same-int local homonym on a colliding custodian. Legacy tokens
+		// without gid keep the exact int binding.
+		if gid := strings.TrimSpace(payload.GlobalProjectID); gid != "" {
+			ownerDID, err = database.GetHostedProjectOwnerDIDGlobal(gid)
+		} else {
+			ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
+		}
 	} else {
 		err = errors.New("sin base de datos para verificar la autoridad")
 	}
@@ -175,6 +184,16 @@ func GetTokenUser(r *http.Request) string {
 func GetTokenAccess(r *http.Request) string {
 	if access, ok := r.Context().Value(TokenAccessKey).(string); ok {
 		return access
+	}
+	return ""
+}
+
+// GetTokenGlobalProject returns the stable global project identity signed
+// inside a verified token, or "" when the token carries none (pre-gid
+// tokens) or the request used Basic Auth.
+func GetTokenGlobalProject(r *http.Request) string {
+	if gid, ok := r.Context().Value(TokenGlobalProjectKey).(string); ok {
+		return strings.TrimSpace(gid)
 	}
 	return ""
 }

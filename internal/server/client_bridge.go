@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -195,6 +196,9 @@ func (c *SyncClient) BridgePush(rp *db.RemoteProject) (int, error) {
 		var body bytes.Buffer
 		mw := multipart.NewWriter(&body)
 		mw.WriteField("project_id", strconv.FormatInt(rp.ProjectID, 10))
+		if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+			mw.WriteField("global_project_id", gid)
+		}
 		mw.WriteField("manifest", localManifest.Marshal())
 		opsJSON, _ := json.Marshal(rest)
 		mw.WriteField("ops", string(opsJSON))
@@ -510,6 +514,9 @@ func (c *SyncClient) forwardBridgeQueues(maxAttempts int) {
 					var body bytes.Buffer
 					mw := multipart.NewWriter(&body)
 					mw.WriteField("project_id", strconv.FormatInt(rp.ProjectID, 10))
+					if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+						mw.WriteField("global_project_id", gid)
+					}
 					mw.WriteField("manifest", payload.Manifest)
 					mw.WriteField("ops", payload.Ops)
 					mw.WriteField("persistent_marks", payload.PersistentMarks)
@@ -783,6 +790,9 @@ func (c *SyncClient) correlateBridgeQueuesWithManifestDelta(projectID int64, pre
 func (c *SyncClient) fetchOwnerManifest(rp *db.RemoteProject) (manifest, etag string, err error) {
 	u := strings.TrimSuffix(rp.ServerURL, "/") + "/api/sync/manifest?project_id=" +
 		strconv.FormatInt(rp.ProjectID, 10)
+	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		u += "&global_project_id=" + url.QueryEscape(gid)
+	}
 	lastManifest := rp.LastManifest
 	reqFactory := func() (*http.Request, error) {
 		req, err := http.NewRequest("GET", u, nil)

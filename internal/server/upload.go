@@ -35,6 +35,11 @@ type uploadSession struct {
 	ID           string
 	UserID       int64
 	ProjectID    int64
+	// GlobalProjectID / RemoteProjectID pin the resolution taken at init
+	// (SC3): chunk/commit/sweep rebuild the project from these, never from
+	// a same-int local homonym. Empty/zero on legacy sessions.
+	GlobalProjectID string
+	RemoteProjectID int64
 	RelPath      string
 	SourcePath   string
 	Size         int64
@@ -83,25 +88,60 @@ func jsonError(w http.ResponseWriter, status int, msg string) {
 
 // projectForUpload resolves a local project or a live custodian-hosted
 // `remote_projects` project. Mirrors `handlePush`'s hosted fallback; a
-// remote_projects row alone is NOT a grant.
-func (h *SyncHandler) projectForUpload(projectID int64) (*db.Project, error) {
-	project, err := h.Database.GetProjectByID(projectID)
-	if err == nil && project != nil {
-		return project, nil
+// remote_projects row alone is NOT a grant. With a gid argument the
+// resolution is gid-only, exactly like resolveSyncProject (SC3).
+func (h *SyncHandler) projectForUpload(projectID int64, globalID ...string) (*db.Project, error) {
+	project, _, err := h.resolveUploadProject(projectID, firstVariadic(globalID))
+	return project, err
+}
+
+func firstVariadic(values []string) string {
+	if len(values) > 0 {
+		return values[0]
 	}
-	rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID)
-	if rpErr != nil || rp == nil || rp.RevokedAt != nil {
+	return ""
+}
+
+// sessionProject rebuilds the project for an existing upload session from
+// its stored resolution (SC3): a gid session resolves by gid only and its
+// resolved hosted row must still be the row pinned at init; a legacy
+// session keeps the exact int resolution.
+func (h *SyncHandler) sessionProject(sess *uploadSession) (*db.Project, error) {
+	if sess == nil {
 		return nil, fmt.Errorf("project not found")
 	}
-	return &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}, nil
+	project, rp, err := h.resolveUploadProject(sess.ProjectID, sess.GlobalProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if sess.RemoteProjectID > 0 && (rp == nil || int64(rp.ID) != sess.RemoteProjectID) {
+		return nil, fmt.Errorf("project not found")
+	}
+	return project, nil
+}
+
+// resolveUploadProject is projectForUpload plus the resolved hosted row
+// (nil for local projects), sharing resolveSyncProject's semantics.
+func (h *SyncHandler) resolveUploadProject(projectID int64, gid string) (*db.Project, *db.RemoteProject, error) {
+	res := h.resolveSyncProject(projectID, gid)
+	if res.status != 0 {
+		return nil, nil, fmt.Errorf("project not found")
+	}
+	// resolveSyncProject's legacy path can surface a hosted row; the
+	// gid-only path already carries it. Re-read by row id when the
+	// synthetic project came from a hosted row without one attached.
+	return res.project, res.rp, nil
 }
 
 // startUploadSession validates the request and creates a resumable upload
 // session + blob. Shared by the HTTP init endpoint and the WebRTC data
 // channel path. sourcePath is empty for uploads and carries the move's old
 // path for large moves (D-21). Uses pathguard for canonical root boundary.
-func (h *SyncHandler) startUploadSession(userID int64, projectID int64, rel, sourcePath string, size int64, sha256Hex, instanceID, instanceName string, extraMemberOK ...bool) (*uploadSession, error) {
-	project, err := h.projectForUpload(projectID)
+func (h *SyncHandler) startUploadSession(userID int64, projectID int64, globalProjectID, rel, sourcePath string, size int64, sha256Hex, instanceID, instanceName string, extraMemberOK ...bool) (*uploadSession, error) {
+	// SC3: a gid-bearing init resolves by global identity only and pins
+	// the resolved row in the session; an empty gid (legacy clients and
+	// the WebRTC path) keeps the exact legacy resolution.
+	project, resolvedRP, err := h.resolveUploadProject(projectID, globalProjectID)
 	if err != nil {
 		return nil, err
 	}
@@ -176,6 +216,13 @@ func (h *SyncHandler) startUploadSession(userID int64, projectID int64, rel, sou
 		InstanceID: instanceID, InstanceName: instanceName,
 		CreatedAt: time.Now(),
 	}
+	if strings.TrimSpace(globalProjectID) != "" {
+		sess.GlobalProjectID = strings.TrimSpace(globalProjectID)
+		if resolvedRP != nil {
+			sess.RemoteProjectID = int64(resolvedRP.ID)
+			sess.ProjectID = resolvedRP.ProjectID
+		}
+	}
 	uploadMu.Lock()
 	uploads[id] = sess
 	uploadMu.Unlock()
@@ -189,8 +236,9 @@ func (h *SyncHandler) startUploadSession(userID int64, projectID int64, rel, sou
 // sweepStaleUploads drops sessions idle for more than a day and their blobs.
 func (h *SyncHandler) sweepStaleUploads() {
 	type staleSess struct {
-		id        string
-		projectID int64
+		id              string
+		projectID       int64
+		globalProjectID string
 	}
 	var stale []staleSess
 	now := time.Now()
@@ -199,13 +247,23 @@ func (h *SyncHandler) sweepStaleUploads() {
 	for id, s := range uploads {
 		live[id] = struct{}{}
 		if now.Sub(s.CreatedAt) > 24*time.Hour && now.Sub(s.UpdatedAt()) > 24*time.Hour {
-			stale = append(stale, staleSess{id: id, projectID: s.ProjectID})
+			stale = append(stale, staleSess{id: id, projectID: s.ProjectID, globalProjectID: s.GlobalProjectID})
 			delete(uploads, id)
 			delete(live, id)
 		}
 	}
 	uploadMu.Unlock()
 	for _, s := range stale {
+		// SC3: a gid session's blob is removed only under the tree its
+		// stored gid resolves to; an unresolvable gid removes nothing.
+		if strings.TrimSpace(s.globalProjectID) != "" {
+			if project, _, err := h.resolveUploadProject(s.projectID, s.globalProjectID); err == nil && project != nil {
+				os.Remove(h.uploadBlobPath(projectDirFor(project, h.StorageRoot), s.id))
+			} else {
+				slog.Warn("sync/upload: stale gid session no longer resolves; blob left in place", "upload_id", s.id, "project_id", s.projectID)
+			}
+			continue
+		}
 		if project, err := h.Database.GetProjectByID(s.projectID); err == nil {
 			os.Remove(h.uploadBlobPath(projectDirFor(project, h.StorageRoot), s.id))
 		}
@@ -272,7 +330,7 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 	if sess.Received != sess.Size {
 		return 0, fmt.Errorf("incomplete upload: %d/%d bytes", sess.Received, sess.Size)
 	}
-	project, err := h.projectForUpload(sess.ProjectID)
+	project, err := h.sessionProject(sess)
 	if err != nil {
 		return 0, err
 	}
@@ -435,13 +493,14 @@ func (h *SyncHandler) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := GetUserID(r)
 	var req struct {
-		ProjectID    int64  `json:"project_id"`
-		Path         string `json:"path"`
-		SourcePath   string `json:"source_path"`
-		Size         int64  `json:"size"`
-		SHA256       string `json:"sha256"`
-		InstanceID   string `json:"instance_id"`
-		InstanceName string `json:"instance_name"`
+		ProjectID       int64  `json:"project_id"`
+		GlobalProjectID string `json:"global_project_id"`
+		Path            string `json:"path"`
+		SourcePath      string `json:"source_path"`
+		Size            int64  `json:"size"`
+		SHA256          string `json:"sha256"`
+		InstanceID      string `json:"instance_id"`
+		InstanceName    string `json:"instance_name"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid request")
@@ -469,8 +528,15 @@ func (h *SyncHandler) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 			memberOK = true
 		}
 	}
+	// SC3: a token gid contradicting the request gid refuses before any
+	// session or blob is created.
+	if tokenGID := GetTokenGlobalProject(r); tokenGID != "" && strings.TrimSpace(req.GlobalProjectID) != "" &&
+		!strings.EqualFold(tokenGID, strings.TrimSpace(req.GlobalProjectID)) {
+		jsonError(w, http.StatusForbidden, "el token solo autoriza este proyecto")
+		return
+	}
 
-	sess, err := h.startUploadSession(userID, req.ProjectID, req.Path, req.SourcePath, req.Size, req.SHA256, req.InstanceID, req.InstanceName, memberOK)
+	sess, err := h.startUploadSession(userID, req.ProjectID, strings.TrimSpace(req.GlobalProjectID), req.Path, req.SourcePath, req.Size, req.SHA256, req.InstanceID, req.InstanceName, memberOK)
 	if err != nil {
 		jsonError(w, statusForUploadErr(err.Error()), err.Error())
 		return
@@ -535,7 +601,7 @@ func (h *SyncHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	project, err := h.projectForUpload(sess.ProjectID)
+	project, err := h.sessionProject(sess)
 	if err != nil {
 		jsonError(w, http.StatusNotFound, "project not found")
 		return

@@ -25,6 +25,11 @@ const (
 	TokenUserKey    contextKey = "token_user"
 	TokenAccessKey  contextKey = "token_access"
 	TokenFolderKey  contextKey = "token_folder"
+	// TokenGlobalProjectKey carries the stable global project identity
+	// (projects.global_id / remote_projects.global_project_id) signed inside
+	// a verified invite token, when the minting authority included one. It
+	// fences same-int local homonyms on a colliding custodian (SC3).
+	TokenGlobalProjectKey contextKey = "token_global_project"
 )
 
 func AuthMiddleware(database *db.Database) func(http.Handler) http.Handler {

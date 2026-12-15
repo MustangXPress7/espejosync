@@ -353,6 +353,9 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		var body bytes.Buffer
 		mw := multipart.NewWriter(&body)
 		mw.WriteField("project_id", strconv.FormatInt(rp.ProjectID, 10))
+		if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+			mw.WriteField("global_project_id", gid)
+		}
 		mw.WriteField("manifest", localManifest.Marshal())
 		opsJSON, _ := json.Marshal(rest)
 		mw.WriteField("ops", string(opsJSON))
@@ -515,6 +518,9 @@ func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, source
 		"sha256":        shaHex,
 		"instance_id":   instanceID,
 		"instance_name": instanceName,
+	}
+	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		initPayload["global_project_id"] = gid
 	}
 	if sourcePath != "" {
 		initPayload["source_path"] = sourcePath
@@ -814,6 +820,9 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	if !deferredOnly && rp.LastManifest != "" {
 		mURL := strings.TrimSuffix(rp.ServerURL, "/") + "/api/sync/manifest?project_id=" +
 			strconv.FormatInt(rp.ProjectID, 10)
+		if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+			mURL += "&global_project_id=" + url.QueryEscape(gid)
+		}
 		mreqFactory := func() (*http.Request, error) {
 			req, err := http.NewRequest("GET", mURL, nil)
 			if err != nil {
@@ -872,10 +881,14 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	}
 
 	base := strings.TrimSuffix(rp.ServerURL, "/")
-	reqBodyBytes, _ := json.Marshal(map[string]interface{}{
+	pullPayload := map[string]interface{}{
 		"project_id": rp.ProjectID,
 		"since":      rp.LastManifest,
-	})
+	}
+	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		pullPayload["global_project_id"] = gid
+	}
+	reqBodyBytes, _ := json.Marshal(pullPayload)
 
 	reqFactory := func() (*http.Request, error) {
 		req, err := http.NewRequest("POST", base+"/api/sync/pull", bytes.NewReader(reqBodyBytes))
@@ -1827,6 +1840,9 @@ func (c *SyncClient) downloadFile(base string, rp *db.RemoteProject, rel, dst, e
 
 	fileURL := base + "/api/sync/file?project_id=" + strconv.FormatInt(rp.ProjectID, 10) +
 		"&path=" + url.QueryEscape(rel)
+	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		fileURL += "&global_project_id=" + url.QueryEscape(gid)
+	}
 
 	downloadClient := c.clientFor(rp, true)
 

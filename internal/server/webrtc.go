@@ -188,7 +188,7 @@ func (h *SyncHandler) pumpDataChannel(pc *webrtc.PeerConnection, dc *webrtc.Data
 			}
 			uploadMu.Unlock()
 
-			project, err := h.projectForUpload(sess.ProjectID)
+			project, err := h.sessionProject(sess)
 			if err != nil {
 				fail("project not found")
 				return
@@ -237,7 +237,7 @@ func (h *SyncHandler) pumpDataChannel(pc *webrtc.PeerConnection, dc *webrtc.Data
 				fail("already initialized")
 				return
 			}
-			newSess, err := h.startUploadSession(userID, projectID, ctl.Path, "", ctl.Size, ctl.SHA256, ctl.InstanceID, ctl.InstanceName, memberOK)
+			newSess, err := h.startUploadSession(userID, projectID, "", ctl.Path, "", ctl.Size, ctl.SHA256, ctl.InstanceID, ctl.InstanceName, memberOK)
 			if err != nil {
 				fail(err.Error())
 				return

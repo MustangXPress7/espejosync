@@ -535,6 +535,108 @@ func contactDIDCandidates(d *db.Database, userID int64, member *db.ProjectMember
 	return out
 }
 
+// resolvedSyncProject is the single resolution outcome shared by the sync
+// hot path (push/pull/manifest/file) and the chunked-upload path (SC3).
+// When status is non-zero the request must be refused with that HTTP status
+// and message before any tree or cache access.
+type resolvedSyncProject struct {
+	project *db.Project
+	hosted  bool
+	rp      *db.RemoteProject
+	status  int
+	msg     string
+}
+
+// resolveSyncProject resolves a sync request's project. With a non-empty
+// global identity the resolution is by that identity ONLY: a live hosted
+// remote_projects row named by the gid (whose integer id must equal the
+// supplied projectID when one was supplied), else a local project whose
+// global_id equals the gid. A gid that names nothing live, a revoked row,
+// or a local homonym with a different global_id refuses fail-closed (404)
+// and never falls back to the same-int local tree (INV-16). With no gid the
+// exact legacy path runs byte-for-byte: local project first, hosted
+// remote row as fallback.
+func (h *SyncHandler) resolveSyncProject(projectID int64, gid string) resolvedSyncProject {
+	gid = strings.TrimSpace(gid)
+	if gid != "" {
+		if rp, err := h.Database.GetRemoteProjectByGlobalID(gid); err == nil && rp != nil {
+			if rp.RevokedAt == nil && (projectID <= 0 || rp.ProjectID == projectID) {
+				return resolvedSyncProject{
+					project: &db.Project{ID: rp.ProjectID, Name: rp.ProjectName, StoragePath: rp.LocalPath},
+					hosted:  true,
+					rp:      rp,
+				}
+			}
+			return resolvedSyncProject{status: http.StatusNotFound, msg: "project not found"}
+		}
+		if projectID > 0 {
+			if local, err := h.Database.GetProjectByID(projectID); err == nil && local != nil {
+				if localGID, gerr := h.Database.GlobalIDForProject(local.ID); gerr == nil &&
+					strings.EqualFold(strings.TrimSpace(localGID), gid) {
+					return resolvedSyncProject{project: local}
+				}
+			}
+		}
+		return resolvedSyncProject{status: http.StatusNotFound, msg: "project not found"}
+	}
+	project, err := h.Database.GetProjectByID(projectID)
+	if err == nil && project != nil {
+		return resolvedSyncProject{project: project}
+	}
+	if rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID); rpErr == nil && rp != nil && rp.RevokedAt == nil {
+		return resolvedSyncProject{
+			project: &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath},
+			hosted:  true,
+			rp:      rp,
+		}
+	}
+	return resolvedSyncProject{status: http.StatusNotFound, msg: "project not found"}
+}
+
+// resolvedGlobalID returns the global identity of a resolved sync project:
+// the hosted row's gid, or the local project's own global_id.
+func resolvedGlobalID(database *db.Database, res resolvedSyncProject) string {
+	if res.rp != nil {
+		return strings.TrimSpace(res.rp.GlobalProjectID)
+	}
+	if database != nil && res.project != nil {
+		gid, err := database.GlobalIDForProject(res.project.ID)
+		if err == nil {
+			return strings.TrimSpace(gid)
+		}
+	}
+	return ""
+}
+
+// tokenRequestGidContradicts reports whether a verified token gid
+// contradicts the gid carried by the request itself. It runs BEFORE
+// resolution so a mismatch is a 403 refusal, never a misleading 404 from
+// resolving the wrong gid.
+func tokenRequestGidContradicts(r *http.Request, requestGID string) bool {
+	tokenGID := GetTokenGlobalProject(r)
+	return tokenGID != "" && strings.TrimSpace(requestGID) != "" &&
+		!strings.EqualFold(tokenGID, strings.TrimSpace(requestGID))
+}
+
+// tokenGidContradicts reports whether a verified token carrying a global
+// project identity contradicts the request gid (when the request carries
+// one) or the resolved row/project gid (when that gid is known). Legacy
+// rows without a gid keep today's behaviour: the int scope and the
+// middleware owner binding already ran.
+func tokenGidContradicts(r *http.Request, database *db.Database, requestGID string, res resolvedSyncProject) bool {
+	tokenGID := GetTokenGlobalProject(r)
+	if tokenGID == "" {
+		return false
+	}
+	if reqGID := strings.TrimSpace(requestGID); reqGID != "" && !strings.EqualFold(tokenGID, reqGID) {
+		return true
+	}
+	if resolvedGID := resolvedGlobalID(database, res); resolvedGID != "" && !strings.EqualFold(tokenGID, resolvedGID) {
+		return true
+	}
+	return false
+}
+
 // handlePush receives a collaborator delta (multipart):
 // fields: project_id, manifest, ops, instance_id, instance_name
 // files:  one part per relative path (only for upload/move ops)
@@ -579,21 +681,27 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"project_id required"}`, http.StatusBadRequest)
 		return
 	}
-	project, err := h.Database.GetProjectByID(projectID)
-	hosted := false
-	if err != nil {
-		// Hosted project (server mode): the project may not exist in the local
-		// projects table but be a remote_projects row this server is custodian
-		// of. Fall back to it so pushes from collaborators/owners can be
-		// parked autonomously instead of 404'ing.
-		if rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID); rpErr == nil && rp != nil && rp.RevokedAt == nil {
-			hosted = true
-			project = &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}
-		} else {
-			slog.Info("push pipeline", "stage", "handle_push_db_end", "duration_ms", time.Since(startTotal).Milliseconds(), "error", err)
-			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
-			return
-		}
+	// SC3: a request carrying global_project_id resolves by that identity
+	// only (hosted row by gid, or the local project whose global_id equals
+	// it); without gid the legacy local-first path runs unchanged.
+	requestGID := strings.TrimSpace(r.FormValue("global_project_id"))
+	if tokenRequestGidContradicts(r, requestGID) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
+	}
+	resolved := h.resolveSyncProject(projectID, requestGID)
+	if resolved.status != 0 {
+		slog.Info("push pipeline", "stage", "handle_push_db_end", "duration_ms", time.Since(startTotal).Milliseconds(), "project_id", projectID)
+		http.Error(w, `{"error":"`+resolved.msg+`"}`, resolved.status)
+		return
+	}
+	project := resolved.project
+	hosted := resolved.hosted
+	// A verified token gid must agree with both the request gid and the
+	// resolved row/project gid before any tree access (SC3/T-sc3-03).
+	if tokenGidContradicts(r, h.Database, requestGID, resolved) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
 	}
 	// B+C (owner decision): a verified invite token is a write grant scoped to
 	// ONE project. Enforce that scope in the handler (the middleware cannot
@@ -1287,8 +1395,9 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserID(r)
 	tokenProject := GetTokenProject(r)
 	var req struct {
-		ProjectID int64  `json:"project_id"`
-		Since     string `json:"since"`
+		ProjectID       int64  `json:"project_id"`
+		Since           string `json:"since"`
+		GlobalProjectID string `json:"global_project_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
@@ -1300,16 +1409,23 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
 		return
 	}
-	project, err := h.Database.GetProjectByID(req.ProjectID)
-	hosted := false
-	if err != nil {
-		if rp, rpErr := h.Database.GetRemoteProjectByProjectID(req.ProjectID); rpErr == nil && rp != nil && rp.RevokedAt == nil {
-			hosted = true
-			project = &db.Project{ID: req.ProjectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}
-		} else {
-			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
-			return
-		}
+	// SC3: gid-bearing pulls resolve by global identity only (see
+	// resolveSyncProject); legacy no-gid pulls keep the local-first path.
+	requestGID := strings.TrimSpace(req.GlobalProjectID)
+	if tokenRequestGidContradicts(r, requestGID) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
+	}
+	resolved := h.resolveSyncProject(req.ProjectID, requestGID)
+	if resolved.status != 0 {
+		http.Error(w, `{"error":"`+resolved.msg+`"}`, resolved.status)
+		return
+	}
+	project := resolved.project
+	hosted := resolved.hosted
+	if tokenGidContradicts(r, h.Database, requestGID, resolved) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
 	}
 	// A hosted project has no local project_members row: access is the grant
 	// carried by the signed read token or by the custodian's sync credentials.
@@ -1347,14 +1463,26 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"failed to access project"}`, http.StatusInternalServerError)
 		return
 	}
-	baseStr, _ := h.Database.GetProjectManifestCache(project.ID)
+	// SC3: a hosted resolution carrying gid reads/writes the gid-keyed
+	// manifest cache so a same-int local homonym never poisons it; every
+	// other resolution keeps the int key exactly as before.
+	var baseStr string
+	if hosted && strings.TrimSpace(requestGID) != "" {
+		baseStr, _ = h.Database.GetProjectManifestCache(project.ID, requestGID)
+	} else {
+		baseStr, _ = h.Database.GetProjectManifestCache(project.ID)
+	}
 	baseline, _ := sync.LoadManifest(baseStr)
 	manifest, err := sync.ComputeManifestCached(projectDir, baseline)
 	if err != nil {
 		http.Error(w, `{"error":"failed to read project tree"}`, http.StatusInternalServerError)
 		return
 	}
-	h.Database.SetProjectManifestCache(project.ID, manifest.Marshal())
+	if hosted && strings.TrimSpace(requestGID) != "" {
+		h.Database.SetProjectManifestCacheGlobal(requestGID, manifest.Marshal())
+	} else {
+		h.Database.SetProjectManifestCache(project.ID, manifest.Marshal())
+	}
 	since, _ := sync.LoadManifest(req.Since)
 	ops := sync.ComputeDelta(manifest, since)
 
@@ -1893,16 +2021,22 @@ func (h *SyncHandler) handleManifestGet(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
 		return
 	}
-	project, err := h.Database.GetProjectByID(projectID)
-	hosted := false
-	if err != nil {
-		if rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID); rpErr == nil && rp != nil && rp.RevokedAt == nil {
-			hosted = true
-			project = &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}
-		} else {
-			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
-			return
-		}
+	// SC3: gid-bearing manifest requests resolve by global identity only.
+	requestGID := strings.TrimSpace(r.URL.Query().Get("global_project_id"))
+	if tokenRequestGidContradicts(r, requestGID) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
+	}
+	resolved := h.resolveSyncProject(projectID, requestGID)
+	if resolved.status != 0 {
+		http.Error(w, `{"error":"`+resolved.msg+`"}`, resolved.status)
+		return
+	}
+	project := resolved.project
+	hosted := resolved.hosted
+	if tokenGidContradicts(r, h.Database, requestGID, resolved) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
 	}
 	if tokenProject == 0 {
 		if hosted {
@@ -1930,7 +2064,13 @@ func (h *SyncHandler) handleManifestGet(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, `{"error":"failed to access project"}`, http.StatusInternalServerError)
 		return
 	}
-	baseStr, _ := h.Database.GetProjectManifestCache(project.ID)
+	// SC3: hosted resolutions carrying gid use the gid-keyed cache.
+	var baseStr string
+	if hosted && strings.TrimSpace(requestGID) != "" {
+		baseStr, _ = h.Database.GetProjectManifestCache(project.ID, requestGID)
+	} else {
+		baseStr, _ = h.Database.GetProjectManifestCache(project.ID)
+	}
 	baseline, _ := sync.LoadManifest(baseStr)
 	manifest, err := sync.ComputeManifestCached(projectDir, baseline)
 	if err != nil {
@@ -1938,7 +2078,11 @@ func (h *SyncHandler) handleManifestGet(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	manifestJSON := manifest.Marshal()
-	h.Database.SetProjectManifestCache(project.ID, manifestJSON)
+	if hosted && strings.TrimSpace(requestGID) != "" {
+		h.Database.SetProjectManifestCacheGlobal(requestGID, manifestJSON)
+	} else {
+		h.Database.SetProjectManifestCache(project.ID, manifestJSON)
+	}
 
 	// 23.19-fix (owner): make the effective classification visible on the
 	// custodian for troubleshooting. It rides on the ALREADY-MOUNTED manifest
@@ -2049,16 +2193,23 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"path required"}`, http.StatusBadRequest)
 		return
 	}
-	project, err := h.Database.GetProjectByID(projectID)
-	hosted := false
-	if err != nil {
-		if rp, rpErr := h.Database.GetRemoteProjectByProjectID(projectID); rpErr == nil && rp != nil && rp.RevokedAt == nil {
-			hosted = true
-			project = &db.Project{ID: projectID, Name: rp.ProjectName, StoragePath: rp.LocalPath}
-		} else {
-			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
-			return
-		}
+	// SC3: gid-bearing file requests resolve by global identity only, so a
+	// same-int local homonym tree can never serve the bytes.
+	requestGID := strings.TrimSpace(r.URL.Query().Get("global_project_id"))
+	if tokenRequestGidContradicts(r, requestGID) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
+	}
+	resolved := h.resolveSyncProject(projectID, requestGID)
+	if resolved.status != 0 {
+		http.Error(w, `{"error":"`+resolved.msg+`"}`, resolved.status)
+		return
+	}
+	project := resolved.project
+	hosted := resolved.hosted
+	if tokenGidContradicts(r, h.Database, requestGID, resolved) {
+		http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
+		return
 	}
 	if tokenProject == 0 {
 		if hosted {
