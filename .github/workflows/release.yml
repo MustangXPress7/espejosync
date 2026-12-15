@@ -665,7 +665,7 @@ jobs:
           ## Notas
           - Beta privada: el repositorio permanece privado.
           - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho → Abrir la primera vez; es la limitación conocida, no un fallo. El `.tar.gz` de macOS queda como formato avanzado/de servidor.
-          - En esta build empaquetada no uses «Buscar actualizaciones» del tray: en Mac las actualizaciones llegan con `brew upgrade --cask espejosync` (advertencia temporal hasta que el actualizador detecte el paquete).
+          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa guía en vez de tocar el binario empaquetado.
           - Android queda fuera de esta release (ver `24-ANDROID-GATE.md`).
           - Verifica las descargas con `SHA256SUMS` o con el campo `sha256` de `manifest.json`.
           EOF
