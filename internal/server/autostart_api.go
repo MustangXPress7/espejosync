@@ -15,9 +15,22 @@ func autostartCommand(exe string) string {
 }
 
 // autostartExecutable is the single seam for resolving the running binary's
-// path. Production defaults to os.Executable; tests override it to keep the
-// written unit/plist under a temporary directory.
-var autostartExecutable = os.Executable
+// path. Tests override it to keep the written unit/plist under a temporary
+// directory.
+//
+// Under an AppImage, os.Executable() is the ephemeral FUSE mount
+// (/tmp/.mount…) which dies when the app closes: an autostart unit written
+// with it would point at a dead path after logout/login (24.16-04). The
+// $APPIMAGE env var names the real .AppImage file the runtime mounted, so it
+// wins whenever present; otherwise behavior is os.Executable() as before
+// (flat tar.gz, Windows beside-exe). This seam is the only home for that
+// detection — linux systemd unit and darwin LaunchAgent both consume it.
+var autostartExecutable = func() (string, error) {
+	if appImage := os.Getenv("APPIMAGE"); appImage != "" {
+		return appImage, nil
+	}
+	return os.Executable()
+}
 
 // Registry operations sit behind variables so tests can substitute an isolated
 // stand-in and never mutate the host HKCU hive. The production defaults are the

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -156,5 +157,37 @@ func TestAutostartToggleRoundTrip(t *testing.T) {
 	}
 	if body.Enabled || body.Command != "" {
 		t.Fatalf("GET must report autostart off after delete, got %+v", body)
+	}
+}
+
+// TestAutostartExecutableAppImage locks the AppImage seam (24.16-04,
+// T-24.16-06): under an AppImage, os.Executable() is the ephemeral FUSE mount
+// (/tmp/.mount…) which dies when the app closes, so an autostart unit written
+// with it is broken after logout/login. With $APPIMAGE set the seam must
+// return the real .AppImage file; without it, it must behave exactly as
+// os.Executable() always did (flat tar.gz / Windows beside-exe). This file has
+// no build tags on purpose: the case runs on any host, unlike the
+// linux-only autostart_linux_test.go regression.
+func TestAutostartExecutableAppImage(t *testing.T) {
+	t.Setenv("APPIMAGE", "/opt/EspejoSync.AppImage")
+	got, err := autostartExecutable()
+	if err != nil {
+		t.Fatalf("with APPIMAGE set: unexpected error: %v", err)
+	}
+	if got != "/opt/EspejoSync.AppImage" {
+		t.Fatalf("with APPIMAGE set: expected the .AppImage file, got %q", got)
+	}
+
+	t.Setenv("APPIMAGE", "")
+	got, err = autostartExecutable()
+	if err != nil {
+		t.Fatalf("without APPIMAGE: unexpected error: %v", err)
+	}
+	want, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable(): %v", err)
+	}
+	if got != want {
+		t.Fatalf("without APPIMAGE: expected os.Executable() %q, got %q", want, got)
 	}
 }
