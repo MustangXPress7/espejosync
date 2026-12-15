@@ -3,9 +3,10 @@
 # macOS/Windows built on native runners. Docker image (headless) no prioritario.
 # Targets: windows/amd64, linux/amd64, linux/arm64, darwin/amd64, darwin/arm64
 # Assets: raw updater payloads (.exe on Windows, extensionless on macOS/Linux,
-# listed in manifest.json) plus .tar.gz packages for macOS and Linux.
+# listed in manifest.json) plus .tar.gz packages for Linux and .dmg packages
+# (EspejoSync.app, ad-hoc signed) for macOS.
 # Raw payloads keep their names because the in-app updater replaces the running
-# executable with the manifest asset; the .tar.gz files are the human downloads.
+# executable with the manifest asset; the .dmg/.tar.gz files are the human downloads.
 # Version comes from the pushed tag; workflow_dispatch uses the fallback below.
 
 name: Release
@@ -172,6 +173,135 @@ jobs:
             -o "${out}" .
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
 
+      - name: Package .app and .dmg
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_tag="${{ needs.meta.outputs.version_tag }}"
+          numeric="${version_tag#beta-}"
+          test -n "${numeric}"
+          stage="${RUNNER_TEMP}/espejosync-app"
+          app="${stage}/EspejoSync.app"
+          resources="${app}/Contents/Resources"
+          mkdir -p "${app}/Contents/MacOS" "${resources}"
+          cp "${ARTIFACT}" "${app}/Contents/MacOS/espejosync"
+          chmod +x "${app}/Contents/MacOS/espejosync"
+          # Icon: build the full standard iconset from web/static/icon.png
+          # (256x256 source; sips upscales the 512/1024 entries — blurry but
+          # structurally complete). Icon failure must never redden packaging:
+          # on any iconutil/sips failure we omit CFBundleIconFile and the
+          # .icns and ship the generic macOS icon (cosmetic only).
+          icon_src="web/static/icon.png"
+          iconset="${RUNNER_TEMP}/EspejoSync.iconset"
+          have_icon=0
+          icon_ok=1
+          if [ -f "${icon_src}" ]; then
+            mkdir -p "${iconset}"
+            for entry in "16 icon_16x16.png" "32 icon_16x16@2x.png" "32 icon_32x32.png" "64 icon_32x32@2x.png" "128 icon_128x128.png" "256 icon_128x128@2x.png" "256 icon_256x256.png" "512 icon_256x256@2x.png" "512 icon_512x512.png" "1024 icon_512x512@2x.png"; do
+              px="${entry%% *}"
+              fname="${entry#* }"
+              if ! sips -z "${px}" "${px}" "${icon_src}" --out "${iconset}/${fname}" >/dev/null 2>&1; then
+                echo "::warning::sips failed for ${fname}; generic icon fallback"
+                icon_ok=0
+              fi
+            done
+            if [ "${icon_ok}" = "1" ] && iconutil -c icns "${iconset}" -o "${resources}/EspejoSync.icns" >/dev/null 2>&1 && [ -s "${resources}/EspejoSync.icns" ]; then
+              have_icon=1
+              echo "icon: generated EspejoSync.icns from ${icon_src}"
+            else
+              echo "::warning::iconutil failed; omitting CFBundleIconFile and .icns (generic macOS icon)"
+              rm -f "${resources}/EspejoSync.icns"
+            fi
+          else
+            echo "::warning::${icon_src} not found; generic macOS icon fallback"
+          fi
+          icon_key=""
+          if [ "${have_icon}" = "1" ]; then
+            icon_key=$'    <key>CFBundleIconFile</key>\n    <string>EspejoSync</string>'
+          fi
+          # Info.plist: numeric version (meta derives "beta 0.2.3" with a
+          # space for display; the plist requires the bare number) and
+          # LSMinimumSystemVersion identical to MACOSX_DEPLOYMENT_TARGET.
+          # No LSUIElement deliberately (post-UAT polish, backlog §A1).
+          # CFBundleIdentifier is FIXED here (24.16-01, D-24.16-02):
+          # changing it after first release orphans TCC/LaunchServices.
+          cat > "${app}/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleDevelopmentRegion</key>
+              <string>en</string>
+              <key>CFBundleExecutable</key>
+              <string>espejosync</string>
+              <key>CFBundleIdentifier</key>
+              <string>io.github.mustangxpress7.espejosync</string>
+              <key>CFBundleName</key>
+              <string>EspejoSync</string>
+              <key>CFBundleDisplayName</key>
+              <string>EspejoSync</string>
+              <key>CFBundleShortVersionString</key>
+              <string>${numeric}</string>
+              <key>CFBundleVersion</key>
+              <string>${numeric}</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>12.0</string>
+          ${icon_key}
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>NSHighResolutionCapable</key>
+              <true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "${app}/Contents/Info.plist"
+          # Ad-hoc signature (D-24.16-04): this runner has no Apple Developer
+          # certificate and none will be sought; nothing claims notarization.
+          codesign --force --deep --sign - "${app}"
+          codesign --verify --deep --strict --verbose=2 "${app}"
+          ln -s /Applications "${stage}/Applications"
+          dmg="espejosync-${version_tag}-darwin-${{ matrix.goarch }}.dmg"
+          rm -f "${dmg}"
+          hdiutil create -format UDZO -srcfolder "${stage}" -volname EspejoSync "${dmg}"
+          hdiutil verify "${dmg}"
+          echo "DMG=${dmg}" >> "$GITHUB_ENV"
+
+      - name: Smoke .app headless (no writes inside bundle)
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="${RUNNER_TEMP}/espejosync-app/EspejoSync.app"
+          test -x "${app}/Contents/MacOS/espejosync"
+          plutil -lint "${app}/Contents/Info.plist"
+          "${app}/Contents/MacOS/espejosync" --headless &
+          pid=$!
+          trap 'kill "${pid}" 2>/dev/null || true' EXIT
+          db="${HOME}/Library/Application Support/EspejoSync/database/espejosync.db"
+          found=0
+          for i in $(seq 1 30); do
+            if [ -e "${db}" ]; then
+              found=1
+              break
+            fi
+            if ! kill -0 "${pid}" 2>/dev/null; then
+              echo "::error::bundled binary exited before creating its DB at ${db}"
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "${found}" != "1" ]; then
+            echo "::error::timed out waiting for DB at ${db} (binary still running: $(kill -0 "${pid}" 2>/dev/null && echo yes || echo no))"
+            exit 1
+          fi
+          kill "${pid}" 2>/dev/null || true
+          wait "${pid}" 2>/dev/null || true
+          trap - EXIT
+          if [ -e "${app}/Contents/MacOS/database" ]; then
+            echo "::error::DB written inside the bundle (Contents/MacOS/database) — boot fix (24.16-01 Task 1) not acting"
+            exit 1
+          fi
+          echo "Smoke OK: DB created at ${db}; nothing written inside the bundle"
+
       - name: Package .tar.gz
         shell: bash
         run: |
@@ -202,7 +332,8 @@ jobs:
           set -euo pipefail
           shasum -a 256 "${ARTIFACT}" > "${ARTIFACT}.sha256"
           shasum -a 256 "${PACKAGE}" > "${PACKAGE}.sha256"
-          cat "${ARTIFACT}.sha256" "${PACKAGE}.sha256"
+          shasum -a 256 "${DMG}" > "${DMG}.sha256"
+          cat "${ARTIFACT}.sha256" "${PACKAGE}.sha256" "${DMG}.sha256"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -213,6 +344,8 @@ jobs:
             ${{ env.ARTIFACT }}.sha256
             ${{ env.PACKAGE }}
             ${{ env.PACKAGE }}.sha256
+            ${{ env.DMG }}
+            ${{ env.DMG }}.sha256
           if-no-files-found: error
 
   build-linux:

@@ -1,11 +1,13 @@
 //go:build darwin && !headless
 // +build darwin,!headless
 
-// Package tray — macOS backend. EspejoSync ships as a flat binary on macOS:
-// no .app bundle and no LSUIElement entry. Known limitation: the process shows
-// a Dock icon and the menu-bar icon may render slightly soft because the
-// embedded .ico is rasterised by NSStatusBar. Both are accepted for the beta
-// (D-24.1-08) and are validated by the dedicated UAT scenario in plan 05.
+// Package tray — macOS backend. Since 24.16 EspejoSync ships as an ad-hoc
+// signed .app bundle (Contents/MacOS/espejosync) inside a .dmg — deliberately
+// without LSUIElement (post-UAT polish, backlog §A1 research), so the process
+// still shows a Dock icon. Known limitation: the menu-bar icon may render
+// slightly soft because the embedded .ico is rasterised by NSStatusBar. Both
+// are accepted for the beta (D-24.1-08) and are validated by the dedicated
+// UAT scenario in plan 05.
 package tray
 
 import (
