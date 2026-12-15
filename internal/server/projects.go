@@ -3481,7 +3481,7 @@ func (h *ContactsHandler) handleDelete(w http.ResponseWriter, r *http.Request, u
 			}
 		}
 		if rp.ServerURL != "" {
-			_ = bestEffortNotifyOwnerRevoke(rp.ServerURL, rp.ProjectID)
+			_ = bestEffortNotifyOwnerRevoke(rp.ServerURL, rp)
 		}
 	}
 

@@ -498,7 +498,7 @@ export async function loadServerDashboard(deps) {
                             <div class="dash-card-actions">
                                 <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? '' : 'disabled'} title="Forzar sincronización" aria-label="Forzar sincronización">↻</button>
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" title="Dejar de alojar" aria-label="Dejar de alojar">🗑</button>
+                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ''}" title="Dejar de alojar" aria-label="Dejar de alojar">🗑</button>
                             </div>
                         </div>
                         ${detailsHtml}
@@ -506,7 +506,7 @@ export async function loadServerDashboard(deps) {
                 }).join('');
                 // Wire per-project action buttons (D-23.5-04/07).
                 projectsEl.querySelectorAll('.project-dejar-btn').forEach(btn => {
-                    btn.addEventListener('click', () => deps.dejarDeAlojar(parseInt(btn.dataset.remoteId, 10)));
+                    btn.addEventListener('click', () => deps.dejarDeAlojar(btn.dataset.globalId || parseInt(btn.dataset.remoteId, 10)));
                 });
                 projectsEl.querySelectorAll('.project-forzar-btn').forEach(btn => {
                     btn.addEventListener('click', () => {

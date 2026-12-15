@@ -398,21 +398,33 @@ async function startOwnerReachabilityRetry(serverUrl) {
 // D-23.5-04: "Dejar de alojar" — siempre habilitado. ConfirmationModal →
 // gate-protected revoke-local (revoked_at + local folder delete + best-effort
 // server→owner notice), then refresh the dashboard.
-export async function dejarDeAlojar(remoteId) {
+export async function dejarDeAlojar(remoteIdOrGid) {
     const confirmed = await ConfirmationModal.show('¿Dejar de alojar este proyecto? Se revocará el acceso y se borrará la copia local del servidor.', {
         title: 'Dejar de alojar',
         confirmText: 'Dejar de alojar',
         variant: 'danger',
     });
     if (!confirmed) return;
+    // qt5: send the stable global identity when the dashboard provides it;
+    // a numeric id stays the legacy shape the operator-gated endpoint
+    // resolves to its gid server-side. Success is only toasted when the
+    // response confirms a row was actually revoked (or already revoked by
+    // the same gid) — never on resp.ok alone (INV-12).
+    const gid = (typeof remoteIdOrGid === 'string' && remoteIdOrGid.trim() && Number.isNaN(Number(remoteIdOrGid)))
+        ? remoteIdOrGid.trim() : '';
+    const payload = gid ? { global_project_id: gid } : { project_id: remoteIdOrGid };
     try {
         const resp = await apiRaw('/api/remote-projects/revoke-local', {
             method: 'POST',
-            body: JSON.stringify({ project_id: remoteId }),
+            body: JSON.stringify(payload),
         });
         if (resp.ok) {
             const data = await resp.json().catch(() => ({}));
-            showToast(data.message || 'Proyecto dejado de alojar', 'success');
+            if (data.revoked > 0 || data.already_revoked === true) {
+                showToast(data.message || 'Proyecto dejado de alojar', 'success');
+            } else {
+                showToast('No se dejó de alojar ningún proyecto', 'error');
+            }
             await loadServerDashboard();
         } else {
             const err = await resp.json().catch(() => ({}));

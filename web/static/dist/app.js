@@ -6809,12 +6809,23 @@ async function revokeFromServer(projectId, opts = {}, deps) {
     });
     if (!confirmed) return;
   }
+  let globalProjectId = "";
+  try {
+    const pr = await deps.api("/api/projects");
+    if (pr.ok) {
+      const list = await pr.json().catch(() => []);
+      const arr = Array.isArray(list) ? list : list && Array.isArray(list.projects) ? list.projects : [];
+      const found = arr.find((p) => p && (p.id === projectId || p.project_id === projectId));
+      if (found) globalProjectId = found.global_project_id || found.global_id || "";
+    }
+  } catch (e) {
+  }
   let serverUrls = [];
   let revokeLocalOK = false;
   try {
     const r = await deps.api("/api/remote-projects/revoke-local", {
       method: "POST",
-      body: JSON.stringify({ project_id: projectId })
+      body: JSON.stringify(globalProjectId ? { global_project_id: globalProjectId, project_id: projectId } : { project_id: projectId })
     });
     revokeLocalOK = !!r.ok;
     if (r.ok) {
@@ -6844,7 +6855,7 @@ async function revokeFromServer(projectId, opts = {}, deps) {
     try {
       const serverRevoke = await deps.api(su.replace(/\/$/, "") + "/api/remote-projects/revoke", {
         method: "POST",
-        body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl })
+        body: JSON.stringify(globalProjectId ? { project_id: projectId, owner_url: ownerUrl, global_project_id: globalProjectId } : { project_id: projectId, owner_url: ownerUrl })
       });
       if (!serverRevoke.ok) serverRevocationOK = false;
     } catch (e) {
@@ -7679,21 +7690,27 @@ async function startOwnerReachabilityRetry(serverUrl) {
     console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
   }
 }
-async function dejarDeAlojar(remoteId) {
+async function dejarDeAlojar(remoteIdOrGid) {
   const confirmed = await ConfirmationModal.show("\xBFDejar de alojar este proyecto? Se revocar\xE1 el acceso y se borrar\xE1 la copia local del servidor.", {
     title: "Dejar de alojar",
     confirmText: "Dejar de alojar",
     variant: "danger"
   });
   if (!confirmed) return;
+  const gid = typeof remoteIdOrGid === "string" && remoteIdOrGid.trim() && Number.isNaN(Number(remoteIdOrGid)) ? remoteIdOrGid.trim() : "";
+  const payload = gid ? { global_project_id: gid } : { project_id: remoteIdOrGid };
   try {
     const resp = await apiRaw("/api/remote-projects/revoke-local", {
       method: "POST",
-      body: JSON.stringify({ project_id: remoteId })
+      body: JSON.stringify(payload)
     });
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
-      showToast(data.message || "Proyecto dejado de alojar", "success");
+      if (data.revoked > 0 || data.already_revoked === true) {
+        showToast(data.message || "Proyecto dejado de alojar", "success");
+      } else {
+        showToast("No se dej\xF3 de alojar ning\xFAn proyecto", "error");
+      }
       await loadServerDashboard();
     } else {
       const err = await resp.json().catch(() => ({}));
@@ -8258,14 +8275,14 @@ async function loadServerDashboard(deps) {
                             <div class="dash-card-actions">
                                 <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="Forzar sincronizaci\xF3n" aria-label="Forzar sincronizaci\xF3n">\u21BB</button>
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" title="Dejar de alojar" aria-label="Dejar de alojar">\u{1F5D1}</button>
+                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ""}" title="Dejar de alojar" aria-label="Dejar de alojar">\u{1F5D1}</button>
                             </div>
                         </div>
                         ${detailsHtml}
                     </div>`;
         }).join("");
         projectsEl.querySelectorAll(".project-dejar-btn").forEach((btn) => {
-          btn.addEventListener("click", () => deps.dejarDeAlojar(parseInt(btn.dataset.remoteId, 10)));
+          btn.addEventListener("click", () => deps.dejarDeAlojar(btn.dataset.globalId || parseInt(btn.dataset.remoteId, 10)));
         });
         projectsEl.querySelectorAll(".project-forzar-btn").forEach((btn) => {
           btn.addEventListener("click", () => {

@@ -229,7 +229,7 @@ func TestRemoteProjectsHostedConfirmedRevokedLocalSupersedesSettings(t *testing.
 	// The revoke notice would otherwise dial the fake custodian URL.
 	originalNotify := ownerNotifyDo
 	defer func() { ownerNotifyDo = originalNotify }()
-	ownerNotifyDo = func(string, int64, string) error { return nil }
+	ownerNotifyDo = func(revokeNotify) error { return nil }
 
 	before, _ := f.get(t)
 	if !before[f.confirmedID] || !before[f.plainID] {

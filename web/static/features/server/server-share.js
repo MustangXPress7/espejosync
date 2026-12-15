@@ -252,13 +252,27 @@ export async function revokeFromServer(projectId, opts = {}, deps) {
         if (!confirmed) return;
     }
 
+    // qt5: revoke-local matches by the stable global identity. Resolve the
+    // gid best-effort from the project list; the operator-gated endpoint
+    // resolves a legacy integer id server-side when no gid is found.
+    let globalProjectId = '';
+    try {
+        const pr = await deps.api('/api/projects');
+        if (pr.ok) {
+            const list = await pr.json().catch(() => []);
+            const arr = Array.isArray(list) ? list : (list && Array.isArray(list.projects) ? list.projects : []);
+            const found = arr.find((p) => p && (p.id === projectId || p.project_id === projectId));
+            if (found) globalProjectId = found.global_project_id || found.global_id || '';
+        }
+    } catch (e) { /* best effort: legacy integer shape below */ }
+
     // Local revoke first (local-first).
     let serverUrls = [];
     let revokeLocalOK = false;
     try {
         const r = await deps.api('/api/remote-projects/revoke-local', {
             method: 'POST',
-            body: JSON.stringify({ project_id: projectId }),
+            body: JSON.stringify(globalProjectId ? { global_project_id: globalProjectId, project_id: projectId } : { project_id: projectId }),
         });
         revokeLocalOK = !!r.ok;
         if (r.ok) {
@@ -286,7 +300,7 @@ export async function revokeFromServer(projectId, opts = {}, deps) {
         try {
             const serverRevoke = await deps.api(su.replace(/\/$/, '') + '/api/remote-projects/revoke', {
                 method: 'POST',
-                body: JSON.stringify({ project_id: projectId, owner_url: ownerUrl }),
+                body: JSON.stringify(globalProjectId ? { project_id: projectId, owner_url: ownerUrl, global_project_id: globalProjectId } : { project_id: projectId, owner_url: ownerUrl }),
             });
             if (!serverRevoke.ok) serverRevocationOK = false;
         } catch (e) { console.warn('server revoke notify failed', su, e); serverRevocationOK = false; }

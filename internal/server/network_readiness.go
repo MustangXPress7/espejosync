@@ -2576,6 +2576,12 @@ func (h *NetworkHandler) handleRejectShare(w http.ResponseWriter, r *http.Reques
 // notice. It is a variable so tests can replace it with a capturing stub.
 // Errors are swallowed by callers; this helper returns the underlying error
 // for observability but callers should ignore it (23.6 owns retry).
-var bestEffortNotifyOwnerRevoke = func(ownerURL string, projectID int64) error {
-	return ownerNotifyDo(ownerURL, projectID, "")
+var bestEffortNotifyOwnerRevoke = func(ownerURL string, rp db.RemoteProject) error {
+	return ownerNotifyDo(revokeNotify{
+		OwnerURL:        ownerURL,
+		ProjectID:       rp.ProjectID,
+		GlobalProjectID: rp.GlobalProjectID,
+		Username:        rp.Username,
+		Password:        rp.Password,
+	})
 }
