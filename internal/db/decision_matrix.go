@@ -52,8 +52,8 @@ type ChangeRow struct {
 	// recibe (incoming_changes). 22.12-11 (D-11): los dos espacios de ids son
 	// DISJUNTOS — el mismo numero puede existir en ambas tablas con cambios
 	// distintos — asi que la accion del frontend tiene que enrutar por esta
-	// marca y no por el numero (enviar un id incoming a /sync/review+/sync/decide
-	// era "project not found" hoy y "change not found"/wrong-apply bajo colision).
+	// marca y no por el numero (enviar un id incoming a /sync/decide era
+	// "project not found" y "change not found"/wrong-apply bajo colision).
 	Source string `json:"source,omitempty"`
 }
 
@@ -178,7 +178,7 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 		// en "entrantes" vs "tus cambios" sin adivinar por nombres.
 		change.IsMine = authorID == userID
 		// 22.12-11 (D-11): filas locales de pending_changes viven en el espacio
-		// de ids del owner; el frontend las enruta a /sync/review+/sync/decide.
+		// de ids del owner; el frontend las enruta a /sync/decide (definitivo).
 		change.Source = "pending"
 
 		// Check for conflict (owner has modified the file since collaborator pushed)
@@ -217,8 +217,8 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 			// la version del colaborador + backup de seguridad); reject ->
 			// resolution=mine (mantiene la version local, conserva la del
 			// colaborador como backup). Sin conflicto: accept/reject van a
-			// /sync/review + /sync/decide (applyChange crea safety backup si
-			// el contenido local difiere).
+			// /sync/decide, definitivo en una llamada (approve aplica los
+			// bytes staged; reject los conserva como backup).
 			if status == "rejected" {
 				change.AllowedActions = []string{}
 				change.DefaultAction = ""

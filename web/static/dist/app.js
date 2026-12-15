@@ -10299,7 +10299,7 @@ async function openRemoteChangesModal(remoteId) {
       showToast("Proyecto remoto no encontrado", "error");
       return;
     }
-    dispatchOpenChanges(rp.project_id, "collaborator");
+    dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? "owner" : "collaborator");
   } catch (e) {
     showToast("Error al abrir la revisi\xF3n", "error");
   }
@@ -11128,7 +11128,7 @@ async function loadMembersSidebar2(tabId) {
       html += (members2 || []).filter((m) => {
         if (m.is_server || m.type === "server") return false;
         const uname = (m.username || m.display_name || "").toLowerCase();
-        if (uname.includes("servidor")) return false;
+        if (!m.remote && uname.includes("servidor")) return false;
         return true;
       }).map((m) => {
         const rawName = m.display_name || m.username || "";
@@ -11138,14 +11138,14 @@ async function loadMembersSidebar2(tabId) {
         const accessLabel = escapeHtml(isOwnerRow ? "Propietario" : "Colaborador");
         const avatarInitial = escapeHtml(rawName ? rawName.charAt(0).toUpperCase() : "");
         const isCurrentUser = m.user_id === currentUser.id;
-        const originInvite = (invites2 || []).find((inv) => inv.used_by === m.user_id);
+        const originInvite = m.user_id > 0 ? (invites2 || []).find((inv) => inv.used_by === m.user_id) : null;
         let originChip = "";
         if (originInvite) {
           const when = originInvite.used_at ? escapeHtml(formatLastChecked(originInvite.used_at)) : "";
           originChip = `<div class="member-origin">De invitaci\xF3n${when ? ` \xB7 usada ${when}` : ""}</div>`;
         }
         let actionHtml = "";
-        if (authorityMembers && !isOwnerRow && !isCurrentUser) {
+        if (authorityMembers && !isOwnerRow && !isCurrentUser && !m.remote && m.user_id > 0) {
           actionHtml = `
                         <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="Enviar los cambios no persistentes de este proyecto a ${displayName} para su revisi\xF3n">Enviar</button>
                         <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="${m.user_id}" data-user-name="${displayName}">Revocar</button>`;

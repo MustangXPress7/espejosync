@@ -267,10 +267,14 @@ func enqueueMemberAdded(database *db.Database, projectID int64, memberDID, membe
 	).Scan(&existing); err == nil && existing != "" {
 		return
 	}
+	// global_project_id rides along (24.15 global identity): the owner's
+	// node resolves its LOCAL project row by this stable id, never by the
+	// custodian's local numeric id, which collides across nodes.
 	payload, err := json.Marshal(map[string]interface{}{
-		"project_id":  projectID,
-		"member_did":  memberDID,
-		"member_name": memberName,
+		"project_id":         projectID,
+		"member_did":         memberDID,
+		"member_name":        memberName,
+		"global_project_id":  globalProjectIDFor(database, projectID),
 	})
 	if err != nil {
 		slog.Warn("member_added: failed to marshal payload", "project_id", projectID, "member_did", memberDID, "error", err)
@@ -2067,9 +2071,12 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	clearTransferComposite(projectID, "sync", "upload", "")
 }
 
-// handleDecide finalizes an applied change: approve keeps it, reject restores
-// the pre-review snapshot. On reject with permanent_refusal=true, creates a
-// standing exclusion anchored to the change's content hash.
+// handleDecide is definitive in one call: on a still-pending row, approve
+// applies the staged bytes first (the retired /api/sync/review step, inlined)
+// and reject preserves them as a backup without touching the tree; on an
+// already-applied row, approve keeps it and reject restores the snapshot.
+// On reject with permanent_refusal=true, creates a standing exclusion
+// anchored to the change's content hash.
 func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 	// C-13/D-24.3-02: state-changing routes must not accept GET.
 	if r.Method != http.MethodPost {
@@ -2116,30 +2123,110 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"change not found"}`, http.StatusNotFound)
 		return
 	}
-	if change.Status != "applied" {
-		http.Error(w, `{"error":"change is not applied yet"}`, http.StatusConflict)
+	if change.Status != "pending" && change.Status != "applied" {
+		http.Error(w, `{"error":"change is not pending or applied"}`, http.StatusConflict)
 		return
 	}
 
+	// Hosted changes reach this row through the existing bridge forward:
+	// the custodian parks the collaborator push and forwards it to the
+	// owner's /api/sync/push, which stages the bytes HERE as a normal local
+	// pending row. The authority therefore decides on its own tree and the
+	// custodian mirror updates on its next pull — the custodian executes no
+	// approval of its own (INV-01/02/04). One decision core, no relay route.
+	canonicalState, execErr := h.executePendingDecision(project, change, req.Decision, userID, pendingDecisionOptions{
+		rejectionReason:        req.RejectionReason,
+		permanentRefusal:       req.PermanentRefusal,
+		permanentRefusalReason: req.PermanentRefusalReason,
+	})
+	if execErr != nil {
+		slog.Error("sync/decide: decision failed", "change_id", req.ChangeID, "error", execErr)
+		http.Error(w, `{"error":`+strconv.Quote(execErr.Error())+`}`, http.StatusInternalServerError)
+		return
+	}
+	// 23.17.1-12 (D-23/INV-12): publish the canonical state alongside the
+	// legacy message so the UI can name the real backend outcome. Additive:
+	// no existing field is removed. Other decide routes stay unchanged.
+	json.NewEncoder(w).Encode(map[string]string{
+		"message": "change " + req.Decision + "d",
+		"status":  canonicalState,
+	})
+}
+
+type pendingDecisionOptions struct {
+	rejectionReason        string
+	permanentRefusal       bool
+	permanentRefusalReason string
+}
+
+// executePendingDecision runs one authority decision over a local parking
+// row behind the gate-cookie owner route (/api/sync/decide). Hosted
+// collaborator changes arrive here as ordinary local pending rows (the
+// custodian forwards them with the existing bridge drain), so there is one
+// semantics for "the authority decided": parked→approved→applied on
+// approve, parked→rejected on reject — never executed on the custodian.
+//
+// A row still `pending` was never applied to the tree: approving applies its
+// staged bytes first (the retired /api/sync/review step, inlined here so
+// decide is definitive in one call), and rejecting never reverts — there is
+// nothing to restore — it preserves the staged version as a safety backup
+// and records the rejection. A row already `applied` (resolve/theirs path)
+// keeps the historical keep/restore semantics.
+func (h *SyncHandler) executePendingDecision(project *db.Project, change *db.PendingChange, decision string, reviewerID int64, opts pendingDecisionOptions) (string, error) {
 	projectDir := projectDirFor(project, h.StorageRoot)
 	dataRoot := filepath.Dir(h.StorageRoot)
-	snapshotDir := filepath.Join(dataRoot, filepath.FromSlash(change.SnapshotPath))
+	if dataRoot == "" || dataRoot == "." {
+		dataRoot = filepath.Dir(projectDir)
+	}
+	cleanupDir := ""
+	if strings.TrimSpace(change.SnapshotPath) != "" {
+		cleanupDir = filepath.Join(dataRoot, filepath.FromSlash(change.SnapshotPath))
+	}
 
-	if req.Decision == "reject" {
-		if err := h.revertChange(projectDir, change); err != nil {
-			jsonError(w, http.StatusInternalServerError, "failed to revert: "+err.Error())
-			return
+	if decision == "approve" && change.Status == "pending" {
+		projectName := filepath.Base(projectDir)
+		if projectName == "" || projectName == "." || projectName == string(filepath.Separator) {
+			projectName = project.Name
+		}
+		snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", fmt.Sprintf("%d", change.ID))
+		if err := h.applyChange(projectDir, change, snapshotDir, project.ID, reviewerID); err != nil {
+			return "", fmt.Errorf("no se pudo aplicar el cambio: %w", err)
+		}
+		relSnapshot := filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", fmt.Sprintf("%d", change.ID)))
+		if err := h.Database.MarkPendingChangeApplied(change.ID, relSnapshot); err != nil {
+			return "", fmt.Errorf("failed to update status")
+		}
+		change.Status = "applied"
+		change.SnapshotPath = relSnapshot
+		cleanupDir = snapshotDir
+	}
+
+	if decision == "reject" {
+		if change.Status == "applied" {
+			if err := h.revertChange(projectDir, change); err != nil {
+				return "", fmt.Errorf("failed to revert: %w", err)
+			}
+		} else {
+			// Pending rows never touched the tree: preserve the staged
+			// version as a safety backup (same posture as resolve/mine),
+			// then drop the staged copy. The collaborator keeps its own
+			// workspace copy either way (INV-07).
+			backupRel := h.preserveStagedAsBackup(projectDir, change)
+			_ = backupRel
+			if err := h.removeStaged(projectDir, change); err != nil {
+				slog.Warn("sync/decide: staged cleanup failed", "change_id", change.ID, "error", err)
+			}
 		}
 		err := h.Database.WithTx(func(tx *sql.Tx) error {
-			if err := h.Database.RejectPendingChange(req.ChangeID, userID, req.RejectionReason, tx); err != nil {
+			if err := h.Database.RejectPendingChange(change.ID, reviewerID, opts.rejectionReason, tx); err != nil {
 				return err
 			}
 			// If the owner asked for permanent refusal, create the exclusion.
-			if req.PermanentRefusal {
+			if opts.permanentRefusal {
 				if change.ContentHash == "" {
 					return fmt.Errorf("content hash is empty: cannot create permanent refusal for this change")
 				}
-				outcome, err := h.Database.AddProjectExclusionIfAbsent(project.ID, change.ContentHash, change.TargetPath, req.PermanentRefusalReason, userID, tx)
+				outcome, err := h.Database.AddProjectExclusionIfAbsent(project.ID, change.ContentHash, change.TargetPath, opts.permanentRefusalReason, reviewerID, tx)
 				if err != nil {
 					return err
 				}
@@ -2149,29 +2236,28 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 				if outcome == db.ExclusionCreated || outcome == db.ExclusionReactivated {
 					action := "permanent_refusal"
 					details := fmt.Sprintf("Rechazo definitivo desde revisión: %s", change.TargetPath)
-					if req.PermanentRefusalReason != "" {
-						details += fmt.Sprintf(" (%s)", req.PermanentRefusalReason)
+					if opts.permanentRefusalReason != "" {
+						details += fmt.Sprintf(" (%s)", opts.permanentRefusalReason)
 					}
 					if outcome == db.ExclusionReactivated {
 						details = fmt.Sprintf("Rechazo definitivo restaurado desde revisión: %s", change.TargetPath)
-						if req.PermanentRefusalReason != "" {
-							details += fmt.Sprintf(" (%s)", req.PermanentRefusalReason)
+						if opts.permanentRefusalReason != "" {
+							details += fmt.Sprintf(" (%s)", opts.permanentRefusalReason)
 						}
 					}
-					if err := h.Database.LogActivity(userID, action, change.TargetPath, details, tx); err != nil {
+					if err := h.Database.LogActivity(reviewerID, action, change.TargetPath, details, tx); err != nil {
 						return err
 					}
 				}
 			}
 			details := fmt.Sprintf("Tu cambio fue rechazado: %s", change.TargetPath)
-			if req.RejectionReason != "" {
-				details += fmt.Sprintf(" Motivo: %s", req.RejectionReason)
+			if opts.rejectionReason != "" {
+				details += fmt.Sprintf(" Motivo: %s", opts.rejectionReason)
 			}
 			return h.Database.LogActivity(change.UserID, "rejected", change.TargetPath, details, tx)
 		})
 		if err != nil {
-			http.Error(w, `{"error":"failed to update status"}`, http.StatusInternalServerError)
-			return
+			return "", fmt.Errorf("failed to update status")
 		}
 	} else {
 		// Approve: ignore any permanent_refusal fields — approving and refusing
@@ -2181,34 +2267,61 @@ func (h *SyncHandler) handleDecide(w http.ResponseWriter, r *http.Request) {
 			// de parking ANTES de pasar a `applied` (estado real de cambio,
 			// fase intermedia honesta entre parked y applied) (24.7-05,
 			// D-24.7-05).
-			if err := h.Database.SetParkingStateApproved(req.ChangeID, tx); err != nil {
+			if err := h.Database.SetParkingStateApproved(change.ID, tx); err != nil {
 				return err
 			}
-			if err := h.Database.ApproveAppliedChange(req.ChangeID, userID, tx); err != nil {
+			if err := h.Database.ApproveAppliedChange(change.ID, reviewerID, tx); err != nil {
 				return err
 			}
 			return h.Database.LogActivity(change.UserID, "accepted", change.TargetPath,
 				fmt.Sprintf("Tu cambio fue aceptado: %s", change.TargetPath), tx)
 		})
 		if err != nil {
-			http.Error(w, `{"error":"failed to update status"}`, http.StatusInternalServerError)
-			return
+			return "", fmt.Errorf("failed to update status")
 		}
 	}
 	// Stamp last_ping_at so collaborators see there are new changes
-	h.Database.UpdateProjectLastPingAt(req.ProjectID)
-	os.RemoveAll(snapshotDir)
-	// 23.17.1-12 (D-23/INV-12): publish the canonical state alongside the
-	// legacy message so the UI can name the real backend outcome. Additive:
-	// no existing field is removed. Other decide routes stay unchanged.
+	h.Database.UpdateProjectLastPingAt(project.ID)
+	if cleanupDir != "" {
+		os.RemoveAll(cleanupDir)
+	}
 	canonicalState := "rejected"
-	if req.Decision == "approve" {
+	if decision == "approve" {
 		canonicalState = "applied"
 	}
-	json.NewEncoder(w).Encode(map[string]string{
-		"message": "change " + req.Decision + "d",
-		"status":  canonicalState,
-	})
+	return canonicalState, nil
+}
+
+// preserveStagedAsBackup copies a pending row's staged bytes into the
+// project's .espejosync/backups/<timestamp>/ tree (the same safety net
+// resolveMine uses), so rejecting a never-applied change costs the owner
+// nothing they cannot undo. Best-effort: returns "" when nothing is staged
+// or the copy fails — a failed copy never blocks the owner's decision.
+func (h *SyncHandler) preserveStagedAsBackup(projectDir string, change *db.PendingChange) string {
+	staged := stagedPendingPath(h.StorageRoot, projectDir, h.TempDir, change)
+	if _, err := os.Stat(staged); err != nil {
+		return ""
+	}
+	dataRoot := filepath.Dir(h.StorageRoot)
+	if dataRoot == "" || dataRoot == "." {
+		dataRoot = filepath.Dir(projectDir)
+	}
+	projectName := filepath.Base(projectDir)
+	if projectName == "" || projectName == "." || projectName == string(filepath.Separator) {
+		projectName = fmt.Sprintf("project-%d", change.ProjectID)
+	}
+	targetRel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(change.TargetPath)))
+	if targetRel == "." || targetRel == "" {
+		return ""
+	}
+	ts := time.Now().Format("20060102-150405")
+	backupRel := filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "backups", ts, targetRel))
+	backupAbs := filepath.Join(dataRoot, filepath.FromSlash(backupRel))
+	if err := h.copyFileSafe(dataRoot, staged, backupAbs); err != nil {
+		slog.Warn("sync/decide: could not preserve staged version before rejecting", "change_id", change.ID, "path", change.TargetPath, "error", err)
+		return ""
+	}
+	return backupRel
 }
 
 // applyChange snapshots the current state and applies the change to the tree.

@@ -148,14 +148,15 @@ describe('executeAction routing', () => {
 		expect(mocks.incomingDecide).toHaveBeenCalledWith({ id: 42, decision: 'reject' });
 	});
 
-	it('pending row: calls /sync/review then /sync/decide, never incomingDecide', async () => {
+	it('pending row: calls /sync/decide only (definitive in one call), never the retired /sync/review or incomingDecide', async () => {
 		await initSentenciador(1, 'owner');
 		await executeAction(pendingChange, 'approve');
 
-		expect(mocks.apiPost).toHaveBeenCalledWith(
-			'/sync/review',
-			{ project_id: 1, change_ids: [7] },
-		);
+		// /api/sync/review was retired (24.7-10, DELETE.md): its 404 meant
+		// the owner's decision was never sent. Decide now applies/rejects
+		// a pending row in a single POST.
+		expect(mocks.apiPost).not.toHaveBeenCalledWith('/sync/review', expect.anything());
+		expect(mocks.apiPost).toHaveBeenCalledTimes(1);
 		expect(mocks.apiPost).toHaveBeenCalledWith(
 			'/sync/decide',
 			{ project_id: 1, change_id: 7, decision: 'approve' },
@@ -339,12 +340,13 @@ describe('allowed_actions row intersection', () => {
 	});
 });
 
-describe('review verb + honest state (C-13/D-24.3-02)', () => {
-	it('uses POST for /sync/review, never GET; no success toast before ack', async () => {
+describe('decide verb + honest state (C-13/D-24.3-02)', () => {
+	it('decides with a single POST /sync/decide; the retired /sync/review never fires (no GET either)', async () => {
 		await initSentenciador(1, 'owner');
 		await executeAction(pendingChange, 'approve');
 
-		expect(mocks.apiPost).toHaveBeenCalledWith('/sync/review', { project_id: 1, change_ids: [7] });
+		expect(mocks.apiPost).toHaveBeenCalledWith('/sync/decide', { project_id: 1, change_id: 7, decision: 'approve' });
+		expect(mocks.apiPost).not.toHaveBeenCalledWith(expect.stringContaining('/sync/review'), expect.anything());
 		expect(mocks.apiGet).not.toHaveBeenCalledWith(expect.stringContaining('/sync/review'));
 	});
 });

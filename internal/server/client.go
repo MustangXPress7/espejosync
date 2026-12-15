@@ -188,12 +188,14 @@ func (c *SyncClient) ImportDeferredInboxEntries(entries []db.InboxEntry) int {
 			continue
 		}
 		// member_added is directed at the project owner (PRODUCT deferred
-		// delivery 5); origin_did names the joining member, so the generic
-		// recipient derivation below resolves to the subject itself and
-		// imported "Se ha unido un miembro" into the new collaborator's own
-		// queue. The owner node already holds the local parking row; no
-		// importing node is ever its rightful recipient.
+		// delivery 5); origin_did names the JOINING member, so the generic
+		// recipient derivation below would resolve to the subject itself.
+		// Never park it as an inbox row: on the owner's own node it instead
+		// materializes the membership (contact + approved remote member),
+		// which is what makes the collaborator appear in the owner's member
+		// list. Everywhere else (subject node, foreign node) it is dropped.
 		if e.Kind == "member_added" {
+			c.materializeMemberAddedMembership(e)
 			continue
 		}
 		var signed struct {
@@ -262,6 +264,71 @@ func (c *SyncClient) ImportDeferredInboxEntries(entries []db.InboxEntry) int {
 		slog.Info("sync: imported deferred inbox row", "id", e.ID, "kind", e.Kind)
 	}
 	return imported
+}
+
+// materializeMemberAddedMembership folds a member_added notice into real
+// membership, but ONLY on the project owner's node: the importer must not be
+// the subject the notice describes, and it must own the local project
+// resolved by the notice's stable global_project_id (never the custodian's
+// local numeric id, which collides across nodes — P0-1). It upserts the
+// member's contact and records an approved remote_project_members row with
+// the existing primitives; the members endpoint then projects that row into
+// the owner's list. Any mismatch (foreign node, subject node, legacy notice
+// without a global id, unknown project) is a silent no-op: the notice is
+// simply not for this node. Returns true when a membership row now exists.
+func (c *SyncClient) materializeMemberAddedMembership(e db.InboxEntry) bool {
+	if c == nil || c.Database == nil {
+		return false
+	}
+	var payload struct {
+		MemberDID       string `json:"member_did"`
+		MemberName      string `json:"member_name"`
+		GlobalProjectID string `json:"global_project_id"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &payload)
+	subjectDID := strings.TrimSpace(payload.MemberDID)
+	if subjectDID == "" {
+		subjectDID = strings.TrimSpace(e.OriginDID)
+	}
+	if subjectDID == "" || !db.IsDIDShape(normalizeInviteDID(subjectDID)) {
+		return false
+	}
+	// The subject's own node never materializes itself as its own member.
+	localDID := ""
+	if did, err := c.Database.GetSetting("identity_user_id"); err == nil {
+		localDID = strings.TrimSpace(did)
+	}
+	if localDID != "" && strings.EqualFold(normalizeInviteDID(subjectDID), normalizeInviteDID(localDID)) {
+		return false
+	}
+	globalID := strings.TrimSpace(payload.GlobalProjectID)
+	if globalID == "" {
+		// Legacy notices carry only the custodian-local numeric id, which
+		// is not a safe identity (P0-1): fail closed instead of guessing.
+		return false
+	}
+	var projectID, ownerID int64
+	if err := c.Database.QueryRow(
+		`SELECT id, owner_id FROM projects WHERE global_id = ?`, globalID,
+	).Scan(&projectID, &ownerID); err != nil {
+		return false
+	}
+	opID, err := c.Database.GetOperatorUserID()
+	if err != nil || opID <= 0 || ownerID != opID {
+		// Only the owning operator's node materializes the membership.
+		return false
+	}
+	contactID, err := c.Database.UpsertContactByDID(opID, subjectDID, strings.TrimSpace(payload.MemberName), "", "")
+	if err != nil {
+		slog.Warn("sync: member_added contact upsert failed", "id", e.ID, "error", err)
+		return false
+	}
+	if err := c.Database.AddRemoteProjectMember(projectID, &contactID, subjectDID, "collaborator", "approved"); err != nil {
+		slog.Warn("sync: member_added membership write failed", "id", e.ID, "project_id", projectID, "error", err)
+		return false
+	}
+	slog.Info("sync: member_added materialized as project membership", "id", e.ID, "project_id", projectID, "member_did", subjectDID)
+	return true
 }
 
 func (c *SyncClient) httpClient() *http.Client {

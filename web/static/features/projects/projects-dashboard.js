@@ -361,7 +361,13 @@ export async function openRemoteChangesModal(remoteId) {
             showToast('Proyecto remoto no encontrado', 'error');
             return;
         }
-        dispatchOpenChanges(rp.project_id, 'collaborator');
+        // The owner's own-register row ("sent to server") is the OWNER's
+        // project hosted elsewhere: its pending changes land as local
+        // owner rows (bridge forward), so the owner matrix — not the
+        // collaborator incoming panel — is the deciding surface. Forcing
+        // 'collaborator' here sent the owner to a panel whose decide
+        // route dead-ends on the folderless own-register row.
+        dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? 'owner' : 'collaborator');
     } catch (e) {
         showToast('Error al abrir la revisión', 'error');
     }
@@ -1374,7 +1380,9 @@ export async function loadMembersSidebar(tabId) {
                 // Never show server contacts/users as project members
                 if (m.is_server || m.type === 'server') return false;
                 const uname = (m.username || m.display_name || '').toLowerCase();
-                if (uname.includes('servidor')) return false;
+                // Remote-synthesized rows (hosted memberships projected by
+                // the backend) are real members: never hide them by name.
+                if (!m.remote && uname.includes('servidor')) return false;
                 return true;
             }).map(m => {
                 // 22.10-03: raw once, escaped at each site (data-user-name
@@ -1398,7 +1406,7 @@ export async function loadMembersSidebar(tabId) {
                 // client-side as invites.find(inv.used_by === member.user_id)
                 // reusing the used_by/used_at chips the invites section owns.
                 // No server column is invented here.
-                const originInvite = (invites || []).find(inv => inv.used_by === m.user_id);
+                const originInvite = m.user_id > 0 ? (invites || []).find(inv => inv.used_by === m.user_id) : null;
                 let originChip = '';
                 if (originInvite) {
                     const when = originInvite.used_at ? escapeHtml(formatLastChecked(originInvite.used_at)) : '';
@@ -1406,7 +1414,10 @@ export async function loadMembersSidebar(tabId) {
                 }
 
                 let actionHtml = '';
-                if (authorityMembers && !isOwnerRow && !isCurrentUser) {
+                // Remote-synthesized rows (user_id=0, m.remote) have no local
+                // user to Enviar/Revocar against: render name/role only, never
+                // a button that cannot work (INV-13).
+                if (authorityMembers && !isOwnerRow && !isCurrentUser && !m.remote && m.user_id > 0) {
                     // R22-04 force-sync: the owner can push this project's
                     // non-persistent files to a member for review. Enabled
                     // for every non-owner member; the path selection (only

@@ -72,6 +72,13 @@ type ProjectMember struct {
 	DisplayName string `json:"display_name,omitempty"`
 	FolderPath  string `json:"folder_path"`
 	Access      string `json:"access"`
+	// Remote marks a row synthesized from remote_project_members (the
+	// membership projected by the custodian/authority grant) instead of a
+	// local users row: UserID is 0 and DID carries the member identity.
+	// The UI renders name/role but offers no local actions (Enviar/Revocar)
+	// for such rows — those need a local user id this row does not have.
+	Remote bool   `json:"remote,omitempty"`
+	DID    string `json:"did,omitempty"`
 }
 
 type RevokeCleanupOptions struct {

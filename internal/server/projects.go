@@ -333,12 +333,74 @@ func (h *ProjectMembersHandler) handleList(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Hosted/remote memberships live in remote_project_members (written by
+	// the custodian grant flow and materialized from member_added notices),
+	// not in project_members — projecting only local rows made a joined
+	// collaborator invisible in the owner's list. Merge approved remote
+	// rows as synthesized entries (Remote=true, UserID=0).
+	members = appendRemoteMembersForDisplay(h.Database, members, projectID, userID)
+
 	if members == nil {
 		members = []db.ProjectMember{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(members)
+}
+
+// appendRemoteMembersForDisplay merges approved remote_project_members into
+// the local member list as synthesized rows (UserID=0, Remote=true, DID set).
+// Rows already represented by a local member (same contact) are skipped, and
+// the owner's own remote row is skipped: the projects UNION in
+// GetProjectMembers already synthesizes the owner.
+func appendRemoteMembersForDisplay(d *db.Database, members []db.ProjectMember, projectID, viewerID int64) []db.ProjectMember {
+	if d == nil {
+		return members
+	}
+	remote, err := d.GetRemoteProjectMembers(projectID)
+	if err != nil || len(remote) == 0 {
+		return members
+	}
+	localUserIDs := make(map[int64]bool, len(members))
+	for _, m := range members {
+		if m.UserID > 0 {
+			localUserIDs[m.UserID] = true
+		}
+	}
+	for _, rm := range remote {
+		if rm.Status != "approved" {
+			continue
+		}
+		role := strings.TrimSpace(rm.Role)
+		if strings.EqualFold(role, "owner") {
+			continue
+		}
+		displayName := ""
+		if contact, cerr := d.GetContactByDID(viewerID, rm.DID); cerr == nil && contact != nil {
+			if contact.RemoteUserID > 0 && localUserIDs[contact.RemoteUserID] {
+				continue // already shown as a local member row
+			}
+			displayName = strings.TrimSpace(contact.DisplayName)
+		}
+		if displayName == "" {
+			displayName = rm.DID
+		}
+		access := "rw"
+		if strings.EqualFold(role, "ro") {
+			access = "ro"
+		}
+		members = append(members, db.ProjectMember{
+			ProjectID:   projectID,
+			UserID:      0,
+			Username:    rm.DID,
+			DisplayName: displayName,
+			FolderPath:  "/",
+			Access:      access,
+			Remote:      true,
+			DID:         rm.DID,
+		})
+	}
+	return members
 }
 
 func (h *ProjectMembersHandler) handleAdd(w http.ResponseWriter, r *http.Request) {
@@ -704,7 +766,7 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	// acepte la invitación para ser miembro. El propietario puede revocarlo
 	// después si se arrepiente.
 	if strings.TrimSpace(joinerDID) != "" && db.IsDIDShape(joinerDID) {
-		if err := h.Database.AddRemoteProjectMember(project.ID, nil, joinerDID, "rw", "approved"); err != nil {
+		if err := h.Database.AddRemoteProjectMember(project.ID, nil, joinerDID, "collaborator", "approved"); err != nil {
 			slog.Warn("projects/members: failed to add remote project member as approved", "project_id", project.ID, "did", joinerDID, "error", err)
 		}
 	}

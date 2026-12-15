@@ -2300,12 +2300,6 @@ async function executeAction(change, action) {
         backendResult = await remoteProjectsApi.incomingDecide(payload);
         emitIncomingChanges(currentProjectId, [{ id: change.change_id, decision }]);
       } else {
-        if (change.status === "pending") {
-          await api.post("/sync/review", {
-            project_id: currentProjectId,
-            change_ids: [change.change_id]
-          });
-        }
         backendResult = await syncApi.decide(currentProjectId, {
           change_id: change.change_id,
           decision: action === "reject" ? "reject" : "approve"

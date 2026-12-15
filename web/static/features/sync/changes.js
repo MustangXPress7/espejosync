@@ -1211,9 +1211,8 @@ export async function executeAction(change, action) {
 			// F-UAT-01: regular pending rows. D-11: la marca source decide el
 			// endpoint. Las filas 'incoming' (espacio de ids del colaborador)
 			// van al endpoint propio del colaborador y NUNCA tocan
-			// /api/sync/review ni /api/sync/decide. Las filas 'pending'
-			// (espacio del owner) conservan la cadena review->decide
-			// byte-identica.
+			// /api/sync/decide. Las filas 'pending' (espacio del owner)
+			// van a /api/sync/decide, definitivo en una llamada.
 			const route = routeIncomingOrPending(change);
 			if (route === 'incoming') {
 				const decision = action === 'reject' ? 'reject' : 'accept';
@@ -1229,17 +1228,11 @@ export async function executeAction(change, action) {
 				// (initChanges) reloads the matrix off this event.
 				emitIncomingChanges(currentProjectId, [{ id: change.change_id, decision }]);
 			} else {
-				// F-UAT-01: Matrix rows are always
-				// status='pending', and /api/sync/decide only finalizes an
-				// APPLIED change — a fresh row must go through /api/sync/review
-				// first (the old panel's reviewChanges/decideChange two-step),
-				// and the payload key is `decision`, not `action`.
-				if (change.status === 'pending') {
-					await api.post('/sync/review', {
-						project_id: currentProjectId,
-						change_ids: [change.change_id],
-					});
-				}
+				// /api/sync/decide is definitive in one call: on a pending
+				// row the backend applies the staged bytes (approve) or
+				// preserves them as a backup (reject). The retired
+				// /api/sync/review leg is gone: it 404'd (route removed in
+				// 24.7-10, DELETE.md) and the decision was never sent.
 				backendResult = await syncApi.decide(currentProjectId, {
 					change_id: change.change_id,
 					decision: action === 'reject' ? 'reject' : 'approve',
