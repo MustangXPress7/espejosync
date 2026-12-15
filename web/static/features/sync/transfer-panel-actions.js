@@ -8,7 +8,6 @@
 // it beside the other feature inits. esbuild inlines this module
 // into the app.js bundle (no window exposure, no second timer).
 import { apiRaw } from '../../core/api.js';
-import { ConfirmationModal } from '../../ui/dialogs.js';
 import { delegateActions } from '../../core/actions.js';
 import { showToast } from '../../ui/toast.js';
 import { escapeHtml } from '../../lib/escape.js';
@@ -32,6 +31,7 @@ import {
     pushRemoteChanges,
     pullRemoteChanges,
     restoreBackup,
+    resendCopiaAsNewChange,
     downloadBackup,
     deleteBackup,
 } from './transfer-actions.js';
@@ -1904,34 +1904,16 @@ export function initTransferActions() {
             const projectId = transferIntDataset(el, 'projectId');
             if (backupId && projectId) restoreBackup(backupId, projectId);
         }],
-        // SC3 (INV-07/08/12): resend a preserved Copia as a NEW change. The
-        // preserved bytes are first restored into the workspace through the
-        // existing restore endpoint (pathguard-validated, row kept), and
-        // only on its ack the normal push runs — no success toast of our
-        // own before both acks; pushRemoteChanges owns the parked toast.
+        // SC3 (INV-07/08/12): resend a preserved Copia as a NEW change.
+        // Sequencing lives in transfer-actions.resendCopiaAsNewChange
+        // (restore ack gates the push; no own POST here — panel gate).
         ['transfer-copia-resend', async (ev) => {
             const el = transferActionEl(ev);
             if (!el) return;
             const backupId = transferIntDataset(el, 'id');
             const projectId = transferIntDataset(el, 'projectId');
             if (!backupId || !projectId) return;
-            const path = (el.dataset && el.dataset.path) || '';
-            if (!await ConfirmationModal.show(`Reenviar esta copia como cambio nuevo? Se restaurará «${path}» en tu espacio de trabajo. Tu versión conservada no se borra.`)) return;
-            try {
-                const resp = await apiRaw('/api/remote-projects/backups/restore', {
-                    method: 'POST',
-                    body: JSON.stringify({ id: backupId }),
-                });
-                if (!resp.ok) {
-                    const err = await resp.json().catch(() => ({}));
-                    showToast('Error al restaurar: ' + (err.error || resp.status), 'error');
-                    return;
-                }
-            } catch (e) {
-                showToast('Error de conexión: ' + e.message, 'error');
-                return;
-            }
-            await pushRemoteChanges(projectId);
+            await resendCopiaAsNewChange(backupId, projectId, (el.dataset && el.dataset.path) || '');
             await loadBackupList(projectId);
         }],
         ['transfer-backup-download', (ev) => {

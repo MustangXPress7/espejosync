@@ -73,6 +73,7 @@ import {
     pushRemoteChanges,
     pullRemoteChanges,
     restoreBackup,
+    resendCopiaAsNewChange,
     downloadBackup,
     deleteBackup,
     cancelParkingEntry,
@@ -208,6 +209,50 @@ describe('backup actions', () => {
             body: JSON.stringify({ id: 11 }),
         });
         expect(mocks.loadBackupList).toHaveBeenCalledWith(21);
+    });
+
+    // SC3: Copia resend — restore ack gates the push as a NEW change; no
+    // success toast before both acks; refusal shows the backend error.
+    function resendRoutingApi(restoreStatus = 200, restoreBody: unknown = { message: 'backup restored' }) {
+        return vi.fn(async (url: string) => {
+            const u = String(url);
+            if (u.includes('/backups/restore')) return jsonResp(restoreStatus, restoreBody);
+            if (u.includes('/local-changes')) return jsonResp(200, { changes: [{ path: 'scene.prproj' }] });
+            return jsonResp(202, { count: 1, status: 'queued' });
+        });
+    }
+
+    it('resendCopiaAsNewChange: confirma nombrando la ruta, restaura y solo tras el ack empuja', async () => {
+        const api = resendRoutingApi();
+        mocks.apiRaw.mockImplementation(api);
+        const done = await resendCopiaAsNewChange(5, 9, 'scene.prproj');
+        expect(done).toBe(true);
+        const confirmMsg = String((mocks.ConfirmationModal.show as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+        expect(confirmMsg).toContain('scene.prproj');
+        expect(confirmMsg).toContain('no se borra');
+        const urls = api.mock.calls.map((c: unknown[]) => String(c[0]));
+        expect(urls[0]).toBe('/api/remote-projects/backups/restore');
+        expect(api.mock.calls[0][1]).toMatchObject({ method: 'POST', body: JSON.stringify({ id: 5 }) });
+        expect(urls.some((u: string) => u.includes('/local-changes'))).toBe(true);
+        expect(urls[urls.length - 1]).toBe('/api/remote-projects/push?id=9');
+        const toastKinds = (mocks.showToast as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => c[1]);
+        expect(toastKinds).not.toContain('success');
+    });
+
+    it('resendCopiaAsNewChange: restore rechaza -> error del backend y NUNCA empuja', async () => {
+        const api = resendRoutingApi(400, { error: 'no se puede restaurar la copia' });
+        mocks.apiRaw.mockImplementation(api);
+        const done = await resendCopiaAsNewChange(5, 9, 'scene.prproj');
+        expect(done).toBe(false);
+        expect(api).toHaveBeenCalledTimes(1);
+        expect(mocks.showToast).toHaveBeenCalledWith('Error al restaurar: no se puede restaurar la copia', 'error');
+    });
+
+    it('resendCopiaAsNewChange: confirmación denegada -> ni restaura ni empuja', async () => {
+        (mocks.ConfirmationModal.show as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+        const done = await resendCopiaAsNewChange(5, 9, 'scene.prproj');
+        expect(done).toBe(false);
+        expect(mocks.apiRaw).not.toHaveBeenCalled();
     });
 
     it('deleteBackup declined: api never called', async () => {

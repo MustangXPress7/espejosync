@@ -127,6 +127,34 @@ export async function restoreBackup(id, projectId) {
     } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
 }
 
+// SC3 (INV-07/08/12): resend a preserved Copia as a NEW change. The
+// preserved bytes are restored into the workspace through the existing
+// restore endpoint (pathguard-validated server-side; the Copia row itself
+// is kept), and only on its ack does the normal push run, so the restored
+// file travels as a brand-new change through the existing primitives
+// (parked until the authority decides). No success toast of our own
+// before both acks: pushRemoteChanges owns the parked-state toast, and a
+// restore refusal surfaces the backend error and never pushes.
+export async function resendCopiaAsNewChange(backupId, projectId, path) {
+    if (!await ConfirmationModal.show(`Reenviar esta copia como cambio nuevo? Se restaurará «${path || ''}» en tu espacio de trabajo. Tu versión conservada no se borra.`)) return false;
+    try {
+        const resp = await apiRaw('/api/remote-projects/backups/restore', {
+            method: 'POST',
+            body: JSON.stringify({ id: backupId }),
+        });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            showToast('Error al restaurar: ' + (err.error || resp.status), 'error');
+            return false;
+        }
+    } catch (e) {
+        showToast('Error de conexión: ' + e.message, 'error');
+        return false;
+    }
+    await pushRemoteChanges(projectId);
+    return true;
+}
+
 export async function downloadBackup(id) {
     try {
         const resp = await apiRaw(`/api/remote-projects/backups/download?id=${id}`);
