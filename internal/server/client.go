@@ -534,6 +534,15 @@ func (c *SyncClient) didResolvedAddr(rp *db.RemoteProject, staleAddr string) str
 	if strings.TrimSpace(did) == "" {
 		return ""
 	}
+	// Hosted rows point at the CUSTODIAN, whose address is not the owner's
+	// DID-resolved one: racing (and worse, persisting) the owner's LAN
+	// address into such a row strands it on the authority — offline owner,
+	// dead pull. When the stored URL differs from the owner's join-time
+	// contact URL, this row serves from a distinct custodian, so the owner
+	// DID alt must neither be raced nor persisted.
+	if c.rowServesAwayFromOwner(rp, did) {
+		return ""
+	}
 	announced, _ := c.Discovery.ResolveDialable(did)
 	if announced == "" {
 		return ""
@@ -552,6 +561,49 @@ func (c *SyncClient) didResolvedAddr(rp *db.RemoteProject, staleAddr string) str
 		return ""
 	}
 	return altAddr
+}
+
+// rowServesAwayFromOwner reports whether the row's stored URL points at a
+// node other than the authority identified by ownerDID — i.e. a custodian.
+// The discriminator is the owner's contact URL recorded at join time: a
+// plain row still carries that exact origin (stale only when the owner
+// moved, which is precisely the heal case), while a hosted row carries the
+// custodian's origin instead. Unknown contact or unparseable URL means
+// "not away", preserving the healing behaviour for rows without a contact.
+func (c *SyncClient) rowServesAwayFromOwner(rp *db.RemoteProject, ownerDID string) bool {
+	if c == nil || c.Database == nil || rp == nil {
+		return false
+	}
+	contactURL := ""
+	if opID, err := c.Database.GetOperatorUserID(); err == nil && opID > 0 {
+		for _, cand := range []string{ownerDID, normalizeInviteDID(ownerDID)} {
+			if cand == "" {
+				continue
+			}
+			if contact, cerr := c.Database.GetContactByDID(opID, cand); cerr == nil && contact != nil && strings.TrimSpace(contact.ServerURL) != "" {
+				contactURL = strings.TrimSpace(contact.ServerURL)
+				break
+			}
+		}
+	}
+	if contactURL == "" {
+		return false
+	}
+	rowOrigin := urlOrigin(rp.ServerURL)
+	contactOrigin := urlOrigin(contactURL)
+	return rowOrigin != "" && contactOrigin != "" && !strings.EqualFold(rowOrigin, contactOrigin)
+}
+
+func urlOrigin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme == "" {
+		scheme = "http"
+	}
+	return scheme + "://" + strings.ToLower(u.Host)
 }
 
 // tailcatDialTimeout bounds each tunnel dial independently of the HTTP client

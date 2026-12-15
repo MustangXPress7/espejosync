@@ -683,9 +683,12 @@ export async function pollForServerAcceptAndSync(projectId, serverContactId, dep
                         updateProjectServerToggle(tab.id, projectId, deps);
                     }
                 } catch (e) {}
-                // Reuse transferStore progress polling (same as pullAcceptPullProgress)
+                // Reuse transferStore progress polling. From this (owner)
+                // node the bytes flow UP to the custodian, so seed 'push':
+                // the shared helper defaults to the collaborator 'pull'
+                // case, which showed "Bajando" for a send-to-server.
                 if (typeof deps.pollAcceptPullProgress === 'function') {
-                    deps.pollAcceptPullProgress(rp.id, serverContact.display_name || 'Proyecto');
+                    deps.pollAcceptPullProgress(rp.id, serverContact.display_name || 'Proyecto', 'push');
                 }
             }
         } catch (e) {

@@ -1767,6 +1767,20 @@ func ensureHostedSyncCredentials(d *db.Database, projectID int64, globalID ...st
 	if user != "" && pass != "" {
 		return user, pass, nil
 	}
+	// Continuity: a pair minted under the legacy local key (host time before
+	// the identity travelled in tokens, or a v64 rekey that could not map)
+	// IS the project's pair — collaborators may already hold it. Reuse it
+	// and copy it under the global keys instead of minting a second pair
+	// that would orphan the first.
+	if gid != "" {
+		if legacyUser, _ := d.GetSetting(hostedSyncUserKey(projectID)); legacyUser != "" {
+			if legacyPass, _ := d.GetSetting(hostedSyncPassKey(projectID)); legacyPass != "" {
+				_ = d.SetSetting(userKey, legacyUser)
+				_ = d.SetSetting(passKey, legacyPass)
+				return legacyUser, legacyPass, nil
+			}
+		}
+	}
 	identityKey := fmt.Sprintf("%d", projectID)
 	if gid != "" {
 		identityKey = gid
@@ -1961,8 +1975,13 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	if !isContactRequest {
 		// If the project is hosted, hand out the custodio's credentials: the
 		// collaborator will authenticate against the custodio, not the owner.
-		hostedUser, _ := h.Database.GetSetting(hostedSyncUserKey(payload.ProjectID))
-		hostedPass, _ := h.Database.GetSetting(hostedSyncPassKey(payload.ProjectID))
+		// Read through the global-preferring helpers (the pair above was just
+		// stored global-keyed when the token carries the identity) — a
+		// local-key-only read here missed it and silently fell through to
+		// owner-local credentials the custodio does not recognise.
+		hostedIdentity := &db.RemoteProject{ProjectID: payload.ProjectID, GlobalProjectID: payload.GlobalProjectID}
+		hostedUser, _ := getHostedSyncUserSetting(h.Database, hostedIdentity)
+		hostedPass, _ := getHostedSyncPassSetting(h.Database, hostedIdentity)
 		if hostedUser != "" && hostedPass != "" {
 			uid, uerr := ensureLocalCredentialUser(h.Database, hostedUser, hostedPass)
 			if uerr != nil {

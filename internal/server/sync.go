@@ -251,6 +251,15 @@ func enqueueMemberAdded(database *db.Database, projectID int64, memberDID, membe
 	if database == nil || projectID <= 0 || memberDID == "" {
 		return
 	}
+	// A notice about this node's own DID is self-referential noise: the
+	// custodian accepting a hosting share registers ITSELF as the member,
+	// and the resulting "Se ha unido un miembro" row sat parked forever
+	// because it is only ever served to the project owner. Membership
+	// itself is still registered by the callers; only the notice is skipped.
+	if ownDID, err := database.GetSetting("identity_user_id"); err == nil && strings.TrimSpace(ownDID) != "" &&
+		strings.EqualFold(normalizeInviteDID(memberDID), normalizeInviteDID(ownDID)) {
+		return
+	}
 	var existing string
 	if err := database.QueryRow(
 		`SELECT id FROM parking WHERE project_id = ? AND kind = 'member_added' AND origin_did = ? LIMIT 1`,
@@ -364,6 +373,14 @@ func isPullProjectOwner(d *db.Database, project *db.Project, hosted bool, userID
 		return false
 	}
 	boundDID, err := d.GetHostedProjectOwnerDID(project.ID)
+	// Same global overlay the inbox verifiers apply: when the remote row
+	// carries the signed identity, its binding wins over the local-key
+	// resolution (which on a colliding custodian project id can miss).
+	if globalID := globalProjectIDFor(d, project.ID); globalID != "" {
+		if globalOwner, gerr := d.GetHostedProjectOwnerDIDGlobal(globalID); gerr == nil && strings.TrimSpace(globalOwner) != "" {
+			boundDID, err = globalOwner, nil
+		}
+	}
 	if err != nil || strings.TrimSpace(boundDID) == "" {
 		return false
 	}
@@ -1485,8 +1502,12 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	// the guard above, and the pair is what the authority issued at host time.
 	var writeUsername, writePassword string
 	if tokenProject > 0 {
-		writeUsername, _ = h.Database.GetSetting(hostedSyncUserKey(project.ID))
-		writePassword, _ = h.Database.GetSetting(hostedSyncPassKey(project.ID))
+		// Global-preferring read: the pair was minted global-keyed at accept
+		// time; a local-key-only read emitted an empty pair and the offline
+		// collaborator could never reconcile its stored credentials.
+		hostedIdentity := &db.RemoteProject{ProjectID: project.ID, GlobalProjectID: globalProjectIDFor(h.Database, project.ID)}
+		writeUsername, _ = getHostedSyncUserSetting(h.Database, hostedIdentity)
+		writePassword, _ = getHostedSyncPassSetting(h.Database, hostedIdentity)
 	}
 
 	// Serve collaborator pending changes parked in this custodian to the
@@ -1536,9 +1557,12 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if pullBytes > 0 {
+		// Direction is named from THIS node's side: bytes served out to the
+		// puller are an upload here ("subiendo" on the serving UI), even
+		// though the requester calls its operation a pull.
 		ReportTransferDetailed(
-			project.ID, "pull", "http", pullBytes, pullBytes,
-			"sync", "pull", project.Name, "", "", "",
+			project.ID, "push", "http", pullBytes, pullBytes,
+			"sync", "push", project.Name, "", "", "",
 			"", "transfer", "",
 			false, false, false,
 		)
@@ -1584,10 +1608,10 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	// painted a static bytes==total "bajando" phantom on the custodian
 	// (and the pulling node) until the 5-minute TTL expired. Clear that
 	// exact composite key now that the response is delivered, mirroring
-	// the chunk-session final clear in upload.go. Live download reports
-	// (direction download, separate key) are untouched.
+	// the chunk-session final clear in upload.go. Live per-file serve
+	// reports (direction upload, separate key) are untouched.
 	if pullBytes > 0 {
-		clearTransferComposite(project.ID, "sync", "pull", "")
+		clearTransferComposite(project.ID, "sync", "push", "")
 	}
 
 	// D-14/BL-01: a pull only serves content — it never releases the lock.
@@ -2019,26 +2043,28 @@ func (h *SyncHandler) handleFile(w http.ResponseWriter, r *http.Request) {
 	// info.Size() up front would over-report transfer progress (WR-01).
 	cw := &countingResponseWriter{ResponseWriter: w}
 	// 24.15-11 (S3): report live during streaming (real written bytes
-	// only, same composite key as the final report below) so the
-	// custodian UI paints "bajando" DURING a hosted pull download
-	// instead of showing nothing until each file completes.
+	// only, same composite key as the final report below) so the serving
+	// node's UI paints the transfer DURING the stream instead of showing
+	// nothing until each file completes. Direction is named from this
+	// node's side: bytes served out are an upload here ("subiendo" on the
+	// serving UI), for the owner serving a custodian exactly as for a
+	// custodian serving a collaborator.
 	cw.onWrite = func(written int64) {
 		ReportTransferDetailed(
-			projectID, "download", "http", written, info.Size(),
-			"sync", "download", project.Name, "", "", "",
+			projectID, "upload", "http", written, info.Size(),
+			"sync", "upload", project.Name, "", "", "",
 			"", "transfer", "",
 			false, false, false,
 		)
 	}
 	http.ServeContent(cw, r, info.Name(), info.ModTime(), f)
-	// Report real downloaded bytes only after streaming completes.
-	// real_ack=false: this serves an already-applied file, not a new apply.
-	ReportTransferDetailed(
-		projectID, "download", "http", cw.written, info.Size(),
-		"sync", "download", project.Name, "", "", "",
-		"", "transfer", "",
-		false, false, false,
-	)
+	// Serve-side reports are transient progress, mirroring the pull-served
+	// clear in handlePull: clear the live composite on completion instead
+	// of leaving a static bytes==total entry readable until TTL. (Before
+	// the direction rename this final was direction "download", invisible
+	// to push/status; as "upload" it collided with receiver upload
+	// composites under the same key.)
+	clearTransferComposite(projectID, "sync", "upload", "")
 }
 
 // handleDecide finalizes an applied change: approve keeps it, reject restores

@@ -939,10 +939,14 @@ async function reloadAfterPollAccept() {
     } catch (e) { /* repaint is best-effort */ }
 }
 
-export function pollAcceptPullProgress(remoteId, projectName) {
+export function pollAcceptPullProgress(remoteId, projectName, phase) {
     if (!remoteId) return;
     void projectName;
-    transferStore.startPolling(remoteId, 'pull');
+    // Direction names this node's side of the transfer: the collaborator
+    // accept-pull is a download ('pull', default), while the owner sending
+    // its project up to a custodian is an upload ('push') — seeding 'pull'
+    // there showed "Bajando" for bytes leaving this node.
+    transferStore.startPolling(remoteId, phase || 'pull');
     transferStore.onCompleteOnce(remoteId, reloadAfterPollAccept);
 }
 

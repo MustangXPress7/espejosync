@@ -346,12 +346,12 @@ func TestTransferChunkReportsUnderProjectID(t *testing.T) {
 	}
 }
 
-// TestDownloadReportObservableAfterHandlerReturn (24.15-04 Task 2,
-// Test 4 POST-COMPLETION): a real download's single post-completion
-// report must still be readable after the handler returns, and must
-// expire by the 5-minute read TTL once its UpdatedAt is backdated. A
-// clear on handler return would fail the first assertion.
-func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
+// TestDownloadReportClearedAfterHandlerReturn (24.15-04 Task 2,
+// Test 4 POST-COMPLETION, direction-renamed): a served file's live
+// report is transient progress from the serving node's side ("upload");
+// on completion the handler clears its exact composite, mirroring the
+// pull-served clear, so neither status endpoint reads it after return.
+func TestDownloadReportClearedAfterHandlerReturn(t *testing.T) {
 	h, d, project, collabID := setupUploadFixture(t)
 	_ = addResolvedRpFixture(t, d, project.ID) // colliding row stays in the DB (24.15-08 regression shape)
 	reportID := project.ID                     // receiver reports key by the verified projectID, never the polymorphic row id
@@ -362,7 +362,7 @@ func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(projDir, "download.txt"), content, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	defer clearTransferComposite(reportID, "sync", "download", "")
+	defer clearTransferComposite(reportID, "sync", "upload", "")
 
 	target := "/api/sync/file?project_id=" + strconv.FormatInt(project.ID, 10) + "&path=download.txt"
 	rec := doSyncReq(h, "GET", target, "", collabID, "")
@@ -373,31 +373,17 @@ func TestDownloadReportObservableAfterHandlerReturn(t *testing.T) {
 		t.Fatalf("downloaded content mismatch: %q", rec.Body.String())
 	}
 
-	// Handler has returned; the report must still be observable.
-	st := receiverGetStatus(t, mux, cookieVal, "pull", reportID)
-	if !st.Active || st.Direction != "download" || st.Bytes != int64(len(content)) {
-		t.Errorf("pull/status after download handler return = %+v, want active download bytes %d", st, len(content))
-	}
-	push := receiverGetStatus(t, mux, cookieVal, "push", reportID)
-	if push.Active {
-		t.Errorf("push/status active=%v for download entry, want false", push.Active)
-	}
-
-	// Backdate past the TTL: the same status must now read inactive.
-	transferMu.Lock()
-	key := transferCompositeKey(reportID, "sync", "download", "")
-	entry, ok := transfers[key]
-	if !ok {
-		transferMu.Unlock()
-		t.Fatalf("download composite entry %q not found in transfers map", key)
-	}
-	entry.UpdatedAt = time.Now().Add(-6 * time.Minute)
-	transfers[key] = entry
-	transferMu.Unlock()
-
-	st = receiverGetStatus(t, mux, cookieVal, "pull", reportID)
+	// Handler has returned; the serve report must be cleared on delivery.
+	// The serving node names the direction from its own side: bytes served
+	// out are an upload here, so the cleared composite is the push-family
+	// (sync, upload) key — neither endpoint may read it after return.
+	st := receiverGetStatus(t, mux, cookieVal, "push", reportID)
 	if st.Active {
-		t.Errorf("pull/status active=%v after TTL backdate, want false (%+v)", st.Active, st)
+		t.Errorf("push/status active=%v after serve handler return (%+v), want cleared on delivery", st.Active, st)
+	}
+	pull := receiverGetStatus(t, mux, cookieVal, "pull", reportID)
+	if pull.Active {
+		t.Errorf("pull/status active=%v for cleared serve entry, want false", pull.Active)
 	}
 }
 

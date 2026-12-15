@@ -31,13 +31,16 @@ func (db *Database) GlobalIDForProject(projectID int64) (string, error) {
 }
 
 // SetRemoteProjectGlobalID binds a remote row to the global identity carried
-// by the authority-signed invitation. It never overwrites a known identity.
+// by the authority-signed invitation. The signed identity is authoritative:
+// it overwrites whatever AddRemoteProject prefilled from a local project
+// row, which on a node whose local id collides with the authority's project
+// id names a different project entirely.
 func (db *Database) SetRemoteProjectGlobalID(id int64, globalID string) error {
 	globalID = strings.TrimSpace(globalID)
 	if globalID == "" {
 		return nil
 	}
-	_, err := db.conn.Exec(`UPDATE remote_projects SET global_project_id = ? WHERE id = ? AND (global_project_id = '' OR global_project_id IS NULL)`, globalID, id)
+	_, err := db.conn.Exec(`UPDATE remote_projects SET global_project_id = ? WHERE id = ?`, globalID, id)
 	return err
 }
 
@@ -85,7 +88,7 @@ func (db *Database) SetRemoteProjectName(id int64, name string) (bool, error) {
 // the exact data loss this phase exists to prevent.
 func (db *Database) ListOrphanRemoteProjects() ([]RemoteProject, error) {
 	rows, err := db.conn.Query(
-		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at
+		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at, global_project_id
 		 FROM remote_projects
 		 WHERE TRIM(project_name) = ''
 		   AND TRIM(COALESCE(local_path, '')) = ''
@@ -101,7 +104,7 @@ func (db *Database) ListOrphanRemoteProjects() ([]RemoteProject, error) {
 		var p RemoteProject
 		var revokedAt, lastSeenAt sql.NullTime
 		var autoApply, isBridge int
-		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt, &p.GlobalProjectID); err != nil {
 			continue
 		}
 		p.AutoApply = autoApply != 0
@@ -279,7 +282,7 @@ func (db *Database) PurgeRemoteProject(rp *RemoteProject) (RemoteProjectPurgeRep
 
 func (db *Database) ListRemoteProjects() ([]RemoteProject, error) {
 	rows, err := db.conn.Query(
-		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at,
+		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at, global_project_id,
 		 (SELECT COUNT(*) FROM parking ic WHERE ic.source = 'incoming_changes' AND ic.remote_project_id = remote_projects.id AND ic.raw_status = 'pending') as incoming_count
 		 FROM remote_projects ORDER BY joined_at DESC`,
 	)
@@ -293,7 +296,7 @@ func (db *Database) ListRemoteProjects() ([]RemoteProject, error) {
 		var p RemoteProject
 		var revokedAt, lastSeenAt sql.NullTime
 		var autoApply, isBridge int
-		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt, &p.IncomingCount); err != nil {
+		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt, &p.GlobalProjectID, &p.IncomingCount); err != nil {
 			continue
 		}
 		p.AutoApply = autoApply != 0
@@ -321,7 +324,7 @@ func (db *Database) ListRemoteProjects() ([]RemoteProject, error) {
 // the given ownerID, optionally filtered by is_bridge. When isBridge is -1,
 // no filter is applied (returns both bridge and collaborator rows).
 func (db *Database) ListRemoteProjectsByOwner(ownerID int64, isBridge int) ([]RemoteProject, error) {
-	query := `SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at
+	query := `SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at, global_project_id
 		 FROM remote_projects
 		 WHERE project_id IN (SELECT id FROM projects WHERE owner_id = ?)`
 	args := []interface{}{ownerID}
@@ -341,7 +344,7 @@ func (db *Database) ListRemoteProjectsByOwner(ownerID int64, isBridge int) ([]Re
 		var p RemoteProject
 		var revokedAt, lastSeenAt sql.NullTime
 		var autoApply, isBridge int
-		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt, &p.GlobalProjectID); err != nil {
 			continue
 		}
 		p.AutoApply = autoApply != 0
@@ -364,7 +367,7 @@ func (db *Database) ListRemoteProjectsByOwner(ownerID int64, isBridge int) ([]Re
 
 func (db *Database) GetRemoteProject(serverURL string, projectID int64) (*RemoteProject, error) {
 	row := db.conn.QueryRow(
-		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at
+		`SELECT `+remoteProjectColumns+`
 		 FROM remote_projects WHERE server_url = ? AND project_id = ?`,
 		serverURL, projectID,
 	)
@@ -373,14 +376,14 @@ func (db *Database) GetRemoteProject(serverURL string, projectID int64) (*Remote
 
 func (db *Database) GetRemoteProjectByID(id int64) (*RemoteProject, error) {
 	row := db.conn.QueryRow(
-		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at
+		`SELECT `+remoteProjectColumns+`
 		 FROM remote_projects WHERE id = ?`,
 		id,
 	)
 	return scanRemoteProject(row)
 }
 
-const remoteProjectColumns = `id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at`
+const remoteProjectColumns = `id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at, global_project_id`
 
 // GetRemoteProjectByProjectID resolves a remote row by local project id. When
 // a global identity is supplied it discriminates by that identity instead, so
@@ -447,7 +450,7 @@ func scanRemoteProject(row *sql.Row) (*RemoteProject, error) {
 	var p RemoteProject
 	var revokedAt, lastSeenAt sql.NullTime
 	var autoApply, isBridge int
-	if err := row.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt, &p.GlobalProjectID); err != nil {
 		return nil, err
 	}
 	p.AutoApply = autoApply != 0
@@ -573,7 +576,7 @@ func (db *Database) SetProjectManifestCacheGlobal(globalID, manifest string) err
 
 func (db *Database) ListCollaboratorRemoteProjects() ([]RemoteProject, error) {
 	rows, err := db.conn.Query(
-		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at
+		`SELECT id, server_url, project_id, project_name, folder_path, access, username, password, local_path, last_manifest, outgoing_manifest, auto_apply, is_bridge, bridge_instance_id, tailcat_addr, tailcat_port, revoked_at, last_seen_at, joined_at, global_project_id
 		 FROM remote_projects
 		 WHERE is_bridge = 0
 		 ORDER BY joined_at DESC`,
@@ -588,7 +591,7 @@ func (db *Database) ListCollaboratorRemoteProjects() ([]RemoteProject, error) {
 		var p RemoteProject
 		var revokedAt, lastSeenAt sql.NullTime
 		var autoApply, isBridgeVal int
-		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridgeVal, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt); err != nil {
+		if err := rows.Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridgeVal, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt, &p.GlobalProjectID); err != nil {
 			continue
 		}
 		p.AutoApply = autoApply != 0
@@ -677,7 +680,7 @@ func (db *Database) FindRemoteProjectForReconnect(projectID int64, projectName s
 		 ORDER BY (project_name = ?) DESC, joined_at DESC
 		 LIMIT 1`,
 		projectID, projectName,
-	).Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt)
+	).Scan(&p.ID, &p.ServerURL, &p.ProjectID, &p.ProjectName, &p.FolderPath, &p.Access, &p.Username, &p.Password, &p.LocalPath, &p.LastManifest, &p.OutgoingManifest, &autoApply, &isBridge, &p.BridgeInstanceID, &p.TailcatAddr, &p.TailcatPort, &revokedAt, &lastSeenAt, &p.JoinedAt, &p.GlobalProjectID)
 	if err != nil {
 		return nil, err
 	}

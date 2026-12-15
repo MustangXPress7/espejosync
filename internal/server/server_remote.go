@@ -1103,7 +1103,16 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		// tunnel). Retarget the existing row in place — one remote project per
 		// owner project, synced over whichever transport is current — instead
 		// of leaving a dead LAN-URL duplicate that can never reach the owner.
-		existing, findErr := s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName, globalIDFromShareToken(req.Token))
+		// Legacy tokens carry no signed identity: only pass the variadic
+		// when one is present, or the empty-supplied fence would miss the
+		// existing row and duplicate it under the new URL.
+		var existing *db.RemoteProject
+		var findErr error
+		if tokenGID := globalIDFromShareToken(req.Token); tokenGID != "" {
+			existing, findErr = s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName, tokenGID)
+		} else {
+			existing, findErr = s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName)
+		}
 		var rp *db.RemoteProject
 		var err error
 		if findErr == nil && existing != nil {

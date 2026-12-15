@@ -124,6 +124,16 @@ func (s *Server) handleRemoteProjectRevokeLocal(w http.ResponseWriter, r *http.R
 	if err := s.database.SetSetting(hostedSyncPassKey(req.ProjectID), ""); err != nil {
 		slog.Warn("revoke-local: failed to supersede hosted sync pass setting", "project_id", req.ProjectID, "error", err)
 	}
+	// The pair minted after v64 lives under the global key; clearing only the
+	// legacy local key would let hosted_confirmed resurrect on re-send.
+	if gid := globalProjectIDFor(s.database, req.ProjectID); gid != "" {
+		if err := s.database.SetSetting(hostedSyncUserKeyGlobal(gid), ""); err != nil {
+			slog.Warn("revoke-local: failed to supersede hosted sync user setting (global)", "project_id", req.ProjectID, "error", err)
+		}
+		if err := s.database.SetSetting(hostedSyncPassKeyGlobal(gid), ""); err != nil {
+			slog.Warn("revoke-local: failed to supersede hosted sync pass setting (global)", "project_id", req.ProjectID, "error", err)
+		}
+	}
 
 	// D-23.5-04: for each revoked project, delete the local folder when
 	// LocalPath is set (guarded so the owner's own-register row, whose

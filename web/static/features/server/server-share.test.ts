@@ -674,7 +674,7 @@ describe('24.11-03 pollForServerAcceptAndSync (2000ms interval, 2min stop)', () 
 
         expect(timers.clearInterval).toHaveBeenCalledWith(42);
         expect(deps.pollAcceptPullProgress).toHaveBeenCalledTimes(1);
-        expect(deps.pollAcceptPullProgress).toHaveBeenCalledWith(99, 'Srv');
+        expect(deps.pollAcceptPullProgress).toHaveBeenCalledWith(99, 'Srv', 'push');
         expect(document.getElementById('pd-send-server-label-project-7')?.textContent).toBe('En servidor');
     });
 

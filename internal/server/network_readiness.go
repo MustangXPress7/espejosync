@@ -2176,7 +2176,17 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 	// (e.g. a Tailcat tunnel connection joined earlier), retarget that row
 	// instead of creating a LAN-URL duplicate. The LAN accept carries no
 	// tunnel address, so any stale tailcat_addr is cleared here.
-	existing, findErr := h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName, globalIDFromShareToken(share.Token))
+	// Only a token that actually carries the signed identity may fence the
+	// lookup: passing an empty variadic turned every legacy-token re-accept
+	// into a miss, and the insert below then duplicated the row pointing at
+	// the owner's URL.
+	var existing *db.RemoteProject
+	var findErr error
+	if tokenGID := globalIDFromShareToken(share.Token); tokenGID != "" {
+		existing, findErr = h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName, tokenGID)
+	} else {
+		existing, findErr = h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName)
+	}
 	if findErr == nil && existing != nil {
 		if err := h.database.UpdateRemoteProjectConnection(int64(existing.ID), remoteServerURL, share.ProjectName, share.FolderPath, share.Access, joined.Username, joined.Password, remoteTcAddr, remoteTcPort); err != nil {
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{

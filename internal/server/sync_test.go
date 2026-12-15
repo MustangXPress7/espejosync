@@ -1197,8 +1197,8 @@ func TestHandleFileReportsActualBytesWritten(t *testing.T) {
 	if rec.Body.String() != string(content) {
 		t.Fatalf("downloaded content mismatch: %q", rec.Body.String())
 	}
-	if reported.Phase != "download" || reported.Direction != "download" {
-		t.Fatalf("expected download phase/direction, got %+v", reported)
+	if reported.Phase != "upload" || reported.Direction != "upload" {
+		t.Fatalf("expected upload phase/direction (serving node's side), got %+v", reported)
 	}
 	if reported.Bytes != int64(len(content)) {
 		t.Fatalf("expected reported bytes %d (full file), got %d", len(content), reported.Bytes)

@@ -1,14 +1,16 @@
 package server
 
-// 24.15-11 (S3, servidofeo custodian): hosted pull downloads are the
-// custodian-visible "bajando" during a served pull, but handleFile only
+// 24.15-11 (S3, servidofeo custodian): hosted pull downloads are visible
+// on the serving node during a served pull, but handleFile only
 // reported AFTER http.ServeContent finished streaming each file — so on
-// the custodian UI a large download showed nothing at any moment until
+// the serving UI a large download showed nothing at any moment until
 // the file completed. This test blocks the response writer mid-stream
-// and requires a live download report (real written bytes, < total)
-// while the handler is still streaming. The final post-completion
-// report/TTL behaviour is pinned separately by
-// TestDownloadReportObservableAfterHandlerReturn and must not regress.
+// and requires a live serve report (real written bytes, < total)
+// while the handler is still streaming. The post-completion clear is
+// pinned separately by TestDownloadReportClearedAfterHandlerReturn and
+// must not regress.
+// Direction is named from the serving node's side: bytes served out are
+// an upload here ("subiendo"), so live reports read on push/status.
 
 import (
 	"bytes"
@@ -67,7 +69,7 @@ func TestDownloadReportsLiveDuringStreaming(t *testing.T) {
 	_ = addResolvedRpFixture(t, d, project.ID)
 	reportID := project.ID
 	mux, cookieVal := receiverStatusMux(t)
-	defer clearTransferComposite(reportID, "sync", "download", "")
+	defer clearTransferComposite(reportID, "sync", "upload", "")
 
 	content := bytes.Repeat([]byte("0123456789abcdef"), 512<<10) // 8 MiB: many ServeContent writes
 	projDir := filepath.Join(h.StorageRoot, "proj")
@@ -93,20 +95,20 @@ func TestDownloadReportsLiveDuringStreaming(t *testing.T) {
 		t.Fatal("download never started streaming")
 	}
 
-	// Mid-stream: the custodian poll for this project must already read
-	// an active download with real (partial) bytes.
-	st := receiverGetStatus(t, mux, cookieVal, "pull", reportID)
-	if !st.Active || st.Direction != "download" {
+	// Mid-stream: the serving node's poll for this project must already
+	// read an active upload with real (partial) bytes.
+	st := receiverGetStatus(t, mux, cookieVal, "push", reportID)
+	if !st.Active || st.Direction != "upload" {
 		close(release)
-		t.Fatalf("pull/status mid-download = %+v, want active download while streaming", st)
+		t.Fatalf("push/status mid-serve = %+v, want active upload while streaming", st)
 	}
 	if st.Bytes <= 0 || st.Bytes >= int64(len(content)) {
 		close(release)
-		t.Fatalf("pull/status mid-download bytes=%d total=%d, want 0 < bytes < total", st.Bytes, st.Total)
+		t.Fatalf("push/status mid-serve bytes=%d total=%d, want 0 < bytes < total", st.Bytes, st.Total)
 	}
 	if st.Total != int64(len(content)) {
 		close(release)
-		t.Fatalf("pull/status mid-download total=%d, want %d", st.Total, len(content))
+		t.Fatalf("push/status mid-serve total=%d, want %d", st.Total, len(content))
 	}
 
 	close(release)
@@ -116,11 +118,11 @@ func TestDownloadReportsLiveDuringStreaming(t *testing.T) {
 		t.Fatal("download did not finish after writer release")
 	}
 
-	// Post-completion report remains observable (TTL), as pinned by the
-	// existing download test.
-	st = receiverGetStatus(t, mux, cookieVal, "pull", reportID)
-	if !st.Active || st.Bytes != int64(len(content)) {
-		t.Fatalf("pull/status after download = %+v, want active bytes %d", st, len(content))
+	// Post-completion the serve report is cleared on delivery (transient
+	// progress only), as pinned by the cleared-after-return test.
+	st = receiverGetStatus(t, mux, cookieVal, "push", reportID)
+	if st.Active {
+		t.Fatalf("push/status after serve = %+v, want cleared on completion", st)
 	}
 	_ = bw.written
 }

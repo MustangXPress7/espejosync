@@ -155,4 +155,17 @@ func TestPullServedReportClearedOrphanCustodianShape(t *testing.T) {
 	if st.Active {
 		t.Fatalf("pull/status active right after served pull (%+v): final pull report must be cleared on delivery, not readable until TTL", st)
 	}
+
+	// The serve-side report is named push from this node's side; it must be
+	// cleared on delivery too, not readable until TTL on push/status.
+	code, body = gateGet("/api/remote-projects/push/status?id=1")
+	if code != http.StatusOK {
+		t.Fatalf("push/status: got %d (%s)", code, body)
+	}
+	if err := json.Unmarshal(body, &st); err != nil {
+		t.Fatalf("push/status bad JSON: %v (%s)", err, body)
+	}
+	if st.Active {
+		t.Fatalf("push/status active right after served pull (%+v): serve report must be cleared on delivery, not readable until TTL", st)
+	}
 }

@@ -5924,10 +5924,10 @@ async function reloadAfterPollAccept() {
   } catch (e) {
   }
 }
-function pollAcceptPullProgress(remoteId, projectName) {
+function pollAcceptPullProgress(remoteId, projectName, phase) {
   if (!remoteId) return;
   void projectName;
-  transferStore.startPolling(remoteId, "pull");
+  transferStore.startPolling(remoteId, phase || "pull");
   transferStore.onCompleteOnce(remoteId, reloadAfterPollAccept);
 }
 async function rejectShare(id) {
@@ -7180,7 +7180,7 @@ async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
         } catch (e) {
         }
         if (typeof deps.pollAcceptPullProgress === "function") {
-          deps.pollAcceptPullProgress(rp.id, serverContact.display_name || "Proyecto");
+          deps.pollAcceptPullProgress(rp.id, serverContact.display_name || "Proyecto", "push");
         }
       }
     } catch (e) {

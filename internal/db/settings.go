@@ -89,13 +89,29 @@ func (db *Database) GetHostedProjectOwnerDID(projectID int64) (string, error) {
 	// Prefer the global-keyed binding when this node can resolve the project's
 	// global identity (from a local project or a remote row). Falls back to the
 	// legacy local-id key so rows created before v64 keep working.
-	var globalID string
-	if gid, err := db.GlobalIDForProject(projectID); err == nil {
-		globalID = gid
-	} else if rp, err := db.GetRemoteProjectByProjectID(projectID); err == nil && rp != nil {
-		globalID = rp.GlobalProjectID
+	// Candidate global identities: this node's own local project first, then
+	// the remote row's. On a custodian whose local project id collides with
+	// the hosted project's id on the authority, the local identity names a
+	// DIFFERENT project and its binding legitimately misses — the remote
+	// row's signed identity is the one the accept bound, so a miss on the
+	// first candidate must fall through to the second, not to legacy keys.
+	var globalCandidates []string
+	if gid, err := db.GlobalIDForProject(projectID); err == nil && strings.TrimSpace(gid) != "" {
+		globalCandidates = append(globalCandidates, strings.TrimSpace(gid))
 	}
-	if strings.TrimSpace(globalID) != "" {
+	if rp, err := db.GetRemoteProjectByProjectID(projectID); err == nil && rp != nil && strings.TrimSpace(rp.GlobalProjectID) != "" {
+		rpGid := strings.TrimSpace(rp.GlobalProjectID)
+		already := false
+		for _, cand := range globalCandidates {
+			if cand == rpGid {
+				already = true
+			}
+		}
+		if !already {
+			globalCandidates = append(globalCandidates, rpGid)
+		}
+	}
+	for _, globalID := range globalCandidates {
 		if did, err := db.GetSetting(HostedProjectOwnerDIDKeyGlobal(globalID)); err == nil && strings.TrimSpace(did) != "" {
 			return did, nil
 		}
@@ -261,7 +277,11 @@ var ErrNotProjectOwner = fmt.Errorf("user is not the project owner")
 // ErrNotCollaborator is returned when the user is not a collaborator with rw access.
 var ErrNotCollaborator = fmt.Errorf("user is not a collaborator with read-write access")
 
-var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_-]{1,32}$`)
+// The hosted_ namespace is internal: custodian-minted sync users are named
+// hosted_<global project id> (36-char UUID), so the pattern admits that one
+// prefixed shape up to its full length. Every other username keeps the
+// historical 32-char bound.
+var usernamePattern = regexp.MustCompile(`^([a-zA-Z0-9_-]{1,32}|hosted_[a-zA-Z0-9_-]{1,36})$`)
 
 // validateUsername checks that the username matches the required pattern.
 func validateUsername(username string) error {
