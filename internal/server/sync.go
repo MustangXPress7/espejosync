@@ -636,6 +636,18 @@ func tokenGidContradicts(r *http.Request, database *db.Database, requestGID stri
 		return true
 	}
 	if resolvedGID := resolvedGlobalID(database, res); resolvedGID != "" && !strings.EqualFold(tokenGID, resolvedGID) {
+		// Legacy mirror resolution: a token pull WITHOUT request gid
+		// resolves the custodian's local canonical-copy project by int
+		// (its own gid), while the token names the hosted project. When
+		// this DB hosts that gid at the same int, the token names this
+		// tree — not a contradiction. A hosted resolution never gets
+		// this excuse: its row gid is the identity being served.
+		if !res.hosted && res.project != nil && database != nil {
+			if rp, err := database.GetRemoteProjectByGlobalID(tokenGID); err == nil && rp != nil &&
+				rp.ProjectID == res.project.ID {
+				return false
+			}
+		}
 		return true
 	}
 	return false

@@ -101,11 +101,19 @@ func validateReadTokenGrant(database *db.Database, token, callerDID string) (*Jo
 	ownerDID := ""
 	if database != nil {
 		// SC3: a token carrying a global project identity binds its owner
-		// by that identity only; the int-keyed binding could name a
-		// same-int local homonym on a colliding custodian. Legacy tokens
-		// without gid keep the exact int binding.
+		// by that identity first. Rows bound before the global key existed
+		// (owner-node direct mode, pre-v65 accept rows) keep only the int
+		// binding, so on a global miss the signed (projectID, gid) pair is
+		// corroborated against this DB — the local project at that int
+		// carrying the gid, or the remote row named by the gid — and only
+		// then may the int binding be read. An uncorroborated pair still
+		// fails closed and can never name a same-int homonym. Legacy
+		// tokens without gid keep the exact int binding.
 		if gid := strings.TrimSpace(payload.GlobalProjectID); gid != "" {
 			ownerDID, err = database.GetHostedProjectOwnerDIDGlobal(gid)
+			if err != nil && tokenProjectPairMatches(database, payload.ProjectID, gid) {
+				ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
+			}
 		} else {
 			ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
 		}
@@ -117,6 +125,29 @@ func validateReadTokenGrant(database *db.Database, token, callerDID string) (*Jo
 		return nil, errors.New("la autoridad no corresponde al proyecto")
 	}
 	return payload, nil
+}
+
+// tokenProjectPairMatches reports whether this DB corroborates a token's
+// signed (projectID, gid) pair: the local project at projectID carries
+// exactly that global identity, or the remote row named by the gid points
+// at projectID. Either way the pair cannot name a same-int homonym.
+func tokenProjectPairMatches(database *db.Database, projectID int64, gid string) bool {
+	if database == nil || projectID <= 0 {
+		return false
+	}
+	gid = strings.TrimSpace(gid)
+	if gid == "" {
+		return false
+	}
+	if localGID, err := database.GlobalIDForProject(projectID); err == nil &&
+		strings.EqualFold(strings.TrimSpace(localGID), gid) {
+		return true
+	}
+	if rp, err := database.GetRemoteProjectByGlobalID(gid); err == nil && rp != nil &&
+		rp.ProjectID == projectID {
+		return true
+	}
+	return false
 }
 
 // readCallerDID extracts the calling identity when the request carries Basic
