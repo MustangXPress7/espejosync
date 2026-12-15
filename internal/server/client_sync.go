@@ -1760,8 +1760,10 @@ func (c *SyncClient) AcceptIncomingChanges(rp *db.RemoteProject, ids []int64, co
 				slog.Warn("incoming: failed to rename backup for keep_both", "path", change.Path, "error", err)
 			}
 
-			newPathRel := filepath.ToSlash(filepath.Join(dir, newName))
-			newPathRel = strings.TrimPrefix(newPathRel, rp.LocalPath+"/")
+			newPathRel := filepath.ToSlash(newPath)
+			if rel, err := filepath.Rel(rp.LocalPath, newPath); err == nil {
+				newPathRel = filepath.ToSlash(rel)
+			}
 			category := sync.CategorizeExtension(change.Path, c.Database.GetDefaultFingerprintCategory())
 			if _, err := c.Database.CreateLocalBackup(int64(rp.ID), change.Path, newPathRel, string(category), "keep_both", change.Size, &id); err != nil {
 				slog.Warn("incoming: failed to record keep_both backup", "path", change.Path, "error", err)

@@ -808,6 +808,30 @@ func (s *Server) handleRemoteProjectBackups(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+// resolveStoredBackupPath resolves a stored local_backups.BackupPath under
+// the project root. Normal producers store a relative path, but legacy
+// keep_both rows can hold an ABSOLUTE path (the producer TrimPrefix on a
+// backslash LocalPath failed on Windows, qt8). Absolute-under-root values
+// are relativized and still resolved through ResolvePath; relative values
+// keep the sc3 behaviour. Anything escaping the root (including Rel errors
+// on other volumes) fails closed before any copy, serve or remove.
+func resolveStoredBackupPath(projectDir, stored string) (string, error) {
+	clean := filepath.Clean(filepath.FromSlash(stored))
+	if filepath.IsAbs(clean) {
+		rel, err := filepath.Rel(projectDir, clean)
+		if err != nil {
+			return "", fmt.Errorf("stored backup path outside project root: %w", err)
+		}
+		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return "", fmt.Errorf("stored backup path escapes project root")
+		}
+		abs, _, err := ResolvePath(projectDir, filepath.ToSlash(rel))
+		return abs, err
+	}
+	abs, _, err := ResolvePath(projectDir, filepath.ToSlash(stored))
+	return abs, err
+}
+
 // handleRestoreBackup restores a backup file to the local project.
 func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" {
@@ -849,7 +873,7 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
 		return
 	}
-	backupFilePath, _, err := ResolvePath(projectDir, filepath.ToSlash(backup.BackupPath))
+	backupFilePath, err := resolveStoredBackupPath(projectDir, backup.BackupPath)
 	if err != nil {
 		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
 		return
@@ -900,7 +924,11 @@ func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no local folder configured"}`, http.StatusBadRequest)
 		return
 	}
-	backupPath := filepath.Join(projectDir, filepath.FromSlash(backup.BackupPath))
+	backupPath, err := resolveStoredBackupPath(projectDir, backup.BackupPath)
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filepath.Base(backup.OriginalPath)))
 	http.ServeFile(w, r, backupPath)
 }
@@ -933,7 +961,11 @@ func (s *Server) handleDeleteBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no local folder configured"}`, http.StatusBadRequest)
 		return
 	}
-	backupPath := filepath.Join(projectDir, filepath.FromSlash(backup.BackupPath))
+	backupPath, err := resolveStoredBackupPath(projectDir, backup.BackupPath)
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
 	os.Remove(backupPath)
 	if err := s.database.DeleteLocalBackup(req.ID); err != nil {
 		http.Error(w, `{"error":"failed to delete backup record"}`, http.StatusInternalServerError)
