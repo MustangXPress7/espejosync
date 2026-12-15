@@ -233,7 +233,7 @@ export const projectsApi = {
 	},
 	
 	pending: (projectId: number) => api.get(`/projects/${projectId}/pending`),
-	persistent: (projectId: number) => api.get(`/projects/${projectId}/persistent`),
+	persistent: (projectId: number) => api.get(`/projects/persistent?project_id=${projectId}`),
 	
 	transferOwnership: (projectId: number, newOwnerUserId: string) => 
 		api.post('/projects/transfer-ownership', { project_id: projectId, new_owner_user_id: newOwnerUserId }),
@@ -249,8 +249,8 @@ export const projectsApi = {
 	snapshots: {
 		create: (projectId: number, name: string) => api.post('/projects/snapshot', { project_id: projectId, name }),
 		list: (projectId: number) => api.get(`/projects/snapshots?project_id=${projectId}`),
-		restore: (projectId: number, snapshotId: number) => api.post('/projects/snapshot/restore', { project_id: projectId, snapshot_id: snapshotId }),
-		delete: (projectId: number, snapshotId: number) => api.post('/projects/snapshot/delete', { project_id: projectId, snapshot_id: snapshotId }),
+		restore: (projectId: number, name: string) => api.post('/projects/snapshot/restore', { project_id: projectId, name }),
+		delete: (projectId: number, name: string) => api.post('/projects/snapshot/delete', { project_id: projectId, name }),
 	},
 };
 

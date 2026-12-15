@@ -337,6 +337,10 @@
             <h3 id="invite-link-title">Invitación Creada</h3>
 <p id="invite-link-msg" class="text-secondary mb-3"></p>
 <div class="form-group"><label for="invite-link-url">Enlace de invitación</label><div class="u-flex u-gap-2 u-items-center"><input type="password" id="invite-link-url" readonly class="font-mono text-sm w-full"><button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="invite-link-url" aria-label="Ver" title="Ver" aria-pressed="false">👁</button></div></div>
+            <div id="invite-qr-wrap" hidden>
+                <div id="invite-qr" style="width:144px;height:144px"></div>
+                <p class="text-secondary text-xs">Escanea este código para abrir el enlace en otro dispositivo</p>
+            </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_98">Cerrar</button>
                 <button class="btn btn-primary" data-action="act_99">Copiar enlace</button>
@@ -455,6 +459,12 @@
             <h3 id="trash-title">Papelera <span id="trash-count"></span></h3>
             <p class="text-secondary text-xs">Archivos que el propietario borró de tu carpeta. Se conservan 7 días y luego se eliminan definitivamente.</p>
             <div id="trash-list" aria-label="Papelera del proyecto"></div>
+            <div id="snapshots-section" hidden>
+                <h4>Instantáneas</h4>
+                <p class="text-secondary text-xs">Puntos de restauración manuales del árbol completo; restaurar reemplaza el árbol actual y antes se guarda una copia de seguridad automática.</p>
+                <button class="btn btn-secondary btn-sm" data-action="projects-create-snapshot">Crear instantánea</button>
+                <div id="snapshots-list" aria-label="Instantáneas del proyecto"></div>
+            </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_108">Cerrar</button>
             </div>

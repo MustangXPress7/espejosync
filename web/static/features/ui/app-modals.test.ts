@@ -22,6 +22,8 @@ vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
 // 24.14-06 (etapa 1b): core/join-utils.js carries TS syntax in a .js file; reached via the new
 // server-actions import edge, so stub it like the other TS-in-.js modules.
 vi.mock('../../core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
+const qrToDataURL = vi.hoisted(() => vi.fn(async (_value: string, _opts?: unknown) => 'data:image/png;base64,FAKEQR'));
+vi.mock('qrcode', () => ({ default: { toDataURL: qrToDataURL } }));
 
 type ModalsModule = typeof import('./app-modals.js');
 
@@ -507,6 +509,7 @@ describe('renderInviteLinkModal', () => {
             <span id="invite-link-title">old-title</span>
             <span id="invite-link-msg">old-msg</span>
             <input id="invite-link-url" type="text" value="old-url">
+            <div id="invite-qr-wrap" hidden><div id="invite-qr"></div></div>
             <div class="modal" id="invite-link-modal"><div class="modal-content"></div></div>`;
         return {
             modal: document.getElementById('invite-link-modal') as HTMLElement,
@@ -546,6 +549,24 @@ describe('renderInviteLinkModal', () => {
 
         modals.renderInviteLinkModal({ token: 'a+b=&' }, deps);
         expect(url.value).toBe('a+b=&');
+    });
+
+    it('QR: encodes the exact invite link value into the existing modal and hides for empty value', async () => {
+        const { url } = seedLinkDom();
+        const deps = makeProjectDeps();
+        qrToDataURL.mockClear();
+
+        modals.renderInviteLinkModal({ token: 'abc', custodian_url: 'http://c:9091' }, deps);
+        await vi.waitFor(() => expect(qrToDataURL).toHaveBeenCalledWith(url.value, { width: 288, margin: 1 }));
+        await vi.waitFor(() => {
+            expect((document.getElementById('invite-qr-wrap') as HTMLElement).hidden).toBe(false);
+        });
+        const img = document.querySelector('#invite-qr img') as HTMLImageElement;
+        expect(img).not.toBeNull();
+        expect(img.src).toContain('data:image/png;base64,FAKEQR');
+
+        modals.renderInviteLinkModal({ token: '' }, deps);
+        expect((document.getElementById('invite-qr-wrap') as HTMLElement).hidden).toBe(true);
     });
 
     it('WR-03: a partial bag throws before painting title or link', () => {

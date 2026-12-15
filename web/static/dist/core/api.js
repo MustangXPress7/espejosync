@@ -169,7 +169,7 @@ var projectsApi = {
     delete: (projectId, inviteId) => api.delete(`/projects/${projectId}/invites/${inviteId}`)
   },
   pending: (projectId) => api.get(`/projects/${projectId}/pending`),
-  persistent: (projectId) => api.get(`/projects/${projectId}/persistent`),
+  persistent: (projectId) => api.get(`/projects/persistent?project_id=${projectId}`),
   transferOwnership: (projectId, newOwnerUserId) => api.post("/projects/transfer-ownership", { project_id: projectId, new_owner_user_id: newOwnerUserId }),
   location: (projectId) => api.get(`/projects/location?project_id=${projectId}`),
   openFolder: (projectId) => api.post("/projects/open-folder", { project_id: projectId }),
@@ -179,8 +179,8 @@ var projectsApi = {
   snapshots: {
     create: (projectId, name) => api.post("/projects/snapshot", { project_id: projectId, name }),
     list: (projectId) => api.get(`/projects/snapshots?project_id=${projectId}`),
-    restore: (projectId, snapshotId) => api.post("/projects/snapshot/restore", { project_id: projectId, snapshot_id: snapshotId }),
-    delete: (projectId, snapshotId) => api.post("/projects/snapshot/delete", { project_id: projectId, snapshot_id: snapshotId })
+    restore: (projectId, name) => api.post("/projects/snapshot/restore", { project_id: projectId, name }),
+    delete: (projectId, name) => api.post("/projects/snapshot/delete", { project_id: projectId, name })
   }
 };
 var syncApi = {

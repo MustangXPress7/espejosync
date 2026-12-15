@@ -40,6 +40,7 @@ import { apiRaw } from '../../core/api.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { trapFocus, releaseFocusTrap } from '../../ui/modal-dropdown.js';
 import { currentUser, currentProject } from '../shell/app-state.js';
+import QRCode from 'qrcode';
 import { fetchIdentity } from './ui-misc-actions.js';
 import { resetInviteKnownMember } from '../projects/projects-dashboard.js';
 // 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
@@ -314,6 +315,27 @@ export function renderInviteLinkModal(invite, deps) {
     inviteLinkEl.value = url
         ? `${url}/join?join_token=${encodeURIComponent(token)}`
         : token;
+    const qrWrap = document.getElementById('invite-qr-wrap');
+    const qrHolder = document.getElementById('invite-qr');
+    if (qrWrap && qrHolder) {
+        const linkValue = inviteLinkEl.value;
+        if (!linkValue) {
+            qrWrap.hidden = true;
+        } else {
+            QRCode.toDataURL(linkValue, { width: 288, margin: 1 }).then((dataUrl) => {
+                const img = document.createElement('img');
+                img.src = dataUrl;
+                img.alt = 'Código QR del enlace de invitación';
+                img.width = 144;
+                img.height = 144;
+                qrHolder.replaceChildren(img);
+                qrWrap.hidden = false;
+            }).catch((err) => {
+                console.warn('invite QR generation failed', err);
+                qrWrap.hidden = true;
+            });
+        }
+    }
     const inviteModal = document.getElementById('invite-link-modal');
     const inviteTrigger = document.activeElement;
     if (inviteTrigger && inviteTrigger.id && inviteModal) {

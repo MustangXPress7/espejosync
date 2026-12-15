@@ -22,6 +22,8 @@ const changes = read('web/static/features/sync/changes.js');
 const app = read('web/static/app.js');
 const dest = read('web/static/features/projects/projects-dashboard.js');
 const appState = read('web/static/features/shell/app-state.js');
+const apiTs = read('web/static/core/api.ts');
+const indexHtml = read('web/index.html');
 
 const onStar = (src: string) => (src.match(/\son(click|input|change|keydown|keyup|submit|focus|blur)\s*=/g) || []).length;
 
@@ -131,5 +133,41 @@ describe('projects domain gate — Task 3 extension (24.14-03)', () => {
 		expect(dest).toContain('data-action="projects-revoke-server"');
 		expect(appTabs).toContain('data-action="projects-lock"');
 		expect(appTabs).not.toMatch(/\son(click|input|change|keydown|keyup|submit|focus|blur)\s*=\s*["'][^"']*\$\{/);
+	});
+});
+
+describe('snapshots contract (261215-u5o Task 1)', () => {
+	it('api.ts speaks the real name-based backend contract and fixed persistent path', () => {
+		expect(apiTs).toContain("api.post('/projects/snapshot/restore', { project_id: projectId, name })");
+		expect(apiTs).toContain("api.post('/projects/snapshot/delete', { project_id: projectId, name })");
+		expect(apiTs).toContain('`/projects/persistent?project_id=${projectId}`');
+		expect(apiTs).not.toContain('snapshot_id');
+	});
+
+	it('dashboard loads snapshots authority-gated with the three endpoints', () => {
+		expect(dest).toContain('loadProjectSnapshots();');
+		expect(dest).toContain('hasMatrixAuthority(caps, currentProject.id)');
+		expect(dest).toContain("apiRaw(`/api/projects/snapshots?project_id=${currentProject.id}`)");
+		expect(dest).toContain("apiRaw('/api/projects/snapshot/restore'");
+		expect(dest).toContain("apiRaw('/api/projects/snapshot/delete'");
+		expect(dest).toContain('data-action="projects-restore-snapshot"');
+		expect(dest).toContain('data-action="projects-delete-snapshot"');
+	});
+
+	it('projects-actions registers the three snapshot actions', () => {
+		expect(projectsActions).toContain("['projects-create-snapshot'");
+		expect(projectsActions).toContain("['projects-restore-snapshot'");
+		expect(projectsActions).toContain("['projects-delete-snapshot'");
+		expect(projectsActions).toContain('el.dataset.snapshotName');
+	});
+
+	it('index.html keeps a single trash modal with the snapshots section inside it', () => {
+		expect((indexHtml.match(/id="trash-modal"/g) || []).length).toBe(1);
+		const trashStart = indexHtml.indexOf('id="trash-modal"');
+		const sectionStart = indexHtml.indexOf('id="snapshots-section"');
+		const modalEnd = indexHtml.indexOf('id="copies-panel-modal"');
+		expect(sectionStart).toBeGreaterThan(trashStart);
+		expect(sectionStart).toBeLessThan(modalEnd);
+		expect(indexHtml).not.toContain('id="snapshots-modal"');
 	});
 });

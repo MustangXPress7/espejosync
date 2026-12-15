@@ -52,6 +52,9 @@ import {
 	revertProjectExclusion,
 	restoreTrashItem,
 	purgeTrashItem,
+	createSnapshot,
+	restoreSnapshot,
+	deleteSnapshot,
 	resetInviteKnownMember,
 	openRemoteChangesModal,
 	dispatchOpenChanges,
@@ -207,6 +210,17 @@ export function initProjectsActions() {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'itemId');
 			if (el && id) purgeTrashItem(id);
+		}],
+		['projects-create-snapshot', () => {
+			createSnapshot();
+		}],
+		['projects-restore-snapshot', (ev) => {
+			const el = actionEl(ev);
+			if (el) restoreSnapshot(el.dataset.snapshotName || '');
+		}],
+		['projects-delete-snapshot', (ev) => {
+			const el = actionEl(ev);
+			if (el) deleteSnapshot(el.dataset.snapshotName || '');
 		}],
 	]));
 

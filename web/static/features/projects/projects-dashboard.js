@@ -1825,6 +1825,7 @@ export function showTrashWindow() {
     modal.classList.add('active');
     trapFocus(modal);
     loadProjectTrash();
+    loadProjectSnapshots();
 }
 
 export async function loadProjectTrash() {
@@ -1897,6 +1898,97 @@ export async function purgeTrashItem(trashId) {
         // 22.11-05 (D-06): refresh the window list, not a tab section.
         loadProjectTrash();
     } catch (e) { showToast('Error de conexión', 'error'); }
+}
+
+export async function loadProjectSnapshots() {
+    const section = document.getElementById('snapshots-section');
+    const listEl = document.getElementById('snapshots-list');
+    if (!section || !listEl || !currentProject) return;
+    try {
+        const caps = await projectActionCapabilities(currentProject.id);
+        const authority = hasMatrixAuthority(caps, currentProject.id);
+        if (!authority) {
+            section.hidden = true;
+            return;
+        }
+        section.hidden = false;
+        const resp = await apiRaw(`/api/projects/snapshots?project_id=${currentProject.id}`);
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            listEl.innerHTML = renderEmptyState({ message: err.error || 'Error al cargar las instantáneas' });
+            showToast(err.error || 'Error al cargar las instantáneas', 'error');
+            return;
+        }
+        const payload = await resp.json();
+        const snapshots = Array.isArray(payload.snapshots) ? payload.snapshots : [];
+        if (snapshots.length === 0) {
+            listEl.innerHTML = renderEmptyState({ message: 'No hay instantáneas todavía.' });
+            return;
+        }
+        listEl.innerHTML = snapshots.map(snap => {
+            const name = escapeHtml(snap.name || '');
+            const when = snap.created ? escapeHtml(formatLastChecked(snap.created)) : '';
+            const size = escapeHtml(formatBytes(snap.bytes || 0));
+            const files = escapeHtml(String(snap.files || 0));
+            return `
+                <div class="pd-trash-row">
+                    <div class="pd-trash-info">
+                        <div class="pd-trash-path"><code>${name}</code></div>
+                        <div class="pd-trash-meta">${when} · ${size} · ${files} archivos</div>
+                    </div>
+                    <div class="pd-trash-actions">
+                        <button class="btn btn-secondary btn-sm" data-action="projects-restore-snapshot" data-snapshot-name="${name}">Restaurar</button>
+                        <button class="btn btn-danger btn-sm" data-action="projects-delete-snapshot" data-snapshot-name="${name}">Eliminar</button>
+                    </div>
+                </div>`;
+        }).join('');
+    } catch (e) { showToast('Error al cargar las instantáneas', 'error'); }
+}
+
+export async function createSnapshot() {
+    if (!currentProject) return;
+    if (!await ConfirmationModal.show('Crear una instantánea copia todo el árbol del proyecto y puede tardar un rato en proyectos grandes. ¿Continuar?', { variant: 'primary' })) return;
+    try {
+        const resp = await apiRaw('/api/projects/snapshot', { method: 'POST', body: JSON.stringify({ project_id: currentProject.id, name: '' }) });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            showToast(data.error || 'Error al crear la instantánea', 'error');
+            return;
+        }
+        showToast(data.name ? `Instantánea creada: ${data.name}` : 'Instantánea creada', 'success');
+        loadProjectSnapshots();
+    } catch (e) { showToast('Error al crear la instantánea', 'error'); }
+}
+
+export async function restoreSnapshot(name) {
+    if (!currentProject || !name) return;
+    if (!await ConfirmationModal.show('Restaurar esta instantánea reemplaza el árbol actual; antes se guarda una copia de seguridad automática. ¿Continuar?')) return;
+    try {
+        const resp = await apiRaw('/api/projects/snapshot/restore', { method: 'POST', body: JSON.stringify({ project_id: currentProject.id, name }) });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+            showToast(data.error || 'Error al restaurar la instantánea', 'error');
+            return;
+        }
+        showToast(data.safety_snapshot ? `Instantánea restaurada (copia de seguridad: ${data.safety_snapshot})` : 'Instantánea restaurada', 'success');
+        loadProjectSnapshots();
+        filesLoadDir();
+    } catch (e) { showToast('Error al restaurar la instantánea', 'error'); }
+}
+
+export async function deleteSnapshot(name) {
+    if (!currentProject || !name) return;
+    if (!await ConfirmationModal.show('Eliminar esta instantánea? No se puede deshacer.')) return;
+    try {
+        const resp = await apiRaw('/api/projects/snapshot/delete', { method: 'POST', body: JSON.stringify({ project_id: currentProject.id, name }) });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            showToast(err.error || 'Error al eliminar la instantánea', 'error');
+            return;
+        }
+        showToast('Instantánea eliminada', 'success');
+        loadProjectSnapshots();
+    } catch (e) { showToast('Error al eliminar la instantánea', 'error'); }
 }
 
 export function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAddr) {
