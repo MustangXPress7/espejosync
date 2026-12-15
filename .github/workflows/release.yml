@@ -451,6 +451,72 @@ jobs:
           tar -czf "${pkg}" -C "${stage}" espejosync LEEME.txt
           echo "PACKAGE=${pkg}" >> "$GITHUB_ENV"
 
+      # Linux human channel (24.16-04, D-24.16-05): amd64 only in this phase.
+      # The arm64 leg deliberately skips this step (honest guard over
+      # half-wired aarch64 plumbing); its .AppImage is Slice 5 backlog.
+      - name: Package .AppImage
+        if: matrix.goarch == 'amd64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Pinned appimagetool (T-24.16-07): exact version + sha256 verified
+          # before anything executes. 1.9.1 is the latest versioned release;
+          # the moving 'continuous' tag is deliberately NOT used because its
+          # asset changes and a pinned hash would rot.
+          APPIMAGETOOL_VERSION="1.9.1"
+          APPIMAGETOOL_ASSET="appimagetool-x86_64.AppImage"
+          APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+          tool_url="https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/${APPIMAGETOOL_ASSET}"
+          curl -fsSL -o "${APPIMAGETOOL_ASSET}" "${tool_url}"
+          echo "${APPIMAGETOOL_SHA256}  ${APPIMAGETOOL_ASSET}" | sha256sum -c -
+          chmod +x "${APPIMAGETOOL_ASSET}"
+          # Runners have no FUSE: extract the tool instead of mounting it.
+          # Documented fallback if plain extraction ever fails on the runner:
+          # APPIMAGE_EXTRACT_AND_RUN=1 (same extraction, no mount attempt).
+          rm -rf squashfs-root
+          if ! ./"${APPIMAGETOOL_ASSET}" --appimage-extract >/dev/null 2>&1 || [ ! -f squashfs-root/AppRun ]; then
+            echo "::warning::plain --appimage-extract failed; retrying with APPIMAGE_EXTRACT_AND_RUN=1"
+            rm -rf squashfs-root
+            APPIMAGE_EXTRACT_AND_RUN=1 ./"${APPIMAGETOOL_ASSET}" --appimage-extract >/dev/null
+          fi
+          test -x squashfs-root/AppRun
+          # Minimal manual AppDir (no linuxdeploy machinery in v1).
+          appdir="${RUNNER_TEMP}/EspejoSync.AppDir"
+          rm -rf "${appdir}"
+          mkdir -p "${appdir}/usr/bin" "${appdir}/usr/share/icons/hicolor/256x256/apps"
+          cp "${ARTIFACT}" "${appdir}/usr/bin/espejosync"
+          chmod +x "${appdir}/usr/bin/espejosync"
+          cp web/static/icon.png "${appdir}/usr/share/icons/hicolor/256x256/apps/espejosync.png"
+          ln -s usr/share/icons/hicolor/256x256/apps/espejosync.png "${appdir}/espejosync.png"
+          cat > "${appdir}/AppRun" <<'APPRUN'
+          #!/bin/sh
+          exec "$APPDIR/usr/bin/espejosync" "$@"
+          APPRUN
+          chmod +x "${appdir}/AppRun"
+          cat > "${appdir}/espejosync.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=EspejoSync
+          Exec=espejosync
+          Icon=espejosync
+          Categories=Network;
+          DESKTOP
+          appimage="espejosync-${{ needs.meta.outputs.version_tag }}-linux-${{ matrix.goarch }}.AppImage"
+          ARCH=x86_64 squashfs-root/AppRun "${appdir}" "${appimage}"
+          # Smoke: extract what we just built and assert the payload is inside.
+          # (Real double-click on a desktop stays DEFERRED-POST-RELEASE.)
+          smoke_dir="${RUNNER_TEMP}/appimage-smoke"
+          rm -rf "${smoke_dir}"
+          mkdir -p "${smoke_dir}"
+          appimage_abs="$PWD/${appimage}"
+          ( cd "${smoke_dir}" && "${appimage_abs}" --appimage-extract >/dev/null )
+          test -x "${smoke_dir}/squashfs-root/AppRun"
+          test -f "${smoke_dir}/squashfs-root/usr/bin/espejosync"
+          test -x "${smoke_dir}/squashfs-root/usr/bin/espejosync"
+          test -f "${smoke_dir}/squashfs-root/espejosync.desktop"
+          echo "AppImage smoke OK: ${appimage}"
+          echo "APPIMAGE_FILE=${appimage}" >> "$GITHUB_ENV"
+
       - name: Compute SHA-256
         shell: bash
         run: |
@@ -458,6 +524,10 @@ jobs:
           sha256sum "${ARTIFACT}" > "${ARTIFACT}.sha256"
           sha256sum "${PACKAGE}" > "${PACKAGE}.sha256"
           cat "${ARTIFACT}.sha256" "${PACKAGE}.sha256"
+          if [ -n "${APPIMAGE_FILE:-}" ]; then
+            sha256sum "${APPIMAGE_FILE}" > "${APPIMAGE_FILE}.sha256"
+            cat "${APPIMAGE_FILE}.sha256"
+          fi
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -468,6 +538,19 @@ jobs:
             ${{ env.ARTIFACT }}.sha256
             ${{ env.PACKAGE }}
             ${{ env.PACKAGE }}.sha256
+          if-no-files-found: error
+
+      # Separate upload step (own artifact name: upload-artifact v4 artifacts
+      # are immutable per name, and the release job's binary-* glob with
+      # merge-multiple still collects it). amd64 only, like the step above.
+      - name: Upload AppImage artifact
+        if: matrix.goarch == 'amd64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-linux-${{ matrix.goarch }}-appimage
+          path: |
+            ${{ env.APPIMAGE_FILE }}
+            ${{ env.APPIMAGE_FILE }}.sha256
           if-no-files-found: error
 
   release:
@@ -546,8 +629,15 @@ jobs:
               sums_lines.append(f"{digest(path)}  {name}")
 
           # .dmg packages are for humans too (24.16): checksummed in
-          # SHA256SUMS, never in the manifest. (.AppImage loop: plan 04.)
+          # SHA256SUMS, never in the manifest.
           for path in sorted(glob.glob(prefix + "*.dmg")):
+              name = os.path.basename(path)
+              sums_lines.append(f"{digest(path)}  {name}")
+
+          # .AppImage packages are for humans too (24.16-04): checksummed in
+          # SHA256SUMS, never in the manifest (skip-set above already
+          # excludes them from both the assets and the verifier).
+          for path in sorted(glob.glob(prefix + "*.AppImage")):
               name = os.path.basename(path)
               sums_lines.append(f"{digest(path)}  {name}")
 
@@ -658,7 +748,8 @@ jobs:
           - **Windows (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe`, doble clic.
           - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.dmg`, arrastra `EspejoSync.app` a Aplicaciones y haz doble clic.
           - **macOS (Homebrew, canal principal):** `brew install --cask mustangxpress7/tap/espejosync`
-          - **Linux (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-*.tar.gz`, extrae y ejecuta `./espejosync` (requiere GTK3/AppIndicator3).
+          - **Linux (amd64, canal humano):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y doble clic según el escritorio (en GNOME puede pedir «permitir ejecución» desde Propiedades la primera vez; es el comportamiento documentado, no un fallo).
+          - **Linux (arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-arm64.tar.gz`, extrae y ejecuta `./espejosync` (formato avanzado/de servidor; el `.AppImage` arm64 es un slice posterior).
 
           Los binarios sin extensión (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
 
@@ -666,6 +757,7 @@ jobs:
           - Beta privada: el repositorio permanece privado.
           - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho → Abrir la primera vez; es la limitación conocida, no un fallo. El `.tar.gz` de macOS queda como formato avanzado/de servidor.
           - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa guía en vez de tocar el binario empaquetado.
+          - Linux: tanto el `.AppImage` (v1) como el `.tar.gz` requieren GTK3/AppIndicator3 del sistema anfitrión; el empaquetado/bundling de GTK es un slice posterior y no se promete en esta release. Sin `/dev/fuse` o sin libfuse2, arranca el `.AppImage` con `--appimage-extract-and-run` o instala `libfuse2t64`. El `.tar.gz` de Linux queda como formato avanzado/de servidor (en arm64, por ahora, es además el único canal publicado).
           - Android queda fuera de esta release (ver `24-ANDROID-GATE.md`).
           - Verifica las descargas con `SHA256SUMS` o con el campo `sha256` de `manifest.json`.
           EOF
