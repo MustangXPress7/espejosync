@@ -560,6 +560,53 @@ describe('24.11-01 loadServerDashboard (gate -> fetch -> render)', () => {
         await vi.waitFor(() => expect(calls).toContain('/api/server/data-folder'));
     });
 
+    // 261215-u5o (INV-13): el cajón de registros consulta la actividad por
+    // user_id local; sin remote_user_id el botón era un control muerto
+    // (data-user-id="0") y ahora no se pinta.
+    it('collaborator WITHOUT remote_user_id: no logs button is rendered (delete still is)', async () => {
+        setDatasetMode('on');
+        const state = makeLoaderState({
+            serverMode: true,
+            serverModeKnown: true,
+            contacts: [{ id: 5, kind: 'server', verified_at: '2026-01-01T00:00:00Z' }],
+        });
+        state.lastContacts = [{ id: 5, remote_user_id: 0, did: 'did:ed25519:x', server_url: 'http://peer' }];
+        const { deps } = makeLoaderDeps(state);
+        (deps as { buildCollaboratorModel: unknown }).buildCollaboratorModel = vi.fn(() => [
+            { contactId: 5, peerKey: 'pk5', displayName: 'Bosco', hostedCount: 1, presence: { state: 'nunca', lastSeen: null } },
+        ]);
+
+        await loadServerDashboard(deps);
+
+        const contactsEl = document.getElementById('servidor-contacts')!;
+        expect(contactsEl.textContent).toContain('Bosco');
+        expect(contactsEl.querySelector('.contact-logs-btn')).toBeNull();
+        expect(contactsEl.querySelector('.contact-delete-btn')).not.toBeNull();
+    });
+
+    it('collaborator WITH remote_user_id: logs button renders with that user and wires the drawer', async () => {
+        setDatasetMode('on');
+        const state = makeLoaderState({
+            serverMode: true,
+            serverModeKnown: true,
+            contacts: [{ id: 5, kind: 'server', verified_at: '2026-01-01T00:00:00Z' }],
+        });
+        state.lastContacts = [{ id: 5, remote_user_id: 42, did: 'did:ed25519:x', server_url: 'http://peer' }];
+        const { deps } = makeLoaderDeps(state);
+        (deps as { buildCollaboratorModel: unknown }).buildCollaboratorModel = vi.fn(() => [
+            { contactId: 5, peerKey: 'pk5', displayName: 'Bosco', hostedCount: 1, presence: { state: 'nunca', lastSeen: null } },
+        ]);
+
+        await loadServerDashboard(deps);
+
+        const contactsEl = document.getElementById('servidor-contacts')!;
+        const btn = contactsEl.querySelector('.contact-logs-btn') as HTMLButtonElement;
+        expect(btn).not.toBeNull();
+        expect(btn.dataset.userId).toBe('42');
+        (btn as HTMLButtonElement).click();
+        expect(deps.showCollaboratorLogs).toHaveBeenCalledWith(42);
+    });
+
     it('WR-01 regression: flipping serverMode in the backing state is seen live by the same bag', async () => {
         const state = makeLoaderState({ serverMode: false, serverModeKnown: true });
         const { deps, calls } = makeLoaderDeps(state);

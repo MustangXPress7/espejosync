@@ -8063,10 +8063,15 @@ function pollAcceptPullProgress(remoteId, projectName, phase) {
 async function rejectShare(id) {
   if (!await ConfirmationModal.show("Rechazar esta invitaci\xF3n?")) return;
   try {
-    await apiRaw("/api/network/shares/reject", {
+    const resp = await apiRaw("/api/network/shares/reject", {
       method: "POST",
       body: JSON.stringify({ share_id: id })
     });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      showToast("Error: " + (err.error || resp.status), "error");
+      return;
+    }
     await loadIncomingShares();
   } catch (e) {
     showToast("Error de conexi\xF3n", "error");
@@ -9850,7 +9855,9 @@ async function forzarSync(remoteId) {
     const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: "POST" });
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
-      showToast(data.message || "Sincronizaci\xF3n iniciada", "success");
+      const msg = data.message || "Sincronizaci\xF3n iniciada";
+      const nothingToDo = data.count === 0 || msg.includes("todav\xEDa no tiene archivos");
+      showToast(msg, nothingToDo ? "info" : "success");
       try {
         await loadServerDashboard();
       } catch (e) {
@@ -10454,6 +10461,8 @@ async function loadServerDashboard(deps) {
         const collabUserId = collabContact ? collabContact.remote_user_id : 0;
         const isServerPeer = true;
         const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">\u{1F5D1}</button>` : "";
+        const logsBtn = collabUserId ? `<button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>` : "";
+        const actionsSep = logsBtn && deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>` : "";
         const details = `
                     <details style="margin-top:6px;">
                         <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
@@ -10483,8 +10492,7 @@ async function loadServerDashboard(deps) {
                                 </div>
                             </div>
                             <div class="dash-card-actions">
-                                <button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId || 0}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>
-                                ${deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>${deleteBtn}` : ""}
+                                ${logsBtn}${actionsSep}${deleteBtn}
                             </div>
                         </div>
                         ${details}
@@ -12366,11 +12374,12 @@ async function loadProjectTabData(tabId) {
       const storageEl = document.getElementById(`pd-storage-${tabId}`);
       if (nameEl) nameEl.textContent = project.name;
       if (descEl) descEl.textContent = project.description || "";
+      const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicaci\xF3n" style="padding:1px 4px;font-size:var(--fs-xs);">\u{1F4C1}</button>';
+      let folderName = "";
       if (storageEl) {
         const { storage_path: storagePath } = project || {};
-        const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
-        const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicaci\xF3n" style="padding:1px 4px;font-size:var(--fs-xs);">\u{1F4C1}</button>';
-        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span> ${changeBtn}`;
+        folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
+        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span>` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span>`;
         storageEl.classList.remove("u-js-hidden");
         storageEl.style.display = "";
       }
@@ -12384,6 +12393,11 @@ async function loadProjectTabData(tabId) {
       if (btnDelete) btnDelete.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, "delete") ? "" : "none";
       const btnForceSyncLoaded = document.getElementById(`pd-btn-force-sync-${tabId}`);
       if (btnForceSyncLoaded) btnForceSyncLoaded.style.display = authorityLoaded ? "" : "none";
+      const btnLockLoaded = document.getElementById(`pd-btn-lock-${tabId}`);
+      if (btnLockLoaded) btnLockLoaded.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, "lock") ? "" : "none";
+      if (storageEl && authorityLoaded) {
+        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span> ${changeBtn}`;
+      }
       filesLoadDir();
       loadMembersSidebar2(tabId);
       if (authorityLoaded) {
@@ -13451,7 +13465,12 @@ async function loadMembersSidebar2(tabId) {
         const userId = parseInt(e.currentTarget.dataset.userId, 10);
         if (!await ConfirmationModal.show("Abandonar este proyecto? Perder\xE1s el acceso a sus archivos.")) return;
         try {
-          await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: "DELETE" });
+          const resp = await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: "DELETE" });
+          if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            showToast(err.error || "Error al abandonar el proyecto", "error");
+            return;
+          }
           await loadMembersSidebar2(activeTabId);
         } catch (err) {
           showToast("Error al abandonar proyecto", "error");
@@ -14227,13 +14246,14 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
         const kindClass = r.kind === "project_file" ? " persistent-kind--project" : "";
         const autoLabel = ' \xB7 <span class="persistent-autosync-on">Auto-sincronizaci\xF3n activada</span>';
         const attrPath = escapeHtml(r.resource_path);
+        const quitarBtn = authorityPersistent ? `<button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">Quitar</button>` : "";
         return `
                 <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">
                     <div class="member-info">
                         <div class="member-name"><code style="color:var(--accent)">${escapeHtml(r.resource_path)}</code> <span class="persistent-kind${kindClass}">${kindLabel}</span></div>
                         <div class="member-folder">Protegido por ${escapeHtml(r.username)} desde ${new Date(r.created_at).toLocaleDateString("es-ES")}${autoLabel}</div>
                     </div>
-                    <button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">Quitar</button>
+                    ${quitarBtn}
                 </div>
                 `;
       }).join("");
@@ -14268,9 +14288,14 @@ async function unmarkPersistent(resourcePath) {
   if (!currentProject) return;
   if (!await ConfirmationModal.show("Quitar protecci\xF3n de " + resourcePath + "?")) return;
   try {
-    await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
+    const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
       method: "DELETE"
     });
+    if (!resp.ok) {
+      const err = await resp.json().catch(() => ({}));
+      showToast(err.error || "Error al quitar la protecci\xF3n", "error");
+      return;
+    }
     await showPersistentPanel();
     filesLoadDir();
   } catch (e) {
@@ -14324,6 +14349,14 @@ function activityAlertHtml(activity) {
   const when = escapeText(activityTime(a.created_at));
   const cls = a.is_new ? "activity-item activity-item-new" : "activity-item";
   return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}"><div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div><div class="activity-meta">${when}</div></div></div>`;
+}
+function expiredParkingAlertHtml(entry) {
+  const e = entry || {};
+  const label = escapeText(getParkingStateLabel(e) || "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n");
+  const target = e.target_path || e.path || e.name || "";
+  const targetHtml = target ? " " + escapeText(String(target)) : "";
+  const when = escapeText(activityTime(e.created_at));
+  return `<div class="activity-item" data-expired-parking="true"><div class="activity-body"><div class="activity-text">${label}${targetHtml}</div><div class="activity-meta">${when}</div></div></div>`;
 }
 function membershipNoticeHtml(summary) {
   const s = summary || {};
@@ -14909,10 +14942,29 @@ async function loadAlertsPanelPage() {
       }
       return a;
     });
-    list.innerHTML = shownActivities.length ? shownActivities.map(activityAlertHtml).join("") : alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
+    let expiredHtml = "";
+    let expiredCount = 0;
+    if (alertsPanelUserId == null) {
+      try {
+        const parkingResp = await apiRaw("/api/parking?view=alerts");
+        if (parkingResp && parkingResp.ok) {
+          const parkingData = await parkingResp.json().catch(() => ({}));
+          const entries = Array.isArray(parkingData) ? parkingData : Array.isArray(parkingData.entries) ? parkingData.entries : [];
+          const expired = entries.filter((en) => en && en.state === "expired");
+          expiredCount = expired.length;
+          expiredHtml = expired.map(expiredParkingAlertHtml).join("");
+        } else {
+          console.warn("[loadAlertsPanelPage] parking alerts unavailable", parkingResp && parkingResp.status);
+        }
+      } catch (pe) {
+        console.warn("[loadAlertsPanelPage] parking alerts failed", pe);
+      }
+    }
+    const activityHtml = shownActivities.length ? shownActivities.map(activityAlertHtml).join("") : "";
+    list.innerHTML = expiredHtml + activityHtml || alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
     const info = document.getElementById("alerts-panel-page-info");
     if (info) {
-      info.textContent = alertsPageInfoLabel(shownActivities.length, all.length) + (locallyRead ? ` \xB7 ${locallyRead} marcada(s) aqu\xED` : "");
+      info.textContent = alertsPageInfoLabel(shownActivities.length, all.length) + (locallyRead ? ` \xB7 ${locallyRead} marcada(s) aqu\xED` : "") + (expiredCount ? ` \xB7 ${expiredCount} expirada(s) en la cola del custodio` : "");
     }
     updateActivityBadge(data && data.unread || 0);
   } catch (e) {
@@ -18194,9 +18246,6 @@ async function loadTLSStatus() {
         if (customDiv) customDiv.style.display = "block";
       }
     };
-    const resp = await apiRaw("/api/network/transport");
-    if (!resp.ok) return;
-    const data = await resp.json();
     const badge = document.getElementById("tls-badge");
     const badgeInline = document.getElementById("tls-badge-inline");
     const regenBtn = document.getElementById("btn-tls-regenerate");

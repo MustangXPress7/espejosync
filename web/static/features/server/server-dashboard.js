@@ -585,6 +585,14 @@ export async function loadServerDashboard(deps) {
                 const deleteBtn = contactId
                     ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">🗑</button>`
                     : '';
+                // 261215-u5o (INV-13): the logs drawer queries activity by local
+                // user_id only, so the button exists only with a remote_user_id.
+                const logsBtn = collabUserId
+                    ? `<button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId}" title="Ver registros" aria-label="Ver registros">📋</button>`
+                    : '';
+                const actionsSep = (logsBtn && deleteBtn)
+                    ? `<span class="dash-action-sep" aria-hidden="true"></span>`
+                    : '';
                 const details = `
                     <details style="margin-top:6px;">
                         <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Información del contacto</summary>
@@ -614,8 +622,7 @@ export async function loadServerDashboard(deps) {
                                 </div>
                             </div>
                             <div class="dash-card-actions">
-                                <button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId || 0}" title="Ver registros" aria-label="Ver registros">📋</button>
-                                ${deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>${deleteBtn}` : ''}
+                                ${logsBtn}${actionsSep}${deleteBtn}
                             </div>
                         </div>
                         ${details}

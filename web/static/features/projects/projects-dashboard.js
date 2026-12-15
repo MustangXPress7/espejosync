@@ -278,15 +278,19 @@ export async function loadProjectTabData(tabId) {
             const storageEl = document.getElementById(`pd-storage-${tabId}`);
             if (nameEl) nameEl.textContent = project.name;
             if (descEl) descEl.textContent = project.description || '';
+            const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicación" style="padding:1px 4px;font-size:var(--fs-xs);">📁</button>';
+            let folderName = '';
             if (storageEl) {
                 // F-1/INV-16: solo el nombre final de la carpeta, escapado.
                 // La ruta absoluta nunca se interpola en innerHTML.
+                // 261215-u5o: like openProjectTab, the folder-change button is
+                // owner-only, so the initial paint carries no button; it is
+                // appended below only once authority is known (INV-11/13).
                 const { storage_path: storagePath } = project || {};
-                const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : '';
-                const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicación" style="padding:1px 4px;font-size:var(--fs-xs);">📁</button>';
+                folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : '';
                 storageEl.innerHTML = folderName
-                    ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}`
-                    : `<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span> ${changeBtn}`;
+                    ? `<span>${escapeHtml(folderName)}</span>`
+                    : `<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span>`;
                 storageEl.classList.remove('u-js-hidden'); storageEl.style.display = '';
             }
 
@@ -304,6 +308,15 @@ export async function loadProjectTabData(tabId) {
             if (btnDelete) btnDelete.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, 'delete') ? '' : 'none';
             const btnForceSyncLoaded = document.getElementById(`pd-btn-force-sync-${tabId}`);
             if (btnForceSyncLoaded) btnForceSyncLoaded.style.display = authorityLoaded ? '' : 'none';
+            // 261215-u5o: fresh-branch parity with openProjectTab — lock and
+            // folder-change are owner affordances, hidden without authority.
+            const btnLockLoaded = document.getElementById(`pd-btn-lock-${tabId}`);
+            if (btnLockLoaded) btnLockLoaded.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, 'lock') ? '' : 'none';
+            if (storageEl && authorityLoaded) {
+                storageEl.innerHTML = folderName
+                    ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}`
+                    : `<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span> ${changeBtn}`;
+            }
 
             filesLoadDir();
             // 22.11-05 (D-06/D-07): Exclusiones/Papelera cargan bajo demanda en
@@ -1624,7 +1637,12 @@ export async function loadMembersSidebar(tabId) {
                 const userId = parseInt(e.currentTarget.dataset.userId, 10);
                 if (!await ConfirmationModal.show('Abandonar este proyecto? Perderás el acceso a sus archivos.')) return;
                 try {
-                    await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: 'DELETE' });
+                    const resp = await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: 'DELETE' });
+                    if (!resp.ok) {
+                        const err = await resp.json().catch(() => ({}));
+                        showToast(err.error || 'Error al abandonar el proyecto', 'error');
+                        return;
+                    }
                     await loadMembersSidebar(activeTabId);
                 } catch (err) { showToast('Error al abandonar proyecto', 'error'); }
             });
@@ -2474,13 +2492,18 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
                 // badge is unconditional (no per-row flag to consult).
                 const autoLabel = ' · <span class="persistent-autosync-on">Auto-sincronización activada</span>';
                 const attrPath = escapeHtml(r.resource_path);
+                // 261215-u5o (INV-11/13): unmark is owner-only backend-side, so
+                // Quitar renders only for the authority (list stays readable).
+                const quitarBtn = authorityPersistent
+                    ? `<button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">Quitar</button>`
+                    : '';
                 return `
                 <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">
                     <div class="member-info">
                         <div class="member-name"><code style="color:var(--accent)">${escapeHtml(r.resource_path)}</code> <span class="persistent-kind${kindClass}">${kindLabel}</span></div>
                         <div class="member-folder">Protegido por ${escapeHtml(r.username)} desde ${new Date(r.created_at).toLocaleDateString('es-ES')}${autoLabel}</div>
                     </div>
-                    <button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">Quitar</button>
+                    ${quitarBtn}
                 </div>
                 `;
             }).join('');
@@ -2513,9 +2536,14 @@ export async function unmarkPersistent(resourcePath) {
     if (!currentProject) return;
     if (!await ConfirmationModal.show('Quitar protección de ' + resourcePath + '?')) return;
     try {
-        await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
+        const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
             method: 'DELETE',
         });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            showToast(err.error || 'Error al quitar la protección', 'error');
+            return;
+        }
         await showPersistentPanel();
         filesLoadDir();
     } catch (e) { showToast('Error al quitar protección', 'error'); }

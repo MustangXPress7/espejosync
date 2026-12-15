@@ -220,9 +220,6 @@ export async function forceNetworkReconnect() {
 
 export async function loadTLSStatus() {
     try {
-        const resp = await apiRaw('/api/network/transport');
-        if (!resp.ok) return;
-        const data = await resp.json();
         const badge = document.getElementById('tls-badge');
         const badgeInline = document.getElementById('tls-badge-inline');
         const regenBtn = document.getElementById('btn-tls-regenerate');

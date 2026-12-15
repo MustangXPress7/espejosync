@@ -12,6 +12,7 @@ import {
     alertsEmptyHtml,
     membershipNoticeHtml,
     memberAddedHtml,
+    expiredParkingAlertHtml,
 } from './alerts-view.js';
 
 describe('alerts-view (bug 3: contador y panel coinciden)', () => {
@@ -96,5 +97,30 @@ describe('memberAddedHtml (24.7-02: notificación de miembro añadido para el pr
         expect(memberAddedHtml('')).toBe('');
         expect(memberAddedHtml(null as unknown as string)).toBe('');
         expect(memberAddedHtml(undefined as unknown as string)).toBe('');
+    });
+});
+
+describe('expiredParkingAlertHtml (261215-u5o: la expiración de parking llega a Alertas)', () => {
+    it('usa la etiqueta canónica de parking y el destino escapado, sin botones', () => {
+        const h = expiredParkingAlertHtml({ state: 'expired', path: 'carpeta/viejo.mov', created_at: '2026-12-15T10:00:00Z' });
+        expect(h).toContain('Retirado por la política de retención sin decisión');
+        expect(h).toContain('carpeta/viejo.mov');
+        expect(h).toContain('data-expired-parking="true"');
+        expect(h).not.toContain('<button');
+    });
+
+    it('escapa HTML en el destino (sin markup crudo)', () => {
+        const h = expiredParkingAlertHtml({ state: 'expired', path: '<script>x</script>', created_at: '' });
+        expect(h).not.toContain('<script>');
+        expect(h).toContain('&lt;script&gt;');
+    });
+
+    it('prioriza target_path sobre path y tolera entradas vacías', () => {
+        const h = expiredParkingAlertHtml({ state: 'expired', target_path: 'destino.mov', path: 'otro.mov', created_at: '' });
+        expect(h).toContain('destino.mov');
+        expect(h).not.toContain('otro.mov');
+        const empty = expiredParkingAlertHtml({});
+        expect(empty).toContain('Retirado por la política de retención sin decisión');
+        expect(empty).not.toContain('<button');
     });
 });

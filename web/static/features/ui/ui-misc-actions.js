@@ -17,7 +17,7 @@ import { extensionRulesControlHtml, createExtensionRulesController } from '../pr
 import { renderEmptyState, renderSkeletonList, formatLastChecked } from '../../ui/render-helpers.js';
 import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
-import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml } from '../sync/alerts-view.js';
+import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml, expiredParkingAlertHtml } from '../sync/alerts-view.js';
 import { bindDialogClose, showProfileModal, closeMobileUserMenu } from './app-modals.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
@@ -650,13 +650,39 @@ export async function loadAlertsPanelPage() {
             }
             return a;
         });
-        list.innerHTML = shownActivities.length
-            ? shownActivities.map(activityAlertHtml).join('')
-            : alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
+        // 261215-u5o (PRODUCT deferred-delivery #4): expired parked rows are
+        // admitted by parking view=alerts but never reach /api/activity, so
+        // the GLOBAL panel merges them (expired only, no actions) above the
+        // activity rows. Best-effort: a parking failure still renders
+        // activity. The badge below keeps its activity-only source.
+        let expiredHtml = '';
+        let expiredCount = 0;
+        if (alertsPanelUserId == null) {
+            try {
+                const parkingResp = await apiRaw('/api/parking?view=alerts');
+                if (parkingResp && parkingResp.ok) {
+                    const parkingData = await parkingResp.json().catch(() => ({}));
+                    const entries = Array.isArray(parkingData)
+                        ? parkingData
+                        : (Array.isArray(parkingData.entries) ? parkingData.entries : []);
+                    const expired = entries.filter(en => en && en.state === 'expired');
+                    expiredCount = expired.length;
+                    expiredHtml = expired.map(expiredParkingAlertHtml).join('');
+                } else {
+                    console.warn('[loadAlertsPanelPage] parking alerts unavailable', parkingResp && parkingResp.status);
+                }
+            } catch (pe) {
+                console.warn('[loadAlertsPanelPage] parking alerts failed', pe);
+            }
+        }
+        const activityHtml = shownActivities.length ? shownActivities.map(activityAlertHtml).join('') : '';
+        list.innerHTML = (expiredHtml + activityHtml)
+            || alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
         const info = document.getElementById('alerts-panel-page-info');
         if (info) {
             info.textContent = alertsPageInfoLabel(shownActivities.length, all.length)
-                + (locallyRead ? ` · ${locallyRead} marcada(s) aquí` : '');
+                + (locallyRead ? ` · ${locallyRead} marcada(s) aquí` : '')
+                + (expiredCount ? ` · ${expiredCount} expirada(s) en la cola del custodio` : '');
         }
         // El contador global sigue siendo /api/activity; refrescarlo aquí
         // mantiene el número y las entradas visibles en sincronía.

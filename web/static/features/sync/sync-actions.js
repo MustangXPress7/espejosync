@@ -953,10 +953,15 @@ export function pollAcceptPullProgress(remoteId, projectName, phase) {
 export async function rejectShare(id) {
     if (!await ConfirmationModal.show('Rechazar esta invitación?')) return;
     try {
-        await apiRaw('/api/network/shares/reject', {
+        const resp = await apiRaw('/api/network/shares/reject', {
             method: 'POST',
             body: JSON.stringify({ share_id: id }),
         });
+        if (!resp.ok) {
+            const err = await resp.json().catch(() => ({}));
+            showToast('Error: ' + (err.error || resp.status), 'error');
+            return;
+        }
         await loadIncomingShares();
     } catch (e) { showToast('Error de conexión', 'error'); }
 }

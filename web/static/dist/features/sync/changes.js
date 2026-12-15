@@ -1399,6 +1399,14 @@ function activityAlertHtml(activity) {
   const cls = a.is_new ? "activity-item activity-item-new" : "activity-item";
   return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}"><div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div><div class="activity-meta">${when}</div></div></div>`;
 }
+function expiredParkingAlertHtml(entry) {
+  const e = entry || {};
+  const label = escapeText(getParkingStateLabel(e) || "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n");
+  const target = e.target_path || e.path || e.name || "";
+  const targetHtml = target ? " " + escapeText(String(target)) : "";
+  const when = escapeText(activityTime(e.created_at));
+  return `<div class="activity-item" data-expired-parking="true"><div class="activity-body"><div class="activity-text">${label}${targetHtml}</div><div class="activity-meta">${when}</div></div></div>`;
+}
 function membershipNoticeHtml(summary) {
   const s = summary || {};
   const count = Number(s.count ?? s.pending_count) || 0;

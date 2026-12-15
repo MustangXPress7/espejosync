@@ -9,6 +9,7 @@
  */
 
 import { escapeText, escapeAttr } from '../../lib/escape.js';
+import { getParkingStateLabel } from './parking-view.js';
 
 /** Etiqueta legible de una acción del log de actividad. */
 export function activityActionLabel(action) {
@@ -66,6 +67,21 @@ export function activityAlertHtml(activity) {
     return `<div class="${cls}" data-activity-id="${escapeAttr(String(a.id || 0))}">`
         + `<div class="activity-body"><div class="activity-text">${actor} ${action}${path}</div>`
         + `<div class="activity-meta">${when}</div></div></div>`;
+}
+
+/**
+ * 261215-u5o (PRODUCT deferred-delivery #4): one expired parked row as an
+ * alert row. Canonical parking state label only (single state renderer),
+ * escaped target when present, no buttons and no decision actions: expiry
+ * is a retention outcome, not a decision the authority can still take.
+ */
+export function expiredParkingAlertHtml(entry) {
+    const e = entry || {};
+    const label = escapeText(getParkingStateLabel(e) || 'Retirado por la política de retención sin decisión');
+    const target = e.target_path || e.path || e.name || '';
+    const targetHtml = target ? ' ' + escapeText(String(target)) : '';
+    const when = escapeText(activityTime(e.created_at));
+    return `<div class="activity-item" data-expired-parking="true"><div class="activity-body"><div class="activity-text">${label}${targetHtml}</div><div class="activity-meta">${when}</div></div></div>`;
 }
 
 // 24.6-02 pure helper: pending-membership notice reusing `activityAlertHtml`

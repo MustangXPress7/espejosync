@@ -441,7 +441,12 @@ export async function forzarSync(remoteId) {
         const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: 'POST' });
         if (resp.ok) {
             const data = await resp.json().catch(() => ({}));
-            showToast(data.message || 'Sincronización iniciada', 'success');
+            const msg = data.message || 'Sincronización iniciada';
+            // 261215-u5o (INV-12): an empty custodian / nothing-to-do pull is
+            // not a success — the pull payload carries count and the honest
+            // empty-custodian message, so downgrade that branch to info.
+            const nothingToDo = data.count === 0 || msg.includes('todavía no tiene archivos');
+            showToast(msg, nothingToDo ? 'info' : 'success');
             try { await loadServerDashboard(); } catch (e) { /* best effort */ }
         } else {
             const err = await resp.json().catch(() => ({}));

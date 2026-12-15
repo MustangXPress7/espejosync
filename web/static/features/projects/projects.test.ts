@@ -171,3 +171,44 @@ describe('snapshots contract (261215-u5o Task 1)', () => {
 		expect(indexHtml).not.toContain('id="snapshots-modal"');
 	});
 });
+
+// 261215-u5o Task 2: honest controls — no dead or misleading affordances.
+describe('honest controls contract (261215-u5o Task 2)', () => {
+	const syncActions = read('web/static/features/sync/sync-actions.js');
+	const sliceFrom = (src: string, anchor: string, len: number) => {
+		const i = src.indexOf(anchor);
+		return i === -1 ? '' : src.slice(i, i + len);
+	};
+
+	it('Quitar solo se pinta para la autoridad y unmarkPersistent honra el error del servidor', () => {
+		expect(dest).toContain('const quitarBtn = authorityPersistent');
+		const unmark = sliceFrom(dest, 'export async function unmarkPersistent', 900);
+		expect(unmark).toContain('if (!resp.ok)');
+		expect(unmark).toContain("err.error || 'Error al quitar la protección'");
+		// Sin recarga silenciosa tras un rechazo: el reload va tras el chequeo.
+		expect(unmark.indexOf('!resp.ok')).toBeLessThan(unmark.indexOf('showPersistentPanel()'));
+	});
+
+	it('la rama fresh de loadProjectTabData no siembra el botón de carpeta ni deja el candado visible sin autoridad', () => {
+		const fresh = sliceFrom(dest, 'export async function loadProjectTabData', 16000);
+		const firstPaint = fresh.indexOf('storageEl.innerHTML');
+		expect(firstPaint).toBeGreaterThan(-1);
+		// El primer pintado NO lleva el botón de cambio de ubicación...
+		expect(fresh.slice(firstPaint, firstPaint + 500)).not.toContain('changeBtn');
+		// ...se añade solo con autoridad conocida, igual que en openProjectTab.
+		expect(fresh).toContain('if (storageEl && authorityLoaded)');
+		expect(fresh).toContain('btnLockLoaded');
+		expect(fresh).toContain("matrixActionAllowed(capsLoaded, 'lock')");
+	});
+
+	it('rejectShare y abandonar proyecto no recargan en silencio tras un rechazo', () => {
+		const reject = sliceFrom(syncActions, 'export async function rejectShare(id)', 700);
+		expect(reject).toContain('if (!resp.ok)');
+		expect(reject.indexOf('!resp.ok')).toBeLessThan(reject.indexOf('loadIncomingShares()'));
+
+		const leave = sliceFrom(dest, 'Abandonar este proyecto?', 900);
+		expect(leave).toContain('if (!resp.ok)');
+		expect(leave).toContain("err.error || 'Error al abandonar el proyecto'");
+		expect(leave.indexOf('!resp.ok')).toBeLessThan(leave.indexOf('loadMembersSidebar(activeTabId)'));
+	});
+});
