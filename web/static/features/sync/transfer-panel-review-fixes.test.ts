@@ -1746,6 +1746,106 @@ describe('IN-02 backup list escapes backend ids interpolated into innerHTML attr
 	});
 });
 
+// SC3 Task 3 (INV-07/08/12): the Copia resend action restores the preserved
+// bytes through the existing restore endpoint and only then pushes them as
+// a NEW change; it shows no success toast of its own before both acks, and
+// a restore refusal surfaces the backend error and never pushes.
+describe('SC3 copia resend: restore ack gates the push as a new change', () => {
+	function buildPanelActions(deps: {
+		confirm: (msg: string) => Promise<boolean>;
+		apiRaw: (url: string, opts?: unknown) => Promise<{ ok: boolean; status?: number; json: () => Promise<Record<string, unknown>> }>;
+		showToast: (msg: string, kind: string) => void;
+		pushRemoteChanges: (id: number) => Promise<void>;
+		loadBackupList: (id: number) => Promise<void>;
+	}) {
+		const tailStart = panelSource.indexOf('let transferActionsStarted');
+		expect(tailStart).toBeGreaterThan(-1);
+		const tail = panelSource.slice(tailStart).replace('export function initTransferActions', 'function initTransferActions');
+		let captured: Map<string, (ev: unknown) => Promise<void>> | null = null;
+		const factory = new Function(
+			'delegateActions', 'ConfirmationModal', 'apiRaw', 'showToast', 'pushRemoteChanges', 'loadBackupList',
+			`${tail}\nreturn initTransferActions;`,
+		);
+		const init = factory(
+			(map: Map<string, (ev: unknown) => Promise<void>>) => { captured = map; },
+			{ show: deps.confirm },
+			deps.apiRaw,
+			deps.showToast,
+			deps.pushRemoteChanges,
+			deps.loadBackupList,
+		) as () => void;
+		init();
+		return captured as unknown as Map<string, (ev: unknown) => Promise<void>>;
+	}
+
+	function resendButton(): HTMLButtonElement {
+		const btn = document.createElement('button');
+		btn.dataset.action = 'transfer-copia-resend';
+		btn.dataset.id = '5';
+		btn.dataset.projectId = '9';
+		btn.dataset.path = 'scene.prproj';
+		document.body.appendChild(btn);
+		return btn;
+	}
+
+	it('confirma nombrando la ruta, restaura y solo tras el ack empuja como cambio nuevo', async () => {
+		document.body.innerHTML = '';
+		const calls: string[] = [];
+		const actions = buildPanelActions({
+			confirm: async (msg: string) => { calls.push(`confirm:${msg}`); return true; },
+			apiRaw: async (url: string, opts?: { body?: string }) => {
+				calls.push(`restore:${url}:${opts?.body ?? ''}`);
+				return { ok: true, json: async () => ({ message: 'backup restored' }) };
+			},
+			showToast: (msg: string, kind: string) => { calls.push(`toast:${kind}:${msg}`); },
+			pushRemoteChanges: async (id: number) => { calls.push(`push:${id}`); },
+			loadBackupList: async (id: number) => { calls.push(`reload:${id}`); },
+		});
+		const handler = actions.get('transfer-copia-resend');
+		expect(handler, 'transfer-copia-resend registered in DOM_ACTIONS map').toBeTruthy();
+		await handler!({ target: resendButton() });
+
+		expect(calls[0]).toContain('confirm:');
+		expect(calls[0]).toContain('scene.prproj');
+		expect(calls[0]).toContain('no se borra');
+		expect(calls[1]).toBe('restore:/api/remote-projects/backups/restore:{"id":5}');
+		expect(calls[2]).toBe('push:9');
+		// No success toast of the resend handler before/between acks (INV-12):
+		// pushRemoteChanges owns the parked-state toast in production.
+		expect(calls.some((c) => c.startsWith('toast:success'))).toBe(false);
+		expect(calls.some((c) => c.startsWith('toast:'))).toBe(false);
+	});
+
+	it('si restore rechaza, muestra el error del backend y NO empuja', async () => {
+		document.body.innerHTML = '';
+		const calls: string[] = [];
+		const actions = buildPanelActions({
+			confirm: async () => true,
+			apiRaw: async () => ({ ok: false, status: 400, json: async () => ({ error: 'no se puede restaurar la copia' }) }),
+			showToast: (msg: string, kind: string) => { calls.push(`toast:${kind}:${msg}`); },
+			pushRemoteChanges: async (id: number) => { calls.push(`push:${id}`); },
+			loadBackupList: async () => { calls.push('reload'); },
+		});
+		await actions.get('transfer-copia-resend')!({ target: resendButton() });
+		expect(calls.some((c) => c.startsWith('push:'))).toBe(false);
+		expect(calls).toContain('toast:error:Error al restaurar: no se puede restaurar la copia');
+	});
+
+	it('sin confirmación del usuario no restaura ni empuja', async () => {
+		document.body.innerHTML = '';
+		const calls: string[] = [];
+		const actions = buildPanelActions({
+			confirm: async () => false,
+			apiRaw: async () => { calls.push('restore'); return { ok: true, json: async () => ({}) }; },
+			showToast: (msg: string, kind: string) => { calls.push(`toast:${kind}:${msg}`); },
+			pushRemoteChanges: async (id: number) => { calls.push(`push:${id}`); },
+			loadBackupList: async () => { calls.push('reload'); },
+		});
+		await actions.get('transfer-copia-resend')!({ target: resendButton() });
+		expect(calls).toEqual([]);
+	});
+});
+
 // 24.15-05 Task 1 (tracer, G-24.15-3b): tick() must persist its conclusion
 // from a recompute AFTER this tick's own /api/activity refresh, never from
 // the pre-refresh cache; an evidence-less idle probe settles idle+neutral.

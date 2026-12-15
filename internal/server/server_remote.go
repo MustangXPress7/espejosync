@@ -280,8 +280,8 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"message":            message,
-		"count":              count,
+		"message":              message,
+		"count":                count,
 		"collaborator_changes": collabChanges,
 	})
 }
@@ -502,7 +502,7 @@ func (s *Server) handleRemoteProjectIncomingDownload(w http.ResponseWriter, r *h
 		return
 	}
 	var req struct {
-		ID       int64  `json:"id"`
+		ID        int64 `json:"id"`
 		ProjectID int64 `json:"project_id"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -787,10 +787,24 @@ func (s *Server) handleRemoteProjectBackups(w http.ResponseWriter, r *http.Reque
 		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
 		return
 	}
+	// SC3 (INV-07/08): a preserved rejected Copia persists as a
+	// decision='cancel' local_backups row. It travels in workspace_copies
+	// (the panel renders it with the resend action) and is EXCLUDED from
+	// backups here so the same Copia is never rendered twice.
+	safetyBackups := make([]db.LocalBackup, 0, len(backups))
+	workspaceCopies := make([]db.LocalBackup, 0)
+	for _, b := range backups {
+		if b.Decision == "cancel" {
+			workspaceCopies = append(workspaceCopies, b)
+		} else {
+			safetyBackups = append(safetyBackups, b)
+		}
+	}
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"project_id":   rp.ID,
-		"project_name": rp.ProjectName,
-		"backups":      backups,
+		"project_id":       rp.ID,
+		"project_name":     rp.ProjectName,
+		"backups":          safetyBackups,
+		"workspace_copies": workspaceCopies,
 	})
 }
 
@@ -823,11 +837,23 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no local folder configured"}`, http.StatusBadRequest)
 		return
 	}
-	restorePath := filepath.Join(projectDir, filepath.FromSlash(backup.OriginalPath))
+	// SC3: pathguard fail-closed — both the stored backup path and the
+	// restore target must resolve under the project root before any byte
+	// is copied (a crafted OriginalPath/RestoreAs must not escape).
+	restoreRel := backup.OriginalPath
 	if req.RestoreAs != "" {
-		restorePath = filepath.Join(projectDir, filepath.FromSlash(req.RestoreAs))
+		restoreRel = req.RestoreAs
 	}
-	backupFilePath := filepath.Join(projectDir, filepath.FromSlash(backup.BackupPath))
+	restorePath, _, err := ResolvePath(projectDir, filepath.ToSlash(restoreRel))
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
+	backupFilePath, _, err := ResolvePath(projectDir, filepath.ToSlash(backup.BackupPath))
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(restorePath), 0o755); err != nil {
 		http.Error(w, `{"error":"failed to create restore directory"}`, http.StatusInternalServerError)
 		return

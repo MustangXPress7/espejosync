@@ -344,23 +344,6 @@ var gateApi = {
   lock: () => api.post("/gate/lock", {})
 };
 
-// web/static/core/actions.js
-var startedMaps = /* @__PURE__ */ new WeakSet();
-function delegateActions(handlers) {
-  if (!handlers || typeof handlers.get !== "function") return;
-  if (startedMaps.has(handlers)) return;
-  startedMaps.add(handlers);
-  const dispatch = (ev) => {
-    const el = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
-    if (!el) return;
-    if (ev.type === "click" && el.matches && el.matches('input[type="checkbox"], input[type="radio"]')) return;
-    const fn = handlers.get(el.dataset.action);
-    if (typeof fn === "function") fn(ev);
-  };
-  document.addEventListener("click", dispatch);
-  document.addEventListener("change", dispatch);
-}
-
 // web/static/lib/escape.js
 function escapeText(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -370,134 +353,6 @@ function escapeAttr(value) {
 }
 function escapeHtml(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-
-// web/static/ui/toast.js
-var ICONS = {
-  success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
-  error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
-  warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
-};
-var TITLES = {
-  success: "\xC9xito",
-  error: "Error",
-  warning: "Advertencia",
-  info: "Informaci\xF3n"
-};
-function showToast(message, type = "info", title = "", duration = 4e3) {
-  const container = document.getElementById("toast-container");
-  if (!container) return;
-  const resolvedType = ICONS[type] ? type : "info";
-  const toast = document.createElement("div");
-  toast.className = `toast toast-${resolvedType}`;
-  if (resolvedType === "error") {
-    toast.setAttribute("role", "alert");
-    toast.setAttribute("aria-live", "assertive");
-  } else {
-    toast.setAttribute("aria-live", "polite");
-  }
-  toast.innerHTML = `
-        <span class="toast-icon" aria-hidden="true">${ICONS[resolvedType]}</span>
-        <div class="toast-content">
-            <div class="toast-title">${escapeText(title || TITLES[resolvedType])}</div>
-            <div class="toast-message">${escapeText(message)}</div>
-        </div>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
-    `;
-  container.appendChild(toast);
-  if (duration > 0) {
-    setTimeout(() => {
-      toast.style.animation = "toast-out 0.3s ease forwards";
-      setTimeout(() => toast.remove(), 300);
-    }, duration);
-  }
-}
-var showSuccess = (message, title = "", duration = 4e3) => showToast(message, "success", title, duration);
-var showError = (message, title = "", duration = 4e3) => showToast(message, "error", title, duration);
-var showWarning = (message, title = "", duration = 4e3) => showToast(message, "warning", title, duration);
-var showInfo = (message, title = "", duration = 4e3) => showToast(message, "info", title, duration);
-function dismissToasts() {
-  const container = document.getElementById("toast-container");
-  if (!container) return;
-  container.querySelectorAll(".toast").forEach((t) => t.remove());
-}
-
-// web/static/ui/render-helpers.js
-function formatBytes(bytes) {
-  if (bytes === 0) return "0 B";
-  const k = 1024, sizes = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-}
-function renderEmptyState(options = {}) {
-  const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
-  let html = '<div class="empty-state">';
-  if (icon) html += `<span class="empty-state-icon">${escapeHtml(icon)}</span>`;
-  html += `<span>${escapeHtml(message)}</span>`;
-  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${escapeHtml(hint)}</span>`;
-  if (action) {
-    const cls = action.variant === "primary" ? "btn btn-primary" : "btn btn-outline";
-    const actionAttr = action.dataAction ? ` data-action="${escapeHtml(action.dataAction)}"` : "";
-    html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${escapeHtml(action.text)}</button></span>`;
-  }
-  html += "</div>";
-  if (colspan) return `<tr><td colspan="${escapeHtml(colspan)}">${html}</td></tr>`;
-  return html;
-}
-function renderSkeletonTable(rows = 5, cols = 4) {
-  let html = "";
-  for (let r = 0; r < rows; r++) {
-    html += '<tr class="skeleton-table-row">';
-    for (let c = 0; c < cols; c++) {
-      html += `<td><div class="skeleton skeleton-text" style="width:${60 + Math.random() * 30}%"></div></td>`;
-    }
-    html += "</tr>";
-  }
-  return html;
-}
-function renderSkeletonCards(count = 3) {
-  let html = "";
-  for (let i = 0; i < count; i++) {
-    html += '<div class="dash-card skeleton-card"><div class="skeleton skeleton-text" style="width:70%;height:1.2rem;margin-bottom:var(--space-3);"></div><div class="skeleton skeleton-text" style="width:90%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-  }
-  return html;
-}
-function renderSkeletonList(items = 5) {
-  let html = "";
-  for (let i = 0; i < items; i++) {
-    html += '<div style="padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border)"><div class="skeleton skeleton-text" style="width:80%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
-  }
-  return html;
-}
-function formatLastChecked(iso) {
-  if (!iso) return "";
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return "";
-  const secs = Math.max(0, Math.floor((Date.now() - t) / 1e3));
-  if (secs < 60) return "hace " + secs + " s";
-  if (secs < 3600) return "hace " + Math.floor(secs / 60) + " min";
-  return "hace " + Math.floor(secs / 3600) + " h";
-}
-var CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
-function formatContactActivity(lastPingAt) {
-  if (!lastPingAt) return { text: "Sin datos", active: false };
-  const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 6e4);
-  if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: "activo ahora", active: true };
-  if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
-  const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
-  return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
-}
-function shortContactDID(did) {
-  const d = did || "";
-  if (d.length <= 28) return d;
-  return d.slice(0, 20) + "\u2026" + d.slice(-6);
-}
-function shortContactURL(url) {
-  const u = url || "";
-  if (u.length <= 28) return u;
-  return u.slice(0, 20) + "\u2026" + u.slice(-6);
 }
 
 // web/static/ui/modal-dropdown.js
@@ -621,38 +476,55 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// web/static/features/shell/app-state.js
-var currentProject = null;
-function setCurrentProject(v) {
-  currentProject = v;
+// web/static/ui/toast.js
+var ICONS = {
+  success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
+  error: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+};
+var TITLES = {
+  success: "\xC9xito",
+  error: "Error",
+  warning: "Advertencia",
+  info: "Informaci\xF3n"
+};
+function showToast(message, type = "info", title = "", duration = 4e3) {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  const resolvedType = ICONS[type] ? type : "info";
+  const toast = document.createElement("div");
+  toast.className = `toast toast-${resolvedType}`;
+  if (resolvedType === "error") {
+    toast.setAttribute("role", "alert");
+    toast.setAttribute("aria-live", "assertive");
+  } else {
+    toast.setAttribute("aria-live", "polite");
+  }
+  toast.innerHTML = `
+        <span class="toast-icon" aria-hidden="true">${ICONS[resolvedType]}</span>
+        <div class="toast-content">
+            <div class="toast-title">${escapeText(title || TITLES[resolvedType])}</div>
+            <div class="toast-message">${escapeText(message)}</div>
+        </div>
+        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
+    `;
+  container.appendChild(toast);
+  if (duration > 0) {
+    setTimeout(() => {
+      toast.style.animation = "toast-out 0.3s ease forwards";
+      setTimeout(() => toast.remove(), 300);
+    }, duration);
+  }
 }
-var filesCurrentPath = "/";
-function setFilesCurrentPath(v) {
-  filesCurrentPath = v;
-}
-var currentUser = null;
-function setCurrentUser(v) {
-  currentUser = v;
-}
-var serverMode = false;
-function setServerModeState(v) {
-  serverMode = v;
-}
-var serverModeKnown = false;
-function setServerModeKnownState(v) {
-  serverModeKnown = v;
-}
-var dashboardProjectsCache = [];
-function setDashboardProjectsCache(v) {
-  dashboardProjectsCache = v;
-}
-var lastContactsCache = [];
-function setLastContactsCache(v) {
-  lastContactsCache = v;
-}
-var lastConnectionsCache = /* @__PURE__ */ new Map();
-function setLastConnectionsCache(v) {
-  lastConnectionsCache = v;
+var showSuccess = (message, title = "", duration = 4e3) => showToast(message, "success", title, duration);
+var showError = (message, title = "", duration = 4e3) => showToast(message, "error", title, duration);
+var showWarning = (message, title = "", duration = 4e3) => showToast(message, "warning", title, duration);
+var showInfo = (message, title = "", duration = 4e3) => showToast(message, "info", title, duration);
+function dismissToasts() {
+  const container = document.getElementById("toast-container");
+  if (!container) return;
+  container.querySelectorAll(".toast").forEach((t) => t.remove());
 }
 
 // web/static/ui/dialogs.js
@@ -833,6 +705,134 @@ var ConfirmationModal = {
     }
   }
 };
+
+// web/static/core/actions.js
+var startedMaps = /* @__PURE__ */ new WeakSet();
+function delegateActions(handlers) {
+  if (!handlers || typeof handlers.get !== "function") return;
+  if (startedMaps.has(handlers)) return;
+  startedMaps.add(handlers);
+  const dispatch = (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest("[data-action]") : null;
+    if (!el) return;
+    if (ev.type === "click" && el.matches && el.matches('input[type="checkbox"], input[type="radio"]')) return;
+    const fn = handlers.get(el.dataset.action);
+    if (typeof fn === "function") fn(ev);
+  };
+  document.addEventListener("click", dispatch);
+  document.addEventListener("change", dispatch);
+}
+
+// web/static/ui/render-helpers.js
+function formatBytes(bytes) {
+  if (bytes === 0) return "0 B";
+  const k = 1024, sizes = ["B", "KB", "MB", "GB", "TB"];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
+}
+function renderEmptyState(options = {}) {
+  const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
+  let html = '<div class="empty-state">';
+  if (icon) html += `<span class="empty-state-icon">${escapeHtml(icon)}</span>`;
+  html += `<span>${escapeHtml(message)}</span>`;
+  if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${escapeHtml(hint)}</span>`;
+  if (action) {
+    const cls = action.variant === "primary" ? "btn btn-primary" : "btn btn-outline";
+    const actionAttr = action.dataAction ? ` data-action="${escapeHtml(action.dataAction)}"` : "";
+    html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${escapeHtml(action.text)}</button></span>`;
+  }
+  html += "</div>";
+  if (colspan) return `<tr><td colspan="${escapeHtml(colspan)}">${html}</td></tr>`;
+  return html;
+}
+function renderSkeletonTable(rows = 5, cols = 4) {
+  let html = "";
+  for (let r = 0; r < rows; r++) {
+    html += '<tr class="skeleton-table-row">';
+    for (let c = 0; c < cols; c++) {
+      html += `<td><div class="skeleton skeleton-text" style="width:${60 + Math.random() * 30}%"></div></td>`;
+    }
+    html += "</tr>";
+  }
+  return html;
+}
+function renderSkeletonCards(count = 3) {
+  let html = "";
+  for (let i = 0; i < count; i++) {
+    html += '<div class="dash-card skeleton-card"><div class="skeleton skeleton-text" style="width:70%;height:1.2rem;margin-bottom:var(--space-3);"></div><div class="skeleton skeleton-text" style="width:90%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
+  }
+  return html;
+}
+function renderSkeletonList(items = 5) {
+  let html = "";
+  for (let i = 0; i < items; i++) {
+    html += '<div style="padding:var(--space-3) var(--space-4);border-bottom:1px solid var(--border)"><div class="skeleton skeleton-text" style="width:80%"></div><div class="skeleton skeleton-text" style="width:50%"></div></div>';
+  }
+  return html;
+}
+function formatLastChecked(iso) {
+  if (!iso) return "";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return "";
+  const secs = Math.max(0, Math.floor((Date.now() - t) / 1e3));
+  if (secs < 60) return "hace " + secs + " s";
+  if (secs < 3600) return "hace " + Math.floor(secs / 60) + " min";
+  return "hace " + Math.floor(secs / 3600) + " h";
+}
+var CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
+function formatContactActivity(lastPingAt) {
+  if (!lastPingAt) return { text: "Sin datos", active: false };
+  const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 6e4);
+  if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: "activo ahora", active: true };
+  if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
+  return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
+}
+function shortContactDID(did) {
+  const d = did || "";
+  if (d.length <= 28) return d;
+  return d.slice(0, 20) + "\u2026" + d.slice(-6);
+}
+function shortContactURL(url) {
+  const u = url || "";
+  if (u.length <= 28) return u;
+  return u.slice(0, 20) + "\u2026" + u.slice(-6);
+}
+
+// web/static/features/shell/app-state.js
+var currentProject = null;
+function setCurrentProject(v) {
+  currentProject = v;
+}
+var filesCurrentPath = "/";
+function setFilesCurrentPath(v) {
+  filesCurrentPath = v;
+}
+var currentUser = null;
+function setCurrentUser(v) {
+  currentUser = v;
+}
+var serverMode = false;
+function setServerModeState(v) {
+  serverMode = v;
+}
+var serverModeKnown = false;
+function setServerModeKnownState(v) {
+  serverModeKnown = v;
+}
+var dashboardProjectsCache = [];
+function setDashboardProjectsCache(v) {
+  dashboardProjectsCache = v;
+}
+var lastContactsCache = [];
+function setLastContactsCache(v) {
+  lastContactsCache = v;
+}
+var lastConnectionsCache = /* @__PURE__ */ new Map();
+function setLastConnectionsCache(v) {
+  lastConnectionsCache = v;
+}
 
 // web/static/core/clipboard.ts
 function copyToClipboard(text) {
@@ -3594,13 +3594,14 @@ function getWorkspaceCopyLabel(entry) {
   if (entry.state === "delivered" || entry.acked === true) return WORKSPACE_COPY_LABELS.sent;
   return WORKSPACE_COPY_LABELS.pending;
 }
-function renderWorkspaceCopiaRow(entry, escapeFn) {
+function renderWorkspaceCopiaRow(entry, escapeFn, projectId) {
   if (!isWorkspaceCopia(entry)) return "";
   const esc = typeof escapeFn === "function" ? escapeFn : escapeHtml;
   const id = esc(String(entry.raw_id ?? entry.id ?? ""));
   const path = esc(String(entry.path ?? entry.original_path ?? ""));
   const label = esc(getWorkspaceCopyLabel(entry));
-  return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-id="${id}" data-path="${path}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
+  const pid = esc(String(projectId ?? entry.project_id ?? ""));
+  return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-action="transfer-copia-resend" data-id="${id}" data-path="${path}" data-project-id="${pid}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
 }
 
 // web/static/core/events.ts
@@ -8903,7 +8904,7 @@ function renderAllUsers() {
             <div class="dash-card-title">${escapeHtml(String(u.username || ""))}</div>
             <div class="dash-card-meta"><span class="badge ${u.confirmed ? "badge-success" : "badge-warning"}">${u.confirmed ? "Activo" : "Pendiente"}</span></div>
             <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
-                <button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">Eliminar</button>
+                ${currentUser && Number(u.id) === Number(currentUser.id) ? "" : `<button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">Eliminar</button>`}
             </div>
         </div>`
   ).join("");
@@ -8938,7 +8939,10 @@ async function deleteUser(id) {
   try {
     const response = await apiRaw(`/api/users/delete?id=${id}`, { method: "DELETE" });
     if (response.ok) await loadUsers();
-    else showToast("Error al eliminar", "error");
+    else {
+      const error = await response.json().catch(() => ({}));
+      showToast(error.error || "Error al eliminar", "error");
+    }
   } catch (e) {
     showToast("Error de conexi\xF3n", "error");
   }
@@ -14985,13 +14989,15 @@ async function loadBackupList(id) {
     if (!resp.ok) return;
     const data = await resp.json();
     const backups = data.backups || [];
+    const workspaceCopies = data.workspace_copies || [];
     const copyLabel = getWorkspaceCopyLabel({ rejected: true });
-    if (countEl) countEl.textContent = backups.length > 0 ? `(${backups.length})` : "";
-    if (!backups.length) {
+    const totalCopies = backups.length + workspaceCopies.length;
+    if (countEl) countEl.textContent = totalCopies > 0 ? `(${totalCopies})` : "";
+    if (!totalCopies) {
       listEl.innerHTML = renderEmptyState({ message: "Sin copias en el espacio de trabajo." });
       return;
     }
-    const workspaceRows = (data.workspace_copies || []).map((c) => renderWorkspaceCopiaRow(c, escapeHtml)).join("");
+    const workspaceRows = workspaceCopies.map((c) => renderWorkspaceCopiaRow(c, escapeHtml, id)).join("");
     listEl.innerHTML = workspaceRows + backups.map((b) => {
       const restoredBadge = b.decision === "restored" ? '<span class="badge-ready">Restaurado</span>' : "";
       const keepBothBadge = b.decision === "keep_both" ? '<span class="badge-conflict">local</span>' : "";
@@ -15128,6 +15134,36 @@ function initTransferActions() {
       const backupId = transferIntDataset(el, "id");
       const projectId = transferIntDataset(el, "projectId");
       if (backupId && projectId) restoreBackup(backupId, projectId);
+    }],
+    // SC3 (INV-07/08/12): resend a preserved Copia as a NEW change. The
+    // preserved bytes are first restored into the workspace through the
+    // existing restore endpoint (pathguard-validated, row kept), and
+    // only on its ack the normal push runs — no success toast of our
+    // own before both acks; pushRemoteChanges owns the parked toast.
+    ["transfer-copia-resend", async (ev) => {
+      const el = transferActionEl(ev);
+      if (!el) return;
+      const backupId = transferIntDataset(el, "id");
+      const projectId = transferIntDataset(el, "projectId");
+      if (!backupId || !projectId) return;
+      const path = el.dataset && el.dataset.path || "";
+      if (!await ConfirmationModal.show(`Reenviar esta copia como cambio nuevo? Se restaurar\xE1 \xAB${path}\xBB en tu espacio de trabajo. Tu versi\xF3n conservada no se borra.`)) return;
+      try {
+        const resp = await apiRaw("/api/remote-projects/backups/restore", {
+          method: "POST",
+          body: JSON.stringify({ id: backupId })
+        });
+        if (!resp.ok) {
+          const err = await resp.json().catch(() => ({}));
+          showToast("Error al restaurar: " + (err.error || resp.status), "error");
+          return;
+        }
+      } catch (e) {
+        showToast("Error de conexi\xF3n: " + e.message, "error");
+        return;
+      }
+      await pushRemoteChanges(projectId);
+      await loadBackupList(projectId);
     }],
     ["transfer-backup-download", (ev) => {
       const el = transferActionEl(ev);

@@ -29,7 +29,7 @@ import { encodeBase64Url } from '../server/server-connections.js';
 import { pendingSharesStore } from '../sync/shares-store.js';
 import { renderPendingSharesInConexiones, renderPendingProjectShares } from '../sync/inbox-parking.js';
 import { removeRemoteProject } from '../sync/sync-actions.js';
-import { serverMode, lastContactsCache, lastConnectionsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
+import { serverMode, currentUser, lastContactsCache, lastConnectionsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
 
 // Transitional bridges to shell-resident loaders (die in P6). The shell
 // answers these CustomEvents synchronously when they are dispatched.
@@ -188,7 +188,7 @@ function renderAllUsers() {
             <div class="dash-card-title">${escapeHtml(String(u.username || ''))}</div>
             <div class="dash-card-meta"><span class="badge ${u.confirmed ? 'badge-success' : 'badge-warning'}">${u.confirmed ? 'Activo' : 'Pendiente'}</span></div>
             <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
-                <button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">Eliminar</button>
+                ${currentUser && Number(u.id) === Number(currentUser.id) ? '' : `<button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">Eliminar</button>`}
             </div>
         </div>`
     ).join('');
@@ -220,7 +220,10 @@ export async function deleteUser(id) {
     try {
         const response = await apiRaw(`/api/users/delete?id=${id}`, { method: 'DELETE' });
         if (response.ok) await loadUsers();
-        else showToast('Error al eliminar', 'error');
+        else {
+            const error = await response.json().catch(() => ({}));
+            showToast(error.error || 'Error al eliminar', 'error');
+        }
     } catch (e) { showToast('Error de conexión', 'error'); }
 }
 

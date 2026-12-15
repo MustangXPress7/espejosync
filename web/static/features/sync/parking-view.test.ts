@@ -345,6 +345,28 @@ describe('vista «Copias» del workspace (D-06 / INV-07 / INV-08)', () => {
         expect(renderWorkspaceCopiaRow({ id: 1, path: 'x', state: 'applied' }, escapeHtml)).toBe('');
         expect(renderWorkspaceCopiaRow(null, escapeHtml)).toBe('');
     });
+
+    it('SC3: el botón de reenvío lleva data-action y data-project-id del proyecto remoto', () => {
+        const row = renderWorkspaceCopiaRow(
+            { raw_id: 5, path: 'scene.prproj', decision: 'cancel' },
+            escapeHtml,
+            9,
+        );
+        expect(row).toContain('data-action="transfer-copia-resend"');
+        expect(row).toContain('data-project-id="9"');
+        expect(row).toContain('data-id="5"');
+        expect(row).toContain('data-path="scene.prproj"');
+    });
+
+    it('SC3: sin projectId enhebrado, el botón usa entry.project_id y escapa los atributos', () => {
+        const row = renderWorkspaceCopiaRow(
+            { id: 5, path: 'x.prproj', decision: 'cancel', project_id: '9"><script>alert(1)</script>' },
+            escapeHtml,
+        );
+        expect(row).not.toContain('<script>');
+        expect(row).toContain('&lt;script&gt;');
+        expect(row).toContain('data-action="transfer-copia-resend"');
+    });
 });
 
 describe('mapa único de seis estados canónicos (D-23 / INV-12 / D-24.7-05)', () => {

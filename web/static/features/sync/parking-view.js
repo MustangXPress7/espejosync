@@ -392,15 +392,16 @@ export function getWorkspaceCopyLabel(entry) {
  * (T-23.15-05). La copia se rotula «Copia» y se ofrece reenviarla como cambio
  * NUEVO: la copia conservada nunca es lo que viaja de vuelta (D-06).
  */
-export function renderWorkspaceCopiaRow(entry, escapeFn) {
+export function renderWorkspaceCopiaRow(entry, escapeFn, projectId) {
     if (!isWorkspaceCopia(entry)) return '';
     const esc = typeof escapeFn === 'function' ? escapeFn : escapeHtml;
     const id = esc(String(entry.raw_id ?? entry.id ?? ''));
     const path = esc(String(entry.path ?? entry.original_path ?? ''));
     const label = esc(getWorkspaceCopyLabel(entry));
+    const pid = esc(String(projectId ?? entry.project_id ?? ''));
     return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace">`
         + `<td>${path}</td>`
         + `<td><span class="badge badge-secondary">${label}</span></td>`
-        + `<td><button class="btn btn-secondary btn-sm copia-resend-btn" data-id="${id}" data-path="${path}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td>`
+        + `<td><button class="btn btn-secondary btn-sm copia-resend-btn" data-action="transfer-copia-resend" data-id="${id}" data-path="${path}" data-project-id="${pid}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td>`
         + `</tr>`;
 }

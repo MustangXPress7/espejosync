@@ -217,3 +217,43 @@ describe('24.14-04 users handlers — functional (real ev.target, dataset contex
         expect(seen).toEqual([{ remoteUserId: 42, btnId: 'contact-alerts-trigger-3' }]);
     });
 });
+
+describe('SC3 delete-user UI: Eliminar hidden on the caller row, backend errors shown', () => {
+    afterEach(() => {
+        vi.unstubAllGlobals();
+    });
+
+    it('renderAllUsers hides Eliminar on the currentUser row only', async () => {
+        document.body.innerHTML = `
+            <div id="my-users-grid"></div><div id="all-users-grid"></div>`;
+        const [{ loadUsers }, { setCurrentUser }] = await Promise.all([
+            import('./users-contacts.js'),
+            import('../shell/app-state.js'),
+        ]);
+        const userList = [
+            { id: 1, username: 'operator', confirmed: true },
+            { id: 2, username: 'yo', confirmed: true },
+        ];
+        vi.stubGlobal('fetch', vi.fn(async (url: unknown) => ({
+            ok: true,
+            json: async () => (String(url).includes('/api/contacts') ? [] : userList),
+        })));
+
+        try {
+            setCurrentUser({ id: 2 });
+            await loadUsers();
+            let buttons = document.querySelectorAll('#all-users-grid [data-action="user-delete"]');
+            expect(buttons.length).toBe(1);
+            expect((buttons[0] as HTMLElement).dataset.userId).toBe('1');
+
+            // Without a known caller every row keeps its button; the
+            // backend fence (403) still decides (INV-11/13).
+            setCurrentUser(null);
+            await loadUsers();
+            buttons = document.querySelectorAll('#all-users-grid [data-action="user-delete"]');
+            expect(buttons.length).toBe(2);
+        } finally {
+            setCurrentUser(null);
+        }
+    });
+});
