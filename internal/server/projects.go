@@ -1274,6 +1274,35 @@ func (h *ProjectMembersHandler) handleResolveMembership(w http.ResponseWriter, u
 	json.NewEncoder(w).Encode(map[string]interface{}{"status": "revoked", "change_status": "rejected"})
 }
 
+// enqueueRevokeMemberOrder parks the owner's revoke decision as one more
+// hub command in the parking queue (qt5 Task 3a, delete_hosted_copy
+// precedent): the custodian's inbox deliverer executes drainRevokeMember,
+// which marks (gid, member_did) revoked or persists a revoked tombstone.
+// Best-effort like the member_revoked notice: the owner-side revoke has
+// already landed, so an enqueue failure is logged, never fatal here.
+func enqueueRevokeMemberOrder(database *db.Database, projectID int64, memberDID string) {
+	if database == nil || projectID <= 0 || strings.TrimSpace(memberDID) == "" {
+		return
+	}
+	ownerDID := ""
+	if ident, ierr := NewIdentityHandler(database).GetOrCreateIdentity(); ierr == nil && ident != nil {
+		ownerDID = ident.UserID
+	}
+	payload, jerr := json.Marshal(map[string]interface{}{
+		"global_project_id": globalProjectIDFor(database, projectID),
+		"project_id":        projectID,
+		"member_did":        normalizeInviteDID(strings.TrimSpace(memberDID)),
+		"owner_did":         ownerDID,
+	})
+	if jerr != nil {
+		slog.Warn("projects/members: failed to build revoke_member order", "project_id", projectID, "error", jerr)
+		return
+	}
+	if _, err := database.EnqueueChange(projectID, ownerDID, "hub", "owner", "revoke_member", string(payload), database.ParkingExpiry().Format(time.RFC3339)); err != nil {
+		slog.Warn("projects/members: failed to enqueue revoke_member order", "project_id", projectID, "error", err)
+	}
+}
+
 // handleRemoveRemoteMember revokes a remote-synthesized member by DID.
 // Only the project owner may do it. The membership row is marked revoked
 // (kept, so identity-based gates refuse later pushes and a fresh join can
@@ -1310,6 +1339,10 @@ func (h *ProjectMembersHandler) handleRemoveRemoteMember(w http.ResponseWriter, 
 		}
 	}
 	enqueueMemberRevoked(h.Database, projectID, did)
+	// qt5 Task 3a: additionally order the custodian (hub command) to fence
+	// this DID there. The custodian only executes the owner's already-taken
+	// decision; it never decides membership itself (INV-01/02).
+	enqueueRevokeMemberOrder(h.Database, projectID, did)
 	if project, perr := h.Database.GetProjectByID(projectID); perr == nil && project != nil {
 		_ = h.Database.LogActivity(userID, "member_revoked", project.Name, "Colaborador revocado por el propietario")
 	}

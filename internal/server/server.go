@@ -449,6 +449,13 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 			// pathguard; it is not a file push. No hub-side approval is emitted.
 			return drainHostedDelete(database, entry)
 
+		case "revoke_member":
+			// Owner-issued membership fence carried by the queue (qt5
+			// Task 3a). The hub executes drainRevokeMember: it marks
+			// (gid, member_did) revoked or persists a tombstone. It never
+			// decides content or membership itself (INV-01/02).
+			return drainRevokeMember(database, entry)
+
 		default:
 			// Other transition kinds (admin_cmd, force_sync) - treat as delivered
 			// to avoid dead-lettering; deferred kinds are handled by the guard

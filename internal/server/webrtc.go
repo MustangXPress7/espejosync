@@ -73,6 +73,12 @@ func (h *SyncHandler) handleTransportOffer(w http.ResponseWriter, r *http.Reques
 	if !memberOK {
 		memberOK = remoteApprovedMemberForCaller(h.Database, req.ProjectID, userID, r)
 	}
+	// qt5 Task 3b: a revoked DID token is fenced even where the token
+	// branch would otherwise grant membership.
+	if tokProj := GetTokenProject(r); tokProj > 0 && tokProj == req.ProjectID && tokenMemberRevoked(h.Database, req.ProjectID, GetTokenUser(r)) {
+		jsonError(w, http.StatusForbidden, "acceso denegado: la membresía fue revocada")
+		return
+	}
 	if !memberOK && GetTokenProject(r) == req.ProjectID {
 		access := strings.TrimSpace(GetTokenAccess(r))
 		if access == "" || access == "rw" {

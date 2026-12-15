@@ -612,6 +612,14 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, `{"error":"el token solo autoriza este proyecto"}`, http.StatusForbidden)
 			return
 		}
+		// qt5 Task 3b (explicit push fence): a revoked DID is refused before
+		// ANY registration/auto-approve write below (EnsureCollaboratorUser
+		// included). The ReadTokenAuth middleware already fences this route;
+		// this guards handler mounts that reach push without it.
+		if tokenMemberRevoked(h.Database, projectID, GetTokenUser(r)) {
+			http.Error(w, `{"error":"acceso denegado: la membresía fue revocada"}`, http.StatusForbidden)
+			return
+		}
 		if access := GetTokenAccess(r); access != "" && access != "rw" {
 			http.Error(w, `{"error":"este token no autoriza escribir en el proyecto"}`, http.StatusForbidden)
 			return
@@ -1565,7 +1573,13 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	// approval is created (INV-01/10), the token is scoped to this project by
 	// the guard above, and the pair is what the authority issued at host time.
 	var writeUsername, writePassword string
-	if tokenProject > 0 {
+	// qt5 Task 3c: the handed pair is the per-project hosted pair minted for
+	// THIS project's grant (hosted_<gid>, issued at host time to the
+	// project's members), so it belongs to the token caller's own project
+	// principal — never another principal's credentials. It is handed only
+	// to write-capable tokens (rw/unspecified); a read-only token receives
+	// no write pair. Revoked DIDs never reach this point (token fence).
+	if tokenProject > 0 && (strings.TrimSpace(GetTokenAccess(r)) == "" || strings.TrimSpace(GetTokenAccess(r)) == "rw") {
 		// Global-preferring read: the pair was minted global-keyed at accept
 		// time; a local-key-only read emitted an empty pair and the offline
 		// collaborator could never reconcile its stored credentials.
@@ -1575,16 +1589,18 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Serve collaborator pending changes parked in this custodian to the
-	// owner when pulling a hosted project. Access is either the project owner
-	// (Basic Auth / gate cookie) or a VERIFIED authority-signed token for this
-	// exact project. B+C deletes the old HasActiveRemoteProject shortcut: a
-	// remote_projects row was never proof of a grant, only a route. The token
-	// is the grant. Mark delivered rows so they are not re-sent on later pulls.
+	// owner when pulling a hosted project. qt5 Task 3c: ONLY the strict
+	// project owner (isPullProjectOwner) consumes/acks this queue — a
+	// token-scoped non-owner pull still receives the tree and rows addressed
+	// to them, but must never ack the owner's collaborator->owner queue
+	// (the old `|| tokenScoped` annulled the strict owner check). B+C
+	// deletes the old HasActiveRemoteProject shortcut: a remote_projects
+	// row was never proof of a grant, only a route. The token is the grant.
+	// Mark delivered rows so they are not re-sent on later pulls.
 	var collaboratorChanges []map[string]interface{}
 	if hosted {
 		isOwner := isPullProjectOwner(h.Database, project, hosted, userID, r)
-		tokenScoped := GetTokenProject(r) == project.ID
-		if isOwner || tokenScoped {
+		if isOwner {
 			pending, perr := h.Database.GetPendingChanges(project.ID)
 			if perr == nil {
 				for _, pc := range pending {

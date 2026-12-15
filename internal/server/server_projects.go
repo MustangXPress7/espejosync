@@ -998,11 +998,12 @@ func hostedCopyRevoked(database *db.Database, projectID int64) (bool, error) {
 }
 
 // skipRevokedProjectDelivery gates the inbox worker before it hands a parked
-// row to a recipient. Hub commands (delete_hosted_copy) are exempt so the
-// executor still runs, and the revoke notice itself is exempt so it stays
-// parked for the recipient to pull (T-23.18-05: no push, no retry storm).
+// row to a recipient. Hub commands (delete_hosted_copy, revoke_member) are
+// exempt so the executor still runs, and the revoke notice itself is exempt
+// so it stays parked for the recipient to pull (T-23.18-05: no push, no
+// retry storm).
 func skipRevokedProjectDelivery(database *db.Database, entry db.InboxEntry) bool {
-	if entry.Kind == "delete_hosted_copy" || entry.Kind == "hosted_copy_revoked" {
+	if entry.Kind == "delete_hosted_copy" || entry.Kind == "revoke_member" || entry.Kind == "hosted_copy_revoked" {
 		return false
 	}
 	revoked, err := hostedCopyRevoked(database, entry.ProjectID)
@@ -1228,5 +1229,126 @@ func drainHostedDelete(database *db.Database, entry db.InboxEntry) bool {
 	}
 
 	slog.Info("hosted delete: executed", "id", entry.ID, "project_id", projectID)
+	return true
+}
+
+// drainRevokeMember executes a revoke_member command that arrived through
+// the parking queue (qt5 Task 3a, delete_hosted_copy precedent). The command
+// is emitted by the project owner and carried by the hub; the custodian
+// executes it only when the command origin is the project's bound owner DID
+// (fail closed otherwise) and it NEVER decides content or membership — it
+// marks (gid, member_did) revoked, which is the owner's already-taken
+// decision (INV-01/02). When no member row exists yet it persists a revoked
+// tombstone through the existing member upsert primitive, so a later first
+// push cannot auto-register over it. Idempotent: re-draining leaves the row
+// or tombstone revoked.
+func drainRevokeMember(database *db.Database, entry db.InboxEntry) bool {
+	var p struct {
+		GlobalProjectID string `json:"global_project_id"`
+		ProjectID       int64  `json:"project_id"`
+		MemberDID       string `json:"member_did"`
+		OwnerDID        string `json:"owner_did"`
+	}
+	if err := json.Unmarshal([]byte(entry.Payload), &p); err != nil {
+		slog.Warn("revoke member: bad payload", "id", entry.ID, "error", err)
+		return false
+	}
+	// Owner->hub contract (WR-03 mirror): a present dest/actor that
+	// contradicts the contract fails closed.
+	if dest := strings.TrimSpace(entry.DestDID); dest != "" && !strings.EqualFold(dest, "hub") {
+		slog.Warn("revoke member: wrong destination", "id", entry.ID, "dest_did", dest)
+		return false
+	}
+	if actor := strings.TrimSpace(entry.Actor); actor != "" && !strings.EqualFold(actor, "owner") {
+		slog.Warn("revoke member: wrong actor", "id", entry.ID, "actor", actor)
+		return false
+	}
+	memberDID := normalizeInviteDID(strings.TrimSpace(p.MemberDID))
+	if memberDID == "" || !db.IsDIDShape(memberDID) {
+		slog.Warn("revoke member: missing or invalid member_did", "id", entry.ID)
+		return false
+	}
+
+	// Resolve the custodian-local project by stable global identity first;
+	// the payload/entry local id is only a fallback.
+	candidateID := p.ProjectID
+	if candidateID <= 0 {
+		candidateID = entry.ProjectID
+	}
+	gid := strings.TrimSpace(p.GlobalProjectID)
+	if gid == "" && candidateID > 0 {
+		gid = globalProjectIDFor(database, candidateID)
+	}
+	projectID := int64(0)
+	if gid != "" {
+		if rp, rerr := database.GetRemoteProjectByGlobalID(gid); rerr == nil && rp != nil && rp.ProjectID > 0 {
+			projectID = rp.ProjectID
+		} else {
+			var localID int64
+			if lerr := database.QueryRow(`SELECT id FROM projects WHERE global_id = ?`, gid).Scan(&localID); lerr == nil && localID > 0 {
+				projectID = localID
+			}
+		}
+	}
+	if projectID <= 0 {
+		projectID = candidateID
+	}
+	if projectID <= 0 {
+		slog.Warn("revoke member: cannot resolve custodian project", "id", entry.ID, "global_project_id", gid)
+		return false
+	}
+
+	// Owner-origin fence: the command must originate from the DID bound as
+	// this project's owner (global binding preferred, local-key fallback,
+	// same overlay as isPullProjectOwner). Missing on either side fails
+	// closed — a forged or stale order never fences a member.
+	boundOwnerDID := ""
+	if gid != "" {
+		if v, verr := database.GetHostedProjectOwnerDIDGlobal(gid); verr == nil && strings.TrimSpace(v) != "" {
+			boundOwnerDID = v
+		}
+	}
+	if strings.TrimSpace(boundOwnerDID) == "" {
+		if v, verr := database.GetHostedProjectOwnerDID(projectID); verr == nil {
+			boundOwnerDID = v
+		}
+	}
+	originOwnerDID := strings.TrimSpace(p.OwnerDID)
+	if originOwnerDID == "" {
+		originOwnerDID = strings.TrimSpace(entry.OriginDID)
+	}
+	if strings.TrimSpace(boundOwnerDID) == "" || strings.TrimSpace(originOwnerDID) == "" ||
+		!strings.EqualFold(normalizeInviteDID(originOwnerDID), normalizeInviteDID(boundOwnerDID)) {
+		slog.Warn("revoke member: owner origin mismatch", "id", entry.ID, "project_id", projectID, "global_project_id", gid)
+		return false
+	}
+
+	// Mark revoked, or persist a tombstone when the DID has no row yet.
+	if m, merr := database.GetRemoteProjectMember(projectID, memberDID); merr == nil && m != nil {
+		if strings.EqualFold(strings.TrimSpace(m.Role), "owner") {
+			slog.Warn("revoke member: refusing to revoke the project owner row", "id", entry.ID, "project_id", projectID)
+			return false
+		}
+		if strings.EqualFold(strings.TrimSpace(m.Status), "revoked") {
+			slog.Info("revoke member: already revoked", "id", entry.ID, "project_id", projectID, "member_did", memberDID)
+			return true
+		}
+		matched, rerr := database.RevokeRemoteProjectMember(projectID, memberDID)
+		if rerr != nil || !matched {
+			// Normalized-DID lookup matched above; fall back to the direct
+			// status update so a stored DID variant cannot slip the fence.
+			if uerr := database.UpdateRemoteProjectMemberStatus(projectID, m.DID, "revoked"); uerr != nil {
+				slog.Warn("revoke member: failed to mark revoked", "id", entry.ID, "project_id", projectID, "error", uerr)
+				return false
+			}
+		}
+		slog.Info("revoke member: executed", "id", entry.ID, "project_id", projectID, "member_did", memberDID)
+		return true
+	}
+	if err := database.AddRemoteProjectMember(projectID, nil, memberDID, "collaborator", "revoked"); err != nil {
+		slog.Warn("revoke member: failed to persist tombstone", "id", entry.ID, "project_id", projectID, "error", err)
+		return false
+	}
+	slog.Info("revoke member: tombstone persisted", "id", entry.ID, "project_id", projectID, "member_did", memberDID)
 	return true
 }

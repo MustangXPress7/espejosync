@@ -64,6 +64,17 @@ func ReadTokenAuth(database *db.Database, fallback func(http.Handler) http.Handl
 				reject()
 				return
 			}
+			// qt5 Task 3b: a DID the owner revoked (custodian membership row
+			// revoked, incl. tombstones drained from the hub revoke_member
+			// order) is fenced here, before any handler can register or
+			// auto-approve it. An unknown DID with no custodian row keeps
+			// the existing flow: the aud-bound token is the authority
+			// grant and the first push registers the member.
+			if tokenMemberRevoked(database, payload.ProjectID, payload.Audience) {
+				slog.Warn("sync/token-auth: denial", "principal", "token", "check", "member_revoked", "path", r.URL.Path, "project_id", payload.ProjectID)
+				http.Error(w, `{"error":"acceso denegado: la membresía fue revocada"}`, http.StatusForbidden)
+				return
+			}
 			ctx := context.WithValue(r.Context(), TokenProjectKey, payload.ProjectID)
 			ctx = context.WithValue(ctx, TokenUserKey, payload.Audience)
 			ctx = context.WithValue(ctx, TokenAccessKey, payload.Access)
@@ -120,6 +131,25 @@ func readTokenFromRequest(r *http.Request) string {
 		}
 	}
 	return strings.TrimSpace(r.URL.Query().Get("invite_token"))
+}
+
+// tokenMemberRevoked reports whether the custodian membership row for
+// (projectID, did) is revoked — including a revoked tombstone persisted by
+// drainRevokeMember for a DID that never registered here. The DID is the
+// verified token audience (payload.Audience) or, in handlers, the context
+// equivalent (GetTokenUser). Unknown DIDs (no row) return false: the
+// aud-bound token remains the authority grant and first-push registration
+// keeps working (qt5 Task 3b).
+func tokenMemberRevoked(database *db.Database, projectID int64, did string) bool {
+	if database == nil || projectID <= 0 {
+		return false
+	}
+	did = normalizeInviteDID(strings.TrimSpace(did))
+	if did == "" || !db.IsDIDShape(did) {
+		return false
+	}
+	m, err := database.GetRemoteProjectMember(projectID, did)
+	return err == nil && m != nil && strings.EqualFold(strings.TrimSpace(m.Status), "revoked")
 }
 
 // GetTokenProject returns the project id granted by a verified read token,
