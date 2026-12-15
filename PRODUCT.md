@@ -164,7 +164,7 @@ draft ──▶ parked ──▶ approved ──▶ applied
 
 - `parked`: el custodio lo guardó y lo puso en la cola de la autoridad.
 
-- `approved`: la autoridad aprobó el cambio; espera aplicación al árbol canónico. Es un estado real de cambio, persistido en `parking.state` tras la decisión de la autoridad (24.7-05, D-24.7-05).
+- `approved`: la autoridad aprobó el cambio. Es un estado real de cambio: el backend lo escribe en `parking.state` dentro de la misma transacción que aplica el cambio, así que nunca queda fijado de forma observable entre `parked` y `applied` (24.7-05, D-24.7-05).
 
 - `applied`: está en el árbol canónico del custodio.
 
@@ -174,16 +174,22 @@ draft ──▶ parked ──▶ approved ──▶ applied
 
 
 
-`approved` es ahora un **estado real de cambio** (fase intermedia observable
-entre `parked` y `applied`), no solo una fase lógica de `apply`. El backend lo
-persiste en `parking.state` tras decidir `approve` y antes de aplicar al árbol
-canónico, de modo que la UI puede mostrarlo honestamente (24.7-05, D-24.7-05).
-No requiere migración de BD: `state` es TEXT y ya aceptaba cualquier valor.
+`approved` es un **estado real de cambio** en el código, pero **transitorio**:
+el backend lo escribe en `parking.state` (24.7-05, D-24.7-05) dentro de la
+misma transacción que después aplica el cambio al árbol canónico
+(`SetParkingStateApproved` + `ApproveAppliedChange` en un solo `WithTx`). Como
+la transacción confirma ambos pasos a la vez, `approved` nunca es observable
+fijado entre `parked` y `applied`: ningún lector puede ver un cambio «aprobado
+pero aún no aplicado» descansando en la cola. Lo que la UI puede mostrar
+honestamente durante la aplicación es el calificador transitorio «en
+aplicación» derivado del ack real (D-02), no un estado canónico. No requirió
+migración de BD: `state` es TEXT y ya aceptaba cualquier valor.
 
 
 
 `applied` ≠ `approved_by_custodian` (INV-02): `approved` es un estado de cambio
-de la columna `parking.state`, mientras que `approved_by_custodian` no existe.
+escrito transitoriamente en la columna `parking.state` durante la aplicación
+(nunca observable fijado), mientras que `approved_by_custodian` no existe.
 `applied` no es «aprobado por el colaborador», `parked` no es "enviado". Ningún
 cambio persiste sin una decisión real de la autoridad.
 
@@ -193,7 +199,9 @@ Estados honestos: `parked` no es "enviado"; `approved` es "aprobado, pendiente
 de aplicar"; `applied` no es "aprobado por el colaborador". La UI y los toasts
 usan estos nombres, no sinónimos. Durante la aplicación se puede mostrar el
 calificador transitorio «en aplicación» derivado del ack real (D-02); **no es
-un estado canónico**.
+un estado canónico**. Tampoco `approved` es un estado observable: se escribe y
+se aplica en la misma transacción, así que no hay pausa visible entre la
+decisión y la aplicación.
 
 
 
@@ -375,7 +383,9 @@ honestos.
 
 No entra: pass-through, cuotas, modos, múltiples custodios, túneles extra,
 
-plugins, sentenciador, settings por feature. Ver `docs/internal/DELETE.md`.
+plugins, el sentenciador como modelo de permisos (la matriz de decisión como
+autoridad de acciones; no el panel de Cambios vigente, que sí existe en la
+beta), settings por feature. Ver `docs/internal/DELETE.md`.
 
 
 

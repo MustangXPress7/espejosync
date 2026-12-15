@@ -99,9 +99,10 @@ describe('escapeHtml (render boundary)', () => {
 });
 
 // 261215-u5o (Task 2F): loadTLSStatus gated the whole TLS badge on
-// GET /api/network/transport, which the beta network surface retires (410),
-// so the badge never painted. The dead call is gone; the CA cert logic
-// (/api/cert/ca) stays.
+// GET /api/network/transport — a route retired from the contract
+// (routes_contract_test.go) with no dedicated handler: a GET falls through
+// the /api/network/ subtree into handleStatus, whose payload never fed the
+// badge. The dead call is gone; the CA cert logic (/api/cert/ca) stays.
 describe('network-polling loadTLSStatus (261215-u5o: sin llamada muerta al transporte retirado)', () => {
     const src = readFileSync(resolve(process.cwd(), 'web/static/features/network/network-polling.js'), 'utf8');
 

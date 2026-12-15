@@ -8,7 +8,7 @@ Pensado para flujos de vídeo y medios (archivos de decenas de GB), pero funcion
 
 **Lectura 24/7. Escritura con árbitro.**
 
-> Estado: **beta 0.1.0**. La interfaz y los mensajes están en español.
+> Estado: **beta 0.2.0**. La interfaz y los mensajes están en español.
 
 ## Modelo en 30 segundos
 
@@ -28,7 +28,7 @@ Estados de un cambio: `draft → parked → applied`, con `rejected` y `expired`
 
 ## Plataformas
 
-| Plataforma | Estado en beta 0.1.0 |
+| Plataforma | Estado en beta 0.2.0 |
 |---|---|
 | Windows (amd64) | Soportada (binario con bandeja del sistema) |
 | Linux (amd64/arm64) | Build disponible (bandeja) |
@@ -97,7 +97,7 @@ Arranca en `http://localhost:9091/` con datos de prueba (`./data-test/`, `./espe
 
 - **LAN**: soportada en beta. El servidor escucha en `0.0.0.0`; revisa el firewall del sistema.
 - **Tailcat**: camino remoto recomendado en beta (WireGuard embebido, sin cuenta ni abrir puertos).
-- **Cloudflare Tunnel / FRP / UPnP**: opciones avanzadas/post-beta según el caso.
+- **Cloudflare Tunnel / FRP / UPnP**: retirados de la superficie beta (sus rutas responden `410`); el código y los binarios siguen embebidos en el ejecutable, pendientes de poda posterior. En beta el camino remoto es Tailcat y el local, LAN.
 
 ## Seguridad
 

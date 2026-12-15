@@ -42,7 +42,8 @@ custodio, que los **parka** hasta que la autoridad decide.
 
 El dominio son archivos de vídeo de decenas de GB (hasta ~35 GB). Eso condiciona
 
-el transporte (chunked reanudable, Range, WebRTC) y el almacenamiento.
+el transporte (chunked reanudable y Range; WebRTC presente en código pero no
+seleccionado por defecto) y el almacenamiento.
 
 ## Stack
 
@@ -56,9 +57,9 @@ el transporte (chunked reanudable, Range, WebRTC) y el almacenamiento.
 
 | Frontend | HTML/CSS/JS vanilla, ES modules, esbuild, Vitest; `app.js` legacy en retirada |
 
-| Sync | Manifiestos SHA-256, delta `upload`/`delete`/`move`, chunked reanudable, WebRTC (Pion) |
+| Sync | Manifiestos SHA-256, delta `upload`/`delete`/`move`, chunked reanudable; WebRTC (Pion): código presente y ruta `/api/transport/offer` registrada, pero ningún camino de producción lo selecciona (transporte por defecto: chunks HTTP) |
 
-| Red | LAN (multicast/broadcast/HTTP scan), Tailcat (WireGuard embebido), cloudflared, FRP/FRPS |
+| Red | LAN (multicast/broadcast/HTTP scan), Tailcat (WireGuard embebido); cloudflared/FRP/FRPS embebidos pero retirados de la superficie beta (410; poda pendiente, ver `docs/internal/DELETE.md`) |
 
 | Build | `go build -o espejosync.exe .`; `npm run build` para el frontend |
 
@@ -108,7 +109,8 @@ Un cambio sigue `draft → parked → applied`, con `rejected` y
 
 el colaborador". No cambies esos nombres ni sus significados. `approved` es un
 
-estado real de cambio persistido en `parking.state` (PRODUCT.md:151,167-181);
+estado real de cambio escrito transitoriamente en `parking.state` dentro de la
+transacción que aplica (nunca observable fijado; PRODUCT.md:151,167-181);
 
 `remote_project_members.status` es un estado de miembro, separado.
 
@@ -350,7 +352,9 @@ cambiar el modelo, se cambia `PRODUCT.md` en el mismo PR, con una razón.
 
    `rejected`, `expired`). No lo confundas con `pending`/`accepted` legacy.
 
-   `approved` es estado de cambio real en `parking.state`; el estado de miembro
+   `approved` es estado de cambio real en `parking.state`, pero transitorio
+   (se escribe y se aplica en la misma transacción; no observable fijado); el
+   estado de miembro
 
    (`remote_project_members.status`) es distinto y no se confunde con él.
 

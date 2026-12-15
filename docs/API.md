@@ -258,11 +258,11 @@ Auth: gate. Solo el owner (o admin).
 
 
 
-### GET `/api/projects/snapshots?id=1`
+### GET `/api/projects/snapshots?project_id=1`
 
 Auth: gate. Solo el owner (o admin).
 
-Lista snapshots: `[{"name": "...", "files": N, "bytes": M, "created": "2026-08-23T12:34:56Z"}]`.
+Lista snapshots: `{"snapshots": [{"name": "...", "files": N, "bytes": M, "created": "2026-08-23T12:34:56Z"}]}`.
 
 
 
@@ -617,49 +617,13 @@ Devuelve:
 
 
 
-### GET `/api/invites/pending`
+### `/api/invites/*` — retirado en la beta
 
-Auth: gate.
-
-
-
-Lista invitaciones recibidas por el operador logueado (no target_collab_).
-
-
-
-### POST `/api/invites/accept`
-
-Auth: gate.
-
-
-
-```json
-
-{ "invite_id": 1 }
-
-```
-
-
-
-Añade al operador como miembro del proyecto referenciado por el invite.
-
-
-
-### POST `/api/invites/reject`
-
-Auth: gate.
-
-
-
-```json
-
-{ "invite_id": 1 }
-
-```
-
-
-
-Marca el invite como `used=1` para que no vuelva a salir.
+Las rutas de invitaciones heredadas (`GET /api/invites/pending`,
+`POST /api/invites/accept`, `POST /api/invites/reject`) **no están registradas**
+en `routes.go`: el contrato de rutas las lista como retiradas y el mux responde
+`404`. Las invitaciones vigentes en la beta son los shares de red
+(`/api/network/shares`) y las invitaciones de proyecto (`/api/projects/invites`).
 
 
 
@@ -917,7 +881,8 @@ Auth: gate. Solo owner.
 
 > Este flujo es para los uploads por la UI de archivos (`/api/files?action=upload`).
 
-> Para los pushes entre instancias se usa `/api/sync/review` y `/api/sync/decide`.
+> Para los pushes entre instancias se usa `/api/sync/decide` (`/api/sync/review`
+> está retirado: no está registrado).
 
 
 
@@ -935,7 +900,9 @@ Auth: gate.
 
 
 
-Lista `persistent_resources` del proyecto.
+Lista `persistent_resources` del proyecto. Alcance: owner, usuario con rol
+admin o miembro del proyecto; cualquier otro usuario autenticado recibe `403`
+y un proyecto inexistente, `404`.
 
 
 
@@ -1159,9 +1126,8 @@ nuevos del owner y notificar al usuario.
 
 - `last_ping_at`: `null` si el owner nunca ha hecho ping (no hay cambios
 
-  registrados desde el inicio). Se actualiza cuando el owner aplica cambios
-
-  (`/api/sync/review`), decide cambios (`/api/sync/decide`) o fuerza
+  registrados desde el inicio). Se actualiza cuando el owner decide cambios
+  (`/api/sync/decide`) o fuerza
 
   sincronización (`/api/sync/force-push`).
 
@@ -1413,6 +1379,45 @@ Auth: gate.
 
 
 
+## Parking
+
+
+
+Vista normalizada de las colas que esperan decisión o entrega (pending,
+inbox, bridge, incoming). Auth: gate en todas las rutas.
+
+
+
+### GET `/api/parking`
+
+
+
+Lista las entradas de la cola. Con `?view=alerts` la lista admite también las
+filas `expired` (retiradas por la política de retención sin decisión); la vista
+global de Alertas las muestra sin acciones sobre la actividad. Respuesta:
+`{"entries": [...]}`.
+
+
+
+### POST `/api/parking/cancel`
+
+
+
+Body `{"id": "...", "source": "..."}`. Cancela un envío en tránsito; la
+autorización es por propiedad del proyecto (operador para las filas globales).
+
+
+
+### POST `/api/parking/ack-fulfilled`
+
+
+
+Limpieza de las filas ya entregadas en «Pendientes».
+
+
+
+---
+
 ## Usuarios (admin)
 
 
@@ -1572,6 +1577,16 @@ Idempotente por estado (segunda llamada → 409).
 
 
 ## Red
+
+
+
+> **Superficie beta**: el camino de red en la beta es LAN (local) + Tailcat
+> (remoto). Los túneles alternativos (Cloudflare, FRP/FRPS, relay, UPnP y
+> afines) están retirados de la superficie beta: el middleware
+> `betaNetworkSurface` responde `410` antes de llegar al handler, aunque el
+> código y los binarios embebidos se conservan (poda posterior; ver
+> `docs/internal/DELETE.md`). Las cuotas de proyecto están igualmente
+> retiradas: `/api/projects/quota` responde `410` ante cualquier método.
 
 
 
@@ -2160,23 +2175,23 @@ Requiere membresía `rw` en el proyecto. Tras el answer la conexión vive
 
 independiente del HTTP (watchdog de 10 min; se cierra al cerrar el canal).
 
+> Estado en la beta: la ruta sigue registrada y el código WebRTC se conserva,
+> pero ningún camino de producción selecciona WebRTC — el transporte por
+> defecto es chunked HTTP. Descripciones anteriores que afirmaban «los pushes
+> grandes intentan WebRTC primero» ya no aplican a la beta.
+
 Protocolo del DataChannel `espejosync`: ver `internal/P2P-TRANSPORT.md`.
 
 
 
-### GET `/api/network/transport`
+### `/api/network/transport` — retirado de la superficie beta
 
-Auth: gate. Modo de transporte para archivos grandes de ESTA instancia:
-
-`{"mode":"auto"}` (default) o `{"mode":"http"}`. En `auto` los pushes grandes
-
-intentan WebRTC primero y caen a chunks HTTP si el handshake falla.
-
-
-
-### PUT `/api/network/transport`
-
-Auth: gate. Body `{"mode":"auto"}` o `{"mode":"http"}` (otro valor → 400).
+Ni `GET` ni `PUT /api/network/transport` están registrados en `routes.go` ni
+tienen handler dedicado (el contrato de rutas los lista como retirados): un
+`GET` cae en `handleStatus` vía el subtree `/api/network/` y ningún consumidor
+de la UI los llama. No usar. El transporte de archivos grandes en la beta es
+chunked HTTP; WebRTC no se selecciona por defecto (ver
+`POST /api/transport/offer`).
 
 
 
@@ -2212,21 +2227,12 @@ inválido → 400. Respuesta `{"message": "...", "restart_required": true}`.
 
 
 
-### GET `/api/sync/review`
+### `/api/sync/review` — retirado en la beta
 
-Auth: gate. Solo owner.
-
-
-
-```json
-
-{ "project_id": 1, "change_ids": [1, 2], "hours": 24 }
-
-```
-
-
-
-Aplica los cambios con snapshot + auto-revert deadline.
+Esta ruta **no está registrada** en `routes.go` (el contrato de rutas la lista
+como retirada; el mux responde `404`). La decisión de cambios vigente es
+`POST /api/sync/decide` (abajo), con `GET /api/sync/preview` para la vista
+previa; en el camino de colaborador, `/api/remote-projects/incoming/decide`.
 
 
 
