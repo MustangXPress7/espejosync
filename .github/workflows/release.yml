@@ -516,7 +516,7 @@ jobs:
           assets = []
           sums_lines = []
           for path in sorted(glob.glob(prefix + "*")):
-              if path.endswith(".sha256") or path.endswith(".tar.gz"):
+              if path.endswith((".sha256", ".tar.gz", ".dmg", ".AppImage")):
                   continue
               name = os.path.basename(path)
               stem = name[len(prefix):]
@@ -530,8 +530,24 @@ jobs:
               assets.append({"os": osname, "arch": arch, "url": url, "sha256": d})
               sums_lines.append(f"{d}  {name}")
 
+          # Hard guard (24.16-01, Pitfall 1): the manifest must name exactly
+          # the 5 raw updater payloads. A .dmg/.AppImage slipping in here
+          # would make Apply replace the running binary with a package.
+          if len(assets) != 5:
+              raise SystemExit(
+                  f"manifest must contain exactly 5 raw payloads "
+                  f"(windows/amd64, linux/amd64, linux/arm64, darwin/amd64, darwin/arm64), "
+                  f"got {len(assets)}"
+              )
+
           # Packages are for humans: checksummed, but never in the manifest.
           for path in sorted(glob.glob(prefix + "*.tar.gz")):
+              name = os.path.basename(path)
+              sums_lines.append(f"{digest(path)}  {name}")
+
+          # .dmg packages are for humans too (24.16): checksummed in
+          # SHA256SUMS, never in the manifest. (.AppImage loop: plan 04.)
+          for path in sorted(glob.glob(prefix + "*.dmg")):
               name = os.path.basename(path)
               sums_lines.append(f"{digest(path)}  {name}")
 
@@ -569,7 +585,7 @@ jobs:
 
           by_key = {(a["os"], a["arch"]): a for a in manifest["assets"]}
           for path in sorted(glob.glob(prefix + "*")):
-              if path.endswith(".sha256") or path.endswith(".tar.gz"):
+              if path.endswith((".sha256", ".tar.gz", ".dmg", ".AppImage")):
                   continue
               name = os.path.basename(path)
               stem = name[len(prefix):]
@@ -592,6 +608,30 @@ jobs:
 
           print("All SHA-256 hashes verified against manifest.")
           PY
+
+      - name: Write cask bump block to job summary
+        shell: bash
+        env:
+          VERSION_TAG: ${{ needs.meta.outputs.version_tag }}
+        run: |
+          set -euo pipefail
+          cd dist
+          version_tag="${VERSION_TAG}"
+          numeric="${version_tag#beta-}"
+          arm_sha="$(awk '{print $1}' "espejosync-${version_tag}-darwin-arm64.dmg.sha256")"
+          intel_sha="$(awk '{print $1}' "espejosync-${version_tag}-darwin-amd64.dmg.sha256")"
+          {
+            echo "## Cask espejosync — valores para el bump (plan 02)"
+            echo ""
+            echo '```ruby'
+            echo "version \"${numeric}\""
+            echo "sha256 arm:   \"${arm_sha}\","
+            echo "       intel: \"${intel_sha}\""
+            echo '```'
+            echo ""
+            echo "Fuente: espejosync-${version_tag}-darwin-arm64.dmg / -amd64.dmg de este run (pega tal cual en Casks/espejosync.rb, sin recalcular)."
+          } >> "${GITHUB_STEP_SUMMARY}"
+          cat "${GITHUB_STEP_SUMMARY}"
 
       - name: Cross-check build-time .sha256 files
         shell: bash
@@ -616,14 +656,16 @@ jobs:
 
           ## Descargas
           - **Windows (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe`, doble clic.
-          - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.tar.gz`, extrae y ejecuta `./espejosync`.
+          - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.dmg`, arrastra `EspejoSync.app` a Aplicaciones y haz doble clic.
+          - **macOS (Homebrew, canal principal):** `brew install --cask mustangxpress7/tap/espejosync`
           - **Linux (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-*.tar.gz`, extrae y ejecuta `./espejosync` (requiere GTK3/AppIndicator3).
 
           Los binarios sin extensión (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
 
           ## Notas
           - Beta privada: el repositorio permanece privado.
-          - macOS sin firma/notarizar: si Gatekeeper bloquea el binario, `xattr -d com.apple.quarantine espejosync`.
+          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho → Abrir la primera vez; es la limitación conocida, no un fallo. El `.tar.gz` de macOS queda como formato avanzado/de servidor.
+          - En esta build empaquetada no uses «Buscar actualizaciones» del tray: en Mac las actualizaciones llegan con `brew upgrade --cask espejosync` (advertencia temporal hasta que el actualizador detecte el paquete).
           - Android queda fuera de esta release (ver `24-ANDROID-GATE.md`).
           - Verifica las descargas con `SHA256SUMS` o con el campo `sha256` de `manifest.json`.
           EOF
