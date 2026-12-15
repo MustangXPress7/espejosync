@@ -3073,18 +3073,13 @@ function parseRulesResponse(data) {
 function buildRulesBody(rules) {
   return { rules: parseRulesResponse(rules) };
 }
-function escapeHtml2(value) {
-  const div = document.createElement("div");
-  div.textContent = String(value ?? "");
-  return div.innerHTML;
-}
 function extensionRulesControlHtml(rules = {}) {
   const entries = parseRulesResponse(rules);
   const rows = Object.keys(entries).sort().map((ext) => `
-        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
-            <code>${escapeHtml2(ext)}</code>
-            <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[entries[ext]])}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
+        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
+            <code>${escapeHtml(ext)}</code>
+            <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[entries[ext]])}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
         </li>`).join("");
   return `<div class="net-status-block" id="app-extension-rules-block">
     <div class="net-status-row"><span class="net-status-label">Reglas por extensi\xF3n (aplicaci\xF3n)</span></div>
@@ -3107,10 +3102,10 @@ function createExtensionRulesController({ root, api: api2, onSaved, onError, ini
     if (!list) return;
     const entries = Object.keys(confirmed).sort();
     list.innerHTML = entries.length ? entries.map((ext) => `
-                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml2(ext)}">
-                    <code>${escapeHtml2(ext)}</code>
-                    <span class="text-secondary">${escapeHtml2(APP_RULE_LABELS[confirmed[ext]])}</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml2(ext)}" title="Quitar regla de ${escapeHtml2(ext)}">Quitar</button>
+                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
+                    <code>${escapeHtml(ext)}</code>
+                    <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[confirmed[ext]])}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
                 </li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
   }
   async function save(next) {
@@ -5540,14 +5535,14 @@ function isCancellableCollabStage(entry) {
   if (source === "bridge_queues" && direction === "to_authority") return true;
   return false;
 }
-function parkingCancelButtonHtml(entry, escapeHtml4) {
+function parkingCancelButtonHtml(entry, escapeHtml3) {
   if (!entry || !isCancellableCollabStage(entry)) return "";
   const id = entry.raw_id ?? entry.id ?? "";
   const numericId = Number(id);
   if (!Number.isFinite(numericId) || numericId <= 0) return "";
-  const source = escapeHtml4(String(entry.source));
+  const source = escapeHtml3(String(entry.source));
   const stage = entry.source === "server_pending" ? "server_pending" : "bridge_queues";
-  const stageAttr = escapeHtml4(stage);
+  const stageAttr = escapeHtml3(stage);
   return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="Cancelar env\xEDo en etapa ${stage}">Cancelar</button>`;
 }
 function isCancellableParkingEntry(source, state) {

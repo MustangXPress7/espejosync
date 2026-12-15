@@ -7,6 +7,8 @@
  * lista al último estado durable y muestra el error en español.
  */
 
+import { escapeHtml } from '../../lib/escape.js';
+
 export const EXTENSION_RULES_ENDPOINT = '/api/settings/extension-rules';
 // 23.19-10 (owner): only two meaningful destinations for an extension — it is
 // either a persistent resource or a normal project file. "include"/"exclude"
@@ -41,12 +43,6 @@ export function parseRulesResponse(data) {
 
 export function buildRulesBody(rules) {
     return { rules: parseRulesResponse(rules) };
-}
-
-function escapeHtml(value) {
-    const div = document.createElement('div');
-    div.textContent = String(value ?? '');
-    return div.innerHTML;
 }
 
 export function extensionRulesControlHtml(rules = {}) {
