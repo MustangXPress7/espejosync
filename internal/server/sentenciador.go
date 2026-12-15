@@ -125,8 +125,24 @@ func (h *SyncHandler) handleDecisionMatrix(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// The panel opens by stable project identity whenever the caller knows
+	// it: global_project_id resolves the LOCAL scope on this node (the
+	// project row for owners, the remote row for collaborators), so two
+	// projects whose local integers collide across nodes can never open
+	// each other's queue. Absent, the legacy numeric path applies.
+	globalProjectID := strings.TrimSpace(r.URL.Query().Get("global_project_id"))
+
 	// Verify user has access to this project
 	if role == "owner" {
+		if globalProjectID != "" {
+			var resolved int64
+			if qerr := h.Database.QueryRow(`SELECT id FROM projects WHERE global_id = ?`, globalProjectID).Scan(&resolved); qerr == nil {
+				projectID = resolved
+			} else {
+				http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+				return
+			}
+		}
 		project, err := h.Database.GetProjectByID(projectID)
 		if err != nil {
 			http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
@@ -144,14 +160,23 @@ func (h *SyncHandler) handleDecisionMatrix(w http.ResponseWriter, r *http.Reques
 		// can never pass here (G-22.12-1-1). joiner_did and the client-sent
 		// role are identity correlation only, never access proof
 		// (T-22.12-06-01).
-		entitled, err := h.Database.HasActiveRemoteProject(projectID)
-		if err != nil {
-			http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
-			return
-		}
-		if !entitled {
-			http.Error(w, `{"error":"not a project member"}`, http.StatusForbidden)
-			return
+		if globalProjectID != "" {
+			rp, rerr := h.Database.GetRemoteProjectByGlobalID(globalProjectID)
+			if rerr != nil || rp == nil || rp.RevokedAt != nil {
+				http.Error(w, `{"error":"not a project member"}`, http.StatusForbidden)
+				return
+			}
+			projectID = rp.ProjectID
+		} else {
+			entitled, err := h.Database.HasActiveRemoteProject(projectID)
+			if err != nil {
+				http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
+				return
+			}
+			if !entitled {
+				http.Error(w, `{"error":"not a project member"}`, http.StatusForbidden)
+				return
+			}
 		}
 	}
 
@@ -163,7 +188,7 @@ func (h *SyncHandler) handleDecisionMatrix(w http.ResponseWriter, r *http.Reques
 		requesterUserID = requesterIdentity.Username
 	}
 
-	matrix, err := h.Database.GetDecisionMatrix(projectID, userID, role)
+	matrix, err := h.Database.GetDecisionMatrix(projectID, userID, role, globalProjectID)
 	if err != nil {
 		slog.Error("decision matrix query failed", "project_id", projectID, "role", role, "user_id", userID, "error", err)
 		_ = h.Database.LogActivity(userID, "decision_matrix_failed", strconv.FormatInt(projectID, 10), "No se pudo cargar la matriz de decisión")

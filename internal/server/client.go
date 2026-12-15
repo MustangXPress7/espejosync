@@ -164,7 +164,7 @@ func (c *SyncClient) endPull(rpID int64) {
 // (INV-05/06/18).
 func IsDeferredInboxKind(kind string) bool {
 	switch kind {
-	case "contact_request", "project_invite", "hosted_copy_revoked", "member_added":
+	case "contact_request", "project_invite", "hosted_copy_revoked", "member_added", "member_revoked":
 		return true
 	default:
 		return false
@@ -196,6 +196,15 @@ func (c *SyncClient) ImportDeferredInboxEntries(entries []db.InboxEntry) int {
 		// list. Everywhere else (subject node, foreign node) it is dropped.
 		if e.Kind == "member_added" {
 			c.materializeMemberAddedMembership(e)
+			continue
+		}
+		// member_revoked is directed at the revoked collaborator (the
+		// subject). On the subject's own node it revokes that node's remote
+		// project row, so the project visibly disappears there; anywhere
+		// else (owner node, custodian, another collaborator) it is dropped,
+		// never parked as an inbox row. Never counted as imported.
+		if e.Kind == "member_revoked" {
+			c.applyMemberRevoked(e)
 			continue
 		}
 		var signed struct {
@@ -328,6 +337,53 @@ func (c *SyncClient) materializeMemberAddedMembership(e db.InboxEntry) bool {
 		return false
 	}
 	slog.Info("sync: member_added materialized as project membership", "id", e.ID, "project_id", projectID, "member_did", subjectDID)
+	return true
+}
+
+// applyMemberRevoked folds a member_revoked notice into this node's remote
+// project row, but ONLY when this node is the revoked subject: the importer
+// identity must equal the payload's member DID and the remote row must
+// resolve by the payload's stable global_project_id (never the numeric id
+// that collides across nodes). Revoking the row makes HasActiveRemoteProject
+// false here, which is the gate the collaborator's own panels read. Any
+// mismatch is a silent no-op. Returns true when a row was revoked.
+func (c *SyncClient) applyMemberRevoked(e db.InboxEntry) bool {
+	if c == nil || c.Database == nil {
+		return false
+	}
+	var payload struct {
+		MemberDID       string `json:"member_did"`
+		GlobalProjectID string `json:"global_project_id"`
+		ProjectID       int64  `json:"project_id"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &payload)
+	subjectDID := strings.TrimSpace(payload.MemberDID)
+	if subjectDID == "" {
+		subjectDID = strings.TrimSpace(e.OriginDID)
+	}
+	if subjectDID == "" || !db.IsDIDShape(normalizeInviteDID(subjectDID)) {
+		return false
+	}
+	localDID := ""
+	if did, err := c.Database.GetSetting("identity_user_id"); err == nil {
+		localDID = strings.TrimSpace(did)
+	}
+	if localDID == "" || !strings.EqualFold(normalizeInviteDID(subjectDID), normalizeInviteDID(localDID)) {
+		return false
+	}
+	gid := strings.TrimSpace(payload.GlobalProjectID)
+	if gid == "" {
+		return false // legacy notice without stable identity: fail closed
+	}
+	rp, err := c.Database.GetRemoteProjectByGlobalID(gid)
+	if err != nil || rp == nil {
+		return false
+	}
+	if err := c.Database.RevokeRemoteProject(int64(rp.ID)); err != nil {
+		slog.Warn("sync: member_revoked remote revoke failed", "id", e.ID, "error", err)
+		return false
+	}
+	slog.Info("sync: member_revoked revoked remote project on subject node", "id", e.ID, "remote_id", rp.ID, "member_did", subjectDID)
 	return true
 }
 

@@ -242,6 +242,11 @@ export async function previewChange(rawId) {
 // Current project context
 let currentProjectId = null;
 let currentRole = null;
+// Stable global identity of the open project (local projects carry
+// global_id, remote rows global_project_id). The matrix is requested by
+// this identity whenever known: local numeric ids collide across nodes,
+// so a panel opened by integer alone can show another project's queue.
+let currentGlobalProjectId = null;
 
 // Virtual crown row uses change_id = -1 to distinguish from real changes
 const VIRTUAL_CROWN_CHANGE_ID = -1;
@@ -317,9 +322,24 @@ function stopIncomingWatch() {
 }
 
 // Initialize
-export async function initChanges(projectId, role) {
+export async function initChanges(projectId, role, globalProjectId) {
+	// Every open starts from a blank panel for the NEW project: drop the
+	// previous project's matrix, capabilities, selection, detail and
+	// subscriptions before loading, so a slow/failed load can never paint
+	// the last project's changes (or a stale rejected row) under this one.
+	eventSubs.forEach(sub => { if (sub && typeof sub.unsubscribe === 'function') sub.unsubscribe(); });
+	eventSubs.length = 0;
+	stopIncomingWatch();
+	matrix.set(null);
+	capabilities.set(null);
+	error.set(null);
+	activeFilter.set('all');
+	selectedChanges.set(new Set());
+	selectedChange.set(null);
+	rwCollaborators.set([]);
 	currentProjectId = projectId;
 	currentRole = role;
+	currentGlobalProjectId = globalProjectId ? String(globalProjectId) : null;
 	// 22.11-05 (D-05): fresh open starts without the crown row; only the
 	// project-tab button (requestCrownTransfer) opts in.
 	crownOnDemand = false;
@@ -329,7 +349,7 @@ export async function initChanges(projectId, role) {
 	// es miembro rw de su proyecto y el guard por access colapsa).
 	// G-22.12-3-11: pass the received projectId/role straight through so
 	// loadMatrix never depends on the module-global currentProjectId/currentRole.
-	await loadMatrix(projectId, role);
+	await loadMatrix(projectId, role, currentGlobalProjectId);
 	if (role === 'owner') {
 		await loadRwCollaborators(projectId);
 	}
@@ -352,17 +372,17 @@ export async function initChanges(projectId, role) {
 	// Listen for sync events. Las suscripciones se guardan en eventSubs para
 	// cancelarlas en destroy() (22.8-04 Task 1).
 	eventSubs.push(events.on(EventType.SYNC_INCOMING_CHANGES, async () => {
-		await loadMatrix(currentProjectId, currentRole);
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		await render();
 	}));
 	eventSubs.push(events.on(EventType.SYNC_COMPLETE, async () => {
-		await loadMatrix(currentProjectId, currentRole);
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		await render();
 	}));
 	eventSubs.push(events.on(EventType.PROJECT_OWNERSHIP_TRANSFERRED, async () => {
 		// The bus is the only reload trigger after a crown transfer (D9).
 		rwCollaborators.set([]);
-		await loadMatrix(currentProjectId, currentRole);
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		await loadRwCollaborators(currentProjectId);
 		render();
 	}));
@@ -465,7 +485,7 @@ function openChangesFromDetail(detail) {
 	}
 	modal.classList.add('active');
 	trapFocus(modal);
-	initChanges(projectId, role).catch((err) => {
+	initChanges(projectId, role, detail && detail.globalProjectId).catch((err) => {
 		console.error('changes panel open failed:', err);
 		emitToast('error', 'Error: Panel de Cambios no disponible');
 	});
@@ -495,7 +515,7 @@ if (typeof document !== 'undefined') {
 		const detail = (ev && ev.detail) || {};
 		const projectId = Number(detail.projectId);
 		if (!Number.isFinite(projectId) || projectId <= 0) return;
-		initChanges(projectId, detail.role === 'owner' ? 'owner' : 'collaborator').catch(() => {});
+		initChanges(projectId, detail.role === 'owner' ? 'owner' : 'collaborator', detail.globalProjectId).catch(() => {});
 	});
 }
 
@@ -1034,14 +1054,14 @@ function renderChangeDetailsHtml(change) {
 		</div>`;
 }
 
-async function loadMatrix(projectId, role) {
+async function loadMatrix(projectId, role, globalProjectId) {
 	if (!projectId || !role) return;
 	
 	isLoading.set(true);
 	error.set(null);
 	
 	try {
-		const data = await syncApi.decisionMatrix(projectId, role);
+		const data = await syncApi.decisionMatrix(projectId, role, globalProjectId || undefined);
 		matrix.set(data);
 		capabilities.set({
 			...(data && data.capabilities ? data.capabilities : {}),
@@ -1250,7 +1270,7 @@ export async function executeAction(change, action) {
 		const hasCanonicalState = Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, returnedState);
 		const stateText = hasCanonicalState ? statusLabel({ status: returnedState }) : '';
 		emitToast('success', stateText ? `Cambio registrado: ${stateText}` : 'Cambio registrado por el custodio');
-		await loadMatrix(currentProjectId, currentRole);
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		// F-UAT-20 (owner UAT 2026-10-13): a resolved action only repainted
 		// the matrix — dashboard pills, remote cards and the explorer kept
 		// stale data until the user clicked Dashboard by hand. Refresh the
@@ -1401,7 +1421,7 @@ export function formatFileSize(bytes) {
 // 22.12-04 (D-20): ya no hay panel derecho que vaciar — el modal es de un
 // solo panel y destroy() solo resetea la matriz y sus signals.
 export function destroy() {
-	eventSubs.forEach(sub => sub.unsubscribe());
+	eventSubs.forEach(sub => { if (sub && typeof sub.unsubscribe === 'function') sub.unsubscribe(); });
 	eventSubs.length = 0;
 	matrix.set(null);
 	capabilities.set(null);
@@ -1416,6 +1436,7 @@ export function destroy() {
 	selectedChange.set(null);
 	currentProjectId = null;
 	currentRole = null;
+	currentGlobalProjectId = null;
 	// 22.11-05 (D-05): drop the on-demand opt-in with the rest of the state.
 	crownOnDemand = false;
 	stopIncomingWatch();

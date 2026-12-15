@@ -252,8 +252,8 @@ export const syncApi = {
 	forcePush: (projectId: number) => api.post('/sync/force-push', { project_id: projectId }),
 	pushToServer: (data: any) => api.post('/sync/push-to-server', data),
 	
-	decisionMatrix: (projectId: number, role: 'owner' | 'collaborator') => 
-		api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}`),
+	decisionMatrix: (projectId: number, role: 'owner' | 'collaborator', globalProjectId?: string) =>
+		api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}${globalProjectId ? `&global_project_id=${encodeURIComponent(globalProjectId)}` : ''}`),
 	
 	upload: {
 		init: (data: any) => api.post('/sync/upload/init', data),

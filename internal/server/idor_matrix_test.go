@@ -157,7 +157,7 @@ func TestIDORMatrix(t *testing.T) {
 			if !own {
 				role = "collaborator"
 			}
-			_, err := srv.database.GetDecisionMatrix(p.ID, id.user.ID, role)
+			_, err := srv.database.GetDecisionMatrix(p.ID, id.user.ID, role, "")
 			// backend computes it; we assert no panic; scope below via HTTP.
 			_ = err
 

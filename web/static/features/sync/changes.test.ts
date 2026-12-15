@@ -87,7 +87,7 @@ Object.defineProperty(globalThis, 'document', {
 });
 
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
-import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions, rejectionReasonLabel } from './changes.js';
+import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions, rejectionReasonLabel, getMatrix } from './changes.js';
 
 const incomingChange = {
 	change_id: 42,
@@ -275,10 +275,32 @@ describe('composite selection key (G-22.12-3-1)', () => {
 describe('loadMatrix parameterization (G-22.12-3-11)', () => {
 	it('initSentenciador passes projectId/role straight through to loadMatrix — project A then B each open their own matrix', async () => {
 		await initSentenciador(1, 'owner');
-		expect(mocks.apiGet).toHaveBeenLastCalledWith(1, 'owner');
+		expect(mocks.apiGet).toHaveBeenLastCalledWith(1, 'owner', undefined);
 
-		await initSentenciador(2, 'collaborator');
-		expect(mocks.apiGet).toHaveBeenLastCalledWith(2, 'collaborator');
+		await initSentenciador(2, 'collaborator', 'gid-b');
+		expect(mocks.apiGet).toHaveBeenLastCalledWith(2, 'collaborator', 'gid-b');
+	});
+
+	// Owner UAT: rejecting a change in project A, then opening the panel as
+	// collaborator in project B, painted A's stale rejected row. Every open
+	// now clears the previous matrix/selection first, so while B loads (or
+	// if B fails) nothing of A is on screen.
+	it('reopening for another project clears the previous matrix before loading', async () => {
+		mocks.apiGet.mockResolvedValueOnce({
+			project_id: 1, role: 'owner', user_id: 'owner',
+			changes: [{ ...pendingChange, status: 'rejected', allowed_actions: [] }],
+			capabilities: {},
+		});
+		await initSentenciador(1, 'owner');
+		expect(getMatrix()()).not.toBeNull();
+
+		let resolveB: (v: any) => void = () => {};
+		mocks.apiGet.mockImplementationOnce(() => new Promise((res) => { resolveB = res; }));
+		const opening = initSentenciador(1, 'collaborator', 'gid-b');
+		expect(getMatrix()()).toBeNull();
+		resolveB({ project_id: 1, role: 'collaborator', user_id: 'yo', changes: [], capabilities: {} });
+		await opening;
+		expect(getMatrix()()?.changes).toEqual([]);
 	});
 });
 

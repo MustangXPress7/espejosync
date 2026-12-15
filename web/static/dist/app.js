@@ -237,7 +237,7 @@ var syncApi = {
   decide: (projectId, data) => api.post("/sync/decide", { project_id: projectId, ...data }),
   forcePush: (projectId) => api.post("/sync/force-push", { project_id: projectId }),
   pushToServer: (data) => api.post("/sync/push-to-server", data),
-  decisionMatrix: (projectId, role) => api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}`),
+  decisionMatrix: (projectId, role, globalProjectId) => api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}${globalProjectId ? `&global_project_id=${encodeURIComponent(globalProjectId)}` : ""}`),
   upload: {
     init: (data) => api.post("/sync/upload/init", data),
     chunk: (data) => api.post("/sync/upload/chunk", data),
@@ -10082,10 +10082,11 @@ function loadServerDashboard2() {
 function renderConnectionBlocks2(remoteProjects) {
   document.dispatchEvent(new CustomEvent("espejo:render-connection-blocks", { detail: { remoteProjects: remoteProjects || [] } }));
 }
-function dispatchOpenChanges(projectId, explicitRole) {
+function dispatchOpenChanges(projectId, explicitRole, globalProjectId) {
   const project = currentProject && currentProject.id === projectId ? currentProject : null;
   const role = explicitRole || (isOwnedByMe(project) ? "owner" : "collaborator");
-  document.dispatchEvent(new CustomEvent("espejo:open-changes", { detail: { projectId, role } }));
+  const gid = globalProjectId || project && project.global_id || void 0;
+  document.dispatchEvent(new CustomEvent("espejo:open-changes", { detail: { projectId, role, globalProjectId: gid } }));
 }
 function dispatchCrownTransfer(projectId) {
   if (!currentProject || currentProject.id !== projectId) return;
@@ -10299,7 +10300,7 @@ async function openRemoteChangesModal(remoteId) {
       showToast("Proyecto remoto no encontrado", "error");
       return;
     }
-    dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? "owner" : "collaborator");
+    dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? "owner" : "collaborator", rp.global_project_id || void 0);
   } catch (e) {
     showToast("Error al abrir la revisi\xF3n", "error");
   }
@@ -11145,7 +11146,10 @@ async function loadMembersSidebar2(tabId) {
           originChip = `<div class="member-origin">De invitaci\xF3n${when ? ` \xB7 usada ${when}` : ""}</div>`;
         }
         let actionHtml = "";
-        if (authorityMembers && !isOwnerRow && !isCurrentUser && !m.remote && m.user_id > 0) {
+        if (authorityMembers && !isOwnerRow && !isCurrentUser && m.remote && m.did) {
+          actionHtml = `
+                        <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="0" data-did="${escapeHtml(m.did)}" data-user-name="${displayName}">Revocar</button>`;
+        } else if (authorityMembers && !isOwnerRow && !isCurrentUser && !m.remote && m.user_id > 0) {
           actionHtml = `
                         <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="Enviar los cambios no persistentes de este proyecto a ${displayName} para su revisi\xF3n">Enviar</button>
                         <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="${m.user_id}" data-user-name="${displayName}">Revocar</button>`;
@@ -11265,7 +11269,7 @@ async function loadMembersSidebar2(tabId) {
       link.addEventListener("click", (e) => {
         e.preventDefault();
         try {
-          dispatchOpenChanges(project.id);
+          dispatchOpenChanges(project.id, void 0, project.global_id || void 0);
         } catch (err) {
         }
       });
@@ -11274,7 +11278,8 @@ async function loadMembersSidebar2(tabId) {
       btn.addEventListener("click", (e) => {
         const userId = parseInt(e.currentTarget.dataset.userId, 10);
         const userName = e.currentTarget.dataset.userName;
-        revokeTarget = { userId, userName, projectId: project.id };
+        const did = e.currentTarget.dataset.did || "";
+        revokeTarget = { userId, did, userName, projectId: project.id };
         const nameEl = document.getElementById("revoke-member-name");
         if (nameEl) nameEl.textContent = userName;
         document.getElementById("revoke-cleanup-pending").checked = false;
@@ -11392,7 +11397,7 @@ async function confirmRevokeMember() {
   try {
     const params = new URLSearchParams({
       project_id: target.projectId,
-      user_id: target.userId,
+      ...target.did ? { did: target.did } : { user_id: target.userId },
       cleanup_pending: cleanupPending,
       cleanup_incoming: cleanupIncoming,
       cleanup_exclusions: cleanupExclusions,

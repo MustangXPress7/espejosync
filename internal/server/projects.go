@@ -1274,6 +1274,48 @@ func (h *ProjectMembersHandler) handleResolveMembership(w http.ResponseWriter, u
 	json.NewEncoder(w).Encode(map[string]interface{}{"status": "revoked", "change_status": "rejected"})
 }
 
+// handleRemoveRemoteMember revokes a remote-synthesized member by DID.
+// Only the project owner may do it. The membership row is marked revoked
+// (kept, so identity-based gates refuse later pushes and a fresh join can
+// re-approve), a linked local membership is removed when the contact maps
+// to one, and a member_revoked notice is parked for the subject.
+func (h *ProjectMembersHandler) handleRemoveRemoteMember(w http.ResponseWriter, r *http.Request, projectID, userID int64, didParam string) {
+	if !h.Database.IsProjectOwner(projectID, userID) {
+		http.Error(w, `{"error":"only the owner can remove other members"}`, http.StatusForbidden)
+		return
+	}
+	did := normalizeInviteDID(didParam)
+	if !db.IsDIDShape(did) {
+		http.Error(w, `{"error":"invalid did"}`, http.StatusBadRequest)
+		return
+	}
+	if existing, gerr := h.Database.GetRemoteProjectMember(projectID, did); gerr == nil && existing != nil && strings.EqualFold(strings.TrimSpace(existing.Role), "owner") {
+		http.Error(w, `{"error":"cannot remove the owner"}`, http.StatusForbidden)
+		return
+	}
+	matched, err := h.Database.RevokeRemoteProjectMember(projectID, did)
+	if err != nil {
+		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
+		return
+	}
+	if !matched {
+		http.Error(w, `{"error":"member not found"}`, http.StatusNotFound)
+		return
+	}
+	// Defensive: if the contact maps to a local user that also holds a
+	// local membership, revoke that too so no gate keeps accepting them.
+	if contact, cerr := h.Database.GetContactByDID(userID, did); cerr == nil && contact != nil && contact.RemoteUserID > 0 {
+		if rerr := h.Database.RemoveProjectMember(projectID, contact.RemoteUserID, &db.RevokeCleanupOptions{}); rerr != nil {
+			slog.Warn("projects/members: linked local membership revoke failed", "project_id", projectID, "error", rerr)
+		}
+	}
+	enqueueMemberRevoked(h.Database, projectID, did)
+	if project, perr := h.Database.GetProjectByID(projectID); perr == nil && project != nil {
+		_ = h.Database.LogActivity(userID, "member_revoked", project.Name, "Colaborador revocado por el propietario")
+	}
+	json.NewEncoder(w).Encode(map[string]string{"message": "member removed"})
+}
+
 func (h *ProjectMembersHandler) handleRemove(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserID(r)
 
@@ -1281,6 +1323,18 @@ func (h *ProjectMembersHandler) handleRemove(w http.ResponseWriter, r *http.Requ
 	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
 	if err != nil {
 		http.Error(w, `{"error":"invalid project_id"}`, http.StatusBadRequest)
+		return
+	}
+
+	// Remote-synthesized members (hosted/direct collaborators materialized
+	// from member_added notices) have no local user_id: their identity here
+	// is the DID. The owner revokes them by DID: the remote membership row
+	// is marked revoked on THIS node (which gates this node's push/pull
+	// acceptance and hides the row from the member list), any linked local
+	// membership is removed, and a member_revoked notice is parked for the
+	// subject's pull. Owner-only, exactly like the numeric path below.
+	if didParam := strings.TrimSpace(r.URL.Query().Get("did")); didParam != "" {
+		h.handleRemoveRemoteMember(w, r, projectID, userID, didParam)
 		return
 	}
 

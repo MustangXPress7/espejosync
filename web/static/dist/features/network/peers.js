@@ -185,7 +185,7 @@ var syncApi = {
   decide: (projectId, data) => api.post("/sync/decide", { project_id: projectId, ...data }),
   forcePush: (projectId) => api.post("/sync/force-push", { project_id: projectId }),
   pushToServer: (data) => api.post("/sync/push-to-server", data),
-  decisionMatrix: (projectId, role) => api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}`),
+  decisionMatrix: (projectId, role, globalProjectId) => api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}${globalProjectId ? `&global_project_id=${encodeURIComponent(globalProjectId)}` : ""}`),
   upload: {
     init: (data) => api.post("/sync/upload/init", data),
     chunk: (data) => api.post("/sync/upload/chunk", data),

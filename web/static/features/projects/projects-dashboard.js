@@ -91,10 +91,14 @@ function renderConnectionBlocks(remoteProjects) {
 // Cross-bundle bridge to changes.js (24.14-03 Task 2): the role derivation
 // is the one openChangesModal used (explicit role wins; otherwise the
 // current project ownership verdict), carried in the event detail.
-export function dispatchOpenChanges(projectId, explicitRole) {
+export function dispatchOpenChanges(projectId, explicitRole, globalProjectId) {
     const project = (currentProject && currentProject.id === projectId) ? currentProject : null;
     const role = explicitRole || (isOwnedByMe(project) ? 'owner' : 'collaborator');
-    document.dispatchEvent(new CustomEvent('espejo:open-changes', { detail: { projectId, role } }));
+    // The panel opens by stable project identity whenever known (local
+    // global_id / remote global_project_id): numeric ids collide across
+    // nodes and opened the wrong project's queue.
+    const gid = globalProjectId || (project && project.global_id) || undefined;
+    document.dispatchEvent(new CustomEvent('espejo:open-changes', { detail: { projectId, role, globalProjectId: gid } }));
 }
 
 export function dispatchCrownTransfer(projectId) {
@@ -367,7 +371,7 @@ export async function openRemoteChangesModal(remoteId) {
         // collaborator incoming panel — is the deciding surface. Forcing
         // 'collaborator' here sent the owner to a panel whose decide
         // route dead-ends on the folderless own-register row.
-        dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? 'owner' : 'collaborator');
+        dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? 'owner' : 'collaborator', rp.global_project_id || undefined);
     } catch (e) {
         showToast('Error al abrir la revisión', 'error');
     }
@@ -1415,9 +1419,14 @@ export async function loadMembersSidebar(tabId) {
 
                 let actionHtml = '';
                 // Remote-synthesized rows (user_id=0, m.remote) have no local
-                // user to Enviar/Revocar against: render name/role only, never
-                // a button that cannot work (INV-13).
-                if (authorityMembers && !isOwnerRow && !isCurrentUser && !m.remote && m.user_id > 0) {
+                // user to Enviar against, but the owner CAN revoke them by
+                // DID (the backend marks the remote membership revoked and
+                // parks a member_revoked notice for the subject). Render
+                // Revocar only for those rows — never a dead Enviar.
+                if (authorityMembers && !isOwnerRow && !isCurrentUser && m.remote && m.did) {
+                    actionHtml = `
+                        <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="0" data-did="${escapeHtml(m.did)}" data-user-name="${displayName}">Revocar</button>`;
+                } else if (authorityMembers && !isOwnerRow && !isCurrentUser && !m.remote && m.user_id > 0) {
                     // R22-04 force-sync: the owner can push this project's
                     // non-persistent files to a member for review. Enabled
                     // for every non-owner member; the path selection (only
@@ -1579,7 +1588,7 @@ export async function loadMembersSidebar(tabId) {
         container.querySelectorAll('.membership-pending-link').forEach(link => {
             link.addEventListener('click', (e) => {
                 e.preventDefault();
-                try { dispatchOpenChanges(project.id); } catch (err) { /* best effort */ }
+                try { dispatchOpenChanges(project.id, undefined, project.global_id || undefined); } catch (err) { /* best effort */ }
             });
         });
 
@@ -1588,8 +1597,9 @@ export async function loadMembersSidebar(tabId) {
             btn.addEventListener('click', (e) => {
                 const userId = parseInt(e.currentTarget.dataset.userId, 10);
                 const userName = e.currentTarget.dataset.userName;
+                const did = e.currentTarget.dataset.did || '';
                 // Store target info for the confirm handler
-                revokeTarget = { userId, userName, projectId: project.id };
+                revokeTarget = { userId, did, userName, projectId: project.id };
                 // Populate modal with member name
                 const nameEl = document.getElementById('revoke-member-name');
                 if (nameEl) nameEl.textContent = userName;
@@ -1721,7 +1731,7 @@ export async function confirmRevokeMember() {
     try {
         const params = new URLSearchParams({
             project_id: target.projectId,
-            user_id: target.userId,
+            ...(target.did ? { did: target.did } : { user_id: target.userId }),
             cleanup_pending: cleanupPending,
             cleanup_incoming: cleanupIncoming,
             cleanup_exclusions: cleanupExclusions,

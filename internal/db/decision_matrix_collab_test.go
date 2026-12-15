@@ -44,7 +44,7 @@ func TestDecisionMatrixOwnerRejectAndCollaboratorSaveCopy(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ownerRows, err := ownerDB.GetDecisionMatrix(proj.ID, owner.ID, "owner")
+	ownerRows, err := ownerDB.GetDecisionMatrix(proj.ID, owner.ID, "owner", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestDecisionMatrixOwnerRejectAndCollaboratorSaveCopy(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	collabRows, err := collabDB.GetDecisionMatrix(proj.ID, me.ID, "collaborator")
+	collabRows, err := collabDB.GetDecisionMatrix(proj.ID, me.ID, "collaborator", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestDecisionMatrixCollaborator(t *testing.T) {
 	}
 
 	// ---- The collaborator matrix call: must be 200-equivalent ----
-	changes, err := collabDB.GetDecisionMatrix(proj.ID, me.ID, "collaborator")
+	changes, err := collabDB.GetDecisionMatrix(proj.ID, me.ID, "collaborator", "")
 	if err != nil {
 		t.Fatalf("GetDecisionMatrix collaborator: %v", err)
 	}
@@ -268,7 +268,7 @@ func TestDecisionMatrixCollaboratorRevokedDenied(t *testing.T) {
 
 	// Before revocation: the machine-credential row resolves and the incoming
 	// row is visible with its real columns mapped.
-	changes, err := collabDB.GetDecisionMatrix(projectID, me.ID, "collaborator")
+	changes, err := collabDB.GetDecisionMatrix(projectID, me.ID, "collaborator", "")
 	if err != nil {
 		t.Fatalf("GetDecisionMatrix before revoke: %v", err)
 	}
@@ -290,8 +290,70 @@ func TestDecisionMatrixCollaboratorRevokedDenied(t *testing.T) {
 	if entitled {
 		t.Fatal("revoked row must not report entitlement")
 	}
-	if _, err := collabDB.GetDecisionMatrix(projectID, me.ID, "collaborator"); err == nil {
+	if _, err := collabDB.GetDecisionMatrix(projectID, me.ID, "collaborator", ""); err == nil {
 		t.Fatal("revoked share must fail the collaborator matrix loudly, got nil error")
+	}
+}
+
+// Integer-collision regression (owner UAT): this node OWNS project A (local
+// id 1) where a collaborator change was rejected, and COLLABORATES in
+// project B whose owner-side integer is also 1. Opening B's panel as
+// collaborator must never show A's rejected row (it arrived with no actions
+// because rejected rows carry none). The pending section is scoped by the
+// stable global identity, not the colliding integer.
+func TestDecisionMatrixCollaboratorIntegerCollision(t *testing.T) {
+	collabPath := filepath.Join(t.TempDir(), "collab-collision.db")
+	collabDB, err := New(collabPath)
+	if err != nil {
+		t.Fatalf("New collab db: %v", err)
+	}
+	defer collabDB.Close()
+
+	me, err := collabDB.CreateUser("yo", "pass", "admin", 0)
+	if err != nil {
+		t.Fatalf("CreateUser yo: %v", err)
+	}
+	projA, err := collabDB.CreateProject("proyectoA", "", t.TempDir(), me.ID)
+	if err != nil {
+		t.Fatalf("CreateProject A: %v", err)
+	}
+	if err := collabDB.CreatePendingChange(projA.ID, me.ID, "upload", "secreto/rechazado.txt", "secreto/rechazado.txt", ""); err != nil {
+		t.Fatalf("CreatePendingChange A: %v", err)
+	}
+	if _, err := collabDB.conn.Exec(`UPDATE parking SET raw_status = 'rejected' WHERE project_id = ?`, projA.ID); err != nil {
+		t.Fatalf("reject A row: %v", err)
+	}
+
+	// Project B: remote row carrying the SAME integer, distinct global id.
+	gidB := GenerateGlobalProjectID()
+	if err := collabDB.AddRemoteProject("http://ownerb:9091", "proyectoB", projA.ID, t.TempDir(), "rw", "sync_machine_b", "secret", "", 0); err != nil {
+		t.Fatalf("AddRemoteProject B: %v", err)
+	}
+	if _, err := collabDB.conn.Exec(`UPDATE remote_projects SET global_project_id = ? WHERE project_id = ?`, gidB, projA.ID); err != nil {
+		t.Fatalf("set B global id: %v", err)
+	}
+	rpB, err := collabDB.GetRemoteProjectByGlobalID(gidB)
+	if err != nil || rpB == nil {
+		t.Fatalf("resolve B by global id: %v err=%v", rpB, err)
+	}
+	if _, err := collabDB.CreateIncomingChange(int64(rpB.ID), "upload", "clips/ok.mp4", "clips/ok.mp4", 99, 1700000002, "hashb"); err != nil {
+		t.Fatalf("CreateIncomingChange B: %v", err)
+	}
+
+	changes, err := collabDB.GetDecisionMatrix(projA.ID, me.ID, "collaborator", gidB)
+	if err != nil {
+		t.Fatalf("GetDecisionMatrix B by global id: %v", err)
+	}
+	for _, row := range changes {
+		if row.Path == "secreto/rechazado.txt" {
+			t.Fatalf("project A rejected row leaked into project B panel: %+v", changes)
+		}
+	}
+	if len(changes) != 1 || changes[0].Path != "clips/ok.mp4" {
+		t.Fatalf("B panel must show only B's incoming row, got %+v", changes)
+	}
+	if !hasAction(changes[0].AllowedActions, "apply") {
+		t.Fatalf("B incoming row must be actionable, got %v", changes[0].AllowedActions)
 	}
 }
 

@@ -48,7 +48,7 @@ describe('projects domain gate — Task 2 minimum (24.14-03)', () => {
 	it('changes.js receives espejo:open-changes and espejo:crown-transfer on document', () => {
 		expect(changes).toContain("document.addEventListener('espejo:open-changes'");
 		expect(changes).toContain("document.addEventListener('espejo:crown-transfer'");
-		expect(changes).toContain('initChanges(projectId, role)');
+		expect(changes).toContain('initChanges(projectId, role, detail && detail.globalProjectId)');
 		expect(changes).toContain('requestCrownTransfer();');
 	});
 });

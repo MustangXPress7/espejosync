@@ -286,6 +286,41 @@ func enqueueMemberAdded(database *db.Database, projectID int64, memberDID, membe
 	}
 }
 
+// enqueueMemberRevoked parks a member_revoked notice for the revoked
+// collaborator (deferred kind, same queue as member_added). It is served to
+// the subject's pull and, on the subject's own node, revokes its remote
+// project row — the collaborator visibly loses the project. Idempotent per
+// project+DID while parked. The payload carries the stable global_project_id
+// so the subject resolves its remote row by identity, never by the numeric
+// id that collides across nodes.
+func enqueueMemberRevoked(database *db.Database, projectID int64, memberDID string) {
+	if database == nil || projectID <= 0 || strings.TrimSpace(memberDID) == "" {
+		return
+	}
+	memberDID = normalizeInviteDID(strings.TrimSpace(memberDID))
+	var existing string
+	if err := database.QueryRow(
+		`SELECT id FROM parking WHERE project_id = ? AND kind = 'member_revoked' AND origin_did = ? LIMIT 1`,
+		projectID, memberDID,
+	).Scan(&existing); err == nil && existing != "" {
+		return
+	}
+	payload, err := json.Marshal(map[string]interface{}{
+		"project_id":        projectID,
+		"member_did":        memberDID,
+		"global_project_id": globalProjectIDFor(database, projectID),
+		"reason":            "member_revoked",
+	})
+	if err != nil {
+		slog.Warn("member_revoked: failed to marshal payload", "project_id", projectID, "error", err)
+		return
+	}
+	expires := database.ParkingExpiry().Format(time.RFC3339)
+	if _, err := database.EnqueueInboxReceived(projectID, memberDID, "member_revoked", string(payload), expires); err != nil {
+		slog.Warn("member_revoked: failed to enqueue notification", "project_id", projectID, "error", err)
+	}
+}
+
 // inviteTokenFingerprint returns a SHA-256 hex fingerprint of the exact raw
 // token string. Traces and logs carry only this fingerprint; the token itself
 // is a secret and is never persisted in the redemption table or logged.
@@ -611,6 +646,14 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if callerDID := callerRegistrationDID(r); callerDID != "" {
+			// A still-valid token must never resurrect a membership the
+			// owner revoked by DID: refuse before any registration write.
+			// A fresh join re-approves the row first, so legitimate
+			// re-invites are unaffected.
+			if m, merr := h.Database.GetRemoteProjectMember(projectID, callerDID); merr == nil && m != nil && m.Status == "revoked" {
+				http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+				return
+			}
 			registerRedeemedTokenMemberKeepCallerMembership(h.Database, projectID, userID, callerDID, memberAccess)
 		}
 		if userID > 0 {
@@ -1466,6 +1509,23 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 			if e.Kind == "member_added" && !isPullProjectOwner(h.Database, project, hosted, userID, r) {
 				continue
 			}
+			// member_revoked is addressed to its SUBJECT only: project-scoped
+			// rows otherwise reach every puller of the project. Serve it only
+			// when the caller resolves to the payload's member DID.
+			if e.Kind == "member_revoked" {
+				var rp struct {
+					MemberDID string `json:"member_did"`
+				}
+				_ = json.Unmarshal([]byte(e.Payload), &rp)
+				subject := normalizeInviteDID(strings.TrimSpace(rp.MemberDID))
+				if subject == "" {
+					subject = normalizeInviteDID(strings.TrimSpace(e.OriginDID))
+				}
+				callerDID := callerRegistrationDID(r)
+				if callerDID == "" || !strings.EqualFold(subject, callerDID) {
+					continue
+				}
+			}
 			if e.ProjectID == req.ProjectID {
 				deferredInbox = append(deferredInbox, e)
 				continue
@@ -1578,7 +1638,7 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 	// failed ack is logged and the row is simply re-served on the next
 	// pull — never silently dropped. No other Kind is acked here.
 	for _, e := range deferredInbox {
-		if e.Kind != "member_added" {
+		if e.Kind != "member_added" && e.Kind != "member_revoked" {
 			continue
 		}
 		if err := h.Database.MarkInboxDelivered(e.ID); err != nil {

@@ -79,8 +79,43 @@ type DecisionMatrix struct {
 
 // GetDecisionMatrix generates the decision matrix for a project from the perspective of a user.
 // Returns the list of changes with allowed actions based on role and conflict status.
-func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]ChangeRow, error) {
+func (db *Database) GetDecisionMatrix(projectID, userID int64, role string, globalProjectID string) ([]ChangeRow, error) {
 	var changes []ChangeRow
+
+	// Collaborator scope resolution: the integer project_id carried by a
+	// remote share is the OWNER node's local id and collides with purely
+	// local projects on this node (every fresh install numbers its first
+	// projects 1, 2, ...). Resolve the remote row by its stable global
+	// identity first, and scope the pending_changes section to the LOCAL
+	// project resolved by that same global identity — never to whatever
+	// local project happens to share the integer. Without a local project
+	// for the global id there are no pending rows here (they live on the
+	// owner node), so the section is empty instead of leaking another
+	// project's rejected change into this project's panel.
+	var remoteRow *RemoteProject
+	pendingProjectID := projectID
+	if role == "collaborator" {
+		if gid := strings.TrimSpace(globalProjectID); gid != "" {
+			if rp, rerr := db.GetRemoteProjectByGlobalID(gid); rerr == nil && rp != nil {
+				remoteRow = rp
+			}
+		}
+		if remoteRow == nil {
+			if rp, rerr := db.GetRemoteProjectByProjectID(projectID); rerr == nil && rp != nil && rp.RevokedAt == nil {
+				remoteRow = rp
+			}
+		}
+		if remoteRow != nil {
+			if gid := strings.TrimSpace(remoteRow.GlobalProjectID); gid != "" {
+				var localID int64
+				if lerr := db.conn.QueryRow(`SELECT id FROM projects WHERE global_id = ?`, gid).Scan(&localID); lerr == nil {
+					pendingProjectID = localID
+				} else {
+					pendingProjectID = -1
+				}
+			}
+		}
+	}
 
 	// Get project info for owner display name.
 	// A collaborator DB holds no local projects row for a remote share (the
@@ -90,21 +125,23 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 	var ownerID int64
 	var ownerName string
 	var projectStoragePath string
-	err := db.conn.QueryRow(
-		`SELECT p.owner_id, COALESCE(u.display_name, u.username), p.storage_path 
-		 FROM projects p JOIN users u ON p.owner_id = u.id 
-		 WHERE p.id = ?`, projectID).Scan(&ownerID, &ownerName, &projectStoragePath)
+	var err error
+	if pendingProjectID >= 0 {
+		err = db.conn.QueryRow(
+			`SELECT p.owner_id, COALESCE(u.display_name, u.username), p.storage_path
+			 FROM projects p JOIN users u ON p.owner_id = u.id
+			 WHERE p.id = ?`, pendingProjectID).Scan(&ownerID, &ownerName, &projectStoragePath)
+	} else {
+		err = sql.ErrNoRows
+	}
 	if err != nil {
 		if role != "collaborator" {
 			return nil, err
 		}
-		var projectName string
-		if rerr := db.conn.QueryRow(
-			`SELECT project_name FROM remote_projects WHERE project_id = ? AND revoked_at IS NULL LIMIT 1`,
-			projectID).Scan(&projectName); rerr != nil {
+		if remoteRow == nil {
 			return nil, err
 		}
-		ownerName = projectName
+		ownerName = remoteRow.ProjectName
 	}
 	project := &Project{ID: projectID, OwnerID: ownerID, OwnerName: ownerName, StoragePath: projectStoragePath}
 
@@ -125,7 +162,7 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 		 JOIN users u ON pc.user_id = u.id
 		 WHERE pc.source = 'pending_changes' AND pc.project_id = ? AND pc.raw_status IN ('pending','rejected')
 		 ORDER BY pc.created_at ASC`,
-		projectID,
+		pendingProjectID,
 	)
 	if err != nil {
 		return nil, err
@@ -266,16 +303,13 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string) ([]C
 	// A query error here propagates to the caller (500 + slog + activity row
 	// at the HTTP layer) — the branch is never silently dropped (G-22.12-1-4).
 	if role == "collaborator" {
-		// Find the remote_project_id for this share (no username join).
-		var remoteProjectID int64
-		if err := db.conn.QueryRow(
-			`SELECT id FROM remote_projects WHERE project_id = ? AND revoked_at IS NULL LIMIT 1`,
-			projectID).Scan(&remoteProjectID); err != nil {
-			if err == sql.ErrNoRows {
-				return nil, fmt.Errorf("no active remote share for project %d", projectID)
-			}
-			return nil, err
+		// The remote row was resolved above by global identity (legacy
+		// numeric fallback); its row id scopes the incoming section, so a
+		// second share whose owner-side integer collides cannot leak rows.
+		if remoteRow == nil || remoteRow.RevokedAt != nil {
+			return nil, fmt.Errorf("no active remote share for project %d", projectID)
 		}
+		remoteProjectID := int64(remoteRow.ID)
 		incomingRows, err := db.conn.Query(
 			`SELECT ic.id, ic.action, ic.path, ic.raw_status, ic.hash, ic.size
 			 FROM parking ic

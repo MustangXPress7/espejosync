@@ -185,7 +185,7 @@ var syncApi = {
   decide: (projectId, data) => api.post("/sync/decide", { project_id: projectId, ...data }),
   forcePush: (projectId) => api.post("/sync/force-push", { project_id: projectId }),
   pushToServer: (data) => api.post("/sync/push-to-server", data),
-  decisionMatrix: (projectId, role) => api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}`),
+  decisionMatrix: (projectId, role, globalProjectId) => api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}${globalProjectId ? `&global_project_id=${encodeURIComponent(globalProjectId)}` : ""}`),
   upload: {
     init: (data) => api.post("/sync/upload/init", data),
     chunk: (data) => api.post("/sync/upload/chunk", data),
@@ -1607,6 +1607,7 @@ async function previewChange(rawId) {
 }
 var currentProjectId = null;
 var currentRole = null;
+var currentGlobalProjectId = null;
 var VIRTUAL_CROWN_CHANGE_ID = -1;
 function changeKey(change) {
   return `${change.change_id}|${change.source || "pending"}`;
@@ -1657,27 +1658,40 @@ function stopIncomingWatch() {
   }
   incomingWatchSnapshot = null;
 }
-async function initChanges(projectId, role) {
+async function initChanges(projectId, role, globalProjectId) {
+  eventSubs.forEach((sub) => {
+    if (sub && typeof sub.unsubscribe === "function") sub.unsubscribe();
+  });
+  eventSubs.length = 0;
+  stopIncomingWatch();
+  matrix.set(null);
+  capabilities.set(null);
+  error.set(null);
+  activeFilter.set("all");
+  selectedChanges.set(/* @__PURE__ */ new Set());
+  selectedChange.set(null);
+  rwCollaborators.set([]);
   currentProjectId = projectId;
   currentRole = role;
+  currentGlobalProjectId = globalProjectId ? String(globalProjectId) : null;
   crownOnDemand = false;
-  await loadMatrix(projectId, role);
+  await loadMatrix(projectId, role, currentGlobalProjectId);
   if (role === "owner") {
     await loadRwCollaborators(projectId);
   }
   await render();
   if (role === "collaborator") startIncomingWatch(projectId);
   eventSubs.push(events.on(EventType.SYNC_INCOMING_CHANGES, async () => {
-    await loadMatrix(currentProjectId, currentRole);
+    await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
     await render();
   }));
   eventSubs.push(events.on(EventType.SYNC_COMPLETE, async () => {
-    await loadMatrix(currentProjectId, currentRole);
+    await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
     await render();
   }));
   eventSubs.push(events.on(EventType.PROJECT_OWNERSHIP_TRANSFERRED, async () => {
     rwCollaborators.set([]);
-    await loadMatrix(currentProjectId, currentRole);
+    await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
     await loadRwCollaborators(currentProjectId);
     render();
   }));
@@ -1741,7 +1755,7 @@ function openChangesFromDetail(detail) {
   }
   modal.classList.add("active");
   trapFocus(modal);
-  initChanges(projectId, role).catch((err) => {
+  initChanges(projectId, role, detail && detail.globalProjectId).catch((err) => {
     console.error("changes panel open failed:", err);
     publishToast("error", "Error: Panel de Cambios no disponible");
   });
@@ -1763,7 +1777,7 @@ if (typeof document !== "undefined") {
     const detail = ev && ev.detail || {};
     const projectId = Number(detail.projectId);
     if (!Number.isFinite(projectId) || projectId <= 0) return;
-    initChanges(projectId, detail.role === "owner" ? "owner" : "collaborator").catch(() => {
+    initChanges(projectId, detail.role === "owner" ? "owner" : "collaborator", detail.globalProjectId).catch(() => {
     });
   });
 }
@@ -2165,12 +2179,12 @@ function renderChangeDetailsHtml(change) {
 			</div>
 		</div>`;
 }
-async function loadMatrix(projectId, role) {
+async function loadMatrix(projectId, role, globalProjectId) {
   if (!projectId || !role) return;
   isLoading.set(true);
   error.set(null);
   try {
-    const data = await syncApi.decisionMatrix(projectId, role);
+    const data = await syncApi.decisionMatrix(projectId, role, globalProjectId || void 0);
     matrix.set(data);
     capabilities.set({
       ...data && data.capabilities ? data.capabilities : {},
@@ -2310,7 +2324,7 @@ async function executeAction(change, action) {
     const hasCanonicalState = Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, returnedState);
     const stateText = hasCanonicalState ? statusLabel({ status: returnedState }) : "";
     publishToast("success", stateText ? `Cambio registrado: ${stateText}` : "Cambio registrado por el custodio");
-    await loadMatrix(currentProjectId, currentRole);
+    await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
     try {
       document.dispatchEvent(new CustomEvent("espejo:refresh-surfaces", { detail: { surfaces: ["dashboard", "remote", "files"] } }));
     } catch (e) {
@@ -2420,7 +2434,9 @@ function formatFileSize(bytes) {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 function destroy() {
-  eventSubs.forEach((sub) => sub.unsubscribe());
+  eventSubs.forEach((sub) => {
+    if (sub && typeof sub.unsubscribe === "function") sub.unsubscribe();
+  });
   eventSubs.length = 0;
   matrix.set(null);
   capabilities.set(null);
@@ -2431,6 +2447,7 @@ function destroy() {
   selectedChange.set(null);
   currentProjectId = null;
   currentRole = null;
+  currentGlobalProjectId = null;
   crownOnDemand = false;
   stopIncomingWatch();
 }

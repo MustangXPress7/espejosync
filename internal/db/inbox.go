@@ -155,6 +155,24 @@ func normalizeRemoteMemberDID(value string) string {
 	return value
 }
 
+// RevokeRemoteProjectMember marks the (project, DID) remote membership
+// revoked, matching the DID by its normalized form exactly like
+// GetRemoteProjectMember. It reports whether a row matched. The row is kept
+// (status='revoked') so a later token push can be refused by identity and a
+// re-join can re-approve it; display synthesis only projects approved rows.
+func (db *Database) RevokeRemoteProjectMember(projectID int64, did string) (bool, error) {
+	m, err := db.GetRemoteProjectMember(projectID, did)
+	if err != nil || m == nil {
+		return false, err
+	}
+	if _, err := db.conn.Exec(
+		`UPDATE remote_project_members SET status = 'revoked' WHERE id = ?`, m.ID,
+	); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
 func (db *Database) UpdateRemoteProjectMemberStatus(projectID int64, did, status string) error {
 	_, err := db.conn.Exec(
 		`UPDATE remote_project_members SET status = ? WHERE project_id = ? AND did = ?`,
