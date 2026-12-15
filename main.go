@@ -124,9 +124,18 @@ func main() {
 	if exePath, exeErr := os.Executable(); exeErr == nil {
 		exeDir = filepath.Dir(exePath)
 	}
+	// 24.16-01 (chicken-and-egg): from a packaged install the settings DB
+	// must be opened in the platform root BEFORE it is resolved below —
+	// opening <exeDir>/database/... first would create the DB inside the
+	// .app bundle (Contents/MacOS) on first run and break its signature.
+	// PlatformDataRoot returns "" for flat binaries, keeping beside-exe.
+	settingsDir := exeDir
+	if platformRoot := server.PlatformDataRoot(exeDir); platformRoot != "" {
+		settingsDir = platformRoot
+	}
 	var settingsDB *db.Database
 	if *dataRoot == "" && (exeDir != "" || *database != "") {
-		settingsPath := filepath.Join(exeDir, "database", "espejosync.db")
+		settingsPath := filepath.Join(settingsDir, "database", "espejosync.db")
 		if *database != "" {
 			settingsPath = *database
 		}

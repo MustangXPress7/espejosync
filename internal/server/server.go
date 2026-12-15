@@ -1242,7 +1242,9 @@ func applyServerModePreset(database *db.Database, bridge *BridgeHandler, network
 }
 
 // ResolveDataRoot resolves the data root path using the priority:
-// CLI flag → settings KV server_data_dir → folder beside exe → ./data fallback.
+// CLI flag → settings KV server_data_dir → platform default (packaged
+// installs only: .app bundle / AppImage, 24.16-01) → folder beside exe →
+// ./data fallback.
 // Exported (24.15-10, G-24.15-4B) so main()'s boot resolves through this single
 // tested path with exeDir derived from os.Executable() instead of hand-rolling
 // an invocation-dependent resolution.
@@ -1256,6 +1258,13 @@ func ResolveDataRoot(cliFlag string, db *db.Database, exeDir string) (string, er
 		}
 	}
 	if exeDir != "" && exeDir != "." {
+		// Packaged installs (24.16-01, D-24.16-03) never keep data beside
+		// the executable: a .app bundle is signed and an AppImage mount is
+		// ephemeral. The platform default wins over exeDir here; on flat
+		// binaries PlatformDataRoot returns "" and beside-exe is unchanged.
+		if platformRoot := PlatformDataRoot(exeDir); platformRoot != "" {
+			return platformRoot, nil
+		}
 		return exeDir, nil
 	}
 	return "./data", nil

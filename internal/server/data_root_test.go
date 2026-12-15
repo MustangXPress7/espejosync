@@ -1,6 +1,8 @@
 package server
 
 import (
+	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -237,6 +239,110 @@ func TestResolveDataRootFromRealExeDirDB(t *testing.T) {
 	}
 	if root != flagRoot {
 		t.Fatalf("CLI flag must win: root = %q, want %q", root, flagRoot)
+	}
+}
+
+// TestPlatformDefaultRootDarwinBundle: exeDir inside a .app bundle
+// (Contents/MacOS) resolves to ~/Library/Application Support/EspejoSync,
+// never beside the executable inside the signed bundle (D-24.16-03).
+func TestPlatformDefaultRootDarwinBundle(t *testing.T) {
+	home := t.TempDir()
+	exeDir := filepath.Join(t.TempDir(), "EspejoSync.app", "Contents", "MacOS")
+	got := platformDefaultRoot(exeDir, "", home, "")
+	want := filepath.Join(home, "Library", "Application Support", "EspejoSync")
+	if got != want {
+		t.Fatalf("platformDefaultRoot(bundle) = %q, want %q", got, want)
+	}
+}
+
+// TestPlatformDefaultRootAppImage: $APPIMAGE set resolves under
+// $XDG_DATA_HOME when present, otherwise ~/.local/share (D-24.16-03).
+func TestPlatformDefaultRootAppImage(t *testing.T) {
+	home := t.TempDir()
+	xdg := filepath.Join(t.TempDir(), "xdg")
+	exeDir := filepath.Join(t.TempDir(), "squashfs-root", "usr", "bin")
+
+	got := platformDefaultRoot(exeDir, "/opt/EspejoSync.AppImage", home, xdg)
+	want := filepath.Join(xdg, "espejosync")
+	if got != want {
+		t.Fatalf("platformDefaultRoot(AppImage, XDG) = %q, want %q", got, want)
+	}
+
+	got = platformDefaultRoot(exeDir, "/opt/EspejoSync.AppImage", home, "")
+	want = filepath.Join(home, ".local", "share", "espejosync")
+	if got != want {
+		t.Fatalf("platformDefaultRoot(AppImage, no XDG) = %q, want %q", got, want)
+	}
+}
+
+// TestPlatformDefaultRootPlainExeDir: a flat binary (tar.gz strip / Windows)
+// with no packaging env keeps the historical beside-exe behaviour: "".
+func TestPlatformDefaultRootPlainExeDir(t *testing.T) {
+	home := t.TempDir()
+	exeDir := filepath.Join(t.TempDir(), "bin")
+	if got := platformDefaultRoot(exeDir, "", home, ""); got != "" {
+		t.Fatalf("platformDefaultRoot(plain) = %q, want empty (beside-exe)", got)
+	}
+}
+
+// TestResolveDataRootPlatformSequence exercises the first/second execution
+// sequence from a bundle: the settings DB is created in the platform root
+// (pure core), an empty setting falls back to that platform root, and a
+// persisted server_data_dir in that DB wins over the platform default on the
+// next boot (D-24.16-03 priority: flag → setting → platform default).
+func TestResolveDataRootPlatformSequence(t *testing.T) {
+	home := t.TempDir()
+	bundleExeDir := filepath.Join(t.TempDir(), "EspejoSync.app", "Contents", "MacOS")
+	platformRoot := platformDefaultRoot(bundleExeDir, "", home, "")
+	wantPlatform := filepath.Join(home, "Library", "Application Support", "EspejoSync")
+	if platformRoot != wantPlatform {
+		t.Fatalf("platform root = %q, want %q", platformRoot, wantPlatform)
+	}
+	if platformRoot == bundleExeDir || strings.HasPrefix(platformRoot, bundleExeDir) {
+		t.Fatalf("platform root %q must never be inside the bundle %q", platformRoot, bundleExeDir)
+	}
+
+	// First execution from the bundle: boot opens (and creates) the settings
+	// DB under the platform root, not inside Contents/MacOS.
+	dbDir := filepath.Join(platformRoot, "database")
+	if err := os.MkdirAll(dbDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	settingsDB, err := db.New(filepath.Join(dbDir, "espejosync.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer settingsDB.Close()
+
+	// No setting yet: the pure-core platform fallback is the root (on darwin
+	// the PlatformDataRoot wrapper hands exactly this value to
+	// ResolveDataRoot's exeDir branch). On non-darwin hosts the wrapper
+	// intentionally returns "" so beside-exe stays untouched.
+	if v, err := settingsDB.GetSetting("server_data_dir"); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("first execution: GetSetting err=%v, want only no-rows", err)
+	} else if strings.TrimSpace(v) != "" {
+		t.Fatalf("first execution: server_data_dir = %q, want empty", v)
+	}
+	root, err := ResolveDataRoot("", settingsDB, bundleExeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "darwin" && root != platformRoot {
+		t.Fatalf("no setting on darwin: root = %q, want platform root %q", root, platformRoot)
+	}
+
+	// Boot persists the resolved root; second execution: setting wins over
+	// the platform default everywhere.
+	custom := filepath.Join(t.TempDir(), "chosen-data")
+	if err := settingsDB.SetSetting("server_data_dir", custom); err != nil {
+		t.Fatal(err)
+	}
+	root, err = ResolveDataRoot("", settingsDB, bundleExeDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if root != custom {
+		t.Fatalf("setting wins: root = %q, want %q", root, custom)
 	}
 }
 
