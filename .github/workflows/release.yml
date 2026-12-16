@@ -744,6 +744,16 @@ jobs:
             --notes "$(cat <<'EOF'
           EspejoSync ${{ needs.meta.outputs.version }} (red de custodia para equipos audiovisuales).
 
+          ## Cambios respecto a beta-0.2.2
+          - **macOS tiene por fin descarga humana con doble clic:** `.dmg` con `EspejoSync.app` (amd64 y arm64) y cask de Homebrew como canal principal (`brew install --cask mustangxpress7/tap/espejosync`). El `.tar.gz` de macOS queda como formato avanzado/de servidor.
+          - **Linux amd64 estrena AppImage de doble clic** (`.desktop` e icono incluidos, con las notas honestas de FUSE/GTK/glibc de abajo). Linux arm64 sigue en `.tar.gz` por ahora.
+          - **Los datos viven fuera del paquete** en instalaciones empaquetadas: `~/Library/Application Support/EspejoSync` en macOS y `${XDG_DATA_HOME:-~/.local/share}/espejosync` en Linux. Tu `database/` ya no nace dentro de la `.app` firmada ni del punto de montaje del AppImage. Windows y el `.tar.gz` siguen junto al ejecutable, sin cambio.
+          - **El actualizador interno respeta los paquetes:** ante una `.app` o un AppImage se niega a tocar el binario y te guía a actualizar con el paquete completo (`brew upgrade --cask espejosync` / nuevo AppImage), con diálogo visible desde el tray en macOS y Linux.
+          - **El autostart de Linux apunta al fichero real** (tu `.AppImage`), no al montaje efímero que muere al cerrar; las unidades viejas que apuntaban a una ruta muerta ahora se reportan como deshabilitadas en vez de «activas» falsas.
+          - **Proyectos alojados con identidad global:** los enlaces hospedados, las credenciales y los sobres firmados se atan a la identidad global del proyecto (menos confusiones con homónimos al reconectar), y todo 401/403 deja el motivo en el log sin filtrar secretos.
+          - **Papelera y alertas más claras:** las snapshots de proyecto se ven en la Papelera con su nombre (y QR de invitación cuando aplica), las filas de parking caducadas aparecen en Alertas y se retiraron controles muertos o engañosos.
+          - **Revocaciones más estrictas:** revocar a un miembro remoto o cerrar su acceso queda cercado por su identidad y credenciales en el custodio; el token de miembro ya no se reenvía a quien no es el propietario.
+
           ## Descargas
           - **Windows (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe`, doble clic.
           - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.dmg`, arrastra `EspejoSync.app` a Aplicaciones y haz doble clic.
