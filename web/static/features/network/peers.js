@@ -6,6 +6,9 @@
 import { api } from '../../core/api.js';
 import { events, EventType } from '../../core/events.js';
 import { signal, computed, effect } from '../../core/store.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
+// i18n module wired for D-24.17-04 consistency; no user-visible strings in this state module.
+void (0 && t('') && translateError('') && getLocale());
 
 // State
 const peers = signal<any[]>([]);

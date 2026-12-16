@@ -4,28 +4,32 @@
  * Every branch derives from the /api/network relay payload; nothing invented.
  */
 
+import { t } from '../../lib/i18n.js';
+import { escapeText } from '../../lib/escape.js';
+
 // Pure: relay payload -> panel HTML. '' when there is nothing to show.
 export function buildRelayStatusHtml(relay) {
     if (!relay) return '';
     if (relay.running) {
         const pid = relay.pid ? ' (pid ' + relay.pid + ')' : '';
-        const dash = relay.dashboard_port ? 'http://127.0.0.1:' + relay.dashboard_port : 'desactivado';
+        const dash = relay.dashboard_port ? ('http://127.0.0.1:' + relay.dashboard_port) : t('network.relay_disabled');
         let resolvedNote = '';
         if (relay.resolved_addrs && relay.resolved_addrs.length) {
-            resolvedNote = '<div class="stat-label" style="color:#e6a23c;margin-top:var(--space-2);">Aviso DNS</div>' +
-                '<div class="text-secondary" style="font-size:var(--fs-xs);">El dominio <code>' + relay.subdomain_host + '</code> resuelve a: <code>' +
-                relay.resolved_addrs.join(', ') + '</code>.<br>Verifica que apunte al servidor de esta máquina (registro A/AAAA), si no los colaboradores no podrán llegar al relay.</div>' +
-                '<div class="text-secondary" style="font-size:var(--fs-xs);margin-top:var(--space-1);">Comprueba que el wildcard (*.&lt;dominio&gt;) apunte también a esta máquina y que los puertos 7000 y 80 estén abiertos en router/firewall: sin ellos los colaboradores no llegarán al relay.</div>';
+            const domain = escapeText(String(relay.subdomain_host || ''));
+            const addrs = escapeText(relay.resolved_addrs.join(', '));
+            resolvedNote = '<div class="stat-label" style="color:#e6a23c;margin-top:var(--space-2);">' + escapeText(t('network.relay_dns_warning_title')) + '</div>' +
+                '<div class="text-secondary" style="font-size:var(--fs-xs);">' + escapeText(t('network.relay_dns_warning_line1')) + ' <code>' + domain + '</code> → <code>' + addrs + '</code>.<br>' + escapeText(t('network.relay_dns_warning_line1b')) + '</div>' +
+                '<div class="text-secondary" style="font-size:var(--fs-xs);margin-top:var(--space-1);">' + escapeText(t('network.relay_dns_warning_line2')) + '</div>';
         }
         return '<div class="stat-card">' +
-            '<div class="stat-label">Relay activo' + pid + '</div>' +
-            '<div class="stat-value">' + relay.bind_addr + ':' + relay.bind_port + ' &middot; vhost :' + relay.vhost_http_port + '</div>' +
+            '<div class="stat-label">' + escapeText(t('network.relay_active')) + pid + '</div>' +
+            '<div class="stat-value">' + escapeText(String(relay.bind_addr || '')) + ':' + escapeText(String(relay.bind_port ?? '')) + ' &middot; vhost :' + escapeText(String(relay.vhost_http_port ?? '')) + '</div>' +
             '<div class="text-secondary" style="font-size:var(--fs-xs);margin-top:var(--space-1);">' +
-            'Dominio base: <code>' + relay.subdomain_host + '</code><br>' +
-            'Token: <code>' + relay.token + '</code><br>' +
-            'Dashboard: ' + dash + '</div>' + resolvedNote + '</div>';
+            escapeText(t('network.relay_base_domain')) + ': <code>' + escapeText(String(relay.subdomain_host || '')) + '</code><br>' +
+            'Token: <code>' + escapeText(String(relay.token || '')) + '</code><br>' +
+            'Dashboard: ' + escapeText(dash) + '</div>' + resolvedNote + '</div>';
     } else if (relay.enabled) {
-        return '<div class="text-secondary" style="font-size:var(--fs-xs);">Relay configurado y pendiente de iniciar.</div>';
+        return '<div class="text-secondary" style="font-size:var(--fs-xs);">' + t('network.relay_configured_pending') + '</div>';
     }
     return '';
 }
@@ -67,6 +71,6 @@ export function buildRelayStartPayload({ token, host, bindAddr, bindPort, vhostP
 export const WARN_RELAY_EXPOSE = 'Este relay expone estos puertos a Internet. Solo continúa si sabes lo que haces.';
 export function buildRelayConfirmMessage({ bindAddr, bindPort, vhostPort, allowPorts }) {
     const ports = ['bind ' + (bindAddr || '0.0.0.0') + ':' + (bindPort || 7000), 'vhost :' + (vhostPort || 80)];
-    if (allowPorts) ports.push('adicionales: ' + allowPorts);
-    return WARN_RELAY_EXPOSE + ' Puertos: ' + ports.join(', ') + '.';
+    if (allowPorts) ports.push(t('network.relay_additional_ports') + ': ' + allowPorts);
+    return t('network.relay_expose_warning') + ' ' + t('network.relay_ports_label') + ': ' + ports.join(', ') + '.';
 }
