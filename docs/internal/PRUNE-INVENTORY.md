@@ -27,7 +27,7 @@ sustituye.
 | Cuotas | `internal/server/quota.go`, `/api/projects/quota`, UI de proyecto | Ocultar y devolver 410 | Post-beta |
 | Modos almacén/alojado/pasarela | `server_mode.go`, settings `storage_mode`, UI Rol | Ocultar; `server_mode` queda como rol custodio | Rol de custodio |
 | Pass-through | settings/DB | No crear; no hay código | `retention=forward-only` post-beta |
-| Cloudflare / FRP / FRPS / UPnP | `network_tunnel.go`, `network_frp.go`, `network_relay.go`, `network_upnp.go`, `internal/cloudflared|frpc|frps`, UI Red | Ocultar; dejar solo Tailcat | Tailcat |
+| Cloudflare / FRP / FRPS / UPnP | `network_tunnel.go`, `network_frp.go`, `network_relay.go`, `network_upnp.go` (backend eliminado 24.18-01), paquetes embebidos cloudflared/frpc/frps (eliminados 24.18-02), UI Red | Eliminado; dejar solo Tailcat | Tailcat |
 | Plugins | `PLUGINS.md` | Solo doc; no implementar | Post-beta |
 | Settings por feature | `web/index.html`, `feature_flags.go`, `lib/feature-flags.ts` | Reducir a Persona / Nodo / Proyecto | Tres superficies |
 | Matriz del sentenciador | `sentenciador.go`, `internal/db/decision_matrix.go`, `features/sync/changes.js`, `sentenciador.css` | Sustituir por capacidades calculadas | `can_*` |
