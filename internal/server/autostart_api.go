@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"strings"
 )
 
 // autostartCommand builds the platform-neutral autostart invocation: the
@@ -12,6 +13,18 @@ import (
 // for adding any OS-specific quoting before persisting it.
 func autostartCommand(exe string) string {
 	return exe + " --minimized"
+}
+
+// autostartCommandIsDeadMount reports whether a persisted autostart command
+// points at an ephemeral AppImage mount (`/tmp/.mount…/…`) written by a
+// pre-24.16 autostart unit. Such a path dies when the AppImage exits and
+// can never fire again after logout/login, so the platform readers report
+// autostart as disabled (with the stored command surfaced for diagnostics)
+// instead of the historical false "enabled" (INV-12; WR-04, 24.16 review).
+// Toggling autostart off/on rewrites the unit from autostartExecutable and
+// heals it.
+func autostartCommandIsDeadMount(command string) bool {
+	return strings.Contains(command, "/.mount")
 }
 
 // autostartExecutable is the single seam for resolving the running binary's
