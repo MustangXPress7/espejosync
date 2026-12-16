@@ -51,7 +51,7 @@ const (
 )
 
 // Settings keys owned by 27d-gap. Both live in the generic settings table
-// (key/value), the same place network_mode and lan_invite_host are persisted —
+// (key/value), the same place network_mode and lan_invite_host are persisted â€”
 // there is no network_config table, so no schema migration is needed for them.
 const (
 	preferredModeSetting  = "network_preferred_mode"
@@ -64,7 +64,7 @@ type NetworkStatus struct {
 	ExternalURL string      `json:"external_url"`
 	TLS         bool        `json:"tls"`
 
-	// Tailcat (0.10.3): estado del túnel tailcat embebido.
+	// Tailcat (0.10.3): estado del tÃºnel tailcat embebido.
 	TailcatEnabled    bool   `json:"tailcat_enabled"`
 	TailcatAddr       string `json:"tailcat_addr,omitempty"`
 	TailcatError      string `json:"tailcat_error,omitempty"`
@@ -78,7 +78,7 @@ type NetworkStatus struct {
 }
 
 // UnifiedHealthStatus represents the unified health check response for
-// /api/network/status — covers LAN and Tailcat modes.
+// /api/network/status â€” covers LAN and Tailcat modes.
 type UnifiedHealthStatus struct {
 	Mode           string                 `json:"mode"`            // "LAN" | "Tailcat" | "Relay"
 	ActiveTransport string                `json:"active_transport"` // alias for client (22.5-L1)
@@ -86,7 +86,7 @@ type UnifiedHealthStatus struct {
 	LastCheck      string                 `json:"last_check"`      // RFC3339 timestamp
 	FallbackCount  int                    `json:"fallback_count"`  // number of automatic fallbacks triggered
 	// 27d-gap: the boot preference and the last mode whose health check passed.
-	// Additive — every 27c field keeps its name and meaning, so the existing
+	// Additive â€” every 27c field keeps its name and meaning, so the existing
 	// indicator/poller keeps working unchanged.
 	PreferredMode      string                 `json:"preferred_mode"`
 	LastSuccessfulMode string                 `json:"last_successful_mode"`
@@ -95,7 +95,7 @@ type UnifiedHealthStatus struct {
 
 	// 23.17.1 (D-07/D-08/D-09): the backend owns the route truth. Topbar, menu
 	// and modal all paint ActiveRoute.Label verbatim; the client never infers a
-	// transport from an address. Additive — no existing field changed.
+	// transport from an address. Additive â€” no existing field changed.
 	ActiveRoute     RouteView   `json:"active_route"`
 	AvailableRoutes []RouteView `json:"available_routes"`
 	Addresses       AddressView `json:"addresses"`
@@ -103,7 +103,7 @@ type UnifiedHealthStatus struct {
 
 // RouteView is one backend-owned route description. State and Healthy are both
 // published (D-09/Open Question 3); Reason is a short Spanish sentence. The
-// Tailcat loopback probe is labelled "comprobado localmente" — never presented
+// Tailcat loopback probe is labelled "comprobado localmente" â€” never presented
 // as a verified remote tunnel (D-09/INV-12).
 type RouteView struct {
 	ID      string `json:"id"`             // "lan" | "tailcat" | "relay"
@@ -215,7 +215,7 @@ func collaboratorIdentityName(d *db.Database) string {
 // from_name on outbound LAN/card invites (22.12-10, G-22.12-1-2): the
 // operator's configured display name first, then the raw instance_name
 // setting when it is human-shaped. A machine username ("operator",
-// collab_N_N) or an empty/unset name yields "" — the peer stores an empty
+// collab_N_N) or an empty/unset name yields "" â€” the peer stores an empty
 // name and the neutral display fallback renders, instead of a machine
 // string degrading into a short-DID render. Deliberately NOT the
 // GetInstanceName hostname fallback: an OS hostname is not a configured
@@ -263,7 +263,7 @@ func NewNetworkHandler(storage string, port int, database *db.Database, joinSecr
 	}
 	h.tailcat = newTailcatManager(h)
 	// Bring the server back up on the owner's preferred transport (27d-gap):
-	// PreferredMode → LastSuccessfulMode → resume network_mode → LAN.
+	// PreferredMode â†’ LastSuccessfulMode â†’ resume network_mode â†’ LAN.
 	if database != nil {
 		go func() {
 			if err := h.AutoEnablePreferredMode(); err != nil {
@@ -480,7 +480,7 @@ func (h *NetworkHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 
 	h.status.LANIP = getLANIP()
 	// 0.10.3: in LAN mode the external/invite URL resolves the effective host
-	// (override → Tailscale overlay IP → LAN IP). LANIP keeps the physical
+	// (override â†’ Tailscale overlay IP â†’ LAN IP). LANIP keeps the physical
 	// interface address; nothing else in the status uses it as the invite URL.
 	inviteHost := ""
 	if h.status.Mode == ModeLAN && h.status.LANIP != "" {
@@ -568,7 +568,7 @@ func (h *NetworkHandler) handleUnifiedStatus(w http.ResponseWriter, r *http.Requ
 		}
 		if !healthy {
 			lanRoute.Label = "Solo LAN (sin IP)"
-			lanRoute.Reason = "sin dirección LAN"
+			lanRoute.Reason = "sin direcciÃ³n LAN"
 		}
 		if tailcatEnabled {
 			// The invite auto-start path brings the manager up without promoting
@@ -616,15 +616,15 @@ func (h *NetworkHandler) handleUnifiedStatus(w http.ResponseWriter, r *http.Requ
 		details["lan_ip"] = lanIP
 	}
 
-	// tailcat_addr siempre presente en details (vacío si no hay) para que el
+	// tailcat_addr siempre presente en details (vacÃ­o si no hay) para que el
 	// frontend pueda construir enlaces de contacto sin depender del modo.
 	details["tailcat_addr"] = tailcatAddr
 
 	lastCheck := time.Now().Format(time.RFC3339)
 
 	// server_mode exposicion para el frontend (D-23-06/B6): permite aplicar
-	// gating headless en la UI cuando el nodo está en modo servidor.
-	// R1-rev (2026-10-30): la fuente es el setting persistido, leído por request.
+	// gating headless en la UI cuando el nodo estÃ¡ en modo servidor.
+	// R1-rev (2026-10-30): la fuente es el setting persistido, leÃ­do por request.
 	serverMode := IsServerMode(h.database)
 
 	// LAN has no background probe loop (there is no external URL to poll), so
@@ -674,7 +674,7 @@ func (h *NetworkHandler) handleSetServerMode(w http.ResponseWriter, r *http.Requ
 		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": err.Error()})
 		return
 	}
-	// R1-rev (2026-10-30): persist + no restart needed — the persisted
+	// R1-rev (2026-10-30): persist + no restart needed â€” the persisted
 	// setting IS the runtime gate (readers read the DB per request).
 	msg := "modo servidor desactivado"
 	if req.Enabled {
@@ -942,27 +942,3 @@ func (h *NetworkHandler) resolveInviteHost() string {
 // with underscores). IP addresses are validated separately by net.ParseIP.
 var inviteHostRe = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9._-]{0,251}[A-Za-z0-9])?$`)
 
-// evaluateHostnameExpiry evaluates whether a tunnel hostname is expiring (≤120 days)
-// or expired, given the current time and the stored expiry date string.
-// Returns (expiring, expired). Empty expiry string → (false, false).
-func evaluateHostnameExpiry(now time.Time, expiresAtStr string) (expiring bool, expired bool) {
-	if expiresAtStr == "" {
-		return false, false
-	}
-	expiresAt, err := time.Parse(time.RFC3339, expiresAtStr)
-	if err != nil {
-		// If parsing fails, treat as no expiry (fail-safe)
-		return false, false
-	}
-	if !now.Before(expiresAt) {
-		// now >= expiresAt → expired (includes exact equality)
-		return false, true
-	}
-	// expiring: now >= expiresAt - 120 days
-	warningThreshold := expiresAt.AddDate(0, 0, -120)
-	if !now.Before(warningThreshold) {
-		// now >= warningThreshold → expiring
-		return true, false
-	}
-	return false, false
-}

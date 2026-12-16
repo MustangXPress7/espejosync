@@ -395,10 +395,9 @@ func TestUnreadCountMatchesActivityList(t *testing.T) {
 }
 
 // TestUnattributedRowsStayOutOfListAndCount is the regression test for the
-// three zero-actor activity sites that must remain unattributed (Task 3):
-// - server.go:946 backup_restored
-// - server.go:1019 backup_deleted
-// - network.go:321 tunnel_hostname_expired
+// zero-actor activity sites that must remain unattributed:
+// - backup_restored (zero-actor backup restore)
+// - backup_deleted (zero-actor backup delete)
 //
 // These rows are written with user_id=0 and must stay out of both the
 // activity list and the unread count. This test asserts that.
@@ -413,7 +412,7 @@ func TestUnattributedRowsStayOutOfListAndCount(t *testing.T) {
 
 	h := &ActivityHandler{Database: d}
 
-	// Insert the three zero-actor rows directly (simulating what the handlers do)
+	// Insert the zero-actor rows directly (simulating what the handlers do).
 	if err := d.WithTx(func(tx *sql.Tx) error {
 		if err := d.LogActivity(0, "backup_restored", "test.txt", "Restored backup 1", tx); err != nil {
 			return err
@@ -421,18 +420,15 @@ func TestUnattributedRowsStayOutOfListAndCount(t *testing.T) {
 		if err := d.LogActivity(0, "backup_deleted", "test.txt", "Deleted backup 1", tx); err != nil {
 			return err
 		}
-		if err := d.LogActivity(0, "tunnel_hostname_expired", "example.test", "Subdominio example.test expirado", tx); err != nil {
-			return err
-		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	// Verify none of the three rows appear in the activity list for any user
+	// Verify none of the zero-actor rows appear in the activity list for any user.
 	listResp := fetchActivity(t, h, alice.ID, "?limit=100")
 	for _, a := range listResp.Activities {
-		if a.Action == "backup_restored" || a.Action == "backup_deleted" || a.Action == "tunnel_hostname_expired" {
+		if a.Action == "backup_restored" || a.Action == "backup_deleted" {
 			t.Fatalf("zero-actor row with action %q appeared in list: %+v", a.Action, a)
 		}
 	}
@@ -454,8 +450,8 @@ func TestUnattributedRowsStayOutOfListAndCount(t *testing.T) {
 		t.Fatalf("unread count (%d) != unseen in list (%d) after zero-actor rows", count, unseenInList)
 	}
 
-	// Also verify the specific actions are not present in the list at all
-	for _, action := range []string{"backup_restored", "backup_deleted", "tunnel_hostname_expired"} {
+	// Also verify the specific actions are not present in the list at all.
+	for _, action := range []string{"backup_restored", "backup_deleted"} {
 		found := false
 		for _, a := range listResp.Activities {
 			if a.Action == action {
@@ -479,13 +475,12 @@ func TestActivityCategoryFilter(t *testing.T) {
 	d, h, alice, _ := newActivityFixture(t)
 
 	seed := []string{
-		"join",                    // invitation
-		"upload",                  // sync
-		"sync_push",               // sync
-		"conflict_resolved_mine",  // conflict
-		"tunnel_hostname_expired", // connection (attributed site network.go:448)
-		"snapshot",                // other (no explicit set)
-		"trash_purged",            // other
+		"join",                   // invitation
+		"upload",                 // sync
+		"sync_push",              // sync
+		"conflict_resolved_mine", // conflict
+		"snapshot",               // other (no explicit set)
+		"trash_purged",           // other
 	}
 	if err := d.WithTx(func(tx *sql.Tx) error {
 		for i, action := range seed {
@@ -511,7 +506,6 @@ func TestActivityCategoryFilter(t *testing.T) {
 		{"?type=invitation", []string{"join"}},
 		{"?type=sync", []string{"upload", "sync_push"}},
 		{"?type=conflict", []string{"conflict_resolved_mine"}},
-		{"?type=connection", []string{"tunnel_hostname_expired"}},
 		{"?type=other", []string{"snapshot", "trash_purged"}},
 		{"", append([]string{}, seed...)},                  // no filter: everything
 		{"?type=unknown_key", append([]string{}, seed...)}, // unknown key: everything

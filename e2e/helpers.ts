@@ -170,25 +170,11 @@ export async function createProjectViaUi(page: Page, name?: string): Promise<Cre
 }
 
 /**
- * Activa la tab Conexion y espera a que su DOM este pintado.
+ * Abre la tab Conexion y espera a que su DOM este pintado.
  *
- * POR QUE VIVE AQUI Y NO EN CADA SPEC
- *
- * Esta precondicion estaba triplicada: identica, byte a byte, en `readiness.spec.ts:24` y
- * `wizard.spec.ts:44`, y ademas reimplementada en linea en otros dos sitios. Copiada a mano,
- * cada copia es una occasion para que una se quede atras. Ya lo estaba: la de `readiness.spec.ts`
- * lleva un comentario que explica por que hace falta el `expect` de `#lan-mode-notice`, y la de
- * `wizard.spec.ts` es la misma cosa sin el comentario. Si alguien arregla una y no la otra, la
- * diferencia no se ve en un review ni aparece hasta que un test se pone rojo por un motivo que
- * nadie encuentra. Ventana #56 de .planning/WINDOWS.md.
- *
- * QUE HACE Y POR QUE CADA PARTE ES OBLIGATORIA
- *
- * El boton NO esta en `.tab-bar`: `.tab-bar` solo monta Dashboard, y el boton de
- * Conexion esta en `.tab-actions`. Y `loadNetwork()` — lo que deriva el estado de Solo Modo LAN,
- * el aviso de hostname y los badges de TLS — solo se invoca al ACTIVAR la tab (`loadTabData`,
- * app.js L305-317). Sin esto, `#lan-mode-notice` sigue en `hidden` y el fallo aparece como si
- * el producto estuviera roto.
+ * El boton de Conexion esta en `.tab-actions` (no en `.tab-bar`). `loadNetwork()`
+ * solo se invoca al activar la tab (`loadTabData`), asi que abrir la tab es
+ * obligatorio antes de afirmar sobre su contenido.
  */
 export async function openConexion(page: Page) {
   await page.click('.tab-actions button[title="Configuración"]');
@@ -196,22 +182,18 @@ export async function openConexion(page: Page) {
   await expect(conexion).toBeVisible();
   // loadNetwork() es async y pinta el aviso tras su fetch; sin esta espera el
   // notice puede seguir en `hidden` y el test seria flaky.
-  await expect(page.locator('#lan-mode-notice')).toBeVisible();
+  await expect(page.locator('#readiness-checks')).toBeVisible();
   return conexion;
 }
 
 /**
  * Abre el `<details>` "Configuracion avanzada" de la tab Conexion.
  *
- * `#tunnel-provider`, `#btn-cf-assist` y los bloques FRP/Pangolin viven dentro
- * (index.html L337-522). Un `<details>` cerrado esconde sus hijos sin sacarlos del DOM: un
- * `toBeVisible()` sin abrirlo devuelve false POR EL MOTIVO EQUIVOCADO, y un `isVisible()` da
- * false igual. Por eso esto va antes de tocar nada de dentro.
+ * Un `<details>` cerrado oculta sus hijos sin sacarlos del DOM, asi que abrirlo
+ * es obligatorio antes de interactuar con controles internos.
  *
- * La lectura de `.open` antes de hacer clic es lo que hace el helper idempotente. Sin ella, un
- * `click()` incondicional sobre el `summary` alterna el desplegable: quien venga despues de un
- * `openConexion` que ya lo abrio se lo queda cerrado y falla sin explicacion. Eso ya estaba
- * escrito a mano en `readiness.spec.ts:361` SIN la guarda.
+ * La guarda de `.open` lo hace idempotente: evita alternar el desplegable si ya
+ * estaba abierto.
  */
 export async function openAdvanced(page: Page) {
   const details = page.locator('details.dash-activity-toggle');
