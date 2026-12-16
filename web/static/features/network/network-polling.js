@@ -12,7 +12,6 @@ import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { trapFocus } from '../../ui/modal-dropdown.js';
 import { t, getLocale, translateError } from '../../lib/i18n.js';
-import { renderRelay } from './relay.js';
 import { updateNetworkStatusIndicator, getLastUnifiedStatus, formatStatusLastCheck, paintSecurityWarnings } from './status.js';
 import { activeTabId } from '../ui/app-tabs.js';
 import { loadDashboard } from '../projects/projects-dashboard.js';
@@ -119,8 +118,6 @@ export async function loadNetwork() {
         // 23.17.1 (A2/A10): the raw tunnel-status dump, the FRP/Pangolin
         // branches and the LAN-only notice/assistant gate are gone. Route truth
         // comes from active_route; no transport is derived from a URL here.
-
-        renderRelay(data.relay);
 
         paintSecurityWarnings(data);
 
@@ -398,15 +395,6 @@ function readinessCheckLabels() {
         firewall_rules_exist: t('network.readiness.firewall_rules_exist'),
         invite_url_ok: t('network.readiness.invite_url_ok'),
         lan_ip: t('network.readiness.lan_ip'),
-        domain_configured: t('network.readiness.domain_configured'),
-        domain_expiring: t('network.readiness.domain_expiring'),
-        domain_expired: t('network.readiness.domain_expired'),
-        frp_port_ok: t('network.readiness.frp_port_ok'),
-        frp_port_fail: t('network.readiness.frp_port_fail'),
-        // 18-03 (D-18-11): Cloudflare credential chip labels — fed by the
-        // cf_credentials_valid payload built in 18-02 (validateCredentialsJSON).
-        cf_credentials_ok: t('network.readiness.cf_credentials_ok'),
-        cf_credentials_missing: t('network.readiness.cf_credentials_missing'),
     };
 }
 
@@ -417,12 +405,6 @@ function readinessCheckLabels() {
 // caStatus == "skipped") && (fwExist || !elev) && inviteOK && lanIP != "") so a healthy LAN
 // install (TLS off, process non-elevated) never reports false pending steps. d.ready is ALWAYS
 // backend truth (T-14-19) — this helper never recomputes ready.
-// domain_configured is an informational check (D-16-10): true if tunnel_hostname is set
-// OR tunnel is active with a tunnel_url that includes the tunnel_hostname. It does NOT
-// block ready but appears as a chip in the amber banner when false.
-// 16-05 (OQ-13): domain_expiring/domain_expired are informational checks derived from
-// server-computed tunnel_hostname_expiring/tunnel_hostname_expired. When expired,
-// domain_configured is overridden to false (the hostname no longer counts as configured).
 export function computeReadinessSummary(d) {
     const checks = {
         tls_active: !!d.tls_active,
@@ -430,31 +412,7 @@ export function computeReadinessSummary(d) {
         firewall_rules_exist: !!(d.firewall_rules_exist || !d.is_elevated),
         invite_url_ok: !!d.invite_url_ok,
         lan_ip: !!d.lan_ip,
-        // 16-05 (OQ-13): informational expiry checks (never block ready)
-        domain_expiring: !!d.tunnel_hostname_expiring,
-        domain_expired: !!d.tunnel_hostname_expired,
     };
-
-    // D-16-10: domain_configured = tunnel_hostname set OR (tunnel_active AND tunnel_url includes tunnel_hostname)
-    // 16-05: overridden to false when expired (expired hostname doesn't count as configured)
-    let domainConfigured = !d.tunnel_hostname_expired &&
-                           (!!(d.tunnel_hostname && d.tunnel_hostname.length > 0) ||
-                            !!(d.tunnel_active && d.tunnel_url && d.tunnel_hostname && d.tunnel_url.includes(d.tunnel_hostname)));
-    // 18-01 (D-18-16): for provider=frp a failing (and required) port check
-    // forces domain_configured false — the tunnel cannot serve without port
-    // 7000 open regardless of the hostname record.
-    if (d.tunnel_provider === 'frp' && d.require_frp_port_check && d.frp_port_accessible === false) {
-        domainConfigured = false;
-    }
-    checks.domain_configured = domainConfigured;
-    // 18-01 (D-18-16): informational FRP port check — true for non-FRP
-    // providers or when the probe did not fail; NEVER pushed to blocked.
-    checks.frp_port = (d.tunnel_provider !== 'frp' || d.frp_port_accessible !== false);
-    // 18-03 (D-18-11): informational Cloudflare credential check — true for
-    // non-cloudflared providers or when the saved credentials validated
-    // (cf_credentials_valid from 18-02); NEVER pushed to blocked. It feeds the
-    // #readiness-panel rows only (the banner chips are gone since 22.11-04).
-    checks.cf_credentials = (d.tunnel_provider !== 'cloudflared' || d.cf_credentials_valid === true);
 
     const blocked = [];
     // Clause 1: (!tls_active || ca_installed || ca_status == 'skipped') — implies tls_active=true
@@ -465,7 +423,6 @@ export function computeReadinessSummary(d) {
     if (!d.invite_url_ok) blocked.push('invite_url_ok');
     // Clause 4: lanIP != ""
     if (!d.lan_ip) blocked.push('lan_ip');
-    // Note: domain_configured/domain_expiring/domain_expired are NOT added to blocked — informational only
 
     const labels = readinessCheckLabels();
     return {
@@ -618,20 +575,6 @@ export async function networkAction(action, config = null) {
                 loadFirewallDiagnostics();
             } else if (action === 'stop') {
                 showToast(t('network.tunnel_stopped_lan'), 'info');
-            } else if (action === 'internet' && data.tunnel_url === 'Waiting for tunnel URL...') {
-                showToast(t('network.tunnel_started_waiting_url'), 'info');
-            } else if (action === 'internet' && data.tunnel_kind === 'named' && data.tunnel_url) {
-                showToast(t('network.named_tunnel_started', { url: data.tunnel_url }), 'success');
-            } else if (action === 'frp' && data.tunnel_url === 'Waiting for tunnel URL...') {
-                showToast(t('network.frp_tunnel_waiting_url'), 'info');
-            } else if (action === 'named_tunnel') {
-                showToast(data.message ? translateError(data.message) : t('network.named_tunnel_saved'), 'success');
-            } else if (action === 'clear_named_tunnel') {
-                showToast(t('network.named_tunnel_cleared'), 'info');
-            } else if (action === 'relay') {
-                showToast(t('network.relay_started'), 'success');
-            } else if (action === 'relay_stop') {
-                showToast(t('network.relay_stopped'), 'info');
             } else if (action === 'set_lan_invite_host') {
                 showToast(data.message ? translateError(data.message) : t('network.invite_host_updated'), data.lan_invite_host ? 'success' : 'info');
             } else if (action === 'tailcat') {

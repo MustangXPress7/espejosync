@@ -90,9 +90,9 @@ export function updateNetworkStatusIndicator(data) {
 // ---------------------------------------------------------------------------
 
 // One-line Spanish copy with an action (owner-review pending).
-export const WARN_PLAIN_HTTP = 'Estás en HTTP plano: cualquiera en tu red local puede leer el tráfico. Activa HTTPS en Configuración.';
-export const WARN_TUNNEL_CLEARTEXT = 'Túnel activo sin HTTPS: tus credenciales viajan en claro hasta el relay. Activa HTTPS.';
-export const WARN_DERP_LIMITED = 'Conexión Tailcat limitada (DERP con límite): la velocidad puede ser baja. Úsalo para colaborar, no para video pesado.';
+export const WARN_PLAIN_HTTP = t('network.warn_plain_http');
+export const WARN_TUNNEL_CLEARTEXT = t('network.warn_tunnel_cleartext');
+export const WARN_DERP_LIMITED = t('network.warn_derp_limited');
 
 // The backend emits `tls` as bool, but '' / '0' / 0 / absent all mean
 // inactive too (Q25-03 boundary assumption, verified in the smoke).
@@ -104,19 +104,18 @@ export function isTlsInactive(tls) {
 // security notices, NOT transport deciders: the single route label comes from
 // active_route only (D-08). The old named deciders were removed so no consumer
 // can re-derive the visible route from a URL or an address.
-function tunnelServing(data) {
-    return !!(data && ((data.tunnel_url && data.tunnel_url !== 'Waiting for tunnel URL...') || data.tailcat_enabled));
+function tailcatServing(data) {
+    return !!(data && data.tailcat_enabled);
 }
 
-// (a) plain HTTP with no tunnel or relay serving: credentials are readable.
+// (a) plain HTTP with no tunnel/relay serving: credentials are readable.
 export function showPlainHttpWarning(data) {
-    const serving = tunnelServing(data) || !!(data && data.relay && data.relay.running);
-    return isTlsInactive(data ? data.tls : undefined) && !serving;
+    return isTlsInactive(data ? data.tls : undefined) && !tailcatServing(data);
 }
 
 // (b) tunnel active without HTTPS: credentials travel in the clear.
 export function showTunnelCleartextWarning(data) {
-    return tunnelServing(data) && isTlsInactive(data ? data.tls : undefined);
+    return tailcatServing(data) && isTlsInactive(data ? data.tls : undefined);
 }
 
 // (c) tailcat limited: fires on the payload's tailcat_error text mentioning
