@@ -97,7 +97,7 @@ Arranca en `http://localhost:9091/` con datos de prueba (`./data-test/`, `./espe
 
 - **LAN**: soportada en beta. El servidor escucha en `0.0.0.0`; revisa el firewall del sistema.
 - **Tailcat**: camino remoto recomendado en beta (WireGuard embebido, sin cuenta ni abrir puertos).
-- **Cloudflare Tunnel / FRP / UPnP**: retirados de la superficie beta (sus rutas responden `410`); el código y los binarios siguen embebidos en el ejecutable, pendientes de poda posterior. En beta el camino remoto es Tailcat y el local, LAN.
+- **T?neles alternativos (Cloudflare/FRP/relay/UPnP)**: retirados de la superficie beta y podados f?sicamente en fase 24.18 (c?digo/embeds removidos). En beta el camino remoto soportado es Tailcat y el local, LAN.
 
 ## Seguridad
 

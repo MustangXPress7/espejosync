@@ -1578,72 +1578,30 @@ Idempotente por estado (segunda llamada → 409).
 
 ## Red
 
-
-
-> **Superficie beta**: el camino de red en la beta es LAN (local) + Tailcat
-> (remoto). Los túneles alternativos (Cloudflare, FRP/FRPS, relay, UPnP y
-> afines) están retirados de la superficie beta: el middleware
-> `betaNetworkSurface` responde `410` antes de llegar al handler, aunque el
-> código y los binarios embebidos se conservan (poda posterior; ver
-> `docs/internal/DELETE.md`). Las cuotas de proyecto están igualmente
-> retiradas: `/api/projects/quota` responde `410` ante cualquier método.
-
-
+> **Superficie beta**: el camino de red soportado en la beta es LAN (local) + Tailcat
+> (remoto). Los t?neles alternativos (Cloudflare/FRP/relay/UPnP) est?n retirados de la
+> superficie beta y sus remnants de c?digo/embeds fueron podados f?sicamente en la fase 24.18
+> (ver `docs/internal/DELETE.md`; la clasificaci?n normativa se mantiene). Las cuotas de
+> proyecto est?n retiradas: `/api/projects/quota` responde `410` ante cualquier m?todo.
 
 ### GET `/api/network`
 
 Auth: gate.
 
-
-
 ```json
-
 {
-
-  "mode": "lan|internet",
-
+  "mode": "lan",
   "lan_ip": "192.168.1.50",
-
-  "external_url": "http://192.168.1.50:8080",
-
-  "tls": false,
-
-  "tunnel_pid": 0,
-
-  "tunnel_url": ""
-
+  "external_url": "http://192.168.1.50:9595",
+  "tls": false
 }
-
 ```
-
-
 
 ### POST `/api/network?action=lan`
 
 Auth: gate.
 
-
-
 Cambia a modo LAN, recalcula `external_url` con la IP actual.
-
-
-
-### POST `/api/network?action=internet`
-
-Auth: gate.
-
-
-
-Retirado de la beta vigente. No se documenta como flujo soportado.
-### POST `/api/network?action=stop`
-
-Auth: gate.
-
-
-
-Mata el tunnel si está corriendo.
-
-
 
 ### POST `/api/network?action=firewall`
 

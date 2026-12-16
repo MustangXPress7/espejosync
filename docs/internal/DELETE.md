@@ -37,7 +37,7 @@ merge. Un PR que solo añade no se acepta.
 | Matriz del sentenciador | Es una UI para un modelo de permisos confuso | Capacidades calculadas por rol |
 | Force-push y lock como features | Son políticas del cambio | Estados y política del proyecto |
 | Cuotas, modos almacén/alojado/pasarela, solicitudes y lista negra | Es hosting completo, no beta | Post-beta |
-| Cloudflare quick/named, FRP, FRPS, UPnP y Pangolin | Demasiados caminos y poca validación | Tailcat primero; LAN como proveedor |
+| Cloudflare quick/named, FRP, FRPS, UPnP y Pangolin | Demasiados caminos y poca validación | Tailcat primero; LAN como proveedor. (Nota factual 24.18: remnants de c?digo/embeds FRPC/cloudflared/frps podados f?sicamente; clasificaci?n retirada intacta.) |
 | Plugins | Plataforma antes de producto | Post-beta |
 | Settings por feature | El menú refleja subsistemas | Tres superficies |
 | Alertas como sistema separado | Se contradice con toasts y actividad | Un bus de eventos |
