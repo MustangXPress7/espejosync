@@ -6,6 +6,9 @@ package tray
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"os/exec"
 	"strings"
 
 	"espejosync/internal/server"
@@ -103,6 +106,59 @@ func tooltip(version, state string) string {
 		tip = tip[:maxTip]
 	}
 	return tip
+}
+
+// dialogRunner runs a native dialog helper. It is a seam so tests can assert
+// command construction without a desktop; production uses exec directly.
+var dialogRunner = func(name string, args []string, env []string) error {
+	cmd := exec.Command(name, args...)
+	if env != nil {
+		cmd.Env = append(os.Environ(), env...)
+	}
+	return cmd.Run()
+}
+
+// darwinDialogScript reads the message from the ESPEJOSYNC_DIALOG_TEXT
+// environment variable (AppleScript `system attribute`) so the text is NEVER
+// interpolated into the script source: a message containing quotes or
+// AppleScript syntax cannot break out into `do shell script`.
+const darwinDialogScript = `display dialog (system attribute "ESPEJOSYNC_DIALOG_TEXT") with title "EspejoSync" buttons {"Aceptar"} default button 1`
+
+// darwinDialogCommand builds the osascript invocation for a dialog. The
+// message travels only in the environment, never in the script text.
+func darwinDialogCommand(message string) (name string, args []string, env []string) {
+	return "osascript", []string{"-e", darwinDialogScript}, []string{"ESPEJOSYNC_DIALOG_TEXT=" + message}
+}
+
+// showDialogDarwin shows a modal native dialog on macOS (best-effort: the
+// caller falls back to the tooltip when osascript is absent or fails).
+func showDialogDarwin(message string) error {
+	name, args, env := darwinDialogCommand(message)
+	if _, err := exec.LookPath(name); err != nil {
+		return err
+	}
+	return dialogRunner(name, args, env)
+}
+
+// zenityDialogArgs builds the zenity invocation. The message is a single
+// argv element — no shell ever sees it.
+func zenityDialogArgs(message string) []string {
+	return []string{"--info", "--title=EspejoSync", "--ok-label=Aceptar", "--text", message}
+}
+
+// showDialogLinux shows the message on Linux: zenity when present, then
+// notify-send as fallback. Both are argv-only (no shell). The caller falls
+// back to tooltip/title when neither helper is available or both fail.
+func showDialogLinux(message string) error {
+	if _, err := exec.LookPath("zenity"); err == nil {
+		if err := dialogRunner("zenity", zenityDialogArgs(message), nil); err == nil {
+			return nil
+		}
+	}
+	if _, err := exec.LookPath("notify-send"); err == nil {
+		return dialogRunner("notify-send", []string{"EspejoSync", message}, nil)
+	}
+	return fmt.Errorf("sin diálogo nativo disponible en esta plataforma")
 }
 
 // runLoop is platform-independent tray behaviour. It deliberately contains no

@@ -87,7 +87,15 @@ func (b *darwinBackend) showMenu() (menuAction, error) {
 }
 
 func (b *darwinBackend) showAbout(version string) error {
-	systray.SetTooltip("EspejoSync " + version + " — Red de custodia para equipos audiovisuales.")
+	// CR-01 (24.16 review): the tooltip alone is never seen on macOS, so the
+	// updater guidance routed here (e.g. `brew upgrade --cask espejosync`)
+	// appeared dead. Show a best-effort native dialog first; fall back to
+	// the historical tooltip when osascript is absent or fails. Windows
+	// keeps its untouched MessageBox.
+	message := "EspejoSync " + version + "\nRed de custodia para equipos audiovisuales."
+	if err := showDialogDarwin(message); err != nil {
+		systray.SetTooltip("EspejoSync " + version + " — Red de custodia para equipos audiovisuales.")
+	}
 	return nil
 }
 

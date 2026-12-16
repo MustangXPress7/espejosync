@@ -87,10 +87,17 @@ func (b *linuxBackend) showMenu() (menuAction, error) {
 }
 
 func (b *linuxBackend) showAbout(version string) error {
-	// systray has no native message box; reuse the tooltip/title surface to
-	// surface the "Acerca de" text. A fuller dialog is out of scope for beta.
-	systray.SetTooltip("EspejoSync " + version + " — Red de custodia para equipos audiovisuales.")
-	systray.SetTitle("EspejoSync " + version)
+	// CR-01 (24.16 review): systray has no native message box on Linux and
+	// SetTooltip is a no-op there, so the updater guidance routed here
+	// (e.g. the AppImage download guidance) never reached the user. Show a
+	// best-effort native dialog first (zenity, then notify-send); fall back
+	// to the historical tooltip/title surface when no helper is available.
+	// Windows keeps its untouched MessageBox.
+	message := "EspejoSync " + version + "\nRed de custodia para equipos audiovisuales."
+	if err := showDialogLinux(message); err != nil {
+		systray.SetTooltip("EspejoSync " + version + " — Red de custodia para equipos audiovisuales.")
+		systray.SetTitle("EspejoSync " + version)
+	}
 	return nil
 }
 
