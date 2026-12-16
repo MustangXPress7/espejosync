@@ -8,5 +8,5 @@ import "os"
 // APPIMAGE/XDG inputs are meaningless on macOS and stay empty.
 func PlatformDataRoot(exeDir string) string {
 	home, _ := os.UserHomeDir()
-	return platformDefaultRoot(exeDir, "", home, "")
+	return platformDefaultRoot("darwin", exeDir, "", home, "")
 }

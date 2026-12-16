@@ -248,7 +248,7 @@ func TestResolveDataRootFromRealExeDirDB(t *testing.T) {
 func TestPlatformDefaultRootDarwinBundle(t *testing.T) {
 	home := t.TempDir()
 	exeDir := filepath.Join(t.TempDir(), "EspejoSync.app", "Contents", "MacOS")
-	got := platformDefaultRoot(exeDir, "", home, "")
+	got := platformDefaultRoot("darwin", exeDir, "", home, "")
 	want := filepath.Join(home, "Library", "Application Support", "EspejoSync")
 	if got != want {
 		t.Fatalf("platformDefaultRoot(bundle) = %q, want %q", got, want)
@@ -262,13 +262,13 @@ func TestPlatformDefaultRootAppImage(t *testing.T) {
 	xdg := filepath.Join(t.TempDir(), "xdg")
 	exeDir := filepath.Join(t.TempDir(), "squashfs-root", "usr", "bin")
 
-	got := platformDefaultRoot(exeDir, "/opt/EspejoSync.AppImage", home, xdg)
+	got := platformDefaultRoot("linux", exeDir, "/opt/EspejoSync.AppImage", home, xdg)
 	want := filepath.Join(xdg, "espejosync")
 	if got != want {
 		t.Fatalf("platformDefaultRoot(AppImage, XDG) = %q, want %q", got, want)
 	}
 
-	got = platformDefaultRoot(exeDir, "/opt/EspejoSync.AppImage", home, "")
+	got = platformDefaultRoot("linux", exeDir, "/opt/EspejoSync.AppImage", home, "")
 	want = filepath.Join(home, ".local", "share", "espejosync")
 	if got != want {
 		t.Fatalf("platformDefaultRoot(AppImage, no XDG) = %q, want %q", got, want)
@@ -280,8 +280,38 @@ func TestPlatformDefaultRootAppImage(t *testing.T) {
 func TestPlatformDefaultRootPlainExeDir(t *testing.T) {
 	home := t.TempDir()
 	exeDir := filepath.Join(t.TempDir(), "bin")
-	if got := platformDefaultRoot(exeDir, "", home, ""); got != "" {
+	if got := platformDefaultRoot("linux", exeDir, "", home, ""); got != "" {
 		t.Fatalf("platformDefaultRoot(plain) = %q, want empty (beside-exe)", got)
+	}
+}
+
+// TestPlatformDefaultRootGOOSGate pins WR-02 (24.16 review): the bundle
+// branch is darwin-only and the AppImage/XDG branch linux-only, so a Linux
+// binary under an `.app`-shaped path never resolves to the macOS
+// ~/Library root, darwin never emits an XDG root, and Windows never emits
+// either packaged root.
+func TestPlatformDefaultRootGOOSGate(t *testing.T) {
+	home := t.TempDir()
+	bundleExeDir := filepath.Join(t.TempDir(), "EspejoSync.app", "Contents", "MacOS")
+	plainExeDir := filepath.Join(t.TempDir(), "squashfs-root", "usr", "bin")
+
+	cases := []struct {
+		name string
+		goos string
+		exe  string
+		app  string
+	}{
+		{"linux bundle path yields no macOS root", "linux", bundleExeDir, ""},
+		{"windows bundle path yields no macOS root", "windows", bundleExeDir, ""},
+		{"darwin stray APPIMAGE yields no XDG root", "darwin", plainExeDir, "/opt/EspejoSync.AppImage"},
+		{"windows stray APPIMAGE yields nothing", "windows", plainExeDir, "/opt/EspejoSync.AppImage"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := platformDefaultRoot(tc.goos, tc.exe, tc.app, home, ""); got != "" {
+				t.Errorf("platformDefaultRoot(%q, %q, %q) = %q, want empty", tc.goos, tc.exe, tc.app, got)
+			}
+		})
 	}
 }
 
@@ -293,7 +323,7 @@ func TestPlatformDefaultRootPlainExeDir(t *testing.T) {
 func TestResolveDataRootPlatformSequence(t *testing.T) {
 	home := t.TempDir()
 	bundleExeDir := filepath.Join(t.TempDir(), "EspejoSync.app", "Contents", "MacOS")
-	platformRoot := platformDefaultRoot(bundleExeDir, "", home, "")
+	platformRoot := platformDefaultRoot("darwin", bundleExeDir, "", home, "")
 	wantPlatform := filepath.Join(home, "Library", "Application Support", "EspejoSync")
 	if platformRoot != wantPlatform {
 		t.Fatalf("platform root = %q, want %q", platformRoot, wantPlatform)

@@ -8,5 +8,5 @@ import "os"
 // data never lands in the ephemeral AppImage mount point.
 func PlatformDataRoot(exeDir string) string {
 	home, _ := os.UserHomeDir()
-	return platformDefaultRoot(exeDir, os.Getenv("APPIMAGE"), home, os.Getenv("XDG_DATA_HOME"))
+	return platformDefaultRoot("linux", exeDir, os.Getenv("APPIMAGE"), home, os.Getenv("XDG_DATA_HOME"))
 }

@@ -247,25 +247,33 @@ func TestPackagedInstallGuidance(t *testing.T) {
 	const appImageGuidance = "Descarga la nueva versión del AppImage y sustituye el fichero anterior"
 	cases := []struct {
 		name     string
+		goos     string
 		exePath  string
 		appImage string
 		want     string
 	}{
-		{"app bundle", "/Applications/EspejoSync.app/Contents/MacOS/espejosync", "", brewGuidance},
-		{"app bundle backslashes", `C:\Applications\EspejoSync.app\Contents\MacOS\espejosync`, "", brewGuidance},
-		{"caskroom homebrew prefix", "/opt/homebrew/Caskroom/espejosync/0.2.3/EspejoSync.app/Contents/MacOS/espejosync", "", brewGuidance},
-		{"caskroom intel prefix without bundle", "/usr/local/Caskroom/espejosync/0.2.3/espejosync", "", brewGuidance},
-		{"caskroom homebrew prefix without bundle", "/opt/homebrew/Caskroom/espejosync/0.2.3/espejosync", "", brewGuidance},
-		{"appimage mount", "/tmp/.mountEspejoSyncAbC123/espejosync", "/opt/EspejoSync.AppImage", appImageGuidance},
-		{"flat tarball binary", "/home/user/espejosync/espejosync", "", ""},
-		{"flat darwin binary", "/opt/espejosync/espejosync", "", ""},
-		{"windows exe", `C:\Users\user\espejosync.exe`, "", ""},
-		{"empty exe without appimage", "", "", ""},
+		{"app bundle", "darwin", "/Applications/EspejoSync.app/Contents/MacOS/espejosync", "", brewGuidance},
+		{"app bundle backslashes on darwin", "darwin", `C:\Applications\EspejoSync.app\Contents\MacOS\espejosync`, "", brewGuidance},
+		{"caskroom homebrew prefix", "darwin", "/opt/homebrew/Caskroom/espejosync/0.2.3/EspejoSync.app/Contents/MacOS/espejosync", "", brewGuidance},
+		{"caskroom intel prefix without bundle", "darwin", "/usr/local/Caskroom/espejosync/0.2.3/espejosync", "", brewGuidance},
+		{"caskroom homebrew prefix without bundle", "darwin", "/opt/homebrew/Caskroom/espejosync/0.2.3/espejosync", "", brewGuidance},
+		{"appimage mount", "linux", "/tmp/.mountEspejoSyncAbC123/espejosync", "/opt/EspejoSync.AppImage", appImageGuidance},
+		{"flat tarball binary", "linux", "/home/user/espejosync/espejosync", "", ""},
+		{"flat darwin binary", "darwin", "/opt/espejosync/espejosync", "", ""},
+		{"windows exe", "windows", `C:\Users\user\espejosync.exe`, "", ""},
+		{"empty exe without appimage", "linux", "", "", ""},
+		// WR-02 (24.16 review): off-platform shapes must never yield the
+		// other platform's guidance.
+		{"linux binary under bundle-shaped path", "linux", "/opt/vendor.app/Contents/MacOS/espejosync", "", ""},
+		{"windows bundle-shaped path yields no brew guidance", "windows", `C:\Applications\EspejoSync.app\Contents\MacOS\espejosync`, "", ""},
+		{"windows caskroom-shaped path yields no brew guidance", "windows", "/opt/homebrew/Caskroom/espejosync/0.2.3/espejosync", "", ""},
+		{"darwin stray APPIMAGE yields no AppImage guidance", "darwin", "/opt/espejosync/espejosync", "/opt/EspejoSync.AppImage", ""},
+		{"windows stray APPIMAGE yields no AppImage guidance", "windows", `C:\tools\espejosync.exe`, "/opt/EspejoSync.AppImage", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := packagedGuidance(tc.exePath, tc.appImage); got != tc.want {
-				t.Errorf("packagedGuidance(%q, %q) = %q, want %q", tc.exePath, tc.appImage, got, tc.want)
+			if got := packagedGuidance(tc.goos, tc.exePath, tc.appImage); got != tc.want {
+				t.Errorf("packagedGuidance(%q, %q, %q) = %q, want %q", tc.goos, tc.exePath, tc.appImage, got, tc.want)
 			}
 		})
 	}

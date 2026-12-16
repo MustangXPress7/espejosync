@@ -86,14 +86,20 @@ var exePathFn = func() string {
 //     ephemeral /tmp/.mount… mount, never a replacement target — the env
 //     var is the signal) → guide to downloading the new AppImage.
 //
+// The brew branch is darwin-only and the AppImage branch linux-only
+// (WR-02, 24.16 review): on Windows/Linux an `.app`-shaped path must never
+// yield Homebrew guidance for a package manager that does not exist there,
+// and a stray $APPIMAGE on darwin must not yield AppImage guidance. The
+// packagedInstall seam injects runtime.GOOS; tests pass it explicitly.
+//
 // Separators are normalised to "/" before scanning, like the data-root
 // core, so the tests also run on the Windows dev machine.
-func packagedGuidance(exePath, appImageEnv string) string {
+func packagedGuidance(goos, exePath, appImageEnv string) string {
 	normalized := strings.ReplaceAll(exePath, "\\", "/")
-	if inAppBundleMacOS(normalized) || strings.Contains(normalized, "Caskroom/espejosync/") {
+	if goos == "darwin" && (inAppBundleMacOS(normalized) || strings.Contains(normalized, "Caskroom/espejosync/")) {
 		return "Esta instalación se actualiza con Homebrew: brew upgrade --cask espejosync"
 	}
-	if appImageEnv != "" {
+	if goos == "linux" && appImageEnv != "" {
 		return "Descarga la nueva versión del AppImage y sustituye el fichero anterior"
 	}
 	return ""
@@ -108,7 +114,7 @@ var packagedInstall = func() (bool, string) {
 	if err != nil {
 		exe = ""
 	}
-	guidance := packagedGuidance(exe, os.Getenv("APPIMAGE"))
+	guidance := packagedGuidance(runtime.GOOS, exe, os.Getenv("APPIMAGE"))
 	return guidance != "", guidance
 }
 
