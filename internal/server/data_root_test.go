@@ -422,7 +422,11 @@ func TestResolveDataRootPlatformSequence(t *testing.T) {
 // root must come from os.Executable() via server.ResolveDataRoot, with no
 // os.Args[0] derivation, no settings read from a pre-resolution
 // db.New(config.Database.Path), and no cwd-relative "./data" fallback in the
-// boot resolution block.
+// boot resolution block. WR-06 (24.16 review): it also pins the phase's
+// central regression — server.PlatformDataRoot/settingsDir resolution must
+// precede the db.New(settingsPath) open, and settingsPath must be built
+// from settingsDir; deleting the chicken-and-egg block must fail here, not
+// only in the post-tag macOS CI smoke.
 func TestResolveDataRootBootSourcePin(t *testing.T) {
 	_, thisFile, _, ok := runtime.Caller(0)
 	if !ok {
@@ -441,6 +445,24 @@ func TestResolveDataRootBootSourcePin(t *testing.T) {
 	if !strings.Contains(src, "server.ResolveDataRoot") {
 		t.Error("main.go boot does not call server.ResolveDataRoot")
 	}
+	// WR-06: the packaged-install settingsDir pre-resolution must exist and
+	// must run BEFORE the settings DB is opened, with settingsPath built
+	// from settingsDir (never from the bundle exeDir).
+	if !strings.Contains(src, "server.PlatformDataRoot") {
+		t.Error("main.go boot does not call server.PlatformDataRoot (packaged settingsDir pre-resolution missing)")
+	}
+	if !strings.Contains(src, `filepath.Join(settingsDir, "database", "espejosync.db")`) {
+		t.Error("main.go boot does not build settingsPath from settingsDir")
+	}
+	idxPlatform := strings.Index(src, "server.PlatformDataRoot(exeDir)")
+	idxSettingsOpen := strings.Index(src, "db.New(settingsPath)")
+	if idxPlatform < 0 {
+		t.Error("main.go boot does not resolve server.PlatformDataRoot(exeDir)")
+	} else if idxSettingsOpen < 0 {
+		t.Error("main.go boot does not open db.New(settingsPath)")
+	} else if idxPlatform > idxSettingsOpen {
+		t.Errorf("main.go boot opens the settings DB (index %d) before PlatformDataRoot resolution (index %d): the DB would be created inside the .app bundle", idxSettingsOpen, idxPlatform)
+	}
 	if strings.Contains(src, "os.Args[0]") {
 		t.Error("main.go still derives a path from os.Args[0]")
 	}
@@ -457,6 +479,11 @@ func TestResolveDataRootBootSourcePin(t *testing.T) {
 	for _, banned := range []string{"os.Args[0]", "db.New(config.Database.Path)", `"./data"`} {
 		if strings.Contains(block, banned) {
 			t.Errorf("boot block still contains %s", banned)
+		}
+	}
+	for _, want := range []string{"server.PlatformDataRoot", "settingsDir", "db.New(settingsPath)"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("boot block is missing %s (packaged settingsDir pre-resolution must live inside the boot block)", want)
 		}
 	}
 }
