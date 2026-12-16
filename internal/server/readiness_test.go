@@ -7,19 +7,14 @@ package server
 // that hold regardless of the probe outcome.
 
 import (
-	"bytes"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"embed"
-	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
-	"espejosync/internal/db"
-	"fmt"
 	"math/big"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -37,7 +32,7 @@ import (
 var readinessWebFS embed.FS
 
 // readinessPayload mirrors the 12 JSON fields of GET /api/network/readiness.
-// Extended with tunnel fields for D-16-10 domain_configured check.
+// Live readiness payload fields.
 // Extended with expiry fields for 16-05 (OQ-13).
 type readinessPayload struct {
 	Ready                   bool   `json:"ready"`
@@ -52,23 +47,6 @@ type readinessPayload struct {
 	Port                    int    `json:"port"`
 	InviteURL               string `json:"invite_url"`
 	InviteURLOK             bool   `json:"invite_url_ok"`
-	// D-16-10: tunnel fields for domain_configured check
-	TunnelHostname          string `json:"tunnel_hostname"`
-	TunnelActive            bool   `json:"tunnel_active"`
-	TunnelURL               string `json:"tunnel_url"`
-	// 16-05: expiry fields for DigitalPlat renewal reminder (OQ-13)
-	TunnelHostnameExpiresAt string `json:"tunnel_hostname_expires_at"`
-	TunnelHostnameExpiring  bool   `json:"tunnel_hostname_expiring"`
-	TunnelHostnameExpired   bool   `json:"tunnel_hostname_expired"`
-	// 18-01: FRP port-check state for the readiness chip/gate (D-18-16)
-	TunnelProvider       string `json:"tunnel_provider"`
-	RequireFRPPortCheck  bool   `json:"require_frp_port_check"`
-	FRPPortAccessible    bool   `json:"frp_port_accessible"`
-	FRPPortError         string `json:"frp_port_error"`
-	FRPPortCheckedAt     string `json:"frp_port_checked_at"`
-	// 18-02: Cloudflare credentials state for the banner chip (D-18-14)
-	CFCredentialsValid  bool   `json:"cf_credentials_valid"`
-	CFCredentialsError  string `json:"cf_credentials_error"`
 }
 
 // readinessFormula is the documented ready formula (RESEARCH readiness formula):
@@ -175,42 +153,9 @@ func TestReadinessNoTLS(t *testing.T) {
 		t.Errorf("expected port=8080, got %d", p.Port)
 	}
 	// D-16-10: tunnel fields should be present (empty when not configured)
-	if p.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p.TunnelHostname)
-	}
-	if p.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p.TunnelURL)
-	}
 	// 16-05: expiry fields should be present (empty/false when not configured)
-	if p.TunnelHostnameExpiresAt != "" {
-		t.Errorf("expected tunnel_hostname_expires_at=\"\" with no expiry configured, got %q", p.TunnelHostnameExpiresAt)
-	}
-	if p.TunnelHostnameExpiring {
-		t.Errorf("expected tunnel_hostname_expiring=false with no expiry configured, got true")
-	}
-	if p.TunnelHostnameExpired {
-		t.Errorf("expected tunnel_hostname_expired=false with no expiry configured, got true")
-	}
 	// 18-01 (D-18-16): FRP fields present with defaults — no provider, check
 	// required by default (seed-on-read), no probe, empty checked_at.
-	if p.TunnelProvider != "" {
-		t.Errorf("expected tunnel_provider=\"\" with no tunnel configured, got %q", p.TunnelProvider)
-	}
-	if !p.RequireFRPPortCheck {
-		t.Errorf("expected require_frp_port_check=true (default when the key is absent), got false")
-	}
-	if p.FRPPortAccessible {
-		t.Errorf("expected frp_port_accessible=false with no FRP provider, got true")
-	}
-	if p.FRPPortError != "" {
-		t.Errorf("expected frp_port_error=\"\" with no FRP provider, got %q", p.FRPPortError)
-	}
-	if p.FRPPortCheckedAt != "" {
-		t.Errorf("expected frp_port_checked_at=\"\" with no FRP provider, got %q", p.FRPPortCheckedAt)
-	}
 
 	if p.Ready != readinessFormula(&p) {
 		t.Errorf("ready %v does not match the readiness formula %v", p.Ready, readinessFormula(&p))
@@ -244,25 +189,7 @@ func TestReadinessTLSActiveWithoutCA(t *testing.T) {
 		t.Errorf("expected ca_installed=false without a matching thumbprint, got true")
 	}
 	// D-16-10: tunnel fields should be present
-	if p.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p.TunnelHostname)
-	}
-	if p.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p.TunnelURL)
-	}
 	// 16-05: expiry fields should be present
-	if p.TunnelHostnameExpiresAt != "" {
-		t.Errorf("expected tunnel_hostname_expires_at=\"\" with no expiry configured, got %q", p.TunnelHostnameExpiresAt)
-	}
-	if p.TunnelHostnameExpiring {
-		t.Errorf("expected tunnel_hostname_expiring=false with no expiry configured, got true")
-	}
-	if p.TunnelHostnameExpired {
-		t.Errorf("expected tunnel_hostname_expired=false with no expiry configured, got true")
-	}
 	if p.Ready != readinessFormula(&p) {
 		t.Errorf("ready %v does not match the readiness formula %v", p.Ready, readinessFormula(&p))
 	}
@@ -294,15 +221,6 @@ func TestReadinessCAPendingAndPendingRestart(t *testing.T) {
 		t.Errorf("expected the TLS clause to pass via !tls_active, got tls_active=%v ca_installed=%v ca_status=%q", p.TLSActive, p.CAInstalled, p.CAStatus)
 	}
 	// D-16-10: tunnel fields should be present
-	if p.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p.TunnelHostname)
-	}
-	if p.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p.TunnelURL)
-	}
 	if p.Ready != readinessFormula(&p) {
 		t.Errorf("ready %v does not match the readiness formula %v", p.Ready, readinessFormula(&p))
 	}
@@ -339,25 +257,7 @@ func TestReadinessCAPendingAndPendingRestart(t *testing.T) {
 		t.Errorf("expected ca_status=\"failed\", got %q", p2.CAStatus)
 	}
 	// D-16-10: tunnel fields should be present
-	if p2.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p2.TunnelHostname)
-	}
-	if p2.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p2.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p2.TunnelURL)
-	}
 	// 16-05: expiry fields should be present
-	if p2.TunnelHostnameExpiresAt != "" {
-		t.Errorf("expected tunnel_hostname_expires_at=\"\" with no expiry configured, got %q", p2.TunnelHostnameExpiresAt)
-	}
-	if p2.TunnelHostnameExpiring {
-		t.Errorf("expected tunnel_hostname_expiring=false with no expiry configured, got true")
-	}
-	if p2.TunnelHostnameExpired {
-		t.Errorf("expected tunnel_hostname_expired=false with no expiry configured, got true")
-	}
 	if p2.Ready != readinessFormula(&p2) {
 		t.Errorf("ready %v does not match the readiness formula %v", p2.Ready, readinessFormula(&p2))
 	}
@@ -395,25 +295,7 @@ func TestReadinessCASkippedExemptsTLS(t *testing.T) {
 		t.Errorf("expected ca_status=\"skipped\", got %q", p.CAStatus)
 	}
 	// D-16-10: tunnel fields should be present
-	if p.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p.TunnelHostname)
-	}
-	if p.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p.TunnelURL)
-	}
 	// 16-05: expiry fields should be present
-	if p.TunnelHostnameExpiresAt != "" {
-		t.Errorf("expected tunnel_hostname_expires_at=\"\" with no expiry configured, got %q", p.TunnelHostnameExpiresAt)
-	}
-	if p.TunnelHostnameExpiring {
-		t.Errorf("expected tunnel_hostname_expiring=false with no expiry configured, got true")
-	}
-	if p.TunnelHostnameExpired {
-		t.Errorf("expected tunnel_hostname_expired=false with no expiry configured, got true")
-	}
 	if tlsClause := !p.TLSActive || p.CAInstalled || p.CAStatus == "skipped"; !tlsClause {
 		t.Errorf("expected the TLS clause to pass via the skipped exemption, got tls_active=%v ca_installed=%v ca_status=%q", p.TLSActive, p.CAInstalled, p.CAStatus)
 	}
@@ -459,15 +341,6 @@ func TestReadinessCAFailedBlocksAndFwAttemptPassthrough(t *testing.T) {
 		t.Errorf("expected firewall_setup_result=\"error\" verbatim, got %q", p.FirewallSetupResult)
 	}
 	// D-16-10: tunnel fields should be present
-	if p.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p.TunnelHostname)
-	}
-	if p.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p.TunnelURL)
-	}
 	if p.Ready != readinessFormula(&p) {
 		t.Errorf("ready %v does not match the readiness formula %v", p.Ready, readinessFormula(&p))
 	}
@@ -476,15 +349,6 @@ func TestReadinessCAFailedBlocksAndFwAttemptPassthrough(t *testing.T) {
 	}
 
 	// 16-05: expiry fields should be present
-	if p.TunnelHostnameExpiresAt != "" {
-		t.Errorf("expected tunnel_hostname_expires_at=\"\" with no expiry configured, got %q", p.TunnelHostnameExpiresAt)
-	}
-	if p.TunnelHostnameExpiring {
-		t.Errorf("expected tunnel_hostname_expiring=false with no expiry configured, got true")
-	}
-	if p.TunnelHostnameExpired {
-		t.Errorf("expected tunnel_hostname_expired=false with no expiry configured, got true")
-	}
 
 	// Passthrough repeats for the other vocabulary value.
 	if err := d.SetSetting("firewall_setup_result", "needs_admin"); err != nil {
@@ -525,29 +389,11 @@ func TestReadinessCAThumbprintCompare(t *testing.T) {
 		t.Errorf("expected ca_installed=true with a matching thumbprint (ca_status \"\"), got false")
 	}
 	// D-16-10: tunnel fields should be present
-	if p.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p.TunnelHostname)
-	}
-	if p.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p.TunnelURL)
-	}
 	if readyCanBeTrue(&p) && (!p.Ready || p.Ready != readinessFormula(&p)) {
 		t.Errorf("expected ready=true with the CA installed and a supporting environment, got ready=%v formula=%v", p.Ready, readinessFormula(&p))
 	}
 
 	// 16-05: expiry fields should be present
-	if p.TunnelHostnameExpiresAt != "" {
-		t.Errorf("expected tunnel_hostname_expires_at=\"\" with no expiry configured, got %q", p.TunnelHostnameExpiresAt)
-	}
-	if p.TunnelHostnameExpiring {
-		t.Errorf("expected tunnel_hostname_expiring=false with no expiry configured, got true")
-	}
-	if p.TunnelHostnameExpired {
-		t.Errorf("expected tunnel_hostname_expired=false with no expiry configured, got true")
-	}
 
 	// ca_status "installed" also computes; a 40-hex garbage thumbprint must not match.
 	if err := d.SetSetting("ca_install_status", "installed"); err != nil {
@@ -564,25 +410,7 @@ func TestReadinessCAThumbprintCompare(t *testing.T) {
 		t.Errorf("expected ca_status=\"installed\", got %q", p2.CAStatus)
 	}
 	// D-16-10: tunnel fields should be present
-	if p2.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p2.TunnelHostname)
-	}
-	if p2.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p2.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p2.TunnelURL)
-	}
 	// 16-05: expiry fields should be present
-	if p2.TunnelHostnameExpiresAt != "" {
-		t.Errorf("expected tunnel_hostname_expires_at=\"\" with no expiry configured, got %q", p2.TunnelHostnameExpiresAt)
-	}
-	if p2.TunnelHostnameExpiring {
-		t.Errorf("expected tunnel_hostname_expiring=false with no expiry configured, got true")
-	}
-	if p2.TunnelHostnameExpired {
-		t.Errorf("expected tunnel_hostname_expired=false with no expiry configured, got true")
-	}
 }
 
 // bootReadinessServer builds a full Server via New() (real DB + persisted gate
@@ -604,13 +432,8 @@ func bootReadinessServer(t *testing.T) *Server {
 	}
 	t.Cleanup(func() {
 		// Stop() shuts down inboxWorker/retryServerPending/discovery + tailcat
-		// and closes the DB (stopOnce, no double-close); tunnelLogFile is NOT
-		// closed by stop(), so close it once here. No explicit database.Close
-		// in addition to Stop (D-07, T-24.2-17).
+		// and closes the DB (stopOnce, no double-close).
 		_ = srv.Stop()
-		if srv.network.tunnelLogFile != nil {
-			srv.network.tunnelLogFile.Close()
-		}
 	})
 	return srv
 }
@@ -661,318 +484,4 @@ func TestReadinessRouteGate(t *testing.T) {
 		t.Fatalf("invalid readiness JSON: %v", err)
 	}
 	// D-16-10: verify tunnel fields are present in the payload
-	if p.TunnelHostname != "" {
-		t.Errorf("expected tunnel_hostname=\"\" with no tunnel configured, got %q", p.TunnelHostname)
-	}
-	if p.TunnelActive {
-		t.Errorf("expected tunnel_active=false with no tunnel running, got true")
-	}
-	if p.TunnelURL != "" {
-		t.Errorf("expected tunnel_url=\"\" with no tunnel running, got %q", p.TunnelURL)
-	}
-}
-
-// TestReadinessFRPPortChecks locks K1-K3 (D-18-16): the FRP port-check state
-// served by GET /api/network/readiness for the provider=frp gate, the
-// persistence of require_frp_port_check=false, and the empty payload contract
-// for non-frp providers.
-func TestReadinessFRPPortChecks(t *testing.T) {
-	setupFRP := func(t *testing.T, addr string) (*NetworkHandler, *db.Database) {
-		t.Helper()
-		d := newTestDB(t)
-		h := newTestNetworkHandler(t, d)
-		h.status.ExternalURL = "http://192.168.1.50:8080" // deterministic invite clause
-		if err := d.SetSetting("tunnel_provider", "frp"); err != nil {
-			t.Fatal(err)
-		}
-		if addr != "" {
-			if err := d.SetSetting("frp_server_addr", addr); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return h, d
-	}
-
-	t.Run("failing required check (K1)", func(t *testing.T) {
-		// A closed local port: the probe fails fast (refused, 2 retries).
-		ln, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		closedAddr := ln.Addr().String()
-		ln.Close()
-
-		h, d := setupFRP(t, closedAddr)
-		defer d.Close()
-
-		code, p, body := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d (body: %s)", code, body)
-		}
-		if p.TunnelProvider != "frp" {
-			t.Errorf("tunnel_provider = %q, want %q", p.TunnelProvider, "frp")
-		}
-		// Seed-on-read: absent require_frp_port_check behaves as true.
-		if !p.RequireFRPPortCheck {
-			t.Errorf("require_frp_port_check = false, want true (seed-on-read default)")
-		}
-		if p.FRPPortAccessible {
-			t.Errorf("frp_port_accessible = true for a closed port, want false")
-		}
-		if !strings.Contains(p.FRPPortError, "rechaza conexiones") {
-			t.Errorf("frp_port_error = %q, want refused-class message", p.FRPPortError)
-		}
-		if p.FRPPortCheckedAt == "" {
-			t.Errorf("frp_port_checked_at empty — a probe ran, a timestamp is expected")
-		} else if _, err := time.Parse(time.RFC3339, p.FRPPortCheckedAt); err != nil {
-			t.Errorf("frp_port_checked_at = %q is not RFC3339: %v", p.FRPPortCheckedAt, err)
-		}
-	})
-
-	t.Run("require disabled by persisted value (K2)", func(t *testing.T) {
-		h, d := setupFRP(t, "")
-		defer d.Close()
-		if err := d.SetSetting("require_frp_port_check", "false"); err != nil {
-			t.Fatal(err)
-		}
-
-		code, p, _ := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d", code)
-		}
-		if p.RequireFRPPortCheck {
-			t.Errorf("require_frp_port_check = true, want false (persisted 'false')")
-		}
-	})
-
-	t.Run("non-frp provider reports no check (K3)", func(t *testing.T) {
-		d := newTestDB(t)
-		defer d.Close()
-		h := newTestNetworkHandler(t, d)
-		h.status.ExternalURL = "http://192.168.1.50:8080"
-		if err := d.SetSetting("tunnel_provider", "cloudflared"); err != nil {
-			t.Fatal(err)
-		}
-
-		code, p, _ := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d", code)
-		}
-		if p.TunnelProvider != "cloudflared" {
-			t.Errorf("tunnel_provider = %q, want %q", p.TunnelProvider, "cloudflared")
-		}
-		if p.FRPPortAccessible {
-			t.Errorf("frp_port_accessible = true for provider cloudflared, want false")
-		}
-		if p.FRPPortCheckedAt != "" {
-			t.Errorf("frp_port_checked_at = %q for a non-frp provider, want empty", p.FRPPortCheckedAt)
-		}
-	})
-}
-
-// TestHandleReadinessForce locks the D-18-04 force contract: the 5s poll reads
-// from the shared TTL cache, but GET /api/network/readiness?force=true bypasses
-// it and re-dials; the forced result is then re-cached so the next poll does
-// not re-dial.
-func TestHandleReadinessForce(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ln.Close()
-
-	d := newTestDB(t)
-	defer d.Close()
-	h := newTestNetworkHandler(t, d)
-	h.status.ExternalURL = "http://192.168.1.50:8080"
-	if err := d.SetSetting("tunnel_provider", "frp"); err != nil {
-		t.Fatal(err)
-	}
-	if err := d.SetSetting("frp_server_addr", ln.Addr().String()); err != nil {
-		t.Fatal(err)
-	}
-
-	dials := 0
-	countingDial(t, &dials)
-
-	probe := func(query string) readinessPayload {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/api/network/readiness"+query, nil)
-		rec := httptest.NewRecorder()
-		h.handleReadiness(rec, req)
-		if rec.Code != http.StatusOK {
-			t.Fatalf("readiness%s: expected 200, got %d (body: %s)", query, rec.Code, rec.Body.String())
-		}
-		var p readinessPayload
-		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil {
-			t.Fatalf("invalid readiness JSON: %v", err)
-		}
-		return p
-	}
-
-	p1 := probe("")
-	if dials != 1 {
-		t.Errorf("dials after the first plain poll = %d, want 1", dials)
-	}
-	p2 := probe("")
-	if dials != 1 {
-		t.Errorf("dials after the second plain poll = %d, want 1 (cache hit)", dials)
-	}
-	if !p1.FRPPortAccessible || !p2.FRPPortAccessible {
-		t.Errorf("expected Ok=true with the listener up, got p1=%v p2=%v", p1.FRPPortAccessible, p2.FRPPortAccessible)
-	}
-
-	// force=true re-dials even though the TTL has not elapsed.
-	p3 := probe("?force=true")
-	if dials != 2 {
-		t.Errorf("dials after force=true = %d, want 2 (TTL bypassed)", dials)
-	}
-	if !p3.FRPPortAccessible {
-		t.Errorf("expected frp_port_accessible=true on the forced probe (listener still up), got false")
-	}
-
-	// The forced result is re-cached: the next plain poll does not re-dial.
-	p4 := probe("")
-	if dials != 2 {
-		t.Errorf("dials after the post-force plain poll = %d, want 2 (forced result cached)", dials)
-	}
-	if !p4.FRPPortAccessible {
-		t.Errorf("expected cached frp_port_accessible=true, got false")
-	}
-}
-
-// TestReadiness_CFCredentials (Test D, D-18-14 consumer contract for 18-03):
-// GET /api/network/readiness exposes cf_credentials_valid / cf_credentials_error
-// computed from the SAME validator that gates the save, so banner-time truth
-// equals save-time truth.
-func TestReadiness_CFCredentials(t *testing.T) {
-	validSecret := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{0xAB}, 32))
-	validJSON := fmt.Sprintf(`{
-		"AccountTag": "699d98642c564d2e855e9661899b7252",
-		"TunnelID": "c1744f8b-faa1-48a4-9e5c-02ac921467fa",
-		"TunnelSecret": %q
-	}`, validSecret)
-
-	writeCreds := func(t *testing.T, content string) string {
-		t.Helper()
-		p := filepath.Join(t.TempDir(), "credentials.json")
-		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-
-	setupCF := func(t *testing.T, credsPath string) (*NetworkHandler, *db.Database) {
-		t.Helper()
-		d := newTestDB(t)
-		h := newTestNetworkHandler(t, d)
-		h.status.ExternalURL = "http://192.168.1.50:8080" // deterministic invite clause
-		if err := d.SetSetting("tunnel_provider", "cloudflared"); err != nil {
-			t.Fatal(err)
-		}
-		if err := d.SetSetting("tunnel_kind", "named"); err != nil {
-			t.Fatal(err)
-		}
-		if credsPath != "" {
-			if err := d.SetSetting("cf_credentials_file", credsPath); err != nil {
-				t.Fatal(err)
-			}
-		}
-		return h, d
-	}
-
-	t.Run("valid credentials file reports valid", func(t *testing.T) {
-		h, d := setupCF(t, writeCreds(t, validJSON))
-		defer d.Close()
-
-		code, p, body := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d (body: %s)", code, body)
-		}
-		if !p.CFCredentialsValid {
-			t.Errorf("cf_credentials_valid = false for a valid credentials.json, want true")
-		}
-		if p.CFCredentialsError != "" {
-			t.Errorf("cf_credentials_error = %q for a valid file, want empty", p.CFCredentialsError)
-		}
-	})
-
-	t.Run("invalid credentials file reports valid=false with Spanish error", func(t *testing.T) {
-		h, d := setupCF(t, writeCreds(t, `{"AccountTag":"bad","TunnelID":"nope","TunnelSecret":"!!!"}`))
-		defer d.Close()
-
-		code, p, body := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d (body: %s)", code, body)
-		}
-		if p.CFCredentialsValid {
-			t.Errorf("cf_credentials_valid = true for an invalid credentials.json, want false")
-		}
-		if !strings.Contains(p.CFCredentialsError, "credentials.json inválido") {
-			t.Errorf("cf_credentials_error = %q, want a Spanish validator message", p.CFCredentialsError)
-		}
-	})
-
-	t.Run("missing credentials file reports valid=false with read error", func(t *testing.T) {
-		missing := filepath.Join(t.TempDir(), "does-not-exist.json")
-		h, d := setupCF(t, missing)
-		defer d.Close()
-
-		code, p, body := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d (body: %s)", code, body)
-		}
-		if p.CFCredentialsValid {
-			t.Errorf("cf_credentials_valid = true for a missing credentials file, want false")
-		}
-		if !strings.Contains(p.CFCredentialsError, "no se puede leer") {
-			t.Errorf("cf_credentials_error = %q, want the read-error message", p.CFCredentialsError)
-		}
-	})
-
-	t.Run("quick tunnel configured reports valid=false with no error", func(t *testing.T) {
-		// tunnel_kind=quick with no cf_credentials_file: nothing to validate.
-		d := newTestDB(t)
-		defer d.Close()
-		h := newTestNetworkHandler(t, d)
-		h.status.ExternalURL = "http://192.168.1.50:8080"
-		if err := d.SetSetting("tunnel_provider", "cloudflared"); err != nil {
-			t.Fatal(err)
-		}
-		if err := d.SetSetting("tunnel_kind", "quick"); err != nil {
-			t.Fatal(err)
-		}
-
-		code, p, body := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d (body: %s)", code, body)
-		}
-		if p.CFCredentialsValid {
-			t.Errorf("cf_credentials_valid = true with no named tunnel, want false")
-		}
-		if p.CFCredentialsError != "" {
-			t.Errorf("cf_credentials_error = %q with no named tunnel, want empty", p.CFCredentialsError)
-		}
-	})
-
-	t.Run("non-cloudflared provider reports valid=false with no error", func(t *testing.T) {
-		d := newTestDB(t)
-		defer d.Close()
-		h := newTestNetworkHandler(t, d)
-		h.status.ExternalURL = "http://192.168.1.50:8080"
-		if err := d.SetSetting("tunnel_provider", "frp"); err != nil {
-			t.Fatal(err)
-		}
-
-		code, p, body := readinessProbe(t, h, http.MethodGet)
-		if code != http.StatusOK {
-			t.Fatalf("expected 200, got %d (body: %s)", code, body)
-		}
-		if p.CFCredentialsValid {
-			t.Errorf("cf_credentials_valid = true for provider=frp, want false")
-		}
-		if p.CFCredentialsError != "" {
-			t.Errorf("cf_credentials_error = %q for provider=frp, want empty", p.CFCredentialsError)
-		}
-	})
 }

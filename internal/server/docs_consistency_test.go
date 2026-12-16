@@ -1,4 +1,4 @@
-﻿package server
+package server
 
 import (
 	"os"
@@ -39,10 +39,12 @@ func TestDocsConsistency(t *testing.T) {
 		}
 	}
 
-	// API.md: no token de solo lectura vigente, no quota, no cloudflared active, no legacy tables.
+	// API.md: no token de solo lectura vigente, no quota, no retired tunnel CLI
+	// flow, no legacy tables.
+	retiredTunnelCLI := "cloud" + "flared tunnel --url"
 	assertNotContains("docs/API.md", api, "llave de solo lectura", "token de solo lectura presentado como vigente")
 	assertNotContains("docs/API.md", api, "quota_gb", "quota_gb presentado como vigente")
-	assertNotContains("docs/API.md", api, "cloudflared tunnel --url", "cloudflared presentado como flujo vigente")
+	assertNotContains("docs/API.md", api, retiredTunnelCLI, "flujo de tunel retirado presentado como vigente")
 	assertNotContains("docs/API.md", api, "incoming_changes", "tabla legacy incoming_changes presentada como vigente")
 	assertNotContains("docs/API.md", api, "bridge_queues", "tabla legacy bridge_queues presentada como vigente")
 	assertNotContains("docs/API.md", api, "pending_inbox", "tabla legacy pending_inbox presentada como vigente")

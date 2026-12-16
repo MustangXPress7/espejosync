@@ -44,9 +44,6 @@ func bootServerForTLS(t *testing.T, configTLSEnabled bool, preset string) *Serve
 	}
 	t.Cleanup(func() {
 		srv.database.Close()
-		if srv.network.tunnelLogFile != nil {
-			srv.network.tunnelLogFile.Close()
-		}
 	})
 	return srv
 }

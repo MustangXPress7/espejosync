@@ -267,9 +267,7 @@ func (t *tailcatManager) Snapshot() (running bool, addr, errMsg string) {
 // The identity is deterministic from the persisted key, so an invite minted
 // in LAN mode still carries the connection info that survives a network
 // change: the collaborator dials the LAN address direct first and falls back
-// to the tunnel when it stops responding (clientFor dial fallback). Gating on
-// ModeIntenet made LAN-era invites travel with NO tailcat info, so a network
-// change left them permanently unreachable (the 502 join failures).
+// to the tailcat route when it stops responding (clientFor dial fallback).
 func (h *NetworkHandler) GetTailcatAddr() string {
 	if h.tailcat == nil {
 		return ""

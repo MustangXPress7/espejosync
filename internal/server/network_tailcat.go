@@ -53,7 +53,6 @@ func (h *NetworkHandler) handleTailcat(w http.ResponseWriter, r *http.Request) {
 
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "tailcat")
-		h.database.SetSetting("tunnel_url", tcAddr)
 	}
 
 	slog.Info("network: Tailcat mode enabled via toggle", "addr", tcAddr)
@@ -117,7 +116,7 @@ func (h *NetworkHandler) handleEnableTailcat(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// No retired tunnel process to stop (cloudflared/FRP/relay pruned).
+	// No retired tunnel process to stop after prune.
 
 	if err := h.tailcat.Start(); err != nil {
 		h.mu.Unlock()

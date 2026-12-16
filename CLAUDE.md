@@ -59,13 +59,12 @@ seleccionado por defecto) y el almacenamiento.
 
 | Sync | Manifiestos SHA-256, delta `upload`/`delete`/`move`, chunked reanudable; WebRTC (Pion): código presente y ruta `/api/transport/offer` registrada, pero ningún camino de producción lo selecciona (transporte por defecto: chunks HTTP) |
 
-| Red | LAN (multicast/broadcast/HTTP scan), Tailcat (WireGuard embebido); cloudflared/FRP/FRPS embebidos pero retirados de la superficie beta (410; poda pendiente, ver `docs/internal/DELETE.md`) |
+| Red | LAN (multicast/broadcast/HTTP scan), Tailcat (WireGuard embebido); superficies de tunel retiradas de la beta (ver `docs/internal/DELETE.md`) |
 
 | Build | `go build -o espejosync.exe .`; `npm run build` para el frontend |
 
-Sin Node ni Python en runtime. Los ejecutables de `cloudflared`, `frpc` y `frps`
-
-van embebidos; por eso el binario pesa ~134 MB.
+Sin Node ni Python en runtime. Los componentes de red usados en beta se ejecutan
+desde el propio binario (sin dependencias externas de runtime).
 
 ## Roles
 
@@ -148,9 +147,7 @@ main.go (//go:embed web) ──► internal/server ──► internal/db (SQLite
 
                               ├── network.go         (dispatch) + network_*.go
 
-                              │   ├── network_lan.go network_tailcat.go network_tunnel.go
-
-                              │   └── network_frp.go network_relay.go network_tls.go network_upnp.go
+                              │   ├── network_lan.go network_tailcat.go network_tls.go
 
                               ├── discovery.go       (LAN, compatible LocalSend)
 

@@ -243,9 +243,6 @@ func TestRemoteProjectsPullProgress(t *testing.T) {
 	srv := bootReadinessServer(t)
 	defer func() {
 		srv.database.Close()
-		if srv.network.tunnelLogFile != nil {
-			srv.network.tunnelLogFile.Close()
-		}
 	}()
 
 	mux := http.NewServeMux()
@@ -360,9 +357,6 @@ func TestSendToServerFullFlow(t *testing.T) {
 	srv := bootReadinessServer(t)
 	defer func() {
 		srv.database.Close()
-		if srv.network.tunnelLogFile != nil {
-			srv.network.tunnelLogFile.Close()
-		}
 	}()
 
 	mux := http.NewServeMux()

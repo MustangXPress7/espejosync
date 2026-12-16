@@ -41,9 +41,6 @@ func TestCookieFlags(t *testing.T) {
 			// Create network handler (nil is fine for gate tests)
 			h := newTestNetworkHandler(t, d)
 			defer func() {
-				if h.tunnelLogFile != nil {
-					h.tunnelLogFile.Close()
-				}
 			}()
 
 			// Create GateHandler with tlsEnabled
@@ -125,9 +122,6 @@ func TestCookieFlagsOnLock(t *testing.T) {
 
 			h := newTestNetworkHandler(t, d)
 			defer func() {
-				if h.tunnelLogFile != nil {
-					h.tunnelLogFile.Close()
-				}
 			}()
 
 			secret := []byte("test-secret-0123456789abcdef0123456789abcdef")
@@ -178,9 +172,6 @@ func TestCookieFlagsNoCSRFToken(t *testing.T) {
 
 	h := newTestNetworkHandler(t, d)
 	defer func() {
-		if h.tunnelLogFile != nil {
-			h.tunnelLogFile.Close()
-		}
 	}()
 
 	secret := []byte("test-secret-0123456789abcdef0123456789abcdef")

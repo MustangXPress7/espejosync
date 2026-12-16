@@ -1,4 +1,4 @@
-﻿package server
+package server
 
 import (
 	"bufio"
@@ -30,17 +30,12 @@ func isAllowedFullURLLog(relPath, line string) bool {
 		return true
 	}
 	// Grandfathered pre-existing full-URL logs outside network.go:669.
-	// These are startup/tunnel/status operational URLs (not secrets/links
+	// These are startup/status operational URLs (not secrets/links
 	// leaked to untrusted parties) and existed before this guard. The guard
 	// prevents NEW full-URL logs; touching logging code is out of scope.
 	grandfathered := []struct{ file, contains string }{
 		{"server.go", "dashboard ready"},
 		{"server.go", "webdav ready"},
-		{"network_tunnel.go", "named tunnel started"},
-		{"network_tunnel.go", "cloudflared URL captured"},
-		{"network_tunnel.go", "tunnel health check failed"},
-		{"network_tunnel.go", "tunnel health ok"},
-		{"network_tunnel.go", "running cloudflared --version"},
 		{"network_readiness.go", "internet mode resumed"},
 		{"network_readiness.go", "hosted custodian has no Tailcat identity"},
 		{"network_readiness.go", "failed to reach peer"},

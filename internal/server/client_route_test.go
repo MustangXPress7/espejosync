@@ -48,12 +48,10 @@ func TestClientForDirectFirstLazilyTunnels(t *testing.T) {
 }
 
 // TestGetTailcatAddrEmbedsStableIdentity pins that the invite flow carries
-// the tailcat identity whenever it exists — in ANY network mode. The identity
+// the tailcat identity whenever it exists -- in ANY network mode. The identity
 // is deterministic from the persisted key, so a LAN-mode invite still travels
 // with the connection info that survives a network change (the collaborator
-// dials direct first and falls back to the tunnel). Gating on ModeIntenet
-// made LAN-era invites travel with NO tailcat info, leaving them permanently
-// unreachable after the owner changed networks (the 502 join failures).
+// dials direct first and falls back to the tunnel).
 func TestGetTailcatAddrEmbedsStableIdentity(t *testing.T) {
 	h := &NetworkHandler{status: NetworkStatus{Mode: ModeLAN}}
 	h.tailcat = &tailcatManager{h: h, addr: "tunnel-addr"}
@@ -62,12 +60,12 @@ func TestGetTailcatAddrEmbedsStableIdentity(t *testing.T) {
 		t.Fatalf("LAN mode: GetTailcatAddr() = %q, want %q (identity survives network changes)", got, "tunnel-addr")
 	}
 
-	h.status.Mode = ModeIntenet
+	h.status.Mode = ModeTailcat
 	if got := h.GetTailcatAddr(); got != "tunnel-addr" {
-		t.Fatalf("internet mode: GetTailcatAddr() = %q, want %q", got, "tunnel-addr")
+		t.Fatalf("tailcat mode: GetTailcatAddr() = %q, want %q", got, "tunnel-addr")
 	}
 
-	h2 := &NetworkHandler{status: NetworkStatus{Mode: ModeIntenet}}
+	h2 := &NetworkHandler{status: NetworkStatus{Mode: ModeLAN}}
 	if got := h2.GetTailcatAddr(); got != "" {
 		t.Fatalf("no tailcat manager: GetTailcatAddr() = %q, want empty", got)
 	}
@@ -75,7 +73,7 @@ func TestGetTailcatAddrEmbedsStableIdentity(t *testing.T) {
 
 // TestClientForDirectFallbackEngagesTailcat proves the rescue path actually
 // fires: a ServerURL whose LAN IP stopped responding (unroutable TEST-NET
-// address) must engage the tailcat fallback after the short direct probe —
+// address) must engage the tailcat fallback after the short direct probe --
 // the same connection survives a network change instead of dying with a
 // ~21s Windows connect timeout.
 func TestClientForDirectFallbackEngagesTailcat(t *testing.T) {
@@ -93,13 +91,13 @@ func TestClientForDirectFallbackEngagesTailcat(t *testing.T) {
 			t.Fatal("esperaba error de dial (direct inalcanzable + tailcat falso)")
 		}
 	case <-time.After(20 * time.Second):
-		t.Fatal("el dial híbrido no terminó a tiempo: el fallback no debe colgar el sync")
+		t.Fatal("el dial hibrido no termino a tiempo: el fallback no debe colgar el sync")
 	}
 
 	c.tailcatMu.Lock()
 	engaged := len(c.tailcatClients) > 0
 	c.tailcatMu.Unlock()
 	if !engaged {
-		t.Error("el fallback tailcat no se activó tras el fallo del dial directo")
+		t.Error("el fallback tailcat no se activo tras el fallo del dial directo")
 	}
 }

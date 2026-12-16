@@ -167,6 +167,8 @@ type NetworkHandler struct {
 
 	// testPullChanges short-circuits owner pull in tests.
 	testPullChanges func(rp *db.RemoteProject, callerID int64) (int, error)
+	// testDialContext short-circuits outbound share dial in tests.
+	testDialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 const (
@@ -298,6 +300,9 @@ func (h *NetworkHandler) Close() {
 }
 
 func (h *NetworkHandler) shareDialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	if h.testDialContext != nil {
+		return h.testDialContext(ctx, network, addr)
+	}
 	var d net.Dialer
 	return d.DialContext(ctx, network, addr)
 }
