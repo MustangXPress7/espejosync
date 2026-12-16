@@ -315,6 +315,48 @@ func TestPlatformDefaultRootGOOSGate(t *testing.T) {
 	}
 }
 
+// TestPlatformDefaultRootEmptyHomeGuards pins WR-01 (24.16 review): an
+// empty or relative home must never yield a cwd-relative root — the pure
+// core returns "" when the branch needs a home it does not have, and a
+// relative XDG_DATA_HOME is ignored per the XDG spec.
+func TestPlatformDefaultRootEmptyHomeGuards(t *testing.T) {
+	home := t.TempDir()
+	xdg := filepath.Join(t.TempDir(), "xdg")
+	bundleExeDir := filepath.Join(t.TempDir(), "EspejoSync.app", "Contents", "MacOS")
+	plainExeDir := filepath.Join(t.TempDir(), "squashfs-root", "usr", "bin")
+	const appImage = "/opt/EspejoSync.AppImage"
+
+	cases := []struct {
+		name string
+		goos string
+		exe  string
+		app  string
+		home string
+		xdg  string
+		want string
+	}{
+		{"appimage empty home empty xdg", "linux", plainExeDir, appImage, "", "", ""},
+		{"appimage empty home absolute xdg", "linux", plainExeDir, appImage, "", xdg, filepath.Join(xdg, "espejosync")},
+		{"appimage home absolute relative xdg falls back to home", "linux", plainExeDir, appImage, home, "relative/xdg", filepath.Join(home, ".local", "share", "espejosync")},
+		{"appimage empty home relative xdg", "linux", plainExeDir, appImage, "", "relative/xdg", ""},
+		{"appimage relative home empty xdg", "linux", plainExeDir, appImage, "relativehome", "", ""},
+		{"bundle empty home", "darwin", bundleExeDir, "", "", "", ""},
+		{"bundle relative home", "darwin", bundleExeDir, "", "relativehome", "", ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := platformDefaultRoot(tc.goos, tc.exe, tc.app, tc.home, tc.xdg); got != tc.want {
+				t.Errorf("platformDefaultRoot(%q, app=%q, home=%q, xdg=%q) = %q, want %q",
+					tc.goos, tc.app, tc.home, tc.xdg, got, tc.want)
+			}
+			// A non-empty result must always be absolute, never cwd-relative.
+			if got := platformDefaultRoot(tc.goos, tc.exe, tc.app, tc.home, tc.xdg); got != "" && !filepath.IsAbs(got) && !strings.HasPrefix(got, "/") {
+				t.Errorf("platformDefaultRoot(%q) = %q is not absolute", tc.name, got)
+			}
+		})
+	}
+}
+
 // TestResolveDataRootPlatformSequence exercises the first/second execution
 // sequence from a bundle: the settings DB is created in the platform root
 // (pure core), an empty setting falls back to that platform root, and a

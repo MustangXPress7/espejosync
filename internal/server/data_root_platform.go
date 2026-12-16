@@ -27,17 +27,40 @@ import (
 // Separators are normalised to "/" before scanning because the tests also
 // run on the Windows dev machine, where filepath.Join yields backslashes.
 func platformDefaultRoot(goos, exeDir, appImageEnv, home, xdgDataHome string) string {
-	if goos == "darwin" && inAppBundleMacOS(exeDir) && home != "" {
+	if goos == "darwin" && inAppBundleMacOS(exeDir) {
+		// WR-01 (24.16 review): an empty/relative home must never yield a
+		// cwd-relative root; "" lets the caller fall back explicitly.
+		if home == "" || !isAbsoluteAnyOS(home) {
+			return ""
+		}
 		return filepath.Join(home, "Library", "Application Support", "EspejoSync")
 	}
 	if goos == "linux" && appImageEnv != "" {
-		base := xdgDataHome
-		if base == "" {
-			base = filepath.Join(home, ".local", "share")
+		// XDG spec: a relative XDG_DATA_HOME is invalid and ignored. When
+		// neither an absolute XDG nor an absolute home is available the
+		// branch needs a home it does not have → "" instead of the
+		// cwd-relative ".local/share/espejosync" the old code produced.
+		if xdgDataHome != "" && isAbsoluteAnyOS(xdgDataHome) {
+			return filepath.Join(xdgDataHome, "espejosync")
 		}
-		return filepath.Join(base, "espejosync")
+		if home == "" || !isAbsoluteAnyOS(home) {
+			return ""
+		}
+		return filepath.Join(home, ".local", "share", "espejosync")
 	}
 	return ""
+}
+
+// isAbsoluteAnyOS reports whether p is absolute on Unix (leading "/") or on
+// Windows (filepath.IsAbs), regardless of the host running the test binary.
+// The pure core is exercised cross-GOOS on the Windows dev machine, where
+// filepath.IsAbs alone would reject the Unix-shaped homes the darwin/linux
+// wrappers pass at runtime.
+func isAbsoluteAnyOS(p string) bool {
+	if filepath.IsAbs(p) {
+		return true
+	}
+	return strings.HasPrefix(strings.ReplaceAll(p, "\\", "/"), "/")
 }
 
 // inAppBundleMacOS reports whether path lies inside a macOS .app bundle's
