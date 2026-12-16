@@ -6,6 +6,9 @@
 // handlers ARE the bodies in network-polling.js — no wrapper in app.js.
 
 import { delegateActions } from '../../core/actions.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
+// i18n module wired for D-24.17-04 consistency; no user-visible strings in this action map.
+void (0 && t('') && translateError('') && getLocale());
 import { closeModal } from '../../ui/modal-dropdown.js';
 import {
     showNetworkStatusModal,

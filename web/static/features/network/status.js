@@ -8,20 +8,21 @@
 // escapeHtml from lib/escape.js (24.14-01), re-exported for existing
 // consumers/tests of this module.
 import { escapeHtml } from '../../lib/escape.js';
+import { t, getLocale } from '../../lib/i18n.js';
 export { escapeHtml };
 
-// Pure: (mode, healthy) -> Spanish indicator label. Kept as a fallback copy
+// Pure: (mode, healthy) -> indicator label. Kept as a fallback copy
 // only; the canonical label now comes from active_route.label (D-08).
 export function networkStatusText(mode, healthy) {
     switch (mode) {
         case 'LAN':
-            return healthy ? 'Conectado (LAN)' : 'Solo LAN (sin IP)';
+            return healthy ? t('network.status_lan_ok') : t('network.status_lan_no_ip');
         case 'Tailcat':
-            return healthy ? 'Conectado (Tailcat)' : 'Tailcat: Reconectando...';
+            return healthy ? t('network.status_tailcat_ok') : t('network.status_tailcat_reconnecting');
         case 'Relay':
-            return healthy ? 'Conectado (Relay)' : 'Relay: Sin conexión';
+            return healthy ? t('network.status_relay_ok') : t('network.status_relay_no_connection');
         default:
-            return 'Desconocido';
+            return t('network.status_unknown');
     }
 }
 
@@ -33,15 +34,15 @@ export function activeRouteView(data) {
         id: route && route.id ? String(route.id) : 'unknown',
         state: route && route.state ? String(route.state) : 'down',
         healthy: !!(route && route.healthy),
-        label: route && route.label ? String(route.label) : 'Desconocido',
+        label: route && route.label ? String(route.label) : t('network.status_unknown'),
         reason: route && route.reason ? String(route.reason) : '',
     };
 }
 
-// Pure: RFC3339 -> es-ES string (same semantics as the app.js original).
+// Pure: RFC3339 -> localized string (same semantics as the app.js original).
 export function formatStatusLastCheck(iso) {
     const date = new Date(iso);
-    return date.toLocaleString('es-ES');
+    return date.toLocaleString(getLocale());
 }
 
 // 23.17.1 (A5/T-23.17.1-01): buildStatusDetailsHtml was removed. Arbitrary
@@ -131,9 +132,9 @@ export function showDerpLimitedWarning(data) {
 // Depends only on document + payload. Returns {id: visible} for smoke.
 export function paintSecurityWarnings(data) {
     const pairs = [
-        ['warn-plain-http', WARN_PLAIN_HTTP, showPlainHttpWarning(data)],
-        ['warn-tunnel-cleartext', WARN_TUNNEL_CLEARTEXT, showTunnelCleartextWarning(data)],
-        ['warn-derp-limited', WARN_DERP_LIMITED, showDerpLimitedWarning(data)],
+        ['warn-plain-http', t('network.warn_plain_http'), showPlainHttpWarning(data)],
+        ['warn-tunnel-cleartext', t('network.warn_tunnel_cleartext'), showTunnelCleartextWarning(data)],
+        ['warn-derp-limited', t('network.warn_derp_limited'), showDerpLimitedWarning(data)],
     ];
     const result = {};
     for (const [id, copy, visible] of pairs) {

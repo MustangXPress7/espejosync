@@ -11,6 +11,7 @@ import { escapeHtml } from '../../lib/escape.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { trapFocus } from '../../ui/modal-dropdown.js';
+import { t, getLocale, translateError } from '../../lib/i18n.js';
 import { renderRelay } from './relay.js';
 import { updateNetworkStatusIndicator, getLastUnifiedStatus, formatStatusLastCheck, paintSecurityWarnings } from './status.js';
 import { activeTabId } from '../ui/app-tabs.js';
@@ -35,7 +36,7 @@ export async function loadNetwork() {
         const statusDot = document.getElementById('net-status-dot');
         const statusText = document.getElementById('net-status-text');
         if (statusDot) statusDot.className = 'net-status-row-indicator ok';
-        if (statusText) statusText.textContent = 'Servidor activo';
+        if (statusText) statusText.textContent = t('network.server_active');
 
         document.getElementById('net-lan-ip').textContent = data.lan_ip || '---';
         const urlEl = document.getElementById('net-external-url');
@@ -59,10 +60,10 @@ export async function loadNetwork() {
                 const eff = data.invite_host ? data.invite_host : '';
                 if (networkMode === 'lan') {
                     hint.textContent = saved
-                        ? `Puesto a mano: los colaboradores usan "${saved}".`
-                        : `Automático: ahora mismo "${eff}". Si usas Tailscale y necesitas una URL fija, escribe aquí el hostname del tailnet (p.ej. maquina.tailnet.ts.net).`;
+                        ? t('network.invite_host_manual', { host: saved })
+                        : t('network.invite_host_auto', { host: eff });
                 } else {
-                    hint.textContent = 'Solo aplica en modo LAN (sin túnel de internet activo).';
+                    hint.textContent = t('network.invite_host_lan_only');
                 }
                 hint.style.color = 'var(--text-secondary)';
             }
@@ -81,25 +82,25 @@ export async function loadNetwork() {
         const tcHint = document.getElementById('net-tailcat-hint');
         if (tcStatus) {
             const tcOn = !!data.tailcat_enabled;
-            tcStatus.textContent = tcOn ? 'Activo' : (data.tailcat_addr ? 'Detenido (misma dirección)' : 'Inactivo');
+            tcStatus.textContent = tcOn ? t('network.active') : (data.tailcat_addr ? t('network.tailcat_stopped_same_address') : t('network.inactive'));
             tcStatus.style.color = tcOn ? 'var(--accent)' : 'var(--text-secondary)';
         }
         if (tcAddr) tcAddr.value = data.tailcat_addr || '';
         if (tcBtn) {
             const tcOn = !!data.tailcat_enabled;
-            tcBtn.textContent = tcOn ? 'Detener' : 'Iniciar';
+            tcBtn.textContent = tcOn ? t('network.stop') : t('network.start');
             tcBtn.className = tcOn ? 'btn btn-sm btn-danger net-internet-btn' : 'btn btn-sm btn-primary net-internet-btn';
         }
         if (tcHint) {
             if (data.tailcat_error) {
-                tcHint.textContent = 'Error: ' + data.tailcat_error;
+                tcHint.textContent = t('network.error_prefix', { message: translateError(data.tailcat_error) });
                 tcHint.style.color = 'var(--danger, #f44336)';
             } else if (data.tailcat_addr) {
                 // 23.18-15 (INV-14): the route is automatic; no manual step to ask for.
-                tcHint.textContent = 'Tailcat activo: la ruta se elige automáticamente desde la invitación firmada.';
+                tcHint.textContent = t('network.tailcat_active_hint');
                 tcHint.style.color = 'var(--text-secondary)';
             } else {
-                tcHint.textContent = 'Crea un túnel Tailcat embebido (sin cuenta, sin instalación) para permitir la colaboración desde Internet.';
+                tcHint.textContent = t('network.tailcat_create_hint');
                 tcHint.style.color = 'var(--text-secondary)';
             }
         }
@@ -108,10 +109,10 @@ export async function loadNetwork() {
         const tlsInline = document.getElementById('tls-badge-inline');
         if (data.tls) {
             if (tlsDot) tlsDot.className = 'net-status-row-indicator ok';
-            if (tlsInline) { tlsInline.textContent = 'Activo'; tlsInline.style.color = 'var(--accent)'; }
+            if (tlsInline) { tlsInline.textContent = t('network.active'); tlsInline.style.color = 'var(--accent)'; }
         } else {
             if (tlsDot) tlsDot.className = 'net-status-row-indicator';
-            if (tlsInline) { tlsInline.textContent = 'Inactivo'; tlsInline.style.color = 'var(--text-secondary)'; }
+            if (tlsInline) { tlsInline.textContent = t('network.inactive'); tlsInline.style.color = 'var(--text-secondary)'; }
         }
 
 
@@ -156,7 +157,7 @@ export async function loadUnifiedStatus() {
             const dot = document.getElementById('topbar-net-status-dot');
             const text = document.getElementById('topbar-net-status-text');
             if (dot) dot.style.background = 'var(--error)';
-            if (text) { text.textContent = 'Error de red'; text.style.color = 'var(--error)'; }
+            if (text) { text.textContent = t('network.error'); text.style.color = 'var(--error)'; }
         }
     }
 }
@@ -178,11 +179,11 @@ export function showNetworkStatusModal() {
     const detailsEl = document.getElementById('net-modal-details');
 
     if (modeEl) {
-        modeEl.textContent = escapeHtml(active_route.label || 'Desconocido');
-        if (active_route.reason) modeEl.title = escapeHtml(active_route.reason);
+        modeEl.textContent = active_route.label || t('network.status_unknown');
+        if (active_route.reason) modeEl.title = String(active_route.reason);
     }
     if (healthyEl) {
-        healthyEl.textContent = data.healthy ? 'Saludable' : 'Con problemas';
+        healthyEl.textContent = data.healthy ? t('network.healthy') : t('network.unhealthy');
         healthyEl.style.color = data.healthy ? 'var(--success)' : 'var(--error)';
     }
     if (lastCheckEl) {
@@ -204,17 +205,17 @@ export function showNetworkStatusModal() {
 
 export async function refreshNetworkStatus() {
     await loadUnifiedStatus();
-    showToast('Estado actualizado', 'info');
+    showToast(t('network.status_updated'), 'info');
 }
 
 export async function forceNetworkReconnect() {
     // Cut the tunnel; the single dialer falls back to the LAN route.
     try {
         await networkAction('stop');
-        showToast('Túnel desconectado: ahora se usa la ruta LAN. Para volver a Internet, inicia el túnel desde Conexión.', 'info');
+        showToast(t('network.tunnel_disconnected_lan_fallback'), 'info');
         await loadUnifiedStatus();
     } catch (e) {
-        showToast('Error al desconectar el túnel', 'error');
+        showToast(t('network.tunnel_disconnect_error'), 'error');
     }
 }
 
@@ -234,7 +235,7 @@ export async function loadTLSStatus() {
                 badge.style.border = ok ? '1px solid #4caf50' : '1px solid #f44336';
             }
             if (badgeInline) {
-                badgeInline.textContent = ok ? 'Activo' : 'Inactivo';
+                badgeInline.textContent = ok ? t('network.active') : t('network.inactive');
                 badgeInline.style.color = ok ? 'var(--success, #4caf50)' : 'var(--danger, #f44336)';
             }
             if (ok) {
@@ -258,22 +259,22 @@ export async function loadTLSStatus() {
 }
 
 export async function regenerateTLSCert() {
-    if (!await ConfirmationModal.show('¿Regenerar certificado TLS autofirmado? Esto invalidará el certificado actual.')) return;
+    if (!await ConfirmationModal.show(t('network.regenerate_tls_confirm'))) return;
     const btn = document.getElementById('btn-tls-regenerate');
     const orig = btn.textContent;
-    btn.textContent = 'Regenerando...';
+    btn.textContent = t('network.regenerating');
     btn.disabled = true;
     try {
         const resp = await apiRaw('/api/network/tls/regenerate', { method: 'POST' });
         if (resp.ok) {
-            showToast('Certificado TLS regenerado', 'success');
+            showToast(t('network.tls_regenerated'), 'success');
             loadTLSStatus();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || 'desconocido'), 'error');
+            showToast(t('network.error_prefix', { message: translateError(err.error || t('network.unknown_error')) }), 'error');
         }
     } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
+        showToast(t('error.connection_detail', { message: e.message }), 'error');
     } finally {
         btn.textContent = orig;
         btn.disabled = false;
@@ -285,10 +286,10 @@ export async function downloadCACert() {
         const resp = await apiRaw('/api/cert/ca');
         if (!resp.ok) {
             if (resp.status === 404) {
-                showToast('CA no disponible (TLS deshabilitado)', 'info');
+                showToast(t('network.ca_unavailable_tls_disabled'), 'info');
                 return;
             }
-            throw new Error('No se pudo descargar CA');
+            throw new Error(t('network.ca_download_failed'));
         }
         const blob = await resp.blob();
         const url = URL.createObjectURL(blob);
@@ -297,9 +298,9 @@ export async function downloadCACert() {
         a.download = 'ca.pem';
         a.click();
         URL.revokeObjectURL(url);
-        showToast('CA descargado como ca.pem', 'success');
+        showToast(t('network.ca_downloaded'), 'success');
     } catch (e) {
-        showToast('Error descargando CA: ' + e.message, 'error');
+        showToast(t('network.ca_download_error', { message: e.message }), 'error');
     }
 }
 
@@ -307,23 +308,23 @@ export async function saveCustomTLSCerts(btnEl) {
     const cert = document.getElementById('tls-cert-input').value.trim();
     const key = document.getElementById('tls-key-input').value.trim();
     if (!cert || !key) {
-        showToast('Certificado y clave son requeridos', 'warning');
+        showToast(t('network.cert_key_required'), 'warning');
         return;
     }
 
     // Basic PEM format validation
     if (!cert.includes('-----BEGIN CERTIFICATE-----')) {
-        showToast('El certificado debe comenzar con -----BEGIN CERTIFICATE-----', 'warning');
+        showToast(t('network.cert_pem_format_error'), 'warning');
         return;
     }
     if (!key.includes('-----BEGIN PRIVATE KEY-----') && !key.includes('-----BEGIN RSA PRIVATE KEY-----')) {
-        showToast('La clave privada debe comenzar con -----BEGIN PRIVATE KEY----- o -----BEGIN RSA PRIVATE KEY-----', 'warning');
+        showToast(t('network.key_pem_format_error'), 'warning');
         return;
     }
 
     const btn = btnEl || null;
     const orig = btn ? btn.textContent : '';
-    if (btn) { btn.textContent = 'Guardando...'; btn.disabled = true; }
+    if (btn) { btn.textContent = t('network.saving'); btn.disabled = true; }
 
     try {
         const resp = await apiRaw('/api/network/tls/custom', {
@@ -331,13 +332,13 @@ export async function saveCustomTLSCerts(btnEl) {
             body: JSON.stringify({ cert_pem: cert, key_pem: key })
         });
         if (resp.ok) {
-            showToast('Certificados personalizados guardados. Reinicia el servidor para aplicar.', 'success');
+            showToast(t('network.custom_certs_saved_restart'), 'success');
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || 'No se pudo guardar'), 'error');
+            showToast(t('network.error_prefix', { message: translateError(err.error || t('network.could_not_save')) }), 'error');
         }
     } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
+        showToast(t('error.connection_detail', { message: e.message }), 'error');
     } finally {
         if (btn) { btn.textContent = orig; btn.disabled = false; }
     }
@@ -355,51 +356,59 @@ export async function loadFirewallDiagnostics() {
         const discEl = document.getElementById('diag-discovery');
         const hintEl = document.getElementById('firewall-hint');
 
-        if (rulesEl) rulesEl.textContent = d.rules_exist ? 'Reglas OK' : 'Sin reglas';
+        if (rulesEl) rulesEl.textContent = d.rules_exist ? t('network.rules_ok') : t('network.rules_missing');
         if (profileEl) {
-            if (d.network_profile === 'private') profileEl.textContent = 'Privada (OK)';
-            else if (d.network_profile === 'public') profileEl.textContent = 'Pública (puede bloquear)';
-            else if (d.network_profile === 'domain') profileEl.textContent = 'Dominio';
-            else profileEl.textContent = d.network_profile || 'Desconocido';
+            if (d.network_profile === 'private') profileEl.textContent = t('network.profile_private_ok');
+            else if (d.network_profile === 'public') profileEl.textContent = t('network.profile_public_warning');
+            else if (d.network_profile === 'domain') profileEl.textContent = t('network.profile_domain');
+            else profileEl.textContent = d.network_profile || t('network.unknown');
             profileEl.style.color = d.network_profile === 'private' ? 'var(--success, #4caf50)' : 'var(--warning, #ff9800)';
         }
         if (elevEl) {
-            elevEl.textContent = d.is_elevated ? 'Admin (OK)' : 'No admin';
+            elevEl.textContent = d.is_elevated ? t('network.admin_ok') : t('network.not_admin');
             elevEl.style.color = d.is_elevated ? 'var(--success, #4caf50)' : 'var(--danger, #ef5350)';
         }
-        if (discEl) discEl.textContent = 'Activo (multi cast + broadcast + HTTP)';
+        if (discEl) discEl.textContent = t('network.discovery_active');
 
         // Hint contextual
         if (hintEl) {
+            hintEl.replaceChildren();
             if (!d.rules_exist && d.is_elevated) {
-                hintEl.innerHTML = 'Pulsa "Agregar Regla Firewall" para permitir conexiones entrantes.';
+                hintEl.textContent = t('network.firewall_hint_add_rule');
             } else if (!d.rules_exist && !d.is_elevated) {
-                hintEl.innerHTML = 'No tienes permisos de admin. Opciones:<br>' +
-                    '1. Cierra el programa, haz clic derecho &gt; "Ejecutar como administrador" y pulsa el botón.<br>' +
-                    '2. O manualmente en cmd como admin: <code>netsh advfirewall firewall add rule name=EspejoSync dir=in action=allow protocol=tcp localport=' + d.port + ' program="' + (d.exe_path || 'C:\\ruta\\espejosync.exe') + '"</code>';
+                hintEl.append(document.createTextNode(t('network.firewall_hint_no_admin_intro')));
+                hintEl.append(document.createElement('br'));
+                hintEl.append(document.createTextNode(t('network.firewall_hint_no_admin_option1')));
+                hintEl.append(document.createElement('br'));
+                hintEl.append(document.createTextNode(t('network.firewall_hint_no_admin_option2')));
+                const code = document.createElement('code');
+                code.textContent = `netsh advfirewall firewall add rule name=EspejoSync dir=in action=allow protocol=tcp localport=${d.port} program="${d.exe_path || 'C:\\ruta\\espejosync.exe'}"`;
+                hintEl.append(code);
             } else if (d.rules_exist) {
-                hintEl.innerHTML = 'Firewall configurado correctamente. Si el colaborador no conecta, revisa que ambos estén en la misma red y que la red sea "Privada".';
+                hintEl.textContent = t('network.firewall_hint_configured');
             }
         }
     } catch (e) { console.error('Firewall diag error:', e); }
 }
 
-const READINESS_CHECK_LABELS = {
-    tls_active: 'TLS activo',
-    ca_installed: 'Certificado CA instalado',
-    firewall_rules_exist: 'Reglas de firewall',
-    invite_url_ok: 'Enlace de invitación',
-    lan_ip: 'IP local visible',
-    domain_configured: 'Dominio propio configurado',
-    domain_expiring: 'Dominio por renovar (< 120 días)',
-    domain_expired: 'Dominio expirado',
-    frp_port_ok: 'Puerto 7000 accesible',
-    frp_port_fail: 'Puerto 7000 no accesible',
-    // 18-03 (D-18-11): Cloudflare credential chip labels — fed by the
-    // cf_credentials_valid payload built in 18-02 (validateCredentialsJSON).
-    cf_credentials_ok: 'Credenciales válidas',
-    cf_credentials_missing: 'Falta credentials.json',
-};
+function readinessCheckLabels() {
+    return {
+        tls_active: t('network.readiness.tls_active'),
+        ca_installed: t('network.readiness.ca_installed'),
+        firewall_rules_exist: t('network.readiness.firewall_rules_exist'),
+        invite_url_ok: t('network.readiness.invite_url_ok'),
+        lan_ip: t('network.readiness.lan_ip'),
+        domain_configured: t('network.readiness.domain_configured'),
+        domain_expiring: t('network.readiness.domain_expiring'),
+        domain_expired: t('network.readiness.domain_expired'),
+        frp_port_ok: t('network.readiness.frp_port_ok'),
+        frp_port_fail: t('network.readiness.frp_port_fail'),
+        // 18-03 (D-18-11): Cloudflare credential chip labels — fed by the
+        // cf_credentials_valid payload built in 18-02 (validateCredentialsJSON).
+        cf_credentials_ok: t('network.readiness.cf_credentials_ok'),
+        cf_credentials_missing: t('network.readiness.cf_credentials_missing'),
+    };
+}
 
 // Single source of truth for the readiness summary (D-06/D-07/D-16-10): the SAME derivation
 // and label list feeds the Conexión panel "Falta:" line and the dashboard banner chips.
@@ -458,11 +467,12 @@ export function computeReadinessSummary(d) {
     if (!d.lan_ip) blocked.push('lan_ip');
     // Note: domain_configured/domain_expiring/domain_expired are NOT added to blocked — informational only
 
+    const labels = readinessCheckLabels();
     return {
         ready: !!d.ready,
         checks,
         blocked,
-        missing: blocked.map(key => READINESS_CHECK_LABELS[key] || key),
+        missing: blocked.map(key => labels[key] || key),
     };
 }
 
@@ -471,10 +481,10 @@ export function computeReadinessSummary(d) {
 
 export function readinessCaLabel(status) {
     switch (status) {
-        case 'installed': return 'instalado';
-        case 'skipped': return 'no aplica';
-        case 'failed': return 'falló — reintentar';
-        case 'installing': return 'instalando…';
+        case 'installed': return t('network.ca_status.installed');
+        case 'skipped': return t('network.ca_status.skipped');
+        case 'failed': return t('network.ca_status.failed');
+        case 'installing': return t('network.ca_status.installing');
         default: return '';
     }
 }
@@ -489,7 +499,7 @@ export async function loadReadiness(force = false) {
         const resp = await apiRaw(url);
         if (!resp.ok) {
             const summary = document.getElementById('readiness-summary');
-            if (summary) summary.textContent = 'No se pudo comprobar el estado';
+            if (summary) summary.textContent = t('network.readiness_check_failed');
             return;
         }
         const d = await resp.json();
@@ -498,10 +508,10 @@ export async function loadReadiness(force = false) {
         const summary = document.getElementById('readiness-summary');
         if (title) {
             if (d.ready) {
-                title.textContent = 'Listo para colaborar';
+                title.textContent = t('network.readiness_ready_title');
                 title.style.color = 'var(--success, #4caf50)';
             } else {
-                title.textContent = 'Faltan pasos';
+                title.textContent = t('network.readiness_missing_title');
                 title.style.color = 'var(--error, #ef4444)';
             }
         }
@@ -520,11 +530,11 @@ export async function loadReadiness(force = false) {
 
         if (summary) {
             if (d.ready) {
-                summary.textContent = 'El nodo puede recibir colaboraciones.';
+                summary.textContent = t('network.readiness_ready_summary');
             } else if (missing.length > 0) {
-                summary.textContent = 'Falta: ' + missing.join(', ') + '.';
+                summary.textContent = t('network.readiness_missing_prefix') + missing.join(', ') + '.';
             } else {
-                summary.textContent = 'Reinicia EspejoSync para aplicar el cambio de HTTPS.';
+                summary.textContent = t('network.readiness_restart_https');
             }
         }
 
@@ -547,7 +557,7 @@ export async function loadReadiness(force = false) {
             const showHint = !d.firewall_rules_exist && !d.is_elevated;
             adminHint.hidden = !showHint;
             if (showHint) {
-                adminHint.textContent = 'Las reglas de firewall no se aplicaron automáticamente: ejecuta la app como administrador o usa "Agregar Regla Firewall".';
+                adminHint.textContent = t('network.readiness_admin_hint');
             } else {
                 adminHint.textContent = '';
             }
@@ -557,9 +567,9 @@ export async function loadReadiness(force = false) {
         const fwAttempt = document.getElementById('readiness-fw-attempt');
         if (fwAttempt) {
             const fwText = {
-                ok: 'Firewall configurado automáticamente.',
-                needs_admin: 'El setup automático de firewall requiere permisos de administrador.',
-                error: 'El intento automático de configurar el firewall falló. Agrega la regla manualmente.',
+                ok: t('network.firewall_setup_ok'),
+                needs_admin: t('network.firewall_setup_needs_admin'),
+                error: t('network.firewall_setup_error'),
             }[d.firewall_setup_result];
             const showFw = d.firewall_setup_result === 'ok' || d.firewall_setup_result === 'needs_admin' || d.firewall_setup_result === 'error';
             fwAttempt.hidden = !showFw;
@@ -588,56 +598,56 @@ export async function networkAction(action, config = null) {
             // Friendly success alerts
             if (action === 'tls_enable' || action === 'tls_disable') {
                 if (data.restart_required) {
-                    showToast(data.message || (action === 'tls_enable' ? 'HTTPS se activará al reiniciar EspejoSync.' : 'HTTPS se desactivará al reiniciar EspejoSync.'), 'info');
+                    showToast(data.message ? translateError(data.message) : t(action === 'tls_enable' ? 'network.https_enable_restart' : 'network.https_disable_restart'), 'info');
                 } else {
-                    showToast(data.message || 'Configuración HTTPS actualizada.', 'success');
+                    showToast(data.message ? translateError(data.message) : t('network.https_config_updated'), 'success');
                 }
                 loadReadiness();
             } else if (action === 'lan') {
                 // LAN is the default already; this endpoint just re-confirms the mode.
                 if (data.external_url) {
-                    showToast(`Modo LAN (por defecto). Tu URL para compartir:\n${data.external_url}`, 'info');
+                    showToast(t('network.lan_mode_share_url', { url: data.external_url }), 'info');
                 }
             } else if (action === 'firewall') {
                 if (data.needs_admin) {
-                    const hint = data.hint || 'Ejecuta como administrador y vuelve a intentarlo.';
-                    showToast('No se pudieron agregar las reglas de firewall:\n\n' + hint, 'warning');
+                    const hint = data.hint ? translateError(data.hint) : t('network.firewall_needs_admin_hint');
+                    showToast(t('network.firewall_rules_add_failed', { hint }), 'warning');
                 } else {
-                    showToast(data.message || `Regla de firewall agregada en el puerto ${data.port}.\nEl colaborador ya debería poder conectarse.`, 'success');
+                    showToast(data.message ? translateError(data.message) : t('network.firewall_rule_added', { port: data.port }), 'success');
                 }
                 loadFirewallDiagnostics();
             } else if (action === 'stop') {
-                showToast('Tunnel detenido. Has vuelto a modo LAN.', 'info');
+                showToast(t('network.tunnel_stopped_lan'), 'info');
             } else if (action === 'internet' && data.tunnel_url === 'Waiting for tunnel URL...') {
-                showToast('Tunnel iniciado. Esperando la URL (puede tardar unos segundos)... vuelve a la pestana Red en unos instantes.', 'info');
+                showToast(t('network.tunnel_started_waiting_url'), 'info');
             } else if (action === 'internet' && data.tunnel_kind === 'named' && data.tunnel_url) {
-                showToast(`Túnel nombrado iniciado: ${data.tunnel_url}`, 'success');
+                showToast(t('network.named_tunnel_started', { url: data.tunnel_url }), 'success');
             } else if (action === 'frp' && data.tunnel_url === 'Waiting for tunnel URL...') {
-                showToast('FRP tunnel iniciado. Esperando la URL del servidor...', 'info');
+                showToast(t('network.frp_tunnel_waiting_url'), 'info');
             } else if (action === 'named_tunnel') {
-                showToast(data.message || 'Túnel nombrado guardado. Ya puedes pulsar Exponer servidor.', 'success');
+                showToast(data.message ? translateError(data.message) : t('network.named_tunnel_saved'), 'success');
             } else if (action === 'clear_named_tunnel') {
-                showToast('Volviste al túnel quick (URL aleatoria trycloudflare.com)', 'info');
+                showToast(t('network.named_tunnel_cleared'), 'info');
             } else if (action === 'relay') {
-                showToast('Relay iniciado. Comparte token y dominio base con tus colaboradores.', 'success');
+                showToast(t('network.relay_started'), 'success');
             } else if (action === 'relay_stop') {
-                showToast('Relay detenido.', 'info');
+                showToast(t('network.relay_stopped'), 'info');
             } else if (action === 'set_lan_invite_host') {
-                showToast(data.message || 'Host de invitación actualizado.', data.lan_invite_host ? 'success' : 'info');
+                showToast(data.message ? translateError(data.message) : t('network.invite_host_updated'), data.lan_invite_host ? 'success' : 'info');
             } else if (action === 'tailcat') {
-                showToast('Túnel Tailcat iniciado. La dirección se incluye en las nuevas invitaciones.', 'success');
+                showToast(t('network.tailcat_started'), 'success');
             } else if (action === 'tailcat_stop') {
-                showToast('Túnel Tailcat detenido (la dirección sigue siendo la misma para los colaboradores).', 'info');
+                showToast(t('network.tailcat_stopped'), 'info');
             }
             return true;
         } else {
-            let errMsg = 'Error de red';
+            let errMsg = t('network.error');
             let hint = '';
             try {
                 const err = await response.json();
-                errMsg = err.error || errMsg;
+                errMsg = err.error ? translateError(err.error) : errMsg;
                 if (err.output)  errMsg += '\n\n' + err.output;
-                if (err.hint)     hint = err.hint;
+                if (err.hint)     hint = err.hint ? translateError(err.hint) : '';
             } catch (_) {}
             let alertMsg = errMsg;
             if (hint) alertMsg += '\n\n→ ' + hint;
@@ -645,7 +655,7 @@ export async function networkAction(action, config = null) {
             return false;
         }
     } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
+        showToast(t('error.connection_detail', { message: e.message }), 'error');
         return false;
     }
 }
@@ -662,16 +672,16 @@ export async function saveLanInviteHost() {
 // 0.10.3 — embedded tailcat tunnel controls (network status page).
 export async function toggleTailcat() {
     const btn = document.getElementById('btn-toggle-tailcat');
-    const stopping = btn && btn.textContent.trim() === 'Detener';
+    const stopping = !!(btn && btn.classList.contains('btn-danger'));
     return await networkAction(stopping ? 'tailcat_stop' : 'tailcat');
 }
 
 export function copyTailcatAddr() {
     const input = document.getElementById('net-tailcat-addr');
-    if (!input || !input.value) { showToast('Sin dirección tailcat', 'warning'); return; }
+    if (!input || !input.value) { showToast(t('network.no_tailcat_address'), 'warning'); return; }
     copyToClipboard(input.value)
-        .then(() => showToast('Dirección tailcat copiada', 'success'))
-        .catch(() => showToast('No se pudo copiar la dirección tailcat', 'error'));
+        .then(() => showToast(t('network.tailcat_address_copied'), 'success'))
+        .catch(() => showToast(t('network.tailcat_address_copy_error'), 'error'));
 }
 
 export function startReadinessPolling() {
