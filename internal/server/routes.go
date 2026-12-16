@@ -198,13 +198,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/browse", gateMW(http.HandlerFunc(s.handleBrowse)))
 
 	// Network config (trailing slash = prefix match in Go 1.22+).
-	// betaNetworkSurface retires the post-beta tunnels: production answers 410
-	// for Cloudflare/FRP/relay/UPnP while the handler keeps the code covered
-	// by direct tests for when those features return.
-	mux.Handle("/api/network/", gateMW(betaNetworkSurface(s.network)))
+	mux.Handle("/api/network/", gateMW(s.network))
 	// Exact bare root (qt5): same 301 POST->GET false-success hazard as
 	// /api/contacts — POST /api/network?action=... must reach the handler.
-	mux.Handle("/api/network", gateMW(betaNetworkSurface(s.network)))
+	mux.Handle("/api/network", gateMW(s.network))
 
 	// Firewall status & diagnostics (behind gate)
 	mux.Handle("/api/network/firewall-status", gateMW(http.HandlerFunc(s.network.handleFirewallStatus)))
@@ -328,6 +325,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/settings/parking-ttl", gateMW(http.HandlerFunc(s.handleParkingTTLEndpoint)))
 	// Intervalo de auto-sync del servidor (GET/POST): solo operador, segundos.
 	mux.Handle("/api/settings/autosync-interval", gateMW(http.HandlerFunc(s.handleAutoSyncIntervalEndpoint)))
+	// Idioma de la UI (GET/POST): solo operador. Selector reusa settings-general (INV-18), sin superficie nueva.
+	mux.Handle("/api/settings/language", gateMW(http.HandlerFunc(s.handleLanguageSetting)))
 	// 23.19-10 (owner): el ajuste de ámbito del filtro se retira; la regla por
 	// extensión es global y el proyecto la sobreescribe archivo por archivo.
 	// 23.19-10 (Task 1): reglas por extensión de toda la aplicación, solo operador.

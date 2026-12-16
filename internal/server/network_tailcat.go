@@ -8,9 +8,8 @@ import (
 )
 
 // Grupo tailcat de NetworkHandler: tailcat (enable/stop, health loop con probe, start), extraido de network.go
-// byte-identico (fase 22.9 plan 02, Q25-01). El struct NetworkHandler
-// con tunnelEpoch y hooks de test, el dispatch ServeHTTP y routes.go
-// quedan intactos: aqui solo viven movidos tal cual:
+// (fase 22.9 plan 02, Q25-01). El struct NetworkHandler, dispatch ServeHTTP y
+// routes.go quedan intactos: aqui solo viven:
 //   - handleTailcat
 //   - handleTailcatStop
 //   - handleEnableTailcat
@@ -62,7 +61,7 @@ func (h *NetworkHandler) handleTailcat(w http.ResponseWriter, r *http.Request) {
 	// Start health loop for parity with handleEnableTailcat; stop's
 	// Mode == ModeTailcat guard now matches this start, keeping start/stop
 	// symmetric.
-	go h.tailcatHealthLoop(h.tunnelEpoch)
+	go h.tailcatHealthLoop()
 
 	writeNetworkJSON(w, http.StatusOK, map[string]interface{}{
 		"message":      "túnel tailcat iniciado",
@@ -80,13 +79,11 @@ func (h *NetworkHandler) handleTailcatStop(w http.ResponseWriter, r *http.Reques
 
 	// If we were in Tailcat mode, fall back to LAN
 	if h.status.Mode == ModeTailcat {
-		h.tunnelEpoch++
 		h.status.Mode = ModeLAN
 		h.status.TailcatEnabled = false
 		h.status.TailcatAddr = ""
 		h.status.TailcatError = ""
 		h.status.TailcatHealthy = false
-		h.persistedTunnelURL = ""
 		h.status.LANIP = getLANIP()
 		var newURL string
 		if h.status.LANIP != "" {
@@ -95,7 +92,6 @@ func (h *NetworkHandler) handleTailcatStop(w http.ResponseWriter, r *http.Reques
 		}
 		if h.database != nil {
 			h.database.SetSetting("network_mode", "lan")
-			h.database.SetSetting("tunnel_url", "")
 		}
 		if newURL != "" {
 			h.propagateServerURLToRemoteProjects(newURL, "", 0)
@@ -108,8 +104,8 @@ func (h *NetworkHandler) handleTailcatStop(w http.ResponseWriter, r *http.Reques
 }
 
 // handleEnableTailcat switches to Tailcat mode (embedded WireGuard tunnel).
-// It stops any running tunnel (cloudflared/FRP), starts Tailcat, and updates
-// the network mode state. The Tailcat address is propagated to remote projects.
+// It starts Tailcat and updates the network mode state. The Tailcat address is
+// propagated to remote projects.
 func (h *NetworkHandler) handleEnableTailcat(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 
@@ -121,12 +117,7 @@ func (h *NetworkHandler) handleEnableTailcat(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	// Stop any running tunnel (cloudflared/FRP) before starting Tailcat
-	if h.tunnel != nil {
-		h.tunnel.Kill()
-		h.tunnel = nil
-	}
-	h.tunnelEpoch++
+	// No retired tunnel process to stop (cloudflared/FRP/relay pruned).
 
 	if err := h.tailcat.Start(); err != nil {
 		h.mu.Unlock()
@@ -143,20 +134,16 @@ func (h *NetworkHandler) handleEnableTailcat(w http.ResponseWriter, r *http.Requ
 	h.status.TailcatAddr = tcAddr
 	h.status.TailcatError = ""
 	h.status.ExternalURL = tcAddr // Use Tailcat address as external URL
-	h.persistedTunnelURL = tcAddr
 
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "tailcat")
-		h.database.SetSetting("tunnel_url", tcAddr)
 	}
-
-	epoch := h.tunnelEpoch
 	h.mu.Unlock()
 
 	slog.Info("network: Tailcat mode enabled", "addr", tcAddr)
 
 	// Start health check loop for Tailcat
-	go h.tailcatHealthLoop(epoch)
+	go h.tailcatHealthLoop()
 
 	// Propagate Tailcat address to remote projects (bridge mirrors: is_bridge=1)
 	h.propagateServerURLToRemoteProjects(tcAddr, tcAddr, h.port)
@@ -187,11 +174,11 @@ func (h *NetworkHandler) handleEnableTailcat(w http.ResponseWriter, r *http.Requ
 // tailcatHealthLoop probes the Tailcat tunnel health every tunnelHealthInterval.
 // If Tailcat becomes unhealthy, it triggers an automatic fallback to LAN mode.
 // It exits when Tailcat is no longer running (epoch changes or Stop called).
-func (h *NetworkHandler) tailcatHealthLoop(epoch int64) {
+func (h *NetworkHandler) tailcatHealthLoop() {
 	ticker := time.NewTicker(tunnelHealthInterval)
 	defer ticker.Stop()
 	for {
-		if !h.probeTailcatHealth(epoch) {
+		if !h.probeTailcatHealth() {
 			return
 		}
 		select {
@@ -201,16 +188,11 @@ func (h *NetworkHandler) tailcatHealthLoop(epoch int64) {
 }
 
 // probeTailcatHealth checks if the Tailcat tunnel is still healthy.
-// Returns false when Tailcat is no longer running (epoch changed or stopped),
+// Returns false when Tailcat is no longer running (stopped or mode changed),
 // signalling the loop to stop. If unhealthy, triggers fallback to LAN.
-func (h *NetworkHandler) probeTailcatHealth(epoch int64) bool {
+func (h *NetworkHandler) probeTailcatHealth() bool {
 	h.mu.RLock()
-	if h.tunnelEpoch != epoch {
-		h.mu.RUnlock()
-		return false
-	}
-	// Check if Tailcat is still running via the manager
-	if h.tailcat == nil {
+	if h.status.Mode != ModeTailcat || h.tailcat == nil {
 		h.mu.RUnlock()
 		return false
 	}
@@ -246,7 +228,7 @@ func (h *NetworkHandler) probeTailcatHealth(epoch int64) bool {
 
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.tunnelEpoch != epoch {
+	if h.status.Mode != ModeTailcat {
 		return false
 	}
 	h.status.TailcatHealthy = healthy

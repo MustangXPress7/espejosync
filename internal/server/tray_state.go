@@ -36,12 +36,6 @@ func (s *Server) TraySnapshot() TrayState {
 		case ns.TailcatError != "" && derpLimited.MatchString(ns.TailcatError):
 			st.State = "alerta"
 			reason = "conectividad limitada"
-		case ns.TunnelURL != "" && !ns.TunnelHealthy:
-			st.State = "alerta"
-			reason = "túnel caído"
-		case ns.Relay.Enabled && !ns.Relay.Running:
-			st.State = "alerta"
-			reason = "relay detenido"
 		}
 	}
 

@@ -33,7 +33,7 @@ const shareAcceptRetryDelay = 10 * time.Second
 
 // Grupo readiness de NetworkHandler: readiness + modos + boot + peers/discovery/transport/share (AutoEnable*Mode, bootModeLocked, loops de fallback), extraido de network.go
 // byte-identico (fase 22.9 plan 02, Q25-01). El struct NetworkHandler
-// con tunnelEpoch y hooks de test, el dispatch ServeHTTP y routes.go
+// con hooks de test, el dispatch ServeHTTP y routes.go
 // quedan intactos: aqui solo viven movidos tal cual:
 //   - validPreferredNetworkMode
 //   - parsePreferredNetworkMode
@@ -45,7 +45,6 @@ const shareAcceptRetryDelay = 10 * time.Second
 //   - handlePreferredMode
 //   - handleReadiness
 //   - autoTunnelPlan
-//   - AutoEnableInternet
 //   - autoEnableInternetLocked
 //   - AutoEnablePreferredMode
 //   - bootModeLocked
@@ -142,8 +141,6 @@ func lastSuccessfulModeLabel(mode NetworkMode) string {
 		return "LAN"
 	case ModeTailcat:
 		return "Tailcat"
-	case ModeIntenet:
-		return "Relay"
 	default:
 		return string(mode)
 	}
@@ -240,24 +237,11 @@ func (h *NetworkHandler) handleReadiness(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// 18-01 (D-18-04): ?force=true bypasses the FRP port-check TTL cache so
-	// the UI can re-probe on demand; the forced result is still re-cached, so
-	// the next tab-gated poll does not re-dial.
-	forceFRPCheck := r.URL.Query().Get("force") == "true"
-
 	// Settings are nil-safe (a handler without a database reports defaults).
-	// The tls_enabled seed from Server.New guarantees the key exists in
-	// production; absent here means "no intent" → "0".
 	tlsIntent := "0"
 	caThumb := ""
 	caStatus := ""
 	fwAttempt := ""
-	// 18-01 (D-18-16): FRP tunnel state for the readiness payload. Absent
-	// require_frp_port_check behaves as "true" (seed-on-read — stricter, and
-	// no ALTER TABLE); the check only exists for the provider key "frp".
-	tunnelProvider := ""
-	frpServerAddr := ""
-	requireFRPCheck := true
 	if h.database != nil {
 		if v, err := h.database.GetSetting("tls_enabled"); err == nil && v != "" {
 			tlsIntent = v
@@ -270,15 +254,6 @@ func (h *NetworkHandler) handleReadiness(w http.ResponseWriter, r *http.Request)
 		}
 		if v, err := h.database.GetSetting("firewall_setup_result"); err == nil {
 			fwAttempt = v
-		}
-		if v, err := h.database.GetSetting("tunnel_provider"); err == nil {
-			tunnelProvider = v
-		}
-		if v, err := h.database.GetSetting("frp_server_addr"); err == nil {
-			frpServerAddr = v
-		}
-		if v, err := h.database.GetSetting("require_frp_port_check"); err == nil && v != "" {
-			requireFRPCheck = v == "true"
 		}
 	}
 
@@ -305,167 +280,22 @@ func (h *NetworkHandler) handleReadiness(w http.ResponseWriter, r *http.Request)
 		(fwExist || !elev) &&
 		inviteOK && lanIP != ""
 
-	// Tunnel status for domain_configured readiness check (D-16-10)
-	tunnelActive := h.status.Mode == ModeIntenet && h.status.TunnelURL != "" && h.status.TunnelURL != "Waiting for tunnel URL..."
-	tunnelHostname := ""
-	tunnelURL := h.status.TunnelURL
-	tunnelHostnameExpiresAt := ""
-	tunnelHostnameExpiring := false
-	tunnelHostnameExpired := false
-	if h.database != nil {
-		if val, err := h.database.GetSetting("tunnel_hostname"); err == nil {
-			tunnelHostname = val
-		}
-		if val, err := h.database.GetSetting("tunnel_hostname_expires_at"); err == nil {
-			tunnelHostnameExpiresAt = val
-		}
-	}
-	// Evaluate expiry status (server-side clock, single source of truth)
-	if tunnelHostnameExpiresAt != "" {
-		tunnelHostnameExpiring, tunnelHostnameExpired = evaluateHostnameExpiry(time.Now(), tunnelHostnameExpiresAt)
-	}
-
-	// 18-01 (D-18-01/D-18-04): FRP control-port state served from the SAME
-	// cache the validate_hostname save gate uses, so the 5s tab-gated poll is
-	// cheap after the first probe (TTL 5m). Only the provider=frp branch
-	// probes; other providers always report false with an empty timestamp.
-	frpPortAccessible := false
-	frpPortError := ""
-	frpPortCheckedAt := ""
-	if tunnelProvider == "frp" && frpServerAddr != "" {
-		res := h.frpPortCheck(frpServerAddr, forceFRPCheck)
-		frpPortAccessible = res.Ok
-		frpPortError = res.ErrMsg
-		frpPortCheckedAt = res.CheckedAt.Format(time.RFC3339)
-	}
-
-	// 18-02 (D-18-14): Cloudflare named-tunnel credentials state for the 18-03
-	// banner chip. Only the provider=cloudflared + kind=named branch validates
-	// (reads the saved file with the SAME validator that gates the save); every
-	// other provider reports false with no error, never misleading the user.
-	cfCredentialsValid := false
-	cfCredentialsError := ""
-	cfTunnelKind := ""
-	cfCredentialsFile := ""
-	if h.database != nil {
-		if v, err := h.database.GetSetting("tunnel_kind"); err == nil {
-			cfTunnelKind = v
-		}
-		if v, err := h.database.GetSetting("cf_credentials_file"); err == nil {
-			cfCredentialsFile = v
-		}
-	}
-	if tunnelProvider == "cloudflared" && cfTunnelKind == "named" && cfCredentialsFile != "" {
-		raw, err := os.ReadFile(expandEnvVars(cfCredentialsFile))
-		if err != nil {
-			cfCredentialsError = fmt.Sprintf("no se puede leer el archivo de credenciales: %v", err)
-		} else if _, err := validateCredentialsJSON(raw); err != nil {
-			cfCredentialsError = err.Error()
-		} else {
-			cfCredentialsValid = true
-		}
-	}
-
-	slog.Debug("network: readiness probed", "ready", ready, "tls_active", tlsActive, "tunnel_hostname", tunnelHostname, "tunnel_active", tunnelActive, "tunnel_hostname_expires_at", tunnelHostnameExpiresAt, "tunnel_hostname_expiring", tunnelHostnameExpiring, "tunnel_hostname_expired", tunnelHostnameExpired, "cf_credentials_valid", cfCredentialsValid)
+	slog.Debug("network: readiness probed", "ready", ready, "tls_active", tlsActive)
 
 	writeNetworkJSON(w, http.StatusOK, map[string]interface{}{
-		"ready":                      ready,
-		"tls_active":                 tlsActive,
-		"tls_pending_restart":        tlsPending,
-		"ca_installed":               caInstalled,
-		"ca_status":                  caStatus,
-		"firewall_setup_result":      fwAttempt,
-		"firewall_rules_exist":       fwExist,
-		"is_elevated":                elev,
-		"lan_ip":                     lanIP,
-		"port":                       h.port,
-		"invite_url":                 inviteURL,
-		"invite_url_ok":              inviteOK,
-		"tunnel_hostname":            tunnelHostname,
-		"tunnel_active":              tunnelActive,
-		"tunnel_url":                 tunnelURL,
-		"tunnel_hostname_expires_at": tunnelHostnameExpiresAt,
-		"tunnel_hostname_expiring":   tunnelHostnameExpiring,
-		"tunnel_hostname_expired":    tunnelHostnameExpired,
-		// 18-01 (D-18-16): FRP port-check state for the readiness chip/gate
-		"tunnel_provider":        tunnelProvider,
-		"require_frp_port_check": requireFRPCheck,
-		"frp_port_accessible":    frpPortAccessible,
-		"frp_port_error":         frpPortError,
-		"frp_port_checked_at":    frpPortCheckedAt,
-		// 18-02 (D-18-14): Cloudflare credentials state for the banner chip
-		"cf_credentials_valid": cfCredentialsValid,
-		"cf_credentials_error": cfCredentialsError,
+		"ready":                 ready,
+		"tls_active":            tlsActive,
+		"tls_pending_restart":   tlsPending,
+		"ca_installed":          caInstalled,
+		"ca_status":             caStatus,
+		"firewall_setup_result": fwAttempt,
+		"firewall_rules_exist":  fwExist,
+		"is_elevated":           elev,
+		"lan_ip":                lanIP,
+		"port":                  h.port,
+		"invite_url":            inviteURL,
+		"invite_url_ok":         inviteOK,
 	})
-}
-
-// autoTunnelPlan resolves which tunnel the persisted settings ask for at
-// startup. Returns "named" when a named tunnel is configured and complete,
-// "quick" otherwise. Pure DB read, no side effects — unit-testable.
-func (h *NetworkHandler) autoTunnelPlan() string {
-	if h.database == nil {
-		return "quick"
-	}
-	if val, err := h.database.GetSetting("tunnel_kind"); err == nil && val == "named" {
-		if cfg := h.readNamedTunnelConfig(); cfg != nil {
-			return "named"
-		}
-		return "quick"
-	}
-	return "quick"
-}
-
-// AutoEnableInternet relaunches the persisted internet tunnel at startup when
-// the DB still stores network_mode=internet. It prefers a named tunnel when
-// configured, else falls back to a quick tunnel. The tunnel URL is captured
-// asynchronously (quick) or known up front (named), and the health loop starts
-// probing it right away. Returns an error (warned, never fatal) when no tunnel
-// can be started.
-func (h *NetworkHandler) AutoEnableInternet() error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.database == nil {
-		return fmt.Errorf("database not available")
-	}
-	mode, err := h.database.GetSetting("network_mode")
-	if err != nil || mode != "internet" {
-		return nil
-	}
-	if h.tunnel != nil {
-		slog.Info("network: tunnel already running at startup, skipping auto-enable")
-		return nil
-	}
-	return h.autoEnableInternetLocked()
-}
-
-// autoEnableInternetLocked starts the configured internet tunnel (named when
-// configured, else quick) without consulting network_mode — the boot chain in
-// AutoEnablePreferredMode already decided internet is what should run, and the
-// persisted network_mode may still name the mode that just failed.
-// Caller must hold h.mu.
-func (h *NetworkHandler) autoEnableInternetLocked() error {
-	if h.tunnel != nil {
-		slog.Info("network: tunnel already running, skipping internet resume")
-		return nil
-	}
-	if h.autoTunnelPlan() == "named" {
-		if cfg := h.readNamedTunnelConfig(); cfg != nil {
-			if err := h.launchNamedTunnel(cfg); err == nil {
-				slog.Info("network: internet mode resumed (named)", "url", h.status.TunnelURL)
-				return nil
-			} else {
-				slog.Warn("network: persisted named tunnel failed, falling back to quick", "error", err)
-			}
-		} else {
-			slog.Warn("network: persisted named tunnel config incomplete, falling back to quick")
-		}
-	}
-	if err := h.launchQuickTunnel(); err != nil {
-		slog.Warn("network: internet mode could not be resumed", "error", err)
-		return err
-	}
-	slog.Info("network: internet mode resumed (quick)")
-	return nil
 }
 
 // AutoEnablePreferredMode brings the server back up on the transport the owner
@@ -526,14 +356,11 @@ func (h *NetworkHandler) bootModeLocked(mode string) error {
 		return nil
 	case string(ModeTailcat):
 		return h.autoEnableTailcatLocked()
-	case string(ModeIntenet):
-		return h.autoEnableInternetLocked()
 	}
+	// "auto"/unknown: resume persisted network_mode (pre-27d behaviour), LAN-only now.
 	switch persisted, _ := h.database.GetSetting("network_mode"); persisted {
 	case string(ModeTailcat):
 		return h.autoEnableTailcatLocked()
-	case string(ModeIntenet):
-		return h.autoEnableInternetLocked()
 	default:
 		h.enableLANInternalLocked()
 		return nil
@@ -560,10 +387,8 @@ func (h *NetworkHandler) autoEnableTailcatLocked() error {
 	h.status.TailcatError = ""
 	h.status.ExternalURL = tcAddr
 	h.status.LANIP = getLANIP()
-	h.persistedTunnelURL = tcAddr
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "tailcat")
-		h.database.SetSetting("tunnel_url", tcAddr)
 	}
 	slog.Info("network: Tailcat mode resumed", "addr", tcAddr)
 
@@ -573,10 +398,7 @@ func (h *NetworkHandler) autoEnableTailcatLocked() error {
 	// connection-refused and triggers an immediate fallback to LAN.
 	go func() {
 		time.Sleep(5 * time.Second)
-		h.mu.RLock()
-		epoch := h.tunnelEpoch
-		h.mu.RUnlock()
-		h.tailcatHealthLoop(epoch)
+		h.tailcatHealthLoop()
 	}()
 
 	// Propagate Tailcat address to remote projects (bridge mirrors: is_bridge=1)
@@ -644,11 +466,8 @@ func (h *NetworkHandler) autoEnableTailcatIfKeyExists() error {
 	h.status.TailcatError = ""
 	h.status.ExternalURL = tcAddr
 	h.status.LANIP = getLANIP()
-	h.persistedTunnelURL = tcAddr
-
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "tailcat")
-		h.database.SetSetting("tunnel_url", tcAddr)
 	}
 
 	slog.Info("network: Tailcat auto-enabled (key-based)", "addr", tcAddr)
@@ -658,10 +477,7 @@ func (h *NetworkHandler) autoEnableTailcatIfKeyExists() error {
 	// connection-refused and triggers an immediate fallback to LAN.
 	go func() {
 		time.Sleep(5 * time.Second)
-		h.mu.RLock()
-		epoch := h.tunnelEpoch
-		h.mu.RUnlock()
-		h.tailcatHealthLoop(epoch)
+		h.tailcatHealthLoop()
 	}()
 
 	// Propagate Tailcat address to remote projects (bridge mirrors: is_bridge=1)
@@ -685,24 +501,16 @@ func (h *NetworkHandler) autoEnableTailcatIfKeyExists() error {
 }
 
 // fallbackToLANLocked performs an emergency fallback to LAN mode when Tailcat
-// or any tunnel becomes unhealthy. Caller must hold h.mu.
+// becomes unhealthy. Caller must hold h.mu.
 func (h *NetworkHandler) fallbackToLANLocked() {
 	if h.tailcat != nil {
 		h.tailcat.Stop()
 	}
-	if h.tunnel != nil {
-		h.tunnel.Kill()
-		h.tunnel = nil
-	}
-	h.tunnelEpoch++
 	h.status.Mode = ModeLAN
 	h.status.TailcatEnabled = false
 	h.status.TailcatAddr = ""
 	h.status.TailcatError = ""
-	h.status.TunnelPID = 0
-	h.status.TunnelURL = ""
-	h.status.TunnelHealthy = false
-	h.persistedTunnelURL = ""
+	h.status.TailcatHealthy = false
 	h.status.LANIP = getLANIP()
 	h.status.FallbackCount++ // Track automatic fallback
 	var newURL string
@@ -712,7 +520,6 @@ func (h *NetworkHandler) fallbackToLANLocked() {
 	}
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "lan")
-		h.database.SetSetting("tunnel_url", "")
 	}
 	slog.Info("network: fallback to LAN mode triggered", "ip", h.status.LANIP, "fallback_count", h.status.FallbackCount)
 	if newURL != "" {

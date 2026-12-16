@@ -339,33 +339,16 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 
 	// Load persisted network mode from DB.
 	// LAN is the default (and the only "local" mode since Local was removed).
-	// If a previous install stored "internet", auto-restart the tunnel in the
-	// background (quick or named per the persisted kind); failures are only
-	// warned — the server still boots in LAN.
-	if savedMode, err := database.GetSetting("network_mode"); err == nil {
-		switch savedMode {
-		case "internet":
-			slog.Info("network: saved mode is internet, auto-restarting tunnel")
-			if err := network.AutoEnableInternet(); err != nil {
-				slog.Warn("network: auto-restart of tunnel failed; defaulting to LAN", "error", err)
-				network.EnableLANInternal()
-			}
-		default:
-			network.EnableLANInternal()
-		}
+	// Retired tunnel modes (internet/relay) are pruned: always boot in LAN.
+	if _, err := database.GetSetting("network_mode"); err == nil {
+		network.EnableLANInternal()
 	} else {
 		// No setting stored: default to LAN immediately.
 		network.EnableLANInternal()
 	}
 
-	// Resume an embedded frps relay persisted by a previous run without
-	// blocking boot: failures are only warned (mirror of AutoEnableInternet).
-	if err := network.AutoEnableRelay(); err != nil {
-		slog.Warn("network: relay auto-restart failed; start it manually from the Network page", "error", err)
-	}
-
-	// Tailcat auto-enable on boot: if tailcat_key exists and network_mode is
-	// not internet/cloudflare/FRP, start Tailcat as default fallback transport.
+	// Tailcat auto-enable on boot: if a tailcat_key exists, start Tailcat as
+	// the default fallback transport.
 	// This is independent of server_mode — any instance with a Tailcat key can
 	// serve as a tunnel fallback for collaborators when LAN is unavailable.
 	if err := network.autoEnableTailcatIfKeyExists(); err != nil {
@@ -585,9 +568,6 @@ func (s *Server) Start() error {
 
 	addr := fmt.Sprintf("%s:%d", s.config.Server.Host, s.config.Server.Port)
 
-	// Best-effort UPnP port mapping for App UI port
-	s.network.tryUPnP(s.network.port, "App UI")
-
 	if s.tlsEnabled {
 		certPath, keyPath := resolveTLSPaths(s.config)
 		// Always generate a self-signed pair when the files are missing. TLS
@@ -667,7 +647,6 @@ func (s *Server) stop() error {
 	if s.network != nil {
 		s.network.Stop()
 		// Best-effort UPnP cleanup for App UI port
-		s.network.cleanupUPnP(s.network.port)
 		// Stop the embedded Tailcat tunnel before closing the database so no
 		// WireGuard/netstack goroutine outlives the server; nil-safe and called
 		// once via stopOnce, and tailcat.Stop returns early when not running (D-07).
@@ -1201,18 +1180,12 @@ func applyServerModePreset(database *db.Database, bridge *BridgeHandler, network
 	if v, _ := database.GetSetting("server_mode"); v != "1" {
 		return false
 	}
-	slog.Info("server_mode: preset activo (bridge+relay+tailcat)")
+	slog.Info("server_mode: preset activo (bridge+tailcat)")
 	tlsOn := false
 	if tv, _ := database.GetSetting("tls_enabled"); tv == "1" {
 		tlsOn = true
 	}
 	hasReach := false
-	if tm, _ := database.GetSetting("network_mode"); tm == "internet" {
-		hasReach = true
-	}
-	if rv, _ := database.GetSetting("relay_enabled"); rv == "1" {
-		hasReach = true
-	}
 	if tk, _ := database.GetSetting("tailcat_key"); tk != "" {
 		hasReach = true
 	}

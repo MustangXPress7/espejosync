@@ -14,9 +14,8 @@ import (
 )
 
 // Grupo lan de NetworkHandler: LAN + firewall (enable, invite-host, reglas, perfil red, validacion invitado), extraido de network.go
-// byte-identico (fase 22.9 plan 02, Q25-01). El struct NetworkHandler
-// con tunnelEpoch y hooks de test, el dispatch ServeHTTP y routes.go
-// quedan intactos: aqui solo viven movidos tal cual:
+// (fase 22.9 plan 02, Q25-01). El struct NetworkHandler, dispatch ServeHTTP y
+// routes.go quedan intactos: aqui solo viven:
 //   - handleEnableLAN
 //   - handleSetLanInviteHost
 //   - EnableLANInternal
@@ -32,15 +31,10 @@ func (h *NetworkHandler) handleEnableLAN(w http.ResponseWriter, r *http.Request)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	// Stop any running tunnel (cloudflared/FRP) and Tailcat before switching to LAN
-	if h.tunnel != nil {
-		h.tunnel.Kill()
-		h.tunnel = nil
-	}
+	// Stop Tailcat before switching to LAN.
 	if h.tailcat != nil {
 		h.tailcat.Stop()
 	}
-	h.tunnelEpoch++
 
 	lanIP := getLANIP()
 	if lanIP == "" {
