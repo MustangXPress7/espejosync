@@ -22,6 +22,7 @@
 
 import { apiRaw } from '../../core/api.js';
 import { escapeHtml } from '../../lib/escape.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 import { formatBytes, shortContactURL, shortContactDID } from '../../ui/render-helpers.js';
 import { captureDashboardDetails, restoreDashboardDetails, hasActiveInlineEdit } from '../../ui/dashboard-state.js';
 import { serverMode, serverModeKnown, lastContactsCache } from '../shell/app-state.js';
@@ -135,7 +136,7 @@ export function renderServerDashboardState(state, errorMessage) {
     show(loading, state === 'loading');
     show(errorBox, state === 'error');
     if (state === 'error' && errorText) {
-        errorText.textContent = errorMessage || 'No se pudo cargar el estado del servidor.';
+        errorText.textContent = errorMessage || t('server.status_load_error');
     }
     if (state !== 'ready') {
         // Sin datos pintados no se muestran filas con placeholder "-----".
@@ -257,7 +258,7 @@ export async function loadServerDataFolder(deps) {
         if (d.writable === false) msgs.push('La ruta no es escribible');
         const threshold = 1 * 1024 * 1024 * 1024;
         if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push('Espacio libre bajo (menos de 1 GB)');
-        if (d.is_unc) msgs.push('Parece una ruta de red (UNC). Continúa bajo tu responsabilidad.');
+        if (d.is_unc) msgs.push(t('server.unc_warning'));
         // Only a real backend warning marks the field invalid; the ARIA state is
         // cleared again when the folder reports no problems.
         deps.setFieldErrorState('data-folder-path', 'data-folder-error', msgs.length ? msgs.join(' · ') : '');
@@ -321,9 +322,9 @@ export function renderConnectionBlocks(remoteProjects, deps) {
 function paintOwnerPillSlot(id) {
     const el = document.getElementById(`conn-presence-owner-${id}`);
     if (!el) return;
-    el.textContent = 'Local';
-    el.title = 'Proyecto local en este equipo: siempre disponible, no necesita conexión.';
-    el.setAttribute('aria-label', 'Proyecto local');
+    el.textContent = t('server.local_label');
+    el.title = t('server.local_project_title');
+    el.setAttribute('aria-label', t('server.local_project_aria'));
 }
 
 // Block subscriber: re-renders every pill's progress line from the shared
@@ -357,9 +358,9 @@ export function renderConnectionBlocksState(state, deps) {
             line.dataset.direction = isPush ? 'push' : (isPull ? 'pull' : '');
             const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');
             line.textContent =
-                `${dirIcon}${isPush ? 'Enviando' : 'Recibiendo'}${via}` +
+                `${dirIcon}${isPush ? t('server.transfer_sending') : t('server.transfer_receiving')}${via}` +
                 (pct !== null ? ` · ${pct}%` : '') +
-                (hasBytes ? ` · ${deps.formatBytes(bytes)}` + (st.total > 0 ? ` / ${deps.formatBytes(st.total)}` : '') : ' · iniciando...');
+                (hasBytes ? ` · ${deps.formatBytes(bytes)}` + (st.total > 0 ? ` / ${deps.formatBytes(st.total)}` : '') : ' · ' + t('server.starting'));
             if (fill) {
                 fill.classList.toggle('is-push', isPush);
                 fill.classList.toggle('is-pull', isPull);
@@ -372,7 +373,7 @@ export function renderConnectionBlocksState(state, deps) {
                 }
             }
         } else {
-            line.textContent = 'Sin actividad';
+            line.textContent = t('server.no_activity_idle');
             line.dataset.direction = '';
             if (fill) {
                 fill.classList.remove('indeterminate', 'is-push', 'is-pull');
@@ -438,7 +439,7 @@ export async function loadServerDashboard(deps) {
         // endpoint the project window uses; no new surface (INV-18).
         const rulesEl = document.getElementById('server-rules-list');
         if (rulesEl) {
-            const ruleLabels = { persistent: 'Persistente', project: 'Proyecto', include: 'Proyecto', exclude: 'Excluir' };
+            const ruleLabels = { persistent: t('server.rule_persistent'), project: t('server.rule_project'), include: t('server.rule_project'), exclude: t('server.rule_exclude') };
             const lines = [];
             for (const rp of activeRemoteProjects) {
                 try {
@@ -467,7 +468,7 @@ export async function loadServerDashboard(deps) {
                     // D-23.5-02: presencia derivada del tráfico (no latidos).
                     const pLastSeen = p.last_seen_at ? Date.parse(p.last_seen_at) : NaN;
                     const pReachable = !Number.isNaN(pLastSeen) && (Date.now() - pLastSeen) <= deps.PRESENCE_WINDOW_MS;
-                    const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString('es-ES') : '—';
+                    const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString(getLocale()) : '—';
                     const detailsHtml = `
                         <details style="margin-top:6px;">
                             <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Información del proyecto</summary>
@@ -565,14 +566,14 @@ export async function loadServerDashboard(deps) {
             const collaboratorHtml = collaborators.map(col => {
                 // Never fall back to the peer URL as a "name": the address has
                 // its own labelled row. An unknown peer stays unnamed.
-                const displayName = col.displayName || 'Colaborador sin nombre';
+                const displayName = col.displayName || t('server.collaborator_unnamed');
                 const presenceLabel = col.presence.state === 'alcanzable'
-                    ? '● Alcanzable'
+                    ? t('server.reachable')
                     : col.presence.state === 'sin-senal'
-                        ? '○ Sin señal'
-                        : '— Nunca';
+                        ? t('server.no_signal')
+                        : t('server.never');
                 const lastSync = col.presence.lastSeen
-                    ? col.presence.lastSeen.toLocaleString('es-ES')
+                    ? col.presence.lastSeen.toLocaleString(getLocale())
                     : '—';
                 const contactId = col.contactId || 0;
                 const inviteSent = deps.getOutgoingContactInvites().has(contactId);
@@ -644,7 +645,7 @@ export async function loadServerDashboard(deps) {
                             ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ''}
                             ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ''}
                             ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(c.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(c.tailcat_addr))}</code></div>` : ''}
-                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">Última actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString('es-ES'))}</div>` : ''}
+                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">Última actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString(getLocale()))}</div>` : ''}
                             <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${deps.contactDetailStateLabel(c)}</div>
                         </div>
                     </details>`;
@@ -730,7 +731,7 @@ export async function loadServerDashboard(deps) {
         loadServerDataFolder(deps);
     } catch (e) {
         console.error('[loadServerDashboard] Error:', e);
-        renderServerDashboardState('error', `No se pudo cargar el estado del servidor${e && e.message ? ` (${e.message})` : ''}.`);
+        renderServerDashboardState('error', t('server.status_load_error_detail', { detail: e && e.message ? ` (${e.message})` : '' }));
     } finally {
         serverDashboardLoading = false;
         // B7: si el rol cambió a no-servidor mientras volaban los fetch, el

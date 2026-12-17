@@ -19,6 +19,7 @@ import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
 import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml, expiredParkingAlertHtml } from '../sync/alerts-view.js';
 import { bindDialogClose, showProfileModal, closeMobileUserMenu } from './app-modals.js';
+import { t, setLang, applyI18n, getLang, translateError, getLocale } from '../../lib/i18n.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
 
@@ -37,6 +38,7 @@ export function initUiMiscActions(){
     ['act_124',()=>closeAlertsPanel()],
     ['act_autostart_toggle',(ev)=>{const el=actionEl(ev);setAutostartToggle(el?el.checked:false);}],
     ['act_autosync_interval_slide',(ev)=>{const el=actionEl(ev);setAutoSyncInterval(parseInt(el?el.value:'',10));}],
+    ['act_language_change',(ev)=>{const el=actionEl(ev);setLanguageSetting(el?el.value:'es');}],
     ['act_62',()=>closeModal('share-modal')],
     ['act_72',()=>closeModal('accept-share-modal')],
     ['act_76',()=>closeModal('create-user-modal')],
@@ -122,10 +124,10 @@ export async function copyIdentityToken(ev) {
         if (candidate && candidate.value) { token = candidate.value; break; }
     }
     if (!token) token = ((await fetchIdentity()) || {}).user_id || '';
-    if (!token) { showToast('Token de identidad no disponible', 'warning'); return; }
+    if (!token) { showToast(t('settings.profile_identity_token_unavailable'), 'warning'); return; }
     copyToClipboard(token)
-        .then(() => showToast('Token de identidad copiado', 'success'))
-        .catch(() => showToast('No se pudo copiar el token', 'error'));
+        .then(() => showToast(t('settings.profile_identity_token_copied'), 'success'))
+        .catch(() => showToast(t('settings.profile_identity_token_copy_error'), 'error'));
 }
 
 export async function getCurrentUserDID() {
@@ -174,11 +176,11 @@ export async function setSyncToastSilencedToggle(enabled) {
             const data = await resp.json();
             setSyncToastSilenced(mergeSilencedState(undefined, data));
         } else {
-            showToast('No se pudo guardar la preferencia', 'error');
+            showToast(t('settings.sync_toast_pref_error'), 'error');
         }
     } catch (e) {
         console.error('[setSyncToastSilencedToggle]', e);
-        showToast('No se pudo guardar la preferencia', 'error');
+        showToast(t('settings.sync_toast_pref_error'), 'error');
     }
 }
 
@@ -195,7 +197,7 @@ export async function loadAutostartSetting() {
             // Unsupported platform or no permission: never leave a dead control.
             toggle.checked = false;
             toggle.disabled = true;
-            if (hint) hint.textContent = 'El arranque automático no está disponible en este equipo.';
+            if (hint) hint.textContent = t('settings.autostart_unavailable');
             return;
         }
         const data = await resp.json();
@@ -203,14 +205,14 @@ export async function loadAutostartSetting() {
         toggle.checked = data.enabled === true;
         if (hint) {
             hint.textContent = data.enabled
-                ? 'EspejoSync se iniciará al entrar en el sistema, minimizado en la bandeja.'
-                : 'Actívalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.';
+                ? t('settings.autostart_enabled_hint')
+                : t('settings.autostart_disabled_hint');
         }
     } catch (e) {
         console.error('[loadAutostartSetting]', e);
         toggle.checked = false;
         toggle.disabled = true;
-        if (hint) hint.textContent = 'No se pudo consultar el arranque automático.';
+        if (hint) hint.textContent = t('settings.autostart_query_error');
     }
 }
 
@@ -224,12 +226,12 @@ export async function setAutostartToggle(enabled) {
         if (!resp.ok) throw new Error('autostart POST rejected');
         // INV-12: tick the checkbox only after the server acknowledged.
         if (toggle) toggle.checked = enabled;
-        showToast(enabled ? 'Arranque con el sistema activado' : 'Arranque con el sistema desactivado', 'info');
+        showToast(enabled ? t('settings.autostart_enabled') : t('settings.autostart_disabled'), 'info');
     } catch (e) {
         console.error('[setAutostartToggle]', e);
         // Revert the browser's optimistic tick and keep the reason visible.
         if (toggle) toggle.checked = !enabled;
-        showToast('No se pudo cambiar el arranque automático', 'error');
+        showToast(t('settings.autostart_save_error'), 'error');
     }
 }
 
@@ -263,10 +265,53 @@ export async function setAutoSyncInterval(seconds) {
         const s = Number(data.autosync_interval_seconds) || seconds;
         if (slider) slider.value = s;
         if (valueEl) valueEl.textContent = s + 's';
-        showToast('Intervalo de auto-sync: ' + s + 's', 'info');
+        showToast(t('settings.autosync_interval_saved', { seconds: s }), 'info');
     } catch (e) {
         console.error('[setAutoSyncInterval]', e);
-        showToast('No se pudo guardar el intervalo de auto-sync', 'error');
+        showToast(t('settings.autosync_interval_save_error'), 'error');
+    }
+}
+
+export async function loadLanguageSetting() {
+    const select = document.getElementById('ui-language-select');
+    try {
+        const resp = await apiRaw('/api/settings/language');
+        if (!resp.ok) return;
+        const data = await resp.json().catch(() => ({}));
+        const lang = (data && (data.language === 'en' || data.language === 'es')) ? data.language : 'es';
+        if (select) select.value = lang;
+        setLang(lang, { persistLocal: true });
+        applyI18n(document);
+    } catch (e) {
+        console.error('[loadLanguageSetting]', e);
+    }
+}
+
+export async function setLanguageSetting(language) {
+    const select = document.getElementById('ui-language-select');
+    const prev = getLang();
+    const next = language === 'en' ? 'en' : 'es';
+    try {
+        const resp = await apiRaw('/api/settings/language', {
+            method: 'POST',
+            body: JSON.stringify({ language: next }),
+        });
+        if (!resp.ok) {
+            let errMsg = '';
+            try { const d = await resp.json(); errMsg = d && d.error ? d.error : ''; } catch {}
+            throw new Error(errMsg || 'language POST rejected');
+        }
+        const data = await resp.json().catch(() => ({}));
+        const saved = (data && (data.language === 'en' || data.language === 'es')) ? data.language : next;
+        if (select) select.value = saved;
+        setLang(saved, { persistLocal: true });
+        applyI18n(document);
+        showToast(t('settings.language_saved'), 'success');
+    } catch (e) {
+        console.error('[setLanguageSetting]', e);
+        if (select) select.value = prev;
+        // keep previous lang (do not affirm change before ack)
+        showToast(t('settings.language_save_error'), 'error');
     }
 }
 
@@ -287,13 +332,13 @@ export function mountAppExtensionRulesSetting() {
     appExtensionRulesController = createExtensionRulesController({
         root,
         api: apiRaw,
-        onSaved: () => showToast('Reglas por extensión guardadas.', 'success'),
+        onSaved: () => showToast(t('settings.extension_rules_saved'), 'success'),
         onError: (phase) => showToast(
             phase === 'invalid'
-                ? 'Extensión no válida. Usa un punto y hasta 15 caracteres.'
+                ? t('settings.extension_rules_invalid')
                 : phase === 'load'
-                    ? 'No se pudieron cargar las reglas por extensión.'
-                    : 'No se pudieron guardar las reglas por extensión.',
+                    ? t('settings.extension_rules_load_error')
+                    : t('settings.extension_rules_save_error'),
             'error'),
     });
     const add = document.getElementById('app-rule-add');
@@ -320,29 +365,29 @@ export function mountAppExtensionRulesSetting() {
 function renderAppRulesList(rules) {
     const list = document.getElementById('app-rules-list');
     if (!list) return;
-    const labels = { persistent: 'Persistente', project: 'Proyecto' };
+    const labels = { persistent: t('server.rule_persistent'), project: t('server.rule_project') };
     const entries = Object.keys(rules || {}).sort();
     list.innerHTML = entries.length
-        ? entries.map(ext => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button></li>`).join('')
+        ? entries.map(ext => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t('settings.extension_rule_remove'))} ${escapeHtml(ext)}">${escapeHtml(t('settings.extension_rule_remove'))}</button></li>`).join('')
         : '<li class="text-secondary">Sin reglas globales</li>';
 }
 
 // 23.2: reset de instancia (reemplaza toggle reversible)
 export async function resetInstance() {
-    const msg = 'Resetear instancia: escribe RESET para confirmar. Se borrarán las copias custodiadas; se conservan las conexiones. Se creará un backup en .espejosync/backup/pre-reset-<ts>.db.';
-    const ok = await ConfirmationModal.show(msg, { title: 'Resetear instancia', confirmText: 'Resetear instancia', variant: 'danger', requireInput: 'RESET' });
+    const msg = t('settings.reset_instance_confirm');
+    const ok = await ConfirmationModal.show(msg, { title: t('settings.reset_instance_title'), confirmText: t('settings.reset_instance_action'), variant: 'danger', requireInput: 'RESET' });
     if (!ok) return false;
     try {
         const resp = await apiRaw('/api/server/reset', { method: 'POST', body: JSON.stringify({ confirm: 'RESET' }) });
         if (resp.ok) {
-            showToast('Instancia reseteada. Reinicia la app para aplicar.', 'success');
+            showToast(t('settings.reset_instance_done'), 'success');
             setTimeout(() => { try { location.reload(); } catch (e) {} }, 1500);
         } else {
-            showToast('No se pudo resetear la instancia. Comprueba la conexión y vuelve a intentarlo.', 'error');
+            showToast(t('settings.reset_instance_error'), 'error');
         }
     } catch (e) {
         console.error('[resetInstance] Error:', e);
-        showToast('No se pudo resetear la instancia. Comprueba la conexión y vuelve a intentarlo.', 'error');
+        showToast(t('settings.reset_instance_error'), 'error');
     }
     return false;
 }
@@ -385,27 +430,27 @@ export function renderConnectionPresence(rp) {
     if (!el) return;
     if (!rp.last_seen_at) {
         el.className = 'conn-presence conn-presence--none';
-        el.textContent = '— Nunca';
-        el.title = 'Sin intercambios de sincronización todavía. La presencia se deriva del tráfico de sincronización real, no de latidos.';
-        el.setAttribute('aria-label', 'Nunca contactado');
+        el.textContent = t('server.never');
+        el.title = t('server.presence_never_title');
+        el.setAttribute('aria-label', t('server.never_contacted'));
         return;
     }
     const rel = formatLastChecked(rp.last_seen_at);
     if (rel && (Date.now() - Date.parse(rp.last_seen_at)) <= PRESENCE_WINDOW_MS) {
         el.className = 'conn-presence conn-presence--ok';
-        el.textContent = '● Alcanzable';
-        el.title = `Alcanzable: el último intercambio real fue ${rel}. La presencia se deriva del tráfico de sincronización, no de latidos.`;
-        el.setAttribute('aria-label', `Alcanzable, último intercambio ${rel}`);
+        el.textContent = t('server.reachable');
+        el.title = t('server.presence_reachable_title', { rel });
+        el.setAttribute('aria-label', t('server.reachable_last_exchange', { rel }));
     } else {
         el.className = 'conn-presence conn-presence--quiet';
-        el.textContent = '○ Sin señal';
-        el.title = `Sin señal: el último intercambio real fue ${rel || 'en fecha desconocida'}. La presencia se deriva del tráfico de sincronización, no de latidos.`;
-        el.setAttribute('aria-label', `Sin señal, último intercambio ${rel || 'desconocido'}`);
+        el.textContent = t('server.no_signal');
+        el.title = t('server.presence_no_signal_title', { rel: rel || t('server.unknown_date') });
+        el.setAttribute('aria-label', t('server.no_signal_last_exchange', { rel: rel || t('server.unknown') }));
     }
 }
 
 function formatActivityTime(iso) {
-    return new Date(iso).toLocaleString('es-ES', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return new Date(iso).toLocaleString(getLocale(), { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 // 23.17.1-07 (E-4): el feed de actividad consume /api/activity en el dashboard;
@@ -421,23 +466,23 @@ function getActionLabel(action) {
         'download': 'descargo de',
         // 22-02/22-03 activity vocabulary (D-12): the widget consumes the
         // existing log, so these actions need Spanish labels, not raw keys.
-        'sync_push_started': 'empezó a enviar cambios en',
-        'sync_push_received': 'recibió cambios en',
+        'sync_push_started': t('activity.sync_push_started'),
+        'sync_push_received': t('activity.sync_push_received'),
         'sync_push_failed': 'no pudo enviar cambios en',
-        'sync_pull_started': 'empezó a actualizar',
-        'sync_pull_received': 'sirvió cambios de',
+        'sync_pull_started': t('activity.sync_pull_started'),
+        'sync_pull_received': t('activity.sync_pull_received'),
         'sync_pull_failed': 'no pudo actualizar',
-        'sync_push_skipped': 'omitió un cambio excluido en',
-        'auto_sync_applied': 'aplicó automáticamente (auto-sync) en',
+        'sync_push_skipped': t('activity.sync_push_skipped'),
+        'auto_sync_applied': t('activity.auto_sync_applied'),
         // 22.10-05 (F-18/D-16): background-pull collaborator events need
         // Spanish labels, not raw keys, like the 22-02/22-03 vocabulary.
-        'changes_published': 'publicó nuevos cambios en',
-        'sync_completed': 'completó la sincronización de',
-        'exclusion_created': 'rechazó definitivamente en',
-        'exclusion_reverted': 'reincluyó en',
-        'permanent_refusal': 'rechazó definitivamente en revisión',
-        'accepted': 'aceptó un cambio en',
-        'rejected': 'rechazó un cambio en'
+        'changes_published': t('activity.changes_published'),
+        'sync_completed': t('activity.sync_completed'),
+        'exclusion_created': t('activity.exclusion_created'),
+        'exclusion_reverted': t('activity.exclusion_reverted'),
+        'permanent_refusal': t('activity.permanent_refusal'),
+        'accepted': t('activity.accepted_change'),
+        'rejected': t('activity.rejected_change')
     }[action] || action;
 }
 function getActionIcon(action) {
@@ -500,9 +545,9 @@ function alertsLastReadAt() {
 // del badge; el timestamp local solo ajusta la vista del panel.
 export async function markAlertsAsRead() {
     const ok = await activityMarkAllSeen();
-    if (!ok) { showToast('No se pudieron marcar las alertas como leídas', 'error'); return; }
+    if (!ok) { showToast(t('alerts.mark_read_error'), 'error'); return; }
     try { localStorage.setItem(ALERTS_LAST_READ_KEY, String(Date.now())); } catch (e) { /* almacenamiento no disponible */ }
-    showToast('Alertas marcadas como leídas', 'info');
+    showToast(t('alerts.marked_read'), 'info');
     loadAlertsPanelPage();
 }
 
@@ -516,9 +561,9 @@ function ensureAlertsMarkReadButton(panel) {
     btn.type = 'button';
     btn.id = 'alerts-mark-read-btn';
     btn.className = 'btn btn-secondary btn-sm ml-auto';
-    btn.textContent = 'Marcar como leído';
-    btn.title = 'Marca como leídas las alertas visibles solo en este navegador';
-    btn.setAttribute('aria-label', 'Marcar alertas como leídas en este navegador');
+    btn.textContent = t('alerts.mark_read');
+    btn.title = t('alerts.mark_read_title');
+    btn.setAttribute('aria-label', t('alerts.mark_read_aria'));
     btn.addEventListener('click', markAlertsAsRead);
     toolbar.appendChild(btn);
 }
@@ -568,7 +613,7 @@ function handleAlertsPanelClose() {
     // log and restores the generic title.
     alertsPanelUserId = null;
     const title = document.getElementById('alerts-panel-modal-title');
-    if (title) title.textContent = 'Alertas';
+    if (title) title.textContent = t('alerts.title');
 
     // Focus returns to the real trigger (global bell or the contact's bell).
     const triggerId = panel.dataset.triggerId;
@@ -608,7 +653,7 @@ export function openContactAlerts(remoteUserId, btn) {
         // closeAlertsPanel() le devuelva el foco a ESTE boton.
         alertsPanelUserId = remoteUserId;
         openAlertsPanel(btn.id);
-        if (title) title.textContent = `Actividad de ${name}`;
+        if (title) title.textContent = t('alerts.activity_of', { name });
     }
 }
 
@@ -681,8 +726,8 @@ export async function loadAlertsPanelPage() {
         const info = document.getElementById('alerts-panel-page-info');
         if (info) {
             info.textContent = alertsPageInfoLabel(shownActivities.length, all.length)
-                + (locallyRead ? ` · ${locallyRead} marcada(s) aquí` : '')
-                + (expiredCount ? ` · ${expiredCount} expirada(s) en la cola del custodio` : '');
+                + (locallyRead ? ' · ' + t('alerts.marked_here', { count: locallyRead }) : '')
+                + (expiredCount ? ' · ' + t('alerts.expired_in_custody', { count: expiredCount }) : '');
         }
         // El contador global sigue siendo /api/activity; refrescarlo aquí
         // mantiene el número y las entradas visibles en sincronía.
@@ -690,9 +735,9 @@ export async function loadAlertsPanelPage() {
     } catch (e) {
         console.warn('[loadAlertsPanelPage]', e);
         list.innerHTML = renderEmptyState({
-            message: 'No se pudieron cargar las alertas',
-            hint: 'Comprueba la conexión y vuelve a intentarlo.',
-            action: { variant: 'outline', dataAction: 'alerts-retry', text: 'Reintentar' },
+            message: t('alerts.load_error'),
+            hint: t('alerts.load_error_hint'),
+            action: { variant: 'outline', dataAction: 'alerts-retry', text: t('common.retry') },
         });
     }
 }

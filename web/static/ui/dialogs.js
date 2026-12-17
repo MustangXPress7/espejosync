@@ -5,6 +5,7 @@
 import { escapeHtml } from '../lib/escape.js';
 import { trapFocus, releaseFocusTrap } from './modal-dropdown.js';
 import { showToast } from './toast.js';
+import { t } from '../lib/i18n.js';
 
 // PromptModal — reusable async prompt dialog (replaces native prompt())
 export const PromptModal = {
@@ -14,7 +15,7 @@ export const PromptModal = {
 
     show(message, options = {}) {
         return new Promise((resolve) => {
-            const { title = 'Entrada requerida', placeholder = '', defaultValue = '', confirmText = 'Aceptar', cancelText = 'Cancelar', inputType = 'text' } = options;
+            const { title = t('dialog.input_required'), placeholder = '', defaultValue = '', confirmText = t('common.accept'), cancelText = t('common.cancel'), inputType = 'text' } = options;
 
             this.hide();
 
@@ -105,7 +106,7 @@ export const ConfirmationModal = {
 
     show(message, options = {}) {
         return new Promise((resolve) => {
-            const { title = 'Confirmar', confirmText = 'Confirmar', cancelText = 'Cancelar', variant = 'danger', requireInput, inputPlaceholder } = options;
+            const { title = t('dialog.confirm_title'), confirmText = t('dialog.confirm_title'), cancelText = t('common.cancel'), variant = 'danger', requireInput, inputPlaceholder } = options;
 
             this.hide();
 
@@ -152,7 +153,7 @@ export const ConfirmationModal = {
                 this._overlay = null;
                 this._resolve(false);
                 this._resolve = null;
-                showToast('El modal de confirmación falló al renderizar', 'error');
+                showToast(t('dialog.render_error'), 'error');
                 return;
             }
 
@@ -180,7 +181,7 @@ export const ConfirmationModal = {
 
             this._overlay._confirmTimer = setTimeout(() => {
                 if (this._resolve) {
-                    showToast('El modal de confirmación no obtuvo respuesta; se canceló.', 'warning');
+                    showToast(t('dialog.timeout_cancelled'), 'warning');
                     this.hide(false);
                 }
             }, 15000);

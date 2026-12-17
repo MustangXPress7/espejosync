@@ -40,9 +40,10 @@ import { ConfirmationModal } from '../../ui/dialogs.js';
 import { setServerModeState, setServerModeKnownState } from '../shell/app-state.js';
 import { setServerMode as setSyncToastServerMode } from '../sync/sync-toast.js';
 import { updateServerModeUI } from './server-dashboard.js';
-import { loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced } from '../ui/ui-misc-actions.js';
+import { loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced, loadLanguageSetting } from '../ui/ui-misc-actions.js';
 import { browsePickerState, refreshBrowseSuggestions, loadDashboard } from '../projects/projects-dashboard.js';
 import { loadContacts } from '../users/users-contacts.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 // 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
 // object from tests still wins per-member (undefined members throw TypeError
 // at the call site, preserving the WR-03 fail-fast pins that pass them).
@@ -50,7 +51,7 @@ function resolveDeps(deps) {
     return Object.assign({
         api: apiRaw, showToast, confirm: (msg) => confirm(msg),
         setServerModeState, setServerModeKnownState, updateServerModeUI,
-        setSyncToastServerMode, loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced,
+        setSyncToastServerMode, loadAutostartSetting, loadAutoSyncIntervalSetting, loadSyncToastSilenced, loadLanguageSetting,
         browsePickerState, refreshBrowseSuggestions, trapFocus, ConfirmationModal, closeModal,
         loadContacts, loadDashboard, fetchImpl: (url, opts) => fetch(url, opts), probeServerHealth,
     }, deps);
@@ -69,23 +70,23 @@ export async function setServerMode(enabled, deps) {
             throw new TypeError('[server-connections] missing required dep: ' + key);
         }
     }
-    const msg = 'Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.';
+    const msg = t('connection.server_mode_hint');
     if (!deps.confirm(msg)) return false;
     try {
         const resp = await deps.api('/api/network/?action=set_server_mode', { method: 'POST', body: JSON.stringify({ enabled }) });
         if (resp && resp.ok) {
-            deps.showToast('Cambio guardado: reinicia para aplicar', 'info');
+            deps.showToast(t('server.change_saved_restart'), 'info');
             // Update UI immediately
             deps.setServerModeState(enabled);
             deps.setServerModeKnownState(true);
             document.body.dataset.serverMode = enabled ? 'on' : 'off';
             deps.updateServerModeUI();
         } else {
-            deps.showToast('No se pudo activar el modo servidor. Comprueba la conexión y vuelve a intentarlo.', 'error');
+            deps.showToast(t('server.mode_enable_error'), 'error');
         }
     } catch (e) {
         console.error('[setServerMode] Error:', e);
-        deps.showToast('No se pudo activar el modo servidor. Comprueba la conexión y vuelve a intentarlo.', 'error');
+        deps.showToast(t('server.mode_enable_error'), 'error');
     }
     return enabled;
 }
@@ -97,7 +98,7 @@ export async function syncServerMode(deps) {
     // 24.14-06 (etapa 1b): WR-03 fail-fast restored inline (no deps bag):
     // owner-import defaults satisfy it in production; an explicit undefined
     // member still throws TypeError before any side effect.
-    for (const key of ['api', 'setServerModeState', 'setServerModeKnownState', 'setSyncToastServerMode', 'updateServerModeUI', 'loadAutostartSetting', 'loadAutoSyncIntervalSetting', 'loadSyncToastSilenced']) {
+    for (const key of ['api', 'setServerModeState', 'setServerModeKnownState', 'setSyncToastServerMode', 'updateServerModeUI', 'loadAutostartSetting', 'loadAutoSyncIntervalSetting', 'loadSyncToastSilenced', 'loadLanguageSetting']) {
         if (typeof deps[key] !== 'function') {
             throw new TypeError('[server-connections] missing required dep: ' + key);
         }
@@ -116,6 +117,7 @@ export async function syncServerMode(deps) {
             deps.updateServerModeUI();
             deps.loadAutostartSetting();
             deps.loadAutoSyncIntervalSetting();
+            deps.loadLanguageSetting();
             if (serverMode) deps.loadSyncToastSilenced();
         }
     } catch (e) { console.error('[syncServerMode] server mode check failed:', e); }
@@ -208,7 +210,7 @@ export function parseServerShareLink(raw) {
     }
     // A bare URL is accepted too, but without a DID it cannot become a contact.
     if (/^https?:\/\//i.test(value)) {
-        return { role: 'Servidor', server_url: value, did: '', name: '' };
+        return { role: t('server.server_role'), server_url: value, did: '', name: '' };
     }
     return null;
 }
@@ -260,7 +262,7 @@ export async function addServerFromLink(deps) {
     const input = document.getElementById('add-server-link');
     const payload = parseServerShareLink(input ? input.value : '');
     if (!payload || !payload.server_url) {
-        setError('Pega un enlace de servidor válido.');
+        setError(t('server.link_invalid'));
         return;
     }
     // 23.17.1-11 (WR-04/D-25/F1): el enlace es entrada no fiable. Rechazar
@@ -268,7 +270,7 @@ export async function addServerFromLink(deps) {
     // y guardar siempre el valor devuelto por el helper, nunca el crudo.
     const serverUrl = safeServerUrl(payload.server_url);
     if (!serverUrl) {
-        setError('La URL del servidor no es válida: usa http:// o https://.');
+        setError(t('server.url_invalid'));
         return;
     }
 
@@ -287,21 +289,21 @@ export async function addServerFromLink(deps) {
             : (url) => probeServerHealth(url, deps);
         health = await probe(serverUrl);
         if (!health) {
-            setError('No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor esté en marcha y accesible desde esta red.');
+            setError(t('server.unreachable'));
             return;
         }
         if (health.server_mode !== true) {
-            setError('El destino no es un servidor EspejoSync en modo servidor.');
+            setError(t('server.not_server_mode'));
             return;
         }
     }
 
     const did = String(payload.did || '').trim();
     if (!did) {
-        setError('El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.');
+        setError(t('server.link_missing_identity'));
         return;
     }
-    const name = String(payload.name || 'Servidor').trim() || 'Servidor';
+    const name = String(payload.name || t('server.server_role')).trim() || t('server.server_role');
 
     // D-1.2: Show confirmation modal with server info before sending
     const serverIp = (() => {
@@ -312,10 +314,10 @@ export async function addServerFromLink(deps) {
             return serverUrl;
         }
     })();
-    const confirmMsg = `¿Añadir el servidor "${name}" (${serverIp}) a tus contactos?\n\nDID: ${did}`;
+    const confirmMsg = t('server.add_confirm', { name, ip: serverIp, did });
     const confirmed = await deps.ConfirmationModal.show(confirmMsg, {
-        title: 'Confirmar añadir servidor',
-        confirmText: 'Añadir',
+        title: t('server.add_confirm_title'),
+        confirmText: t('server.add_confirm_action'),
         variant: 'primary',
     });
     if (!confirmed) {
@@ -340,21 +342,21 @@ export async function addServerFromLink(deps) {
         });
         if (!resp.ok) {
             const body = await resp.json().catch(() => ({}));
-            setError(body.error || ('No se pudo enviar la solicitud (' + resp.status + ')'));
+            setError(body.error ? translateError(body.error) : t('server.request_send_failed', { status: resp.status }));
             return;
         }
         const data = await resp.json().catch(() => ({}));
         deps.closeModal('add-server-modal');
         if (data.merged) {
-            deps.showToast('Servidor ya añadido: solicitud reenviada al servidor', 'info');
+            deps.showToast(t('server.already_added'), 'info');
         } else if (data.delivery === 'deferred') {
-            deps.showToast('Servidor guardado. No hay una dirección alcanzable ahora: la solicitud se enviará cuando el servidor esté accesible.', 'warning');
+            deps.showToast(t('server.added_deferred'), 'warning');
         } else {
-            deps.showToast('Solicitud enviada al servidor: aparecerá como servidor cuando la acepte.', 'success');
+            deps.showToast(t('server.request_sent'), 'success');
         }
         try { await deps.loadContacts(); } catch (e) { /* best effort */ }
         try { await deps.loadDashboard(); } catch (e) { /* best effort */ }
     } catch (e) {
-        setError('Error de conexión: ' + e.message);
+        setError(t('server.connection_error', { message: (e && e.message) || '' }));
     }
 }

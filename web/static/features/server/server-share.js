@@ -59,6 +59,7 @@ import { openTabs, activeTabId, tabStates } from '../ui/app-tabs.js';
 import { hubAdmissionCapabilities, hubCapacityReason, isConfirmedHostedRemoteProject, isProjectLockedState, loadDashboard } from '../projects/projects-dashboard.js';
 import { loadContacts } from '../users/users-contacts.js';
 import { pollAcceptPullProgress } from '../sync/sync-actions.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 // 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
 // object from tests still wins per-member (undefined members throw TypeError
 // at the call site, preserving the WR-03 fail-fast pins that pass them).
@@ -101,7 +102,7 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
     }
     const pid3 = projectId || pid;
     btn.classList.remove('u-js-hidden'); btn.style.display = '';
-    if (label) { label.classList.remove('u-js-hidden'); label.style.display = ''; label.textContent = 'Servidor'; }
+    if (label) { label.classList.remove('u-js-hidden'); label.style.display = ''; label.textContent = t('server.server_role'); }
     // E19-UI/EXTRA3: resolve la relación de alojamiento ANTES de la compuerta
     // de bloqueo. "En servidor" es un hecho del custodio: ni se deshabilita ni
     // pierde su revocación aunque el proyecto esté bloqueado. Solo el envío
@@ -143,8 +144,8 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
         btn.setAttribute('aria-checked', 'true');
         btn.style.background = '#4caf50';
         if (knob) knob.style.left = '22px';
-        btn.title = 'Quitar proyecto del servidor';
-        if (label) { label.textContent = 'En servidor'; label.style.color = 'var(--success, #4caf50)'; }
+        btn.title = t('server.remove_from_server');
+        if (label) { label.textContent = t('server.in_server'); label.style.color = 'var(--success, #4caf50)'; }
         btn.onclick = () => revokeFromServer(pid3, {}, deps);
         return;
     }
@@ -157,10 +158,10 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
         // EXTRA3: belt-and-braces at the tab switch — no class that can paint
         // lilac may survive the lock, and "En servidor" is never in this path.
         btn.classList.remove('dash-send-accent', 'dash-host-available', 'dash-host-local');
-        btn.title = 'Proyecto bloqueado: desbloquéalo para enviarlo al servidor';
+        btn.title = t('projects.locked_send_blocked');
         btn.onclick = null;
         if (knob) knob.style.left = '2px';
-        if (label) { label.textContent = 'Bloqueado: desbloquea para enviar'; label.style.color = 'var(--text-secondary)'; }
+        if (label) { label.textContent = t('server.blocked_unlock_to_send'); label.style.color = 'var(--text-secondary)'; }
         return;
     }
 
@@ -184,7 +185,7 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
     } catch (e) { /* best effort */ }
     if (!hasServer) {
         btn.classList.remove('u-js-hidden'); btn.style.display = '';
-        if (label) { label.classList.remove('u-js-hidden'); label.style.display = ''; label.textContent = 'Servidor'; }
+        if (label) { label.classList.remove('u-js-hidden'); label.style.display = ''; label.textContent = t('server.server_role'); }
         btn.disabled = true;
         btn.style.opacity = '0.4';
         btn.style.cursor = 'not-allowed';
@@ -192,7 +193,7 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
         btn.style.background = '#9e9e9e';
         const knobNoServer = btn.querySelector('.pd-server-switch-knob');
         if (knobNoServer) knobNoServer.style.left = '2px';
-        btn.title = 'Añade primero un servidor en Conexiones';
+        btn.title = t('server.add_server_first');
         btn.onclick = null;
         return;
     }
@@ -205,8 +206,8 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
     // over the stylesheet rule and leave the switch permanently grey.
     btn.style.background = '';
     if (knob) knob.style.left = '2px';
-    btn.title = 'Enviar proyecto a un servidor';
-    if (label) { label.textContent = 'Enviar a servidor'; label.style.color = 'var(--text-secondary)'; }
+    btn.title = t('projects.send_to_server_title');
+    if (label) { label.textContent = t('projects.send_to_server'); label.style.color = 'var(--text-secondary)'; }
     btn.onclick = () => sendToServer(pid3, deps);
 }
 
@@ -244,9 +245,9 @@ export async function revokeFromServer(projectId, opts = {}, deps) {
         throw new TypeError('[server-share] missing required dep: ConfirmationModal');
     }
     if (!opts.skipConfirmation) {
-        const confirmed = await deps.ConfirmationModal.show('¿Quitar este proyecto del servidor? Se eliminarán los datos del servidor.', {
-            title: 'Quitar del servidor',
-            confirmText: 'Quitar',
+        const confirmed = await deps.ConfirmationModal.show(t('server.remove_confirm'), {
+            title: t('server.remove_confirm_title'),
+            confirmText: t('server.remove_confirm_action'),
             variant: 'danger',
         });
         if (!confirmed) return;
@@ -318,8 +319,8 @@ export async function revokeFromServer(projectId, opts = {}, deps) {
 
     const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
     if (!opts.silent) {
-        if (revocationOK) deps.showToast('Proyecto quitado del servidor', 'success');
-        else deps.showToast('No se pudo quitar el proyecto del servidor', 'error');
+        if (revocationOK) deps.showToast(t('server.removed'), 'success');
+        else deps.showToast(t('server.remove_error'), 'error');
     }
     try { await deps.loadDashboard(); } catch (e) {}
     try { await deps.loadContacts(); } catch (e) {}
@@ -369,7 +370,7 @@ export async function generateServerShareLink(deps) {
         }
     } catch (e) { /* handled below */ }
     if (!did) {
-        deps.showToast('No se pudo leer la identidad del servidor', 'error');
+        deps.showToast(t('server.identity_read_error'), 'error');
         return;
     }
 
@@ -394,10 +395,10 @@ export async function generateServerShareLink(deps) {
     const currentUser = deps.getCurrentUser();
     const payload = {
         v: 1,
-        role: 'Servidor',
+        role: t('server.server_role'),
         server_url: serverUrl,
         did,
-        name: (currentUser && (currentUser.display_name || currentUser.username)) || 'Servidor',
+        name: (currentUser && (currentUser.display_name || currentUser.username)) || t('server.server_role'),
         tailcat_addr: tailcatAddr,
     };
     const linkValue = SERVER_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
@@ -426,8 +427,8 @@ export function copyServerShareLink(deps) {
     const doClose = () => { setTimeout(() => deps.closeModal('server-share-modal'), 300); };
     // E-3: un solo helper; el toast de éxito espera a que la promesa se resuelva.
     copyToClipboard(input.value)
-        .then(() => { deps.showToast('Enlace copiado', 'success'); doClose(); })
-        .catch(() => { input.select(); deps.showToast('No se pudo copiar el enlace', 'error'); });
+        .then(() => { deps.showToast(t('server.link_copied'), 'success'); doClose(); })
+        .catch(() => { input.select(); deps.showToast(t('server.link_copy_error'), 'error'); });
 }
 
 // 23.4: sendToServer — Owner sends project to server (explicit sync D-5.1)
@@ -444,7 +445,7 @@ export async function sendToServer(projectId, deps) {
     // Get server contacts (contacts with server_url)
     const contactsResp = await deps.api('/api/contacts/');
     if (!contactsResp.ok) {
-        deps.showToast('Error al cargar contactos', 'error');
+        deps.showToast(t('server.send_error'), 'error');
         return;
     }
     const contacts = await contactsResp.json();
@@ -455,7 +456,7 @@ export async function sendToServer(projectId, deps) {
         c.kind === 'server' && c.verified_at && String(c.verified_at).trim() !== '');
 
     if (serverContacts.length === 0) {
-        deps.showToast('No hay conexiones de custodio aceptadas. Acepta la conexión antes de alojar un proyecto.', 'warning');
+        deps.showToast(t('server.no_custodian_connections'), 'warning');
         return;
     }
 
@@ -478,18 +479,18 @@ export async function sendToServer(projectId, deps) {
     const modalHtml = `
         <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
             <div class="modal-content">
-                <h3 id="send-to-server-title">Enviar proyecto a servidor</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">Selecciona el servidor destino:</p>
+                <h3 id="send-to-server-title">${t('server.send_title')}</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${t('server.send_pick')}</p>
                 ${capacityWarningHtml}
                 <div class="form-group">
                     <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
-                        <option value="">-- Seleccionar servidor --</option>
+                        <option value="">${t('server.send_select_placeholder')}</option>
                         ${serverOptions}
                     </select>
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="server-share-cancel">Cancelar</button>
-                    <button class="btn btn-primary" data-action="server-share-confirm" data-project-id="${projectId}" ${disabledAttr} title="${canHost ? 'Enviar proyecto' : deps.escapeHtml(reason)}">Enviar</button>
+                    <button class="btn btn-secondary" data-action="server-share-cancel">${t('common.cancel')}</button>
+                    <button class="btn btn-primary" data-action="server-share-confirm" data-project-id="${projectId}" ${disabledAttr} title="${canHost ? t('server.send_action') : deps.escapeHtml(reason)}">${t('server.send_action')}</button>
                 </div>
             </div>
         </div>
@@ -552,7 +553,7 @@ export async function confirmSendToServer(projectId, deps) {
     const select = document.getElementById('send-to-server-select');
     const serverContactId = select ? select.value : '';
     if (!serverContactId) {
-        deps.showToast('Selecciona un servidor', 'warning');
+        deps.showToast(t('server.select_server_warning'), 'warning');
         return;
     }
 
@@ -561,20 +562,20 @@ export async function confirmSendToServer(projectId, deps) {
     // Get server contact details
     const contactsResp = await deps.api('/api/contacts/');
     if (!contactsResp.ok) {
-        deps.showToast('Error al cargar contactos', 'error');
+        deps.showToast(t('server.send_error'), 'error');
         return;
     }
     const contacts = await contactsResp.json();
     const server = contacts.find(c => String(c.id) === serverContactId);
     if (!server || server.kind !== 'server' || !server.verified_at || String(server.verified_at).trim() === '') {
-        deps.showToast('Solo se puede alojar en una conexión de custodio aceptada.', 'warning');
+        deps.showToast(t('server.custodian_only'), 'warning');
         return;
     }
 
     // Confirmation modal
-    if (!await deps.ConfirmationModal.show(`Enviar proyecto a "${server.display_name}"?`, {
-        title: 'Confirmar envío a servidor',
-        confirmText: 'Enviar',
+    if (!await deps.ConfirmationModal.show(t('server.send_project_confirm', { name: server.display_name }), {
+        title: t('server.send_confirm_title'),
+        confirmText: t('server.send_action'),
         variant: 'primary'
     })) return;
 
@@ -582,7 +583,7 @@ export async function confirmSendToServer(projectId, deps) {
     // URL/Tailcat so a server reachable only across NAT still receives it; the
     // server auto-hosts projects from accepted users (no manual accept).
     try {
-        deps.showToast('Enviando proyecto al servidor...', 'info');
+        deps.showToast(t('server.sending'), 'info');
         const resp = await deps.api('/api/network/share', {
             method: 'POST',
             body: JSON.stringify({
@@ -598,7 +599,7 @@ export async function confirmSendToServer(projectId, deps) {
             const err = await resp.json().catch(() => ({}));
             // B13: the hub's own capacity.message is the reason; never invent one.
             const hubReason = deps.hubCapacityReason(err);
-            deps.showToast(hubReason || ('Error al enviar: ' + (err.error || resp.status)), 'error');
+            deps.showToast(translateError(hubReason || err.error || String(resp.status)) || t('server.send_failed', { status: err.error || resp.status }), 'error');
             return;
         }
 
@@ -609,13 +610,13 @@ export async function confirmSendToServer(projectId, deps) {
         if (capacities.can_host === false) {
             deps.showToast(deps.hubCapacityReason(capacities) || CAPACITY_WARNING_TEXT, 'warning');
         } else {
-            deps.showToast('Proyecto enviado; la autoridad decidirá si se aloja', 'success');
+            deps.showToast(t('server.sent_waiting'), 'success');
         }
 
         // Poll for the server-side hosting row and then show sync progress
         pollForServerAcceptAndSync(projectId, serverContactId, deps);
     } catch (e) {
-        deps.showToast('Error de conexión: ' + e.message, 'error');
+        deps.showToast(t('server.connection_error', { message: (e && e.message) || '' }), 'error');
     }
 }
 
@@ -702,7 +703,7 @@ export async function pollForServerAcceptAndSync(projectId, serverContactId, dep
                 // the shared helper defaults to the collaborator 'pull'
                 // case, which showed "Bajando" for a send-to-server.
                 if (typeof deps.pollAcceptPullProgress === 'function') {
-                    deps.pollAcceptPullProgress(rp.id, serverContact.display_name || 'Proyecto', 'push');
+                    deps.pollAcceptPullProgress(rp.id, serverContact.display_name || t('common.project'), 'push');
                 }
             }
         } catch (e) {
