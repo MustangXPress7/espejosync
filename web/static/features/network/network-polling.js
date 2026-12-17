@@ -224,9 +224,9 @@ export async function loadTLSStatus() {
         const dlBtn = document.getElementById('btn-tls-download-ca');
         const customDiv = document.getElementById('tls-custom-certs');
         
-        function setTLS(ok) {
+                function setTLS(ok) {
             if (badge) {
-                badge.textContent = ok ? 'TLS: ✅' : 'TLS: ❌';
+                badge.textContent = ok ? `TLS: ${t('network.active')}` : `TLS: ${t('network.inactive')}`;
                 badge.style.background = ok ? 'rgba(76,175,80,0.2)' : 'rgba(244,67,54,0.2)';
                 badge.style.color = ok ? '#4caf50' : '#f44336';
                 badge.style.border = ok ? '1px solid #4caf50' : '1px solid #f44336';

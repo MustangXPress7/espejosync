@@ -455,7 +455,7 @@ export async function loadServerDashboard(deps) {
             }
             rulesEl.innerHTML = lines.length
                 ? lines.map(line => '<span class="text-muted text-xs">' + line + '</span>').join('')
-                : '<span class="text-muted text-xs">Sin reglas por extensión</span>';
+                : `<span class="text-muted text-xs">${escapeHtml(t('settings.extension_rule_none'))}</span>`;
         }
         const integrity = (integrityRes && integrityRes.ok) ? (await integrityRes.json().catch(() => null)) : null;
         if (projectsEl) {
