@@ -1354,16 +1354,16 @@ var require_dijkstra = __commonJS({
        */
       PriorityQueue: {
         make: function(opts) {
-          var T = dijkstra.PriorityQueue, t = {}, key;
+          var T = dijkstra.PriorityQueue, t8 = {}, key;
           opts = opts || {};
           for (key in T) {
             if (T.hasOwnProperty(key)) {
-              t[key] = T[key];
+              t8[key] = T[key];
             }
           }
-          t.queue = [];
-          t.sorter = opts.sorter || T.default_sorter;
-          return t;
+          t8.queue = [];
+          t8.sorter = opts.sorter || T.default_sorter;
+          return t8;
         },
         default_sorter: function(a, b) {
           return a.cost - b.cost;
@@ -2154,6 +2154,2810 @@ var pendingSharesStore = {
   }
 };
 
+// web/static/lib/i18n.js
+var STORAGE_KEY = "espejosync.lang";
+var listeners = /* @__PURE__ */ new Set();
+var currentLang = "es";
+var ES = {
+  "app.loading": "Cargando...",
+  "app.skip_to_content": "Saltar al contenido principal",
+  "nav.main": "Vistas",
+  "nav.dashboard": "Dashboard",
+  "nav.projects": "Proyectos",
+  "nav.connection": "Conexi\xF3n",
+  "nav.activity": "Actividad",
+  "nav.view_dashboard": "Ver dashboard",
+  "nav.view_projects": "Ver proyectos",
+  "nav.view_connection": "Ver conexi\xF3n",
+  "nav.view_activity": "Ver actividad",
+  "gate.loading": "Cargando...",
+  "gate.first_setup": "Configuraci\xF3n inicial",
+  "gate.first_setup_intro": "Esta es la primera vez que arrancas EspejoSync. Configura los datos b\xE1sicos:",
+  "gate.setup_once": "Solo se pide una vez",
+  "gate.master_password": "Contrase\xF1a maestra",
+  "gate.master_password_hint": "M\xEDnimo 4 caracteres. No se puede recuperar.",
+  "gate.repeat_password": "Repite la contrase\xF1a",
+  "gate.repeat_password_confirm": "Repite la contrase\xF1a maestra exactamente igual que en el campo anterior.",
+  "gate.display_name": "Nombre visible (display name)",
+  "gate.display_name_placeholder": "Ej: Joan, Carlos...",
+  "gate.display_name_hint": "Aparecer\xE1 como propietario de los proyectos que compartas. El nombre de usuario para login se genera autom\xE1ticamente.",
+  "gate.https_plain_warning": "Est\xE1s en HTTP plano: cualquiera en tu red local puede leer el tr\xE1fico. Activa HTTPS en Configuraci\xF3n.",
+  "gate.bcrypt_warning": "Tu clave maestra se guarda en disco protegida solo con bcrypt, sin cifrado. Quien acceda a este equipo puede leerla.",
+  "gate.enable_https": "Activar HTTPS (recomendado)",
+  "gate.setup_and_enter": "Configurar y entrar",
+  "gate.system_access": "Acceso al sistema",
+  "gate.enter_master_password": "Introduce la contrase\xF1a maestra",
+  "gate.unlock": "Desbloquear",
+  "gate.passwords_mismatch": "Las contrase\xF1as no coinciden",
+  "gate.password_min": "M\xEDnimo 4 caracteres",
+  "gate.config_error": "Error al configurar",
+  "gate.connection_error": "Error de conexi\xF3n",
+  "gate.wrong_password": "Contrase\xF1a incorrecta",
+  "gate.cannot_contact": "No se puede contactar con el servidor",
+  "gate.footer_admin": "Administraci\xF3n del sistema",
+  "gate.title": "EspejoSync \u2014 Espejos que se miran | Acceso",
+  "settings.language": "Idioma",
+  "settings.language_hint": "Elige el idioma de la interfaz. Se guarda en este equipo.",
+  "settings.language_es": "Espa\xF1ol",
+  "settings.language_en": "English",
+  "settings.language_saved": "Idioma guardado",
+  "settings.language_save_error": "No se pudo guardar el idioma",
+  "toast.success": "\xC9xito",
+  "toast.error": "Error",
+  "toast.warning": "Advertencia",
+  "toast.info": "Informaci\xF3n",
+  "toast.close": "Cerrar",
+  "api.redirect_rejected": "Solicitud rechazada: redirecci\xF3n no seguida.",
+  "api.session_expired": "Sesi\xF3n expirada.",
+  "error.generic": "Ha ocurrido un error",
+  "error.invalid_request": "Solicitud no v\xE1lida",
+  "error.method_not_allowed": "M\xE9todo no permitido",
+  "error.operator_only": "Solo el operador puede hacer esto",
+  "error.forbidden": "No tienes permisos",
+  "error.not_found": "No encontrado",
+  "error.failed_to_save": "No se pudo guardar",
+  // transfer panel / shell labels used in index.html
+  "transfer.title": "Mostrar detalle de transferencias",
+  "transfer.close": "Cerrar panel de alertas",
+  "transfer.pending_title": "Pendientes",
+  "transfer.pending_close": "Cerrar panel de pendientes",
+  "transfer.transfers": "Transferencias",
+  "transfer.in_progress": "Transferencia en curso",
+  "transfer.refresh": "Actualizar",
+  "transfer.pending_hint": "Env\xEDos que esperan entrega o confirmaci\xF3n. Se actualizan solos.",
+  "transfer.clean_delivered": "Limpiar entregadas",
+  "transfer.clean_delivered_title": "Quitar del panel las filas ya entregadas",
+  "app.brand_aria": "EspejoSync",
+  "common.copy": "Copiar",
+  "common.copy_link": "Copiar enlace",
+  "common.view": "Ver",
+  "app.loading_starting": "Iniciando EspejoSync...",
+  "nav.account_menu": "Men\xFA de cuenta",
+  "nav.settings": "Configuraci\xF3n",
+  "nav.alerts": "Alertas",
+  "nav.pending": "Pendientes",
+  "nav.new": "Nuevo",
+  "network.status_connecting": "Conectando...",
+  "network.status_details": "Estado de red \u2014 ver detalles",
+  "transfer.show_details": "Mostrar detalle de transferencias",
+  "alerts.close_panel": "Cerrar panel de alertas",
+  "alerts.filter_by_type": "Filtrar por tipo:",
+  "alerts.type_all": "Todos",
+  "alerts.type_invitation": "Invitaciones",
+  "alerts.type_sync": "Cambios de sync",
+  "alerts.type_conflict": "Conflictos",
+  "alerts.type_other": "Otros",
+  "pending.close_panel": "Cerrar panel de pendientes",
+  "pending.refresh": "Actualizar",
+  "app.js_error": "Error JS: {{message}}",
+  "common.retry": "Reintentar",
+  "common.save": "Guardar",
+  "common.cancel": "Cancelar",
+  "common.close": "Cerrar",
+  "dashboard.welcome": "Bienvenido",
+  "dashboard.projects": "Proyectos",
+  "dashboard.connections": "Conexiones",
+  "dashboard.connect": "Conectar",
+  "dashboard.share_server": "Compartir servidor",
+  "dashboard.your_projects": "Tus proyectos",
+  "dashboard.your_connections_peers": "Tus conexiones y PCs en la red",
+  "dashboard.server_projects": "Proyectos del servidor",
+  "dashboard.server_connections": "Conexiones del servidor",
+  "dashboard.loading_server_status": "Cargando estado del servidor...",
+  "dashboard.server_status_error": "No se pudo cargar el estado del servidor.",
+  "dashboard.status": "Estado",
+  "dashboard.integrity": "Integridad",
+  "dashboard.pending_requests": "Peticiones pendientes",
+  "dashboard.effective_rules": "Reglas efectivas",
+  "dashboard.data_folder": "Carpeta de datos",
+  "dashboard.select_folder": "Seleccionar carpeta",
+  "dashboard.usage_placeholder": "Uso: \u2014 de \u2014",
+  "dashboard.save_data_folder": "Guardar carpeta de datos",
+  "dashboard.no_accepted_connections": "A\xFAn no hay conexiones aceptadas",
+  "dashboard.silence_sync_toasts": "Silenciar toasts de sync",
+  "activity.title": "Actividad",
+  "activity.alerts_hint": "Las alertas y novedades recientes est\xE1n en el panel \xABAlertas\xBB de la barra superior.",
+  "connection.title": "Conexi\xF3n",
+  "connection.general": "General",
+  "connection.my_identity": "Mi identidad",
+  "connection.display_name_label": "Nombre visible:",
+  "connection.change_name": "Cambiar nombre",
+  "connection.identity_token_label": "Token de identidad:",
+  "connection.identity_token_label_aria": "Token de identidad",
+  "connection.copy_contact_link": "Copiar mi enlace de contacto",
+  "connection.contact_link_title": "Mi enlace de contacto",
+  "connection.contact_link_optin": "Quiero generar y compartir mi enlace de contacto personal.",
+  "connection.contact_link_label": "Enlace de contacto",
+  "connection.contact_link_generate": "Generar enlace",
+  "connection.display_name_hint": "El nombre visible es lo que ven los dem\xE1s usuarios de tus proyectos. Puedes cambiarlo cuando quieras.",
+  "connection.identity_token_hint": "El token de identidad identifica este dispositivo. Cambiar el nombre NO cambia el token ni rompe las conexiones ya establecidas.",
+  "connection.storage_path": "Almacenamiento / Ruta",
+  "connection.storage_path_hint": 'La ruta de cada proyecto se gestiona desde su propia vista (men\xFA "Cambiar ubicaci\xF3n" del proyecto). Ese cambio solo apunta el proyecto a otra ruta; no mueve ning\xFAn fichero.',
+  "connection.alerts_notifications": "Alertas / Notificaciones",
+  "connection.alerts_filter_label": "Filtro por tipo en el panel de alertas",
+  "connection.alerts_filter_all": "Todos",
+  "connection.alerts_filter_invitation": "Invitaciones",
+  "connection.alerts_filter_sync": "Cambios de sync",
+  "connection.alerts_filter_conflict": "Conflictos",
+  "connection.alerts_filter_connection": "Conexi\xF3n",
+  "connection.alerts_filter_other": "Otros",
+  "connection.view_alerts_panel": "Ver panel de alertas",
+  "connection.alerts_filter_hint": "El filtro solo cambia lo que se ve en el panel de alertas. El contador global de no le\xEDdas de la barra superior no cambia.",
+  "connection.network_firewall": "Red / Firewall",
+  "connection.ready_to_collaborate": "Listo para colaborar",
+  "connection.tls_active": "TLS activo",
+  "connection.ca_installed": "Certificado CA instalado",
+  "connection.firewall_rules": "Reglas de firewall",
+  "connection.invite_link": "Enlace de invitaci\xF3n",
+  "connection.lan_ip_visible": "IP local visible",
+  "connection.server_active": "Servidor activo",
+  "connection.ip": "IP",
+  "connection.url": "URL",
+  "connection.invite_host_optional": "Host de invitaci\xF3n (opcional, Tailscale)",
+  "connection.invite_host_placeholder": "maquina.tailnet.ts.net  o  100.64.x.x",
+  "connection.security": "Seguridad",
+  "connection.tls": "TLS:",
+  "connection.firewall": "Firewall:",
+  "connection.profile": "Perfil:",
+  "connection.system_firewall_rules": "Reglas de firewall del sistema",
+  "connection.add_firewall_rule": "Agregar Regla Firewall",
+  "connection.firewall_rules_hint": "Si marcaste Red privada al arrancar, ya no hace falta nada. Si no, agrega la regla aqu\xED.",
+  "connection.autostart": "Arrancar con el sistema",
+  "connection.autostart_hint": "Act\xEDvalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.",
+  "connection.autosync_interval": "Intervalo de auto-sync del servidor",
+  "connection.autosync_interval_hint": "Cada N segundos el servidor comprueba cambios pendientes para colaborador y propietario.",
+  "connection.autosync_interval_detail": "Valor menor = sincronizaci\xF3n m\xE1s r\xE1pida, mayor uso de CPU. Valor mayor = menor uso de CPU, pero cambios tardan m\xE1s en llegar.",
+  "connection.tailcat_tunnel": "T\xFAnel por Tailcat (embebido)",
+  "connection.inactive": "Inactivo",
+  "connection.tailcat_address_placeholder": "Direcci\xF3n tailcat",
+  "connection.start": "Iniciar",
+  "connection.my_contacts": "Mis contactos",
+  "connection.refresh_list": "Actualizar lista",
+  "connection.contacts_hint": "Los contactos se crean autom\xE1ticamente al aceptar invitaciones o unirse a proyectos. Para invitar, ver proyectos, cambiar el nombre o ver su actividad, usa la tarjeta del contacto en la columna Conexiones del Dashboard.",
+  "connection.role": "Rol",
+  "connection.enable_server_mode": "Activar modo servidor",
+  "connection.server_mode_hint": "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.",
+  "connection.reset_instance": "Resetear instancia",
+  "connection.reset_instance_hint": "Se borrar\xE1n las copias custodiadas; se conservan las conexiones. Requiere reinicio.",
+  "connection.security_gate": "Seguridad / Gate",
+  "connection.tls_https": "TLS / HTTPS",
+  "connection.https_hint": "HTTPS con certificado autofirmado para conexiones seguras.",
+  "connection.regenerate_cert": "Regenerar cert",
+  "connection.download_ca": "Descargar CA",
+  "connection.enable_https": "Activar HTTPS",
+  "connection.disable_https": "Desactivar HTTPS",
+  "connection.restart_pending": "Reinicio pendiente",
+  "connection.cert_pem": "Certificado (PEM)",
+  "connection.key_pem": "Clave privada (PEM)",
+  "connection.save_custom_certs": "Guardar certificados personalizados",
+  "connection.gate_hint": "El gate (contrase\xF1a maestra) se gestiona desde la pantalla de bloqueo /gate.",
+  "connection.about": "Acerca de",
+  "connection.version": "Versi\xF3n:",
+  "connection.build": "Build:",
+  "connection.commit": "Commit:",
+  "connection.about_docs_hint": "Los enlaces de documentaci\xF3n y actualizaci\xF3n se a\xF1adir\xE1n junto al motor de actualizaci\xF3n (fase futura).",
+  "error.project_not_found": "Proyecto no encontrado",
+  "error.user_not_found": "Usuario no encontrado",
+  "error.invalid_credentials": "Contrase\xF1a incorrecta",
+  "error.name_required": "Nombre requerido",
+  "error.forbidden_action": "No tienes permisos",
+  "error.only_operator": "Solo el operador puede hacer esto",
+  "settings.autosync_interval_saved": "Intervalo de auto-sync: {{seconds}}s",
+  "settings.autosync_interval_save_error": "No se pudo guardar el intervalo de auto-sync",
+  "settings.autostart_enabled": "Arranque con el sistema activado",
+  "settings.autostart_disabled": "Arranque con el sistema desactivado",
+  "settings.autostart_save_error": "No se pudo cambiar el arranque autom\xE1tico",
+  "settings.autostart_unavailable": "El arranque autom\xE1tico no est\xE1 disponible en este equipo.",
+  "settings.autostart_enabled_hint": "EspejoSync se iniciar\xE1 al entrar en el sistema, minimizado en la bandeja.",
+  "settings.autostart_disabled_hint": "Act\xEDvalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.",
+  "settings.autostart_query_error": "No se pudo consultar el arranque autom\xE1tico.",
+  "settings.sync_toast_pref_error": "No se pudo guardar la preferencia",
+  "settings.profile_identity_token_copied": "Token de identidad copiado",
+  "settings.profile_identity_token_copy_error": "No se pudo copiar el token",
+  "settings.profile_identity_token_unavailable": "Token de identidad no disponible",
+  "settings.reset_instance_confirm": "Resetear instancia: escribe RESET para confirmar. Se borrar\xE1n las copias custodiadas; se conservan las conexiones. Se crear\xE1 un backup en .espejosync/backup/pre-reset-<ts>.db.",
+  "settings.reset_instance_title": "Resetear instancia",
+  "settings.reset_instance_action": "Resetear instancia",
+  "settings.reset_instance_done": "Instancia reseteada. Reinicia la app para aplicar.",
+  "settings.reset_instance_error": "No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.",
+  "settings.extension_rules_saved": "Reglas por extensi\xF3n guardadas.",
+  "settings.extension_rules_invalid": "Extensi\xF3n no v\xE1lida. Usa un punto y hasta 15 caracteres.",
+  "settings.extension_rules_load_error": "No se pudieron cargar las reglas por extensi\xF3n.",
+  "settings.extension_rules_save_error": "No se pudieron guardar las reglas por extensi\xF3n.",
+  "settings.extension_rule_remove": "Quitar",
+  "settings.extension_rule_none": "Sin reglas globales",
+  "alerts.mark_read_error": "No se pudieron marcar las alertas como le\xEDdas",
+  "alerts.marked_read": "Alertas marcadas como le\xEDdas",
+  "alerts.mark_read": "Marcar como le\xEDdo",
+  "alerts.mark_read_title": "Marca como le\xEDdas las alertas visibles solo en este navegador",
+  "alerts.mark_read_aria": "Marcar alertas como le\xEDdas en este navegador",
+  "alerts.title": "Alertas",
+  "alerts.activity_of": "Actividad de {{name}}",
+  "alerts.load_error": "No se pudieron cargar las alertas",
+  "alerts.load_error_hint": "Comprueba la conexi\xF3n y vuelve a intentarlo.",
+  "alerts.locally_read": "{{count}} marcada(s) aqu\xED",
+  "alerts.expired_in_custody": "{{count}} expirada(s) en la cola del custodio",
+  "server.change_saved_restart": "Cambio guardado: reinicia para aplicar",
+  "server.mode_enable_error": "No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.",
+  "server.link_invalid": "Pega un enlace de servidor v\xE1lido.",
+  "server.url_invalid": "La URL del servidor no es v\xE1lida: usa http:// o https://.",
+  "server.unreachable": "No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.",
+  "server.not_server_mode": "El destino no es un servidor EspejoSync en modo servidor.",
+  "server.link_missing_identity": "El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.",
+  "server.add_confirm": '\xBFA\xF1adir el servidor "{{name}}" ({{ip}}) a tus contactos?\n\nDID: {{did}}',
+  "server.add_confirm_title": "Confirmar a\xF1adir servidor",
+  "server.add_confirm_action": "A\xF1adir",
+  "server.already_added": "Servidor ya a\xF1adido: solicitud reenviada al servidor",
+  "server.added_deferred": "Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.",
+  "server.request_sent": "Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.",
+  "server.connection_error": "Error de conexi\xF3n: {{message}}",
+  "server.send_error": "Error al cargar contactos",
+  "server.no_custodian_connections": "No hay conexiones de custodio aceptadas. Acepta la conexi\xF3n antes de alojar un proyecto.",
+  "server.send_title": "Enviar proyecto a servidor",
+  "server.send_pick": "Selecciona el servidor destino:",
+  "server.send_select_placeholder": "-- Seleccionar servidor --",
+  "server.send_action": "Enviar",
+  "server.select_server_warning": "Selecciona un servidor",
+  "server.custodian_only": "Solo se puede alojar en una conexi\xF3n de custodio aceptada.",
+  "server.send_confirm": '\xBFEnviar proyecto a "{{name}}"?',
+  "server.send_confirm_title": "Confirmar env\xEDo a servidor",
+  "server.sending": "Enviando proyecto al servidor...",
+  "server.send_failed": "Error al enviar: {{status}}",
+  "server.sent_waiting": "Proyecto enviado; la autoridad decidir\xE1 si se aloja",
+  "server.removed": "Proyecto quitado del servidor",
+  "server.remove_error": "No se pudo quitar el proyecto del servidor",
+  "server.remove_confirm": "\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.",
+  "server.remove_confirm_title": "Quitar del servidor",
+  "server.remove_confirm_action": "Quitar",
+  "server.link_copied": "Enlace copiado",
+  "server.link_copy_error": "No se pudo copiar el enlace",
+  "server.identity_read_error": "No se pudo leer la identidad del servidor",
+  "share.invite_created": "Invitaci\xF3n Creada",
+  "share.invite_created_msg": "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.",
+  "share.invite_qr_alt": "C\xF3digo QR del enlace de invitaci\xF3n",
+  // projects / transfer / sync (24.17-03)
+  "transfer.push_confirm": "\xBFEnviar tus cambios locales al propietario para revisi\xF3n?",
+  "transfer.push_parked": "{{count}} cambios: {{state}}",
+  "transfer.send_error": "Error al enviar: {{message}}",
+  "transfer.update_error": "Error al actualizar: {{message}}",
+  "transfer.could_not_complete": "No se pudo completar la transferencia.",
+  "transfer.project_updated": "Proyecto actualizado",
+  "transfer.pending_collab_changes": "Tienes {{count}} cambio(s) pendiente(s) del colaborador para revisar",
+  "transfer.restore_backup_confirm": "\xBFRestaurar esta copia sobre el archivo actual?",
+  "transfer.backup_restored": "Copia restaurada",
+  "transfer.restore_error": "Error al restaurar: {{message}}",
+  "transfer.resend_copy_confirm": "\xBFReenviar esta copia como cambio nuevo? Se restaurar\xE1 \xAB{{path}}\xBB en tu espacio de trabajo. Tu versi\xF3n conservada no se borra.",
+  "transfer.download_error": "Error al descargar: {{message}}",
+  "transfer.cancel_send_error": "No se pudo cancelar el env\xEDo",
+  "transfer.send_cancelled": "Env\xEDo cancelado",
+  "transfer.cancel_connection_error": "Error de conexi\xF3n al cancelar",
+  "transfer.delete_backup_confirm": "\xBFBorrar esta copia de seguridad?",
+  "transfer.backup_deleted": "Copia borrada",
+  "transfer.delete_error": "Error al borrar: {{message}}",
+  "transfer.not_found": "No se encontr\xF3 la transferencia",
+  "transfer.interrupted": "Transferencia interrumpida",
+  "transfer.interrupt_failed": "No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.",
+  "transfer.sync_failed": "La sincronizaci\xF3n no se pudo completar: {{cause}}",
+  "transfer.direction_upload": "Subida",
+  "transfer.direction_download": "Bajada",
+  "transfer.direction_progress": "Progreso",
+  "transfer.no_direction": "sin direcci\xF3n",
+  "transfer.status.subiendo": "subiendo",
+  "transfer.status.bajando": "bajando",
+  "transfer.status.reintentando": "reintentando",
+  "transfer.status.completado": "completado",
+  "transfer.status.fallido": "fallido",
+  "transfer.row_title": "Transferencia {{id}} \xB7 sesi\xF3n {{session}}",
+  "transfer.progress_aria": "{{direction}} de {{name}}",
+  "transfer.retry": "Reintentar",
+  "transfer.retry_aria": "Reintentar transferencia de {{name}}",
+  "transfer.retry_unknown_direction": "No se puede reintentar porque no se conoce la direcci\xF3n.",
+  "transfer.retry_title": "Reintentar esta transferencia",
+  "transfer.interrupt": "Interrumpir",
+  "transfer.interrupt_aria": "Interrumpir transferencia de {{name}}",
+  "transfer.interrupt_title": "Interrumpir esta transferencia",
+  "transfer.interrupt_unavailable": "No se puede interrumpir esta transferencia desde aqu\xED.",
+  "transfer.clear": "Eliminar",
+  "transfer.clear_aria": "Eliminar transferencia completada de {{name}}",
+  "transfer.clear_title": "Quitar la fila y limpiar su estado; no borra archivos.",
+  "transfer.retry_blocked_uploading": "No se puede reintentar mientras la transferencia est\xE1 subiendo.",
+  "transfer.retry_blocked_downloading": "No se puede reintentar mientras la transferencia est\xE1 bajando.",
+  "transfer.retry_blocked_retrying": "La transferencia ya se est\xE1 reintentando; espera a que termine.",
+  "transfer.empty": "Sin transferencias en curso ni pendientes.",
+  "transfer.empty_hint": "Aqu\xED aparecer\xE1n las subidas y bajadas cuando sincronices un proyecto.",
+  "error.connection": "Error de conexi\xF3n",
+  "error.connection_detail": "Error de conexi\xF3n: {{message}}",
+  "projects.load_error": "Error al cargar proyecto",
+  "projects.remote_not_found": "Proyecto remoto no encontrado",
+  "projects.remote_load_error": "Error al cargar proyecto remoto",
+  "projects.open_review_error": "Error al abrir la revisi\xF3n",
+  "projects.owner_only_transfer": "Solo el propietario puede transferir la corona",
+  "projects.protected_by": "Protegido por {{user}} desde {{date}}",
+  "projects.already_contact": "Ya es contacto: {{name}}",
+  "projects.connection_error": "Error de conexi\xF3n",
+  "projects.open_folder_error": "No se pudo abrir la carpeta",
+  "projects.folder_opened": "Carpeta abierta en el explorador de archivos",
+  "projects.path_copied": "Ruta copiada al portapapeles: {{path}}",
+  "projects.path_ready": "Ruta lista para copiar",
+  "projects.project_folder_opened": "Carpeta del proyecto abierta",
+  "projects.verifying_slow": "Est\xE1 tardando; verificando\u2026",
+  "projects.created_slow": "Proyecto creado; ha tardado m\xE1s de lo esperado",
+  "projects.confirm_create_failed": "No se pudo confirmar; revisa si se cre\xF3",
+  "projects.name_required": "Nombre del proyecto requerido",
+  "projects.location_required": "La ubicaci\xF3n f\xEDsica es obligatoria. Indica la carpeta local donde vivir\xE1n los archivos del proyecto.",
+  "projects.create_error": "Error al crear proyecto: {{message}}",
+  "projects.unlocked": "Proyecto desbloqueado",
+  "projects.locked": "Proyecto bloqueado hasta sincronizar",
+  "projects.unlock_error": "Error al desbloquear",
+  "projects.lock_error": "Error al bloquear",
+  "projects.force_sync_started": "Env\xEDo iniciado: el colaborador recibir\xE1 los cambios en su pr\xF3xima sincronizaci\xF3n",
+  "projects.send_error": "Error al enviar",
+  "projects.server_delete_failed_local_kept": "No se pudo quitar el proyecto del servidor; el proyecto local se conserva",
+  "projects.deleted_hosted": "Proyecto eliminado; borrado en servidor solicitado",
+  "projects.deleted": "Proyecto eliminado",
+  "projects.delete_error": "Error al eliminar proyecto",
+  "projects.leave_error": "Error al abandonar el proyecto",
+  "projects.leave_error_generic": "Error al abandonar proyecto",
+  "projects.schedule_send_error": "Error al enviar",
+  "projects.schedule_send_ok": "Env\xEDo programado: los cambios no persistentes llegar\xE1n a {{name}} para revisi\xF3n",
+  "projects.schedule_send_partial": "Env\xEDo parcial: {{ok}} programada(s), {{failed}} fallida(s) ({{reasons}})",
+  "projects.schedule_send_failed": "No se pudo programar: {{reasons}}",
+  "projects.invite_delete_error": "No se pudo borrar la invitaci\xF3n",
+  "projects.invite_deleted": "Invitaci\xF3n borrada",
+  "projects.invite_link_copied": "Enlace de invitaci\xF3n copiado",
+  "projects.invite_link_copy_error": "No se pudo copiar el enlace",
+  "projects.members_load_error": "Error al cargar miembros",
+  "projects.member_revoke_error": "Error al revocar miembro",
+  "projects.member_revoked": "Acceso revocado a {{name}}",
+  "projects.exclusions_load_error": "Error al cargar exclusiones",
+  "projects.exclusion_revert_error": "Error al revertir la exclusi\xF3n",
+  "projects.exclusion_reincluded": "Contenido re-incluido",
+  "projects.trash_load_error": "Error al cargar la papelera",
+  "projects.trash_restore_error": "Error al restaurar el archivo",
+  "projects.trash_restored": "Restaurado en {{path}}",
+  "projects.trash_delete_error": "Error al eliminar el archivo",
+  "projects.trash_deleted": "Archivo eliminado definitivamente",
+  "projects.snapshots_load_error": "Error al cargar las instant\xE1neas",
+  "projects.snapshot_create_error": "Error al crear la instant\xE1nea",
+  "projects.snapshot_created": "Instant\xE1nea creada",
+  "projects.snapshot_created_named": "Instant\xE1nea creada: {{name}}",
+  "projects.snapshot_restore_error": "Error al restaurar la instant\xE1nea",
+  "projects.snapshot_restored": "Instant\xE1nea restaurada",
+  "projects.snapshot_restored_named": "Instant\xE1nea restaurada (copia de seguridad: {{name}})",
+  "projects.snapshot_delete_error": "Error al eliminar la instant\xE1nea",
+  "projects.snapshot_deleted": "Instant\xE1nea eliminada",
+  "projects.contact_not_found": "Contacto no encontrado",
+  "projects.pick_project_to_invite": "Elige un proyecto para invitar a esta persona",
+  "projects.server_contact_info": "Este contacto ya es un colaborador alojado en el servidor",
+  "projects.select_project_to_invite": "Selecciona un proyecto para invitar",
+  "projects.no_network_address": "No hay direcci\xF3n de red para este contacto; no se puede enviar la invitaci\xF3n.",
+  "projects.invite_prepared": "Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.",
+  "projects.invite_delivered": "Invitaci\xF3n entregada al colaborador; aparecer\xE1 en sus Pendientes al despertar.",
+  "projects.invite_create_error": "Error al invitar: {{message}}",
+  "projects.syncing_owner": "Sincronizando con el propietario.",
+  "projects.role_own_badge": "propio",
+  "projects.role_remote_badge": "remoto",
+  "projects.no_activity": "Sin actividad",
+  "projects.force_send": "Forzar env?o",
+  "projects.review_changes_n": "Revisar {{count}} cambio{{plural}}",
+  "projects.no_pending_changes_short": "Sin cambios pendientes",
+  "projects.pending_changes_count": "Cambios pendientes: {{count}}",
+  "projects.sync_now": "Sincronizar ahora",
+  "projects.revoked_label": "Revocado",
+  "projects.no_name_label": "sin nombre",
+  "projects.receive_changes": "Recibir cambios",
+  "projects.backups": "Copias de seguridad",
+  "projects.remove_remote_project": "Quitar proyecto remoto",
+  "projects.review_incoming_n": "Revisar {{count}} cambio{{plural}} entrante{{plural}}",
+  "projects.no_incoming_changes": "Sin cambios entrantes",
+  "projects.incoming_changes_count": "Cambios entrantes: {{count}}",
+  "projects.in_network": "En la red",
+  "projects.in_contacts": "En contactos ?",
+  "projects.people_group": "Personas",
+  "projects.request_sent_waiting": "Solicitud:",
+  "projects.request_sent_waiting_detail": "enviada ? esperando que el contacto la acepte",
+  "projects.view_contact_activity": "Ver actividad de este contacto",
+  "projects.edit_name": "Editar nombre",
+  "projects.more_info": "M?s informaci?n",
+  "projects.only_owner_transfer_crown": "Solo el propietario puede transferir la corona",
+  "projects.already_contact_name": "Ya es contacto: {{name}}",
+  "projects.project_blocked_owner_banner": "Proyecto bloqueado por el propietario",
+  "projects.must_sync_to_continue": "debes sincronizar para continuar.",
+  "projects.locked_collab_tooltip": "Los colaboradores no pueden enviar cambios hasta que sincronices",
+  "projects.locked_badge_text": "Bloqueado",
+  "projects.contact_fallback": "contacto",
+  "projects.open_folder": "Abrir carpeta",
+  "projects.no_location_assigned": "Sin ubicaci\xF3n asignada",
+  "projects.sync_error": "Error al sincronizar: {{message}}",
+  "projects.persistent_load_error": "Error al cargar los recursos persistentes",
+  "projects.persistent_mark_error": "Error al marcar como persistente",
+  "projects.persistent_unmark_error": "Error al quitar la protecci\xF3n",
+  "projects.persistent_unmark_error_toast": "Error al quitar protecci\xF3n",
+  "projects.not_yet_exists": "Todav\xEDa no existe: la crear\xE1s al mover la carpeta a mano.",
+  "projects.empty_title": "Sin proyectos todav\xEDa",
+  "projects.empty_hint": "Crea un proyecto local o \xFAnete a uno remoto con un token de invitaci\xF3n.",
+  "projects.unlock_title": "Desbloquear proyecto",
+  "projects.lock_title": "Bloquear proyecto",
+  "projects.no_peers": "No hay otros PCs detectados en la red.",
+  "projects.no_peers_hint": "Aseg\xFArate de que los otros equipos est\xE9n encendidos y en la misma red local.",
+  "projects.locked_badge": "\u{1F512} Bloqueado",
+  "projects.lock_badge": "\u{1F512} Bloquear",
+  "projects.on_server": "En servidor",
+  "projects.on_server_title": "Proyecto en servidor: clic para pasarlo a local",
+  "projects.server_available_title": "Servidor disponible: clic para alojar este proyecto",
+  "projects.force_send_title": "Forzar env\xEDo (disponible aunque el proyecto est\xE9 bloqueado)",
+  "projects.force_sync_confirm": "Enviar los cambios al colaborador? Los recibir\xE1 en su pr\xF3xima sincronizaci\xF3n.",
+  "projects.delete_confirm": 'Eliminar el proyecto "{{name}}"? Esta acci\xF3n no se puede deshacer.',
+  "projects.no_members": "No hay miembros",
+  "projects.leave_confirm": "Abandonar este proyecto? Perder\xE1s el acceso a sus archivos.",
+  "projects.send_changes_confirm": "Enviar los cambios no persistentes de este proyecto a {{name}} para revisi\xF3n?",
+  "projects.send_changes_title": "Enviar cambios",
+  "projects.invite_delete_confirm": "Esta acci\xF3n retirar\xE1 la invitaci\xF3n de la lista. Si alguien ya la ten\xEDa, el enlace dejar\xE1 de funcionar.",
+  "projects.are_you_sure": "\xBFEst\xE1s seguro?",
+  "projects.delete_invite_action": "Borrar invitaci\xF3n",
+  "projects.no_exclusions": "No hay exclusiones activas.",
+  "projects.reinclude_confirm": "Re-incluir este contenido? Volver\xE1 a pasar por revisi\xF3n en el pr\xF3ximo push.",
+  "projects.trash_empty": "La papelera est\xE1 vac\xEDa.",
+  "projects.trash_purge_confirm": "Eliminar este archivo definitivamente? No se puede deshacer.",
+  "projects.snapshots_empty": "No hay instant\xE1neas todav\xEDa.",
+  "projects.snapshot_create_confirm": "Crear una instant\xE1nea copia todo el \xE1rbol del proyecto y puede tardar un rato en proyectos grandes. \xBFContinuar?",
+  "projects.snapshot_restore_confirm": "Restaurar esta instant\xE1nea reemplaza el \xE1rbol actual; antes se guarda una copia de seguridad autom\xE1tica. \xBFContinuar?",
+  "projects.snapshot_delete_confirm": "Eliminar esta instant\xE1nea? No se puede deshacer.",
+  "projects.invite_project_title": "Invitar a Proyecto",
+  "projects.pick_project_placeholder": "Elige un proyecto\u2026",
+  "projects.project_fallback": "Proyecto {{id}}",
+  "projects.ping_one": "Cambios nuevos del propietario \u2014 1 archivo pendiente",
+  "projects.ping_many": "Cambios nuevos del propietario \u2014 {{count}} archivos pendientes",
+  "projects.no_protected_resources": 'No hay recursos protegidos. Selecciona una carpeta y usa el bot\xF3n "Reglas" para marcarla.',
+  "projects.project_file_kind": "Archivo de proyecto",
+  "projects.persistent_load_hint": "Puede ser un problema temporal de conexi\xF3n.",
+  "projects.mark_persistent_confirm": "Marcar {{path}} como {{kind}}? El contenido llegar\xE1 autom\xE1ticamente al colaborador, sin revisi\xF3n archivo a archivo.",
+  "projects.unmark_persistent_confirm": "Quitar protecci\xF3n de {{path}}?",
+  "projects.send_server_blocked_aria": "Env\xEDo a servidor bloqueado",
+  "projects.send_to_server_aria": "Enviar a servidor",
+  "sync.conflict_title": "Conflicto detectado",
+  "sync.conflict_resolve": "Resolver",
+  "sync.conflict_diff": "Diff",
+  "sync.conflict_keep_both": "Mantener ambos",
+  "sync.conflict_overwrite": "Sobrescribir",
+  "sync.conflict_loading_diff": "Cargando diff...",
+  "sync.conflict_diff_error": "Error cargando diff",
+  "sync.conflict_diff_no_content": "El servidor no devolvi\xF3 contenido para comparar.",
+  "sync.conflict_diff_unknown": "Formato de comparaci\xF3n no reconocido.",
+  "sync.conflict_diff_unexpected": "Error inesperado.",
+  "sync.conflict_diff_load_failed": "No se pudo cargar el diff",
+  "sync.conflict_resolved": "Conflicto resuelto",
+  "sync.conflict_error_prefix": "Error: {{message}}",
+  "sync.owner_conflict_title": "Conflicto con un cambio entrante",
+  "sync.owner_merge_manual": "Merge manual",
+  "sync.owner_merge_label": "Resultado de la fusi\xF3n (p\xE9galo y ed\xEDtalo aqu\xED):",
+  "sync.owner_merge_hint": "Se guardar\xE1 una copia de seguridad de tu versi\xF3n actual antes de escribir.",
+  "sync.owner_keep_mine": "Mantener la m\xEDa",
+  "sync.owner_accept_theirs": "Aceptar la del colaborador",
+  "sync.owner_save_merge": "Guardar merge manual",
+  "sync.processing": "Procesando...",
+  "sync.accept_all": "Aceptar",
+  "sync.reject_all": "Rechazar",
+  "sync.accept_all_note_accept": " Los cambios en conflicto conservar\xE1n tu versi\xF3n local (copia de seguridad).",
+  "sync.accept_all_note_reject": " Los archivos entrantes en conflicto no se descargar\xE1n.",
+  "sync.change_accepted": "Cambio aceptado",
+  "sync.change_accepted_pending": "Cambio aceptado (pendiente en el \xE1rbol)",
+  "sync.change_rejected": "Cambio rechazado",
+  "sync.download_done": "Descarga completada",
+  "sync.download_pending": "Descarga recibida (pendiente de confirmaci\xF3n)",
+  "sync.relocate_paste_path": "Pega la nueva ruta donde mover\xE1s la carpeta",
+  "sync.relocate_saved_closing": "Ubicaci\xF3n guardada. Cerrando la app para que muevas la carpeta\u2026",
+  "sync.remote_removed_quarantined": "Proyecto quitado. La carpeta se ha apartado a: {{path}}",
+  "sync.remote_removed": "Proyecto quitado y estado interno eliminado",
+  "sync.remote_remove_error": "Error al quitar el proyecto remoto",
+  "sync.accepting_invite_server": "Aceptando invitaci\xF3n en carpeta de datos del servidor...",
+  "sync.accepting_contact": "Aceptando solicitud de contacto...",
+  "sync.project_added": "Proyecto a\xF1adido",
+  "sync.contact_accepted": "Solicitud aceptada",
+  "sync.contact_rejected": "Solicitud rechazada",
+  "sync.server_only_action": "Error: esta funci\xF3n solo est\xE1 disponible en modo servidor",
+  "sync.accept_shared_title": "Aceptar proyecto compartido",
+  "sync.reject_invite_confirm": "\xBFRechazar esta invitaci\xF3n?",
+  "sync.local_folder_required": "Debes indicar una carpeta local",
+  "sync.request_sent_label": "Solicitud enviada",
+  "sync.new_invite_label": "Nueva invitaci\xF3n",
+  "sync.contact_request_accepted": "Tu contacto acept\xF3 la solicitud: ya est\xE1 verificado",
+  "sync.contact_request_rejected": "Tu contacto rechaz\xF3 la solicitud",
+  "sync.resolve_membership_error": "Error al resolver la membres\xEDa",
+  "sync.resolve_membership_failed": "No se pudo resolver la membres\xEDa",
+  "sync.member_included": "Miembro incluido; el cambio sigue pendiente",
+  "sync.member_excluded": "Miembro no incluido; cambio rechazado",
+  "changes.preview_open_error": "No se pudo abrir el archivo",
+  "changes.preview_load_error": "No se pudo cargar la vista previa",
+  "changes.unconfirmed_state": "Pendiente de decisi\xF3n de la autoridad",
+  "changes.save_copy_all": "Guardar copia de todo",
+  "changes.save_copy": "Guardar copia",
+  "changes.open": "Abrir",
+  "changes.open_external_title": "Abrir con la aplicaci\xF3n del sistema",
+  "changes.invalid_open": "Cambio no v\xE1lido para abrir",
+  "changes.opened_external": "Archivo abierto con la aplicaci\xF3n del sistema",
+  "changes.preview_unavailable": "Vista previa no disponible",
+  "changes.preview_unavailable_body": "Este archivo no se puede previsualizar dentro de la aplicaci\xF3n. Puedes abrirlo con la aplicaci\xF3n del sistema.",
+  "changes.invalid_preview": "Cambio no v\xE1lido para previsualizar",
+  "changes.preview_title": "Vista previa del archivo",
+  "changes.preview_aria": "Vista previa del archivo {{name}}",
+  "changes.preview_change_title": "Vista previa del cambio",
+  "changes.panel_unavailable": "Error: Panel de Cambios no disponible",
+  "changes.transfer_crown_title": "Transferir la corona",
+  "changes.transfer_crown_confirm": "\xBFTransferir la corona a {{name}}?",
+  "changes.transfer_crown_body": "PERDER\xC1S CONTROL TOTAL del proyecto. \xBFConfirmar?",
+  "changes.transfer_crown_yes": "S\xED, transferir",
+  "changes.row_not_in_matrix": "Fila {{n}} ya no est\xE1 en la matriz; recarga los cambios",
+  "changes.kind_deletion": "Eliminaci\xF3n",
+  "changes.kind_modification": "Modificaci\xF3n",
+  "changes.desc_default": "El cambio se aplica al proyecto; el otro lado lo recibe en su pr\xF3xima sincronizaci\xF3n.",
+  "changes.desc_modification": "La versi\xF3n existente se reemplaza por la entrante.",
+  "changes.desc_revert": "Se vuelve a la versi\xF3n anterior a este cambio.",
+  "changes.desc_force_accept": "El cambio se aplica sin esperar a la pr\xF3xima sincronizaci\xF3n.",
+  "changes.owner_context_collaborator": "Como colaborador, el propietario decidir\xE1 sobre este cambio; tu acci\xF3n queda registrada y la decisi\xF3n final es suya.",
+  "changes.owner_context_owner": "Como propietario decides sobre la cola de revisi\xF3n: la acci\xF3n se aplica y el colaborador la recibe al sincronizar.",
+  "changes.no_active_project": "Sin proyecto activo",
+  "changes.no_change_row_pending": "Sin cambios: la fila sigue pendiente",
+  "changes.unsupported_action": "Acci\xF3n no soportada: {{action}}",
+  "changes.queue_empty": "Cola vac\xEDa: sin cambios pendientes",
+  "changes.invalid_transfer_target": "Colaborador no v\xE1lido para transferir la corona",
+  "changes.preview_load_http_error": "No se pudo cargar la vista previa (HTTP {{status}})",
+  "changes.preview_read_error": "No se pudo leer la vista previa",
+  "changes.load_matrix_error": "Error al cargar la matriz de decisiones",
+  "changes.run_action_error": "Error al ejecutar acci\xF3n",
+  "changes.transfer_crown_error": "Error al transferir la corona",
+  "changes.filter_all": "Todos",
+  "changes.filter_conflicts": "Conflictos",
+  "changes.filter_pending": "Pendientes",
+  "changes.filter_history": "Historial",
+  "changes.filter_crown": "Corona",
+  "changes.no_pending": "Sin cambios pendientes",
+  "changes.no_filter_match": "No hay cambios para este filtro.",
+  "changes.no_changes": "Sin cambios",
+  "changes.no_pending_project": "No hay cambios pendientes en este proyecto",
+  "changes.empty_hint_owner": "Cuando haya cambios de tus colaboradores aparecer?n aqu?.",
+  "changes.only_read_hint": "Vista de solo lectura: los cambios que enviaste aparecer?n aqu? para que veas su estado.",
+  "changes.select_all": "Seleccionar todo",
+  "changes.selected_count": "{{count}} seleccionados",
+  "changes.bulk_hint_owner": "Para aplicar: decide por fila, o marca varias y usa los botones de abajo.",
+  "changes.clear_selection": "Limpiar",
+  "changes.role_owner": "Propietario",
+  "changes.role_collaborator": "Colaborador",
+  "changes.role_you_owner": "T? (Propietario actual)",
+  "changes.choose_collaborator": "Elegir colaborador...",
+  "changes.select_new_owner": "Seleccionar nuevo propietario",
+  "changes.transfer_ownership_row_title": "Transferir propiedad del proyecto",
+  "changes.offered": "Ofrecida",
+  "changes.transfer_btn": "Transferir",
+  "changes.col_file": "Archivo",
+  "changes.col_you": "T?",
+  "changes.col_state": "Estado",
+  "changes.col_actions": "Acciones",
+  "changes.decision_registered": "Cambio registrado: {{state}}",
+  "changes.decision_registered_custodian": "Cambio registrado por el custodio",
+  "changes.crown_transferred": "Corona transferida a {{name}}",
+  "common.saving": "Guardando\u2026",
+  "projects.rule_persistent": "Persistente",
+  "projects.rule_project": "Proyecto",
+  "projects.rule_exclude": "Excluir",
+  "projects.rule_remove": "Quitar regla",
+  "projects.rule_global": "General",
+  "projects.rules_resetting": "Restableciendo\u2026",
+  "projects.rules_reset": "Restablecer reglas",
+  "projects.extension_rules_title": "Reglas por extensi\xF3n (aplicaci\xF3n)",
+  "projects.extension_rules_hint": "Persistente y Proyecto se sincronizan solos; Excluir deja el archivo fuera de la revisi\xF3n.",
+  "projects.no_extension_rules": "No hay extensiones con reglas todav\xEDa.",
+  "projects.rules_reset_error": "No se pudieron restablecer las reglas. Int\xE9ntalo de nuevo.",
+  "projects.rule_save_error": "No se pudo guardar la regla. Int\xE9ntalo de nuevo.",
+  "transfer.project_fallback": "Proyecto {{id}}",
+  "transfer.source_server": "servidor",
+  "transfer.source_bridge": "bridge",
+  "transfer.source_sync": "sync",
+  "transfer.source_inbox": "bandeja",
+  "transfer.source_upload": "carga",
+  "transfer.source_download": "descarga",
+  // join (24.17-04)
+  "join.title": "EspejoSync \u2014 Espejos que se miran | Unirse a Proyecto",
+  "join.subtitle": "Unirse a Proyecto",
+  "join.token_detected_info": "Se ha detectado un token de invitaci\xF3n en la URL.",
+  "join.token_detected_label": "Token detectado",
+  "join.how_to_title": "Para unirte al proyecto:",
+  "join.step_open": "Abre tu propia instancia de EspejoSync",
+  "join.step_go": "Ve a Mis Proyectos > Unirse a Proyecto",
+  "join.step_paste": "Pega este token",
+  "join.copy_token": "Copiar token",
+  "join.copy_feedback_copied": 'Token copiado. Abre tu instancia de EspejoSync y p\xE9galo en "Unirse a Proyecto".',
+  "join.copy_feedback_manual": "No se pudo copiar autom\xE1ticamente. Selecciona el token y c\xF3pialo manualmente.",
+  "join.no_token_intro": "No se detect\xF3 ning\xFAn token de invitaci\xF3n en la URL.",
+  "join.no_token_help": "Para unirte a un proyecto, pide al propietario el token de invitaci\xF3n y p\xE9galo en tu instancia de EspejoSync en",
+  "join.no_token_target": "Mis Proyectos > Unirse a Proyecto",
+  // network (24.17-04)
+  "network.status_lan_ok": "Conectado (LAN)",
+  "network.status_lan_no_ip": "Solo LAN (sin IP)",
+  "network.status_tailcat_ok": "Conectado (Tailcat)",
+  "network.status_tailcat_reconnecting": "Tailcat: Reconectando...",
+  "network.status_relay_ok": "Conectado (Relay)",
+  "network.status_relay_no_connection": "Relay: Sin conexi\xF3n",
+  "network.status_unknown": "Desconocido",
+  "network.warn_plain_http": "Est\xE1s en HTTP plano: cualquiera en tu red local puede leer el tr\xE1fico. Activa HTTPS en Configuraci\xF3n.",
+  "network.warn_tunnel_cleartext": "T\xFAnel activo sin HTTPS: tus credenciales viajan en claro hasta el relay. Activa HTTPS.",
+  "network.warn_derp_limited": "Conexi\xF3n Tailcat limitada (DERP con l\xEDmite): la velocidad puede ser baja. \xDAsalo para colaborar, no para video pesado.",
+  "network.share_state_pending": "Pendiente",
+  "network.share_state_accepted": "Aceptado",
+  "network.share_state_rejected": "Rechazado",
+  "network.share_state_sent": "Solicitud enviada",
+  "network.share_unknown_origin": "origen desconocido",
+  "network.contact_request": "Solicitud de contacto",
+  "network.accept_request": "Aceptar solicitud",
+  "network.reject_request": "Rechazar solicitud",
+  "network.share_from": "De:",
+  "network.project_fallback": "Proyecto",
+  "network.accept_invite": "Aceptar invitaci\xF3n",
+  "network.reject_invite": "Rechazar invitaci\xF3n",
+  "network.server_active": "Servidor activo",
+  "network.invite_host_manual": 'Puesto a mano: los colaboradores usan "{{host}}".',
+  "network.invite_host_auto": 'Autom\xE1tico: ahora mismo "{{host}}". Si usas Tailscale y necesitas una URL fija, escribe aqu\xED el hostname del tailnet (p.ej. maquina.tailnet.ts.net).',
+  "network.invite_host_lan_only": "Solo aplica en modo LAN (sin t\xFAnel de internet activo).",
+  "network.active": "Activo",
+  "network.tailcat_stopped_same_address": "Detenido (misma direcci\xF3n)",
+  "network.inactive": "Inactivo",
+  "network.stop": "Detener",
+  "network.start": "Iniciar",
+  "network.error_prefix": "Error: {{message}}",
+  "network.tailcat_active_hint": "Tailcat activo: la ruta se elige autom\xE1ticamente desde la invitaci\xF3n firmada.",
+  "network.tailcat_create_hint": "Crea un t\xFAnel Tailcat embebido (sin cuenta, sin instalaci\xF3n) para permitir la colaboraci\xF3n desde Internet.",
+  "network.error": "Error de red",
+  "network.healthy": "Saludable",
+  "network.unhealthy": "Con problemas",
+  "network.status_updated": "Estado actualizado",
+  "network.tunnel_disconnected_lan_fallback": "T\xFAnel desconectado: ahora se usa la ruta LAN. Para volver a Internet, inicia el t\xFAnel desde Conexi\xF3n.",
+  "network.tunnel_disconnect_error": "Error al desconectar el t\xFAnel",
+  "network.regenerate_tls_confirm": "\xBFRegenerar certificado TLS autofirmado? Esto invalidar\xE1 el certificado actual.",
+  "network.regenerating": "Regenerando...",
+  "network.tls_regenerated": "Certificado TLS regenerado",
+  "network.unknown_error": "desconocido",
+  "network.ca_unavailable_tls_disabled": "CA no disponible (TLS deshabilitado)",
+  "network.ca_download_failed": "No se pudo descargar CA",
+  "network.ca_downloaded": "CA descargado como ca.pem",
+  "network.ca_download_error": "Error descargando CA: {{message}}",
+  "network.cert_key_required": "Certificado y clave son requeridos",
+  "network.cert_pem_format_error": "El certificado debe comenzar con -----BEGIN CERTIFICATE-----",
+  "network.key_pem_format_error": "La clave privada debe comenzar con -----BEGIN PRIVATE KEY----- o -----BEGIN RSA PRIVATE KEY-----",
+  "network.saving": "Guardando...",
+  "network.custom_certs_saved_restart": "Certificados personalizados guardados. Reinicia el servidor para aplicar.",
+  "network.could_not_save": "No se pudo guardar",
+  "network.rules_ok": "Reglas OK",
+  "network.rules_missing": "Sin reglas",
+  "network.profile_private_ok": "Privada (OK)",
+  "network.profile_public_warning": "P\xFAblica (puede bloquear)",
+  "network.profile_domain": "Dominio",
+  "network.unknown": "Desconocido",
+  "network.admin_ok": "Admin (OK)",
+  "network.not_admin": "No admin",
+  "network.discovery_active": "Activo (multicast + broadcast + HTTP)",
+  "network.firewall_hint_add_rule": 'Pulsa "Agregar Regla Firewall" para permitir conexiones entrantes.',
+  "network.firewall_hint_no_admin_intro": "No tienes permisos de admin. Opciones:",
+  "network.firewall_hint_no_admin_option1": '1. Cierra el programa, haz clic derecho > "Ejecutar como administrador" y pulsa el bot\xF3n.',
+  "network.firewall_hint_no_admin_option2": "2. O manualmente en cmd como admin: ",
+  "network.firewall_hint_configured": 'Firewall configurado correctamente. Si el colaborador no conecta, revisa que ambos est\xE9n en la misma red y que la red sea "Privada".',
+  "network.readiness.tls_active": "TLS activo",
+  "network.readiness.ca_installed": "Certificado CA instalado",
+  "network.readiness.firewall_rules_exist": "Reglas de firewall",
+  "network.readiness.invite_url_ok": "Enlace de invitaci\xF3n",
+  "network.readiness.lan_ip": "IP local visible",
+  "network.readiness.domain_configured": "Dominio propio configurado",
+  "network.readiness.domain_expiring": "Dominio por renovar (< 120 d\xEDas)",
+  "network.readiness.domain_expired": "Dominio expirado",
+  "network.readiness.frp_port_ok": "Puerto 7000 accesible",
+  "network.readiness.frp_port_fail": "Puerto 7000 no accesible",
+  "network.readiness.cf_credentials_ok": "Credenciales v\xE1lidas",
+  "network.readiness.cf_credentials_missing": "Falta credentials.json",
+  "network.ca_status.installed": "instalado",
+  "network.ca_status.skipped": "no aplica",
+  "network.ca_status.failed": "fall\xF3 \u2014 reintentar",
+  "network.ca_status.installing": "instalando\u2026",
+  "network.readiness_check_failed": "No se pudo comprobar el estado",
+  "network.readiness_ready_title": "Listo para colaborar",
+  "network.readiness_missing_title": "Faltan pasos",
+  "network.readiness_ready_summary": "El nodo puede recibir colaboraciones.",
+  "network.readiness_missing_prefix": "Falta: ",
+  "network.readiness_restart_https": "Reinicia EspejoSync para aplicar el cambio de HTTPS.",
+  "network.readiness_admin_hint": 'Las reglas de firewall no se aplicaron autom\xE1ticamente: ejecuta la app como administrador o usa "Agregar Regla Firewall".',
+  "network.firewall_setup_ok": "Firewall configurado autom\xE1ticamente.",
+  "network.firewall_setup_needs_admin": "El setup autom\xE1tico de firewall requiere permisos de administrador.",
+  "network.firewall_setup_error": "El intento autom\xE1tico de configurar el firewall fall\xF3. Agrega la regla manualmente.",
+  "network.https_enable_restart": "HTTPS se activar\xE1 al reiniciar EspejoSync.",
+  "network.https_disable_restart": "HTTPS se desactivar\xE1 al reiniciar EspejoSync.",
+  "network.https_config_updated": "Configuraci\xF3n HTTPS actualizada.",
+  "network.lan_mode_share_url": "Modo LAN (por defecto). Tu URL para compartir:\n{{url}}",
+  "network.firewall_needs_admin_hint": "Ejecuta como administrador y vuelve a intentarlo.",
+  "network.firewall_rules_add_failed": "No se pudieron agregar las reglas de firewall:\n\n{{hint}}",
+  "network.firewall_rule_added": "Regla de firewall agregada en el puerto {{port}}.\nEl colaborador ya deber\xEDa poder conectarse.",
+  "network.tunnel_stopped_lan": "T\xFAnel detenido. Has vuelto a modo LAN.",
+  "network.tunnel_started_waiting_url": "T\xFAnel iniciado. Esperando la URL (puede tardar unos segundos)... vuelve a la pesta\xF1a Red en unos instantes.",
+  "network.named_tunnel_started": "T\xFAnel nombrado iniciado: {{url}}",
+  "network.frp_tunnel_waiting_url": "T\xFAnel FRP iniciado. Esperando la URL del servidor...",
+  "network.named_tunnel_saved": "T\xFAnel nombrado guardado. Ya puedes pulsar Exponer servidor.",
+  "network.named_tunnel_cleared": "Volviste al t\xFAnel quick (URL aleatoria trycloudflare.com)",
+  "network.relay_started": "Relay iniciado. Comparte token y dominio base con tus colaboradores.",
+  "network.relay_stopped": "Relay detenido.",
+  "network.invite_host_updated": "Host de invitaci\xF3n actualizado.",
+  "network.tailcat_started": "T\xFAnel Tailcat iniciado. La direcci\xF3n se incluye en las nuevas invitaciones.",
+  "network.tailcat_stopped": "T\xFAnel Tailcat detenido (la direcci\xF3n sigue siendo la misma para los colaboradores).",
+  "network.no_tailcat_address": "Sin direcci\xF3n tailcat",
+  "network.tailcat_address_copied": "Direcci\xF3n tailcat copiada",
+  "network.tailcat_address_copy_error": "No se pudo copiar la direcci\xF3n tailcat",
+  "network.relay_disabled": "desactivado",
+  "network.relay_dns_warning_title": "Aviso DNS",
+  "network.relay_dns_warning_line1": "El dominio",
+  "network.relay_dns_warning_line1b": "Verifica que apunte al servidor de esta m\xE1quina (registro A/AAAA), si no los colaboradores no podr\xE1n llegar al relay.",
+  "network.relay_dns_warning_line2": "Comprueba que el wildcard (*.<dominio>) apunte tambi\xE9n a esta m\xE1quina y que los puertos 7000 y 80 est\xE9n abiertos en router/firewall: sin ellos los colaboradores no llegar\xE1n al relay.",
+  "network.relay_active": "Relay activo",
+  "network.relay_base_domain": "Dominio base",
+  "network.relay_configured_pending": "Relay configurado y pendiente de iniciar.",
+  "network.relay_additional_ports": "adicionales",
+  "network.relay_expose_warning": "Este relay expone estos puertos a Internet. Solo contin\xFAa si sabes lo que haces.",
+  "network.relay_ports_label": "Puertos",
+  // files (24.17-05)
+  "files.empty_folder": "Carpeta vac\xEDa",
+  "files.download": "Bajar",
+  "files.delete_short": "X",
+  "files.load_error": "Error al cargar: {{message}}",
+  "files.root": "Ra\xEDz",
+  "files.up": "Subir",
+  "files.up_parent_title": "Subir a carpeta padre",
+  "files.type_folder": "Carpeta",
+  "files.type_document": "Documento",
+  "files.type_pdf": "PDF",
+  "files.type_spreadsheet": "Hoja de c\xE1lculo",
+  "files.type_image": "Imagen",
+  "files.type_video": "V\xEDdeo",
+  "files.type_audio": "Audio",
+  "files.type_code": "C\xF3digo",
+  "files.type_archive": "Archivo",
+  "files.type_design": "Dise\xF1o",
+  "files.type_project": "Proyecto",
+  "files.type_executable": "Ejecutable",
+  "files.type_database": "Base de datos",
+  "files.type_log": "Log",
+  "files.type_font": "Fuente",
+  "files.type_file": "Archivo",
+  "files.selected_count": "{{count}} seleccionado(s)",
+  "files.selected_none": "0 seleccionados",
+  "files.search_match_count": "{{matched}} de {{total}} archivo(s) coincide(n)",
+  "files.none_selected": "No hay archivos seleccionados",
+  "files.action_delete": "Eliminar",
+  "files.action_mark_persistent": "Marcar como persistente",
+  "files.action_mark_project_file": "Marcar como archivo de proyecto",
+  "files.bulk_confirm_message": "\xBF{{action}} {{count}} elemento(s)?",
+  "files.bulk_more": "\u2022 ... y {{count}} m\xE1s",
+  "files.bulk_delete_title": "Confirmar eliminaci\xF3n en lote",
+  "files.bulk_delete_placeholder": "Escribe ELIMINAR para confirmar",
+  "files.bulk_action_title": "Confirmar {{action}} en lote",
+  "files.bulk_action_error": "Error en acci\xF3n en lote",
+  "files.bulk_delete_success": "{{count}} elemento(s) eliminado(s) correctamente",
+  "files.bulk_update_success": "{{count}} elemento(s) actualizado(s) correctamente",
+  "files.bulk_failed": "{{count}} fallaron: {{reasons}}",
+  "files.kind_persistent": "persistente",
+  "files.kind_make_persistent": "Convertir a persistente",
+  "files.kind_persistent_hint": "Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto.",
+  "files.kind_project_file": "archivo de proyecto",
+  "files.kind_make_project_file": "Marcar como archivo de proyecto",
+  "files.kind_project_file_hint": "El archivo queda etiquetado como material del proyecto, visible para el resto de miembros.",
+  "files.reason_not_found": "no encontrado",
+  "files.reason_access_denied": "sin permiso",
+  "files.reason_failed_mark": "no se pudo marcar",
+  "files.reason_failed_delete": "no se pudo eliminar",
+  "files.reason_internal_error": "error interno",
+  "files.reason_unknown": "error desconocido",
+  "files.none_match_search": "Ning\xFAn archivo seleccionado coincide con la b\xFAsqueda",
+  "files.edit_summary_search": "{{candidates}} de {{selected}} archivo(s) seleccionado(s) coincide(n) con la b\xFAsqueda",
+  "files.edit_summary": "{{count}} archivo(s) seleccionado(s)",
+  "files.select_one": "Selecciona al menos un archivo",
+  "files.bulk_edit_error": "Error al editar los archivos",
+  "files.bulk_marked_success": "{{count}} archivo(s) marcado(s) como {{kind}}",
+  "files.bulk_edit_failed_item": "{{path}}: {{reason}} \u2014 omitido",
+  "files.bulk_edit_more": "; y {{count}} m\xE1s",
+  "files.bulk_edit_failed": "{{count}} sin editar: {{details}}",
+  "files.uploading": "Subiendo archivo(s)...",
+  "files.transfer_title": "Transferencia",
+  "files.upload_success": "Archivo(s) subido(s)",
+  "files.upload_error": "Error al subir",
+  "files.upload_connection_error": "Error de conexi\xF3n al subir",
+  "files.mkdir_prompt": "Nombre de la nueva carpeta:",
+  "files.mkdir_placeholder": "Nueva carpeta",
+  "files.mkdir_error": "Error al crear carpeta",
+  "files.delete_confirm": 'Eliminar "{{name}}"?',
+  "files.delete_error": "Error al eliminar",
+  // users (24.17-05)
+  "users.identity_read_error": "No se pudo leer la identidad",
+  "users.tailcat_required_for_contact_link": "Activa Tailcat antes de generar el enlace de contacto",
+  "users.contact_link_copied": "Enlace de contacto copiado",
+  "users.no_connected_users": "A\xFAn no tienes usuarios conectados",
+  "users.direct_contact": "Contacto directo",
+  "users.no_registered_users": "No hay usuarios registrados",
+  "users.status_active": "Activo",
+  "users.status_pending": "Pendiente",
+  "users.delete": "Eliminar",
+  "users.name_password_required": "Nombre y contrase\xF1a requeridos",
+  "users.create_error": "Error al crear usuario",
+  "users.delete_confirm": "Eliminar este usuario?",
+  "users.delete_error": "Error al eliminar",
+  "users.no_projects": "Sin proyectos",
+  "users.none": "Ninguno",
+  "users.leave_project_title": "Desvincularse de este proyecto (el contacto se conserva)",
+  "users.leave_project": "Desvincularse",
+  "users.projects_they_own": "Proyectos de los que es propietario",
+  "users.projects_they_access": "Proyectos a los que tiene acceso",
+  "users.role_owner": "propietario",
+  "users.role_collaborator": "colaborador",
+  "users.owner_of_collab": "Propietario de (colaboro en ellos)",
+  "users.collaborator_in": "Colaborador en (sus proyectos)",
+  "users.this_project": "este proyecto",
+  "users.revoke_hosted_confirm": "Quitar \xAB{{name}}\xBB del servidor?",
+  "users.leave_shared_confirm": "Desvincularse de \xAB{{name}}\xBB? Dejar\xE1s de colaborar en este proyecto. El contacto se conserva.",
+  "users.no_contact_address": "Sin direcci\xF3n de contacto: nada se ha tocado",
+  "users.remote_project_not_found_local": "No se encontr\xF3 el proyecto remoto en esta instancia; nada se ha tocado",
+  "users.multiple_remote_matches": "Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos",
+  "users.verified": "verificado",
+  "users.not_verified": "sin verificar",
+  "users.identity_label": "Identidad:",
+  "users.server_label": "Servidor:",
+  "users.tailcat_label": "Tailcat:",
+  "users.collaborates_in": "Colabora en:",
+  "users.invitable_to": "Invitable a:",
+  "users.last_activity": "\xDAltima actividad:",
+  "users.hosted_projects": "Proyectos alojados",
+  "users.shared_projects": "Proyectos en com\xFAn",
+  "users.network_and_address": "Red y direcci\xF3n",
+  "users.contacts_count": "{{count}} contacto(s)",
+  "users.no_contacts_yet": "No hay contactos todav\xEDa",
+  "users.no_contacts_hint": "Se crean autom\xE1ticamente al aceptar invitaciones o unirse a proyectos.",
+  "users.delete_mutual_contact": "Eliminar contacto mutuo",
+  "users.load_contacts_error": "Error al cargar contactos",
+  "users.load_contacts_hint": "Puede ser un problema temporal de conexi\xF3n.",
+  "users.name_empty_warning": "El nombre no puede estar vac\xEDo",
+  "users.name_updated": "Nombre actualizado",
+  "users.save_error": "Error al guardar",
+  "users.contact_saved_deferred": "Contacto guardado. A\xFAn no hay una direcci\xF3n alcanzable: la solicitud se enviar\xE1 cuando el contacto aparezca en tu red; para otra red, a\xF1\xE1delo con su enlace de servidor (incluye URL y t\xFAnel).",
+  "users.this_server": "este servidor",
+  "users.this_contact": "este contacto",
+  "users.delete_mutual_confirm": "Eliminar contacto en AMBOS lados? Se borrar\xE1n los proyectos sincronizados.{{suffix}}",
+  "users.delete_mutual_title": "Eliminar contacto mutuo",
+  "users.contact_deleted_synced": "Contacto y proyectos sincronizados eliminados",
+  "users.affected_projects": "Proyectos afectados: {{names}}.",
+  "users.delete_contact_title": "Eliminar contacto",
+  "users.delete_contact_message": "\xBFQuieres eliminar este contacto de tu lista?",
+  "users.delete_contact_confirm_title": "Confirmar eliminaci\xF3n",
+  "users.delete_contact_confirm_message": "Eliminar este contacto cortar\xE1 la conexi\xF3n con TODOS los proyectos remotos compartidos con \xE9l.{{affected}}",
+  "users.delete_confirm_action": "S\xED, eliminar",
+  "users.contact_deleted": "Contacto eliminado",
+  "users.profile_load_error": "Error al cargar el perfil",
+  "users.default_name": "Usuario",
+  "users.profile_updated": "Perfil actualizado",
+  "users.profile_update_error": "Error al actualizar perfil",
+  "users.sync_contacts_error": "Error al sincronizar contactos",
+  "users.invalid_user_id": "ID de usuario inv\xE1lido",
+  "users.contact_already_exists": "El contacto ya existe",
+  "users.user_fallback": "Usuario {{suffix}}",
+  "users.contact_saved_local_pending": "Contacto guardado localmente; la solicitud DID confirmar\xE1 el alta",
+  "users.custodian_delete_not_confirmed": "El custodio no confirm\xF3 la eliminaci\xF3n del contacto",
+  "users.delete_contact_error": "No se pudo eliminar el contacto",
+  "users.custodian_rename_not_confirmed": "El custodio no confirm\xF3 el cambio de nombre",
+  "users.rename_error": "No se pudo actualizar el nombre",
+  "users.never": "Nunca",
+  "users.active_now": "activo ahora",
+  "users.minutes_ago": "hace {{count}} min",
+  "users.hours_ago": "hace {{count}} h",
+  "users.days_ago": "hace {{count}} d",
+  "users.user_fallback_id": "Usuario {{id}}",
+  "users.contact_rename_confirmed": "Nombre actualizado en el custodio",
+  "users.contact_rename_local": "Nombre guardado localmente",
+  "users.invalid_did_message": "Token de identidad inv\xE1lido. Pega el DID tal como aparece en el perfil, por ejemplo: {{example}}",
+  "users.duplicate_did_named": "El contacto ya existe (\xAB{{name}}\xBB): se conserva en tu lista sin duplicados.",
+  "users.duplicate_did": "El contacto ya existe: se conserva en tu lista sin duplicados.",
+  "users.contact_request_sent_pending": "Solicitud de contacto enviada: el contacto aparecer\xE1 verificado cuando la acepte.",
+  "users.contact_added": "Contacto agregado",
+  "users.invite_delivery_failed": "no se pudo entregar la invitaci\xF3n",
+  "users.contact_not_notified_manual": "El contacto no fue notificado; usa el enlace para invitar manualmente",
+  "users.invite_error": "Error al invitar: {{message}}",
+  "users.invite_sent_to_contact": "Invitaci\xF3n enviada al contacto",
+  "users.member_added_to_project": "Miembro a\xF1adido al proyecto",
+  "users.invite_general_lan_title": "Invitar o compartir un proyecto con este contacto en la red local",
+  "users.invite_general_title": "Invitar a esta persona a un proyecto (elegir\xE1s el proyecto despu\xE9s)",
+  "users.invite_created": "Invitaci\xF3n creada",
+  "users.invite_create_error": "Error al crear invitaci\xF3n",
+  "users.invite_link_copied": "Enlace copiado al portapapeles",
+  "users.invite_link_copy_error": "No se pudo copiar el enlace al portapapeles",
+  "users.invalid_token": "Token inv\xE1lido",
+  "users.invite_accepted": "Invitaci\xF3n aceptada",
+  "users.invite_accept_error": "Error al aceptar invitaci\xF3n",
+  "users.reject_invite_title": "Rechazar invitaci\xF3n",
+  "users.reject_invite_confirm": "\xBFEst\xE1s seguro de que quieres rechazar esta invitaci\xF3n?",
+  "users.reject": "Rechazar",
+  "users.invite_rejected": "Invitaci\xF3n rechazada",
+  "users.invite_reject_error": "Error al rechazar invitaci\xF3n",
+  "users.join_project_title": "Unirse a proyecto",
+  "users.join_project_confirm": "\xBFQuieres unirte a este proyecto?",
+  "users.join": "Unirse",
+  "users.server_fallback": "Servidor",
+  "users.from_server_suffix": "del servidor",
+  // auth/shell/ui-helper (24.17-06)
+  "auth.operator_default": "Operador",
+  "common.hide": "Ocultar",
+  "common.show": "Ver",
+  "common.no_data": "No hay datos",
+  "common.continue": "Continuar",
+  "common.confirm": "Confirmar",
+  "common.ok": "OK",
+  "common.select": "Seleccionar",
+  "backend.starting": "Iniciando EspejoSync...",
+  "backend.starting_connecting": "Iniciando EspejoSync... (conectando)",
+  "backend.subsystem_db": "base de datos",
+  "backend.subsystem_storage": "almacenamiento",
+  "backend.subsystem_network": "red",
+  "backend.subsystem_gate": "puerta de acceso",
+  "backend.subsystem_http": "servidor HTTP",
+  "backend.ready": "Listo",
+  "backend.failed": "Fall?",
+  "backend.checking": "Comprobando...",
+  "backend.database": "Base de datos",
+  "backend.storage": "Almacenamiento",
+  "backend.subsystems_status": "Estado de subsistemas",
+  "time.seconds_ago": "hace {{count}} s",
+  "confirm.dangerous_step2_title": "?Est?s completamente seguro?",
+  "confirm.dangerous_yes_confirm": "S?, confirmar",
+  "file_browser.select_folder": "Seleccionar carpeta",
+  "file_browser.no_subfolders": "Sin subcarpetas",
+  "file_browser.no_subfolders_hint": "Puedes seleccionar esta carpeta aunque no tenga subcarpetas.",
+  "file_browser.load_error": "Error al cargar la carpeta",
+  "users.contact_no_name": "Contacto sin nombre",
+  "sync.completed": "Sincronizaci\xF3n completada",
+  "sync.close_guard_message": "Hay transferencias en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?",
+  "sync.close_guard_message_counts": "Hay {{up}} subida(s) y {{down}} bajada(s) en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?",
+  "sync.close_guard_title": "Cerrar con transferencias en curso",
+  "sync.close_guard_confirm": "Cerrar e interrumpir",
+  "sync.conflict_message": "Conflicto: {{name}}",
+  "sync.conflict_hash_detail": "Hash local: {{local}}\u2026 \u2260 Hash entrante: {{remote}}\u2026",
+  "sync.conflict_diff_detail": "El archivo tiene diferencias entre la versi\xF3n local y la entrante.",
+  "projects.extension_rule_ext_aria": "Extensi\xF3n (por ejemplo .MP4)",
+  "projects.extension_rule_aria": "Regla",
+  "projects.extension_rule_add": "A\xF1adir regla",
+  "projects.extension_rules_example_prefix": "Ejemplo:",
+  "projects.extension_rules_example_body": "Persistente hace que todos los v\xEDdeos de esa extensi\xF3n se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.",
+  "settings.extension_rule_remove_title": "Quitar regla de {{ext}}",
+  "server.data_folder_save_error": "No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.",
+  "server.data_folder_required": "Indica una carpeta de datos",
+  "server.move_data_confirm_message": "Se mover\xE1n los datos a la nueva carpeta. La carpeta destino debe estar vac\xEDa o confirmar sobrescritura.",
+  "server.move_data_confirm_title": "Mover datos",
+  "server.move_data_confirm_action": "Mover datos",
+  "server.restart_to_apply": "Reinicia la app para aplicar",
+  "server.joining": "Uni\xE9ndose",
+  "server.join_action": "Unirse",
+  "server.join_token_required": "Introduce el token de invitaci\xF3n",
+  "server.join_localhost_warning": "El token apunta a una URL local (localhost). El token se gener\xF3 antes de configurar el acceso y no funcionar\xE1. Pide al propietario que genere un token nuevo con el t\xFAnel activo.",
+  "server.join_local_folder_required": "Debes indicar una carpeta local donde guardar la copia del proyecto.",
+  "server.join_project_error": "No se pudo unir al proyecto: {{message}}",
+  "server.project_added_workspace": "Proyecto a\xF1adido a tu espacio de trabajo",
+  "server.via_tailcat_suffix": " (v\xEDa Tailcat)",
+  "server.syncing_project_background": "Sincronizando proyecto en segundo plano...",
+  "server.remote_project_register_error": "No se pudo registrar el proyecto remoto: {{message}}",
+  "server.remote_project_register_no_connection": "No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor",
+  "server.invalid_token_error": "Token inv\xE1lido: {{message}}",
+  "server.authority_no_signal": "autoridad sin se\xF1al \u2014 cambios en parking",
+  "server.join_error": "Error al unirse: {{message}}",
+  "server.dejar_alojar_confirm_message": "\xBFDejar de alojar este proyecto? Se revocar\xE1 el acceso y se borrar\xE1 la copia local del servidor.",
+  "server.dejar_alojar_confirm_title": "Dejar de alojar",
+  "server.dejar_alojar_confirm_action": "Dejar de alojar",
+  "server.project_unhosted": "Proyecto dejado de alojar",
+  "server.no_project_unhosted": "No se dej\xF3 de alojar ning\xFAn proyecto",
+  "server.unhost_error": "Error al dejar de alojar: {{message}}",
+  "server.syncing": "Sincronizando\u2026",
+  "server.sync_started": "Sincronizaci\xF3n iniciada",
+  "server.sync_error": "Error al sincronizar: {{message}}",
+  "server.activity_load_error": "No se pudo cargar la actividad",
+  "common.date": "Fecha",
+  "common.action": "Acci\xF3n",
+  "common.project": "Proyecto",
+  "server.no_activity_idle": "Sin actividad",
+  "server.transfer_receiving": "Recibiendo",
+  "server.transfer_sending": "Enviando",
+  "server.server_role": "Servidor",
+  "server.request_send_failed": "No se pudo enviar la solicitud ({{status}})",
+  "server.status_load_error": "No se pudo cargar el estado del servidor.",
+  "server.status_load_error_detail": "No se pudo cargar el estado del servidor{{detail}}.",
+  "server.unc_warning": "Parece una ruta de red (UNC). Contin\xFAa bajo tu responsabilidad.",
+  "server.local_label": "Local",
+  "server.local_project_title": "Proyecto local en este equipo: siempre disponible, no necesita conexi\xF3n.",
+  "server.local_project_aria": "Proyecto local",
+  "server.receiving": "Recibiendo",
+  "server.starting": "iniciando...",
+  "server.rule_persistent": "Persistente",
+  "server.rule_project": "Proyecto",
+  "server.rule_exclude": "Excluir",
+  "server.collaborator_unnamed": "Colaborador sin nombre",
+  "server.reachable": "\u25CF Alcanzable",
+  "server.no_signal": "\u25CB Sin se\xF1al",
+  "server.never": "\u2014 Nunca",
+  "server.remove_from_server": "Quitar proyecto del servidor",
+  "server.in_server": "En servidor",
+  "server.blocked_unlock_to_send": "Bloqueado: desbloquea para enviar",
+  "server.add_server_first": "A\xF1ade primero un servidor en Conexiones",
+  "server.send_project_confirm": 'Enviar proyecto a "{{name}}"?',
+  "server.presence_never_title": "Sin intercambios de sincronizaci\xF3n todav\xEDa. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n real, no de latidos.",
+  "server.never_contacted": "Nunca contactado",
+  "server.presence_reachable_title": "Alcanzable: el \xFAltimo intercambio real fue {{rel}}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.",
+  "server.reachable_last_exchange": "Alcanzable, \xFAltimo intercambio {{rel}}",
+  "server.presence_no_signal_title": "Sin se\xF1al: el \xFAltimo intercambio real fue {{rel}}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.",
+  "server.no_signal_last_exchange": "Sin se\xF1al, \xFAltimo intercambio {{rel}}",
+  "server.unknown_date": "en fecha desconocida",
+  "server.unknown": "desconocido",
+  "activity.sync_push_started": "empez\xF3 a enviar cambios en",
+  "activity.sync_push_received": "recibi\xF3 cambios en",
+  "activity.sync_pull_started": "empez\xF3 a actualizar",
+  "activity.sync_pull_received": "sirvi\xF3 cambios de",
+  "activity.sync_push_skipped": "omiti\xF3 un cambio excluido en",
+  "activity.auto_sync_applied": "aplic\xF3 autom\xE1ticamente (auto-sync) en",
+  "activity.changes_published": "public\xF3 nuevos cambios en",
+  "activity.sync_completed": "complet\xF3 la sincronizaci\xF3n de",
+  "activity.exclusion_created": "rechaz\xF3 definitivamente en",
+  "activity.exclusion_reverted": "reincluy\xF3 en",
+  "activity.permanent_refusal": "rechaz\xF3 definitivamente en revisi\xF3n",
+  "activity.accepted_change": "acept\xF3 un cambio en",
+  "activity.rejected_change": "rechaz\xF3 un cambio en",
+  "alerts.marked_here": "{{count}} marcada(s) aqu\xED",
+  "common.details": "Detalles",
+  "server.no_activity": "Sin actividad registrada",
+  "server.logs_title": "Logs \u2014 {{name}}",
+  "server.create_project_first": "Primero crea un proyecto para poder compartirlo.",
+  "server.share_project_title": "Compartir proyecto",
+  "server.share_invite_to": "Enviar invitaci\xF3n a: {{host}} ({{ip}}:{{port}})",
+  "server.peer_data_unavailable": "Error: datos del peer no disponibles",
+  "server.select_project_warning": "Selecciona un proyecto",
+  "server.invalid_project_folder": "Carpeta inv\xE1lida: usa una ruta dentro del proyecto como / o /footage",
+  "server.invite_sent_ok": "Invitaci\xF3n enviada correctamente",
+  "server.share_error": "Error al compartir: {{message}}{{detail}}",
+  "sync.no_pending_requests": "Sin peticiones pendientes",
+  "common.type": "Tipo",
+  "common.state": "Estado",
+  "common.pending": "Pendiente",
+  "common.attempts": "Intentos",
+  "common.created": "Creado",
+  "sync.pending_requests_load_error": "No se pudieron cargar las peticiones pendientes.",
+  "sync.kind_project_invite": "Invitaci\xF3n de proyecto",
+  "sync.kind_contact_request": "Solicitud de contacto",
+  "sync.kind_hosted_copy_revoked": "Copia alojada revocada",
+  "sync.kind_member_added": "Se ha unido un miembro",
+  "sync.for_recipient": "Para: {{name}}",
+  "sync.pending_shipments_summary": "{{count}} cambio(s) pendiente(s) en {{projects}} proyecto(s)",
+  "sync.no_pending_shipments": "No hay env\xEDos pendientes.",
+  "sync.pending_shipments_load_error": "No se pudieron cargar los env\xEDos pendientes.",
+  "sync.cleaned_delivered_entries": "Entradas entregadas limpiadas: {{count}}.",
+  "sync.clean_delivered_entries_error": "No se pudieron limpiar las entradas entregadas.",
+  "sync.project_invitations": "Invitaciones de proyecto",
+  "sync.pipeline_sending_server": "Enviando al servidor...",
+  "sync.pipeline_on_server_to_owner": "En servidor, enviando al propietario",
+  "sync.pipeline_ready_owner_review": "Preparado para revisi\xF3n por el propietario",
+  "sync.pipeline_owner_decided": "Aprobado/Rechazado por el propietario",
+  "sync.member_added_label": "Se ha unido un miembro",
+  "sync.cancel_send_stage_aria": "Cancelar env\xEDo en etapa {{stage}}",
+  "sync.direction_to_authority": "Hacia la autoridad",
+  "sync.direction_to_collaborator": "Hacia el colaborador",
+  "sync.state_draft": "Borrador en el espacio de trabajo",
+  "sync.state_parked": "En la cola del custodio, pendiente de decisi\xF3n",
+  "sync.state_approved": "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
+  "sync.state_applied": "En el \xE1rbol can\xF3nico del custodio",
+  "sync.state_rejected": "Rechazado por la autoridad; el workspace conserva la copia",
+  "sync.state_expired": "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n",
+  "sync.qualifier_sent": "enviado",
+  "sync.qualifier_applying": "en aplicaci\xF3n",
+  "sync.collaborator_fallback": "Colaborador",
+  "sync.pending_changes_one": "1 cambio pendiente",
+  "sync.pending_changes_many": "{{count}} cambios pendientes",
+  "sync.pending_membership_for": "Ver membres\xEDa pendiente para {{did}}",
+  "sync.pending_membership": "Ver membres\xEDa pendiente",
+  "sync.capacity_warning": "Sin capacidad: la autoridad elige destino.",
+  "sync.cancel_send_title": "Cancelar este env\xEDo",
+  "sync.workspace_copy": "Copia",
+  "sync.workspace_pending_decision": "Pendiente de decisi\xF3n de la autoridad",
+  "sync.workspace_sent": "enviado",
+  "sync.workspace_applied": "aplicado",
+  "sync.resend_as_new_change": "Reenviar como cambio nuevo",
+  "sync.member_added_named": "{{name}} se ha unido a tu proyecto",
+  "sync.activity_fallback": "actividad",
+  "sync.someone": "alguien",
+  "sync.for_contact_name": "para {{name}}",
+  "sync.for_unknown_contact": "para Contacto desconocido",
+  "sync.member_added_named_plain": "{{name}} se ha unido a tu proyecto",
+  "sync.alerts_recent_count": "{{count}} alerta(s) reciente(s)",
+  "sync.alerts_recent_of": "{{visible}} de {{total}} alerta(s) reciente(s)",
+  "sync.large_video_note": "V\xEDdeo grande: sin vista previa en la app. Si lo aceptas, el cambio se incluir\xE1 en el proyecto; \xE1brelo con la aplicaci\xF3n del sistema para decidir.",
+  "sync.no_contact_activity": "Sin actividad de este contacto",
+  "sync.contact_activity_hint": "La actividad aparecer\xE1 aqu\xED cuando comparta o sincronice cambios.",
+  "sync.no_more_alerts": "No hay m\xE1s alertas",
+  "sync.no_alerts": "No hay alertas",
+  "sync.alerts_hint": "Cuando haya actividad en tus proyectos, aparecer\xE1n aqu\xED.",
+  "sync.action_upload": "subi\xF3 archivos en",
+  "sync.action_delete": "elimin\xF3",
+  "sync.action_mkdir": "cre\xF3 carpeta en",
+  "sync.action_move": "movi\xF3",
+  "sync.action_download": "descarg\xF3 de",
+  "sync.action_sync_push_started": "empez\xF3 a enviar cambios en",
+  "sync.action_sync_push_received": "recibi\xF3 cambios en",
+  "sync.action_sync_push_failed": "no pudo enviar cambios en",
+  "sync.action_sync_pull_started": "empez\xF3 a actualizar",
+  "sync.action_sync_pull_received": "sirvi\xF3 cambios de",
+  "sync.action_sync_pull_failed": "no pudo actualizar",
+  "sync.action_sync_push_skipped": "omiti\xF3 un cambio excluido en",
+  "sync.action_auto_sync_applied": "aplic\xF3 autom\xE1ticamente (auto-sync) en",
+  "sync.action_changes_published": "public\xF3 nuevos cambios en",
+  "sync.action_sync_completed": "complet\xF3 la sincronizaci\xF3n de",
+  "sync.action_exclusion_created": "rechaz\xF3 definitivamente en",
+  "sync.action_exclusion_reverted": "reintegr\xF3 en",
+  "sync.action_permanent_refusal": "rechaz\xF3 definitivamente en revisi\xF3n",
+  "sync.action_accepted": "acept\xF3 un cambio en",
+  "sync.action_rejected": "rechaz\xF3 un cambio en",
+  "sync.action_membership_included": "incluy\xF3 a un miembro en",
+  "sync.action_membership_excluded": "no incluy\xF3 a un miembro en",
+  "projects.lock_until_sync": "Bloquear hasta sincronizar",
+  "projects.lock": "Bloquear",
+  "projects.unlocked_state": "Bloqueado",
+  "projects.locked_send_blocked": "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor",
+  "projects.send_server_blocked": "Env\xEDo a servidor bloqueado",
+  "projects.server_available_send": "Servidor disponible: clic para alojar este proyecto",
+  "projects.send_to_server": "Enviar a servidor",
+  "projects.send_to_server_title": "Enviar proyecto a un servidor",
+  "projects.send_changes": "Enviar cambios",
+  "common.send": "Enviar",
+  "projects.send_remove_server_title": "Enviar/Quitar del servidor",
+  "common.server": "Servidor",
+  "common.delete": "Eliminar",
+  "files.title": "Archivos",
+  "common.options": "Opciones",
+  "projects.exclusions": "Exclusiones",
+  "projects.trash": "Papelera",
+  "projects.rules": "Reglas",
+  "files.search_selection_placeholder": "Buscar en la selecci\xF3n",
+  "files.search_selection_aria": "Buscar entre los archivos seleccionados",
+  "common.edit": "Editar",
+  "files.drop_files_here": "Suelta los archivos",
+  "files.select_all": "Seleccionar todos",
+  "common.name": "Nombre",
+  "common.size": "Tama\xF1o",
+  "common.actions": "Acciones",
+  "projects.members": "Miembros",
+  "projects.invite_member": "Invitar miembro",
+  "projects.project_members_aria": "Miembros del proyecto",
+  "projects.changes": "Cambios",
+  "projects.transfer_ownership_title": "Transferir la propiedad a un colaborador",
+  "projects.crown": "Corona",
+  "projects.remote_connection_status_hint": "Estado de conexi\xF3n: ver bloques de conexi\xF3n del dashboard.",
+  "projects.update_receive": "Actualizar / Recibir",
+  "projects.review_with_owner_title": "Revisar cambios con el propietario en el sentenciador",
+  "projects.review": "Revisar",
+  "projects.copies": "Copias",
+  "projects.change_location": "Cambiar ubicaci\xF3n",
+  "projects.remove_connection": "Quitar conexi\xF3n",
+  "projects.remote_project_fallback": "Proyecto remoto #{{id}}",
+  "projects.revoked": "Revocado",
+  "projects.local_folder_value": "Carpeta local: {{path}}",
+  "nav.logout": "Cerrar sesi\xF3n",
+  "nav.account": "Cuenta",
+  "nav.view_my_profile": "Ver mi perfil",
+  "common.new": "Nuevo",
+  "network.status_current": "Estado de conexi\xF3n actual",
+  "projects.create_local_action": "Crear un proyecto local en este equipo",
+  "projects.new_menu_help": "Crea un proyecto local en este equipo o \xFAnete a uno remoto con un token de invitaci\xF3n.",
+  "projects.add_contact": "Contacto",
+  "projects.welcome": "Bienvenido",
+  "projects.welcome_name": "Bienvenido, {{name}}",
+  "projects.join_remote_action": "Unirse a un proyecto remoto con un token de invitaci\xF3n",
+  "server.register_with_link_action": "Registrar un servidor EspejoSync con un enlace compartido",
+  "projects.new_dropdown_hint": "+ Nuevo: crea un proyecto local en este equipo; proyecto remoto te une con un token de invitaci\xF3n.",
+  "server.project_to_share": "Proyecto a compartir",
+  "server.folder_in_project": "Carpeta dentro del proyecto",
+  "server.folder_in_project_hint": "Ruta dentro del proyecto (p. ej. / o /footage). Elige una sugerencia o escr\xEDbela: debe existir en el proyecto.",
+  "server.send_invitation": "Enviar invitaci\xF3n",
+  "sync.accept_shared_project_title": "Aceptar proyecto compartido",
+  "server.local_folder_required_label": "Carpeta local (obligatorio)",
+  "server.local_folder_required_hint": "Donde se guardar\xE1 la copia local del proyecto. La carpeta debe existir en este equipo.",
+  "server.accept_and_sync": "Aceptar y sincronizar",
+  "users.your_display_name": "Tu nombre visible",
+  "users.display_name": "Nombre visible",
+  "users.name_change_note_1": "Cambiar el nombre no lo cambia",
+  "users.name_change_note_2": "ni rompe ninguna conexi\xF3n.",
+  "users.create_user": "Crear usuario",
+  "users.user": "Usuario",
+  "users.password_label": "Contrase\xF1a",
+  "projects.create_project": "Crear proyecto",
+  "common.description": "Descripci\xF3n",
+  "projects.physical_location_required": "Ubicaci\xF3n f\xEDsica (obligatorio)",
+  "projects.folder_must_exist_hint": "La carpeta debe existir en este equipo. Escr\xEDbela o elige una sugerencia de la lista.",
+  "projects.join_project": "Unirse a proyecto",
+  "projects.invitation_token": "Token de invitaci\xF3n",
+  "projects.how_others_see_you": "C\xF3mo quieres que te vean los dem\xE1s miembros",
+  "projects.display_name_optional": "Nombre visible (opcional)",
+  "projects.display_name_optional_hint": "Este nombre ser\xE1 visible para los dem\xE1s miembros del proyecto. Si lo dejas vac\xEDo, se usar\xE1 tu nombre de usuario t\xE9cnico.",
+  "projects.join_local_folder_hint": "Donde se guardar\xE1 la copia local. La carpeta debe existir en este equipo. Solo se usa al unirte a un proyecto de otro servidor.",
+  "users.new_contact": "Nuevo contacto",
+  "users.new_contact_hint": "Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le env\xEDa una solicitud de contacto; el contacto queda verificado cuando la acepte.",
+  "common.add": "Agregar",
+  "server.add_server": "Agregar servidor",
+  "server.add_server_hint": "Pega el enlace que te comparti\xF3 el operador del servidor. Se comprobar\xE1 que el destino es un servidor EspejoSync y se a\xF1adir\xE1 a tus Conexiones.",
+  "server.server_link": "Enlace del servidor",
+  "server.share_server": "Compartir servidor",
+  "server.share_server_danger": "Compartir tu servidor con desconocidos es peligroso.",
+  "server.share_server_link_hint": "El enlace incluye la URL de este servidor y su token de identidad. Quien lo reciba podr\xE1 a\xF1adir este servidor a sus Conexiones.",
+  "server.share_server_role_hint": "Rol en el enlace: Servidor.",
+  "server.share_server_risk_ack": "Entiendo los riesgos y quiero compartir mi servidor.",
+  "users.share_contact_hint": "El enlace lleva tu DID, nombre visible, URL y direcci\xF3n tailcat. Quien lo reciba podr\xE1 a\xF1adirte como contacto desde \xAB+ Nuevo contacto\xBB sin servidor com\xFAn.",
+  "projects.invite_to_project": "Invitar a un proyecto",
+  "projects.invite_to_project_title": "Invitar a proyecto",
+  "projects.invite_token_hint": "Se generar\xE1 un token que el colaborador deber\xE1 pegar en su propia instancia de EspejoSync.",
+  "projects.existing_user_member_hint": "Este usuario ya existe en esta instancia: se a\xF1adir\xE1 como miembro directamente, sin token.",
+  "common.folder": "Carpeta",
+  "projects.invitation_created": "Invitaci\xF3n creada",
+  "projects.invitation_link": "Enlace de invitaci\xF3n",
+  "projects.scan_qr_hint": "Escanea este c\xF3digo para abrir el enlace en otro dispositivo",
+  "projects.revoke_intro": "Esta acci\xF3n eliminar\xE1 la membres\xEDa del proyecto. Selecciona que datos adicionales limpiar:",
+  "projects.revoke_clean_outgoing": "Limpiar cambios en parking enviados por el miembro (pendientes de revisi\xF3n)",
+  "projects.revoke_clean_incoming": "Limpiar cambios recibidos del miembro en parking (pendientes de decisi\xF3n)",
+  "projects.revoke_revoke_exclusions": "Revocar exclusiones creadas por este miembro (re-incluir contenido excluido)",
+  "projects.revoke_send_non_persistent": "Enviar archivos no persistentes antes de revocar (para revisi\xF3n del miembro)",
+  "projects.revoke_default_hint": "Por defecto solo se revoca la membres\xEDa (todas las opciones desmarcadas). La cuenta del usuario y el historial de actividad se conservan.",
+  "projects.mark_as_project_file": "Marcar como archivo de proyecto",
+  "projects.persistent_hint": "Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto.",
+  "projects.extension_rules_modal_title": "Reglas por extensi\xF3n",
+  "projects.persistent_rule_label": "Persistente (protecci\xF3n contra borrado + auto-sincronizaci\xF3n)",
+  "projects.project_file_label": "Archivo de proyecto",
+  "projects.auto_sync_always_persistent": "Auto-sincronizaci\xF3n: siempre activada para recursos persistentes",
+  "projects.exclusions_hint": "Contenido que el propietario ha rechazado de forma permanente. Las exclusiones aplican a rechazos desde hoy en adelante: ning\xFAn rechazo anterior se convirti\xF3 en exclusi\xF3n autom\xE1ticamente.",
+  "projects.project_exclusions": "Exclusiones del proyecto",
+  "projects.trash_hint": "Archivos que el propietario borr\xF3 de tu carpeta. Se conservan 7 d\xEDas y luego se eliminan definitivamente.",
+  "projects.project_trash": "Papelera del proyecto",
+  "projects.snapshots": "Instant\xE1neas",
+  "projects.snapshots_hint": "Puntos de restauraci\xF3n manuales del \xE1rbol completo; restaurar reemplaza el \xE1rbol actual y antes se guarda una copia de seguridad autom\xE1tica.",
+  "projects.create_snapshot": "Crear instant\xE1nea",
+  "projects.project_snapshots": "Instant\xE1neas del proyecto",
+  "projects.backups_hint": "Copias conservadas en tu espacio de trabajo y copias de seguridad del proyecto. Restaurar devuelve el archivo a tu carpeta.",
+  "projects.change_location_title": "Cambiar ubicaci\xF3n del proyecto",
+  "projects.current_location": "Ubicaci\xF3n actual:",
+  "projects.new_path_label": "Nueva ruta (p\xE9gala)",
+  "projects.new_path_hint": "Pega la ruta donde mover\xE1s la carpeta. No tiene que existir todav\xEDa: la crear\xE1s t\xFA a mano con la app cerrada.",
+  "auth.label": "Autenticaci\xF3n",
+  "network.label": "Red",
+  "files.bulk_delete_confirm_word": "ELIMINAR",
+  "projects.no_projects_yet": "Sin proyectos todav\xEDa",
+  "projects.no_projects_yet_hint": "Crea un proyecto local o \xFAnete a uno remoto con un token de invitaci\xF3n.",
+  "projects.new_project": "Nuevo proyecto",
+  "projects.unlock_project": "Desbloquear proyecto",
+  "projects.lock_project": "Bloquear proyecto",
+  "projects.unlock": "Desbloquear",
+  "projects.no_other_pcs": "No hay otros PCs detectados en la red.",
+  "projects.no_other_pcs_hint": "Aseg\xFArate de que los otros equipos est\xE9n encendidos y en la misma red local.",
+  "projects.path_not_exists_yet": "Todav\xEDa no existe: la crear\xE1s al mover la carpeta a mano.",
+  "common.create": "Crear",
+  "projects.create_token": "Crear token",
+  "files.edit_selected_files": "Editar archivos seleccionados",
+  "projects.incoming_changes": "Cambios entrantes",
+  "server.last_check": "\xDAltima comprobaci\xF3n:",
+  "server.auto_failures": "Fallos autom\xE1ticos:",
+  "network.disconnect_tunnel_lan": "Desconectar t\xFAnel (volver a LAN)",
+  "alerts.filtered": "Alertas filtradas",
+  "projects.your_role_in_project": "Tu rol en este proyecto",
+  "projects.incoming_needs_decision_hint": "Lo que te proponen y necesitan tu decisi\xF3n.",
+  "projects.changes_need_decision": "Cambios que necesitan tu decisi\xF3n",
+  "projects.invite_to_project_hint_suffix": ". Elige ahora el proyecto: la invitaci\xF3n apunta al proyecto que elijas, nunca a uno no compartido.",
+  "common.user": "Usuario",
+  "projects.no_files_yet": "todav\xEDa no tiene archivos",
+  "server.join_server_mode_continuing": "Destino en modo servidor. Continuando con la uni\xF3n al proyecto...",
+  "server.join_target_is_server": "Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto.",
+  "users.name_updated_custodian": "Nombre actualizado en el custodio",
+  "users.name_saved_locally": "Nombre guardado localmente",
+  "sync.pending_to_send_count": "cambio(s) pendiente(s) de enviar",
+  "projects.incoming_changes_count_suffix": "cambio(s) entrante(s)",
+  "projects.backup_copies_count_suffix": "copia(s) de seguridad",
+  "projects.trash_items_count_suffix": "elemento(s) en la papelera",
+  "users.accepted_chip": "\u2713 Aceptado",
+  "users.pending_chip": "\u25CB Pendiente",
+  "users.accepted_user_type": "Usuario aceptado",
+  "users.pending_request_type": "Solicitud pendiente",
+  "users.verified_accepted": "Verificado/Aceptado"
+};
+var EN = {
+  "app.loading": "Loading...",
+  "app.skip_to_content": "Skip to main content",
+  "nav.main": "Views",
+  "nav.dashboard": "Dashboard",
+  "nav.projects": "Projects",
+  "nav.connection": "Connection",
+  "nav.activity": "Activity",
+  "nav.view_dashboard": "View dashboard",
+  "nav.view_projects": "View projects",
+  "nav.view_connection": "View connection",
+  "nav.view_activity": "View activity",
+  "gate.loading": "Loading...",
+  "gate.first_setup": "Initial setup",
+  "gate.first_setup_intro": "This is the first time you are running EspejoSync. Set up the basics:",
+  "gate.setup_once": "This is only asked once",
+  "gate.master_password": "Master password",
+  "gate.master_password_hint": "Minimum 4 characters. It cannot be recovered.",
+  "gate.repeat_password": "Repeat password",
+  "gate.repeat_password_confirm": "Repeat the master password exactly as in the previous field.",
+  "gate.display_name": "Display name",
+  "gate.display_name_placeholder": "e.g. Joan, Carlos...",
+  "gate.display_name_hint": "This will appear as the owner of the projects you share. The login username is generated automatically.",
+  "gate.https_plain_warning": "You are on plain HTTP: anyone on your local network can read the traffic. Enable HTTPS in Settings.",
+  "gate.bcrypt_warning": "Your master password is stored on disk protected only with bcrypt, without encryption. Anyone with access to this machine can read it.",
+  "gate.enable_https": "Enable HTTPS (recommended)",
+  "gate.setup_and_enter": "Set up and enter",
+  "gate.system_access": "System access",
+  "gate.enter_master_password": "Enter the master password",
+  "gate.unlock": "Unlock",
+  "gate.passwords_mismatch": "Passwords do not match",
+  "gate.password_min": "Minimum 4 characters",
+  "gate.config_error": "Configuration error",
+  "gate.connection_error": "Connection error",
+  "gate.wrong_password": "Incorrect password",
+  "gate.cannot_contact": "Cannot contact the server",
+  "gate.footer_admin": "System administration",
+  "gate.title": "EspejoSync \u2014 Mirrors that look at each other | Access",
+  "settings.language": "Language",
+  "settings.language_hint": "Choose the interface language. It is saved on this device.",
+  "settings.language_es": "Espa\xF1ol",
+  "settings.language_en": "English",
+  "settings.language_saved": "Language saved",
+  "settings.language_save_error": "Could not save language",
+  "toast.success": "Success",
+  "toast.error": "Error",
+  "toast.warning": "Warning",
+  "toast.info": "Info",
+  "toast.close": "Close",
+  "api.redirect_rejected": "Request rejected: redirect not followed.",
+  "api.session_expired": "Session expired.",
+  "error.generic": "Something went wrong",
+  "error.invalid_request": "Invalid request",
+  "error.method_not_allowed": "Method not allowed",
+  "error.operator_only": "Only the operator can do this",
+  "error.forbidden": "You do not have permission",
+  "error.not_found": "Not found",
+  "error.failed_to_save": "Could not save",
+  "transfer.title": "Show transfer details",
+  "transfer.close": "Close alerts panel",
+  "transfer.pending_title": "Pending",
+  "transfer.pending_close": "Close pending panel",
+  "transfer.transfers": "Transfers",
+  "transfer.in_progress": "Transfer in progress",
+  "transfer.refresh": "Refresh",
+  "transfer.pending_hint": "Shipments waiting for delivery or confirmation. They update automatically.",
+  "transfer.clean_delivered": "Clear delivered",
+  "transfer.clean_delivered_title": "Remove delivered rows from the panel",
+  "app.brand_aria": "EspejoSync",
+  "common.copy": "Copy",
+  "common.copy_link": "Copy link",
+  "common.view": "View",
+  "app.loading_starting": "Starting EspejoSync...",
+  "nav.account_menu": "Account menu",
+  "nav.settings": "Settings",
+  "nav.alerts": "Alerts",
+  "nav.pending": "Pending",
+  "nav.new": "New",
+  "network.status_connecting": "Connecting...",
+  "network.status_details": "Network status \u2014 view details",
+  "transfer.show_details": "Show transfer details",
+  "alerts.close_panel": "Close alerts panel",
+  "alerts.filter_by_type": "Filter by type:",
+  "alerts.type_all": "All",
+  "alerts.type_invitation": "Invitations",
+  "alerts.type_sync": "Sync changes",
+  "alerts.type_conflict": "Conflicts",
+  "alerts.type_other": "Other",
+  "pending.close_panel": "Close pending panel",
+  "pending.refresh": "Refresh",
+  "error.project_not_found": "Project not found",
+  "error.user_not_found": "User not found",
+  "error.invalid_credentials": "Incorrect password",
+  "error.name_required": "Name required",
+  "error.forbidden_action": "You do not have permission",
+  "error.only_operator": "Only the operator can do this",
+  "settings.autosync_interval_saved": "Auto-sync interval: {{seconds}}s",
+  "settings.autosync_interval_save_error": "Could not save the auto-sync interval",
+  "settings.autostart_enabled": "Start with system enabled",
+  "settings.autostart_disabled": "Start with system disabled",
+  "settings.autostart_save_error": "Could not change start with system",
+  "settings.autostart_unavailable": "Automatic startup is not available on this device.",
+  "settings.autostart_enabled_hint": "EspejoSync will start when you sign in, minimized to the tray.",
+  "settings.autostart_disabled_hint": "Enable this so EspejoSync starts when you sign in, minimized to the tray.",
+  "settings.autostart_query_error": "Could not check automatic startup.",
+  "settings.sync_toast_pref_error": "Could not save the preference",
+  "settings.profile_identity_token_copied": "Identity token copied",
+  "settings.profile_identity_token_copy_error": "Could not copy the token",
+  "settings.profile_identity_token_unavailable": "Identity token not available",
+  "settings.reset_instance_confirm": "Reset instance: type RESET to confirm. Custodied copies will be deleted; connections are kept. A backup will be created at .espejosync/backup/pre-reset-<ts>.db.",
+  "settings.reset_instance_title": "Reset instance",
+  "settings.reset_instance_action": "Reset instance",
+  "settings.reset_instance_done": "Instance reset. Restart the app to apply.",
+  "settings.reset_instance_error": "Could not reset the instance. Check the connection and try again.",
+  "settings.extension_rules_saved": "Extension rules saved.",
+  "settings.extension_rules_invalid": "Invalid extension. Use a dot and up to 15 characters.",
+  "settings.extension_rules_load_error": "Could not load extension rules.",
+  "settings.extension_rules_save_error": "Could not save extension rules.",
+  "settings.extension_rule_remove": "Remove",
+  "settings.extension_rule_none": "No global rules",
+  "alerts.mark_read_error": "Could not mark alerts as read",
+  "alerts.marked_read": "Alerts marked as read",
+  "alerts.mark_read": "Mark as read",
+  "alerts.mark_read_title": "Marks visible alerts as read in this browser only",
+  "alerts.mark_read_aria": "Mark alerts as read in this browser",
+  "alerts.title": "Alerts",
+  "alerts.activity_of": "Activity for {{name}}",
+  "alerts.load_error": "Could not load alerts",
+  "alerts.load_error_hint": "Check the connection and try again.",
+  "alerts.locally_read": "{{count}} marked here",
+  "alerts.expired_in_custody": "{{count}} expired in custodian queue",
+  "server.change_saved_restart": "Change saved: restart to apply",
+  "server.mode_enable_error": "Could not enable server mode. Check the connection and try again.",
+  "server.link_invalid": "Paste a valid server link.",
+  "server.url_invalid": "The server URL is not valid: use http:// or https://.",
+  "server.unreachable": "Could not reach the indicated server. Check the URL, port, and that the server is running and reachable from this network.",
+  "server.not_server_mode": "The destination is not an EspejoSync server in server mode.",
+  "server.link_missing_identity": "The link does not include the server identity token. Ask for a new link.",
+  "server.add_confirm": 'Add server "{{name}}" ({{ip}}) to your contacts?\n\nDID: {{did}}',
+  "server.add_confirm_title": "Confirm add server",
+  "server.add_confirm_action": "Add",
+  "server.already_added": "Server already added: request resent to the server",
+  "server.added_deferred": "Server saved. No reachable address right now: the request will be sent when the server is accessible.",
+  "server.request_sent": "Request sent to the server: it will appear as a server when accepted.",
+  "server.connection_error": "Connection error: {{message}}",
+  "server.send_error": "Error loading contacts",
+  "server.no_custodian_connections": "No accepted custodian connections. Accept the connection before hosting a project.",
+  "server.send_title": "Send project to server",
+  "server.send_pick": "Select the destination server:",
+  "server.send_select_placeholder": "-- Select server --",
+  "server.send_action": "Send",
+  "server.select_server_warning": "Select a server",
+  "server.custodian_only": "You can only host on an accepted custodian connection.",
+  "server.send_confirm": 'Send project to "{{name}}"?',
+  "server.send_confirm_title": "Confirm send to server",
+  "server.sending": "Sending project to server...",
+  "server.send_failed": "Error sending: {{status}}",
+  "server.sent_waiting": "Project sent; the authority will decide whether to host it",
+  "server.removed": "Project removed from server",
+  "server.remove_error": "Could not remove the project from the server",
+  "server.remove_confirm": "Remove this project from the server? The server's data will be deleted.",
+  "server.remove_confirm_title": "Remove from server",
+  "server.remove_confirm_action": "Remove",
+  "server.link_copied": "Link copied",
+  "server.link_copy_error": "Could not copy the link",
+  "server.identity_read_error": "Could not read the server identity",
+  "share.invite_created": "Invitation created",
+  "share.invite_created_msg": "Your contact is not awake, but they will be able to access your project when they wake up using this link.",
+  "share.invite_qr_alt": "QR code for the invitation link",
+  "app.js_error": "JS error: {{message}}",
+  "common.retry": "Retry",
+  "common.save": "Save",
+  "common.cancel": "Cancel",
+  "common.close": "Close",
+  "dashboard.welcome": "Welcome",
+  "dashboard.projects": "Projects",
+  "dashboard.connections": "Connections",
+  "dashboard.connect": "Connect",
+  "dashboard.share_server": "Share server",
+  "dashboard.your_projects": "Your projects",
+  "dashboard.your_connections_peers": "Your connections and PCs on the network",
+  "dashboard.server_projects": "Server projects",
+  "dashboard.server_connections": "Server connections",
+  "dashboard.loading_server_status": "Loading server status...",
+  "dashboard.server_status_error": "Could not load server status.",
+  "dashboard.status": "Status",
+  "dashboard.integrity": "Integrity",
+  "dashboard.pending_requests": "Pending requests",
+  "dashboard.effective_rules": "Effective rules",
+  "dashboard.data_folder": "Data folder",
+  "dashboard.select_folder": "Select folder",
+  "dashboard.usage_placeholder": "Usage: \u2014 of \u2014",
+  "dashboard.save_data_folder": "Save data folder",
+  "dashboard.no_accepted_connections": "No accepted connections yet",
+  "dashboard.silence_sync_toasts": "Silence sync toasts",
+  "activity.title": "Activity",
+  "activity.alerts_hint": 'Recent alerts and updates are in the "Alerts" panel in the top bar.',
+  "connection.title": "Connection",
+  "connection.general": "General",
+  "connection.my_identity": "My identity",
+  "connection.display_name_label": "Display name:",
+  "connection.change_name": "Change name",
+  "connection.identity_token_label": "Identity token:",
+  "connection.identity_token_label_aria": "Identity token",
+  "connection.copy_contact_link": "Copy my contact link",
+  "connection.contact_link_title": "My contact link",
+  "connection.contact_link_optin": "I want to generate and share my personal contact link.",
+  "connection.contact_link_label": "Contact link",
+  "connection.contact_link_generate": "Generate link",
+  "connection.display_name_hint": "The display name is what other users of your projects see. You can change it anytime.",
+  "connection.identity_token_hint": "The identity token identifies this device. Changing the name does NOT change the token or break existing connections.",
+  "connection.storage_path": "Storage / Path",
+  "connection.storage_path_hint": `Each project's path is managed from its own view (project "Change location" menu). That change only points the project to another path; it does not move any files.`,
+  "connection.alerts_notifications": "Alerts / Notifications",
+  "connection.alerts_filter_label": "Filter by type in the alerts panel",
+  "connection.alerts_filter_all": "All",
+  "connection.alerts_filter_invitation": "Invitations",
+  "connection.alerts_filter_sync": "Sync changes",
+  "connection.alerts_filter_conflict": "Conflicts",
+  "connection.alerts_filter_connection": "Connection",
+  "connection.alerts_filter_other": "Other",
+  "connection.view_alerts_panel": "View alerts panel",
+  "connection.alerts_filter_hint": "The filter only changes what is shown in the alerts panel. The global unread counter in the top bar does not change.",
+  "connection.network_firewall": "Network / Firewall",
+  "connection.ready_to_collaborate": "Ready to collaborate",
+  "connection.tls_active": "TLS active",
+  "connection.ca_installed": "CA certificate installed",
+  "connection.firewall_rules": "Firewall rules",
+  "connection.invite_link": "Invitation link",
+  "connection.lan_ip_visible": "Local IP visible",
+  "connection.server_active": "Server active",
+  "connection.ip": "IP",
+  "connection.url": "URL",
+  "connection.invite_host_optional": "Invitation host (optional, Tailscale)",
+  "connection.invite_host_placeholder": "machine.tailnet.ts.net  or  100.64.x.x",
+  "connection.security": "Security",
+  "connection.tls": "TLS:",
+  "connection.firewall": "Firewall:",
+  "connection.profile": "Profile:",
+  "connection.system_firewall_rules": "System firewall rules",
+  "connection.add_firewall_rule": "Add Firewall Rule",
+  "connection.firewall_rules_hint": "If you selected Private network on startup, nothing else is needed. Otherwise, add the rule here.",
+  "connection.autostart": "Start with system",
+  "connection.autostart_hint": "Enable this so EspejoSync starts when you sign in, minimized to the tray.",
+  "connection.autosync_interval": "Server auto-sync interval",
+  "connection.autosync_interval_hint": "Every N seconds the server checks for pending changes for collaborator and owner.",
+  "connection.autosync_interval_detail": "Lower value = faster sync, higher CPU use. Higher value = lower CPU use, but changes take longer to arrive.",
+  "connection.tailcat_tunnel": "Tailcat tunnel (embedded)",
+  "connection.inactive": "Inactive",
+  "connection.tailcat_address_placeholder": "Tailcat address",
+  "connection.start": "Start",
+  "connection.my_contacts": "My contacts",
+  "connection.refresh_list": "Refresh list",
+  "connection.contacts_hint": "Contacts are created automatically when accepting invitations or joining projects. To invite, view projects, change the name, or view their activity, use the contact card in the Connections column on the Dashboard.",
+  "connection.role": "Role",
+  "connection.enable_server_mode": "Enable server mode",
+  "connection.server_mode_hint": "This node stores, serves, and parks; the authority decides. Requires restart.",
+  "connection.reset_instance": "Reset instance",
+  "connection.reset_instance_hint": "Custodied copies will be deleted; connections are kept. Requires restart.",
+  "connection.security_gate": "Security / Gate",
+  "connection.tls_https": "TLS / HTTPS",
+  "connection.https_hint": "HTTPS with a self-signed certificate for secure connections.",
+  "connection.regenerate_cert": "Regenerate cert",
+  "connection.download_ca": "Download CA",
+  "connection.enable_https": "Enable HTTPS",
+  "connection.disable_https": "Disable HTTPS",
+  "connection.restart_pending": "Restart pending",
+  "connection.cert_pem": "Certificate (PEM)",
+  "connection.key_pem": "Private key (PEM)",
+  "connection.save_custom_certs": "Save custom certificates",
+  "connection.gate_hint": "The gate (master password) is managed from the lock screen at /gate.",
+  "connection.about": "About",
+  "connection.version": "Version:",
+  "connection.build": "Build:",
+  "connection.commit": "Commit:",
+  "connection.about_docs_hint": "Documentation and update links will be added together with the update engine (future phase).",
+  // projects / transfer / sync (24.17-03)
+  "transfer.push_confirm": "Send your local changes to the owner for review?",
+  "transfer.push_parked": "{{count}} changes: {{state}}",
+  "transfer.send_error": "Error sending: {{message}}",
+  "transfer.update_error": "Error updating: {{message}}",
+  "transfer.could_not_complete": "The transfer could not be completed.",
+  "transfer.project_updated": "Project updated",
+  "transfer.pending_collab_changes": "You have {{count}} pending collaborator change(s) to review",
+  "transfer.restore_backup_confirm": "Restore this copy over the current file?",
+  "transfer.backup_restored": "Copy restored",
+  "transfer.restore_error": "Error restoring: {{message}}",
+  "transfer.resend_copy_confirm": 'Resend this copy as a new change? "{{path}}" will be restored in your workspace. Your preserved version is not deleted.',
+  "transfer.download_error": "Error downloading: {{message}}",
+  "transfer.cancel_send_error": "Could not cancel the send",
+  "transfer.send_cancelled": "Send cancelled",
+  "transfer.cancel_connection_error": "Connection error while cancelling",
+  "transfer.delete_backup_confirm": "Delete this backup copy?",
+  "transfer.backup_deleted": "Copy deleted",
+  "transfer.delete_error": "Error deleting: {{message}}",
+  "transfer.not_found": "Transfer not found",
+  "transfer.interrupted": "Transfer interrupted",
+  "transfer.interrupt_failed": "Could not interrupt the transfer; the server is still running it.",
+  "transfer.sync_failed": "The sync could not be completed: {{cause}}",
+  "transfer.direction_upload": "Upload",
+  "transfer.direction_download": "Download",
+  "transfer.direction_progress": "Progress",
+  "transfer.no_direction": "no direction",
+  "transfer.status.subiendo": "uploading",
+  "transfer.status.bajando": "downloading",
+  "transfer.status.reintentando": "retrying",
+  "transfer.status.completado": "completed",
+  "transfer.status.fallido": "failed",
+  "transfer.row_title": "Transfer {{id}} \xB7 session {{session}}",
+  "transfer.progress_aria": "{{direction}} of {{name}}",
+  "transfer.retry": "Retry",
+  "transfer.retry_aria": "Retry transfer of {{name}}",
+  "transfer.retry_unknown_direction": "Cannot retry because the direction is unknown.",
+  "transfer.retry_title": "Retry this transfer",
+  "transfer.interrupt": "Interrupt",
+  "transfer.interrupt_aria": "Interrupt transfer of {{name}}",
+  "transfer.interrupt_title": "Interrupt this transfer",
+  "transfer.interrupt_unavailable": "This transfer cannot be interrupted from here.",
+  "transfer.clear": "Remove",
+  "transfer.clear_aria": "Remove completed transfer of {{name}}",
+  "transfer.clear_title": "Remove the row and clear its state; does not delete files.",
+  "transfer.retry_blocked_uploading": "Cannot retry while the transfer is uploading.",
+  "transfer.retry_blocked_downloading": "Cannot retry while the transfer is downloading.",
+  "transfer.retry_blocked_retrying": "The transfer is already retrying; wait for it to finish.",
+  "transfer.empty": "No transfers in progress or pending.",
+  "transfer.empty_hint": "Uploads and downloads will appear here when you sync a project.",
+  "error.connection": "Connection error",
+  "error.connection_detail": "Connection error: {{message}}",
+  "projects.load_error": "Error loading project",
+  "projects.remote_not_found": "Remote project not found",
+  "projects.remote_load_error": "Error loading remote project",
+  "projects.open_review_error": "Error opening review",
+  "projects.owner_only_transfer": "Only the owner can transfer the crown",
+  "projects.protected_by": "Protected by {{user}} since {{date}}",
+  "projects.already_contact": "Already a contact: {{name}}",
+  "projects.connection_error": "Connection error",
+  "projects.open_folder_error": "Could not open the folder",
+  "projects.folder_opened": "Folder opened in file explorer",
+  "projects.path_copied": "Path copied to clipboard: {{path}}",
+  "projects.path_ready": "Path ready to copy",
+  "projects.project_folder_opened": "Project folder opened",
+  "projects.verifying_slow": "Taking a while; checking.",
+  "projects.created_slow": "Project created; it took longer than expected",
+  "projects.confirm_create_failed": "Could not confirm; check whether it was created",
+  "projects.name_required": "Project name is required",
+  "projects.location_required": "The physical location is required. Specify the local folder where the project files will live.",
+  "projects.create_error": "Error creating project: {{message}}",
+  "projects.unlocked": "Project unlocked",
+  "projects.locked": "Project locked until sync",
+  "projects.unlock_error": "Error unlocking",
+  "projects.lock_error": "Error locking",
+  "projects.force_sync_started": "Send started: the collaborator will receive the changes on their next sync",
+  "projects.send_error": "Error sending",
+  "projects.server_delete_failed_local_kept": "Could not remove the project from the server; the local project is kept",
+  "projects.deleted_hosted": "Project deleted; server deletion requested",
+  "projects.deleted": "Project deleted",
+  "projects.delete_error": "Error deleting project",
+  "projects.leave_error": "Error leaving the project",
+  "projects.leave_error_generic": "Error leaving project",
+  "projects.schedule_send_error": "Error sending",
+  "projects.schedule_send_ok": "Send scheduled: non-persistent changes will reach {{name}} for review",
+  "projects.schedule_send_partial": "Partial send: {{ok}} scheduled, {{failed}} failed ({{reasons}})",
+  "projects.schedule_send_failed": "Could not schedule: {{reasons}}",
+  "projects.invite_delete_error": "Could not delete the invitation",
+  "projects.invite_deleted": "Invitation deleted",
+  "projects.invite_link_copied": "Invitation link copied",
+  "projects.invite_link_copy_error": "Could not copy the link",
+  "projects.members_load_error": "Error loading members",
+  "projects.member_revoke_error": "Error revoking member",
+  "projects.member_revoked": "Access revoked for {{name}}",
+  "projects.exclusions_load_error": "Error loading exclusions",
+  "projects.exclusion_revert_error": "Error reverting the exclusion",
+  "projects.exclusion_reincluded": "Content re-included",
+  "projects.trash_load_error": "Error loading trash",
+  "projects.trash_restore_error": "Error restoring the file",
+  "projects.trash_restored": "Restored to {{path}}",
+  "projects.trash_delete_error": "Error deleting the file",
+  "projects.trash_deleted": "File permanently deleted",
+  "projects.snapshots_load_error": "Error loading snapshots",
+  "projects.snapshot_create_error": "Error creating snapshot",
+  "projects.snapshot_created": "Snapshot created",
+  "projects.snapshot_created_named": "Snapshot created: {{name}}",
+  "projects.snapshot_restore_error": "Error restoring snapshot",
+  "projects.snapshot_restored": "Snapshot restored",
+  "projects.snapshot_restored_named": "Snapshot restored (backup: {{name}})",
+  "projects.snapshot_delete_error": "Error deleting snapshot",
+  "projects.snapshot_deleted": "Snapshot deleted",
+  "projects.contact_not_found": "Contact not found",
+  "projects.pick_project_to_invite": "Choose a project to invite this person",
+  "projects.server_contact_info": "This contact is already a collaborator hosted on the server",
+  "projects.select_project_to_invite": "Select a project to invite",
+  "projects.no_network_address": "There is no network address for this contact; the invitation cannot be sent.",
+  "projects.invite_prepared": "Invitation prepared: your contact will see it when they wake up.",
+  "projects.invite_delivered": "Invitation delivered to the collaborator; they will see it in Pending when they wake up.",
+  "projects.invite_create_error": "Error inviting: {{message}}",
+  "projects.syncing_owner": "Syncing with the owner.",
+  "projects.role_own_badge": "own",
+  "projects.role_remote_badge": "remote",
+  "projects.no_activity": "No activity",
+  "projects.force_send": "Force send",
+  "projects.review_changes_n": "Review {{count}} change{{plural}}",
+  "projects.no_pending_changes_short": "No pending changes",
+  "projects.pending_changes_count": "Pending changes: {{count}}",
+  "projects.sync_now": "Sync now",
+  "projects.revoked_label": "Revoked",
+  "projects.no_name_label": "no name",
+  "projects.receive_changes": "Receive changes",
+  "projects.backups": "Backups",
+  "projects.remove_remote_project": "Remove remote project",
+  "projects.review_incoming_n": "Review {{count}} incoming change{{plural}}",
+  "projects.no_incoming_changes": "No incoming changes",
+  "projects.incoming_changes_count": "Incoming changes: {{count}}",
+  "projects.in_network": "On network",
+  "projects.in_contacts": "In contacts ?",
+  "projects.people_group": "People",
+  "projects.request_sent_waiting": "Request:",
+  "projects.request_sent_waiting_detail": "sent ? waiting for the contact to accept it",
+  "projects.view_contact_activity": "View this contact activity",
+  "projects.edit_name": "Edit name",
+  "projects.more_info": "More info",
+  "projects.only_owner_transfer_crown": "Only the owner can transfer the crown",
+  "projects.already_contact_name": "Already a contact: {{name}}",
+  "projects.project_blocked_owner_banner": "Project locked by the owner",
+  "projects.must_sync_to_continue": "you must sync to continue.",
+  "projects.locked_collab_tooltip": "Collaborators cannot send changes until you sync",
+  "projects.locked_badge_text": "Locked",
+  "projects.contact_fallback": "contact",
+  "projects.open_folder": "Open folder",
+  "projects.no_location_assigned": "No location assigned",
+  "projects.sync_error": "Error syncing: {{message}}",
+  "projects.persistent_load_error": "Error loading protected resources",
+  "projects.persistent_mark_error": "Error marking as protected",
+  "projects.persistent_unmark_error": "Error removing protection",
+  "projects.persistent_unmark_error_toast": "Error removing protection",
+  "projects.not_yet_exists": "It doesn't exist yet: it will be created when you move the folder manually.",
+  "projects.empty_title": "No projects yet",
+  "projects.empty_hint": "Create a local project or join a remote one with an invitation token.",
+  "projects.unlock_title": "Unlock project",
+  "projects.lock_title": "Lock project",
+  "projects.no_peers": "No other PCs detected on the network.",
+  "projects.no_peers_hint": "Make sure the other devices are on and on the same local network.",
+  "projects.locked_badge": "\u{1F512} Locked",
+  "projects.lock_badge": "\u{1F512} Lock",
+  "projects.on_server": "On server",
+  "projects.on_server_title": "Project on server: click to move to local",
+  "projects.server_available_title": "Server available: click to host this project",
+  "projects.force_send_title": "Force send (available even when the project is locked)",
+  "projects.force_sync_confirm": "Send changes to the collaborator? They will receive them on their next sync.",
+  "projects.delete_confirm": 'Delete project "{{name}}"? This action cannot be undone.',
+  "projects.no_members": "No members",
+  "projects.leave_confirm": "Leave this project? You will lose access to its files.",
+  "projects.send_changes_confirm": "Send this project's non-persistent changes to {{name}} for review?",
+  "projects.send_changes_title": "Send changes",
+  "projects.invite_delete_confirm": "This action will remove the invitation from the list. If someone already had it, the link will stop working.",
+  "projects.are_you_sure": "Are you sure?",
+  "projects.delete_invite_action": "Delete invitation",
+  "projects.no_exclusions": "No active exclusions.",
+  "projects.reinclude_confirm": "Re-include this content? It will go through review again on the next push.",
+  "projects.trash_empty": "Trash is empty.",
+  "projects.trash_purge_confirm": "Delete this file permanently? This cannot be undone.",
+  "projects.snapshots_empty": "No snapshots yet.",
+  "projects.snapshot_create_confirm": "Creating a snapshot copies the whole project tree and may take a while for large projects. Continue?",
+  "projects.snapshot_restore_confirm": "Restoring this snapshot replaces the current tree; an automatic backup is saved first. Continue?",
+  "projects.snapshot_delete_confirm": "Delete this snapshot? This cannot be undone.",
+  "projects.invite_project_title": "Invite to Project",
+  "projects.pick_project_placeholder": "Choose a project\u2026",
+  "projects.project_fallback": "Project {{id}}",
+  "projects.ping_one": "New changes from owner \u2014 1 pending file",
+  "projects.ping_many": "New changes from owner \u2014 {{count}} pending files",
+  "projects.no_protected_resources": 'No protected resources. Select a folder and use the "Rules" button to mark it.',
+  "projects.project_file_kind": "Project file",
+  "projects.persistent_load_hint": "It may be a temporary connection problem.",
+  "projects.mark_persistent_confirm": "Mark {{path}} as {{kind}}? The content will reach the collaborator automatically, without per-file review.",
+  "projects.unmark_persistent_confirm": "Remove protection from {{path}}?",
+  "projects.send_server_blocked_aria": "Send to server blocked",
+  "projects.send_to_server_aria": "Send to server",
+  "sync.conflict_title": "Conflict detected",
+  "sync.conflict_resolve": "Resolve",
+  "sync.conflict_diff": "Diff",
+  "sync.conflict_keep_both": "Keep both",
+  "sync.conflict_overwrite": "Overwrite",
+  "sync.conflict_loading_diff": "Loading diff...",
+  "sync.conflict_diff_error": "Error loading diff",
+  "sync.conflict_diff_no_content": "The server returned no content to compare.",
+  "sync.conflict_diff_unknown": "Unrecognized comparison format.",
+  "sync.conflict_diff_unexpected": "Unexpected error.",
+  "sync.conflict_diff_load_failed": "Could not load the diff",
+  "sync.conflict_resolved": "Conflict resolved",
+  "sync.conflict_error_prefix": "Error: {{message}}",
+  "sync.owner_conflict_title": "Conflict with an incoming change",
+  "sync.owner_merge_manual": "Manual merge",
+  "sync.owner_merge_label": "Merge result (paste and edit it here):",
+  "sync.owner_merge_hint": "A backup of your current version will be saved before writing.",
+  "sync.owner_keep_mine": "Keep mine",
+  "sync.owner_accept_theirs": "Accept collaborator's version",
+  "sync.owner_save_merge": "Save manual merge",
+  "sync.processing": "Processing...",
+  "sync.accept_all": "Accept",
+  "sync.reject_all": "Reject",
+  "sync.accept_all_note_accept": " Conflicting changes will keep your local version (backup copy).",
+  "sync.accept_all_note_reject": " Incoming conflicting files will not be downloaded.",
+  "sync.change_accepted": "Change accepted",
+  "sync.change_accepted_pending": "Change accepted (pending in tree)",
+  "sync.change_rejected": "Change rejected",
+  "sync.download_done": "Download completed",
+  "sync.download_pending": "Download received (pending confirmation)",
+  "sync.relocate_paste_path": "Paste the new path where you will move the folder",
+  "sync.relocate_saved_closing": "Location saved. Closing the app so you can move the folder\u2026",
+  "sync.remote_removed_quarantined": "Project removed. The folder was moved aside to: {{path}}",
+  "sync.remote_removed": "Project removed and internal state deleted",
+  "sync.remote_remove_error": "Error removing remote project",
+  "sync.accepting_invite_server": "Accepting invitation in the server data folder...",
+  "sync.accepting_contact": "Accepting contact request...",
+  "sync.project_added": "Project added",
+  "sync.contact_accepted": "Request accepted",
+  "sync.contact_rejected": "Request rejected",
+  "sync.server_only_action": "Error: this action is only available in server mode",
+  "sync.accept_shared_title": "Accept shared project",
+  "sync.reject_invite_confirm": "Reject this invitation?",
+  "sync.local_folder_required": "You must specify a local folder",
+  "sync.request_sent_label": "Request sent",
+  "sync.new_invite_label": "New invitation",
+  "sync.contact_request_accepted": "Your contact accepted the request: they are now verified",
+  "sync.contact_request_rejected": "Your contact rejected the request",
+  "sync.resolve_membership_error": "Error resolving membership",
+  "sync.resolve_membership_failed": "Could not resolve membership",
+  "sync.member_included": "Member included; the change is still pending",
+  "sync.member_excluded": "Member not included; change rejected",
+  "changes.preview_open_error": "Could not open the file",
+  "changes.preview_load_error": "Could not load the preview",
+  "changes.unconfirmed_state": "Pending authority decision",
+  "changes.save_copy_all": "Save copy of all",
+  "changes.save_copy": "Save copy",
+  "changes.open": "Open",
+  "changes.open_external_title": "Open with system application",
+  "changes.invalid_open": "Invalid change to open",
+  "changes.opened_external": "File opened with system application",
+  "changes.preview_unavailable": "Preview not available",
+  "changes.preview_unavailable_body": "This file cannot be previewed inside the application. You can open it with the system application.",
+  "changes.invalid_preview": "Invalid change to preview",
+  "changes.preview_title": "File preview",
+  "changes.preview_aria": "File preview {{name}}",
+  "changes.preview_change_title": "Change preview",
+  "changes.panel_unavailable": "Error: Changes panel not available",
+  "changes.transfer_crown_title": "Transfer crown",
+  "changes.transfer_crown_confirm": "Transfer the crown to {{name}}?",
+  "changes.transfer_crown_body": "YOU WILL LOSE TOTAL CONTROL of the project. Confirm?",
+  "changes.transfer_crown_yes": "Yes, transfer",
+  "changes.row_not_in_matrix": "Row {{n}} is no longer in the matrix; reload changes",
+  "changes.kind_deletion": "Deletion",
+  "changes.kind_modification": "Modification",
+  "changes.desc_default": "The change is applied to the project; the other side receives it on their next sync.",
+  "changes.desc_modification": "The existing version is replaced by the incoming one.",
+  "changes.desc_revert": "Returns to the version before this change.",
+  "changes.desc_force_accept": "The change is applied without waiting for the next sync.",
+  "changes.owner_context_collaborator": "As a collaborator, the owner will decide on this change; your action is recorded and their decision is final.",
+  "changes.owner_context_owner": "As owner you decide on the review queue: the action is applied and the collaborator receives it on sync.",
+  "changes.no_active_project": "No active project",
+  "changes.no_change_row_pending": "No changes: the row is still pending",
+  "changes.unsupported_action": "Unsupported action: {{action}}",
+  "changes.queue_empty": "Empty queue: no pending changes",
+  "changes.invalid_transfer_target": "Invalid collaborator for crown transfer",
+  "changes.preview_load_http_error": "Could not load the preview (HTTP {{status}})",
+  "changes.preview_read_error": "Could not read the preview",
+  "changes.load_matrix_error": "Error loading decision matrix",
+  "changes.run_action_error": "Error running action",
+  "changes.transfer_crown_error": "Error transferring crown",
+  "changes.filter_all": "All",
+  "changes.filter_conflicts": "Conflicts",
+  "changes.filter_pending": "Pending",
+  "changes.filter_history": "History",
+  "changes.filter_crown": "Crown",
+  "changes.no_pending": "No pending changes",
+  "changes.no_filter_match": "No changes for this filter.",
+  "changes.no_changes": "No changes",
+  "changes.no_pending_project": "No pending changes in this project",
+  "changes.empty_hint_owner": "When there are changes from your collaborators, they will appear here.",
+  "changes.only_read_hint": "Read-only view: changes you sent will appear here so you can see their status.",
+  "changes.select_all": "Select all",
+  "changes.selected_count": "{{count}} selected",
+  "changes.bulk_hint_owner": "To apply: decide per row, or select several and use the buttons below.",
+  "changes.clear_selection": "Clear",
+  "changes.role_owner": "Owner",
+  "changes.role_collaborator": "Collaborator",
+  "changes.role_you_owner": "You (Current owner)",
+  "changes.choose_collaborator": "Choose collaborator...",
+  "changes.select_new_owner": "Select new owner",
+  "changes.transfer_ownership_row_title": "Transfer project ownership",
+  "changes.offered": "Offered",
+  "changes.transfer_btn": "Transfer",
+  "changes.col_file": "File",
+  "changes.col_you": "You",
+  "changes.col_state": "State",
+  "changes.col_actions": "Actions",
+  "changes.decision_registered": "Change recorded: {{state}}",
+  "changes.decision_registered_custodian": "Change recorded by custodian",
+  "changes.crown_transferred": "Crown transferred to {{name}}",
+  "common.saving": "Saving\u2026",
+  "projects.extension_rules_hint": "Persistent and Project sync automatically; Exclude keeps the file out of review.",
+  "projects.extension_rules_title": "Extension rules (application)",
+  "projects.no_extension_rules": "No extension rules yet.",
+  "projects.rule_exclude": "Exclude",
+  "projects.rule_global": "General",
+  "projects.rule_persistent": "Persistent",
+  "projects.rule_project": "Project",
+  "projects.rule_remove": "Remove rule",
+  "projects.rule_save_error": "Could not save the rule. Try again.",
+  "projects.rules_reset": "Reset rules",
+  "projects.rules_reset_error": "Could not reset the rules. Try again.",
+  "projects.rules_resetting": "Resetting\u2026",
+  "transfer.project_fallback": "Project {{id}}",
+  "transfer.source_bridge": "bridge",
+  "transfer.source_download": "download",
+  "transfer.source_inbox": "inbox",
+  "transfer.source_server": "server",
+  "transfer.source_sync": "sync",
+  "transfer.source_upload": "upload",
+  // join (24.17-04)
+  "join.title": "EspejoSync \u2014 Mirrors that look at each other | Join Project",
+  "join.subtitle": "Join Project",
+  "join.token_detected_info": "An invitation token was detected in the URL.",
+  "join.token_detected_label": "Detected token",
+  "join.how_to_title": "To join the project:",
+  "join.step_open": "Open your own EspejoSync instance",
+  "join.step_go": "Go to My Projects > Join Project",
+  "join.step_paste": "Paste this token",
+  "join.copy_token": "Copy token",
+  "join.copy_feedback_copied": 'Token copied. Open your EspejoSync instance and paste it in "Join Project".',
+  "join.copy_feedback_manual": "Could not copy automatically. Select the token and copy it manually.",
+  "join.no_token_intro": "No invitation token was detected in the URL.",
+  "join.no_token_help": "To join a project, ask the owner for the invitation token and paste it in your EspejoSync instance at",
+  "join.no_token_target": "My Projects > Join Project",
+  // network (24.17-04)
+  "network.status_lan_ok": "Connected (LAN)",
+  "network.status_lan_no_ip": "LAN only (no IP)",
+  "network.status_tailcat_ok": "Connected (Tailcat)",
+  "network.status_tailcat_reconnecting": "Tailcat: Reconnecting...",
+  "network.status_relay_ok": "Connected (Relay)",
+  "network.status_relay_no_connection": "Relay: No connection",
+  "network.status_unknown": "Unknown",
+  "network.warn_plain_http": "You are on plain HTTP: anyone on your local network can read the traffic. Enable HTTPS in Settings.",
+  "network.warn_tunnel_cleartext": "Tunnel active without HTTPS: your credentials travel in cleartext to the relay. Enable HTTPS.",
+  "network.warn_derp_limited": "Limited Tailcat connection (rate-limited DERP): speed may be low. Use it to collaborate, not for heavy video.",
+  "network.share_state_pending": "Pending",
+  "network.share_state_accepted": "Accepted",
+  "network.share_state_rejected": "Rejected",
+  "network.share_state_sent": "Request sent",
+  "network.share_unknown_origin": "unknown origin",
+  "network.contact_request": "Contact request",
+  "network.accept_request": "Accept request",
+  "network.reject_request": "Reject request",
+  "network.share_from": "From:",
+  "network.project_fallback": "Project",
+  "network.accept_invite": "Accept invitation",
+  "network.reject_invite": "Reject invitation",
+  "network.server_active": "Server active",
+  "network.invite_host_manual": 'Set manually: collaborators use "{{host}}".',
+  "network.invite_host_auto": 'Automatic: currently "{{host}}". If you use Tailscale and need a fixed URL, enter the tailnet hostname here (e.g. machine.tailnet.ts.net).',
+  "network.invite_host_lan_only": "Only applies in LAN mode (no active internet tunnel).",
+  "network.active": "Active",
+  "network.tailcat_stopped_same_address": "Stopped (same address)",
+  "network.inactive": "Inactive",
+  "network.stop": "Stop",
+  "network.start": "Start",
+  "network.error_prefix": "Error: {{message}}",
+  "network.tailcat_active_hint": "Tailcat active: the route is chosen automatically from the signed invitation.",
+  "network.tailcat_create_hint": "Create an embedded Tailcat tunnel (no account, no installation) to enable collaboration from the Internet.",
+  "network.error": "Network error",
+  "network.healthy": "Healthy",
+  "network.unhealthy": "Issues detected",
+  "network.status_updated": "Status updated",
+  "network.tunnel_disconnected_lan_fallback": "Tunnel disconnected: LAN route is now used. To go back to Internet, start the tunnel from Connection.",
+  "network.tunnel_disconnect_error": "Error disconnecting the tunnel",
+  "network.regenerate_tls_confirm": "Regenerate the self-signed TLS certificate? This will invalidate the current certificate.",
+  "network.regenerating": "Regenerating...",
+  "network.tls_regenerated": "TLS certificate regenerated",
+  "network.unknown_error": "unknown",
+  "network.ca_unavailable_tls_disabled": "CA not available (TLS disabled)",
+  "network.ca_download_failed": "Could not download CA",
+  "network.ca_downloaded": "CA downloaded as ca.pem",
+  "network.ca_download_error": "Error downloading CA: {{message}}",
+  "network.cert_key_required": "Certificate and key are required",
+  "network.cert_pem_format_error": "The certificate must start with -----BEGIN CERTIFICATE-----",
+  "network.key_pem_format_error": "The private key must start with -----BEGIN PRIVATE KEY----- or -----BEGIN RSA PRIVATE KEY-----",
+  "network.saving": "Saving...",
+  "network.custom_certs_saved_restart": "Custom certificates saved. Restart the server to apply.",
+  "network.could_not_save": "Could not save",
+  "network.rules_ok": "Rules OK",
+  "network.rules_missing": "No rules",
+  "network.profile_private_ok": "Private (OK)",
+  "network.profile_public_warning": "Public (may block)",
+  "network.profile_domain": "Domain",
+  "network.unknown": "Unknown",
+  "network.admin_ok": "Admin (OK)",
+  "network.not_admin": "Not admin",
+  "network.discovery_active": "Active (multicast + broadcast + HTTP)",
+  "network.firewall_hint_add_rule": 'Click "Add Firewall Rule" to allow incoming connections.',
+  "network.firewall_hint_no_admin_intro": "You do not have admin permissions. Options:",
+  "network.firewall_hint_no_admin_option1": '1. Close the program, right-click > "Run as administrator" and press the button.',
+  "network.firewall_hint_no_admin_option2": "2. Or manually in cmd as admin: ",
+  "network.firewall_hint_configured": 'Firewall configured correctly. If the collaborator cannot connect, check that both are on the same network and that the network is "Private".',
+  "network.readiness.tls_active": "TLS active",
+  "network.readiness.ca_installed": "CA certificate installed",
+  "network.readiness.firewall_rules_exist": "Firewall rules",
+  "network.readiness.invite_url_ok": "Invitation link",
+  "network.readiness.lan_ip": "Local IP visible",
+  "network.readiness.domain_configured": "Own domain configured",
+  "network.readiness.domain_expiring": "Domain renewal due (< 120 days)",
+  "network.readiness.domain_expired": "Domain expired",
+  "network.readiness.frp_port_ok": "Port 7000 reachable",
+  "network.readiness.frp_port_fail": "Port 7000 not reachable",
+  "network.readiness.cf_credentials_ok": "Credentials valid",
+  "network.readiness.cf_credentials_missing": "Missing credentials.json",
+  "network.ca_status.installed": "installed",
+  "network.ca_status.skipped": "not applicable",
+  "network.ca_status.failed": "failed \u2014 retry",
+  "network.ca_status.installing": "installing\u2026",
+  "network.readiness_check_failed": "Could not check status",
+  "network.readiness_ready_title": "Ready to collaborate",
+  "network.readiness_missing_title": "Steps missing",
+  "network.readiness_ready_summary": "This node can receive collaborations.",
+  "network.readiness_missing_prefix": "Missing: ",
+  "network.readiness_restart_https": "Restart EspejoSync to apply the HTTPS change.",
+  "network.readiness_admin_hint": 'Firewall rules were not applied automatically: run the app as administrator or use "Add Firewall Rule".',
+  "network.firewall_setup_ok": "Firewall configured automatically.",
+  "network.firewall_setup_needs_admin": "Automatic firewall setup requires administrator permissions.",
+  "network.firewall_setup_error": "Automatic firewall setup failed. Add the rule manually.",
+  "network.https_enable_restart": "HTTPS will be enabled when EspejoSync restarts.",
+  "network.https_disable_restart": "HTTPS will be disabled when EspejoSync restarts.",
+  "network.https_config_updated": "HTTPS configuration updated.",
+  "network.lan_mode_share_url": "LAN mode (default). Your share URL:\n{{url}}",
+  "network.firewall_needs_admin_hint": "Run as administrator and try again.",
+  "network.firewall_rules_add_failed": "Could not add firewall rules:\n\n{{hint}}",
+  "network.firewall_rule_added": "Firewall rule added on port {{port}}.\nThe collaborator should now be able to connect.",
+  "network.tunnel_stopped_lan": "Tunnel stopped. You are back in LAN mode.",
+  "network.tunnel_started_waiting_url": "Tunnel started. Waiting for the URL (this may take a few seconds)... go back to the Network tab in a moment.",
+  "network.named_tunnel_started": "Named tunnel started: {{url}}",
+  "network.frp_tunnel_waiting_url": "FRP tunnel started. Waiting for the server URL...",
+  "network.named_tunnel_saved": "Named tunnel saved. You can now press Expose server.",
+  "network.named_tunnel_cleared": "Back to quick tunnel (random trycloudflare.com URL)",
+  "network.relay_started": "Relay started. Share the token and base domain with your collaborators.",
+  "network.relay_stopped": "Relay stopped.",
+  "network.invite_host_updated": "Invitation host updated.",
+  "network.tailcat_started": "Tailcat tunnel started. The address is included in new invitations.",
+  "network.tailcat_stopped": "Tailcat tunnel stopped (the address stays the same for collaborators).",
+  "network.no_tailcat_address": "No Tailcat address",
+  "network.tailcat_address_copied": "Tailcat address copied",
+  "network.tailcat_address_copy_error": "Could not copy the Tailcat address",
+  "network.relay_disabled": "disabled",
+  "network.relay_dns_warning_title": "DNS warning",
+  "network.relay_dns_warning_line1": "The domain",
+  "network.relay_dns_warning_line1b": "Make sure it points to this machine's server (A/AAAA record); otherwise collaborators will not reach the relay.",
+  "network.relay_dns_warning_line2": "Make sure the wildcard (*.<domain>) also points to this machine and that ports 7000 and 80 are open in the router/firewall: without them collaborators will not reach the relay.",
+  "network.relay_active": "Relay active",
+  "network.relay_base_domain": "Base domain",
+  "network.relay_configured_pending": "Relay configured and pending start.",
+  "network.relay_additional_ports": "additional",
+  "network.relay_expose_warning": "This relay exposes these ports to the Internet. Only continue if you know what you are doing.",
+  "network.relay_ports_label": "Ports",
+  // files (24.17-05)
+  "files.empty_folder": "Empty folder",
+  "files.download": "Download",
+  "files.delete_short": "X",
+  "files.load_error": "Error loading: {{message}}",
+  "files.root": "Root",
+  "files.up": "Up",
+  "files.up_parent_title": "Go up to parent folder",
+  "files.type_folder": "Folder",
+  "files.type_document": "Document",
+  "files.type_pdf": "PDF",
+  "files.type_spreadsheet": "Spreadsheet",
+  "files.type_image": "Image",
+  "files.type_video": "Video",
+  "files.type_audio": "Audio",
+  "files.type_code": "Code",
+  "files.type_archive": "Archive",
+  "files.type_design": "Design",
+  "files.type_project": "Project",
+  "files.type_executable": "Executable",
+  "files.type_database": "Database",
+  "files.type_log": "Log",
+  "files.type_font": "Font",
+  "files.type_file": "File",
+  "files.selected_count": "{{count}} selected",
+  "files.selected_none": "0 selected",
+  "files.search_match_count": "{{matched}} of {{total}} file(s) match",
+  "files.none_selected": "No files selected",
+  "files.action_delete": "Delete",
+  "files.action_mark_persistent": "Mark as persistent",
+  "files.action_mark_project_file": "Mark as project file",
+  "files.bulk_confirm_message": "{{action}} {{count}} item(s)?",
+  "files.bulk_more": "\u2022 ... and {{count}} more",
+  "files.bulk_delete_title": "Confirm bulk delete",
+  "files.bulk_delete_placeholder": "Type ELIMINAR to confirm",
+  "files.bulk_action_title": "Confirm bulk {{action}}",
+  "files.bulk_action_error": "Bulk action error",
+  "files.bulk_delete_success": "{{count}} item(s) deleted successfully",
+  "files.bulk_update_success": "{{count}} item(s) updated successfully",
+  "files.bulk_failed": "{{count}} failed: {{reasons}}",
+  "files.kind_persistent": "persistent",
+  "files.kind_make_persistent": "Convert to persistent",
+  "files.kind_persistent_hint": "A persistent file is not deleted by mistake and always syncs with the rest of the project.",
+  "files.kind_project_file": "project file",
+  "files.kind_make_project_file": "Mark as project file",
+  "files.kind_project_file_hint": "The file is tagged as project material, visible to other members.",
+  "files.reason_not_found": "not found",
+  "files.reason_access_denied": "access denied",
+  "files.reason_failed_mark": "could not mark",
+  "files.reason_failed_delete": "could not delete",
+  "files.reason_internal_error": "internal error",
+  "files.reason_unknown": "unknown error",
+  "files.none_match_search": "No selected files match the search",
+  "files.edit_summary_search": "{{candidates}} of {{selected}} selected file(s) match the search",
+  "files.edit_summary": "{{count}} selected file(s)",
+  "files.select_one": "Select at least one file",
+  "files.bulk_edit_error": "Error editing files",
+  "files.bulk_marked_success": "{{count}} file(s) marked as {{kind}}",
+  "files.bulk_edit_failed_item": "{{path}}: {{reason}} \u2014 skipped",
+  "files.bulk_edit_more": "; and {{count}} more",
+  "files.bulk_edit_failed": "{{count}} not edited: {{details}}",
+  "files.uploading": "Uploading file(s)...",
+  "files.transfer_title": "Transfer",
+  "files.upload_success": "File(s) uploaded",
+  "files.upload_error": "Error uploading",
+  "files.upload_connection_error": "Connection error while uploading",
+  "files.mkdir_prompt": "Name of the new folder:",
+  "files.mkdir_placeholder": "New folder",
+  "files.mkdir_error": "Error creating folder",
+  "files.delete_confirm": 'Delete "{{name}}"?',
+  "files.delete_error": "Error deleting",
+  // users (24.17-05)
+  "users.identity_read_error": "Could not read identity",
+  "users.tailcat_required_for_contact_link": "Enable Tailcat before generating the contact link",
+  "users.contact_link_copied": "Contact link copied",
+  "users.no_connected_users": "You have no connected users yet",
+  "users.direct_contact": "Direct contact",
+  "users.no_registered_users": "No registered users",
+  "users.status_active": "Active",
+  "users.status_pending": "Pending",
+  "users.delete": "Delete",
+  "users.name_password_required": "Name and password required",
+  "users.create_error": "Error creating user",
+  "users.delete_confirm": "Delete this user?",
+  "users.delete_error": "Error deleting",
+  "users.no_projects": "No projects",
+  "users.none": "None",
+  "users.leave_project_title": "Leave this project (the contact is kept)",
+  "users.leave_project": "Leave",
+  "users.projects_they_own": "Projects they own",
+  "users.projects_they_access": "Projects they have access to",
+  "users.role_owner": "owner",
+  "users.role_collaborator": "collaborator",
+  "users.owner_of_collab": "Owner of (I collaborate)",
+  "users.collaborator_in": "Collaborator in (their projects)",
+  "users.this_project": "this project",
+  "users.revoke_hosted_confirm": "Remove \xAB{{name}}\xBB from the server?",
+  "users.leave_shared_confirm": "Leave \xAB{{name}}\xBB? You will stop collaborating on this project. The contact is kept.",
+  "users.no_contact_address": "No contact address: nothing was changed",
+  "users.remote_project_not_found_local": "Remote project not found on this instance; nothing was changed",
+  "users.multiple_remote_matches": "Multiple projects match; for safety, remove it from Remote projects",
+  "users.verified": "verified",
+  "users.not_verified": "unverified",
+  "users.identity_label": "Identity:",
+  "users.server_label": "Server:",
+  "users.tailcat_label": "Tailcat:",
+  "users.collaborates_in": "Collaborates in:",
+  "users.invitable_to": "Invitable to:",
+  "users.last_activity": "Last activity:",
+  "users.hosted_projects": "Hosted projects",
+  "users.shared_projects": "Shared projects",
+  "users.network_and_address": "Network and address",
+  "users.contacts_count": "{{count}} contact(s)",
+  "users.no_contacts_yet": "No contacts yet",
+  "users.no_contacts_hint": "They are created automatically when accepting invitations or joining projects.",
+  "users.delete_mutual_contact": "Delete mutual contact",
+  "users.load_contacts_error": "Error loading contacts",
+  "users.load_contacts_hint": "It may be a temporary connection issue.",
+  "users.name_empty_warning": "Name cannot be empty",
+  "users.name_updated": "Name updated",
+  "users.save_error": "Error saving",
+  "users.contact_saved_deferred": "Contact saved. No reachable address right now: the request will be sent when the contact appears on your network; for another network, add them with their server link (includes URL and tunnel).",
+  "users.this_server": "this server",
+  "users.this_contact": "this contact",
+  "users.delete_mutual_confirm": "Delete contact on BOTH sides? Synced projects will be removed.{{suffix}}",
+  "users.delete_mutual_title": "Delete mutual contact",
+  "users.contact_deleted_synced": "Contact and synced projects deleted",
+  "users.affected_projects": "Affected projects: {{names}}.",
+  "users.delete_contact_title": "Delete contact",
+  "users.delete_contact_message": "Do you want to remove this contact from your list?",
+  "users.delete_contact_confirm_title": "Confirm deletion",
+  "users.delete_contact_confirm_message": "Deleting this contact will cut the connection with ALL remote projects shared with them.{{affected}}",
+  "users.delete_confirm_action": "Yes, delete",
+  "users.contact_deleted": "Contact deleted",
+  "users.profile_load_error": "Error loading profile",
+  "users.default_name": "User",
+  "users.profile_updated": "Profile updated",
+  "users.profile_update_error": "Error updating profile",
+  "users.sync_contacts_error": "Error syncing contacts",
+  "users.invalid_user_id": "Invalid user ID",
+  "users.contact_already_exists": "Contact already exists",
+  "users.user_fallback": "User {{suffix}}",
+  "users.contact_saved_local_pending": "Contact saved locally; the DID request will confirm creation",
+  "users.custodian_delete_not_confirmed": "The custodian did not confirm contact deletion",
+  "users.delete_contact_error": "Could not delete contact",
+  "users.custodian_rename_not_confirmed": "The custodian did not confirm the name change",
+  "users.rename_error": "Could not update name",
+  "users.never": "Never",
+  "users.active_now": "active now",
+  "users.minutes_ago": "{{count}} min ago",
+  "users.hours_ago": "{{count}} h ago",
+  "users.days_ago": "{{count}} d ago",
+  "users.user_fallback_id": "User {{id}}",
+  "users.contact_rename_confirmed": "Name updated on custodian",
+  "users.contact_rename_local": "Name saved locally",
+  "users.invalid_did_message": "Invalid identity token. Paste the DID exactly as shown in the profile, for example: {{example}}",
+  "users.duplicate_did_named": "Contact already exists (\xAB{{name}}\xBB): kept in your list without duplicates.",
+  "users.duplicate_did": "Contact already exists: kept in your list without duplicates.",
+  "users.contact_request_sent_pending": "Contact request sent: the contact will appear verified when they accept it.",
+  "users.contact_added": "Contact added",
+  "users.invite_delivery_failed": "could not deliver invitation",
+  "users.contact_not_notified_manual": "The contact was not notified; use the link to invite manually",
+  "users.invite_error": "Error inviting: {{message}}",
+  "users.invite_sent_to_contact": "Invitation sent to contact",
+  "users.member_added_to_project": "Member added to project",
+  "users.invite_general_lan_title": "Invite or share a project with this contact on the local network",
+  "users.invite_general_title": "Invite this person to a project (you will choose the project next)",
+  "users.invite_created": "Invitation created",
+  "users.invite_create_error": "Error creating invitation",
+  "users.invite_link_copied": "Link copied to clipboard",
+  "users.invite_link_copy_error": "Could not copy link to clipboard",
+  "users.invalid_token": "Invalid token",
+  "users.invite_accepted": "Invitation accepted",
+  "users.invite_accept_error": "Error accepting invitation",
+  "users.reject_invite_title": "Reject invitation",
+  "users.reject_invite_confirm": "Are you sure you want to reject this invitation?",
+  "users.reject": "Reject",
+  "users.invite_rejected": "Invitation rejected",
+  "users.invite_reject_error": "Error rejecting invitation",
+  "users.join_project_title": "Join project",
+  "users.join_project_confirm": "Do you want to join this project?",
+  "users.join": "Join",
+  "users.server_fallback": "Server",
+  "users.from_server_suffix": "from server",
+  // auth/shell/ui-helper (24.17-06)
+  "auth.operator_default": "Operator",
+  "common.hide": "Hide",
+  "common.show": "Show",
+  "common.no_data": "No data",
+  "common.continue": "Continue",
+  "common.confirm": "Confirm",
+  "common.ok": "OK",
+  "common.select": "Select",
+  "backend.starting": "Starting EspejoSync...",
+  "backend.starting_connecting": "Starting EspejoSync... (connecting)",
+  "backend.subsystem_db": "database",
+  "backend.subsystem_storage": "storage",
+  "backend.subsystem_network": "network",
+  "backend.subsystem_gate": "access gate",
+  "backend.subsystem_http": "HTTP server",
+  "backend.ready": "Ready",
+  "backend.failed": "Failed",
+  "backend.checking": "Checking...",
+  "backend.database": "Database",
+  "backend.storage": "Storage",
+  "backend.subsystems_status": "Subsystem status",
+  "time.seconds_ago": "{{count}} s ago",
+  "confirm.dangerous_step2_title": "Are you completely sure?",
+  "confirm.dangerous_yes_confirm": "Yes, confirm",
+  "file_browser.select_folder": "Select folder",
+  "file_browser.no_subfolders": "No subfolders",
+  "file_browser.no_subfolders_hint": "You can select this folder even if it has no subfolders.",
+  "file_browser.load_error": "Error loading folder",
+  "files.bulk_delete_confirm_word": "DELETE",
+  "alerts.filtered": "Filtered alerts",
+  "auth.label": "Authentication",
+  "common.action": "Action",
+  "common.actions": "Actions",
+  "common.add": "Add",
+  "common.attempts": "Attempts",
+  "common.create": "Create",
+  "common.created": "Created",
+  "common.date": "Date",
+  "common.delete": "Delete",
+  "common.description": "Description",
+  "common.details": "Details",
+  "common.edit": "Edit",
+  "common.folder": "Folder",
+  "common.name": "Name",
+  "common.new": "New",
+  "common.options": "Options",
+  "common.project": "Project",
+  "server.no_activity_idle": "No activity",
+  "server.transfer_receiving": "Receiving",
+  "server.transfer_sending": "Sending",
+  "server.server_role": "Server",
+  "server.request_send_failed": "Could not send the request ({{status}})",
+  "server.status_load_error": "Could not load server status.",
+  "server.status_load_error_detail": "Could not load server status{{detail}}.",
+  "server.unc_warning": "Looks like a network (UNC) path. Continue at your own risk.",
+  "server.local_label": "Local",
+  "server.local_project_title": "Local project on this machine: always available, no connection needed.",
+  "server.local_project_aria": "Local project",
+  "server.receiving": "Receiving",
+  "server.starting": "starting...",
+  "server.rule_persistent": "Persistent",
+  "server.rule_project": "Project",
+  "server.rule_exclude": "Exclude",
+  "server.collaborator_unnamed": "Unnamed collaborator",
+  "server.reachable": "\u25CF Reachable",
+  "server.no_signal": "\u25CB No signal",
+  "server.never": "\u2014 Never",
+  "server.remove_from_server": "Remove project from server",
+  "server.in_server": "On server",
+  "server.blocked_unlock_to_send": "Locked: unlock to send",
+  "server.add_server_first": "Add a server in Connections first",
+  "server.send_project_confirm": 'Send project to "{{name}}"?',
+  "server.presence_never_title": "No sync exchanges yet. Presence is derived from real sync traffic, not heartbeats.",
+  "server.never_contacted": "Never contacted",
+  "server.presence_reachable_title": "Reachable: last real exchange was {{rel}}. Presence is derived from sync traffic, not heartbeats.",
+  "server.reachable_last_exchange": "Reachable, last exchange {{rel}}",
+  "server.presence_no_signal_title": "No signal: last real exchange was {{rel}}. Presence is derived from sync traffic, not heartbeats.",
+  "server.no_signal_last_exchange": "No signal, last exchange {{rel}}",
+  "server.unknown_date": "on unknown date",
+  "server.unknown": "unknown",
+  "activity.sync_push_started": "started sending changes in",
+  "activity.sync_push_received": "received changes in",
+  "activity.sync_pull_started": "started updating",
+  "activity.sync_pull_received": "served changes from",
+  "activity.sync_push_skipped": "skipped an excluded change in",
+  "activity.auto_sync_applied": "auto-applied (auto-sync) in",
+  "activity.changes_published": "published new changes in",
+  "activity.sync_completed": "completed sync of",
+  "activity.exclusion_created": "permanently rejected in",
+  "activity.exclusion_reverted": "re-included in",
+  "activity.permanent_refusal": "permanently rejected in review",
+  "activity.accepted_change": "accepted a change in",
+  "activity.rejected_change": "rejected a change in",
+  "alerts.marked_here": "{{count}} marked here",
+  "common.send": "Send",
+  "common.server": "Server",
+  "common.size": "Size",
+  "common.state": "Status",
+  "common.pending": "Pending",
+  "common.type": "Type",
+  "common.user": "User",
+  "files.drop_files_here": "Drop files here",
+  "files.edit_selected_files": "Edit selected files",
+  "files.search_selection_aria": "Search among selected files",
+  "files.search_selection_placeholder": "Search in selection",
+  "files.select_all": "Select all",
+  "files.title": "Files",
+  "nav.account": "Account",
+  "nav.logout": "Log out",
+  "nav.view_my_profile": "View my profile",
+  "network.disconnect_tunnel_lan": "Disconnect tunnel (return to LAN)",
+  "network.label": "Network",
+  "network.status_current": "Current connection status",
+  "projects.auto_sync_always_persistent": "Auto-sync: always enabled for persistent resources",
+  "projects.backup_copies_count_suffix": "backup copy/copies",
+  "projects.backups_hint": "Copies kept in your workspace and project backups. Restoring returns the file to your folder.",
+  "projects.change_location": "Change location",
+  "projects.change_location_title": "Change project location",
+  "projects.changes": "Changes",
+  "projects.changes_need_decision": "Changes that need your decision",
+  "projects.copies": "Copies",
+  "projects.create_local_action": "Create a local project on this computer",
+  "projects.new_menu_help": "Create a local project on this computer or join a remote one with an invitation token.",
+  "projects.add_contact": "Contact",
+  "projects.welcome": "Welcome",
+  "projects.welcome_name": "Welcome, {{name}}",
+  "projects.create_project": "Create project",
+  "projects.create_snapshot": "Create snapshot",
+  "projects.create_token": "Create token",
+  "projects.crown": "Crown",
+  "projects.current_location": "Current location:",
+  "projects.display_name_optional": "Display name (optional)",
+  "projects.display_name_optional_hint": "This name will be visible to other project members. If you leave it empty, your technical username will be used.",
+  "projects.exclusions": "Exclusions",
+  "projects.exclusions_hint": "Content permanently rejected by the owner. Exclusions apply to rejections from now on: no previous rejection was converted automatically.",
+  "projects.existing_user_member_hint": "This user already exists in this instance: they will be added as a member directly, without a token.",
+  "projects.extension_rule_add": "Add rule",
+  "projects.extension_rule_aria": "Rule",
+  "projects.extension_rule_ext_aria": "Extension (for example .MP4)",
+  "projects.extension_rules_example_body": "Persistent makes all videos with that extension be saved as persistent resources; Project treats them as project files. You can override it file by file in the project.",
+  "projects.extension_rules_example_prefix": "Example:",
+  "projects.extension_rules_modal_title": "Extension rules",
+  "projects.folder_must_exist_hint": "The folder must exist on this computer. Type it or pick a suggestion from the list.",
+  "projects.how_others_see_you": "How you want other members to see you",
+  "projects.incoming_changes": "Incoming changes",
+  "projects.incoming_changes_count_suffix": "incoming change(s)",
+  "projects.incoming_needs_decision_hint": "What is proposed to you and needs your decision.",
+  "projects.invitation_created": "Invitation created",
+  "projects.invitation_link": "Invitation link",
+  "projects.invitation_token": "Invitation token",
+  "projects.invite_member": "Invite member",
+  "projects.invite_to_project": "Invite to a project",
+  "projects.invite_to_project_hint_suffix": ". Choose the project now: the invitation points to the project you choose, never to an unshared one.",
+  "projects.invite_to_project_title": "Invite to project",
+  "projects.invite_token_hint": "A token will be generated that the collaborator must paste into their own EspejoSync instance.",
+  "projects.join_local_folder_hint": "Where the local copy will be stored. The folder must exist on this computer. Only used when joining a project from another server.",
+  "projects.join_project": "Join project",
+  "projects.join_remote_action": "Join a remote project with an invitation token",
+  "projects.local_folder_value": "Local folder: {{path}}",
+  "projects.lock": "Lock",
+  "projects.unlocked_state": "Locked",
+  "projects.locked_send_blocked": "Project locked: unlock it to send to server",
+  "projects.send_server_blocked": "Send to server blocked",
+  "projects.server_available_send": "Server available: click to host this project",
+  "projects.send_to_server": "Send to server",
+  "projects.send_to_server_title": "Send project to a server",
+  "projects.lock_project": "Lock project",
+  "projects.lock_until_sync": "Lock until sync",
+  "projects.mark_as_project_file": "Mark as project file",
+  "projects.members": "Members",
+  "projects.new_dropdown_hint": "+ New: create a local project on this computer; remote project joins you with an invitation token.",
+  "projects.new_path_hint": "Paste the path where you will move the folder. It does not need to exist yet: you will create it manually with the app closed.",
+  "projects.new_path_label": "New path (paste it)",
+  "projects.new_project": "New project",
+  "projects.no_files_yet": "has no files yet",
+  "projects.no_other_pcs": "No other PCs detected on the network.",
+  "projects.no_other_pcs_hint": "Make sure other computers are on and on the same local network.",
+  "projects.no_projects_yet": "No projects yet",
+  "projects.no_projects_yet_hint": "Create a local project or join a remote one with an invitation token.",
+  "projects.path_not_exists_yet": "It does not exist yet: you will create it when moving the folder manually.",
+  "projects.persistent_hint": "A persistent file is not deleted by mistake and always syncs with the rest of the project.",
+  "projects.persistent_rule_label": "Persistent (deletion protection + auto-sync)",
+  "projects.physical_location_required": "Physical location (required)",
+  "projects.project_exclusions": "Project exclusions",
+  "projects.project_file_label": "Project file",
+  "projects.project_members_aria": "Project members",
+  "projects.project_snapshots": "Project snapshots",
+  "projects.project_trash": "Project trash",
+  "projects.remote_connection_status_hint": "Connection status: see connection blocks on dashboard.",
+  "projects.remote_project_fallback": "Remote project #{{id}}",
+  "projects.remove_connection": "Remove connection",
+  "projects.review": "Review",
+  "projects.review_with_owner_title": "Review changes with the owner in the arbiter",
+  "projects.revoke_clean_incoming": "Clean up parked changes received from the member (pending decision)",
+  "projects.revoke_clean_outgoing": "Clean up parked changes sent by the member (pending review)",
+  "projects.revoke_default_hint": "By default only membership is revoked (all options unchecked). The user account and activity history are kept.",
+  "projects.revoke_intro": "This action will remove project membership. Select which additional data to clean up:",
+  "projects.revoke_revoke_exclusions": "Revoke exclusions created by this member (re-include excluded content)",
+  "projects.revoke_send_non_persistent": "Send non-persistent files before revoking (for member review)",
+  "projects.revoked": "Revoked",
+  "projects.rules": "Rules",
+  "projects.scan_qr_hint": "Scan this code to open the link on another device",
+  "projects.send_changes": "Send changes",
+  "projects.send_remove_server_title": "Send/Remove from server",
+  "projects.snapshots": "Snapshots",
+  "projects.snapshots_hint": "Manual restore points of the full tree; restoring replaces the current tree and an automatic backup is saved first.",
+  "projects.transfer_ownership_title": "Transfer ownership to a collaborator",
+  "projects.trash": "Trash",
+  "projects.trash_hint": "Files the owner deleted from your folder. They are kept for 7 days and then permanently deleted.",
+  "projects.trash_items_count_suffix": "item(s) in trash",
+  "projects.unlock": "Unlock",
+  "projects.unlock_project": "Unlock project",
+  "projects.update_receive": "Update / Receive",
+  "projects.your_role_in_project": "Your role in this project",
+  "server.accept_and_sync": "Accept and sync",
+  "server.activity_load_error": "Could not load activity",
+  "server.add_server": "Add server",
+  "server.add_server_hint": "Paste the link shared by the server operator. The destination will be verified as an EspejoSync server and added to your Connections.",
+  "server.authority_no_signal": "authority without signal \u2014 changes in parking",
+  "server.auto_failures": "Automatic failures:",
+  "server.create_project_first": "Create a project first so you can share it.",
+  "server.data_folder_required": "Enter a data folder",
+  "server.data_folder_save_error": "Could not save the data folder. Check the path and try again.",
+  "server.dejar_alojar_confirm_action": "Stop hosting",
+  "server.dejar_alojar_confirm_message": "Stop hosting this project? Access will be revoked and the server local copy will be deleted.",
+  "server.dejar_alojar_confirm_title": "Stop hosting",
+  "server.folder_in_project": "Folder inside project",
+  "server.folder_in_project_hint": "Path inside the project (e.g. / or /footage). Pick a suggestion or type it: it must exist in the project.",
+  "server.invalid_project_folder": "Invalid folder: use a path inside the project like / or /footage",
+  "server.invalid_token_error": "Invalid token: {{message}}",
+  "server.invite_sent_ok": "Invitation sent successfully",
+  "server.join_action": "Join",
+  "server.join_error": "Error joining: {{message}}",
+  "server.join_local_folder_required": "You must specify a local folder to store the project copy.",
+  "server.join_localhost_warning": "The token points to a local URL (localhost). The token was generated before access was configured and will not work. Ask the owner to generate a new token with the tunnel active.",
+  "server.join_project_error": "Could not join project: {{message}}",
+  "server.join_server_mode_continuing": "Destination is in server mode. Continuing with project join...",
+  "server.join_target_is_server": "That destination is a server. Use + New > Server to register the server instead of joining a project.",
+  "server.join_token_required": "Enter the invitation token",
+  "server.joining": "Joining",
+  "server.last_check": "Last check:",
+  "server.local_folder_required_hint": "Where the local project copy will be stored. The folder must exist on this computer.",
+  "server.local_folder_required_label": "Local folder (required)",
+  "server.logs_title": "Logs \u2014 {{name}}",
+  "server.move_data_confirm_action": "Move data",
+  "server.move_data_confirm_message": "Data will be moved to the new folder. The destination folder must be empty or confirm overwrite.",
+  "server.move_data_confirm_title": "Move data",
+  "server.no_activity": "No recorded activity",
+  "server.no_project_unhosted": "No project was unhosted",
+  "server.peer_data_unavailable": "Error: peer data unavailable",
+  "server.project_added_workspace": "Project added to your workspace",
+  "server.project_to_share": "Project to share",
+  "server.project_unhosted": "Project no longer hosted",
+  "server.register_with_link_action": "Register an EspejoSync server with a shared link",
+  "server.remote_project_register_error": "Could not register remote project: {{message}}",
+  "server.remote_project_register_no_connection": "Could not register remote project: no connection to server",
+  "server.restart_to_apply": "Restart the app to apply",
+  "server.select_project_warning": "Select a project",
+  "server.send_invitation": "Send invitation",
+  "server.server_link": "Server link",
+  "server.share_error": "Error sharing: {{message}}{{detail}}",
+  "server.share_invite_to": "Send invitation to: {{host}} ({{ip}}:{{port}})",
+  "server.share_project_title": "Share project",
+  "server.share_server": "Share server",
+  "server.share_server_danger": "Sharing your server with strangers is dangerous.",
+  "server.share_server_link_hint": "The link includes this server URL and its identity token. Anyone who receives it can add this server to their Connections.",
+  "server.share_server_risk_ack": "I understand the risks and want to share my server.",
+  "server.share_server_role_hint": "Role in link: Server.",
+  "server.sync_error": "Error syncing: {{message}}",
+  "server.sync_started": "Sync started",
+  "server.syncing": "Syncing\u2026",
+  "server.syncing_project_background": "Syncing project in background...",
+  "server.unhost_error": "Error stopping hosting: {{message}}",
+  "server.via_tailcat_suffix": " (via Tailcat)",
+  "settings.extension_rule_remove_title": "Remove rule for {{ext}}",
+  "sync.accept_shared_project_title": "Accept shared project",
+  "sync.action_accepted": "accepted a change in",
+  "sync.action_auto_sync_applied": "auto-applied (auto-sync) in",
+  "sync.action_changes_published": "published new changes in",
+  "sync.action_delete": "deleted",
+  "sync.action_download": "downloaded from",
+  "sync.action_exclusion_created": "permanently rejected in",
+  "sync.action_exclusion_reverted": "re-included in",
+  "sync.action_membership_excluded": "did not include a member in",
+  "sync.action_membership_included": "included a member in",
+  "sync.action_mkdir": "created folder in",
+  "sync.action_move": "moved",
+  "sync.action_permanent_refusal": "permanently rejected in review",
+  "sync.action_rejected": "rejected a change in",
+  "sync.action_sync_completed": "completed sync of",
+  "sync.action_sync_pull_failed": "could not update",
+  "sync.action_sync_pull_received": "served changes from",
+  "sync.action_sync_pull_started": "started updating",
+  "sync.action_sync_push_failed": "could not send changes in",
+  "sync.action_sync_push_received": "received changes in",
+  "sync.action_sync_push_skipped": "skipped an excluded change in",
+  "sync.action_sync_push_started": "started sending changes in",
+  "sync.action_upload": "uploaded files in",
+  "sync.activity_fallback": "activity",
+  "sync.alerts_hint": "When there is activity in your projects, it will appear here.",
+  "sync.alerts_recent_count": "{{count}} recent alert(s)",
+  "sync.alerts_recent_of": "{{visible}} of {{total}} recent alert(s)",
+  "sync.cancel_send_stage_aria": "Cancel send at stage {{stage}}",
+  "sync.cancel_send_title": "Cancel this send",
+  "sync.capacity_warning": "No capacity: the authority chooses destination.",
+  "sync.clean_delivered_entries_error": "Could not clear delivered entries.",
+  "sync.cleaned_delivered_entries": "Delivered entries cleared: {{count}}.",
+  "sync.close_guard_confirm": "Close and interrupt",
+  "sync.close_guard_message": "There are active transfers. If you close, they will be interrupted. Close?",
+  "sync.close_guard_message_counts": "There are {{up}} upload(s) and {{down}} download(s) in progress. If you close, they will be interrupted. Close?",
+  "sync.close_guard_title": "Close with active transfers",
+  "sync.collaborator_fallback": "Collaborator",
+  "sync.completed": "Sync completed",
+  "sync.conflict_diff_detail": "The file differs between the local and incoming versions.",
+  "sync.conflict_hash_detail": "Local hash: {{local}}\u2026 \u2260 Incoming hash: {{remote}}\u2026",
+  "sync.conflict_message": "Conflict: {{name}}",
+  "sync.direction_to_authority": "To authority",
+  "sync.direction_to_collaborator": "To collaborator",
+  "sync.for_contact_name": "for {{name}}",
+  "sync.for_recipient": "To: {{name}}",
+  "sync.for_unknown_contact": "for Unknown contact",
+  "sync.kind_contact_request": "Contact request",
+  "sync.kind_hosted_copy_revoked": "Hosted copy revoked",
+  "sync.kind_member_added": "A member joined",
+  "sync.kind_project_invite": "Project invitation",
+  "sync.large_video_note": "Large video: no in-app preview. If you accept it, the change will be included in the project; open it with your system application to decide.",
+  "sync.member_added_label": "A member joined",
+  "sync.member_added_named": "{{name}} joined your project",
+  "sync.member_added_named_plain": "{{name}} joined your project",
+  "sync.no_alerts": "No alerts",
+  "sync.no_contact_activity": "No activity for this contact",
+  "sync.no_more_alerts": "No more alerts",
+  "sync.no_pending_requests": "No pending requests",
+  "sync.no_pending_shipments": "No pending shipments.",
+  "sync.pending_changes_many": "{{count}} pending changes",
+  "sync.pending_changes_one": "1 pending change",
+  "sync.pending_membership": "View pending membership",
+  "sync.pending_membership_for": "View pending membership for {{did}}",
+  "sync.pending_requests_load_error": "Could not load pending requests.",
+  "sync.pending_shipments_load_error": "Could not load pending shipments.",
+  "sync.pending_shipments_summary": "{{count}} pending change(s) in {{projects}} project(s)",
+  "sync.pending_to_send_count": "pending change(s) to send",
+  "sync.pipeline_on_server_to_owner": "On server, sending to owner",
+  "sync.pipeline_owner_decided": "Approved/Rejected by owner",
+  "sync.pipeline_ready_owner_review": "Ready for owner review",
+  "sync.pipeline_sending_server": "Sending to server...",
+  "sync.project_invitations": "Project invitations",
+  "sync.qualifier_applying": "applying",
+  "sync.qualifier_sent": "sent",
+  "sync.resend_as_new_change": "Resend as new change",
+  "sync.someone": "someone",
+  "sync.state_applied": "In custodian canonical tree",
+  "sync.state_approved": "Approved by authority; waiting to apply to canonical tree",
+  "sync.state_draft": "Draft in workspace",
+  "sync.state_expired": "Removed by retention policy without decision",
+  "sync.state_parked": "In custodian queue, pending decision",
+  "sync.state_rejected": "Rejected by authority; workspace keeps the copy",
+  "sync.workspace_applied": "applied",
+  "sync.workspace_copy": "Copy",
+  "sync.workspace_pending_decision": "Pending authority decision",
+  "sync.workspace_sent": "sent",
+  "users.accepted_chip": "\u2713 Accepted",
+  "users.accepted_user_type": "Accepted user",
+  "users.contact_no_name": "Unnamed contact",
+  "users.display_name": "Display name",
+  "users.name_change_note_1": "Changing the name does not change it",
+  "users.name_change_note_2": "and does not break any connection.",
+  "users.name_saved_locally": "Name saved locally",
+  "users.name_updated_custodian": "Name updated on custodian",
+  "users.new_contact": "New contact",
+  "users.new_contact_hint": "Paste the token exactly as shown in the other device profile. It is validated instantly and a contact request is sent; the contact is verified when they accept it.",
+  "users.password_label": "Password",
+  "users.pending_chip": "\u25CB Pending",
+  "users.pending_request_type": "Pending request",
+  "users.share_contact_hint": 'The link includes your DID, display name, URL, and tailcat address. Anyone who receives it can add you as a contact from "+ New contact" without a common server.',
+  "users.user": "User",
+  "users.verified_accepted": "Verified/Accepted",
+  "users.your_display_name": "Your display name",
+  "sync.contact_activity_hint": "Activity will appear here when they share or sync changes.",
+  "users.create_user": "Create user"
+};
+var DICTS = { es: ES, en: EN };
+var ERROR_MAP = {
+  "invalid request": "error.invalid_request",
+  "method not allowed": "error.method_not_allowed",
+  "solo el operador": "error.operator_only",
+  "metodo no permitido": "error.method_not_allowed",
+  "m\xE9todo no permitido": "error.method_not_allowed",
+  "no tienes permisos": "error.forbidden",
+  "forbidden": "error.forbidden",
+  "not found": "error.not_found",
+  "failed to save": "error.failed_to_save",
+  "proyecto no encontrado": "error.project_not_found",
+  "usuario no encontrado": "error.user_not_found",
+  "nombre requerido": "error.name_required",
+  "contrase\xF1a incorrecta": "error.invalid_credentials",
+  "contrasena incorrecta": "error.invalid_credentials",
+  "no se pudo completar la transferencia.": "transfer.could_not_complete",
+  "error de conexi\xF3n": "error.connection",
+  "sesi\xF3n expirada": "api.session_expired",
+  "sesion expirada": "api.session_expired",
+  "no tienes permisos para esta acci\xF3n": "error.forbidden_action",
+  "credenciales invalidas": "error.invalid_credentials",
+  "credenciales inv\xE1lidas": "error.invalid_credentials",
+  "usuario no encontrado.": "error.user_not_found"
+};
+function safeGetStorage(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+function safeSetStorage(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+  }
+}
+function resolveInitialLang({ stored, navigatorLanguage } = {}) {
+  const normalizedStored = typeof stored === "string" ? stored.trim().toLowerCase() : "";
+  if (normalizedStored === "es" || normalizedStored === "en") return normalizedStored;
+  const nav = typeof navigatorLanguage === "string" ? navigatorLanguage.toLowerCase() : "";
+  if (nav.startsWith("en")) return "en";
+  return "es";
+}
+function getLang() {
+  return currentLang;
+}
+function getLocale(lang = currentLang) {
+  return lang === "en" ? "en-US" : "es-ES";
+}
+function normalizeLang(lang) {
+  return lang === "en" ? "en" : "es";
+}
+function setLang(lang, { persistLocal = true } = {}) {
+  currentLang = normalizeLang(lang);
+  if (typeof document !== "undefined" && document.documentElement) {
+    document.documentElement.lang = currentLang;
+  }
+  if (persistLocal) safeSetStorage(STORAGE_KEY, currentLang);
+  for (const fn of listeners) {
+    try {
+      fn(currentLang);
+    } catch {
+    }
+  }
+  return currentLang;
+}
+function onLangChange(fn) {
+  if (typeof fn !== "function") return () => {
+  };
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+function initI18n(opts = {}) {
+  const stored = Object.prototype.hasOwnProperty.call(opts, "stored") ? opts.stored : safeGetStorage(STORAGE_KEY);
+  const navigatorLanguage = Object.prototype.hasOwnProperty.call(opts, "navigatorLanguage") ? opts.navigatorLanguage : typeof navigator !== "undefined" ? navigator.language : "";
+  const lang = resolveInitialLang({ stored, navigatorLanguage });
+  setLang(lang, { persistLocal: false });
+  const storedNorm = typeof stored === "string" ? stored.trim().toLowerCase() : "";
+  if (storedNorm === "es" || storedNorm === "en") {
+    safeSetStorage(STORAGE_KEY, lang);
+  } else if (opts.persistResolved === true) {
+    safeSetStorage(STORAGE_KEY, lang);
+  }
+  return lang;
+}
+function t(key, params = {}, lang = getLang()) {
+  const dict = DICTS[lang] || DICTS.es;
+  let raw = dict[key];
+  if (raw === void 0) raw = DICTS.es[key];
+  if (raw === void 0) raw = key;
+  return String(raw).replace(/\{\{(\w+)\}\}/g, (_, k) => {
+    if (params && Object.prototype.hasOwnProperty.call(params, k)) return String(params[k]);
+    return "";
+  });
+}
+function applyI18n(root = document) {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.getAttribute("data-i18n");
+    if (key) el.textContent = t(key);
+  });
+  root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-placeholder");
+    if (key) el.setAttribute("placeholder", t(key));
+  });
+  root.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-title");
+    if (key) el.setAttribute("title", t(key));
+  });
+  root.querySelectorAll("[data-i18n-aria-label]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-aria-label");
+    if (key) el.setAttribute("aria-label", t(key));
+  });
+  root.querySelectorAll("[data-i18n-value]").forEach((el) => {
+    const key = el.getAttribute("data-i18n-value");
+    if (key && "value" in el) el.value = t(key);
+  });
+}
+function normalizeErrorMessage(errLike) {
+  if (errLike == null) return "";
+  if (typeof errLike === "string") return errLike.trim();
+  if (typeof errLike === "object") {
+    const msg = errLike.message ?? errLike.error ?? errLike.data?.error ?? "";
+    return String(msg || "").trim();
+  }
+  return String(errLike).trim();
+}
+function extractCode(errLike) {
+  if (!errLike || typeof errLike !== "object") return "";
+  const code = errLike.code ?? errLike.data?.code ?? "";
+  return typeof code === "string" ? code.trim() : "";
+}
+function translateError(errLike, lang = getLang()) {
+  const resolvedLang = normalizeLang(lang);
+  const code = extractCode(errLike);
+  if (code) {
+    const codeKey = `error.code.${code}`;
+    const fromCode = DICTS[resolvedLang] && DICTS[resolvedLang][codeKey] || DICTS.es[codeKey];
+    if (fromCode) return fromCode;
+  }
+  const raw = normalizeErrorMessage(errLike);
+  const mappedKey = ERROR_MAP[raw] || ERROR_MAP[raw.toLowerCase()];
+  if (mappedKey) return t(mappedKey, {}, resolvedLang);
+  if (resolvedLang === "en") return t("error.generic", {}, "en");
+  return raw || t("error.generic", {}, "es");
+}
+
 // web/static/core/api.ts
 var API_BASE = "/api";
 function isApiError(error) {
@@ -2200,11 +5004,11 @@ async function apiRaw(url, options = {}) {
       headers: { "Content-Type": "application/json", ...options.headers }
     });
     if (response.type === "opaqueredirect") {
-      throw new Error("Solicitud rechazada: redirecci\xF3n no seguida.");
+      throw new Error(t("api.redirect_rejected"));
     }
     if (response.status === 401) {
       window.location.href = "/gate";
-      throw new Error("Sesi\xF3n expirada.");
+      throw new Error(t("api.session_expired"));
     }
     return response;
   } finally {
@@ -2226,7 +5030,8 @@ async function handleResponse(response) {
         }
       }
     }
-    const error = new Error(data?.error || (typeof data === "string" && data.trim() ? data.trim() : "") || `HTTP ${response.status}`);
+    const rawMsg = data?.error || (typeof data === "string" && data.trim() ? data.trim() : "") || `HTTP ${response.status}`;
+    const error = new Error(translateError(rawMsg, getLang()));
     error.status = response.status;
     error.response = response;
     error.data = data;
@@ -2483,12 +5288,10 @@ var ICONS = {
   warning: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
   info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
 };
-var TITLES = {
-  success: "\xC9xito",
-  error: "Error",
-  warning: "Advertencia",
-  info: "Informaci\xF3n"
-};
+function titleFor(type) {
+  const key = `toast.${type}`;
+  return t(key);
+}
 function showToast(message, type = "info", title = "", duration = 4e3) {
   const container = document.getElementById("toast-container");
   if (!container) return;
@@ -2504,10 +5307,10 @@ function showToast(message, type = "info", title = "", duration = 4e3) {
   toast.innerHTML = `
         <span class="toast-icon" aria-hidden="true">${ICONS[resolvedType]}</span>
         <div class="toast-content">
-            <div class="toast-title">${escapeText(title || TITLES[resolvedType])}</div>
+            <div class="toast-title">${escapeText(title || titleFor(resolvedType))}</div>
             <div class="toast-message">${escapeText(message)}</div>
         </div>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
+        <button class="toast-close" aria-label="${escapeText(t("toast.close"))}" data-action="act_135">\xD7</button>
     `;
   container.appendChild(toast);
   if (duration > 0) {
@@ -2524,7 +5327,7 @@ var showInfo = (message, title = "", duration = 4e3) => showToast(message, "info
 function dismissToasts() {
   const container = document.getElementById("toast-container");
   if (!container) return;
-  container.querySelectorAll(".toast").forEach((t) => t.remove());
+  container.querySelectorAll(".toast").forEach((t8) => t8.remove());
 }
 
 // web/static/ui/render-helpers.js
@@ -2535,7 +5338,7 @@ function formatBytes(bytes) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
 }
 function renderEmptyState(options = {}) {
-  const { message = "No hay datos", hint = "", icon = "", action = null, colspan = null } = options;
+  const { message = t("common.no_data"), hint = "", icon = "", action = null, colspan = null } = options;
   let html = '<div class="empty-state">';
   if (icon) html += `<span class="empty-state-icon">${escapeHtml(icon)}</span>`;
   html += `<span>${escapeHtml(message)}</span>`;
@@ -2576,22 +5379,22 @@ function renderSkeletonList(items = 5) {
 }
 function formatLastChecked(iso) {
   if (!iso) return "";
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return "";
-  const secs = Math.max(0, Math.floor((Date.now() - t) / 1e3));
-  if (secs < 60) return "hace " + secs + " s";
-  if (secs < 3600) return "hace " + Math.floor(secs / 60) + " min";
-  return "hace " + Math.floor(secs / 3600) + " h";
+  const ts = Date.parse(iso);
+  if (Number.isNaN(ts)) return "";
+  const secs = Math.max(0, Math.floor((Date.now() - ts) / 1e3));
+  if (secs < 60) return t("time.seconds_ago", { count: secs });
+  if (secs < 3600) return t("users.minutes_ago", { count: Math.floor(secs / 60) });
+  return t("users.hours_ago", { count: Math.floor(secs / 3600) });
 }
 var CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
 function formatContactActivity(lastPingAt) {
-  if (!lastPingAt) return { text: "Sin datos", active: false };
+  if (!lastPingAt) return { text: t("common.no_data"), active: false };
   const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 6e4);
-  if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: "activo ahora", active: true };
-  if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
+  if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: t("users.active_now"), active: true };
+  if (diffMinutes < 60) return { text: t("users.minutes_ago", { count: diffMinutes }), active: false };
   const diffHours = Math.floor(diffMinutes / 60);
-  if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
-  return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
+  if (diffHours < 24) return { text: t("users.hours_ago", { count: diffHours }), active: false };
+  return { text: t("users.days_ago", { count: Math.floor(diffHours / 24) }), active: false };
 }
 function shortContactDID(did) {
   const d = did || "";
@@ -2766,7 +5569,7 @@ var PromptModal = {
   _triggerId: null,
   show(message, options = {}) {
     return new Promise((resolve) => {
-      const { title = "Entrada requerida", placeholder = "", defaultValue = "", confirmText = "Aceptar", cancelText = "Cancelar", inputType = "text" } = options;
+      const { title = t("dialog.input_required"), placeholder = "", defaultValue = "", confirmText = t("common.accept"), cancelText = t("common.cancel"), inputType = "text" } = options;
       this.hide();
       const active = document.activeElement;
       if (active && active.id) this._triggerId = active.id;
@@ -2838,7 +5641,7 @@ var ConfirmationModal = {
   _triggerId: null,
   show(message, options = {}) {
     return new Promise((resolve) => {
-      const { title = "Confirmar", confirmText = "Confirmar", cancelText = "Cancelar", variant = "danger", requireInput, inputPlaceholder } = options;
+      const { title = t("dialog.confirm_title"), confirmText = t("dialog.confirm_title"), cancelText = t("common.cancel"), variant = "danger", requireInput, inputPlaceholder } = options;
       this.hide();
       const active = document.activeElement;
       if (active && active.id) this._triggerId = active.id;
@@ -2877,7 +5680,7 @@ var ConfirmationModal = {
         this._overlay = null;
         this._resolve(false);
         this._resolve = null;
-        showToast("El modal de confirmaci\xF3n fall\xF3 al renderizar", "error");
+        showToast(t("dialog.render_error"), "error");
         return;
       }
       if (requireInput) {
@@ -2901,7 +5704,7 @@ var ConfirmationModal = {
       });
       this._overlay._confirmTimer = setTimeout(() => {
         if (this._resolve) {
-          showToast("El modal de confirmaci\xF3n no obtuvo respuesta; se cancel\xF3.", "warning");
+          showToast(t("dialog.timeout_cancelled"), "warning");
           this.hide(false);
         }
       }, 15e3);
@@ -2948,7 +5751,7 @@ function copyToClipboard(text) {
 
 // web/static/features/auth/auth-session.js
 function checkAuth() {
-  setCurrentUser({ id: 1, username: "Operador" });
+  setCurrentUser({ id: 1, username: t("auth.operator_default") });
   fetch("/api/user/profile", { credentials: "same-origin" }).then((r) => r.ok ? r.json() : null).then((data) => {
     if (data && data.id) {
       setCurrentUser({
@@ -3030,7 +5833,7 @@ function showSyncCompletedToast(operation, projectId) {
   if (seen.has(key)) return false;
   seen.add(key);
   setTimeout(() => seen.delete(key), TTL_MS);
-  const msg = "Sincronizaci\xF3n completada";
+  const msg = t("sync.completed");
   try {
     if (typeof document !== "undefined") {
       document.dispatchEvent(new CustomEvent("espejo:toast", { detail: { type: "success", message: msg } }));
@@ -3049,9 +5852,14 @@ function _resetSyncToastForTests() {
 var EXTENSION_RULES_ENDPOINT = "/api/settings/extension-rules";
 var APP_RULES = ["persistent", "project"];
 var APP_RULE_LABELS = {
-  persistent: "Persistente",
-  project: "Proyecto"
+  persistent: t("projects.rule_persistent"),
+  project: t("projects.rule_project")
 };
+function ruleLabel(rule) {
+  if (rule === "persistent") return t("projects.rule_persistent");
+  if (rule === "project") return t("projects.rule_project");
+  return APP_RULE_LABELS[rule] || String(rule || "");
+}
 var VALID_EXT = /^\.[A-Za-z0-9_-]{1,15}$/;
 function normalizeExt(raw) {
   const value = String(raw || "").trim().toLowerCase();
@@ -3078,20 +5886,20 @@ function extensionRulesControlHtml(rules = {}) {
   const rows = Object.keys(entries).sort().map((ext) => `
         <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
             <code>${escapeHtml(ext)}</code>
-            <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[entries[ext]])}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
+            <span class="text-secondary">${escapeHtml(ruleLabel(entries[ext]))}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t("settings.extension_rule_remove_title", { ext }))}">${escapeHtml(t("settings.extension_rule_remove"))}</button>
         </li>`).join("");
   return `<div class="net-status-block" id="app-extension-rules-block">
-    <div class="net-status-row"><span class="net-status-label">Reglas por extensi\xF3n (aplicaci\xF3n)</span></div>
+    <div class="net-status-row"><span class="net-status-label">${escapeHtml(t("projects.extension_rules_title"))}</span></div>
     <div class="net-status-detail u-flex-wrap u-gap-2">
-        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="Extensi\xF3n (por ejemplo .MP4)" maxlength="16">
-        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="Regla">
-            ${APP_RULES.map((rule) => `<option value="${rule}">${APP_RULE_LABELS[rule]}</option>`).join("")}
+        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="${escapeHtml(t("projects.extension_rule_ext_aria"))}" maxlength="16">
+        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="${escapeHtml(t("projects.extension_rule_aria"))}">
+            ${APP_RULES.map((rule) => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join("")}
         </select>
-        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">A\xF1adir regla</button>
+        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">${escapeHtml(t("projects.extension_rule_add"))}</button>
     </div>
-    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || '<li class="text-secondary">Sin reglas globales</li>'}</ul>
-    <p class="text-secondary text-xs mt-1">Ejemplo: <code>.MP4</code> \u2192 Persistente hace que todos los v\xEDdeos de esa extensi\xF3n se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.</p>
+    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || `<li class="text-secondary">${escapeHtml(t("settings.extension_rule_none"))}</li>`}</ul>
+    <p class="text-secondary text-xs mt-1">${escapeHtml(t("projects.extension_rules_example_prefix"))} <code>.MP4</code> \u2192 ${escapeHtml(t("projects.extension_rules_example_body"))}</p>
 </div>`;
 }
 function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
@@ -3104,9 +5912,9 @@ function createExtensionRulesController({ root, api: api2, onSaved, onError, ini
     list.innerHTML = entries.length ? entries.map((ext) => `
                 <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
                     <code>${escapeHtml(ext)}</code>
-                    <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[confirmed[ext]])}</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
-                </li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+                    <span class="text-secondary">${escapeHtml(ruleLabel(confirmed[ext]))}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t("settings.extension_rule_remove_title", { ext }))}">${escapeHtml(t("settings.extension_rule_remove"))}</button>
+                </li>`).join("") : `<li class="text-secondary">${escapeHtml(t("settings.extension_rule_none"))}</li>`;
   }
   async function save(next) {
     try {
@@ -3175,7 +5983,7 @@ function displayContactName(c) {
   if (raw && !isUsernameShaped(raw) && !isDIDShaped(raw)) return raw;
   const legacy = (c && c.username || "").trim();
   if (legacy && !isUsernameShaped(legacy) && !isDIDShaped(legacy)) return legacy;
-  return "Contacto sin nombre";
+  return t("users.contact_no_name");
 }
 
 // web/static/features/server/contact-state.js
@@ -3184,13 +5992,13 @@ function isAcceptedContact(contact) {
   return typeof v === "string" ? v.trim() !== "" : !!v;
 }
 function contactStateLabel(contact) {
-  return isAcceptedContact(contact) ? "\u25CF Aceptado" : "\u25CB Pendiente";
+  return isAcceptedContact(contact) ? t("users.accepted_chip") : t("users.pending_chip");
 }
 function contactTypeLabel(contact) {
-  return isAcceptedContact(contact) ? "Usuario aceptado" : "Solicitud pendiente";
+  return isAcceptedContact(contact) ? t("users.accepted_user_type") : t("users.pending_request_type");
 }
 function contactDetailStateLabel(contact) {
-  return isAcceptedContact(contact) ? "Verificado/Aceptado" : "Pendiente";
+  return isAcceptedContact(contact) ? t("users.verified_accepted") : t("common.pending");
 }
 
 // web/static/features/server/connections-source.js
@@ -3285,11 +6093,11 @@ function buildConnectionsViewModel({ contacts, sharedByContactId, connectionsByU
 var PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
 function presenceStateFor(lastSeenIso, nowMs, windowMs) {
   if (!lastSeenIso) return { state: "nunca", lastSeen: null };
-  const t = Date.parse(lastSeenIso);
-  if (Number.isNaN(t)) return { state: "nunca", lastSeen: null };
+  const t8 = Date.parse(lastSeenIso);
+  if (Number.isNaN(t8)) return { state: "nunca", lastSeen: null };
   return {
-    state: nowMs - t <= windowMs ? "alcanzable" : "sin-senal",
-    lastSeen: new Date(t)
+    state: nowMs - t8 <= windowMs ? "alcanzable" : "sin-senal",
+    lastSeen: new Date(t8)
   };
 }
 function findContactForRemoteProject(rp, contacts) {
@@ -3339,8 +6147,8 @@ function buildCollaboratorModel(contacts, remoteProjects, nowMs, windowMs, share
     };
     prev.projects.push(rp);
     if (rp.last_seen_at) {
-      const t = Date.parse(rp.last_seen_at);
-      if (!Number.isNaN(t) && t > prev.lastSeenMs) prev.lastSeenMs = t;
+      const t8 = Date.parse(rp.last_seen_at);
+      if (!Number.isNaN(t8) && t8 > prev.lastSeenMs) prev.lastSeenMs = t8;
     }
     if (rp.tailcat_addr) prev.tailcatAddr = rp.tailcat_addr;
     if (contact) prev.contact = contact;
@@ -3435,7 +6243,7 @@ function createModalElement(options) {
 		<div class="modal-content ${sizeClass}" role="document">
 			<div class="modal-header">
 				<h3 id="${titleId}" class="modal-title">${escapeHtml(options.title)}</h3>
-				<button type="button" class="modal-close" aria-label="Cerrar">\u2715</button>
+				<button type="button" class="modal-close" aria-label="${escapeHtml(t("common.close"))}">?</button>
 			</div>
 			<div class="modal-body"></div>
 			<div class="modal-footer"></div>
@@ -3529,7 +6337,7 @@ function alertModal(title, message) {
     openModal({
       title,
       content: message,
-      actions: [{ label: "OK", variant: "primary", onClick: resolve }]
+      actions: [{ label: t("common.ok"), variant: "primary", onClick: resolve }]
     });
   });
 }
@@ -3539,8 +6347,8 @@ function confirmModal(title, message, options = {}) {
       title,
       content: message,
       actions: [
-        { label: options.cancelLabel || "Cancelar", variant: "secondary", onClick: () => resolve(false) },
-        { label: options.confirmLabel || "Confirmar", variant: "primary", onClick: () => resolve(true) }
+        { label: options.cancelLabel || t("common.cancel"), variant: "secondary", onClick: () => resolve(false) },
+        { label: options.confirmLabel || t("common.confirm"), variant: "primary", onClick: () => resolve(true) }
       ]
     });
   });
@@ -3554,7 +6362,7 @@ function confirm2(options) {
       content: options.message,
       actions: [
         {
-          label: options.cancelLabel || "Cancelar",
+          label: options.cancelLabel || t("common.cancel"),
           variant: "secondary",
           onClick: () => {
             closeModal2();
@@ -3562,7 +6370,7 @@ function confirm2(options) {
           }
         },
         {
-          label: options.confirmLabel || "Confirmar",
+          label: options.confirmLabel || t("common.confirm"),
           variant: options.variant === "danger" ? "danger" : "primary",
           onClick: () => {
             closeModal2();
@@ -3581,7 +6389,7 @@ function confirmDangerous(options) {
       content: options.message,
       actions: [
         {
-          label: options.cancelLabel || "Cancelar",
+          label: options.cancelLabel || t("common.cancel"),
           variant: "secondary",
           onClick: () => {
             closeModal2();
@@ -3589,16 +6397,16 @@ function confirmDangerous(options) {
           }
         },
         {
-          label: "Continuar",
+          label: t("common.continue"),
           variant: "danger",
           onClick: () => {
             closeModal2();
             openModal({
-              title: options.step2Title || "\xBFEst\xE1s completamente seguro?",
+              title: options.step2Title || t("confirm.dangerous_step2_title"),
               content: options.step2Message,
               actions: [
                 {
-                  label: options.cancelLabel || "Cancelar",
+                  label: options.cancelLabel || t("common.cancel"),
                   variant: "secondary",
                   onClick: () => {
                     closeModal2();
@@ -3606,7 +6414,7 @@ function confirmDangerous(options) {
                   }
                 },
                 {
-                  label: options.confirmLabel || "S\xED, confirmar",
+                  label: options.confirmLabel || t("confirm.dangerous_yes_confirm"),
                   variant: "danger",
                   onClick: () => {
                     closeModal2();
@@ -5395,10 +8203,10 @@ var crypto = {
 
 // web/static/features/users/did_dialog.js
 var DID_EXAMPLE = "did:ed25519:...";
-var INVALID_DID_MESSAGE = "Token de identidad inv\xE1lido. Pega el DID tal como aparece en el perfil, por ejemplo: " + DID_EXAMPLE;
+var INVALID_DID_MESSAGE = t("users.invalid_did_message", { example: DID_EXAMPLE });
 function duplicateDidMessage(displayName) {
   const name = (displayName || "").trim();
-  return name ? `El contacto ya existe (\xAB${name}\xBB): se conserva en tu lista sin duplicados.` : "El contacto ya existe: se conserva en tu lista sin duplicados.";
+  return name ? t("users.duplicate_did_named", { name }) : t("users.duplicate_did");
 }
 function defaultContactNameForDid(did) {
   return "";
@@ -5453,7 +8261,7 @@ async function submitDidContact({ did, displayName, existingContacts, createCont
   if (created && created.warning) {
     return { outcome: "duplicate-merged", tone: "info", message: created.warning, contactId: created.id || null };
   }
-  const createdMessage = created && created.pending ? "Solicitud de contacto enviada: el contacto aparecer\xE1 verificado cuando la acepte." : "Contacto agregado";
+  const createdMessage = created && created.pending ? t("users.contact_request_sent_pending") : t("users.contact_added");
   let inviteResult = null;
   const inviteFn = [inviteContact3, deliverInvite, autoInvite, shareContact, createShare, sendInvite, onCreated, invite].find((f) => typeof f === "function");
   if (inviteFn) {
@@ -5463,12 +8271,12 @@ async function submitDidContact({ did, displayName, existingContacts, createCont
       inviteResult = {
         ok: false,
         delivered: false,
-        message: e && e.message ? String(e.message) : "no se pudo entregar la invitaci\xF3n"
+        message: e && e.message ? String(e.message) : t("users.invite_delivery_failed")
       };
     }
   }
   if (inviteResult && inviteResult.delivered === false) {
-    const msg = typeof inviteResult.message === "string" && inviteResult.message || "El contacto no fue notificado; usa el enlace para invitar manualmente";
+    const msg = typeof inviteResult.message === "string" && inviteResult.message || t("users.contact_not_notified_manual");
     return {
       outcome: "created",
       tone: "warning",
@@ -5496,7 +8304,7 @@ function safeServerUrl(raw) {
 }
 function serverOptionHtml(contact) {
   const id = escapeAttr(String((contact && contact.id) ?? ""));
-  const name = escapeText(contact && contact.display_name || "Servidor");
+  const name = escapeText(contact && contact.display_name || t("users.server_fallback"));
   const url = escapeAttr(safeServerUrl(contact && contact.server_url));
   return `<option value="${id}">${name} (${url})</option>`;
 }
@@ -5506,13 +8314,13 @@ var CANCELLABLE_SOURCES = /* @__PURE__ */ new Set(["pending_inbox", "bridge_queu
 var CANCELLABLE_STATES = /* @__PURE__ */ new Set(["parked", "delivered"]);
 var COLLAB_PIPELINE_LABELS = {
   // Etapa 1: server_pending (to_authority)
-  "server_pending:to_authority": "Enviando al servidor...",
+  "server_pending:to_authority": t("sync.pipeline_sending_server"),
   // Etapa 2: bridge_queues (to_authority)
-  "bridge_queues:to_authority": "En servidor, enviando al propietario",
+  "bridge_queues:to_authority": t("sync.pipeline_on_server_to_owner"),
   // Etapa 3: incoming_changes (pending/review)
-  "incoming_changes:pending": "Preparado para revisi\xF3n por el propietario",
+  "incoming_changes:pending": t("sync.pipeline_ready_owner_review"),
   // Etapa 4: incoming_changes (accepted/rejected/superseded)
-  "incoming_changes:done": "Aprobado/Rechazado por el propietario"
+  "incoming_changes:done": t("sync.pipeline_owner_decided")
 };
 var COLLAB_PIPELINE_BADGES = {
   "server_pending:to_authority": "badge-warning",
@@ -5520,11 +8328,11 @@ var COLLAB_PIPELINE_BADGES = {
   "incoming_changes:pending": "badge-primary",
   "incoming_changes:done": "badge-success"
 };
-var MEMBER_ADDED_LABEL = "Se ha unido un miembro";
+var MEMBER_ADDED_LABEL = t("sync.member_added_label");
 function memberAddedLabel(memberName) {
   const nombre = typeof memberName === "string" ? memberName.trim() : "";
   if (!nombre) return MEMBER_ADDED_LABEL;
-  return `${escapeHtml(nombre)} se ha unido a tu proyecto`;
+  return t("sync.member_added_named", { name: escapeHtml(nombre) });
 }
 function isCancellableCollabStage(entry) {
   if (!entry || !entry.source) return false;
@@ -5535,23 +8343,23 @@ function isCancellableCollabStage(entry) {
   if (source === "bridge_queues" && direction === "to_authority") return true;
   return false;
 }
-function parkingCancelButtonHtml(entry, escapeHtml3) {
+function parkingCancelButtonHtml(entry, escapeHtml4) {
   if (!entry || !isCancellableCollabStage(entry)) return "";
   const id = entry.raw_id ?? entry.id ?? "";
   const numericId = Number(id);
   if (!Number.isFinite(numericId) || numericId <= 0) return "";
-  const source = escapeHtml3(String(entry.source));
+  const source = escapeHtml4(String(entry.source));
   const stage = entry.source === "server_pending" ? "server_pending" : "bridge_queues";
-  const stageAttr = escapeHtml3(stage);
-  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="Cancelar env\xEDo en etapa ${stage}">Cancelar</button>`;
+  const stageAttr = escapeHtml4(stage);
+  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="${escapeHtml4(t("sync.cancel_send_stage_aria", { stage }))}">${escapeHtml4(t("common.cancel"))}</button>`;
 }
 function isCancellableParkingEntry(source, state) {
   return CANCELLABLE_SOURCES.has(source) && CANCELLABLE_STATES.has(state);
 }
 function getParkingDirectionLabel(entry) {
   if (!entry || typeof entry !== "object") return "";
-  if (entry.direction === "to_authority") return "Hacia la autoridad";
-  if (entry.direction === "to_collaborator") return "Hacia el colaborador";
+  if (entry.direction === "to_authority") return t("sync.direction_to_authority");
+  if (entry.direction === "to_collaborator") return t("sync.direction_to_collaborator");
   return "";
 }
 function getParkingEntryLabel(entry) {
@@ -5568,15 +8376,15 @@ function getParkingSourceBadge(entry) {
   return "badge-warning";
 }
 var CHANGE_STATE_LABELS = Object.freeze({
-  draft: "Borrador en el espacio de trabajo",
-  parked: "En la cola del custodio, pendiente de decisi\xF3n",
-  approved: "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
-  applied: "En el \xE1rbol can\xF3nico del custodio",
-  rejected: "Rechazado por la autoridad; el workspace conserva la copia",
-  expired: "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n"
+  draft: t("sync.state_draft"),
+  parked: t("sync.state_parked"),
+  approved: t("sync.state_approved"),
+  applied: t("sync.state_applied"),
+  rejected: t("sync.state_rejected"),
+  expired: t("sync.state_expired")
 });
-var DELIVERY_QUALIFIER = "enviado";
-var APPLYING_QUALIFIER = "en aplicaci\xF3n";
+var DELIVERY_QUALIFIER = t("sync.qualifier_sent");
+var APPLYING_QUALIFIER = t("sync.qualifier_applying");
 function canonicalState(entry) {
   if (!entry || typeof entry !== "object") return "";
   const raw = typeof entry.state === "string" ? entry.state : typeof entry.status === "string" ? entry.status : "";
@@ -5604,9 +8412,9 @@ function getParkingStateLabel(entry) {
   return result2;
 }
 function resolveAuthorLabel(change) {
-  if (!change || typeof change !== "object") return "Colaborador";
+  if (!change || typeof change !== "object") return t("sync.collaborator_fallback");
   const pick = (v) => typeof v === "string" ? v.trim() : "";
-  return pick(change.author_display_name) || pick(change.author_did) || "Colaborador";
+  return pick(change.author_display_name) || pick(change.author_did) || t("sync.collaborator_fallback");
 }
 function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs) {
   const list = Array.isArray(pendingMemberships) ? pendingMemberships : [];
@@ -5635,25 +8443,25 @@ function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs)
       did,
       count: count || changeIds.length,
       changeIds,
-      label: `${count || changeIds.length} cambios pendientes`.replace(/^1 cambios/, "1 cambio")
+      label: (count || changeIds.length) === 1 ? t("sync.pending_changes_one") : t("sync.pending_changes_many", { count: count || changeIds.length })
     });
   }
   return result2;
 }
 function normalizeDidKey(s) {
-  const t = (s || "").trim();
-  const m = t.match(/^did_ed25519_(.*)$/i);
-  return (m ? "did:ed25519:" + m[1] : t).toLowerCase();
+  const t8 = (s || "").trim();
+  const m = t8.match(/^did_ed25519_(.*)$/i);
+  return (m ? "did:ed25519:" + m[1] : t8).toLowerCase();
 }
 function membershipPendingLinkHtml(summary, escapeHtmlFn) {
   const esc = escapeHtmlFn || ((s) => String(s));
   if (!summary || typeof summary !== "object" || !(summary.count > 0)) return "";
-  const label = `${summary.count} cambio${summary.count === 1 ? "" : "s"} pendiente${summary.count === 1 ? "" : "s"}`;
+  const label = summary.count === 1 ? t("sync.pending_changes_one") : t("sync.pending_changes_many", { count: summary.count });
   const did = typeof summary.did === "string" ? summary.did : "";
-  const title = did ? `Ver membres\xEDa pendiente para ${did}` : "Ver membres\xEDa pendiente";
+  const title = did ? t("sync.pending_membership_for", { did }) : t("sync.pending_membership");
   return `<a href="#" class="membership-pending-link" data-did="${esc(did)}" title="${esc(title)}">${esc(label)}</a>`;
 }
-var CAPACITY_WARNING_TEXT = "Sin capacidad: la autoridad elige destino.";
+var CAPACITY_WARNING_TEXT = t("sync.capacity_warning");
 function getCapacityWarningText(info) {
   if (!info || typeof info !== "object") return "";
   if (info.capacity_warning === true || info.can_host === false) return CAPACITY_WARNING_TEXT;
@@ -5674,13 +8482,13 @@ function renderCancelButton(entry) {
   const id = escapeHtml(String(entry.raw_id ?? entry.id ?? ""));
   const source = escapeHtml(String(entry.source ?? ""));
   const stage = escapeHtml(String(entry.source ?? ""));
-  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="Cancelar este envio">Cancelar</button>`;
+  return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="${escapeHtml(t("sync.cancel_send_title"))}">${escapeHtml(t("common.cancel"))}</button>`;
 }
 var WORKSPACE_COPY_LABELS = Object.freeze({
-  copy: "Copia",
-  pending: "Pendiente de decisi\xF3n de la autoridad",
-  sent: "enviado",
-  applied: "aplicado"
+  copy: t("sync.workspace_copy"),
+  pending: t("sync.workspace_pending_decision"),
+  sent: t("sync.workspace_sent"),
+  applied: t("sync.workspace_applied")
 });
 function isWorkspaceCopia(entry) {
   if (!entry || typeof entry !== "object") return false;
@@ -5700,7 +8508,7 @@ function renderWorkspaceCopiaRow(entry, escapeFn, projectId) {
   const path = esc(String(entry.path ?? entry.original_path ?? ""));
   const label = esc(getWorkspaceCopyLabel(entry));
   const pid = esc(String(projectId ?? entry.project_id ?? ""));
-  return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-action="transfer-copia-resend" data-id="${id}" data-path="${path}" data-project-id="${pid}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td></tr>`;
+  return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace"><td>${path}</td><td><span class="badge badge-secondary">${label}</span></td><td><button class="btn btn-secondary btn-sm copia-resend-btn" data-action="transfer-copia-resend" data-id="${id}" data-path="${path}" data-project-id="${pid}" title="${escapeHtml(t("sync.resend_as_new_change"))}">${escapeHtml(t("sync.resend_as_new_change"))}</button></td></tr>`;
 }
 
 // web/static/core/events.ts
@@ -6230,11 +9038,10 @@ var invites = signal([]);
 var persistent = signal([]);
 var extensionRules = signal([]);
 var EXTENSION_RULES = ["persistent", "project", "exclude"];
-var EXTENSION_RULE_LABELS = {
-  persistent: "Persistente",
-  project: "Proyecto",
-  exclude: "Excluir"
-};
+function extensionRuleLabel(value) {
+  const labels = { persistent: t("projects.rule_persistent"), project: t("projects.rule_project"), exclude: t("projects.rule_exclude") };
+  return labels[value] || value;
+}
 function ruleForDisplay(rule) {
   return rule === "include" || rule === "project" ? "project" : rule;
 }
@@ -6324,7 +9131,7 @@ function buildExtensionRuleChips(persistentResources, rules) {
       source,
       chips: EXTENSION_RULES.map((value) => ({
         value,
-        label: EXTENSION_RULE_LABELS[value],
+        label: extensionRuleLabel(value),
         selected: value === rule
       }))
     };
@@ -6377,15 +9184,15 @@ function renderExtensionRuleChips(projectId, container) {
       const pressed = option.selected ? "true" : "false";
       return `<button type="button" class="btn btn-secondary btn-sm ext-rule-chip${option.selected ? " selected" : ""}" data-rule-action="set" data-ext="${safeExt}" data-rule="${escapeChip(option.value)}" aria-pressed="${pressed}"${pending ? ' disabled aria-disabled="true"' : ""}>${escapeChip(option.label)}</button>`;
     }).join("");
-    const remove = configured ? `<button type="button" class="btn btn-secondary btn-sm ext-rule-remove" data-rule-action="remove" data-ext="${safeExt}"${pending ? ' disabled aria-disabled="true"' : ""}>Quitar regla</button>` : "";
-    const origin = source === "global" ? '<span class="ext-rule-origin">General</span>' : "";
-    const status = pendingRules.has(ext) ? '<span class="ext-rule-pending" role="status">Guardando\u2026</span>' : "";
+    const remove = configured ? `<button type="button" class="btn btn-secondary btn-sm ext-rule-remove" data-rule-action="remove" data-ext="${safeExt}"${pending ? ' disabled aria-disabled="true"' : ""}>${escapeChip(t("projects.rule_remove"))}</button>` : "";
+    const origin = source === "global" ? `<span class="ext-rule-origin">${escapeChip(t("projects.rule_global"))}</span>` : "";
+    const status = pendingRules.has(ext) ? `<span class="ext-rule-pending" role="status">${escapeChip(t("common.saving"))}</span>` : "";
     return `<div class="ext-rule-row${pending ? " pending" : ""}" data-ext="${safeExt}"><span class="ext-rule-ext">${safeExt}</span>${origin}<span class="ext-rule-chips">${buttons}${remove}</span>${status}</div>`;
   }).join("");
   const hasProjectRules = (extensionRules() || []).some((r) => r.source !== "global");
-  const reset = hasProjectRules ? `<button type="button" class="btn btn-secondary btn-sm ext-rule-reset" data-rule-action="reset"${pendingReset ? ' disabled aria-disabled="true"' : ""}>${pendingReset ? "Restableciendo\u2026" : "Restablecer reglas"}</button>` : "";
+  const reset = hasProjectRules ? `<button type="button" class="btn btn-secondary btn-sm ext-rule-reset" data-rule-action="reset"${pendingReset ? ' disabled aria-disabled="true"' : ""}>${pendingReset ? escapeChip(t("projects.rules_resetting")) : escapeChip(t("projects.rules_reset"))}</button>` : "";
   const error = rulesError ? `<p class="ext-rule-error" role="alert">${escapeChip(rulesError)}</p>` : "";
-  target.innerHTML = `<div class="pd-sidebar-section ext-rules"><h4>Reglas por extensi\xF3n</h4><p class="ext-rule-hint">Persistente y Proyecto se sincronizan solos; Excluir deja el archivo fuera de la revisi\xF3n.</p>${error}${reset}<div class="ext-rule-list">${rows || '<p class="ext-rule-empty">No hay extensiones con reglas todav\xEDa.</p>'}</div></div>`;
+  target.innerHTML = `<div class="pd-sidebar-section ext-rules"><h4>${escapeChip(t("projects.extension_rules_title"))}</h4><p class="ext-rule-hint">${escapeChip(t("projects.extension_rules_hint"))}</p>${error}${reset}<div class="ext-rule-list">${rows || `<p class="ext-rule-empty">${escapeChip(t("projects.no_extension_rules"))}</p>`}</div></div>`;
   target.querySelectorAll("[data-rule-action]").forEach((node) => {
     node.addEventListener("click", () => {
       const button = node;
@@ -6410,7 +9217,7 @@ async function applyRuleAction(ext, rule, action) {
     else await setExtensionRule(rulesProjectId, ext, ruleForWrite(rule));
   } catch (error) {
     console.error("Failed to save extension rule:", error);
-    rulesError = action === "reset" ? "No se pudieron restablecer las reglas. Int\xE9ntalo de nuevo." : "No se pudo guardar la regla. Int\xE9ntalo de nuevo.";
+    rulesError = action === "reset" ? t("projects.rules_reset_error") : t("projects.rule_save_error");
   } finally {
     pendingRules.delete(ext);
     pendingReset = false;
@@ -6650,15 +9457,15 @@ function createProjectTabContent(tabId) {
                     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
                         <h2 id="pd-name-${tabId}" style="margin:0;font-size:var(--fs-lg);"></h2>
                         <span style="display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ""}" data-action="projects-lock" data-project-id="${project ? project.id : ""}" role="switch" aria-checked="false" title="Bloquear hasta sincronizar" style="padding:2px 8px;">\u{1F512} Bloquear</button>
-                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="Enviar cambios" style="padding:2px 8px;">Enviar</button>
+                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ""}" data-action="projects-lock" data-project-id="${project ? project.id : ""}" role="switch" aria-checked="false" title="${escapeHtml(t("projects.lock_until_sync"))}" style="padding:2px 8px;">\u{1F512} ${escapeHtml(t("projects.lock"))}</button>
+                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="${escapeHtml(t("projects.send_changes"))}" style="padding:2px 8px;">${escapeHtml(t("common.send"))}</button>
                             <div style="display:flex;align-items:center;gap:var(--space-2);" title="Enviar o quitar del servidor">
-                                <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ""}" data-locked="false" title="Enviar/Quitar del servidor" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
-                                <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">Servidor</span>
+                                <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ""}" data-locked="false" title="${escapeHtml(t("projects.send_remove_server_title"))}" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
+                                <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">${escapeHtml(t("common.server"))}</span>
                             </div>
                         </span>
                         <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" data-action="projects-delete" title="Eliminar" style="padding:2px 8px;">Eliminar</button>
+                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" data-action="projects-delete" title="${escapeHtml(t("common.delete"))}" style="padding:2px 8px;">${escapeHtml(t("common.delete"))}</button>
                         </span>
                     </div>
                     <div id="pd-meta-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;">
@@ -6666,48 +9473,48 @@ function createProjectTabContent(tabId) {
                     </div>
                     <div id="pd-storage-${tabId}" class="flex items-center gap-2" style="font-size:var(--fs-xs);color:var(--text-secondary);margin-top:2px;"></div>
                 </div>
-                <h3>Archivos</h3>
+                <h3>${escapeHtml(t("files.title"))}</h3>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
                     <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
                     <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px 6px;">
-                        <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Opciones</span>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" style="padding:2px 8px;">Exclusiones</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" data-action="projects-trash" style="padding:2px 8px;">Papelera</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">Reglas</button>
+                        <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(t("common.options"))}</span>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" style="padding:2px 8px;">${escapeHtml(t("projects.exclusions"))}</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" data-action="projects-trash" style="padding:2px 8px;">${escapeHtml(t("projects.trash"))}</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">${escapeHtml(t("projects.rules"))}</button>
                     </span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
                     <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
-                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selecci\xF3n" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
+                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="${escapeHtml(t("files.search_selection_placeholder"))}" aria-label="${escapeHtml(t("files.search_selection_aria"))}" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
                             <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>
                         </div>
-                        <span class="bulk-count" id="pd-bulk-count-${tabId}">0 seleccionados</span>
+                        <span class="bulk-count" id="pd-bulk-count-${tabId}">${escapeHtml(t("files.selected_none"))}</span>
                         <div class="bulk-actions">
-                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-edit" data-tab-id="${tabId}">Editar</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-edit" data-tab-id="${tabId}">${escapeHtml(t("common.edit"))}</button>
                             <button class="btn btn-danger btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="delete">Eliminar</button>
-                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">Persistente</button>
-                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">Proyecto</button>
+                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">${escapeHtml(t("projects.rule_persistent"))}</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">${escapeHtml(t("projects.rule_project"))}</button>
                         </div>
                     </div>
                 </div>
                 <!-- Drop zone retirado: la gesti\xF3n de archivos se hace desde la carpeta de sync -->
-                <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">Suelta los archivos</div>
-                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tama\xF1o</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
+                <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">${escapeHtml(t("files.drop_files_here"))}</div>
+                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="${escapeHtml(t("files.select_all"))}"></th><th>${escapeHtml(t("common.name"))}</th><th>${escapeHtml(t("common.type"))}</th><th>${escapeHtml(t("common.size"))}</th><th>${escapeHtml(t("common.date"))}</th><th>${escapeHtml(t("common.actions"))}</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
                      propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
                      #trash-modal), nunca como secciones inline. -->
             </div>
             <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
-                <h3>Miembros</h3>
-                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" data-action="projects-invite" style="padding:2px 8px;margin-bottom:6px;">Invitar miembro</button>
-                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="Miembros del proyecto"></div>
+                <h3>${escapeHtml(t("projects.members"))}</h3>
+                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" data-action="projects-invite" style="padding:2px 8px;margin-bottom:6px;">${escapeHtml(t("projects.invite_member"))}</button>
+                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="${escapeHtml(t("projects.project_members_aria"))}"></div>
                 <!-- 23.19-fix (owner 2026-11-29): las reglas por extensi\xF3n se
                      funden en la ventana \xABReglas\xBB junto a los archivos
                      persistentes. La sidebar conserva solo miembros y cambios. -->
                 <div class="pd-sidebar-cambios">
-                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" data-action="projects-open-changes" data-project-id="${projectId}">\u2696\uFE0F Cambios</button>
-                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" title="Transferir la propiedad a un colaborador">\u{1F451} Corona</button>
+                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" data-action="projects-open-changes" data-project-id="${projectId}">\u2696\uFE0F ${escapeHtml(t("projects.changes"))}</button>
+                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" title="${escapeHtml(t("projects.transfer_ownership_title"))}">\u{1F451} ${escapeHtml(t("projects.crown"))}</button>
                 </div>
             </aside>
         </div>
@@ -6732,16 +9539,16 @@ function createRemoteProjectTabContent(tabId) {
                 <h2 id="rp-name-${tabId}"></h2>
                 <p id="rp-server-${tabId}" class="dash-card-meta"></p>
                 <p id="rp-local-${tabId}" class="dash-card-meta"></p>
-                <div id="rp-conn-${tabId}" class="dash-card-meta">Estado de conexi\xF3n: ver bloques de conexi\xF3n del dashboard.</div>
+                <div id="rp-conn-${tabId}" class="dash-card-meta">${escapeHtml(t("projects.remote_connection_status_hint"))}</div>
                 <div class="toolbar">
-                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" data-action="projects-remote-push" data-remote-id="${remoteId}">Enviar cambios</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" data-action="projects-remote-pull" data-remote-id="${remoteId}">Actualizar / Recibir</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" data-action="projects-remote-review" data-remote-id="${remoteId}" title="Revisar cambios con el propietario en el sentenciador">\u2696\uFE0F Revisar</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" data-action="projects-remote-backup" data-remote-id="${remoteId}">Copias</button>
+                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" data-action="projects-remote-push" data-remote-id="${remoteId}">${escapeHtml(t("projects.send_changes"))}</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" data-action="projects-remote-pull" data-remote-id="${remoteId}">${escapeHtml(t("projects.update_receive"))}</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" data-action="projects-remote-review" data-remote-id="${remoteId}" title="${escapeHtml(t("projects.review_with_owner_title"))}">\u2696\uFE0F ${escapeHtml(t("projects.review"))}</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" data-action="projects-remote-backup" data-remote-id="${remoteId}">${escapeHtml(t("projects.copies"))}</button>
                 </div>
                 <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);flex-wrap:wrap;">
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" data-action="projects-remote-relocate" data-remote-id="${remoteId}">Cambiar ubicaci\xF3n</button>
-                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" data-action="projects-remote-remove" data-remote-id="${remoteId}">Quitar conexi\xF3n</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" data-action="projects-remote-relocate" data-remote-id="${remoteId}">${escapeHtml(t("projects.change_location"))}</button>
+                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" data-action="projects-remote-remove" data-remote-id="${remoteId}">${escapeHtml(t("projects.remove_connection"))}</button>
                 </div>
             </div>
         </div>
@@ -6751,13 +9558,13 @@ function createRemoteProjectTabContent(tabId) {
 }
 function renderRemoteProjectTab(tabId, rp) {
   const remoteId = parseInt(tabId.replace("project-remote-", ""), 10);
-  const title = (rp.project_name || "").trim() || `Proyecto remoto #${rp.project_id}`;
+  const title = (rp.project_name || "").trim() || t("projects.remote_project_fallback", { id: rp.project_id });
   const nameEl = document.getElementById(`rp-name-${tabId}`);
   const serverEl = document.getElementById(`rp-server-${tabId}`);
   const localEl = document.getElementById(`rp-local-${tabId}`);
   if (nameEl) nameEl.textContent = title;
-  if (serverEl) serverEl.textContent = `${rp.server_url || ""}${rp.revoked_at ? " \xB7 Revocado" : ""}`;
-  if (localEl) localEl.textContent = rp.local_path ? `Carpeta local: ${rp.local_path}` : "Sin ubicaci\xF3n asignada";
+  if (serverEl) serverEl.textContent = `${rp.server_url || ""}${rp.revoked_at ? " \xB7 " + t("projects.revoked") : ""}`;
+  if (localEl) localEl.textContent = rp.local_path ? t("projects.local_folder_value", { path: rp.local_path }) : t("projects.no_location_assigned");
   const hasSync = rp.local_path && !rp.revoked_at;
   ["push", "pull", "review", "backup"].forEach((k) => {
     const btn = document.getElementById(`rp-btn-${k}-${tabId}`);
@@ -6795,7 +9602,7 @@ function removeTabFromBar(tabId) {
   if (btn) btn.remove();
 }
 function openProjectTab(id, name) {
-  const existing = openTabs.find((t) => t.type === "project" && t.projectId === id);
+  const existing = openTabs.find((t8) => t8.type === "project" && t8.projectId === id);
   if (existing) {
     switchTab(existing.id);
     return;
@@ -6808,7 +9615,7 @@ function openProjectTab(id, name) {
   saveTabs();
 }
 function openRemoteProjectTab(id, name) {
-  const existing = openTabs.find((t) => t.type === "remote-project" && t.remoteId === id);
+  const existing = openTabs.find((t8) => t8.type === "remote-project" && t8.remoteId === id);
   if (existing) {
     switchTab(existing.id);
     return;
@@ -6822,7 +9629,7 @@ function openRemoteProjectTab(id, name) {
 }
 function closeTab(tabId) {
   if (tabId === "dashboard" || tabId === "conexion") return;
-  openTabs = openTabs.filter((t) => t.id !== tabId);
+  openTabs = openTabs.filter((t8) => t8.id !== tabId);
   delete tabStates[tabId];
   const content = document.querySelector(`[data-tab-content="${tabId}"]`);
   if (content) content.remove();
@@ -6838,7 +9645,7 @@ function closeTab(tabId) {
 }
 function saveTabs() {
   try {
-    const data = openTabs.map((t) => ({ id: t.id, type: t.type, label: t.label, projectId: t.projectId, remoteId: t.remoteId }));
+    const data = openTabs.map((t8) => ({ id: t8.id, type: t8.type, label: t8.label, projectId: t8.projectId, remoteId: t8.remoteId }));
     localStorage.setItem("espejosync_tabs", JSON.stringify(data));
     localStorage.setItem("espejosync_active_tab", activeTabId);
   } catch (_) {
@@ -6850,7 +9657,7 @@ function loadTabs() {
     const savedActive = localStorage.getItem("espejosync_active_tab");
     if (raw) {
       const KNOWN_TAB_TYPES = ["project", "remote-project", "dashboard", "conexion", "actividad"];
-      openTabs = JSON.parse(raw).filter((t) => t && KNOWN_TAB_TYPES.includes(t.type));
+      openTabs = JSON.parse(raw).filter((t8) => t8 && KNOWN_TAB_TYPES.includes(t8.type));
       openTabs.forEach((tab) => {
         addTabToBar(tab);
         if (tab.type === "project") {
@@ -6921,7 +9728,7 @@ async function pushRemoteChanges(id) {
   const ctl = new AbortController();
   transferAborts.set(String(id), ctl);
   try {
-    const ok = await ConfirmationModal.show("Enviar tus cambios locales al propietario para revisi\xF3n?");
+    const ok = await ConfirmationModal.show(t("transfer.push_confirm"));
     if (!ok) {
       renderTransferPanelState(transferStore.state);
       return;
@@ -6935,7 +9742,7 @@ async function pushRemoteChanges(id) {
         const data = await pushResp.json().catch(() => ({}));
         const count = data.count != null ? data.count : changes ? changes.length : 0;
         const stateLabel = getParkingStateLabel({ ...data, state: data.state || "parked" });
-        showToast(`${count} cambios: ${stateLabel}`, "info");
+        showToast(t("transfer.push_parked", { count, state: stateLabel }), "info");
         transferResult = {
           status: pushResp.status,
           httpStatus: pushResp.status,
@@ -6953,13 +9760,13 @@ async function pushRemoteChanges(id) {
           httpStatus: pushResp.status,
           phase: "push"
         };
-        showToast("Error al enviar: " + (err.error || pushResp.status), "error");
+        showToast(t("transfer.send_error", { message: translateError(err.error || String(pushResp.status)) }), "error");
       }
     } catch (e) {
-      transferResult = { error: e.message || "Error de conexi\xF3n", phase: "push" };
-      showToast("Error de conexi\xF3n: " + e.message, "error");
+      transferResult = { error: e.message || t("error.connection"), phase: "push" };
+      showToast(t("error.connection_detail", { message: translateError(e) }), "error");
     } finally {
-      await hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "push" }, "push");
+      await hideTransferToast(id, transferResult || { error: t("transfer.could_not_complete"), phase: "push" }, "push");
     }
   } finally {
     if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
@@ -6976,9 +9783,9 @@ async function pullRemoteChanges(id) {
       if (resp.ok) {
         transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: "pull" };
         const data = await resp.json();
-        showToast(data.message || "Proyecto actualizado", "success");
+        showToast(data.message || t("transfer.project_updated"), "success");
         if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
-          showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, "info");
+          showToast(t("transfer.pending_collab_changes", { count: data.collaborator_changes.length }), "info");
         }
         try {
           showSyncCompletedToast("pull", id);
@@ -6994,20 +9801,20 @@ async function pullRemoteChanges(id) {
           httpStatus: resp.status,
           phase: "pull"
         };
-        showToast("Error al actualizar: " + (err.error || resp.status), "error");
+        showToast(t("transfer.update_error", { message: translateError(err.error || String(resp.status)) }), "error");
       }
     } catch (e) {
-      transferResult = { error: e.message || "Error de conexi\xF3n", phase: "pull" };
-      showToast("Error de conexi\xF3n: " + e.message, "error");
+      transferResult = { error: e.message || t("error.connection"), phase: "pull" };
+      showToast(t("error.connection_detail", { message: translateError(e) }), "error");
     } finally {
-      hideTransferToast(id, transferResult || { error: "No se pudo completar la transferencia.", phase: "pull" }, "pull");
+      hideTransferToast(id, transferResult || { error: t("transfer.could_not_complete"), phase: "pull" }, "pull");
     }
   } finally {
     if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
   }
 }
 async function restoreBackup(id, projectId) {
-  if (!await ConfirmationModal.show("Restaurar esta copia sobre el archivo actual?")) return;
+  if (!await ConfirmationModal.show(t("transfer.restore_backup_confirm"))) return;
   try {
     const resp = await apiRaw("/api/remote-projects/backups/restore", {
       method: "POST",
@@ -7015,19 +9822,19 @@ async function restoreBackup(id, projectId) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast(data.message || "Copia restaurada", "success");
+      showToast(data.message || t("transfer.backup_restored"), "success");
       await loadBackupList(projectId);
       await loadRemoteProjects();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error al restaurar: " + (err.error || resp.status), "error");
+      showToast(t("transfer.restore_error", { message: translateError(err.error || String(resp.status)) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 async function resendCopiaAsNewChange(backupId, projectId, path) {
-  if (!await ConfirmationModal.show(`Reenviar esta copia como cambio nuevo? Se restaurar\xE1 \xAB${path || ""}\xBB en tu espacio de trabajo. Tu versi\xF3n conservada no se borra.`)) return false;
+  if (!await ConfirmationModal.show(t("transfer.resend_copy_confirm", { path: path || "" }))) return false;
   try {
     const resp = await apiRaw("/api/remote-projects/backups/restore", {
       method: "POST",
@@ -7035,11 +9842,11 @@ async function resendCopiaAsNewChange(backupId, projectId, path) {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error al restaurar: " + (err.error || resp.status), "error");
+      showToast(t("transfer.restore_error", { message: translateError(err.error || String(resp.status)) }), "error");
       return false;
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
     return false;
   }
   await pushRemoteChanges(projectId);
@@ -7050,7 +9857,7 @@ async function downloadBackup(id) {
     const resp = await apiRaw(`/api/remote-projects/backups/download?id=${id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error al descargar: " + (err.error || resp.status), "error");
+      showToast(t("transfer.download_error", { message: translateError(err.error || String(resp.status)) }), "error");
       return;
     }
     const blob = await resp.blob();
@@ -7066,13 +9873,13 @@ async function downloadBackup(id) {
     a.remove();
     URL.revokeObjectURL(url);
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 async function cancelParkingEntry2(id, source) {
   const numericId = typeof id === "number" ? id : parseInt(id, 10);
   if (!Number.isFinite(numericId) || numericId <= 0) {
-    showToast("No se pudo cancelar el env\xEDo", "error");
+    showToast(t("transfer.cancel_send_error"), "error");
     return;
   }
   try {
@@ -7082,31 +9889,31 @@ async function cancelParkingEntry2(id, source) {
     });
     if (!resp || !resp.ok) {
       const err = resp ? await resp.json().catch(() => ({})) : {};
-      showToast(err.error || "No se pudo cancelar el env\xEDo", "error");
+      showToast(translateError(err.error) || t("transfer.cancel_send_error"), "error");
       return;
     }
-    showToast("Env\xEDo cancelado", "success");
+    showToast(t("transfer.send_cancelled"), "success");
     loadPendingShipments();
   } catch (e) {
-    showToast("Error de conexi\xF3n al cancelar", "error");
+    showToast(t("transfer.cancel_connection_error"), "error");
   }
 }
 async function deleteBackup(id, projectId) {
-  if (!await ConfirmationModal.show("Borrar esta copia de seguridad?")) return;
+  if (!await ConfirmationModal.show(t("transfer.delete_backup_confirm"))) return;
   try {
     const resp = await apiRaw("/api/remote-projects/backups/delete", {
       method: "POST",
       body: JSON.stringify({ id })
     });
     if (resp.ok) {
-      showToast("Copia borrada", "success");
+      showToast(t("transfer.backup_deleted"), "success");
       await loadBackupList(projectId);
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error al borrar: " + (err.error || resp.status), "error");
+      showToast(t("transfer.delete_error", { message: translateError(err.error || String(resp.status)) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 function pushResponseIndicatesCompletion(pushResp, data) {
@@ -7136,7 +9943,10 @@ async function collectLocalChanges(remoteId) {
 }
 
 // web/static/features/sync/close-guard.js
-var CLOSE_GUARD_MESSAGE = "Hay transferencias en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?";
+function getCloseGuardMessage() {
+  return t("sync.close_guard_message");
+}
+var CLOSE_GUARD_MESSAGE = getCloseGuardMessage();
 function activeTransfersForClose(state) {
   const source = state && typeof state === "object" ? state : {};
   const out = [];
@@ -7171,18 +9981,18 @@ function activeTransfersForClose(state) {
   return out;
 }
 function buildCloseGuardMessage(active) {
-  const up = active.filter((t) => t.direction === "subiendo" || t.phase === "push" || t.phase === "upload").length;
-  const down = active.filter((t) => t.direction === "bajando" || t.phase === "pull" || t.phase === "download").length;
-  let msg = CLOSE_GUARD_MESSAGE;
+  const up = active.filter((t8) => t8.direction === "subiendo" || t8.phase === "push" || t8.phase === "upload").length;
+  const down = active.filter((t8) => t8.direction === "bajando" || t8.phase === "pull" || t8.phase === "download").length;
+  let msg = getCloseGuardMessage();
   if (up || down) {
-    msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentar\xE1 interrumpirlas. \xBFCerrar?`;
+    msg = t("sync.close_guard_message_counts", { up, down });
   }
   return msg;
 }
 function interruptTransfers(active, deps) {
   const { abortTransfer, cancelParkingEntry: cancelParkingEntry4, showToast: showToast2 } = deps || {};
-  for (const t of active) {
-    const key = String(t.id);
+  for (const entry of active) {
+    const key = String(entry.id);
     let interrupted = false;
     if (abortTransfer) {
       try {
@@ -7192,18 +10002,18 @@ function interruptTransfers(active, deps) {
       }
     }
     if (interrupted) continue;
-    if (cancelParkingEntry4 && t.parked) {
-      const stored = typeof transferStore !== "undefined" && transferStore.state ? transferStore.state[String(t.id)] : void 0;
-      const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
+    if (cancelParkingEntry4 && entry.parked) {
+      const stored = typeof transferStore !== "undefined" && transferStore.state ? transferStore.state[String(entry.id)] : void 0;
+      const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : entry.rpId;
       if (Number.isFinite(parkingId) && parkingId > 0) {
         try {
-          cancelParkingEntry4(parkingId, t.source || "");
+          cancelParkingEntry4(parkingId, entry.source || "");
         } catch (_) {
         }
         continue;
       }
     }
-    if (showToast2) showToast2("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+    if (showToast2) showToast2(t("transfer.interrupt_failed"), "warning");
   }
 }
 function requestAppClose(message, deps) {
@@ -7215,9 +10025,9 @@ function requestAppClose(message, deps) {
   const active = activeTransfersForClose(state);
   if (!active || active.length === 0) return Promise.resolve(true);
   return ConfirmationModalImpl.show(message || buildCloseGuardMessage(active), {
-    title: "Cerrar con transferencias en curso",
-    confirmText: "Cerrar e interrumpir",
-    cancelText: "Cancelar",
+    title: t("sync.close_guard_title"),
+    confirmText: t("sync.close_guard_confirm"),
+    cancelText: t("common.cancel"),
     variant: "danger"
   }).then((ok) => {
     if (!ok) return false;
@@ -7240,13 +10050,13 @@ function requestAppClose(message, deps) {
 function guardCloseIntent() {
   const active = activeTransfersForClose(transferStore.state);
   if (!active || active.length === 0) return;
-  for (const t of active) {
-    const ctl = transferAborts.get(String(t.id));
+  for (const t8 of active) {
+    const ctl = transferAborts.get(String(t8.id));
     if (ctl && !ctl.signal.aborted) ctl.abort();
   }
 }
 function closeApp() {
-  return requestAppClose(CLOSE_GUARD_MESSAGE, {
+  return requestAppClose(getCloseGuardMessage(), {
     state: transferStore.state,
     ConfirmationModal,
     interrupt: (active, d) => interruptTransfers(active, {
@@ -7273,7 +10083,7 @@ function installCloseGuard() {
   closeGuardInstalled = true;
   window.addEventListener("beforeunload", (e) => {
     if (activeTransfersForClose(transferStore.state).length === 0) return;
-    const message = CLOSE_GUARD_MESSAGE;
+    const message = getCloseGuardMessage();
     e.returnValue = message;
     e.preventDefault();
     return message;
@@ -7285,8 +10095,8 @@ function installCloseGuard() {
 
 // web/static/features/sync/sync-actions.js
 function actionEl(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
+  const t8 = ev && ev.target;
+  return t8 && t8.closest ? t8.closest("[data-action]") : null;
 }
 function initSyncActions() {
   delegateActions(/* @__PURE__ */ new Map([
@@ -7316,7 +10126,7 @@ function showConflictModal(changeId, projectId, path, size, hash2) {
   overlay.innerHTML = `
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
-                <h3 id="conflict-modal-title">\u26A0 Conflicto detectado</h3>
+                <h3 id="conflict-modal-title">\u26A0 ${t("sync.conflict_title")}</h3>
                 <button class="btn btn-ghost btn-sm" data-action="sync-conflict-close">\xD7</button>
             </div>
             <p class="conflict-modal-description">El archivo local <strong>${path}</strong> (${humanSize(size)}) ha sido modificado y difiere de la versi\xF3n entrante.</p>
@@ -7324,23 +10134,23 @@ function showConflictModal(changeId, projectId, path, size, hash2) {
             
             <!-- Tabs -->
             <div class="conflict-tab-bar" role="tablist" aria-label="Resoluci\xF3n de conflicto">
-                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="conflict-tab-resolve" id="tab-resolve" data-tab="resolve">Resolver</button>
-                <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="conflict-tab-diff" id="tab-diff" data-tab="diff">Diff</button>
+                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="conflict-tab-resolve" id="tab-resolve" data-tab="resolve">${t("sync.conflict_resolve")}</button>
+                <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="conflict-tab-diff" id="tab-diff" data-tab="diff">${t("sync.conflict_diff")}</button>
             </div>
             
             <!-- Resolver tab -->
             <div class="conflict-tab-content active" role="tabpanel" aria-labelledby="tab-resolve" id="conflict-tab-resolve" data-tab="resolve">
                 <div class="conflict-actions">
-                    <button class="btn btn-secondary btn-sm" data-testid="conflict-cancel-btn" data-action="cancel" data-change-id="${changeId}" data-project-id="${projectId}">Cancelar</button>
-                    <button class="btn btn-warning btn-sm" data-testid="conflict-keep-both-btn" data-action="keep_both" data-change-id="${changeId}" data-project-id="${projectId}">Mantener ambos</button>
-                    <button class="btn btn-primary btn-sm" data-testid="conflict-overwrite-btn" data-action="overwrite" data-change-id="${changeId}" data-project-id="${projectId}">Sobrescribir</button>
+                    <button class="btn btn-secondary btn-sm" data-testid="conflict-cancel-btn" data-action="cancel" data-change-id="${changeId}" data-project-id="${projectId}">${t("common.cancel")}</button>
+                    <button class="btn btn-warning btn-sm" data-testid="conflict-keep-both-btn" data-action="keep_both" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.conflict_keep_both")}</button>
+                    <button class="btn btn-primary btn-sm" data-testid="conflict-overwrite-btn" data-action="overwrite" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.conflict_overwrite")}</button>
                 </div>
             </div>
             
             <!-- Diff tab -->
             <div class="conflict-tab-content" role="tabpanel" aria-labelledby="tab-diff" id="conflict-tab-diff" data-tab="diff">
                 <div id="conflict-diff-${changeId}" class="conflict-diff-container">
-                    <p class="conflict-diff-placeholder">Cargando diff...</p>
+                    <p class="conflict-diff-placeholder">${t("sync.conflict_loading_diff")}</p>
                 </div>
             </div>
         </div>
@@ -7377,7 +10187,7 @@ function normalizeDiffPayload(data) {
 function renderDiffInto(container, data) {
   const norm = normalizeDiffPayload(data);
   if (!norm) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: "El servidor no devolvi\xF3 contenido para comparar." });
+    container.innerHTML = renderEmptyState({ message: t("sync.conflict_diff_error"), hint: t("sync.conflict_diff_no_content") });
     return;
   }
   const inner = norm.inner;
@@ -7405,7 +10215,7 @@ function renderDiffInto(container, data) {
         `;
     return;
   }
-  container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: "Formato de comparaci\xF3n no reconocido." });
+  container.innerHTML = renderEmptyState({ message: t("sync.conflict_diff_error"), hint: t("sync.conflict_diff_unknown") });
 }
 async function loadConflictDiff(changeId, projectId) {
   const container = document.getElementById(`conflict-diff-${changeId}`);
@@ -7415,7 +10225,7 @@ async function loadConflictDiff(changeId, projectId) {
     if (!resp.ok) throw new Error("Failed to load diff");
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: e.message || "Error inesperado.", action: { variant: "outline", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: t("sync.conflict_diff_error"), hint: e.message || t("sync.conflict_diff_unexpected"), action: { variant: "outline", text: t("common.retry") } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadConflictDiff(changeId, projectId);
   }
@@ -7425,10 +10235,10 @@ async function loadPendingDiff(changeId, containerId) {
   if (!container) return;
   try {
     const resp = await apiRaw(`/api/sync/pending-diff?change_id=${changeId}`);
-    if (!resp.ok) throw new Error("No se pudo cargar el diff");
+    if (!resp.ok) throw new Error(t("sync.conflict_diff_load_failed"));
     renderDiffInto(container, await resp.json());
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error cargando diff", hint: e.message || "Error inesperado.", action: { variant: "outline", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: t("sync.conflict_diff_error"), hint: e.message || t("sync.conflict_diff_unexpected"), action: { variant: "outline", text: t("common.retry") } });
     const retryBtn = container.querySelector(".empty-state-action button");
     if (retryBtn) retryBtn.onclick = () => loadPendingDiff(changeId, containerId);
   }
@@ -7449,16 +10259,16 @@ async function resolveConflict(changeId, projectId, resolution, btn) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast(data.message || "Conflicto resuelto", "success");
+      showToast(data.message || t("sync.conflict_resolved"), "success");
       releaseFocusTrap(overlay);
       overlay.remove();
       await loadRemoteProjects();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || resp.status), "error");
+      showToast(t("sync.conflict_error_prefix", { message: translateError(err.error || String(resp.status)) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   } finally {
     btn.textContent = originalText;
     btn.disabled = false;
@@ -7474,7 +10284,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
   overlay.innerHTML = `
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
-                <h3 id="owner-conflict-title">\u26A0 Conflicto con un cambio entrante</h3>
+                <h3 id="owner-conflict-title">\u26A0 ${t("sync.owner_conflict_title")}</h3>
                 <button class="btn btn-ghost btn-sm" data-action="sync-conflict-close">\xD7</button>
             </div>
             <p class="conflict-modal-description">
@@ -7483,31 +10293,31 @@ function showOwnerConflictModal(changeId, projectId, path) {
             </p>
 
             <div class="conflict-tab-bar" role="tablist" aria-label="Resoluci\xF3n de conflicto">
-                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="owner-conflict-tab-merged" id="owner-tab-merged" data-otab="merged">Merge manual</button>
+                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="owner-conflict-tab-merged" id="owner-tab-merged" data-otab="merged">${t("sync.owner_merge_manual")}</button>
                 <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="owner-conflict-tab-diff" id="owner-tab-diff" data-otab="diff">Diff</button>
             </div>
 
             <div class="conflict-tab-content active" role="tabpanel" aria-labelledby="owner-tab-merged" id="owner-conflict-tab-merged" data-otab="merged">
                 <label for="owner-merge-${changeId}" style="display:block;margin-bottom:var(--space-2);font-size:var(--fs-sm);color:var(--text-secondary);">
-                    Resultado de la fusi\xF3n (p\xE9galo y ed\xEDtalo aqu\xED):
+                    ${t("sync.owner_merge_label")}
                 </label>
                 <textarea id="owner-merge-${changeId}" rows="12" spellcheck="false"
                     style="width:100%;font-family:var(--font-mono,monospace);font-size:var(--fs-sm);padding:var(--space-2);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;"
                     aria-label="Contenido fusionado"></textarea>
                 <p class="conflict-diff-placeholder" style="margin-top:var(--space-2);">
-                    Se guardar\xE1 una copia de seguridad de tu versi\xF3n actual antes de escribir.
+                    ${t("sync.owner_merge_hint")}
                 </p>
                 <div class="conflict-actions" style="margin-top:var(--space-3);">
                     <button class="btn btn-ghost btn-sm" data-action="cancel">Cancelar</button>
-                    <button class="btn btn-secondary btn-sm" data-testid="owner-resolve-mine-btn" data-action="mine" data-change-id="${changeId}" data-project-id="${projectId}">Mantener la m\xEDa</button>
-                    <button class="btn btn-warning btn-sm" data-testid="owner-resolve-theirs-btn" data-action="theirs" data-change-id="${changeId}" data-project-id="${projectId}">Aceptar la del colaborador</button>
-                    <button class="btn btn-primary btn-sm" data-testid="owner-resolve-merged-btn" data-action="merged" data-change-id="${changeId}" data-project-id="${projectId}">Guardar merge manual</button>
+                    <button class="btn btn-secondary btn-sm" data-testid="owner-resolve-mine-btn" data-action="mine" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_keep_mine")}</button>
+                    <button class="btn btn-warning btn-sm" data-testid="owner-resolve-theirs-btn" data-action="theirs" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_accept_theirs")}</button>
+                    <button class="btn btn-primary btn-sm" data-testid="owner-resolve-merged-btn" data-action="merged" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_save_merge")}</button>
                 </div>
             </div>
 
             <div class="conflict-tab-content" role="tabpanel" aria-labelledby="owner-tab-diff" id="owner-conflict-tab-diff" data-otab="diff">
                 <div id="owner-diff-${changeId}" class="conflict-diff-container">
-                    <p class="conflict-diff-placeholder">Cargando diff...</p>
+                    <p class="conflict-diff-placeholder">${t("sync.conflict_loading_diff")}</p>
                 </div>
             </div>
         </div>
@@ -7569,20 +10379,20 @@ async function resolveOwnerConflict(changeId, projectId, resolution, btn) {
       }
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || resp.status), "error");
+      showToast(t("sync.conflict_error_prefix", { message: translateError(err.error || String(resp.status)) }), "error");
       btn.textContent = originalText;
       btn.disabled = false;
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
     btn.textContent = originalText;
     btn.disabled = false;
   }
 }
 async function decideAllIncoming(id, decision) {
-  const verb = decision === "accept" ? "Aceptar" : "Rechazar";
-  const note = decision === "accept" ? " Los cambios en conflicto conservar\xE1n tu versi\xF3n local (copia de seguridad)." : " Los archivos entrantes en conflicto no se descargar\xE1n.";
-  if (!await ConfirmationModal.show(`\xBF${verb} todos los cambios entrantes?${note}`)) return;
+  const verb = decision === "accept" ? t("sync.accept_all") : t("sync.reject_all");
+  const note = decision === "accept" ? t("sync.accept_all_note_accept") : t("sync.accept_all_note_reject");
+  if (!await ConfirmationModal.show(t("sync.decide_all_confirm", { verb, note }))) return;
   try {
     const resp = await apiRaw("/api/remote-projects/incoming/decide-all", {
       method: "POST",
@@ -7590,14 +10400,14 @@ async function decideAllIncoming(id, decision) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast(data.message || `${verb}dos todos`, "success");
+      showToast(data.message || (getLocale() === "en-US" ? `${verb}ed all` : `${verb}dos todos`), "success");
       await refreshPendingState();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || resp.status), "error");
+      showToast(t("sync.conflict_error_prefix", { message: translateError(err.error || String(resp.status)) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
   await loadRemoteProjects();
 }
@@ -7611,20 +10421,20 @@ async function decideIncoming(id, decision = "accept") {
       const data = await resp.json();
       const applied = decision === "accept" && data && data.count > 0;
       if (applied) {
-        showToast(data.message || "Cambio aceptado", "success");
+        showToast(data.message || t("sync.change_accepted"), "success");
       } else if (decision === "accept") {
-        showToast(data.message || "Cambio aceptado (pendiente en el arbol)", "info");
+        showToast(data.message || t("sync.change_accepted_pending"), "info");
       } else {
-        showToast(data.message || "Cambio rechazado", "success");
+        showToast(data.message || t("sync.change_rejected"), "success");
       }
       await loadRemoteProjects();
       await refreshPendingState();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || resp.status), "error");
+      showToast(t("sync.conflict_error_prefix", { message: translateError(err.error || String(resp.status)) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 async function downloadIncoming(changeId, projectId) {
@@ -7636,17 +10446,17 @@ async function downloadIncoming(changeId, projectId) {
     if (resp.ok) {
       const data = await resp.json();
       if (data && data.downloaded === true) {
-        showToast(data.message || "Descarga completada", "success");
+        showToast(data.message || t("sync.download_done"), "success");
       } else {
-        showToast(data.message || "Descarga recibida (pendiente de confirmaci\xF3n)", "info");
+        showToast(data.message || t("sync.download_pending"), "info");
       }
       await loadRemoteProjects();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || resp.status), "error");
+      showToast(t("sync.conflict_error_prefix", { message: translateError(err.error || String(resp.status)) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 async function changeRemoteLocation(id) {
@@ -7675,7 +10485,7 @@ function openRelocateModal(kind, id, currentPath) {
   const input = document.getElementById("relocate-path");
   input.value = currentPath || "";
   const currentEl = document.getElementById("relocate-current");
-  if (currentEl) currentEl.textContent = currentPath || "Sin ubicaci\xF3n asignada";
+  if (currentEl) currentEl.textContent = currentPath || t("sync.no_location_assigned");
   setupServerPathPicker("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
   modal.classList.add("active");
   trapFocus(modal);
@@ -7687,7 +10497,7 @@ function confirmRelocate() {
   const input = document.getElementById("relocate-path");
   const location2 = input ? input.value.trim() : "";
   if (!location2) {
-    showToast("Pega la nueva ruta donde mover\xE1s la carpeta", "warning");
+    showToast(t("sync.relocate_paste_path"), "warning");
     return;
   }
   showRelocationWarning(location2);
@@ -7756,9 +10566,9 @@ async function doRelocate(location2) {
       await apiRaw("/api/app/close", { method: "POST", body: "{}" });
     } catch (e) {
     }
-    showToast("Ubicaci\xF3n guardada. Cerrando la app para que muevas la carpeta\u2026", "info");
+    showToast(t("sync.relocate_saved_closing"), "info");
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("error.connection"), "error");
   }
 }
 async function removeRemoteProject(id) {
@@ -7778,18 +10588,18 @@ async function removeRemoteProject(id) {
     const resp = await apiRaw(`/api/remote-projects?id=${id}&scope=${scope}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al quitar el proyecto remoto (" + resp.status + ")", "error");
+      showToast(err.error ? translateError(err.error) : t("sync.remote_remove_error"), "error");
       return;
     }
     const data = await resp.json().catch(() => ({}));
     if (data.quarantined_to) {
-      showToast("Proyecto quitado. La carpeta se ha apartado a: " + data.quarantined_to, "success");
+      showToast(t("sync.remote_removed_quarantined", { path: data.quarantined_to }), "success");
     } else {
-      showToast("Proyecto quitado y estado interno eliminado", "success");
+      showToast(t("sync.remote_removed"), "success");
     }
     await loadRemoteProjects();
   } catch (e) {
-    showToast("Error al quitar proyecto remoto", "error");
+    showToast(t("sync.remote_remove_error"), "error");
   }
 }
 var lastIncomingSharesPayload = null;
@@ -7809,8 +10619,8 @@ async function loadIncomingShares() {
       const fresh = pending.filter((s) => !pendingSharesStore.seenIds.has(s.id));
       fresh.forEach((s) => {
         pendingSharesStore.seenIds.add(s.id);
-        const label = s.direction === "out" ? "Solicitud enviada" : "Nueva invitaci\xF3n";
-        showToast(`${label}: ${s.project_name || "Proyecto"} \u2014 ${s.from_name || "sin nombre"}`, "info");
+        const label = s.direction === "out" ? t("sync.request_sent_label") : t("sync.new_invite_label");
+        showToast(`${label}: ${s.project_name || t("transfer.project_fallback", { id: "" }).trim()} \u2014 ${s.from_name || ""}`, "info");
       });
       if (fresh.length > 0) {
         const badge = document.getElementById("activity-badge");
@@ -7823,7 +10633,7 @@ async function loadIncomingShares() {
       answered.forEach((a) => {
         const accepted = a.status === "accepted";
         showToast(
-          accepted ? "Tu contacto acept\xF3 la solicitud: ya est\xE1 verificado" : "Tu contacto rechaz\xF3 la solicitud",
+          accepted ? t("sync.contact_request_accepted") : t("sync.contact_request_rejected"),
           accepted ? "success" : "info"
         );
       });
@@ -7870,8 +10680,8 @@ function showAcceptShareModal(id, projectName, fromName) {
     acceptQueue.enqueue(id, projectName);
     return;
   }
-  document.getElementById("accept-share-title").textContent = "Aceptar proyecto compartido";
-  document.getElementById("accept-share-msg").textContent = `${projectName || "Proyecto"} \u2014 compartido por ${fromName || "otra instancia"}. Indica la carpeta local donde guardar la copia.`;
+  document.getElementById("accept-share-title").textContent = t("sync.accept_shared_title");
+  document.getElementById("accept-share-msg").textContent = t("sync.accept_shared_msg", { project: projectName || t("common.project"), from: fromName || t("sync.other_instance") });
   document.getElementById("accept-share-local").value = "";
   document.getElementById("accept-share-modal").dataset.shareId = id;
   setupServerPathPicker("accept-share-local", "accept-share-local-list", "accept-share-local-mark");
@@ -7903,12 +10713,12 @@ async function acceptShareDirect(shareId, projectName) {
     }
     let localPath = "";
     if (!isContactRequest) {
-      const safeName = (projectName || "Proyecto").replace(/[<>:"/\\|?*]/g, "_").trim() || "Proyecto";
+      const safeName = (projectName || t("common.project")).replace(/[<>:"/\\|?*]/g, "_").trim() || t("common.project");
       localPath = dataFolder ? dataFolder.replace(/[\/\\]+$/, "") + "/" + safeName : safeName;
       localPath = localPath.replace(/\\/g, "/");
-      showToast("Aceptando invitaci\xF3n en carpeta de datos del servidor...", "info");
+      showToast(t("sync.accepting_invite_server"), "info");
     } else {
-      showToast("Aceptando solicitud de contacto...", "info");
+      showToast(t("sync.accepting_contact"), "info");
     }
     const resp = await apiRaw("/api/network/shares/accept", {
       method: "POST",
@@ -7919,7 +10729,7 @@ async function acceptShareDirect(shareId, projectName) {
       for (const w of data.warnings || []) {
         showToast(w, "warning");
       }
-      showToast(data.message || "Proyecto a\xF1adido", "success");
+      showToast(data.message || t("sync.project_added"), "success");
       await loadIncomingShares();
       await loadRemoteProjects();
       await loadContacts();
@@ -7938,7 +10748,7 @@ async function acceptShareDirect(shareId, projectName) {
         } catch (e) {
         }
       } else {
-        showToast("Solicitud aceptada", "success");
+        showToast(t("sync.contact_accepted"), "success");
         try {
           await loadContacts();
         } catch (e) {
@@ -7949,12 +10759,12 @@ async function acceptShareDirect(shareId, projectName) {
       showToast("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 async function rejectShareDirect(shareId) {
   if (!serverMode) {
-    showToast("Error: esta funci\xF3n solo est\xE1 disponible en modo servidor", "error");
+    showToast(t("sync.server_only_action"), "error");
     return;
   }
   try {
@@ -7964,7 +10774,7 @@ async function rejectShareDirect(shareId) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast(data.message || "Solicitud rechazada", "success");
+      showToast(data.message || t("sync.contact_rejected"), "success");
       await loadIncomingShares();
       try {
         await loadServerDashboard();
@@ -7975,7 +10785,7 @@ async function rejectShareDirect(shareId) {
       showToast("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 async function acceptShare() {
@@ -7983,7 +10793,7 @@ async function acceptShare() {
   const shareId = parseInt(modal.dataset.shareId);
   const localPath = document.getElementById("accept-share-local").value.trim();
   if (!localPath) {
-    showToast("Debes indicar una carpeta local", "warning");
+    showToast(t("sync.local_folder_required"), "warning");
     return;
   }
   try {
@@ -7997,7 +10807,7 @@ async function acceptShare() {
       for (const w of data.warnings || []) {
         showToast(w, "warning");
       }
-      showToast(data.message || "Proyecto a\xF1adido", "success");
+      showToast(data.message || t("sync.project_added"), "success");
       await loadIncomingShares();
       await loadRemoteProjects();
       await loadContacts();
@@ -8019,7 +10829,7 @@ async function acceptShare() {
       showToast("Error: " + (err.error || resp.status) + (err.detail ? "\n" + err.detail : ""), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e) }), "error");
   }
 }
 async function resolveRemoteIdByProject(ownerProjectId, localPath) {
@@ -8056,7 +10866,7 @@ function pollAcceptPullProgress(remoteId, projectName, phase) {
   transferStore.onCompleteOnce(remoteId, reloadAfterPollAccept);
 }
 async function rejectShare(id) {
-  if (!await ConfirmationModal.show("Rechazar esta invitaci\xF3n?")) return;
+  if (!await ConfirmationModal.show(t("sync.reject_invite_confirm"))) return;
   try {
     const resp = await apiRaw("/api/network/shares/reject", {
       method: "POST",
@@ -8064,12 +10874,12 @@ async function rejectShare(id) {
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || resp.status), "error");
+      showToast(t("sync.conflict_error_prefix", { message: translateError(err.error || String(resp.status)) }), "error");
       return;
     }
     await loadIncomingShares();
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("error.connection"), "error");
   }
 }
 function initConflictModalDelegation() {
@@ -8114,10 +10924,10 @@ function initConflictModalDelegation() {
         await loadDashboard();
       } else {
         const err = await resp.json().catch(() => ({}));
-        showToast("Error: " + (err.error || resp.status), "error");
+        showToast(t("sync.conflict_error_prefix", { message: translateError(err.error || String(resp.status)) }), "error");
       }
     } catch (err) {
-      showToast("Error de conexi\xF3n: " + err.message, "error");
+      showToast(t("error.connection_detail", { message: translateError(err) }), "error");
     } finally {
       target.textContent = originalText;
       target.disabled = false;
@@ -8134,41 +10944,46 @@ function pendingShareCardHtml(s, _legacyUnknownSender) {
   const isContactRequest = s && (s.isContactRequest || s.project_id === 0 && s.project_name === "Contacto");
   if (isContactRequest) {
     const status = String(s && s.status || "pending").toLowerCase();
-    let stateLabel = "Pendiente";
+    let stateLabel = t("network.share_state_pending");
     let showActions = true;
     if (status === "accepted") {
-      stateLabel = "Aceptado";
+      stateLabel = t("network.share_state_accepted");
       showActions = false;
     } else if (status === "rejected") {
-      stateLabel = "Rechazado";
+      stateLabel = t("network.share_state_rejected");
       showActions = false;
     } else if (status === "sent") {
-      stateLabel = "Solicitud enviada";
+      stateLabel = t("network.share_state_sent");
       showActions = false;
     }
-    const fromHtml = senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from;
+    const fromHtml = senderUnknown ? `<span class="badge-pending">${escapeText(t("network.share_unknown_origin"))}</span>` : from;
+    const contactLabel = escapeText(t("network.contact_request"));
+    const acceptLabel = escapeText(t("network.accept_request"));
+    const rejectLabel = escapeText(t("network.reject_request"));
     const actions = showActions ? `
                 <div class="dash-card-actions">
-                    <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr(s && s.from_name || "")}" title="Aceptar solicitud" aria-label="Aceptar solicitud">\u2713</button>
+                    <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr(s && s.from_name || "")}" title="${acceptLabel}" aria-label="${acceptLabel}">\u2713</button>
                     <span class="dash-action-sep" aria-hidden="true"></span>
-                    <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar solicitud" aria-label="Rechazar solicitud">\u2717</button>
+                    <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectLabel}" aria-label="${rejectLabel}">\u2717</button>
                 </div>` : "";
     return `
             <div class="contact-pending-share contact-request dash-card-head" data-share-id="${id}" style="padding:4px 0;">
                 <div class="dash-card-head-main">
                     <div class="dash-card-identity">
-                        <span class="contact-pending-share-title" style="font-weight:600;">Solicitud de contacto</span>
+                        <span class="contact-pending-share-title" style="font-weight:600;">${contactLabel}</span>
                     </div>
                     <div class="dash-card-status">
-                        <span>De: ${fromHtml}</span>
+                        <span>${escapeText(t("network.share_from"))} ${fromHtml}</span>
                         <span class="contact-request-state">${escapeText(stateLabel)}</span>
                     </div>
                 </div>
                 ${actions}
             </div>`;
   }
-  const project = escapeText(s && s.project_name || "Proyecto");
+  const project = escapeText(s && s.project_name || t("network.project_fallback"));
   const folder = escapeText(s && s.folder_path || "");
+  const acceptInviteLabel = escapeText(t("network.accept_invite"));
+  const rejectInviteLabel = escapeText(t("network.reject_invite"));
   return `
         <div class="contact-pending-share dash-card-head" data-share-id="${id}" style="padding:4px 0;">
             <div class="dash-card-head-main">
@@ -8176,14 +10991,14 @@ function pendingShareCardHtml(s, _legacyUnknownSender) {
                     <span class="contact-pending-share-title" style="font-weight:600;" title="${project}">${project}</span>
                 </div>
                 <div class="dash-card-status">
-                    <span>De: ${senderUnknown ? '<span class="badge-pending">origen desconocido</span>' : from}</span>
+                    <span>${escapeText(t("network.share_from"))} ${senderUnknown ? `<span class="badge-pending">${escapeText(t("network.share_unknown_origin"))}</span>` : from}</span>
                     ${folder ? `<span title="${folder}">${folder}</span>` : ""}
                 </div>
             </div>
             <div class="dash-card-actions">
-                <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr(s && s.project_name || "")}" data-from-name="${escapeAttr(s && s.from_name || "")}" title="Aceptar invitaci\xF3n" aria-label="Aceptar invitaci\xF3n">\u2713</button>
+                <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr(s && s.project_name || "")}" data-from-name="${escapeAttr(s && s.from_name || "")}" title="${acceptInviteLabel}" aria-label="${acceptInviteLabel}">\u2713</button>
                 <span class="dash-action-sep" aria-hidden="true"></span>
-                <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="Rechazar invitaci\xF3n" aria-label="Rechazar invitaci\xF3n">\u2717</button>
+                <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectInviteLabel}" aria-label="${rejectInviteLabel}">\u2717</button>
             </div>
         </div>`;
 }
@@ -8223,13 +11038,13 @@ function formatInboxTimestamp(value) {
   if (!value) return "---";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return String(value);
-  return d.toLocaleString("es-ES");
+  return d.toLocaleString(getLocale());
 }
 function renderPendingInboxEntries(entries, targetId = "pending-inbox-list") {
   const listEl = document.getElementById(targetId);
   if (!listEl) return;
   if (!Array.isArray(entries) || entries.length === 0) {
-    listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
+    listEl.innerHTML = `<div class="text-muted text-xs" style="padding:var(--space-2) 0;">${escapeHtml(t("sync.no_pending_requests"))}</div>`;
     return;
   }
   const rows = entries.map((entry) => {
@@ -8249,7 +11064,7 @@ function renderPendingInboxEntries(entries, targetId = "pending-inbox-list") {
         </tr>`;
   }).join("");
   listEl.innerHTML = `<div class="table-wrap"><table class="table">
-        <thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Creado</th></tr></thead>
+        <thead><tr><th>ID</th><th>${escapeHtml(t("common.project"))}</th><th>${escapeHtml(t("common.type"))}</th><th>${escapeHtml(t("common.state"))}</th><th>${escapeHtml(t("common.attempts"))}</th><th>${escapeHtml(t("common.created"))}</th></tr></thead>
         <tbody>${rows}</tbody>
     </table></div>`;
 }
@@ -8265,7 +11080,7 @@ async function loadPendingInboxPanel() {
   } catch (e) {
     console.warn("[loadPendingInboxPanel]", e);
     if (listEl) {
-      listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">No se pudieron cargar las peticiones pendientes.</div>';
+      listEl.innerHTML = `<div class="text-muted text-xs" style="padding:var(--space-2) 0;">${escapeHtml(t("sync.pending_requests_load_error"))}</div>`;
     }
   } finally {
     inboxPanelLoading = false;
@@ -8292,21 +11107,22 @@ function formatParkingTime(value) {
   if (!value) return "";
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
-  return d.toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" });
+  return d.toLocaleString(getLocale(), { dateStyle: "short", timeStyle: "short" });
 }
 var DEFERRED_PARKING_KIND_LABELS = Object.freeze({
-  project_invite: "Invitaci\xF3n de proyecto",
-  contact_request: "Solicitud de contacto",
-  hosted_copy_revoked: "Copia alojada revocada",
-  member_added: "Se ha unido un miembro"
+  project_invite: "project_invite",
+  contact_request: "contact_request",
+  hosted_copy_revoked: "hosted_copy_revoked",
+  member_added: "member_added"
 });
 function normalizeParkingKind(kind) {
   if (!kind) return "cambio";
-  const label = DEFERRED_PARKING_KIND_LABELS[String(kind)];
+  const labelKey = { project_invite: "sync.kind_project_invite", contact_request: "sync.kind_contact_request", hosted_copy_revoked: "sync.kind_hosted_copy_revoked", member_added: "sync.kind_member_added" }[String(kind)];
+  const label = labelKey ? t(labelKey) : null;
   return label || String(kind);
 }
 function renderParkingEntry(e, options = {}) {
-  const project = e.project_name || "Proyecto " + e.project_id;
+  const project = e.project_name || t("projects.remote_project_fallback", { id: e.project_id });
   const sourceLabel = getParkingEntryLabel(e);
   const sourceBadge = getParkingSourceBadge(e);
   const kind = normalizeParkingKind(e.kind);
@@ -8314,7 +11130,7 @@ function renderParkingEntry(e, options = {}) {
   const origin = e.origin ? " \xB7 " + escapeHtml(e.origin) : "";
   const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
   const dest = e.dest_did || e.recipient || "";
-  const destText = dest ? " \xB7 Para: " + escapeHtml(shortContactDID(String(dest))) : "";
+  const destText = dest ? " \xB7 " + escapeHtml(t("sync.for_recipient", { name: shortContactDID(String(dest)) })) : "";
   const cancel = options.allowCancel !== false && isCancellableParkingEntry(e.source, e.state) ? renderCancelButton(e) : "";
   return `<div class="parking-row">
         <div class="parking-row-main">
@@ -8343,9 +11159,9 @@ function setPendingShipmentsSummary(entries) {
   const projects = new Set(rows.map((e) => {
     if (!e) return null;
     const projectId = e.project_id !== void 0 ? e.project_id : e.ProjectID;
-    return e.project_name || e.ProjectName || (projectId !== void 0 ? "Proyecto " + projectId : null);
+    return e.project_name || e.ProjectName || (projectId !== void 0 ? t("projects.remote_project_fallback", { id: projectId }) : null);
   }).filter(Boolean));
-  summary.textContent = rows.length ? ` \xB7 ${rows.length} cambio(s) pendiente(s) en ${projects.size} proyecto(s)` : "";
+  summary.textContent = rows.length ? ` \xB7 ${t("sync.pending_shipments_summary", { count: rows.length, projects: projects.size })}` : "";
 }
 async function fetchPendingShipmentSource(url) {
   const resp = await apiRaw(url);
@@ -8423,7 +11239,7 @@ async function loadPendingShipments() {
     }
     setPendingShipmentsSummary(entries);
     if (!entries.length) {
-      list.innerHTML = '<div class="empty-state"><span>No hay env\xEDos pendientes.</span></div>';
+      list.innerHTML = `<div class="empty-state"><span>${escapeHtml(t("sync.no_pending_shipments"))}</span></div>`;
       return;
     }
     list.innerHTML = serverMode4 ? entries.map((e) => renderParkingEntry(e, { allowCancel: false })).join("") : entries.map((e) => renderParkingEntry(e, {})).join("");
@@ -8437,7 +11253,7 @@ async function loadPendingShipments() {
   } catch (e) {
     console.warn("[loadPendingShipments]", e);
     setPendingShipmentsSummary([]);
-    list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los env\xEDos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
+    list.innerHTML = `<div class="empty-state"><span>${escapeHtml(t("sync.pending_shipments_load_error"))}</span><button class="btn btn-secondary btn-sm" data-action="act_128">${escapeHtml(t("common.retry"))}</button></div>`;
   }
 }
 function bindParkingCleanup() {
@@ -8449,12 +11265,12 @@ function bindParkingCleanup() {
         const resp = await apiRaw("/api/parking/ack-fulfilled", { method: "POST", body: "{}" });
         if (resp.ok) {
           const data = await resp.json().catch(() => ({}));
-          showToast(`Entradas entregadas limpiadas: ${data.acked || 0}.`, "success");
+          showToast(t("sync.cleaned_delivered_entries", { count: data.acked || 0 }), "success");
         } else {
-          showToast("No se pudieron limpiar las entradas entregadas.", "error");
+          showToast(t("sync.clean_delivered_entries_error"), "error");
         }
       } catch (e) {
-        showToast("No se pudieron limpiar las entradas entregadas.", "error");
+        showToast(t("sync.clean_delivered_entries_error"), "error");
       }
       await loadPendingShipments();
     });
@@ -8635,7 +11451,7 @@ function renderPendingProjectShares(pending) {
   if (!colEl) return;
   const heading = document.createElement("div");
   heading.className = "dash-column-group-title pending-project-share";
-  heading.textContent = "Invitaciones de proyecto";
+  heading.textContent = t("sync.project_invitations");
   colEl.prepend(heading);
   let anchor = heading;
   incoming.forEach((s) => {
@@ -8702,9 +11518,9 @@ function decideJoinMode(payload, targetHealth) {
   }
   const projectId = Number(payload?.project_id);
   if (projectId > 0) {
-    return { allow: true, level: "info", message: "Destino en modo servidor. Continuando con la uni\xF3n al proyecto..." };
+    return { allow: true, level: "info", message: t("server.join_server_mode_continuing") };
   }
-  return { allow: false, level: "warning", message: "Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto." };
+  return { allow: false, level: "warning", message: t("server.join_target_is_server") };
 }
 
 // web/static/features/server/owner-retry.js
@@ -8795,7 +11611,7 @@ async function updateProjectServerToggle(tabId, projectId, deps) {
   if (label) {
     label.classList.remove("u-js-hidden");
     label.style.display = "";
-    label.textContent = "Servidor";
+    label.textContent = t("server.server_role");
   }
   let sent = false;
   try {
@@ -8821,9 +11637,9 @@ async function updateProjectServerToggle(tabId, projectId, deps) {
     btn.setAttribute("aria-checked", "true");
     btn.style.background = "#4caf50";
     if (knob) knob.style.left = "22px";
-    btn.title = "Quitar proyecto del servidor";
+    btn.title = t("server.remove_from_server");
     if (label) {
-      label.textContent = "En servidor";
+      label.textContent = t("server.in_server");
       label.style.color = "var(--success, #4caf50)";
     }
     btn.onclick = () => revokeFromServer(pid3, {}, deps);
@@ -8833,11 +11649,11 @@ async function updateProjectServerToggle(tabId, projectId, deps) {
     btn.disabled = true;
     btn.style.background = "";
     btn.classList.remove("dash-send-accent", "dash-host-available", "dash-host-local");
-    btn.title = "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor";
+    btn.title = t("projects.locked_send_blocked");
     btn.onclick = null;
     if (knob) knob.style.left = "2px";
     if (label) {
-      label.textContent = "Bloqueado: desbloquea para enviar";
+      label.textContent = t("server.blocked_unlock_to_send");
       label.style.color = "var(--text-secondary)";
     }
     return;
@@ -8873,7 +11689,7 @@ async function updateProjectServerToggle(tabId, projectId, deps) {
     if (label) {
       label.classList.remove("u-js-hidden");
       label.style.display = "";
-      label.textContent = "Servidor";
+      label.textContent = t("server.server_role");
     }
     btn.disabled = true;
     btn.style.opacity = "0.4";
@@ -8882,7 +11698,7 @@ async function updateProjectServerToggle(tabId, projectId, deps) {
     btn.style.background = "#9e9e9e";
     const knobNoServer = btn.querySelector(".pd-server-switch-knob");
     if (knobNoServer) knobNoServer.style.left = "2px";
-    btn.title = "A\xF1ade primero un servidor en Conexiones";
+    btn.title = t("server.add_server_first");
     btn.onclick = null;
     return;
   }
@@ -8892,9 +11708,9 @@ async function updateProjectServerToggle(tabId, projectId, deps) {
   btn.setAttribute("aria-checked", "false");
   btn.style.background = "";
   if (knob) knob.style.left = "2px";
-  btn.title = "Enviar proyecto a un servidor";
+  btn.title = t("projects.send_to_server_title");
   if (label) {
-    label.textContent = "Enviar a servidor";
+    label.textContent = t("projects.send_to_server");
     label.style.color = "var(--text-secondary)";
   }
   btn.onclick = () => sendToServer(pid3, deps);
@@ -8909,7 +11725,7 @@ function sendToServerFromProjectTab(deps) {
   let pid = null;
   try {
     const openTabs4 = deps.getOpenTabs();
-    const tab = openTabs4.find((t) => t.id === deps.getActiveTabId() && t.type === "project");
+    const tab = openTabs4.find((t8) => t8.id === deps.getActiveTabId() && t8.type === "project");
     if (tab) pid = tab.projectId;
   } catch (e) {
   }
@@ -8926,9 +11742,9 @@ async function revokeFromServer(projectId, opts = {}, deps) {
     throw new TypeError("[server-share] missing required dep: ConfirmationModal");
   }
   if (!opts.skipConfirmation) {
-    const confirmed = await deps.ConfirmationModal.show("\xBFQuitar este proyecto del servidor? Se eliminar\xE1n los datos del servidor.", {
-      title: "Quitar del servidor",
-      confirmText: "Quitar",
+    const confirmed = await deps.ConfirmationModal.show(t("server.remove_confirm"), {
+      title: t("server.remove_confirm_title"),
+      confirmText: t("server.remove_confirm_action"),
       variant: "danger"
     });
     if (!confirmed) return;
@@ -8997,8 +11813,8 @@ async function revokeFromServer(projectId, opts = {}, deps) {
   }
   const revocationOK = revokeLocalOK && serverRevocationOK && hostedDeleteOK;
   if (!opts.silent) {
-    if (revocationOK) deps.showToast("Proyecto quitado del servidor", "success");
-    else deps.showToast("No se pudo quitar el proyecto del servidor", "error");
+    if (revocationOK) deps.showToast(t("server.removed"), "success");
+    else deps.showToast(t("server.remove_error"), "error");
   }
   try {
     await deps.loadDashboard();
@@ -9010,7 +11826,7 @@ async function revokeFromServer(projectId, opts = {}, deps) {
   }
   try {
     const openTabs4 = deps.getOpenTabs();
-    const tab = openTabs4.find((t) => t.type === "project" && t.projectId === projectId);
+    const tab = openTabs4.find((t8) => t8.type === "project" && t8.projectId === projectId);
     if (tab) updateProjectServerToggle(tab.id, projectId, deps);
   } catch (e) {
   }
@@ -9021,8 +11837,8 @@ function refreshOpenProjectServerToggles(deps) {
   try {
     const openTabs4 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : deps.openTabs;
     if (!Array.isArray(openTabs4)) return;
-    openTabs4.filter((t) => t.type === "project").forEach((t) => {
-      updateProjectServerToggle(t.id, t.projectId, deps);
+    openTabs4.filter((t8) => t8.type === "project").forEach((t8) => {
+      updateProjectServerToggle(t8.id, t8.projectId, deps);
     });
   } catch (e) {
   }
@@ -9050,7 +11866,7 @@ async function generateServerShareLink(deps) {
   } catch (e) {
   }
   if (!did) {
-    deps.showToast("No se pudo leer la identidad del servidor", "error");
+    deps.showToast(t("server.identity_read_error"), "error");
     return;
   }
   let tailcatAddr = "";
@@ -9071,10 +11887,10 @@ async function generateServerShareLink(deps) {
   const currentUser3 = deps.getCurrentUser();
   const payload = {
     v: 1,
-    role: "Servidor",
+    role: t("server.server_role"),
     server_url: serverUrl,
     did,
-    name: currentUser3 && (currentUser3.display_name || currentUser3.username) || "Servidor",
+    name: currentUser3 && (currentUser3.display_name || currentUser3.username) || t("server.server_role"),
     tailcat_addr: tailcatAddr
   };
   const linkValue = SERVER_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
@@ -9102,11 +11918,11 @@ function copyServerShareLink(deps) {
     setTimeout(() => deps.closeModal("server-share-modal"), 300);
   };
   copyToClipboard(input.value).then(() => {
-    deps.showToast("Enlace copiado", "success");
+    deps.showToast(t("server.link_copied"), "success");
     doClose();
   }).catch(() => {
     input.select();
-    deps.showToast("No se pudo copiar el enlace", "error");
+    deps.showToast(t("server.link_copy_error"), "error");
   });
 }
 async function sendToServer(projectId, deps) {
@@ -9118,13 +11934,13 @@ async function sendToServer(projectId, deps) {
   }
   const contactsResp = await deps.api("/api/contacts/");
   if (!contactsResp.ok) {
-    deps.showToast("Error al cargar contactos", "error");
+    deps.showToast(t("server.send_error"), "error");
     return;
   }
   const contacts = await contactsResp.json();
   const serverContacts = (contacts || []).filter((c) => c.kind === "server" && c.verified_at && String(c.verified_at).trim() !== "");
   if (serverContacts.length === 0) {
-    deps.showToast("No hay conexiones de custodio aceptadas. Acepta la conexi\xF3n antes de alojar un proyecto.", "warning");
+    deps.showToast(t("server.no_custodian_connections"), "warning");
     return;
   }
   const capabilities = await deps.hubAdmissionCapabilities(projectId);
@@ -9141,18 +11957,18 @@ async function sendToServer(projectId, deps) {
   const modalHtml = `
         <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
             <div class="modal-content">
-                <h3 id="send-to-server-title">Enviar proyecto a servidor</h3>
-                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">Selecciona el servidor destino:</p>
+                <h3 id="send-to-server-title">${t("server.send_title")}</h3>
+                <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${t("server.send_pick")}</p>
                 ${capacityWarningHtml}
                 <div class="form-group">
                     <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
-                        <option value="">-- Seleccionar servidor --</option>
+                        <option value="">${t("server.send_select_placeholder")}</option>
                         ${serverOptions}
                     </select>
                 </div>
                 <div class="modal-actions">
-                    <button class="btn btn-secondary" data-action="server-share-cancel">Cancelar</button>
-                    <button class="btn btn-primary" data-action="server-share-confirm" data-project-id="${projectId}" ${disabledAttr} title="${canHost ? "Enviar proyecto" : deps.escapeHtml(reason)}">Enviar</button>
+                    <button class="btn btn-secondary" data-action="server-share-cancel">${t("common.cancel")}</button>
+                    <button class="btn btn-primary" data-action="server-share-confirm" data-project-id="${projectId}" ${disabledAttr} title="${canHost ? t("server.send_action") : deps.escapeHtml(reason)}">${t("server.send_action")}</button>
                 </div>
             </div>
         </div>
@@ -9204,28 +12020,28 @@ async function confirmSendToServer(projectId, deps) {
   const select = document.getElementById("send-to-server-select");
   const serverContactId = select ? select.value : "";
   if (!serverContactId) {
-    deps.showToast("Selecciona un servidor", "warning");
+    deps.showToast(t("server.select_server_warning"), "warning");
     return;
   }
   closeSendToServerModal(deps);
   const contactsResp = await deps.api("/api/contacts/");
   if (!contactsResp.ok) {
-    deps.showToast("Error al cargar contactos", "error");
+    deps.showToast(t("server.send_error"), "error");
     return;
   }
   const contacts = await contactsResp.json();
   const server = contacts.find((c) => String(c.id) === serverContactId);
   if (!server || server.kind !== "server" || !server.verified_at || String(server.verified_at).trim() === "") {
-    deps.showToast("Solo se puede alojar en una conexi\xF3n de custodio aceptada.", "warning");
+    deps.showToast(t("server.custodian_only"), "warning");
     return;
   }
-  if (!await deps.ConfirmationModal.show(`Enviar proyecto a "${server.display_name}"?`, {
-    title: "Confirmar env\xEDo a servidor",
-    confirmText: "Enviar",
+  if (!await deps.ConfirmationModal.show(t("server.send_project_confirm", { name: server.display_name }), {
+    title: t("server.send_confirm_title"),
+    confirmText: t("server.send_action"),
     variant: "primary"
   })) return;
   try {
-    deps.showToast("Enviando proyecto al servidor...", "info");
+    deps.showToast(t("server.sending"), "info");
     const resp = await deps.api("/api/network/share", {
       method: "POST",
       body: JSON.stringify({
@@ -9239,18 +12055,18 @@ async function confirmSendToServer(projectId, deps) {
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
       const hubReason = deps.hubCapacityReason(err);
-      deps.showToast(hubReason || "Error al enviar: " + (err.error || resp.status), "error");
+      deps.showToast(translateError(hubReason || err.error || String(resp.status)) || t("server.send_failed", { status: err.error || resp.status }), "error");
       return;
     }
     const capacities = await deps.hubAdmissionCapabilities(projectId);
     if (capacities.can_host === false) {
       deps.showToast(deps.hubCapacityReason(capacities) || CAPACITY_WARNING_TEXT, "warning");
     } else {
-      deps.showToast("Proyecto enviado; la autoridad decidir\xE1 si se aloja", "success");
+      deps.showToast(t("server.sent_waiting"), "success");
     }
     pollForServerAcceptAndSync(projectId, serverContactId, deps);
   } catch (e) {
-    deps.showToast("Error de conexi\xF3n: " + e.message, "error");
+    deps.showToast(t("server.connection_error", { message: e && e.message || "" }), "error");
   }
 }
 async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
@@ -9314,14 +12130,14 @@ async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
         }
         try {
           const openTabs4 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : Array.isArray(deps.openTabs) ? deps.openTabs : null;
-          const tab = openTabs4 ? openTabs4.find((t) => t.type === "project" && t.projectId === projectId) : null;
+          const tab = openTabs4 ? openTabs4.find((t8) => t8.type === "project" && t8.projectId === projectId) : null;
           if (tab) {
             updateProjectServerToggle(tab.id, projectId, deps);
           }
         } catch (e) {
         }
         if (typeof deps.pollAcceptPullProgress === "function") {
-          deps.pollAcceptPullProgress(rp.id, serverContact.display_name || "Proyecto", "push");
+          deps.pollAcceptPullProgress(rp.id, serverContact.display_name || t("common.project"), "push");
         }
       }
     } catch (e) {
@@ -9352,12 +12168,12 @@ var FileBrowserModal = {
       this._overlay.setAttribute("aria-labelledby", "browse-title");
       this._overlay.innerHTML = `
                 <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
-                    <h3 id="browse-title">Seleccionar carpeta</h3>
+                    <h3 id="browse-title">${t("file_browser.select_folder")}</h3>
                     <div class="browse-breadcrumb" id="browse-breadcrumb" style="font-size:var(--fs-sm);color:var(--text-secondary);margin:var(--space-2) 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
                     <div id="browse-list" style="flex:1;overflow-y:auto;min-height:200px;max-height:400px;border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-1);"></div>
                     <div class="modal-actions" style="margin-top:var(--space-3);">
-                        <button class="btn btn-secondary" data-action="cancel">Cancelar</button>
-                        <button class="btn btn-primary" data-action="select" disabled>Seleccionar</button>
+                        <button class="btn btn-secondary" data-action="cancel">${t("common.cancel")}</button>
+                        <button class="btn btn-primary" data-action="select" disabled>${t("common.select")}</button>
                     </div>
                 </div>
             `;
@@ -9378,7 +12194,8 @@ var FileBrowserModal = {
     const list = this._overlay.querySelector("#browse-list");
     const breadcrumb = this._overlay.querySelector("#browse-breadcrumb");
     const selectBtn = this._overlay.querySelector('[data-action="select"]');
-    list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
+    list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);"></p>';
+    list.querySelector("p").textContent = t("app.loading");
     try {
       const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : "/api/browse";
       const resp = await apiRaw(url);
@@ -9398,7 +12215,7 @@ var FileBrowserModal = {
                 </div>`;
       }
       if (!data.directories || data.directories.length === 0) {
-        html = renderEmptyState({ message: "Sin subcarpetas", hint: "Puedes seleccionar esta carpeta aunque no tenga subcarpetas." });
+        html = renderEmptyState({ message: t("file_browser.no_subfolders"), hint: t("file_browser.no_subfolders_hint") });
       }
       list.innerHTML = html;
       selectBtn.disabled = false;
@@ -9414,7 +12231,7 @@ var FileBrowserModal = {
         item.addEventListener("mouseleave", () => item.style.background = "");
       });
     } catch (e) {
-      list.innerHTML = renderEmptyState({ message: "Error al cargar la carpeta", hint: e.message || "Error inesperado.", action: { variant: "outline", text: "Reintentar" } });
+      list.innerHTML = renderEmptyState({ message: t("file_browser.load_error"), hint: translateError(e), action: { variant: "outline", text: t("common.retry") } });
       const retryBtn = list.querySelector(".empty-state-action button");
       if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);
     }
@@ -9441,8 +12258,8 @@ var FileBrowserModal = {
 
 // web/static/features/server/server-actions.js
 function actionEl2(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
+  const t8 = ev && ev.target;
+  return t8 && t8.closest ? t8.closest("[data-action]") : null;
 }
 function initServerActions() {
   delegateActions(/* @__PURE__ */ new Map([
@@ -9503,7 +12320,7 @@ function initServerActions() {
     }
   });
 }
-var AUTHORITY_NO_SIGNAL_TEXT = "autoridad sin se\xF1al \u2014 cambios en parking";
+var AUTHORITY_NO_SIGNAL_TEXT = "authority_no_signal";
 async function pickDataFolder() {
   try {
     const resp = await apiRaw("/api/server/pick-folder");
@@ -9543,7 +12360,7 @@ async function saveDataFolder() {
   const input = document.getElementById("data-folder-path");
   const newPath = input ? input.value.trim() : "";
   if (!newPath) {
-    showToast("Indica una carpeta de datos", "warning");
+    showToast(t("server.data_folder_required"), "warning");
     return;
   }
   let confirmOverwrite = false;
@@ -9558,9 +12375,9 @@ async function saveDataFolder() {
   try {
     let resp = await doMove(false);
     if (resp && resp.status === 409) {
-      const ok = await ConfirmationModal.show("Se mover\xE1n los datos a la nueva carpeta. La carpeta destino debe estar vac\xEDa o confirmar sobrescritura.", {
-        title: "Mover datos",
-        confirmText: "Mover datos",
+      const ok = await ConfirmationModal.show(t("server.move_data_confirm_message"), {
+        title: t("server.move_data_confirm_title"),
+        confirmText: t("server.move_data_confirm_action"),
         variant: "danger"
       });
       if (!ok) return;
@@ -9569,7 +12386,7 @@ async function saveDataFolder() {
     }
     if (resp && resp.ok) {
       const d = await resp.json().catch(() => ({}));
-      showToast("Reinicia la app para aplicar", "success");
+      showToast(t("server.restart_to_apply"), "success");
       setTimeout(() => {
         try {
           location.reload();
@@ -9577,10 +12394,10 @@ async function saveDataFolder() {
         }
       }, 1500);
     } else {
-      let msg = "No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.";
+      let msg = t("server.data_folder_save_error");
       try {
         const d = await resp.json();
-        if (d && d.error) msg = d.error;
+        if (d && d.error) msg = translateError(d.error);
       } catch (e) {
       }
       setFieldErrorState("data-folder-path", "data-folder-error", msg);
@@ -9588,7 +12405,7 @@ async function saveDataFolder() {
     }
   } catch (e) {
     console.error("[saveDataFolder]", e);
-    showToast("No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.", "error");
+    showToast(t("server.data_folder_save_error"), "error");
   }
 }
 function showJoinProjectModal() {
@@ -9611,7 +12428,7 @@ function setJoinSubmitting(active) {
   if (!button) return;
   button.disabled = !!active;
   button.setAttribute("aria-busy", active ? "true" : "false");
-  button.textContent = active ? "Uni\xE9ndose" : "Unirse";
+  button.textContent = active ? t("server.joining") : t("server.join_action");
 }
 async function joinProjectWithToken() {
   setJoinSubmitting(true);
@@ -9624,14 +12441,14 @@ async function joinProjectWithToken() {
 async function performJoinProjectWithToken() {
   const token = extractJoinToken(document.getElementById("join-token").value);
   if (!token) {
-    showToast("Introduce el token de invitaci\xF3n", "warning");
+    showToast(t("server.join_token_required"), "warning");
     return;
   }
   const payload = decodeJoinToken(token);
   const baseUrl = payload?.server_url || window.location.origin;
   const localPath = document.getElementById("join-local").value.trim();
   if (payload?.server_url && /localhost|127\.0\.0\.1/.test(payload.server_url)) {
-    showToast("El token apunta a una URL local (localhost). El token se gener\xF3 antes de configurar el acceso y no funcionar\xE1. Pide al propietario que genere un token nuevo con el t\xFAnel activo.", "warning");
+    showToast(t("server.join_localhost_warning"), "warning");
   }
   if (payload?.server_url && baseUrl !== window.location.origin) {
     const targetHealth = await probeServerHealth(baseUrl);
@@ -9646,7 +12463,7 @@ async function performJoinProjectWithToken() {
   const proxyJoin = !!payload?.server_url && baseUrl !== window.location.origin;
   if (proxyJoin) {
     if (!localPath) {
-      showToast("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
+      showToast(t("server.join_local_folder_required"), "warning");
       return;
     }
     try {
@@ -9656,13 +12473,13 @@ async function performJoinProjectWithToken() {
       });
       if (!resp.ok) {
         const body = await resp.json().catch(() => ({}));
-        showToast("No se pudo unir al proyecto: " + (body.error || resp.status), "error");
+        showToast(t("server.join_project_error", { message: translateError(body.error || resp.status) }), "error");
         return;
       }
       const data = await resp.json();
       closeModal("join-project-modal");
-      const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
-      showToast("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo + (payload.tc_addr ? " (v\xEDa Tailcat)" : ""), "success");
+      const pwInfo = data.password ? " (" + t("common.user") + ": " + data.username + ", password: " + data.password + ")" : "";
+      showToast(t("server.project_added_workspace") + pwInfo + (payload.tc_addr ? t("server.via_tailcat_suffix") : ""), "success");
       const saveResp = await apiRaw("/api/remote-projects", {
         method: "POST",
         body: JSON.stringify({
@@ -9688,18 +12505,18 @@ async function performJoinProjectWithToken() {
       }).catch(() => null);
       if (saveResp && saveResp.ok) {
         const saved = await saveResp.json().catch(() => ({}));
-        showToast("Sincronizando proyecto en segundo plano...", "info");
+        showToast(t("server.syncing_project_background"), "info");
         trackBackgroundSync2(saved.remote_project_id || saved.id).catch(() => {
         });
       } else if (saveResp) {
         const saveBody = await saveResp.json().catch(() => ({}));
-        showToast("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
+        showToast(t("server.remote_project_register_error", { message: translateError(saveBody.error || saveResp.status) }), "error");
       } else {
-        showToast("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
+        showToast(t("server.remote_project_register_no_connection"), "error");
       }
       await loadDashboard();
     } catch (e) {
-      showToast("Error de conexi\xF3n: " + e.message, "error");
+      showToast(t("error.connection_detail", { message: translateError(e.message) }), "error");
     }
     return;
   }
@@ -9710,7 +12527,7 @@ async function performJoinProjectWithToken() {
     });
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));
-      showToast("Token inv\xE1lido: " + (body.error || response.status), "error");
+      showToast(t("server.invalid_token_error", { message: translateError(body.error || response.status) }), "error");
       return;
     }
     const invite = await response.json();
@@ -9736,7 +12553,7 @@ async function performJoinProjectWithToken() {
       const warnings = Array.isArray(data.warnings) ? data.warnings : [];
       for (const w of warnings) {
         if (String(w).indexOf("propietario") !== -1) {
-          showToast(AUTHORITY_NO_SIGNAL_TEXT, "warning");
+          showToast(t("server.authority_no_signal"), "warning");
           startOwnerReachabilityRetry(payload.server_url || baseUrl);
         } else {
           console.warn("[join] warning:", w);
@@ -9746,12 +12563,12 @@ async function performJoinProjectWithToken() {
       });
       await loadDashboard();
       if (crossInstance && !localPath) {
-        showToast("Debes indicar una carpeta local donde guardar la copia del proyecto.", "warning");
+        showToast(t("server.join_local_folder_required"), "warning");
         return;
       }
       closeModal("join-project-modal");
-      const pwInfo = data.password ? " (usuario: " + data.username + ", password: " + data.password + ")" : "";
-      showToast("Proyecto a\xF1adido a tu espacio de trabajo" + pwInfo, "success");
+      const pwInfo = data.password ? " (" + t("common.user") + ": " + data.username + ", password: " + data.password + ")" : "";
+      showToast(t("server.project_added_workspace") + pwInfo, "success");
       if (crossInstance) {
         const saveResp = await apiRaw("/api/remote-projects", {
           method: "POST",
@@ -9772,23 +12589,23 @@ async function performJoinProjectWithToken() {
         }).catch(() => null);
         if (saveResp && saveResp.ok) {
           const saved = await saveResp.json().catch(() => ({}));
-          showToast("Sincronizando proyecto en segundo plano...", "info");
+          showToast(t("server.syncing_project_background"), "info");
           trackBackgroundSync2(saved.remote_project_id || saved.id).catch(() => {
           });
         } else if (saveResp) {
           const saveBody = await saveResp.json().catch(() => ({}));
-          showToast("No se pudo registrar el proyecto remoto: " + (saveBody.error || saveResp.status), "error");
+          showToast(t("server.remote_project_register_error", { message: translateError(saveBody.error || saveResp.status) }), "error");
         } else {
-          showToast("No se pudo registrar el proyecto remoto: sin conexi\xF3n al servidor", "error");
+          showToast(t("server.remote_project_register_no_connection"), "error");
         }
       }
       await loadDashboard();
     } else {
       const body = await acceptResp.json().catch(() => ({}));
-      showToast("Error al unirse: " + (body.error || acceptResp.status), "error");
+      showToast(t("server.join_error", { message: translateError(body.error || acceptResp.status) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e.message) }), "error");
   }
 }
 function sleep(ms) {
@@ -9811,13 +12628,13 @@ async function startOwnerReachabilityRetry(serverUrl) {
     }
   });
   if (result2.recovered === false && !result2.skipped) {
-    console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
+    console.warn(t("server.authority_no_signal"), serverUrl);
   }
 }
 async function dejarDeAlojar(remoteIdOrGid) {
-  const confirmed = await ConfirmationModal.show("\xBFDejar de alojar este proyecto? Se revocar\xE1 el acceso y se borrar\xE1 la copia local del servidor.", {
-    title: "Dejar de alojar",
-    confirmText: "Dejar de alojar",
+  const confirmed = await ConfirmationModal.show(t("server.dejar_alojar_confirm_message"), {
+    title: t("server.dejar_alojar_confirm_title"),
+    confirmText: t("server.dejar_alojar_confirm_action"),
     variant: "danger"
   });
   if (!confirmed) return;
@@ -9831,27 +12648,27 @@ async function dejarDeAlojar(remoteIdOrGid) {
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
       if (data.revoked > 0 || data.already_revoked === true) {
-        showToast(data.message || "Proyecto dejado de alojar", "success");
+        showToast(data.message ? translateError(data.message) : t("server.project_unhosted"), "success");
       } else {
-        showToast("No se dej\xF3 de alojar ning\xFAn proyecto", "error");
+        showToast(t("server.no_project_unhosted"), "error");
       }
       await loadServerDashboard();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error al dejar de alojar: " + (err.error || resp.status), "error");
+      showToast(t("server.unhost_error", { message: translateError(err.error || resp.status) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e.message) }), "error");
   }
 }
 async function forzarSync(remoteId) {
-  showToast("Sincronizando\u2026", "info");
+  showToast(t("server.syncing"), "info");
   try {
     const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: "POST" });
     if (resp.ok) {
       const data = await resp.json().catch(() => ({}));
-      const msg = data.message || "Sincronizaci\xF3n iniciada";
-      const nothingToDo = data.count === 0 || msg.includes("todav\xEDa no tiene archivos");
+      const msg = data.message ? translateError(data.message) : t("server.sync_started");
+      const nothingToDo = data.count === 0 || (data.message || "").includes("no tiene archivos") || (data.message || "").includes("has no files");
       showToast(msg, nothingToDo ? "info" : "success");
       try {
         await loadServerDashboard();
@@ -9859,10 +12676,10 @@ async function forzarSync(remoteId) {
       }
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error al sincronizar: " + (err.error || resp.status), "error");
+      showToast(t("server.sync_error", { message: translateError(err.error || resp.status) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e.message) }), "error");
   }
 }
 async function showCollaboratorLogs(userId) {
@@ -9870,13 +12687,13 @@ async function showCollaboratorLogs(userId) {
   try {
     const resp = await apiRaw(`/api/activity?user_id=${userId}&limit=50`);
     if (!resp.ok) {
-      showToast("No se pudo cargar la actividad", "error");
+      showToast(t("server.activity_load_error"), "error");
       return;
     }
     const data = await resp.json();
     const activities = data.activities || [];
     const rows = activities.map((a) => {
-      const ts = a.created_at ? new Date(a.created_at).toLocaleString("es-ES") : "\u2014";
+      const ts = a.created_at ? new Date(a.created_at).toLocaleString(getLocale()) : "\u2014";
       const action = escapeHtml(a.action || "");
       const path = escapeHtml(a.path || "");
       const details = escapeHtml(a.details || "");
@@ -9888,22 +12705,22 @@ async function showCollaboratorLogs(userId) {
                 <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
                     <thead>
                         <tr style="text-align:left;color:var(--text-secondary);border-bottom:1px solid var(--border);">
-                            <th style="padding:4px 8px;">Fecha</th>
-                            <th style="padding:4px 8px;">Acci\xF3n</th>
-                            <th style="padding:4px 8px;">Proyecto</th>
-                            <th style="padding:4px 8px;">Detalles</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t("common.date"))}</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t("common.action"))}</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t("projects.project"))}</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t("common.details"))}</th>
                         </tr>
                     </thead>
-                    <tbody>${rows || '<tr><td colspan="4" style="padding:8px;color:var(--text-secondary);">Sin actividad registrada</td></tr>'}</tbody>
+                    <tbody>${rows || `<tr><td colspan="4" style="padding:8px;color:var(--text-secondary);">${escapeHtml(t("server.no_activity"))}</td></tr>`}</tbody>
                 </table>
             </div>`;
     openModal({
-      title: "Logs \u2014 " + escapeHtml(userName),
+      title: t("server.logs_title", { name: userName }),
       content,
       size: "lg"
     });
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e.message) }), "error");
   }
 }
 async function refreshShareFolderSuggestions() {
@@ -9932,14 +12749,14 @@ async function showShareModal(ip, port, hostname) {
     owned = [];
   }
   if (owned.length === 0) {
-    showToast("Primero crea un proyecto para poder compartirlo.", "warning");
+    showToast(t("server.create_project_first"), "warning");
     return;
   }
   const select = document.getElementById("share-project");
   select.innerHTML = owned.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join("");
   select.onchange = refreshShareFolderSuggestions;
-  document.getElementById("share-modal-title").textContent = "Compartir proyecto";
-  document.getElementById("share-modal-peer").textContent = `Enviar invitaci\xF3n a: ${hostname} (${ip}:${port})`;
+  document.getElementById("share-modal-title").textContent = t("server.share_project_title");
+  document.getElementById("share-modal-peer").textContent = t("server.share_invite_to", { host: hostname, ip, port });
   document.getElementById("share-folder").value = "/";
   refreshShareFolderSuggestions();
   const shareModal = document.getElementById("share-modal");
@@ -9961,15 +12778,15 @@ async function confirmShare() {
   const folder = document.getElementById("share-folder").value.trim() || "/";
   const access = "rw";
   if (!ip || !port) {
-    showToast("Error: datos del peer no disponibles", "error");
+    showToast(t("server.peer_data_unavailable"), "error");
     return;
   }
   if (!projectId) {
-    showToast("Selecciona un proyecto", "warning");
+    showToast(t("server.select_project_warning"), "warning");
     return;
   }
   if (!folder.startsWith("/") || /(^|\/)\.\.(\/|$)/.test(folder)) {
-    showToast("Carpeta inv\xE1lida: usa una ruta dentro del proyecto como / o /footage", "warning");
+    showToast(t("server.invalid_project_folder"), "warning");
     return;
   }
   try {
@@ -9983,16 +12800,16 @@ async function confirmShare() {
       if (data && data.server_url && data.token) {
         renderInviteLinkModal(data);
       } else {
-        showToast(data.message || "Invitaci\xF3n enviada correctamente", "success");
+        showToast(data.message ? translateError(data.message) : t("server.invite_sent_ok"), "success");
       }
       loadDashboard();
     } else {
       const err = await response.json().catch(() => ({}));
-      showToast("Error al compartir: " + (err.error || response.status) + (err.detail ? " \u2014 " + err.detail : ""), "error");
+      showToast(t("server.share_error", { message: translateError(err.error || response.status), detail: err.detail ? " \u2014 " + err.detail : "" }), "error");
       if (err && err.server_url && err.token) renderInviteLinkModal(err);
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: translateError(e.message) }), "error");
   }
 }
 
@@ -10095,7 +12912,7 @@ function renderServerDashboardState(state, errorMessage) {
   show(loading, state === "loading");
   show(errorBox, state === "error");
   if (state === "error" && errorText2) {
-    errorText2.textContent = errorMessage || "No se pudo cargar el estado del servidor.";
+    errorText2.textContent = errorMessage || t("server.status_load_error");
   }
   if (state !== "ready") {
     show(uptime, false);
@@ -10195,7 +13012,7 @@ async function loadServerDataFolder(deps) {
     if (d.writable === false) msgs.push("La ruta no es escribible");
     const threshold = 1 * 1024 * 1024 * 1024;
     if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push("Espacio libre bajo (menos de 1 GB)");
-    if (d.is_unc) msgs.push("Parece una ruta de red (UNC). Contin\xFAa bajo tu responsabilidad.");
+    if (d.is_unc) msgs.push(t("server.unc_warning"));
     deps.setFieldErrorState("data-folder-path", "data-folder-error", msgs.length ? msgs.join(" \xB7 ") : "");
   } catch (e) {
     console.error("[loadServerDataFolder]", e);
@@ -10241,9 +13058,9 @@ function renderConnectionBlocks(remoteProjects, deps) {
 function paintOwnerPillSlot(id) {
   const el = document.getElementById(`conn-presence-owner-${id}`);
   if (!el) return;
-  el.textContent = "Local";
-  el.title = "Proyecto local en este equipo: siempre disponible, no necesita conexi\xF3n.";
-  el.setAttribute("aria-label", "Proyecto local");
+  el.textContent = t("server.local_label");
+  el.title = t("server.local_project_title");
+  el.setAttribute("aria-label", t("server.local_project_aria"));
 }
 function renderConnectionBlocksState(state, deps) {
   deps = resolveDeps2(deps);
@@ -10267,7 +13084,7 @@ function renderConnectionBlocksState(state, deps) {
       const hasBytes = st.bytes != null || st.total != null;
       line.dataset.direction = isPush ? "push" : isPull ? "pull" : "";
       const dirIcon = isPush ? "\u2191 " : isPull ? "\u2193 " : "";
-      line.textContent = `${dirIcon}${isPush ? "Enviando" : "Recibiendo"}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${deps.formatBytes(bytes)}` + (st.total > 0 ? ` / ${deps.formatBytes(st.total)}` : "") : " \xB7 iniciando...");
+      line.textContent = `${dirIcon}${isPush ? t("server.transfer_sending") : t("server.transfer_receiving")}${via}` + (pct !== null ? ` \xB7 ${pct}%` : "") + (hasBytes ? ` \xB7 ${deps.formatBytes(bytes)}` + (st.total > 0 ? ` / ${deps.formatBytes(st.total)}` : "") : " \xB7 " + t("server.starting"));
       if (fill) {
         fill.classList.toggle("is-push", isPush);
         fill.classList.toggle("is-pull", isPull);
@@ -10290,7 +13107,7 @@ function renderConnectionBlocksState(state, deps) {
         }
       }
     } else {
-      line.textContent = "Sin actividad";
+      line.textContent = t("server.no_activity_idle");
       line.dataset.direction = "";
       if (fill) {
         fill.classList.remove("indeterminate", "is-push", "is-pull");
@@ -10343,7 +13160,7 @@ async function loadServerDashboard(deps) {
     const activeRemoteProjects = (remoteProjects || []).filter((rp) => !rp.revoked_at);
     const rulesEl = document.getElementById("server-rules-list");
     if (rulesEl) {
-      const ruleLabels = { persistent: "Persistente", project: "Proyecto", include: "Proyecto", exclude: "Excluir" };
+      const ruleLabels = { persistent: t("server.rule_persistent"), project: t("server.rule_project"), include: t("server.rule_project"), exclude: t("server.rule_exclude") };
       const lines = [];
       for (const rp of activeRemoteProjects) {
         try {
@@ -10358,7 +13175,7 @@ async function loadServerDashboard(deps) {
         } catch (e) {
         }
       }
-      rulesEl.innerHTML = lines.length ? lines.map((line) => '<span class="text-muted text-xs">' + line + "</span>").join("") : '<span class="text-muted text-xs">Sin reglas por extensi\xF3n</span>';
+      rulesEl.innerHTML = lines.length ? lines.map((line) => '<span class="text-muted text-xs">' + line + "</span>").join("") : `<span class="text-muted text-xs">${escapeHtml(t("settings.extension_rule_none"))}</span>`;
     }
     const integrity = integrityRes && integrityRes.ok ? await integrityRes.json().catch(() => null) : null;
     if (projectsEl) {
@@ -10370,7 +13187,7 @@ async function loadServerDashboard(deps) {
           const memberCount = p.member_count || 0;
           const pLastSeen = p.last_seen_at ? Date.parse(p.last_seen_at) : NaN;
           const pReachable = !Number.isNaN(pLastSeen) && Date.now() - pLastSeen <= deps.PRESENCE_WINDOW_MS;
-          const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString("es-ES") : "\u2014";
+          const lastSeenText = p.last_seen_at ? new Date(p.last_seen_at).toLocaleString(getLocale()) : "\u2014";
           const detailsHtml = `
                         <details style="margin-top:6px;">
                             <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del proyecto</summary>
@@ -10447,9 +13264,9 @@ async function loadServerDashboard(deps) {
       const hostedContactIds = new Set(collaborators.map((col) => col.contactId).filter((id) => id));
       const userContacts = serverContacts.filter((c) => c && !hostedContactIds.has(c.id) && (c.kind || "user") !== "server");
       const collaboratorHtml = collaborators.map((col) => {
-        const displayName = col.displayName || "Colaborador sin nombre";
-        const presenceLabel = col.presence.state === "alcanzable" ? "\u25CF Alcanzable" : col.presence.state === "sin-senal" ? "\u25CB Sin se\xF1al" : "\u2014 Nunca";
-        const lastSync = col.presence.lastSeen ? col.presence.lastSeen.toLocaleString("es-ES") : "\u2014";
+        const displayName = col.displayName || t("server.collaborator_unnamed");
+        const presenceLabel = col.presence.state === "alcanzable" ? t("server.reachable") : col.presence.state === "sin-senal" ? t("server.no_signal") : t("server.never");
+        const lastSync = col.presence.lastSeen ? col.presence.lastSeen.toLocaleString(getLocale()) : "\u2014";
         const contactId = col.contactId || 0;
         const inviteSent = deps.getOutgoingContactInvites().has(contactId);
         const collabContact = (deps.getLastContactsCache() || []).find((c) => c.id === contactId);
@@ -10507,7 +13324,7 @@ async function loadServerDashboard(deps) {
                             ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ""}
                             ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ""}
                             ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(c.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(c.tailcat_addr))}</code></div>` : ""}
-                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString("es-ES"))}</div>` : ""}
+                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString(getLocale()))}</div>` : ""}
                             <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${deps.contactDetailStateLabel(c)}</div>
                         </div>
                     </details>`;
@@ -10583,7 +13400,7 @@ async function loadServerDashboard(deps) {
     loadServerDataFolder(deps);
   } catch (e) {
     console.error("[loadServerDashboard] Error:", e);
-    renderServerDashboardState("error", `No se pudo cargar el estado del servidor${e && e.message ? ` (${e.message})` : ""}.`);
+    renderServerDashboardState("error", t("server.status_load_error_detail", { detail: e && e.message ? ` (${e.message})` : "" }));
   } finally {
     serverDashboardLoading = false;
     const lateMgmt = document.getElementById("dashboard-server-mgmt");
@@ -10609,6 +13426,7 @@ function resolveDeps3(deps) {
     loadAutostartSetting,
     loadAutoSyncIntervalSetting,
     loadSyncToastSilenced,
+    loadLanguageSetting,
     browsePickerState: browsePickerState2,
     refreshBrowseSuggestions,
     trapFocus,
@@ -10627,28 +13445,28 @@ async function setServerMode2(enabled, deps) {
       throw new TypeError("[server-connections] missing required dep: " + key);
     }
   }
-  const msg = "Este nodo guarda, sirve y parka; decide la autoridad. Requiere reinicio.";
+  const msg = t("connection.server_mode_hint");
   if (!deps.confirm(msg)) return false;
   try {
     const resp = await deps.api("/api/network/?action=set_server_mode", { method: "POST", body: JSON.stringify({ enabled }) });
     if (resp && resp.ok) {
-      deps.showToast("Cambio guardado: reinicia para aplicar", "info");
+      deps.showToast(t("server.change_saved_restart"), "info");
       deps.setServerModeState(enabled);
       deps.setServerModeKnownState(true);
       document.body.dataset.serverMode = enabled ? "on" : "off";
       deps.updateServerModeUI();
     } else {
-      deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+      deps.showToast(t("server.mode_enable_error"), "error");
     }
   } catch (e) {
     console.error("[setServerMode] Error:", e);
-    deps.showToast("No se pudo activar el modo servidor. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+    deps.showToast(t("server.mode_enable_error"), "error");
   }
   return enabled;
 }
 async function syncServerMode(deps) {
   deps = resolveDeps3(deps);
-  for (const key of ["api", "setServerModeState", "setServerModeKnownState", "setSyncToastServerMode", "updateServerModeUI", "loadAutostartSetting", "loadAutoSyncIntervalSetting", "loadSyncToastSilenced"]) {
+  for (const key of ["api", "setServerModeState", "setServerModeKnownState", "setSyncToastServerMode", "updateServerModeUI", "loadAutostartSetting", "loadAutoSyncIntervalSetting", "loadSyncToastSilenced", "loadLanguageSetting"]) {
     if (typeof deps[key] !== "function") {
       throw new TypeError("[server-connections] missing required dep: " + key);
     }
@@ -10665,6 +13483,7 @@ async function syncServerMode(deps) {
       deps.updateServerModeUI();
       deps.loadAutostartSetting();
       deps.loadAutoSyncIntervalSetting();
+      deps.loadLanguageSetting();
       if (serverMode4) deps.loadSyncToastSilenced();
     }
   } catch (e) {
@@ -10736,7 +13555,7 @@ function parseServerShareLink(raw) {
     }
   }
   if (/^https?:\/\//i.test(value)) {
-    return { role: "Servidor", server_url: value, did: "", name: "" };
+    return { role: t("server.server_role"), server_url: value, did: "", name: "" };
   }
   return null;
 }
@@ -10782,12 +13601,12 @@ async function addServerFromLink(deps) {
   const input = document.getElementById("add-server-link");
   const payload = parseServerShareLink(input ? input.value : "");
   if (!payload || !payload.server_url) {
-    setError("Pega un enlace de servidor v\xE1lido.");
+    setError(t("server.link_invalid"));
     return;
   }
   const serverUrl = safeServerUrl(payload.server_url);
   if (!serverUrl) {
-    setError("La URL del servidor no es v\xE1lida: usa http:// o https://.");
+    setError(t("server.url_invalid"));
     return;
   }
   let health = null;
@@ -10798,20 +13617,20 @@ async function addServerFromLink(deps) {
     const probe = typeof deps.probeServerHealth === "function" && deps.probeServerHealth !== probeServerHealth ? deps.probeServerHealth : (url) => probeServerHealth(url, deps);
     health = await probe(serverUrl);
     if (!health) {
-      setError("No se pudo alcanzar el servidor indicado. Comprueba la URL, el puerto y que el servidor est\xE9 en marcha y accesible desde esta red.");
+      setError(t("server.unreachable"));
       return;
     }
     if (health.server_mode !== true) {
-      setError("El destino no es un servidor EspejoSync en modo servidor.");
+      setError(t("server.not_server_mode"));
       return;
     }
   }
   const did = String(payload.did || "").trim();
   if (!did) {
-    setError("El enlace no incluye el token de identidad del servidor. Pide un enlace nuevo.");
+    setError(t("server.link_missing_identity"));
     return;
   }
-  const name = String(payload.name || "Servidor").trim() || "Servidor";
+  const name = String(payload.name || t("server.server_role")).trim() || t("server.server_role");
   const serverIp = (() => {
     try {
       const url = new URL(serverUrl);
@@ -10820,12 +13639,10 @@ async function addServerFromLink(deps) {
       return serverUrl;
     }
   })();
-  const confirmMsg = `\xBFA\xF1adir el servidor "${name}" (${serverIp}) a tus contactos?
-
-DID: ${did}`;
+  const confirmMsg = t("server.add_confirm", { name, ip: serverIp, did });
   const confirmed = await deps.ConfirmationModal.show(confirmMsg, {
-    title: "Confirmar a\xF1adir servidor",
-    confirmText: "A\xF1adir",
+    title: t("server.add_confirm_title"),
+    confirmText: t("server.add_confirm_action"),
     variant: "primary"
   });
   if (!confirmed) {
@@ -10844,17 +13661,17 @@ DID: ${did}`;
     });
     if (!resp.ok) {
       const body = await resp.json().catch(() => ({}));
-      setError(body.error || "No se pudo enviar la solicitud (" + resp.status + ")");
+      setError(body.error ? translateError(body.error) : t("server.request_send_failed", { status: resp.status }));
       return;
     }
     const data = await resp.json().catch(() => ({}));
     deps.closeModal("add-server-modal");
     if (data.merged) {
-      deps.showToast("Servidor ya a\xF1adido: solicitud reenviada al servidor", "info");
+      deps.showToast(t("server.already_added"), "info");
     } else if (data.delivery === "deferred") {
-      deps.showToast("Servidor guardado. No hay una direcci\xF3n alcanzable ahora: la solicitud se enviar\xE1 cuando el servidor est\xE9 accesible.", "warning");
+      deps.showToast(t("server.added_deferred"), "warning");
     } else {
-      deps.showToast("Solicitud enviada al servidor: aparecer\xE1 como servidor cuando la acepte.", "success");
+      deps.showToast(t("server.request_sent"), "success");
     }
     try {
       await deps.loadContacts();
@@ -10865,7 +13682,7 @@ DID: ${did}`;
     } catch (e) {
     }
   } catch (e) {
-    setError("Error de conexi\xF3n: " + e.message);
+    setError(t("server.connection_error", { message: e && e.message || "" }));
   }
 }
 
@@ -10931,7 +13748,7 @@ async function generateContactLink() {
   } catch (e) {
   }
   if (!did) {
-    showToast("No se pudo leer la identidad", "error");
+    showToast(t("users.identity_read_error"), "error");
     return;
   }
   let tailcatAddr = "";
@@ -10950,7 +13767,7 @@ async function generateContactLink() {
   } catch (e) {
   }
   if (!tailcatAddr) {
-    showToast("Activa Tailcat antes de generar el enlace de contacto", "error");
+    showToast(t("users.tailcat_required_for_contact_link"), "error");
     return;
   }
   const tailcatPort = window.location.port || "9091";
@@ -10982,11 +13799,11 @@ function copyContactLink() {
     setTimeout(() => closeModal("contact-share-modal"), 300);
   };
   copyToClipboard(input.value).then(() => {
-    showToast("Enlace de contacto copiado", "success");
+    showToast(t("users.contact_link_copied"), "success");
     doClose();
   }).catch(() => {
     input.select();
-    showToast("No se pudo copiar el enlace", "error");
+    showToast(t("server.link_copy_error"), "error");
   });
 }
 async function loadUsers() {
@@ -11008,13 +13825,13 @@ function renderMyUsers(contacts) {
   const grid = document.getElementById("my-users-grid");
   if (!grid) return;
   if (!contacts || contacts.length === 0) {
-    grid.innerHTML = renderEmptyState({ message: "A\xFAn no tienes usuarios conectados" });
+    grid.innerHTML = renderEmptyState({ message: t("users.no_connected_users") });
     return;
   }
   grid.innerHTML = contacts.map(
     (c) => `<div class="dash-card">
             <div class="dash-card-title">${escapeHtml(String(c.display_name || c.username || ""))}</div>
-            <div class="dash-card-meta">Contacto directo</div>
+            <div class="dash-card-meta">${escapeHtml(t("users.direct_contact"))}</div>
         </div>`
   ).join("");
 }
@@ -11022,15 +13839,15 @@ function renderAllUsers() {
   const grid = document.getElementById("all-users-grid");
   if (!grid) return;
   if (!users || users.length === 0) {
-    grid.innerHTML = renderEmptyState({ message: "No hay usuarios registrados" });
+    grid.innerHTML = renderEmptyState({ message: t("users.no_registered_users") });
     return;
   }
   grid.innerHTML = users.map(
     (u) => `<div class="dash-card">
             <div class="dash-card-title">${escapeHtml(String(u.username || ""))}</div>
-            <div class="dash-card-meta"><span class="badge ${u.confirmed ? "badge-success" : "badge-warning"}">${u.confirmed ? "Activo" : "Pendiente"}</span></div>
+            <div class="dash-card-meta"><span class="badge ${u.confirmed ? "badge-success" : "badge-warning"}">${u.confirmed ? t("users.status_active") : t("users.status_pending")}</span></div>
             <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
-                ${currentUser && Number(u.id) === Number(currentUser.id) ? "" : `<button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">Eliminar</button>`}
+                ${currentUser && Number(u.id) === Number(currentUser.id) ? "" : `<button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">${escapeHtml(t("users.delete"))}</button>`}
             </div>
         </div>`
   ).join("");
@@ -11039,7 +13856,7 @@ async function createUser() {
   const username = document.getElementById("new-username").value;
   const password = document.getElementById("new-password").value;
   if (!username || !password) {
-    showToast("Nombre y contrase\xF1a requeridos", "warning");
+    showToast(t("users.name_password_required"), "warning");
     return;
   }
   try {
@@ -11053,24 +13870,24 @@ async function createUser() {
       document.getElementById("new-password").value = "";
       await loadUsers();
     } else {
-      const error = await response.json();
-      showToast(error.error || "Error al crear usuario", "error");
+      const error = await response.json().catch(() => ({}));
+      showToast(translateError(error.error || error) || t("users.create_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(translateError(e) || t("error.connection"), "error");
   }
 }
 async function deleteUser(id) {
-  if (!await ConfirmationModal.show("Eliminar este usuario?")) return;
+  if (!await ConfirmationModal.show(t("users.delete_confirm"))) return;
   try {
     const response = await apiRaw(`/api/users/delete?id=${id}`, { method: "DELETE" });
     if (response.ok) await loadUsers();
     else {
       const error = await response.json().catch(() => ({}));
-      showToast(error.error || "Error al eliminar", "error");
+      showToast(translateError(error.error || error) || t("users.delete_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(translateError(e) || t("error.connection"), "error");
   }
 }
 function renderSharedProjects(data, contact) {
@@ -11078,13 +13895,13 @@ function renderSharedProjects(data, contact) {
   const mine = data && data.my_projects_where_they_collaborate || [];
   const isServer = !!(contact && contact.kind === "server");
   if (theirs.length === 0 && mine.length === 0) {
-    return '<div class="contact-shared-projects-empty"><em>Sin proyectos</em></div>';
+    return '<div class="contact-shared-projects-empty"><em>' + escapeHtml(t("users.no_projects")) + "</em></div>";
   }
   const section = (title, items, role, actionFor) => `
         <div class="shared-projects-section">
             <div class="shared-projects-section-title">${title}</div>
             <ul class="shared-projects-list">
-                ${items.length === 0 ? '<li class="shared-project-item"><span class="shared-project-name text-secondary">Ninguno</span></li>' : items.map((p) => {
+                ${items.length === 0 ? '<li class="shared-project-item"><span class="shared-project-name text-secondary">' + escapeHtml(t("users.none")) + "</span></li>" : items.map((p) => {
     const activity = formatContactActivity(p.last_ping_at);
     const action = actionFor ? actionFor(p) : "";
     return `
@@ -11097,33 +13914,33 @@ function renderSharedProjects(data, contact) {
   }).join("")}
             </ul>
         </div>`;
-  const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ""))}" data-project-name="${escapeHtml(p.name || "")}" title="Desvincularse de este proyecto (el contacto se conserva)">Desvincularse</button>`;
+  const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ""))}" data-project-name="${escapeHtml(p.name || "")}" title="${escapeHtml(t("users.leave_project_title"))}">${escapeHtml(t("users.leave_project"))}</button>`;
   if (isServer) {
-    const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ""))}" data-project-name="${escapeHtml(p.name || "")}" title="Quitar este proyecto del servidor">Quitar del servidor</button>`;
+    const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ""))}" data-project-name="${escapeHtml(p.name || "")}" title="${escapeHtml(t("server.remove_confirm_action") + " " + t("users.from_server_suffix"))}">${escapeHtml(t("server.remove_confirm_action"))}</button>`;
     return `<div class="contact-shared-projects">
-            ${section("Proyectos de los que es propietario", theirs, "propietario", revokeHostedAction)}
-            ${section("Proyectos a los que tiene acceso", mine, "colaborador")}
+            ${section(t("users.projects_they_own"), theirs, t("users.role_owner"), revokeHostedAction)}
+            ${section(t("users.projects_they_access"), mine, t("users.role_collaborator"))}
         </div>`;
   }
   return `<div class="contact-shared-projects">
-        ${section("Propietario de (colaboro en ellos)", theirs, "propietario", leaveAction)}
-        ${section("Colaborador en (sus proyectos)", mine, "colaborador")}
+        ${section(t("users.owner_of_collab"), theirs, t("users.role_owner"), leaveAction)}
+        ${section(t("users.collaborator_in"), mine, t("users.role_collaborator"))}
     </div>`;
 }
 function renderContactHub(contact, shared) {
   if (!contact) return "";
-  const verifyBadge = contact.did ? contact.verified_at ? ' <span class="badge-verified">verificado</span>' : ' <span class="badge-pending">sin verificar</span>' : "";
-  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>` : "";
-  const serverRow = contact.server_url ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>` : "";
-  const tailcatRow = contact.tailcat_addr ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>` : "";
+  const verifyBadge = contact.did ? contact.verified_at ? ' <span class="badge-verified">' + escapeHtml(t("users.verified")) + "</span>" : ' <span class="badge-pending">' + escapeHtml(t("users.not_verified")) + "</span>" : "";
+  const didRow = contact.did ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t("users.identity_label"))}</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>` : "";
+  const serverRow = contact.server_url ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t("users.server_label"))}</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>` : "";
+  const tailcatRow = contact.tailcat_addr ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t("users.tailcat_label"))}</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>` : "";
   const conn = contact.remote_user_id > 0 ? lastConnectionsCache.get(contact.remote_user_id) : void 0;
   let connRows = "";
   if (conn) {
     const origins = (conn.origin_projects || []).map((p) => escapeHtml(p.name));
     const targets = (conn.targets || []).map((p) => escapeHtml(p.name));
-    if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">Colabora en:</span> ${origins.join(", ")}</div>`;
-    if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">Invitable a:</span> ${targets.join(", ")}</div>`;
-    if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">\xDAltima actividad:</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
+    if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">${escapeHtml(t("users.collaborates_in"))}</span> ${origins.join(", ")}</div>`;
+    if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">${escapeHtml(t("users.invitable_to"))}</span> ${targets.join(", ")}</div>`;
+    if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">${escapeHtml(t("users.last_activity"))}</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
   }
   const isServerContact2 = !!(contact && contact.kind === "server");
   let projectsHtml = "";
@@ -11132,13 +13949,13 @@ function renderContactHub(contact, shared) {
   }
   const proyectosContent = [connRows, projectsHtml].filter(Boolean).join("");
   const redContent = [didRow, serverRow, tailcatRow].filter(Boolean).join("");
-  const projectsTitle = isServerContact2 ? "Proyectos alojados" : "Proyectos en com\xFAn";
+  const projectsTitle = isServerContact2 ? t("users.hosted_projects") : t("users.shared_projects");
   let out = "";
   if (proyectosContent) {
-    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${projectsTitle}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
+    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${escapeHtml(projectsTitle)}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
   }
   if (redContent) {
-    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Red y direcci\xF3n</summary><div style="margin-top:2px;">${redContent}</div></details>`;
+    out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${escapeHtml(t("users.network_and_address"))}</summary><div style="margin-top:2px;">${redContent}</div></details>`;
   }
   return out;
 }
@@ -11152,11 +13969,11 @@ function bindLeaveSharedProjectButtons(root, contactId) {
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const projectId = parseInt(e.currentTarget.dataset.projectId, 10);
-      const projectName = e.currentTarget.dataset.projectName || "este proyecto";
+      const projectName = e.currentTarget.dataset.projectName || t("users.this_project");
       if (isNaN(projectId)) return;
       if (!await ConfirmationModal.show(
-        `Quitar \xAB${projectName}\xBB del servidor?`,
-        { title: "Quitar del servidor", confirmText: "Quitar", variant: "danger" }
+        t("users.revoke_hosted_confirm", { name: projectName }),
+        { title: t("server.remove_confirm_title"), confirmText: t("server.remove_confirm_action"), variant: "danger" }
       )) return;
       document.dispatchEvent(new CustomEvent("espejo:revoke-from-server", { detail: { projectId } }));
     });
@@ -11164,16 +13981,16 @@ function bindLeaveSharedProjectButtons(root, contactId) {
 }
 async function leaveSharedProject(contactId, btn) {
   const ownerProjectId = parseInt(btn.dataset.projectId, 10);
-  const projectName = btn.dataset.projectName || "este proyecto";
+  const projectName = btn.dataset.projectName || t("users.this_project");
   if (isNaN(ownerProjectId)) return;
   if (!await ConfirmationModal.show(
-    `Desvincularse de \xAB${projectName}\xBB? Dejar\xE1s de colaborar en este proyecto. El contacto se conserva.`,
-    { title: "Desvincularse", confirmText: "Desvincularse", variant: "primary" }
+    t("users.leave_shared_confirm", { name: projectName }),
+    { title: t("users.leave_project"), confirmText: t("users.leave_project"), variant: "primary" }
   )) return;
   const contact = (lastContactsCache || []).find((c) => c.id === contactId);
   const contactTailcat = contact ? contact.tailcat_addr || "" : "";
   if (!contactTailcat) {
-    showToast("Sin direcci\xF3n de contacto: nada se ha tocado", "warning");
+    showToast(t("users.no_contact_address"), "warning");
     return;
   }
   let rows = [];
@@ -11184,11 +14001,11 @@ async function leaveSharedProject(contactId, btn) {
   }
   const matches = (rows || []).filter((rp) => !rp.revoked_at && rp.project_id === ownerProjectId && rp.tailcat_addr === contactTailcat);
   if (matches.length === 0) {
-    showToast("No se encontr\xF3 el proyecto remoto en esta instancia; nada se ha tocado", "warning");
+    showToast(t("users.remote_project_not_found_local"), "warning");
     return;
   }
   if (matches.length > 1) {
-    showToast("Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos", "warning");
+    showToast(t("users.multiple_remote_matches"), "warning");
     return;
   }
   await removeRemoteProject(matches[0].id);
@@ -11210,9 +14027,9 @@ async function loadContacts() {
       document.dispatchEvent(new CustomEvent("espejo:refresh-server-toggles"));
     } catch (e) {
     }
-    if (countEl) countEl.textContent = contacts.length + " contacto" + (contacts.length !== 1 ? "s" : "");
+    if (countEl) countEl.textContent = t("users.contacts_count", { count: contacts.length });
     if (!contacts || contacts.length === 0) {
-      listEl.innerHTML = renderEmptyState({ message: "No hay contactos todav\xEDa", hint: "Se crean autom\xE1ticamente al aceptar invitaciones o unirse a proyectos." });
+      listEl.innerHTML = renderEmptyState({ message: t("users.no_contacts_yet"), hint: t("users.no_contacts_hint") });
       return;
     }
     let connByUser = /* @__PURE__ */ new Map();
@@ -11233,7 +14050,7 @@ async function loadContacts() {
                 <div class="contact-card" data-contact-id="${c.id}">
                     <div class="contact-header">
                         <input type="text" class="contact-name-input" value="${escapeHtml(displayName)}" readonly data-original="${escapeHtml(displayName)}" />
-                        <button class="btn btn-danger btn-sm contact-delete-btn" data-action="contact-delete-mutual" data-contact-id="${escapeHtml(String(c.id))}" title="Eliminar contacto mutuo">\u{1F5D1}</button>
+                        <button class="btn btn-danger btn-sm contact-delete-btn" data-action="contact-delete-mutual" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t("users.delete_mutual_contact"))}">\u{1F5D1}</button>
                     </div>
                 </div>
             `;
@@ -11242,7 +14059,7 @@ async function loadContacts() {
     renderPendingProjectShares(pendingSharesStore.state);
   } catch (e) {
     console.error("Load contacts error:", e);
-    listEl.innerHTML = renderEmptyState({ message: "Error al cargar contactos", hint: "Puede ser un problema temporal de conexi\xF3n.", action: { variant: "outline", dataAction: "act_30", text: "Reintentar" } });
+    listEl.innerHTML = renderEmptyState({ message: t("users.load_contacts_error"), hint: t("users.load_contacts_hint"), action: { variant: "outline", dataAction: "act_30", text: t("common.retry") } });
   }
 }
 function contactCardOf(btn) {
@@ -11287,7 +14104,7 @@ async function saveContactName(contactId, btn) {
   if (!input) return;
   const newName = input.value.trim();
   if (!newName) {
-    showToast("El nombre no puede estar vac\xEDo", "warning");
+    showToast(t("users.name_empty_warning"), "warning");
     return;
   }
   try {
@@ -11302,13 +14119,13 @@ async function saveContactName(contactId, btn) {
       setCardBtnHidden(card, ".contact-edit-btn", false);
       setCardBtnHidden(card, ".contact-alerts-btn", false);
       setCardBtnHidden(card, ".contact-delete-btn", false);
-      showToast("Nombre actualizado", "success");
+      showToast(t("users.name_updated"), "success");
     } else {
-      const err = await response.json();
-      showToast(err.error || "Error al guardar", "error");
+      const err = await response.json().catch(() => ({}));
+      showToast(translateError(err.error || err) || t("users.save_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(translateError(e) || t("error.connection"), "error");
   }
 }
 function showAddContactDidModal() {
@@ -11375,14 +14192,14 @@ async function submitAddContactDid() {
           return {
             ok: false,
             delivered: false,
-            message: "Contacto guardado. A\xFAn no hay una direcci\xF3n alcanzable: la solicitud se enviar\xE1 cuando el contacto aparezca en tu red; para otra red, a\xF1\xE1delo con su enlace de servidor (incluye URL y t\xFAnel)."
+            message: t("users.contact_saved_deferred")
           };
         }
         return { ok: true, delivered: true };
       }
     });
   } catch (e) {
-    const msg = e && e.data && e.data.error || "Error de conexi\xF3n";
+    const msg = translateError(e && e.data && e.data.error || e) || t("error.connection");
     fail(msg);
     return;
   }
@@ -11411,32 +14228,33 @@ async function deleteContact(contactId) {
   } catch (e) {
   }
   const names = shared ? [...shared.my_projects_where_they_collaborate || [], ...shared.their_projects_where_i_collaborate || []].map((p) => escapeHtml(p.name)) : [];
-  const affected = names.length ? ` Proyectos afectados: ${names.join(", ")}.` : "";
+  const affected = names.length ? " " + t("users.affected_projects", { names: names.join(", ") }) : "";
   const confirmed = await confirmDangerous({
-    title: "Eliminar contacto",
-    message: "\xBFQuieres eliminar este contacto de tu lista?",
-    step2Title: "Confirmar eliminaci\xF3n",
-    step2Message: `Eliminar este contacto cortar\xE1 la conexi\xF3n con TODOS los proyectos remotos compartidos con \xE9l.${affected}`,
-    confirmLabel: "S\xED, eliminar",
-    cancelLabel: "Cancelar"
+    title: t("users.delete_contact_title"),
+    message: t("users.delete_contact_message"),
+    step2Title: t("users.delete_contact_confirm_title"),
+    step2Message: t("users.delete_contact_confirm_message", { affected }),
+    confirmLabel: t("users.delete_confirm_action"),
+    cancelLabel: t("common.cancel")
   });
   if (!confirmed) return;
   try {
     const response = await apiRaw(`/api/contacts?id=${contactId}`, { method: "DELETE" });
     if (response.ok) {
-      let msg = "Contacto eliminado";
+      let msg = t("users.contact_deleted");
       try {
         const body = await response.json();
-        if (body && body.message) msg = body.message;
+        if (body && body.message) msg = translateError(body.message) || body.message;
       } catch (e) {
       }
       showToast(msg, "success");
       await loadContacts();
     } else {
-      showToast("Error al eliminar", "error");
+      const err = await response.json().catch(() => ({}));
+      showToast(translateError(err.error || err) || t("users.delete_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(translateError(e) || t("error.connection"), "error");
   }
 }
 async function deleteContactMutual(contactId) {
@@ -11446,20 +14264,20 @@ async function deleteContactMutual(contactId) {
     contact = contacts.find((c) => c.id === contactId);
   } catch (e) {
   }
-  const serverName = contact ? escapeHtml(contact.display_name || "este servidor") : "este contacto";
+  const serverName = contact ? escapeHtml(contact.display_name || t("users.this_server")) : t("users.this_contact");
   const hasServerUrl = contact && contact.server_url;
   const confirmed = await ConfirmationModal.show(
-    `Eliminar contacto en AMBOS lados? Se borrar\xE1n los proyectos sincronizados.${hasServerUrl ? " (Servidor: " + serverName + ")" : ""}`,
-    { title: "Eliminar contacto mutuo", confirmText: "Eliminar", requireInput: "ELIMINAR" }
+    t("users.delete_mutual_confirm", { suffix: hasServerUrl ? " (" + t("users.server_prefix") + ": " + serverName + ")" : "" }),
+    { title: t("users.delete_mutual_title"), confirmText: t("users.delete"), requireInput: t("files.bulk_delete_confirm_word") }
   );
   if (!confirmed) return;
   try {
     const response = await apiRaw("/api/contacts?id=" + contactId, { method: "DELETE" });
     if (response.ok) {
-      let msg = "Contacto y proyectos sincronizados eliminados";
+      let msg = t("users.contact_deleted_synced");
       try {
         const body = await response.json();
-        if (body && body.message) msg = body.message;
+        if (body && body.message) msg = translateError(body.message) || body.message;
       } catch (e) {
       }
       showToast(msg, "success");
@@ -11467,10 +14285,11 @@ async function deleteContactMutual(contactId) {
       loadDashboardBridge();
       loadServerDashboardBridge();
     } else {
-      showToast("Error al eliminar", "error");
+      const err = await response.json().catch(() => ({}));
+      showToast(translateError(err.error || err) || t("users.delete_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(translateError(e) || t("error.connection"), "error");
   }
 }
 
@@ -11501,7 +14320,7 @@ function filesLoadDir() {
   tbody.innerHTML = renderSkeletonTable(5, 6);
   apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`).then((r) => r.json()).then((files) => {
     if (!files || files.length === 0) {
-      tbody.innerHTML = renderEmptyState({ message: "Carpeta vac\xEDa", colspan: 6 });
+      tbody.innerHTML = renderEmptyState({ message: t("files.empty_folder"), colspan: 6 });
       return;
     }
     files.sort((a, b) => {
@@ -11514,13 +14333,13 @@ function filesLoadDir() {
     tbody.innerHTML = files.map((f) => {
       const icon = f.is_dir ? "\u{1F4C1}" : getFileIcon(f.name);
       const dblclick = f.is_dir ? ' data-file-dir="1"' : "";
-      const date = new Date(f.modified).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
+      const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: "2-digit", month: "short", year: "numeric" });
       const isSelected = selectedFiles.has(f.path);
       return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
                     <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
                     <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
                     <td>${(() => {
-        const kind = f.persistent_kind === "project_file" ? "Proyecto" : f.persistent_kind ? "Persistente" : "";
+        const kind = f.persistent_kind === "project_file" ? t("projects.rule_project") : f.persistent_kind ? t("projects.rule_persistent") : "";
         return kind ? `${getFileType(f)} \xB7 ${kind}` : getFileType(f);
       })()}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
@@ -11531,15 +14350,15 @@ function filesLoadDir() {
                     <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
                     <td>
-                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">Bajar</button>` : ""}
-                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">X</button>
+                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t("files.download"))}</button>` : ""}
+                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t("files.delete_short"))}</button>
                     </td>
                 </tr>`;
     }).join("");
     filesUpdateBulkBar();
   }).catch((e) => {
     console.error("filesLoadDir error:", e);
-    tbody.innerHTML = renderEmptyState({ message: "Error al cargar: " + (e.message || e), action: { variant: "outline", dataAction: "files-retry", text: "Reintentar" }, colspan: 6 });
+    tbody.innerHTML = renderEmptyState({ message: t("files.load_error", { message: e.message || e }), action: { variant: "outline", dataAction: "files-retry", text: t("common.retry") }, colspan: 6 });
   });
   filesUpdateBreadcrumb();
 }
@@ -11573,121 +14392,122 @@ function getFileIcon(name) {
 }
 var FILE_TYPE_MAP = {
   // Documentos
-  txt: "Documento",
-  md: "Documento",
-  rtf: "Documento",
-  tex: "Documento",
-  pdf: "PDF",
-  doc: "Documento",
-  docx: "Documento",
-  odt: "Documento",
+  txt: "files.type_document",
+  md: "files.type_document",
+  rtf: "files.type_document",
+  tex: "files.type_document",
+  pdf: "files.type_pdf",
+  doc: "files.type_document",
+  docx: "files.type_document",
+  odt: "files.type_document",
   // Hojas de cálculo
-  xls: "Hoja de c\xE1lculo",
-  xlsx: "Hoja de c\xE1lculo",
-  ods: "Hoja de c\xE1lculo",
-  csv: "Hoja de c\xE1lculo",
+  xls: "files.type_spreadsheet",
+  xlsx: "files.type_spreadsheet",
+  ods: "files.type_spreadsheet",
+  csv: "files.type_spreadsheet",
   // Imágenes
-  jpg: "Imagen",
-  jpeg: "Imagen",
-  png: "Imagen",
-  gif: "Imagen",
-  svg: "Imagen",
-  webp: "Imagen",
-  bmp: "Imagen",
-  tiff: "Imagen",
-  ico: "Imagen",
+  jpg: "files.type_image",
+  jpeg: "files.type_image",
+  png: "files.type_image",
+  gif: "files.type_image",
+  svg: "files.type_image",
+  webp: "files.type_image",
+  bmp: "files.type_image",
+  tiff: "files.type_image",
+  ico: "files.type_image",
   // Vídeo
-  mp4: "V\xEDdeo",
-  mov: "V\xEDdeo",
-  avi: "V\xEDdeo",
-  mkv: "V\xEDdeo",
-  webm: "V\xEDdeo",
-  flv: "V\xEDdeo",
-  wmv: "V\xEDdeo",
+  mp4: "files.type_video",
+  mov: "files.type_video",
+  avi: "files.type_video",
+  mkv: "files.type_video",
+  webm: "files.type_video",
+  flv: "files.type_video",
+  wmv: "files.type_video",
   // Audio
-  mp3: "Audio",
-  wav: "Audio",
-  flac: "Audio",
-  ogg: "Audio",
-  m4a: "Audio",
-  aac: "Audio",
+  mp3: "files.type_audio",
+  wav: "files.type_audio",
+  flac: "files.type_audio",
+  ogg: "files.type_audio",
+  m4a: "files.type_audio",
+  aac: "files.type_audio",
   // Código
-  js: "C\xF3digo",
-  ts: "C\xF3digo",
-  jsx: "C\xF3digo",
-  tsx: "C\xF3digo",
-  py: "C\xF3digo",
-  rb: "C\xF3digo",
-  php: "C\xF3digo",
-  java: "C\xF3digo",
-  cpp: "C\xF3digo",
-  c: "C\xF3digo",
-  h: "C\xF3digo",
-  hpp: "C\xF3digo",
-  cs: "C\xF3digo",
-  go: "C\xF3digo",
-  rs: "C\xF3digo",
-  swift: "C\xF3digo",
-  kt: "C\xF3digo",
-  html: "C\xF3digo",
-  htm: "C\xF3digo",
-  css: "C\xF3digo",
-  scss: "C\xF3digo",
-  sass: "C\xF3digo",
-  less: "C\xF3digo",
-  json: "C\xF3digo",
-  xml: "C\xF3digo",
-  yaml: "C\xF3digo",
-  yml: "C\xF3digo",
-  toml: "C\xF3digo",
-  sql: "C\xF3digo",
-  sh: "C\xF3digo",
-  bat: "C\xF3digo",
-  ps1: "C\xF3digo",
+  js: "files.type_code",
+  ts: "files.type_code",
+  jsx: "files.type_code",
+  tsx: "files.type_code",
+  py: "files.type_code",
+  rb: "files.type_code",
+  php: "files.type_code",
+  java: "files.type_code",
+  cpp: "files.type_code",
+  c: "files.type_code",
+  h: "files.type_code",
+  hpp: "files.type_code",
+  cs: "files.type_code",
+  go: "files.type_code",
+  rs: "files.type_code",
+  swift: "files.type_code",
+  kt: "files.type_code",
+  html: "files.type_code",
+  htm: "files.type_code",
+  css: "files.type_code",
+  scss: "files.type_code",
+  sass: "files.type_code",
+  less: "files.type_code",
+  json: "files.type_code",
+  xml: "files.type_code",
+  yaml: "files.type_code",
+  yml: "files.type_code",
+  toml: "files.type_code",
+  sql: "files.type_code",
+  sh: "files.type_code",
+  bat: "files.type_code",
+  ps1: "files.type_code",
   // Archivos comprimidos
-  zip: "Archivo",
-  rar: "Archivo",
-  "7z": "Archivo",
-  tar: "Archivo",
-  gz: "Archivo",
-  bz2: "Archivo",
-  xz: "Archivo",
+  zip: "files.type_archive",
+  rar: "files.type_archive",
+  "7z": "files.type_archive",
+  tar: "files.type_archive",
+  gz: "files.type_archive",
+  bz2: "files.type_archive",
+  xz: "files.type_archive",
   // Otros
-  psd: "Dise\xF1o",
-  ai: "Dise\xF1o",
-  fig: "Dise\xF1o",
-  sketch: "Dise\xF1o",
-  xd: "Dise\xF1o",
-  prproj: "Proyecto",
-  aep: "Proyecto",
-  fcp: "Proyecto",
-  exe: "Ejecutable",
-  dll: "Ejecutable",
-  so: "Ejecutable",
-  dylib: "Ejecutable",
-  app: "Ejecutable",
-  apk: "Ejecutable",
-  ipa: "Ejecutable",
-  db: "Base de datos",
-  sqlite: "Base de datos",
-  sqlitedb: "Base de datos",
-  log: "Log",
-  font: "Fuente",
-  ttf: "Fuente",
-  otf: "Fuente",
-  woff: "Fuente",
-  woff2: "Fuente"
+  psd: "files.type_design",
+  ai: "files.type_design",
+  fig: "files.type_design",
+  sketch: "files.type_design",
+  xd: "files.type_design",
+  prproj: "files.type_project",
+  aep: "files.type_project",
+  fcp: "files.type_project",
+  exe: "files.type_executable",
+  dll: "files.type_executable",
+  so: "files.type_executable",
+  dylib: "files.type_executable",
+  app: "files.type_executable",
+  apk: "files.type_executable",
+  ipa: "files.type_executable",
+  db: "files.type_database",
+  sqlite: "files.type_database",
+  sqlitedb: "files.type_database",
+  log: "files.type_log",
+  font: "files.type_font",
+  ttf: "files.type_font",
+  otf: "files.type_font",
+  woff: "files.type_font",
+  woff2: "files.type_font"
 };
 function getFileType(file) {
-  if (file.is_dir) return "Carpeta";
+  if (file.is_dir) return t("files.type_folder");
   const ext = (file.name.split(".").pop() || "").toLowerCase();
-  return FILE_TYPE_MAP[ext] || "Archivo";
+  const key = FILE_TYPE_MAP[ext];
+  return key ? t(key) : t("files.type_file");
 }
 function filesUpdateBreadcrumb() {
   const container = getTabEl("file-breadcrumb");
   if (!container) return;
   const parts = filesCurrentPath.split("/").filter(Boolean);
-  let html = '<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="Ra\xEDz">\u{1F3E0}</button>';
+  let html = `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t("files.root"))}">\u{1F3E0}</button>`;
   let cumulative = "";
   for (const part of parts) {
     cumulative += "/" + part;
@@ -11697,7 +14517,7 @@ function filesUpdateBreadcrumb() {
   }
   if (filesCurrentPath !== "/") {
     const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf("/")) || "/";
-    html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml(parentPath)}" title="Subir a carpeta padre" aria-label="Subir">\u2191 Subir</button>` + html;
+    html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml(parentPath)}" title="${escapeHtml(t("files.up_parent_title"))}" aria-label="${escapeHtml(t("files.up"))}">\u2191 ${escapeHtml(t("files.up"))}</button>` + html;
   }
   container.innerHTML = html;
 }
@@ -11715,10 +14535,10 @@ function filesUpdateBulkBar() {
   const count = selected.length;
   if (count > 0) {
     bulkBar.classList.remove("hidden");
-    countEl.textContent = `${count} seleccionado${count !== 1 ? "s" : ""}`;
+    countEl.textContent = t("files.selected_count", { count });
   } else {
     bulkBar.classList.add("hidden");
-    countEl.textContent = "0 seleccionados";
+    countEl.textContent = t("files.selected_none");
     filesResetBulkSearch(activeTabId);
   }
   filesApplyBulkSearch();
@@ -11751,7 +14571,7 @@ function filesApplyBulkSearch() {
   const counter = document.getElementById(`pd-bulk-search-count-${activeTabId}`);
   if (counter) {
     const total = selected.size;
-    counter.textContent = query ? `${matched} de ${total} archivo${total !== 1 ? "s" : ""} coincide${matched !== 1 ? "n" : ""}` : "";
+    counter.textContent = query ? t("files.search_match_count", { matched, total }) : "";
   }
   return { matched, total: selected.size };
 }
@@ -11856,41 +14676,38 @@ function filesClearSelection() {
 async function filesBulkAction(tabId, action) {
   const paths = filesGetSelectedPaths();
   if (paths.length === 0) {
-    showToast("No hay archivos seleccionados", "warning");
+    showToast(t("files.none_selected"), "warning");
     return;
   }
   const actionLabels = {
-    delete: "Eliminar",
-    persistent: "Marcar como persistente",
-    project_file: "Marcar como archivo de proyecto"
+    delete: t("files.action_delete"),
+    persistent: t("files.action_mark_persistent"),
+    project_file: t("files.action_mark_project_file")
   };
   const actionLabel = actionLabels[action] || action;
   const projectId = currentProject.id;
   const displayPaths = paths.slice(0, 5);
   const moreCount = paths.length - 5;
-  let message = `\xBF${actionLabel} ${paths.length} elemento${paths.length !== 1 ? "s" : ""}?
-
-`;
+  let message = t("files.bulk_confirm_message", { action: actionLabel, count: paths.length }) + "\n\n";
   message += displayPaths.map((p) => `\u2022 ${p}`).join("\n");
   if (moreCount > 0) {
-    message += `
-\u2022 ... y ${moreCount} m\xE1s`;
+    message += "\n" + t("files.bulk_more", { count: moreCount });
   }
   let confirmed = false;
   if (action === "delete") {
     confirmed = await ConfirmationModal.show(message, {
-      title: "Confirmar eliminaci\xF3n en lote",
-      confirmText: "Eliminar",
-      cancelText: "Cancelar",
+      title: t("files.bulk_delete_title"),
+      confirmText: t("files.action_delete"),
+      cancelText: t("common.cancel"),
       variant: "danger",
-      requireInput: "ELIMINAR",
-      inputPlaceholder: "Escribe ELIMINAR para confirmar"
+      requireInput: t("files.bulk_delete_confirm_word"),
+      inputPlaceholder: t("files.bulk_delete_placeholder")
     });
   } else {
     confirmed = await ConfirmationModal.show(message, {
-      title: `Confirmar ${actionLabel.toLowerCase()} en lote`,
+      title: t("files.bulk_action_title", { action: actionLabel.toLowerCase() }),
       confirmText: actionLabel,
-      cancelText: "Cancelar",
+      cancelText: t("common.cancel"),
       variant: action === "persistent" ? "primary" : "secondary"
     });
   }
@@ -11902,65 +14719,70 @@ async function filesBulkAction(tabId, action) {
     });
     const result2 = await resp.json();
     if (!resp.ok) {
-      showToast(result2.error || "Error en acci\xF3n en lote", "error");
+      showToast(translateError(result2.error || result2) || t("files.bulk_action_error"), "error");
       return;
     }
     const succeeded = result2.succeeded || [];
     const failed = result2.failed || [];
     if (succeeded.length > 0) {
-      showToast(`${succeeded.length} elemento${succeeded.length !== 1 ? "s" : ""} ${action === "delete" ? "eliminado" : "actualizado"}${succeeded.length !== 1 ? "s" : ""} correctamente`, "success");
+      showToast(t(action === "delete" ? "files.bulk_delete_success" : "files.bulk_update_success", { count: succeeded.length }), "success");
     }
     if (failed.length > 0) {
-      const reasons = failed.map((f) => `${f.path}: ${f.reason}`).join("; ");
-      showToast(`${failed.length} fallaron: ${reasons}`, "error");
+      const reasons = failed.map((f) => `${f.path}: ${filesBulkFailureText(f.reason)}`).join("; ");
+      showToast(t("files.bulk_failed", { count: failed.length, reasons }), "error");
     }
     filesClearSelection();
     filesLoadDir();
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(translateError(e) || t("error.connection"), "error");
   }
 }
-var BULK_EDIT_KINDS = {
-  persistent: {
-    label: "persistente",
-    action: "Convertir a persistente",
-    hint: "Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto."
-  },
-  project_file: {
-    label: "archivo de proyecto",
-    action: "Marcar como archivo de proyecto",
-    hint: "El archivo queda etiquetado como material del proyecto, visible para el resto de miembros."
-  }
-};
-var BULK_FAILURE_REASONS = {
-  "not found": "no encontrado",
-  "access denied": "sin permiso",
-  "failed to mark": "no se pudo marcar",
-  "failed to delete": "no se pudo eliminar",
-  "internal error": "error interno"
-};
+function getBulkEditKinds() {
+  return {
+    persistent: {
+      label: t("files.kind_persistent"),
+      action: t("files.kind_make_persistent"),
+      hint: t("files.kind_persistent_hint")
+    },
+    project_file: {
+      label: t("files.kind_project_file"),
+      action: t("files.kind_make_project_file"),
+      hint: t("files.kind_project_file_hint")
+    }
+  };
+}
+function getBulkFailureReasons() {
+  return {
+    "not found": t("files.reason_not_found"),
+    "access denied": t("files.reason_access_denied"),
+    "failed to mark": t("files.reason_failed_mark"),
+    "failed to delete": t("files.reason_failed_delete"),
+    "internal error": t("files.reason_internal_error")
+  };
+}
 function filesBulkFailureText(reason) {
-  if (!reason) return "error desconocido";
-  return BULK_FAILURE_REASONS[reason] || reason;
+  if (!reason) return t("files.reason_unknown");
+  const reasons = getBulkFailureReasons();
+  return reasons[reason] || reason;
 }
 function showBulkEditModal(tabId) {
   if (!currentProject) return;
   const targetTabId = tabId || activeTabId;
   const selected = filesGetSelectedPaths();
   if (selected.length === 0) {
-    showToast("No hay archivos seleccionados", "warning");
+    showToast(t("files.none_selected"), "warning");
     return;
   }
   const state = tabStates[targetTabId] || {};
   const query = (state.bulkSearch || "").trim().toLowerCase();
   const candidates = query ? selected.filter((p) => (p.split("/").pop() || p).toLowerCase().includes(query)) : selected;
   if (candidates.length === 0) {
-    showToast("Ning\xFAn archivo seleccionado coincide con la b\xFAsqueda", "warning");
+    showToast(t("files.none_match_search"), "warning");
     return;
   }
   const summary = document.getElementById("bulk-edit-summary");
   if (summary) {
-    summary.textContent = query ? `${candidates.length} de ${selected.length} archivo${selected.length !== 1 ? "s" : ""} seleccionado${selected.length !== 1 ? "s" : ""} coincide${candidates.length !== 1 ? "n" : ""} con la b\xFAsqueda` : `${selected.length} archivo${selected.length !== 1 ? "s" : ""} seleccionado${selected.length !== 1 ? "s" : ""}`;
+    summary.textContent = query ? t("files.edit_summary_search", { candidates: candidates.length, selected: selected.length }) : t("files.edit_summary", { count: selected.length });
   }
   const list = document.getElementById("bulk-edit-list");
   if (list) {
@@ -11988,7 +14810,8 @@ function showBulkEditModal(tabId) {
 function filesBulkEditKindChanged() {
   const kindSelect = document.getElementById("bulk-edit-kind");
   if (!kindSelect) return;
-  const kind = BULK_EDIT_KINDS[kindSelect.value] || BULK_EDIT_KINDS.persistent;
+  const kinds = getBulkEditKinds();
+  const kind = kinds[kindSelect.value] || kinds.persistent;
   const submit = document.getElementById("bulk-edit-submit");
   if (submit) submit.textContent = kind.action;
   const hint = document.getElementById("bulk-edit-kind-hint");
@@ -12001,10 +14824,11 @@ async function submitBulkEdit() {
   if (!modal || !list || !kindSelect || !currentProject) return;
   const checked = Array.from(list.querySelectorAll(".bulk-edit-file:checked")).map((cb) => cb.value);
   if (checked.length === 0) {
-    showToast("Selecciona al menos un archivo", "warning");
+    showToast(t("files.select_one"), "warning");
     return;
   }
-  const kind = BULK_EDIT_KINDS[kindSelect.value] ? kindSelect.value : "persistent";
+  const kinds = getBulkEditKinds();
+  const kind = kinds[kindSelect.value] ? kindSelect.value : "persistent";
   const submitBtn = document.getElementById("bulk-edit-submit");
   if (submitBtn) submitBtn.disabled = true;
   try {
@@ -12014,26 +14838,26 @@ async function submitBulkEdit() {
     });
     const result2 = await resp.json();
     if (!resp.ok) {
-      showToast(result2.error || "Error al editar los archivos", "error");
+      showToast(translateError(result2.error || result2) || t("files.bulk_edit_error"), "error");
       return;
     }
     const succeeded = result2.succeeded || [];
     const failed = result2.failed || [];
     if (succeeded.length > 0) {
       const n = succeeded.length;
-      showToast(`${n} archivo${n !== 1 ? "s" : ""} marcado${n !== 1 ? "s" : ""} como ${BULK_EDIT_KINDS[kind].label}`, "success");
+      showToast(t("files.bulk_marked_success", { count: n, kind: kinds[kind].label }), "success");
     }
     if (failed.length > 0) {
       const MAX_SHOWN = 3;
-      const shown = failed.slice(0, MAX_SHOWN).map((f) => `${f.path}: ${filesBulkFailureText(f.reason)} \u2014 omitido`).join("; ");
-      const rest = failed.length > MAX_SHOWN ? `; y ${failed.length - MAX_SHOWN} m\xE1s` : "";
-      showToast(`${failed.length} sin editar: ${shown}${rest}`, "error");
+      const shown = failed.slice(0, MAX_SHOWN).map((f) => t("files.bulk_edit_failed_item", { path: f.path, reason: filesBulkFailureText(f.reason) })).join("; ");
+      const rest = failed.length > MAX_SHOWN ? t("files.bulk_edit_more", { count: failed.length - MAX_SHOWN }) : "";
+      showToast(t("files.bulk_edit_failed", { count: failed.length, details: shown + rest }), "error");
     }
     closeModal("bulk-edit-modal");
     filesClearSelection();
     filesLoadDir();
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(translateError(e) || t("error.connection"), "error");
   } finally {
     if (submitBtn) submitBtn.disabled = false;
   }
@@ -12055,47 +14879,47 @@ function filesHandleUpload(fileList) {
   for (let i = 0; i < fileList.length; i++) formData.append("files", fileList[i]);
   const xhr = new XMLHttpRequest();
   xhr.open("POST", `/api/files?action=upload&project_id=${currentProject.id}`);
-  showToast("Subiendo archivo(s)...", "info", "Transferencia", 3e4);
-  registerManualTransfer(currentProject.id, "push", currentProject.name || "Proyecto " + currentProject.id);
+  showToast(t("files.uploading"), "info", t("files.transfer_title"), 3e4);
+  registerManualTransfer(currentProject.id, "push", currentProject.name || t("transfer.project_fallback", { id: currentProject.id }));
   xhr.upload.onprogress = (ev) => {
     if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
   };
   xhr.onload = () => {
     if (xhr.status === 200) {
-      showToast("Archivo(s) subido(s)", "success");
+      showToast(t("files.upload_success"), "success");
       document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "completado" } }));
       filesLoadDir();
       return;
     }
-    let msg = "Error al subir";
+    let msg = t("files.upload_error");
     try {
       const data = JSON.parse(xhr.responseText || "");
-      if (data && data.error) msg = String(data.error);
+      if (data && (data.error || data.message)) msg = translateError(data);
     } catch (_) {
     }
     showToast(msg, "error");
     document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "fallido" } }));
   };
   xhr.onerror = () => {
-    showToast("Error de conexi\xF3n al subir", "error");
+    showToast(t("files.upload_connection_error"), "error");
     document.dispatchEvent(new CustomEvent("espejo:manual-transfer", { detail: { type: "finish", id: currentProject.id, status: "fallido" } }));
   };
   xhr.send(formData);
 }
 function filesMkdir() {
   if (!currentProject) return;
-  PromptModal.show("Nombre de la nueva carpeta:", { placeholder: "Nueva carpeta" }).then((name) => {
+  PromptModal.show(t("files.mkdir_prompt"), { placeholder: t("files.mkdir_placeholder") }).then((name) => {
     if (!name) return;
     apiRaw(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
       method: "POST",
       body: JSON.stringify({ path: filesCurrentPath, name })
-    }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast("Error al crear carpeta", "error"));
+    }).then((r) => r.json()).then(() => filesLoadDir()).catch((e) => showToast(translateError(e) || t("files.mkdir_error"), "error"));
   });
 }
 async function filesDelete(path, name) {
   if (!currentProject) return;
-  if (!await ConfirmationModal.show('Eliminar "' + name + '"?')) return;
-  apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch(() => showToast("Error al eliminar", "error"));
+  if (!await ConfirmationModal.show(t("files.delete_confirm", { name }))) return;
+  apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch((e) => showToast(translateError(e) || t("files.delete_error"), "error"));
 }
 function filesDownload(path, name) {
   if (!currentProject) return;
@@ -12183,26 +15007,26 @@ function buildCardInviteBody(args) {
 function cardInviteFeedback(args) {
   const data = args && args.data || {};
   if (!args.ok) {
-    const err = typeof data.error === "string" && data.error ? data.error : String(args.status || "");
-    return { kind: "error", text: "Error al invitar: " + err, showLink: false };
+    const err = typeof data.error === "string" && data.error ? translateError(data.error) || data.error : String(args.status || "");
+    return { kind: "error", text: t("users.invite_error", { message: err }), showLink: false };
   }
   if (data.delivered === false) {
-    const msg = typeof data.message === "string" && data.message ? data.message : "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.";
+    const msg = typeof data.message === "string" && data.message ? data.message : t("share.invite_created_msg");
     return { kind: "warning", text: msg, showLink: typeof data.token === "string" && !!data.token };
   }
   if (args.sentPeer) {
     if (data.delivered === true) {
-      const msg2 = typeof data.message === "string" && data.message ? data.message : "Invitaci\xF3n enviada al contacto";
+      const msg2 = typeof data.message === "string" && data.message ? data.message : t("users.invite_sent_to_contact");
       return { kind: "success", text: msg2, showLink: false };
     }
-    const msg = typeof data.message === "string" && data.message ? data.message : "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.";
+    const msg = typeof data.message === "string" && data.message ? data.message : t("share.invite_created_msg");
     return { kind: "warning", text: msg, showLink: typeof data.token === "string" && !!data.token };
   }
-  return { kind: "success", text: "Miembro a\xF1adido al proyecto", showLink: false };
+  return { kind: "success", text: t("users.member_added_to_project"), showLink: false };
 }
 function buildLanCardAction(contact, lanPeer) {
   const hasLan = !!lanPeer;
-  const title = hasLan ? "Invitar o compartir un proyecto con este contacto en la red local" : "Invitar a esta persona a un proyecto (elegir\xE1s el proyecto despu\xE9s)";
+  const title = hasLan ? t("users.invite_general_lan_title") : t("users.invite_general_title");
   return `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}">\u2709</button>`;
 }
 
@@ -12244,7 +15068,7 @@ function dispatchOpenChanges(projectId, explicitRole, globalProjectId) {
 function dispatchCrownTransfer(projectId) {
   if (!currentProject || currentProject.id !== projectId) return;
   if (!currentUser || currentProject.owner_id !== currentUser.id) {
-    showToast("Solo el propietario puede transferir la corona", "warning");
+    showToast(t("projects.only_owner_transfer_crown"), "warning");
     return;
   }
   dispatchOpenChanges(projectId, "owner");
@@ -12374,7 +15198,7 @@ async function loadProjectTabData(tabId) {
       if (storageEl) {
         const { storage_path: storagePath } = project || {};
         folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
-        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span>` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span>`;
+        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span>` : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t("projects.no_location_assigned"))}</span>`;
         storageEl.classList.remove("u-js-hidden");
         storageEl.style.display = "";
       }
@@ -12391,7 +15215,7 @@ async function loadProjectTabData(tabId) {
       const btnLockLoaded = document.getElementById(`pd-btn-lock-${tabId}`);
       if (btnLockLoaded) btnLockLoaded.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, "lock") ? "" : "none";
       if (storageEl && authorityLoaded) {
-        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span> ${changeBtn}`;
+        storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}` : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t("projects.no_location_assigned"))}</span> ${changeBtn}`;
       }
       filesLoadDir();
       loadMembersSidebar2(tabId);
@@ -12417,7 +15241,7 @@ async function loadProjectTabData(tabId) {
       }
       loadProjectExtensionRules(tabId);
     } catch (e) {
-      showToast("Error al cargar proyecto", "error");
+      showToast(t("projects.load_error"), "error");
     }
   }
 }
@@ -12435,13 +15259,13 @@ async function loadRemoteProjectTabData(tabId) {
     const list = await response.json();
     const rp = (list || []).find((r) => r.id === remoteId);
     if (!rp) {
-      showToast("Proyecto remoto no encontrado", "error");
+      showToast(t("projects.remote_not_found"), "error");
       return;
     }
     state.remoteProject = rp;
     renderRemoteProjectTab(tabId, rp);
   } catch (e) {
-    showToast("Error al cargar proyecto remoto", "error");
+    showToast(t("projects.remote_load_error"), "error");
   }
 }
 async function openRemoteChangesModal(remoteId) {
@@ -12456,12 +15280,12 @@ async function openRemoteChangesModal(remoteId) {
       if (rp && typeof tabStates !== "undefined" && tabStates[tabId]) tabStates[tabId].remoteProject = rp;
     }
     if (!rp) {
-      showToast("Proyecto remoto no encontrado", "error");
+      showToast(t("projects.remote_not_found"), "error");
       return;
     }
     dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? "owner" : "collaborator", rp.global_project_id || void 0);
   } catch (e) {
-    showToast("Error al abrir la revisi\xF3n", "error");
+    showToast(t("projects.open_review_error"), "error");
   }
 }
 function markBrowsePath(markId, state, allowMissing) {
@@ -12477,7 +15301,7 @@ function markBrowsePath(markId, state, allowMissing) {
     return;
   }
   if (allowMissing) {
-    mark.textContent = "Todav\xEDa no existe: la crear\xE1s al mover la carpeta a mano.";
+    mark.textContent = t("projects.not_yet_exists");
     mark.style.color = "var(--text-secondary)";
     return;
   }
@@ -12534,9 +15358,9 @@ async function loadDashboard() {
       const name = currentUser ? currentUser.display_name || currentUser.username : "";
       const greetingText = greeting.querySelector(".dash-greeting-text");
       if (greetingText) {
-        greetingText.textContent = name ? `Bienvenido, ${name}` : "Bienvenido";
+        greetingText.textContent = name ? t("projects.welcome_name", { name }) : t("projects.welcome");
       } else {
-        greeting.textContent = name ? `Bienvenido, ${name}` : "Bienvenido";
+        greeting.textContent = name ? t("projects.welcome_name", { name }) : t("projects.welcome");
       }
     }
     const remoteJoinedProjects = (remoteProjects || []).filter((rp) => !isOwnRegisterRemoteProject(rp));
@@ -12547,23 +15371,23 @@ async function loadDashboard() {
     const projContainer = document.getElementById("dash-projects");
     const projectDetails = captureDashboardDetails(projContainer);
     if (projects.length === 0 && remoteJoinedProjects.length === 0) {
-      projContainer.innerHTML = renderEmptyState({ message: "Sin proyectos todav\xEDa", hint: "Crea un proyecto local o \xFAnete a uno remoto con un token de invitaci\xF3n.", action: { variant: "primary", dataAction: "projects-new-project", text: "Nuevo proyecto" } });
+      projContainer.innerHTML = renderEmptyState({ message: t("projects.empty_title"), hint: t("projects.empty_hint"), action: { variant: "primary", dataAction: "projects-new-project", text: t("projects.new_project") } });
     } else {
       const ownProjectsHtml = projects.map((p) => {
         const date = new Date(p.created_at).toLocaleDateString("es-ES", { day: "2-digit", month: "short", year: "numeric" });
         const pendingCount = p.pending_count || 0;
         const isLocked = p.locked_until_synced || p.LockedUntilSynced;
         const lockAria = isLocked ? "true" : "false";
-        const lockTitle = isLocked ? "Desbloquear proyecto" : "Bloquear proyecto";
+        const lockTitle = isLocked ? t("projects.unlock_title") : t("projects.lock_title");
         const lockClass = isLocked ? "btn-secondary dash-lock-locked is-locked" : "btn-outline";
-        const roleBadge = `<span class="badge badge-info dash-role-badge">propio</span>`;
-        const lockBadge = isLocked ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="Los colaboradores no pueden enviar cambios hasta que sincronices">Bloqueado</span></span>` : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
+        const roleBadge = `<span class="badge badge-info dash-role-badge">${escapeHtml(t("projects.role_own_badge"))}</span>`;
+        const lockBadge = isLocked ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t("projects.locked_collab_tooltip"))}">${escapeHtml(t("projects.locked_badge_text"))}</span></span>` : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
         const hasServerContactsDash = (lastContactsCache || []).some((c) => {
           const su = String(c && c.server_url ? c.server_url : "").trim();
           return su !== "" && /:\/\//.test(su);
         });
         const isSentToServerDash = (remoteProjects || []).some((rp) => rp.project_id === p.id && isConfirmedHostedRemoteProject(rp));
-        const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="Proyecto en servidor: clic para pasarlo a local" aria-label="En servidor">En servidor</button>` : isLocked ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor" aria-label="Env\xEDo a servidor bloqueado">\u2601</button>` : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="Servidor disponible: clic para alojar este proyecto" aria-label="Enviar a servidor">\u2601</button>` : "";
+        const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t("projects.on_server_title")}" aria-label="${t("projects.on_server")}">${t("projects.on_server")}</button>` : isLocked ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor" aria-label="Env\xEDo a servidor bloqueado">\u2601</button>` : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="Servidor disponible: clic para alojar este proyecto" aria-label="Enviar a servidor">\u2601</button>` : "";
         return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? "true" : "false"}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
@@ -12575,11 +15399,11 @@ async function loadDashboard() {
                             </div>
                             <div class="dash-card-status">
                                 <span class="conn-presence" id="conn-presence-owner-${p.id}"></span>
-                                <span id="conn-progress-owner-${p.id}">Sin actividad</span>
+                                <span id="conn-progress-owner-${p.id}">${escapeHtml(t("projects.no_activity"))}</span>
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="Forzar env\xEDo" aria-label="Forzar env\xEDo">\u{1F4E4}</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}">\u{1F4E4}</button>
                             ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="Abrir carpeta" aria-label="Abrir carpeta">\u{1F4C1}</button>` : ""}
                             <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}">\u{1F512}</button>
                             <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? `Revisar ${pendingCount} cambio${pendingCount === 1 ? "" : "s"}` : "Sin cambios pendientes"}" aria-label="${pendingCount > 0 ? `Cambios pendientes: ${pendingCount}` : "Sin cambios pendientes"}">
@@ -12593,15 +15417,15 @@ async function loadDashboard() {
       const remoteProjectsHtml = remoteJoinedProjects.map((rp) => {
         const lockBanner = rp.locked_until_synced ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
                         <span>\u{1F512}</span>
-                        <strong>Proyecto bloqueado por el propietario</strong> \u2014 debes sincronizar para continuar.
-                        <button class="btn btn-primary btn-sm ml-auto" data-action="projects-remote-pull" data-remote-id="${rp.id}">Sincronizar ahora</button>
+                        <strong>${escapeHtml(t("projects.project_blocked_owner_banner"))}</strong> ? ${escapeHtml(t("projects.must_sync_to_continue"))}
+                        <button class="btn btn-primary btn-sm ml-auto" data-action="projects-remote-pull" data-remote-id="${rp.id}">${escapeHtml(t("projects.sync_now"))}</button>
                       </div>` : "";
         const rpName = (rp.project_name || "").trim();
-        const rpTitle = rpName || `Proyecto remoto #${rp.project_id}`;
-        const roleBadge = `<span class="badge badge-secondary dash-role-badge">remoto</span>`;
+        const rpTitle = rpName || t("projects.remote_project_fallback", { id: rp.project_id });
+        const roleBadge = `<span class="badge badge-secondary dash-role-badge">${escapeHtml(t("projects.role_remote_badge"))}</span>`;
         const incomingCount = rp.incoming_count || 0;
         const canSync = rp.local_path && !rp.revoked_at;
-        const metaParts = [rp.server_url || "", rp.revoked_at ? "Revocado" : "", rpName ? "" : "sin nombre"].filter(Boolean);
+        const metaParts = [rp.server_url || "", rp.revoked_at ? t("projects.revoked_label") : "", rpName ? "" : t("projects.no_name_label")].filter(Boolean);
         return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" data-action="projects-open-remote-folder">
                     ${lockBanner}
                     <div class="dash-card-head">
@@ -12616,12 +15440,12 @@ async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="Enviar cambios" aria-label="Enviar cambios">\u{1F4E4}</button>` : ""}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="Recibir cambios" aria-label="Recibir cambios">\u{1F4E5}</button>` : ""}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="Copias de seguridad" aria-label="Copias de seguridad">\u{1F4BE}</button>` : ""}
+                            ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.send_changes"))}" aria-label="${escapeHtml(t("projects.send_changes"))}">\u{1F4E4}</button>` : ""}
+                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.receive_changes"))}" aria-label="${escapeHtml(t("projects.receive_changes"))}">\u{1F4E5}</button>` : ""}
+                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.backups"))}" aria-label="${escapeHtml(t("projects.backups"))}">\u{1F4BE}</button>` : ""}
                             <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="Cambiar ubicaci\xF3n" aria-label="Cambiar ubicaci\xF3n">\u{1F4C1}</button>
                             <span class="dash-action-sep" aria-hidden="true"></span>
-                            <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="Quitar proyecto remoto" aria-label="Quitar proyecto remoto">\u2717</button>
+                            <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.remove_remote_project"))}" aria-label="${escapeHtml(t("projects.remove_remote_project"))}">\u2717</button>
                             <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? `Revisar ${incomingCount} cambio${incomingCount === 1 ? "" : "s"} entrante${incomingCount === 1 ? "" : "s"}` : "Sin cambios entrantes"}" aria-label="${incomingCount > 0 ? `Cambios entrantes: ${incomingCount}` : "Sin cambios entrantes"}">
                                 <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ""}</span>
@@ -12649,14 +15473,14 @@ async function loadDashboard() {
     });
     let peersHtml = "";
     if (unmatchedPeers.length === 0 && peers.length === 0) {
-      peersHtml = renderEmptyState({ message: "No hay otros PCs detectados en la red.", hint: "Aseg\xFArate de que los otros equipos est\xE9n encendidos y en la misma red local." });
+      peersHtml = renderEmptyState({ message: t("projects.no_peers"), hint: t("projects.no_peers_hint") });
     } else {
       peersHtml = unmatchedPeers.map((p) => {
         const lastSeen = new Date(p.last_seen).toLocaleTimeString("es-ES");
         const peerDid = p.did || "";
         const knownContact = (peerContacts || []).find((c) => lanPeerFusesIntoContact(p, c)) || null;
-        const peerAction = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
-        const peerActionBtn = !peerDid ? "" : knownContact ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos \u2713</span>' : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="A\xF1adir este PC a tus contactos">A\xF1adir contacto</button>`;
+        const peerAction = !peerDid ? "" : knownContact ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t("projects.in_contacts"))}</span>` : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
+        const peerActionBtn = !peerDid ? "" : knownContact ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t("projects.in_contacts"))}</span>` : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="A\xF1adir este PC a tus contactos">A\xF1adir contacto</button>`;
         return `<div class="dash-card dash-peer-lean">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
@@ -12687,7 +15511,7 @@ async function loadDashboard() {
       } else if (!unmatchedPeers.length) {
         peersContainer.innerHTML = contactsHtml;
       } else {
-        peersContainer.innerHTML = groupTitle(true, "Personas") + contactsHtml + groupTitle(true, "En la red") + peersHtml;
+        peersContainer.innerHTML = groupTitle(true, t("projects.people_group")) + contactsHtml + groupTitle(true, t("projects.in_network")) + peersHtml;
       }
       restoreDashboardDetails(peersContainer, peerDetails);
       bindConnectionsCards(peersContainer);
@@ -12775,13 +15599,13 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
     if (lanPeer) {
       const lanHost = (lanPeer.hostname || lanPeer.ip || "").replace(/'/g, "\\'");
       const lanSeen = lanPeer.last_seen ? new Date(lanPeer.last_seen).toLocaleTimeString("es-ES") : "";
-      lanHtml = `<div class="contact-lan-row"><span class="label">En la red:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || "")}<span class="text-secondary text-xs"> ${escapeHtml(lanPeer.ip || "")}${lanPeer.port ? ":" + lanPeer.port : ""}${lanSeen ? " \xB7 " + escapeHtml(lanSeen) : ""}</span> <span class="text-secondary text-xs">En contactos \u2713</span></div>`;
+      lanHtml = `<div class="contact-lan-row"><span class="label">${escapeHtml(t("projects.in_network"))}:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || "")}<span class="text-secondary text-xs"> ${escapeHtml(lanPeer.ip || "")}${lanPeer.port ? ":" + lanPeer.port : ""}${lanSeen ? " \xB7 " + escapeHtml(lanSeen) : ""}</span> <span class="text-secondary text-xs">${escapeHtml(t("projects.in_contacts"))}</span></div>`;
     }
     const isServerContactCard = (c.kind || "") === "server";
     const serverBadge = isServerContactCard ? '<span class="badge badge-info dash-role-badge">Servidor</span>' : "";
     const primaryAction = isServerContactCard ? "" : buildLanCardAction(c, lanPeer);
     const outgoingReq = c.did ? outgoingRequestForDid(pendingSharesStore.state, c.did) : null;
-    const inviteStateHtml = outgoingReq ? '<div class="contact-hub-row"><span class="label">Solicitud:</span> enviada \u2014 esperando que el contacto la acepte</div>' : "";
+    const inviteStateHtml = outgoingReq ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t("projects.request_sent_waiting"))}</span> ${escapeHtml(t("projects.request_sent_waiting_detail"))}</div>` : "";
     const activity = formatContactActivity(c.last_seen);
     return `
             <div class="dash-card connection-card" data-contact-id="${c.id}">
@@ -12797,9 +15621,9 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
                     </div>
                     <div class="dash-card-actions">
                         ${primaryAction}
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ""))}" title="Ver actividad de este contacto" aria-label="Ver actividad">\u{1F514}</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="Editar nombre" aria-label="Editar nombre">\u270F</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="M\xE1s informaci\xF3n" aria-label="M\xE1s informaci\xF3n" aria-expanded="false">\u25B8</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ""))}" title="${escapeHtml(t("projects.view_contact_activity"))}" aria-label="${escapeHtml(t("projects.view_contact_activity"))}">\u{1F514}</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t("projects.edit_name"))}" aria-label="${escapeHtml(t("projects.edit_name"))}">\u270F</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="${escapeHtml(t("projects.more_info"))}" aria-label="${escapeHtml(t("projects.more_info"))}" aria-expanded="false">\u25B8</button>
                     </div>
                 </div>
                 <div id="contact-extra-${c.id}" hidden class="dash-card-submeta" style="margin-top:4px;">
@@ -12808,8 +15632,8 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
                     ${inviteStateHtml ? `<div style="margin-top:4px;">${inviteStateHtml}</div>` : ""}
                 </div>
                 <div class="contact-save-btns hidden" style="margin-top:6px;display:flex;gap:4px;">
-                    <button class="btn btn-primary btn-sm" data-action="contact-save" data-contact-id="${escapeHtml(String(c.id))}">Guardar</button>
-                    <button class="btn btn-secondary btn-sm" data-action="contact-cancel" data-contact-id="${escapeHtml(String(c.id))}">Cancelar</button>
+                    <button class="btn btn-primary btn-sm" data-action="contact-save" data-contact-id="${escapeHtml(String(c.id))}">${escapeHtml(t("common.save"))}</button>
+                    <button class="btn btn-secondary btn-sm" data-action="contact-cancel" data-contact-id="${escapeHtml(String(c.id))}">${escapeHtml(t("common.cancel"))}</button>
                 </div>
             </div>
         `;
@@ -12852,7 +15676,7 @@ async function addPeerAsContact(btn) {
     const contacts = resp.ok ? await resp.json().catch(() => []) : [];
     const existing = (contacts || []).find((c) => c.did && c.did === did);
     if (existing) {
-      showToast(`Ya es contacto: ${existing.display_name || existing.username || "contacto"}`, "info");
+      showToast(t("projects.already_contact_name", { name: existing.display_name || existing.username || t("projects.contact_fallback") }), "info");
       await loadDashboard();
       return;
     }
@@ -12881,7 +15705,7 @@ async function addPeerAsContact(btn) {
     );
     await loadDashboard();
   } catch (e) {
-    const msg = e && e.data && e.data.error || "Error de conexi\xF3n";
+    const msg = e && e.data && e.data.error || t("projects.connection_error");
     showToast(msg, "error");
   } finally {
     if (btn) btn.disabled = false;
@@ -12892,12 +15716,12 @@ async function openProjectFolder(id) {
     const resp = await apiRaw(`/api/projects/open-folder?project_id=${id}`, { method: "POST" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "No se pudo abrir la carpeta", "error");
+      showToast(translateError(err.error) || t("projects.open_folder_error"), "error");
       return;
     }
     const data = await resp.json().catch(() => ({}));
-    if (data && (data.opened || data.message === "Carpeta abierta en el explorador de archivos")) {
-      showToast("Carpeta abierta en el explorador de archivos", "success");
+    if (data && (data.opened || data.message === t("projects.folder_opened", {}, "es"))) {
+      showToast(t("projects.folder_opened"), "success");
       return;
     }
     if (data && data.path) {
@@ -12908,12 +15732,12 @@ async function openProjectFolder(id) {
       } catch (_) {
       }
       const copyBox = prompt("Copia esta ruta manualmente:", data.path);
-      if (copyBox !== null) showToast("Ruta lista para copiar", "info");
+      if (copyBox !== null) showToast(t("projects.path_ready"), "info");
       return;
     }
-    showToast("Carpeta del proyecto abierta", "success");
+    showToast(t("projects.project_folder_opened"), "success");
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: e.message }), "error");
   }
 }
 async function openRemoteProjectFolder(id) {
@@ -12921,12 +15745,12 @@ async function openRemoteProjectFolder(id) {
     const resp = await apiRaw(`/api/remote-projects/open-folder?id=${id}`, { method: "POST" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "No se pudo abrir la carpeta", "error");
+      showToast(translateError(err.error) || t("projects.open_folder_error"), "error");
       return;
     }
-    showToast("Carpeta abierta en el explorador de archivos", "success");
+    showToast(t("projects.folder_opened"), "success");
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: e.message }), "error");
   }
 }
 async function closeCreatedProject() {
@@ -12952,7 +15776,7 @@ function matchCreatedProject(list, { name, storage_path: storage, id } = {}) {
   return matches.length === 1 ? matches[0] : null;
 }
 async function reconcileCreatedProject(name, storage, id) {
-  showToast("Est\xE1 tardando; verificando\u2026", "warning");
+  showToast(t("projects.verifying_slow"), "warning");
   let serverReachable = false;
   let matched = null;
   try {
@@ -12965,13 +15789,13 @@ async function reconcileCreatedProject(name, storage, id) {
   }
   if (matched) {
     await closeCreatedProject();
-    showToast("Proyecto creado; ha tardado m\xE1s de lo esperado", "success");
+    showToast(t("projects.created_slow"), "success");
     return;
   }
   if (serverReachable) {
-    showToast("No se pudo confirmar; revisa si se cre\xF3", "error");
+    showToast(t("projects.confirm_create_failed"), "error");
   } else {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   }
 }
 async function createProject() {
@@ -12979,11 +15803,11 @@ async function createProject() {
   const desc = document.getElementById("project-desc").value;
   const storage = document.getElementById("project-storage").value.trim();
   if (!name) {
-    showToast("Nombre del proyecto requerido", "warning");
+    showToast(t("projects.name_required"), "warning");
     return;
   }
   if (!storage) {
-    showToast("La ubicaci\xF3n f\xEDsica es obligatoria. Indica la carpeta local donde vivir\xE1n los archivos del proyecto.", "warning");
+    showToast(t("projects.location_required"), "warning");
     return;
   }
   const btn = document.querySelector('#create-project-modal [data-testid="create-project-btn"]');
@@ -13015,7 +15839,7 @@ async function createProject() {
     if (response.status === 400 && body.error && body.error.indexOf("no existe en el servidor") !== -1) {
       showToast(body.error, "error");
     } else {
-      showToast("Error al crear proyecto: " + (body.error || response.status), "error");
+      showToast(t("projects.create_error", { message: body.error || response.status }), "error");
     }
   } catch (e) {
     await reconcileCreatedProject(name, storage, createdId);
@@ -13042,7 +15866,7 @@ async function openProject(id, name) {
     if (storageEl) {
       const { storage_path: storagePath } = project || {};
       const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : "";
-      storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span>` : '<span style="color:var(--warning,#ff9800)">Sin ubicaci\xF3n asignada</span>';
+      storageEl.innerHTML = folderName ? `<span>${escapeHtml(folderName)}</span>` : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t("projects.no_location_assigned"))}</span>`;
       storageEl.classList.remove("u-js-hidden");
       storageEl.style.display = "";
     }
@@ -13059,8 +15883,8 @@ async function openProject(id, name) {
       btnLock.style.display = authorityOpen && matrixActionAllowed(capsOpen, "lock") ? "" : "none";
       const isLocked = project.LockedUntilSynced || project.locked_until_synced;
       btnLock.setAttribute("aria-checked", isLocked ? "true" : "false");
-      btnLock.innerHTML = isLocked ? "\u{1F512} Bloqueado" : "\u{1F512} Bloquear";
-      btnLock.title = isLocked ? "Desbloquear proyecto" : "Bloquear hasta sincronizar";
+      btnLock.innerHTML = isLocked ? t("projects.locked_badge") : t("projects.lock_badge");
+      btnLock.title = isLocked ? t("projects.unlock_title") : t("projects.lock_until_sync");
       btnLock.classList.toggle("is-locked", !!isLocked);
       btnLock.classList.toggle("dash-lock-locked", !!isLocked);
       btnLock.className = `btn ${isLocked ? "btn-warning dash-lock-locked is-locked" : "btn-secondary"} btn-sm`;
@@ -13079,7 +15903,7 @@ async function openProject(id, name) {
     tabStates[tabId].filesCurrentPath = "/";
     filesLoadDir();
   } catch (e) {
-    showToast("Error al cargar proyecto", "error");
+    showToast(t("projects.load_error"), "error");
   }
 }
 function isProjectLockedState(projectId) {
@@ -13119,10 +15943,10 @@ function syncLockedUi(projectId, locked, explicitBtn) {
     btn.classList.toggle("dash-lock-locked", locked);
     btn.classList.toggle("btn-warning", locked);
     btn.classList.toggle("btn-secondary", !locked);
-    const title = locked ? "Desbloquear proyecto" : "Bloquear proyecto";
+    const title = locked ? t("projects.unlock_title") : t("projects.lock_title");
     btn.title = title;
     btn.setAttribute("aria-label", title);
-    btn.innerHTML = btn.id && btn.id.startsWith("pd-btn-lock-") ? locked ? "\u{1F512} Bloqueado" : "\u{1F512} Bloquear" : "\u{1F512}";
+    btn.innerHTML = btn.id && btn.id.startsWith("pd-btn-lock-") ? locked ? t("projects.locked_badge") : t("projects.lock_badge") : "\u{1F512}";
   });
   document.querySelectorAll(`[data-lock-badge="${pid}"]`).forEach((slot) => {
     slot.innerHTML = locked ? '<span class="badge badge-warning dash-lock-badge" title="Los colaboradores no pueden enviar cambios hasta que sincronices">Bloqueado</span>' : "";
@@ -13135,19 +15959,19 @@ function syncLockedUi(projectId, locked, explicitBtn) {
     btn.setAttribute("aria-disabled", locked ? "true" : "false");
     btn.disabled = locked;
     if (locked) {
-      btn.title = "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor";
+      btn.title = t("projects.locked_send_blocked");
     } else if (btn.id && btn.id.startsWith("pd-btn-send-server-")) {
-      btn.title = "Enviar proyecto a un servidor";
-    } else if ((btn.textContent || "").trim() === "En servidor") {
-      btn.title = "Proyecto en servidor: clic para pasarlo a local";
+      btn.title = t("projects.send_to_server_title");
+    } else if ((btn.textContent || "").trim() === t("projects.on_server")) {
+      btn.title = t("projects.on_server_title");
     } else {
-      btn.title = "Servidor disponible: clic para alojar este proyecto";
+      btn.title = t("projects.server_available_title");
     }
   });
   document.querySelectorAll(`[data-force-sync="${pid}"]`).forEach((btn) => {
     btn.classList.add("btn-primary");
     btn.classList.remove("btn-secondary");
-    btn.title = "Forzar env\xEDo (disponible aunque el proyecto est\xE9 bloqueado)";
+    btn.title = t("projects.force_send_title");
   });
   const tabKey = `project-${pid}`;
   if (tabStates && Object.prototype.hasOwnProperty.call(tabStates, tabKey)) {
@@ -13172,14 +15996,14 @@ async function lockProject2(projectId, btnEl) {
     });
     if (resp.ok) {
       completed = true;
-      showToast(unlocking ? "Proyecto desbloqueado" : "Proyecto bloqueado hasta sincronizar", "success");
+      showToast(unlocking ? t("projects.unlocked") : t("projects.locked"), "success");
       syncLockedUi(pid, !unlocking, btn);
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || (unlocking ? "Error al desbloquear" : "Error al bloquear"), "error");
+      showToast(translateError(err.error) || (unlocking ? t("projects.unlock_error") : t("projects.lock_error")), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -13190,7 +16014,7 @@ async function lockProject2(projectId, btnEl) {
 async function forceSyncProject2(projectId) {
   const pid = projectId ?? currentProject?.id;
   if (!pid) return;
-  if (!await ConfirmationModal.show("Enviar los cambios al colaborador? Los recibir\xE1 en su pr\xF3xima sincronizaci\xF3n.")) return;
+  if (!await ConfirmationModal.show(t("projects.force_sync_confirm"))) return;
   const btn = document.getElementById(`pd-btn-force-sync-${activeTabId}`);
   const original = btn?.innerHTML;
   if (btn) {
@@ -13203,14 +16027,14 @@ async function forceSyncProject2(projectId) {
       body: JSON.stringify({ project_id: pid })
     });
     if (resp.ok) {
-      showToast("Env\xEDo iniciado: el colaborador recibir\xE1 los cambios en su pr\xF3xima sincronizaci\xF3n", "success");
+      showToast(t("projects.force_sync_started"), "success");
       await refreshPendingState2();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al enviar", "error");
+      showToast(translateError(err.error) || t("projects.send_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -13220,7 +16044,7 @@ async function forceSyncProject2(projectId) {
 }
 async function deleteProject() {
   if (!currentProject) return;
-  if (!await ConfirmationModal.show(`Eliminar el proyecto "${currentProject.name}"? Esta acci\xF3n no se puede deshacer.`)) return;
+  if (!await ConfirmationModal.show(t("projects.delete_confirm", { name: currentProject.name }))) return;
   try {
     let hosted = false;
     try {
@@ -13240,20 +16064,20 @@ async function deleteProject() {
         revocationOK = false;
       }
       if (!revocationOK) {
-        showToast("No se pudo quitar el proyecto del servidor; el proyecto local se conserva", "error");
+        showToast(t("projects.server_delete_failed_local_kept"), "error");
         return;
       }
     }
     const response = await apiRaw(`/api/projects?id=${currentProject.id}`, { method: "DELETE" });
     if (response.ok) {
       closeTab(activeTabId);
-      showToast(hosted ? "Proyecto eliminado; borrado en servidor solicitado" : "Proyecto eliminado", "success");
+      showToast(hosted ? t("projects.deleted_hosted") : t("projects.deleted"), "success");
     } else {
       const err = await response.json();
-      showToast(err.error || "Error al eliminar proyecto", "error");
+      showToast(translateError(err.error) || t("projects.delete_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   }
 }
 async function loadMembersSidebar2(tabId) {
@@ -13283,7 +16107,7 @@ async function loadMembersSidebar2(tabId) {
     );
     let html = "";
     if (!members2 || members2.length === 0) {
-      html += renderEmptyState({ message: "No hay miembros" });
+      html += renderEmptyState({ message: t("projects.no_members") });
     } else {
       html += (members2 || []).filter((m) => {
         if (m.is_server || m.type === "server") return false;
@@ -13458,17 +16282,17 @@ async function loadMembersSidebar2(tabId) {
     container.querySelectorAll('[data-action="leave-project"]').forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         const userId = parseInt(e.currentTarget.dataset.userId, 10);
-        if (!await ConfirmationModal.show("Abandonar este proyecto? Perder\xE1s el acceso a sus archivos.")) return;
+        if (!await ConfirmationModal.show(t("projects.leave_confirm"))) return;
         try {
           const resp = await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: "DELETE" });
           if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || "Error al abandonar el proyecto", "error");
+            showToast(err.error ? translateError(err.error) : t("projects.leave_error"), "error");
             return;
           }
           await loadMembersSidebar2(activeTabId);
         } catch (err) {
-          showToast("Error al abandonar proyecto", "error");
+          showToast(t("projects.leave_error_generic"), "error");
         }
       });
     });
@@ -13478,8 +16302,8 @@ async function loadMembersSidebar2(tabId) {
         const member = (members2 || []).find((m) => m.user_id === userId);
         const name = member ? member.display_name || member.username : "este usuario";
         if (!await ConfirmationModal.show(
-          `Enviar los cambios no persistentes de este proyecto a ${name} para revisi\xF3n?`,
-          { title: "Enviar cambios", confirmText: "Enviar", variant: "primary" }
+          t("projects.send_changes_confirm", { name }),
+          { title: t("projects.send_changes_title"), confirmText: t("common.send"), variant: "primary" }
         )) return;
         try {
           const resp = await apiRaw("/api/sync/force-push", {
@@ -13488,19 +16312,19 @@ async function loadMembersSidebar2(tabId) {
           });
           const data = await resp.json();
           if (!resp.ok) {
-            showToast(data.error || "Error al enviar", "error");
+            showToast(translateError(data.error) || t("projects.send_error"), "error");
             return;
           }
           const failed = data.failed || [];
           if (data.enqueued > 0 && failed.length === 0) {
-            showToast(`Env\xEDo programado: los cambios no persistentes llegar\xE1n a ${name} para revisi\xF3n`, "success");
+            showToast(t("projects.schedule_send_ok", { name }), "success");
           } else if (data.enqueued > 0) {
-            showToast(`Env\xEDo parcial: ${data.enqueued} programada(s), ${failed.length} fallida(s) (${failed.map((f) => f.reason).join(", ")})`, "warning");
+            showToast(t("projects.schedule_send_partial", { ok: data.enqueued, failed: failed.length, reasons: failed.map((f) => f.reason).join(", ") }), "warning");
           } else {
-            showToast(`No se pudo programar: ${failed.map((f) => f.reason).join(", ")}`, "error");
+            showToast(t("projects.schedule_send_failed", { reasons: failed.map((f) => f.reason).join(", ") }), "error");
           }
         } catch (err) {
-          showToast("Error de conexi\xF3n", "error");
+          showToast(t("projects.connection_error"), "error");
         }
       });
     });
@@ -13509,8 +16333,8 @@ async function loadMembersSidebar2(tabId) {
         const inviteId = parseInt(e.currentTarget.dataset.inviteId, 10);
         if (isNaN(inviteId)) return;
         const ok = await ConfirmationModal.show(
-          "Esta acci\xF3n retirar\xE1 la invitaci\xF3n de la lista. Si alguien ya la ten\xEDa, el enlace dejar\xE1 de funcionar.",
-          { title: "\xBFEst\xE1s seguro?", confirmText: "Borrar invitaci\xF3n", variant: "danger" }
+          t("projects.invite_delete_confirm"),
+          { title: t("projects.are_you_sure"), confirmText: t("projects.delete_invite_action"), variant: "danger" }
         );
         if (!ok) return;
         try {
@@ -13520,20 +16344,20 @@ async function loadMembersSidebar2(tabId) {
           );
           if (!resp.ok) {
             const data = await resp.json().catch(() => ({}));
-            showToast(data.error || "No se pudo borrar la invitaci\xF3n", "error");
+            showToast(translateError(data.error) || t("projects.invite_delete_error"), "error");
             return;
           }
-          showToast("Invitaci\xF3n borrada", "success");
+          showToast(t("projects.invite_deleted"), "success");
           await loadMembersSidebar2(activeTabId);
         } catch (err) {
-          showToast("Error de conexi\xF3n", "error");
+          showToast(t("projects.connection_error"), "error");
         }
       });
     });
     container.querySelectorAll('[data-action="copy-invite"]').forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         const link = e.currentTarget.dataset.link;
-        copyToClipboard(link).then(() => showToast("Enlace de invitaci\xF3n copiado", "success")).catch(() => showToast("No se pudo copiar el enlace", "error"));
+        copyToClipboard(link).then(() => showToast(t("projects.invite_link_copied"), "success")).catch(() => showToast(t("projects.invite_link_copy_error"), "error"));
       });
     });
     container.querySelectorAll('[data-action="invite-known"]').forEach((btn) => {
@@ -13544,7 +16368,7 @@ async function loadMembersSidebar2(tabId) {
       });
     });
   } catch (e) {
-    showToast("Error al cargar miembros", "error");
+    showToast(t("projects.members_load_error"), "error");
   }
 }
 async function confirmRevokeMember() {
@@ -13570,13 +16394,13 @@ async function confirmRevokeMember() {
     const resp = await apiRaw(`/api/projects/members?${params.toString()}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al revocar miembro", "error");
+      showToast(translateError(err.error) || t("projects.member_revoke_error"), "error");
       return;
     }
     showToast(`Acceso revocado a ${target.userName || ""}`, "success");
     await loadMembersSidebar2(activeTabId);
   } catch (err) {
-    showToast("Error de conexi\xF3n: " + err.message, "error");
+    showToast(t("error.connection_detail", { message: err.message }), "error");
   }
   revokeTarget = null;
 }
@@ -13598,12 +16422,12 @@ async function loadProjectExclusions() {
     const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al cargar exclusiones", "error");
+      showToast(translateError(err.error) || t("projects.exclusions_load_error"), "error");
       return;
     }
     const exclusions = await resp.json();
     if (!Array.isArray(exclusions) || exclusions.length === 0) {
-      listEl.innerHTML = renderEmptyState({ message: "No hay exclusiones activas." });
+      listEl.innerHTML = renderEmptyState({ message: t("projects.no_exclusions") });
       return;
     }
     const capsExclusions = await projectActionCapabilities(currentProject.id);
@@ -13623,23 +16447,23 @@ async function loadProjectExclusions() {
                 </div>`;
     }).join("");
   } catch (e) {
-    showToast("Error al cargar exclusiones", "error");
+    showToast(t("projects.exclusions_load_error"), "error");
   }
 }
 async function revertProjectExclusion(exclusionId) {
   if (!currentProject) return;
-  if (!await ConfirmationModal.show("Re-incluir este contenido? Volver\xE1 a pasar por revisi\xF3n en el pr\xF3ximo push.")) return;
+  if (!await ConfirmationModal.show(t("projects.reinclude_confirm"))) return;
   try {
     const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}&id=${exclusionId}`, { method: "DELETE" });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al revertir la exclusi\xF3n", "error");
+      showToast(translateError(err.error) || t("projects.exclusion_revert_error"), "error");
       return;
     }
     showToast("Contenido re-incluido", "success");
     loadProjectExclusions();
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   }
 }
 function showTrashWindow() {
@@ -13662,14 +16486,14 @@ async function loadProjectTrash() {
     const resp = await apiRaw(`/api/trash?project_id=${currentProject.id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al cargar la papelera", "error");
+      showToast(translateError(err.error) || t("projects.trash_load_error"), "error");
       return;
     }
     const payload = await resp.json();
     const items = Array.isArray(payload.items) ? payload.items : [];
     if (countEl) countEl.textContent = items.length > 0 ? `(${items.length})` : "";
     if (items.length === 0) {
-      listEl.innerHTML = renderEmptyState({ message: "La papelera est\xE1 vac\xEDa." });
+      listEl.innerHTML = renderEmptyState({ message: t("projects.trash_empty") });
       return;
     }
     const days = payload.retention_days || 7;
@@ -13690,7 +16514,7 @@ async function loadProjectTrash() {
                 </div>`;
     }).join("");
   } catch (e) {
-    showToast("Error al cargar la papelera", "error");
+    showToast(t("projects.trash_load_error"), "error");
   }
 }
 async function restoreTrashItem(trashId) {
@@ -13699,30 +16523,30 @@ async function restoreTrashItem(trashId) {
     const resp = await apiRaw("/api/trash/restore", { method: "POST", body: JSON.stringify({ id: trashId }) });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      showToast(data.error || "Error al restaurar el archivo", "error");
+      showToast(translateError(data.error) || t("projects.trash_restore_error"), "error");
       return;
     }
     showToast("Restaurado en " + (data.restored_path || "tu carpeta"), "success");
     loadProjectTrash();
     filesLoadDir();
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   }
 }
 async function purgeTrashItem(trashId) {
   if (!currentProject) return;
-  if (!await ConfirmationModal.show("Eliminar este archivo definitivamente? No se puede deshacer.")) return;
+  if (!await ConfirmationModal.show(t("projects.trash_purge_confirm"))) return;
   try {
     const resp = await apiRaw("/api/trash/purge", { method: "POST", body: JSON.stringify({ id: trashId }) });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al eliminar el archivo", "error");
+      showToast(translateError(err.error) || t("projects.trash_delete_error"), "error");
       return;
     }
-    showToast("Archivo eliminado definitivamente", "success");
+    showToast(t("projects.trash_deleted"), "success");
     loadProjectTrash();
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   }
 }
 async function loadProjectSnapshots() {
@@ -13740,14 +16564,14 @@ async function loadProjectSnapshots() {
     const resp = await apiRaw(`/api/projects/snapshots?project_id=${currentProject.id}`);
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      listEl.innerHTML = renderEmptyState({ message: err.error || "Error al cargar las instant\xE1neas" });
-      showToast(err.error || "Error al cargar las instant\xE1neas", "error");
+      listEl.innerHTML = renderEmptyState({ message: translateError(err.error) || t("projects.snapshots_load_error") });
+      showToast(translateError(err.error) || t("projects.snapshots_load_error"), "error");
       return;
     }
     const payload = await resp.json();
     const snapshots = Array.isArray(payload.snapshots) ? payload.snapshots : [];
     if (snapshots.length === 0) {
-      listEl.innerHTML = renderEmptyState({ message: "No hay instant\xE1neas todav\xEDa." });
+      listEl.innerHTML = renderEmptyState({ message: t("projects.snapshots_empty") });
       return;
     }
     listEl.innerHTML = snapshots.map((snap) => {
@@ -13768,56 +16592,56 @@ async function loadProjectSnapshots() {
                 </div>`;
     }).join("");
   } catch (e) {
-    showToast("Error al cargar las instant\xE1neas", "error");
+    showToast(t("projects.snapshots_load_error"), "error");
   }
 }
 async function createSnapshot() {
   if (!currentProject) return;
-  if (!await ConfirmationModal.show("Crear una instant\xE1nea copia todo el \xE1rbol del proyecto y puede tardar un rato en proyectos grandes. \xBFContinuar?", { variant: "primary" })) return;
+  if (!await ConfirmationModal.show(t("projects.snapshot_create_confirm"), { variant: "primary" })) return;
   try {
     const resp = await apiRaw("/api/projects/snapshot", { method: "POST", body: JSON.stringify({ project_id: currentProject.id, name: "" }) });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      showToast(data.error || "Error al crear la instant\xE1nea", "error");
+      showToast(translateError(data.error) || t("projects.snapshot_create_error"), "error");
       return;
     }
-    showToast(data.name ? `Instant\xE1nea creada: ${data.name}` : "Instant\xE1nea creada", "success");
+    showToast(data.name ? t("projects.snapshot_created_named", { name: data.name }) : t("projects.snapshot_created"), "success");
     loadProjectSnapshots();
   } catch (e) {
-    showToast("Error al crear la instant\xE1nea", "error");
+    showToast(t("projects.snapshot_create_error"), "error");
   }
 }
 async function restoreSnapshot(name) {
   if (!currentProject || !name) return;
-  if (!await ConfirmationModal.show("Restaurar esta instant\xE1nea reemplaza el \xE1rbol actual; antes se guarda una copia de seguridad autom\xE1tica. \xBFContinuar?")) return;
+  if (!await ConfirmationModal.show(t("projects.snapshot_restore_confirm"))) return;
   try {
     const resp = await apiRaw("/api/projects/snapshot/restore", { method: "POST", body: JSON.stringify({ project_id: currentProject.id, name }) });
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      showToast(data.error || "Error al restaurar la instant\xE1nea", "error");
+      showToast(translateError(data.error) || t("projects.snapshot_restore_error"), "error");
       return;
     }
-    showToast(data.safety_snapshot ? `Instant\xE1nea restaurada (copia de seguridad: ${data.safety_snapshot})` : "Instant\xE1nea restaurada", "success");
+    showToast(data.safety_snapshot ? t("projects.snapshot_restored_named", { name: data.safety_snapshot }) : t("projects.snapshot_restored"), "success");
     loadProjectSnapshots();
     filesLoadDir();
   } catch (e) {
-    showToast("Error al restaurar la instant\xE1nea", "error");
+    showToast(t("projects.snapshot_restore_error"), "error");
   }
 }
 async function deleteSnapshot(name) {
   if (!currentProject || !name) return;
-  if (!await ConfirmationModal.show("Eliminar esta instant\xE1nea? No se puede deshacer.")) return;
+  if (!await ConfirmationModal.show(t("projects.snapshot_delete_confirm"))) return;
   try {
     const resp = await apiRaw("/api/projects/snapshot/delete", { method: "POST", body: JSON.stringify({ project_id: currentProject.id, name }) });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al eliminar la instant\xE1nea", "error");
+      showToast(translateError(err.error) || t("projects.snapshot_delete_error"), "error");
       return;
     }
-    showToast("Instant\xE1nea eliminada", "success");
+    showToast(t("projects.snapshot_deleted"), "success");
     loadProjectSnapshots();
   } catch (e) {
-    showToast("Error al eliminar la instant\xE1nea", "error");
+    showToast(t("projects.snapshot_delete_error"), "error");
   }
 }
 function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAddr) {
@@ -13849,7 +16673,7 @@ function resetInviteKnownMember() {
   const wrap = document.getElementById("invite-known-user-wrap");
   if (wrap) wrap.style.display = "none";
   const title = document.getElementById("invite-project-title");
-  if (title) title.textContent = "Invitar a Proyecto";
+  if (title) title.textContent = t("projects.invite_project_title");
 }
 async function openGeneralInvite(contactId) {
   let contact = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.id === contactId);
@@ -13864,7 +16688,7 @@ async function openGeneralInvite(contactId) {
     }
   }
   if (!contact) {
-    showToast("Contacto no encontrado", "error");
+    showToast(t("projects.contact_not_found"), "error");
     return;
   }
   let invitePeer = null;
@@ -13888,7 +16712,7 @@ async function openGeneralInvite(contactId) {
     sel.innerHTML = "";
     const placeholder = document.createElement("option");
     placeholder.value = "";
-    placeholder.textContent = "Elige un proyecto\u2026";
+    placeholder.textContent = t("projects.pick_project_placeholder");
     sel.appendChild(placeholder);
     try {
       const resp = await apiRaw("/api/projects");
@@ -13896,7 +16720,7 @@ async function openGeneralInvite(contactId) {
       (projects || []).forEach((p) => {
         const opt = document.createElement("option");
         opt.value = String(p.id);
-        opt.textContent = p.name || "Proyecto " + p.id;
+        opt.textContent = p.name || t("projects.project_fallback", { id: p.id });
         sel.appendChild(opt);
       });
     } catch (e) {
@@ -13919,10 +16743,10 @@ async function confirmGeneralInvite() {
   const sel = document.getElementById("invite-pick-project");
   const pid = sel ? parseInt(sel.value, 10) : NaN;
   if (!pid) {
-    showToast("Elige un proyecto para invitar a esta persona", "warning");
+    showToast(t("projects.pick_project_to_invite"), "warning");
     return;
   }
-  const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : "Proyecto " + pid;
+  const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : t("projects.project_fallback", { id: pid });
   pendingGeneralInvite = null;
   closeModal("invite-pick-project-modal");
   openProjectTab(pid, pname);
@@ -13936,7 +16760,7 @@ function cancelGeneralInvite() {
 async function inviteContact(contactId) {
   const contact = (typeof lastContactsCache !== "undefined" && lastContactsCache || []).find((c) => c.id === contactId);
   if (!contact) {
-    showToast("Contacto no encontrado", "error");
+    showToast(t("projects.contact_not_found"), "error");
     return;
   }
   let _remoteProjectsForGate = [];
@@ -13948,12 +16772,12 @@ async function inviteContact(contactId) {
   } catch (e) {
   }
   if (isServerContact(contact, _remoteProjectsForGate)) {
-    showToast("Este contacto ya es un colaborador alojado en el servidor", "info");
+    showToast(t("projects.server_contact_info"), "info");
     return;
   }
   const project = currentProject;
   if (!project || !project.id) {
-    showToast("Selecciona un proyecto para invitar", "warning");
+    showToast(t("projects.select_project_to_invite"), "warning");
     return;
   }
   let peer = null;
@@ -13974,7 +16798,7 @@ async function inviteContact(contactId) {
   } catch (e) {
   }
   if (!peer && !contact.tailcat_addr && !contact.server_url) {
-    showToast("No hay direcci\xF3n de red para este contacto; no se puede enviar la invitaci\xF3n.", "warning");
+    showToast(t("projects.no_network_address"), "warning");
     return;
   }
   const body = buildCardInviteBody({
@@ -13999,7 +16823,7 @@ async function inviteContact(contactId) {
     const parked = response.ok && data && data.parked === true;
     if (parked) {
       if (data.token) renderInviteLinkModal2(data);
-      showToast("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
+      showToast(t("projects.invite_prepared"), "success");
     } else {
       if (response.ok && fb.showLink && data && data.token) renderInviteLinkModal2(data);
       showToast(fb.text, fb.kind);
@@ -14012,7 +16836,7 @@ async function inviteContact(contactId) {
       }
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: e.message }), "error");
   }
 }
 async function inviteToProject() {
@@ -14070,10 +16894,10 @@ async function inviteToProject() {
         closeModal("invite-project-modal");
         resetInviteKnownMember();
         if (directDelivered) {
-          showToast("Invitaci\xF3n entregada al colaborador; aparecer\xE1 en sus Pendientes al despertar.", "success");
+          showToast(t("projects.invite_delivered"), "success");
         } else if (parked) {
           if (data.token) renderInviteLinkModal2(data);
-          showToast("Invitaci\xF3n preparada: tu contacto la ver\xE1 al despertar.", "success");
+          showToast(t("projects.invite_prepared"), "success");
         } else {
           if (fb.showLink && data && data.token) renderInviteLinkModal2(data);
           showToast(fb.text, fb.kind);
@@ -14083,7 +16907,7 @@ async function inviteToProject() {
         showToast(fb.text, fb.kind);
       }
     } catch (e) {
-      showToast("Error de conexi\xF3n: " + e.message, "error");
+      showToast(t("error.connection_detail", { message: e.message }), "error");
     }
     if (btn) {
       btn.disabled = false;
@@ -14102,10 +16926,10 @@ async function inviteToProject() {
       renderInviteLinkModal2(invite);
     } else {
       const body = await response.json().catch(() => ({}));
-      showToast("Error al invitar: " + (body.error || response.status), "error");
+      showToast(t("projects.invite_create_error", { message: body.error || response.status }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: e.message }), "error");
   }
   if (btn) {
     btn.disabled = false;
@@ -14117,7 +16941,7 @@ function copyInviteLink() {
   if (!input) return;
   copyToClipboard(input.value).then(() => closeModal("invite-link-modal")).catch(() => {
     input.select();
-    showToast("No se pudo copiar el enlace", "error");
+    showToast(t("projects.invite_link_copy_error"), "error");
   });
 }
 function updateActivityBadge(count) {
@@ -14171,7 +16995,7 @@ async function checkPingStatus(projectId) {
   }
 }
 function showPingToast(incoming, lastPing) {
-  const message = incoming === 1 ? "Cambios nuevos del propietario \u2014 1 archivo pendiente" : `Cambios nuevos del propietario \u2014 ${incoming} archivos pendientes`;
+  const message = incoming === 1 ? t("projects.ping_one") : t("projects.ping_many", { count: incoming });
   const toast = document.createElement("div");
   toast.className = "toast toast-info";
   toast.setAttribute("role", "alert");
@@ -14201,7 +17025,7 @@ async function refreshProject() {
       document.title = originalDocumentTitle;
     }
   } catch (e) {
-    showToast("Error al sincronizar: " + e.message, "error");
+    showToast(t("projects.sync_error", { message: e.message }), "error");
   }
 }
 async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
@@ -14234,10 +17058,10 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
     const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}`);
     const list = await resp.json();
     if (!list || list.length === 0) {
-      container.innerHTML = renderEmptyState({ message: 'No hay recursos protegidos. Selecciona una carpeta y usa el bot\xF3n "Reglas" para marcarla.' });
+      container.innerHTML = renderEmptyState({ message: t("projects.no_protected_resources") });
     } else {
       container.innerHTML = list.map((r) => {
-        const kindLabel = r.kind === "project_file" ? "Archivo de proyecto" : "Persistente";
+        const kindLabel = r.kind === "project_file" ? t("projects.project_file_kind") : t("projects.rule_persistent");
         const kindClass = r.kind === "project_file" ? " persistent-kind--project" : "";
         const autoLabel = ' \xB7 <span class="persistent-autosync-on">Auto-sincronizaci\xF3n activada</span>';
         const attrPath = escapeHtml(r.resource_path);
@@ -14254,15 +17078,15 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
       }).join("");
     }
   } catch (e) {
-    container.innerHTML = renderEmptyState({ message: "Error al cargar los recursos persistentes", hint: "Puede ser un problema temporal de conexi\xF3n.", action: { variant: "outline", dataAction: "projects-persistent", text: "Reintentar" } });
+    container.innerHTML = renderEmptyState({ message: t("projects.persistent_load_error"), hint: t("projects.persistent_load_hint"), action: { variant: "outline", dataAction: "projects-persistent", text: t("common.retry") } });
   }
 }
 async function confirmMarkPersistent() {
   if (!currentProject) return;
   const resourcePath = document.getElementById("persistent-mark-path").textContent;
   const kind = document.getElementById("persistent-kind").value;
-  const kindLabel = kind === "project_file" ? "Archivo de proyecto" : "Persistente";
-  const message = `Marcar ${resourcePath} como ${kindLabel}? El contenido llegar\xE1 autom\xE1ticamente al colaborador, sin revisi\xF3n archivo a archivo.`;
+  const kindLabel = kind === "project_file" ? t("projects.project_file_kind") : t("projects.rule_persistent");
+  const message = t("projects.mark_persistent_confirm", { path: resourcePath, kind: kindLabel });
   if (!await ConfirmationModal.show(message, { variant: "primary" })) return;
   try {
     const resp = await apiRaw("/api/projects/persistent", {
@@ -14273,68 +17097,68 @@ async function confirmMarkPersistent() {
       await showPersistentPanel(false);
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al marcar como persistente", "error");
+      showToast(translateError(err.error) || t("projects.persistent_mark_error"), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n", "error");
+    showToast(t("projects.connection_error"), "error");
   }
 }
 async function unmarkPersistent(resourcePath) {
   if (!currentProject) return;
-  if (!await ConfirmationModal.show("Quitar protecci\xF3n de " + resourcePath + "?")) return;
+  if (!await ConfirmationModal.show(t("projects.unmark_persistent_confirm", { path: resourcePath }))) return;
   try {
     const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
       method: "DELETE"
     });
     if (!resp.ok) {
       const err = await resp.json().catch(() => ({}));
-      showToast(err.error || "Error al quitar la protecci\xF3n", "error");
+      showToast(err.error ? translateError(err.error) : t("projects.unmark_persistent_error"), "error");
       return;
     }
     await showPersistentPanel();
     filesLoadDir();
   } catch (e) {
-    showToast("Error al quitar protecci\xF3n", "error");
+    showToast(t("projects.persistent_unmark_error_toast"), "error");
   }
 }
 
 // web/static/features/sync/alerts-view.js
 function activityActionLabel(action) {
-  const labels = {
-    upload: "subi\xF3 archivos en",
-    delete: "elimin\xF3",
-    mkdir: "cre\xF3 carpeta en",
-    move: "movi\xF3",
-    download: "descarg\xF3 de",
-    sync_push_started: "empez\xF3 a enviar cambios en",
-    sync_push_received: "recibi\xF3 cambios en",
-    sync_push_failed: "no pudo enviar cambios en",
-    sync_pull_started: "empez\xF3 a actualizar",
-    sync_pull_received: "sirvi\xF3 cambios de",
-    sync_pull_failed: "no pudo actualizar",
-    sync_push_skipped: "omiti\xF3 un cambio excluido en",
-    auto_sync_applied: "aplic\xF3 autom\xE1ticamente (auto-sync) en",
-    changes_published: "public\xF3 nuevos cambios en",
-    sync_completed: "complet\xF3 la sincronizaci\xF3n de",
-    exclusion_created: "rechaz\xF3 definitivamente en",
-    exclusion_reverted: "reintegr\xF3 en",
-    permanent_refusal: "rechaz\xF3 definitivamente en revisi\xF3n",
-    accepted: "acept\xF3 un cambio en",
-    rejected: "rechaz\xF3 un cambio en",
+  const key = {
+    upload: "sync.action_upload",
+    delete: "sync.action_delete",
+    mkdir: "sync.action_mkdir",
+    move: "sync.action_move",
+    download: "sync.action_download",
+    sync_push_started: "sync.action_sync_push_started",
+    sync_push_received: "sync.action_sync_push_received",
+    sync_push_failed: "sync.action_sync_push_failed",
+    sync_pull_started: "sync.action_sync_pull_started",
+    sync_pull_received: "sync.action_sync_pull_received",
+    sync_pull_failed: "sync.action_sync_pull_failed",
+    sync_push_skipped: "sync.action_sync_push_skipped",
+    auto_sync_applied: "sync.action_auto_sync_applied",
+    changes_published: "sync.action_changes_published",
+    sync_completed: "sync.action_sync_completed",
+    exclusion_created: "sync.action_exclusion_created",
+    exclusion_reverted: "sync.action_exclusion_reverted",
+    permanent_refusal: "sync.action_permanent_refusal",
+    accepted: "sync.action_accepted",
+    rejected: "sync.action_rejected",
     // 24.6-02 membership resolution trace
-    membership_included: "incluy\xF3 a un miembro en",
-    membership_excluded: "no incluy\xF3 a un miembro en"
-  };
-  return labels[action] || String(action || "actividad");
+    membership_included: "sync.action_membership_included",
+    membership_excluded: "sync.action_membership_excluded"
+  }[action];
+  return key ? t(key) : String(action || t("sync.activity_fallback"));
 }
 function activityActorName(activity) {
   const a = activity || {};
-  return String(a.display_name || a.username || "alguien");
+  return String(a.display_name || a.username || t("sync.someone"));
 }
 function activityTime(iso) {
-  const t = new Date(iso);
-  if (Number.isNaN(t.getTime())) return "\u2014";
-  return t.toLocaleTimeString("es-ES");
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "\u2014";
+  return dt.toLocaleTimeString(getLocale());
 }
 function activityAlertHtml(activity) {
   const a = activity || {};
@@ -14347,7 +17171,7 @@ function activityAlertHtml(activity) {
 }
 function expiredParkingAlertHtml(entry) {
   const e = entry || {};
-  const label = escapeText(getParkingStateLabel(e) || "Retirado por la pol\xEDtica de retenci\xF3n sin decisi\xF3n");
+  const label = escapeText(getParkingStateLabel(e) || t("sync.state_expired"));
   const target = e.target_path || e.path || e.name || "";
   const targetHtml = target ? " " + escapeText(String(target)) : "";
   const when = escapeText(activityTime(e.created_at));
@@ -14357,21 +17181,21 @@ function membershipNoticeHtml(summary) {
   const s = summary || {};
   const count = Number(s.count ?? s.pending_count) || 0;
   if (count <= 0) return "";
-  const label = count === 1 ? `${count} cambio pendiente` : `${count} cambios pendientes`;
+  const label = count === 1 ? t("sync.pending_changes_one") : t("sync.pending_changes_many", { count });
   const nombre = typeof s.nombre === "string" ? s.nombre.trim() : "";
   const did = typeof s.did === "string" ? s.did : "";
-  const who = nombre ? ` para ${escapeText(nombre)}` : did ? " para Contacto desconocido" : "";
+  const who = nombre ? ` ${escapeText(t("sync.for_contact_name", { name: nombre }))}` : did ? ` ${escapeText(t("sync.for_unknown_contact"))}` : "";
   return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(label)}${who}</div></div></div>`;
+}
+function alertsPageInfoLabel(visible, total) {
+  const v = Number(visible) || 0;
+  const totalN = Number(total) || 0;
+  return v === totalN ? t("sync.alerts_recent_count", { count: v }) : t("sync.alerts_recent_of", { visible: v, total: totalN });
 }
 function memberAddedHtml(memberName) {
   const nombre = typeof memberName === "string" ? memberName.trim() : "";
   if (!nombre) return "";
-  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(nombre)} se ha unido a tu proyecto</div></div></div>`;
-}
-function alertsPageInfoLabel(visible, total) {
-  const v = Number(visible) || 0;
-  const t = Number(total) || 0;
-  return v === t ? `${v} alerta(s) reciente(s)` : `${v} de ${t} alerta(s) reciente(s)`;
+  return `<div class="activity-item"><div class="activity-body"><div class="activity-text">${escapeText(t("sync.member_added_named_plain", { name: nombre }))}</div></div></div>`;
 }
 var VIDEO_EXTENSIONS = /* @__PURE__ */ new Set([
   "mp4",
@@ -14403,22 +17227,22 @@ function isLargeVideoChange(change) {
 }
 function videoInclusionNoteHtml(change) {
   if (!isLargeVideoChange(change)) return "";
-  return '<p class="scd-note" data-video-inclusion="true">V\xEDdeo grande: sin vista previa en la app. Si lo aceptas, el cambio se incluir\xE1 en el proyecto; \xE1brelo con la aplicaci\xF3n del sistema para decidir.</p>';
+  return '<p class="scd-note" data-video-inclusion="true">' + escapeText(t("sync.large_video_note")) + "</p>";
 }
 function alertsEmptyHtml(scoped, firstPage) {
   if (scoped) {
-    return '<div class="empty-state"><span>Sin actividad de este contacto</span><span class="text-secondary text-xs">La actividad aparecer\xE1 aqu\xED cuando comparta o sincronice cambios.</span></div>';
+    return `<div class="empty-state"><span>${escapeText(t("sync.no_contact_activity"))}</span><span class="text-secondary text-xs">${escapeText(t("sync.contact_activity_hint"))}</span></div>`;
   }
   if (!firstPage) {
-    return '<div class="empty-state"><span>No hay m\xE1s alertas</span></div>';
+    return `<div class="empty-state"><span>${escapeText(t("sync.no_more_alerts"))}</span></div>`;
   }
-  return '<div class="empty-state"><span>No hay alertas</span><span class="text-secondary text-xs">Cuando haya actividad en tus proyectos, aparecer\xE1n aqu\xED.</span></div>';
+  return `<div class="empty-state"><span>${escapeText(t("sync.no_alerts"))}</span><span class="text-secondary text-xs">${escapeText(t("sync.alerts_hint"))}</span></div>`;
 }
 
 // web/static/features/ui/ui-misc-actions.js
 function actionEl3(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
+  const t8 = ev && ev.target;
+  return t8 && t8.closest ? t8.closest("[data-action]") : null;
 }
 function initUiMiscActions() {
   delegateActions(/* @__PURE__ */ new Map([
@@ -14449,6 +17273,10 @@ function initUiMiscActions() {
     ["act_autosync_interval_slide", (ev) => {
       const el = actionEl3(ev);
       setAutoSyncInterval(parseInt(el ? el.value : "", 10));
+    }],
+    ["act_language_change", (ev) => {
+      const el = actionEl3(ev);
+      setLanguageSetting(el ? el.value : "es");
     }],
     ["act_62", () => closeModal("share-modal")],
     ["act_72", () => closeModal("accept-share-modal")],
@@ -14523,10 +17351,10 @@ async function copyIdentityToken(ev) {
   }
   if (!token) token = (await fetchIdentity() || {}).user_id || "";
   if (!token) {
-    showToast("Token de identidad no disponible", "warning");
+    showToast(t("settings.profile_identity_token_unavailable"), "warning");
     return;
   }
-  copyToClipboard(token).then(() => showToast("Token de identidad copiado", "success")).catch(() => showToast("No se pudo copiar el token", "error"));
+  copyToClipboard(token).then(() => showToast(t("settings.profile_identity_token_copied"), "success")).catch(() => showToast(t("settings.profile_identity_token_copy_error"), "error"));
 }
 async function getCurrentUserDID() {
   const identity = await fetchIdentity();
@@ -14571,11 +17399,11 @@ async function setSyncToastSilencedToggle(enabled) {
       const data = await resp.json();
       setSyncToastSilenced(mergeSilencedState(void 0, data));
     } else {
-      showToast("No se pudo guardar la preferencia", "error");
+      showToast(t("settings.sync_toast_pref_error"), "error");
     }
   } catch (e) {
     console.error("[setSyncToastSilencedToggle]", e);
-    showToast("No se pudo guardar la preferencia", "error");
+    showToast(t("settings.sync_toast_pref_error"), "error");
   }
 }
 async function loadAutostartSetting() {
@@ -14587,20 +17415,20 @@ async function loadAutostartSetting() {
     if (!resp.ok) {
       toggle.checked = false;
       toggle.disabled = true;
-      if (hint) hint.textContent = "El arranque autom\xE1tico no est\xE1 disponible en este equipo.";
+      if (hint) hint.textContent = t("settings.autostart_unavailable");
       return;
     }
     const data = await resp.json();
     toggle.disabled = false;
     toggle.checked = data.enabled === true;
     if (hint) {
-      hint.textContent = data.enabled ? "EspejoSync se iniciar\xE1 al entrar en el sistema, minimizado en la bandeja." : "Act\xEDvalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.";
+      hint.textContent = data.enabled ? t("settings.autostart_enabled_hint") : t("settings.autostart_disabled_hint");
     }
   } catch (e) {
     console.error("[loadAutostartSetting]", e);
     toggle.checked = false;
     toggle.disabled = true;
-    if (hint) hint.textContent = "No se pudo consultar el arranque autom\xE1tico.";
+    if (hint) hint.textContent = t("settings.autostart_query_error");
   }
 }
 async function setAutostartToggle(enabled) {
@@ -14612,11 +17440,11 @@ async function setAutostartToggle(enabled) {
     });
     if (!resp.ok) throw new Error("autostart POST rejected");
     if (toggle) toggle.checked = enabled;
-    showToast(enabled ? "Arranque con el sistema activado" : "Arranque con el sistema desactivado", "info");
+    showToast(enabled ? t("settings.autostart_enabled") : t("settings.autostart_disabled"), "info");
   } catch (e) {
     console.error("[setAutostartToggle]", e);
     if (toggle) toggle.checked = !enabled;
-    showToast("No se pudo cambiar el arranque autom\xE1tico", "error");
+    showToast(t("settings.autostart_save_error"), "error");
   }
 }
 async function loadAutoSyncIntervalSetting() {
@@ -14647,10 +17475,54 @@ async function setAutoSyncInterval(seconds) {
     const s = Number(data.autosync_interval_seconds) || seconds;
     if (slider) slider.value = s;
     if (valueEl) valueEl.textContent = s + "s";
-    showToast("Intervalo de auto-sync: " + s + "s", "info");
+    showToast(t("settings.autosync_interval_saved", { seconds: s }), "info");
   } catch (e) {
     console.error("[setAutoSyncInterval]", e);
-    showToast("No se pudo guardar el intervalo de auto-sync", "error");
+    showToast(t("settings.autosync_interval_save_error"), "error");
+  }
+}
+async function loadLanguageSetting() {
+  const select = document.getElementById("ui-language-select");
+  try {
+    const resp = await apiRaw("/api/settings/language");
+    if (!resp.ok) return;
+    const data = await resp.json().catch(() => ({}));
+    const lang = data && (data.language === "en" || data.language === "es") ? data.language : "es";
+    if (select) select.value = lang;
+    setLang(lang, { persistLocal: true });
+    applyI18n(document);
+  } catch (e) {
+    console.error("[loadLanguageSetting]", e);
+  }
+}
+async function setLanguageSetting(language) {
+  const select = document.getElementById("ui-language-select");
+  const prev = getLang();
+  const next = language === "en" ? "en" : "es";
+  try {
+    const resp = await apiRaw("/api/settings/language", {
+      method: "POST",
+      body: JSON.stringify({ language: next })
+    });
+    if (!resp.ok) {
+      let errMsg = "";
+      try {
+        const d = await resp.json();
+        errMsg = d && d.error ? d.error : "";
+      } catch {
+      }
+      throw new Error(errMsg || "language POST rejected");
+    }
+    const data = await resp.json().catch(() => ({}));
+    const saved = data && (data.language === "en" || data.language === "es") ? data.language : next;
+    if (select) select.value = saved;
+    setLang(saved, { persistLocal: true });
+    applyI18n(document);
+    showToast(t("settings.language_saved"), "success");
+  } catch (e) {
+    console.error("[setLanguageSetting]", e);
+    if (select) select.value = prev;
+    showToast(t("settings.language_save_error"), "error");
   }
 }
 var appExtensionRulesController = null;
@@ -14662,9 +17534,9 @@ function mountAppExtensionRulesSetting() {
   appExtensionRulesController = createExtensionRulesController({
     root,
     api: apiRaw,
-    onSaved: () => showToast("Reglas por extensi\xF3n guardadas.", "success"),
+    onSaved: () => showToast(t("settings.extension_rules_saved"), "success"),
     onError: (phase) => showToast(
-      phase === "invalid" ? "Extensi\xF3n no v\xE1lida. Usa un punto y hasta 15 caracteres." : phase === "load" ? "No se pudieron cargar las reglas por extensi\xF3n." : "No se pudieron guardar las reglas por extensi\xF3n.",
+      phase === "invalid" ? t("settings.extension_rules_invalid") : phase === "load" ? t("settings.extension_rules_load_error") : t("settings.extension_rules_save_error"),
       "error"
     )
   });
@@ -14691,18 +17563,18 @@ function mountAppExtensionRulesSetting() {
 function renderAppRulesList(rules) {
   const list = document.getElementById("app-rules-list");
   if (!list) return;
-  const labels = { persistent: "Persistente", project: "Proyecto" };
+  const labels = { persistent: t("server.rule_persistent"), project: t("server.rule_project") };
   const entries = Object.keys(rules || {}).sort();
-  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button></li>`).join("") : '<li class="text-secondary">Sin reglas globales</li>';
+  list.innerHTML = entries.length ? entries.map((ext) => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t("settings.extension_rule_remove"))} ${escapeHtml(ext)}">${escapeHtml(t("settings.extension_rule_remove"))}</button></li>`).join("") : `<li class="text-secondary">${t("settings.extension_rule_none")}</li>`;
 }
 async function resetInstance() {
-  const msg = "Resetear instancia: escribe RESET para confirmar. Se borrar\xE1n las copias custodiadas; se conservan las conexiones. Se crear\xE1 un backup en .espejosync/backup/pre-reset-<ts>.db.";
-  const ok = await ConfirmationModal.show(msg, { title: "Resetear instancia", confirmText: "Resetear instancia", variant: "danger", requireInput: "RESET" });
+  const msg = t("settings.reset_instance_confirm");
+  const ok = await ConfirmationModal.show(msg, { title: t("settings.reset_instance_title"), confirmText: t("settings.reset_instance_action"), variant: "danger", requireInput: "RESET" });
   if (!ok) return false;
   try {
     const resp = await apiRaw("/api/server/reset", { method: "POST", body: JSON.stringify({ confirm: "RESET" }) });
     if (resp.ok) {
-      showToast("Instancia reseteada. Reinicia la app para aplicar.", "success");
+      showToast(t("settings.reset_instance_done"), "success");
       setTimeout(() => {
         try {
           location.reload();
@@ -14710,11 +17582,11 @@ async function resetInstance() {
         }
       }, 1500);
     } else {
-      showToast("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+      showToast(t("settings.reset_instance_error"), "error");
     }
   } catch (e) {
     console.error("[resetInstance] Error:", e);
-    showToast("No se pudo resetear la instancia. Comprueba la conexi\xF3n y vuelve a intentarlo.", "error");
+    showToast(t("settings.reset_instance_error"), "error");
   }
   return false;
 }
@@ -14740,26 +17612,26 @@ function renderConnectionPresence(rp) {
   if (!el) return;
   if (!rp.last_seen_at) {
     el.className = "conn-presence conn-presence--none";
-    el.textContent = "\u2014 Nunca";
-    el.title = "Sin intercambios de sincronizaci\xF3n todav\xEDa. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n real, no de latidos.";
-    el.setAttribute("aria-label", "Nunca contactado");
+    el.textContent = t("server.never");
+    el.title = t("server.presence_never_title");
+    el.setAttribute("aria-label", t("server.never_contacted"));
     return;
   }
   const rel = formatLastChecked(rp.last_seen_at);
   if (rel && Date.now() - Date.parse(rp.last_seen_at) <= PRESENCE_WINDOW_MS) {
     el.className = "conn-presence conn-presence--ok";
-    el.textContent = "\u25CF Alcanzable";
-    el.title = `Alcanzable: el \xFAltimo intercambio real fue ${rel}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.`;
-    el.setAttribute("aria-label", `Alcanzable, \xFAltimo intercambio ${rel}`);
+    el.textContent = t("server.reachable");
+    el.title = t("server.presence_reachable_title", { rel });
+    el.setAttribute("aria-label", t("server.reachable_last_exchange", { rel }));
   } else {
     el.className = "conn-presence conn-presence--quiet";
-    el.textContent = "\u25CB Sin se\xF1al";
-    el.title = `Sin se\xF1al: el \xFAltimo intercambio real fue ${rel || "en fecha desconocida"}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.`;
-    el.setAttribute("aria-label", `Sin se\xF1al, \xFAltimo intercambio ${rel || "desconocido"}`);
+    el.textContent = t("server.no_signal");
+    el.title = t("server.presence_no_signal_title", { rel: rel || t("server.unknown_date") });
+    el.setAttribute("aria-label", t("server.no_signal_last_exchange", { rel: rel || t("server.unknown") }));
   }
 }
 function formatActivityTime(iso) {
-  return new Date(iso).toLocaleString("es-ES", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(iso).toLocaleString(getLocale(), { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 function getActionLabel(action) {
   return {
@@ -14770,23 +17642,23 @@ function getActionLabel(action) {
     "download": "descargo de",
     // 22-02/22-03 activity vocabulary (D-12): the widget consumes the
     // existing log, so these actions need Spanish labels, not raw keys.
-    "sync_push_started": "empez\xF3 a enviar cambios en",
-    "sync_push_received": "recibi\xF3 cambios en",
+    "sync_push_started": t("activity.sync_push_started"),
+    "sync_push_received": t("activity.sync_push_received"),
     "sync_push_failed": "no pudo enviar cambios en",
-    "sync_pull_started": "empez\xF3 a actualizar",
-    "sync_pull_received": "sirvi\xF3 cambios de",
+    "sync_pull_started": t("activity.sync_pull_started"),
+    "sync_pull_received": t("activity.sync_pull_received"),
     "sync_pull_failed": "no pudo actualizar",
-    "sync_push_skipped": "omiti\xF3 un cambio excluido en",
-    "auto_sync_applied": "aplic\xF3 autom\xE1ticamente (auto-sync) en",
+    "sync_push_skipped": t("activity.sync_push_skipped"),
+    "auto_sync_applied": t("activity.auto_sync_applied"),
     // 22.10-05 (F-18/D-16): background-pull collaborator events need
     // Spanish labels, not raw keys, like the 22-02/22-03 vocabulary.
-    "changes_published": "public\xF3 nuevos cambios en",
-    "sync_completed": "complet\xF3 la sincronizaci\xF3n de",
-    "exclusion_created": "rechaz\xF3 definitivamente en",
-    "exclusion_reverted": "reincluy\xF3 en",
-    "permanent_refusal": "rechaz\xF3 definitivamente en revisi\xF3n",
-    "accepted": "acept\xF3 un cambio en",
-    "rejected": "rechaz\xF3 un cambio en"
+    "changes_published": t("activity.changes_published"),
+    "sync_completed": t("activity.sync_completed"),
+    "exclusion_created": t("activity.exclusion_created"),
+    "exclusion_reverted": t("activity.exclusion_reverted"),
+    "permanent_refusal": t("activity.permanent_refusal"),
+    "accepted": t("activity.accepted_change"),
+    "rejected": t("activity.rejected_change")
   }[action] || action;
 }
 function getActionIcon(action) {
@@ -14836,14 +17708,14 @@ function alertsLastReadAt() {
 async function markAlertsAsRead() {
   const ok = await activityMarkAllSeen();
   if (!ok) {
-    showToast("No se pudieron marcar las alertas como le\xEDdas", "error");
+    showToast(t("alerts.mark_read_error"), "error");
     return;
   }
   try {
     localStorage.setItem(ALERTS_LAST_READ_KEY, String(Date.now()));
   } catch (e) {
   }
-  showToast("Alertas marcadas como le\xEDdas", "info");
+  showToast(t("alerts.marked_read"), "info");
   loadAlertsPanelPage();
 }
 function ensureAlertsMarkReadButton(panel) {
@@ -14854,9 +17726,9 @@ function ensureAlertsMarkReadButton(panel) {
   btn.type = "button";
   btn.id = "alerts-mark-read-btn";
   btn.className = "btn btn-secondary btn-sm ml-auto";
-  btn.textContent = "Marcar como le\xEDdo";
-  btn.title = "Marca como le\xEDdas las alertas visibles solo en este navegador";
-  btn.setAttribute("aria-label", "Marcar alertas como le\xEDdas en este navegador");
+  btn.textContent = t("alerts.mark_read");
+  btn.title = t("alerts.mark_read_title");
+  btn.setAttribute("aria-label", t("alerts.mark_read_aria"));
   btn.addEventListener("click", markAlertsAsRead);
   toolbar.appendChild(btn);
 }
@@ -14886,7 +17758,7 @@ function handleAlertsPanelClose() {
   panel.classList.add("hidden");
   alertsPanelUserId = null;
   const title = document.getElementById("alerts-panel-modal-title");
-  if (title) title.textContent = "Alertas";
+  if (title) title.textContent = t("alerts.title");
   const triggerId = panel.dataset.triggerId;
   if (triggerId) {
     const trigger = document.getElementById(triggerId);
@@ -14910,7 +17782,7 @@ function openContactAlerts(remoteUserId, btn) {
     if (settingsSelect && settingsSelect.value !== "") settingsSelect.value = "";
     alertsPanelUserId = remoteUserId;
     openAlertsPanel(btn.id);
-    if (title) title.textContent = `Actividad de ${name}`;
+    if (title) title.textContent = t("alerts.activity_of", { name });
   }
 }
 var ALERTS_PAGE_SIZE = 200;
@@ -14930,8 +17802,8 @@ async function loadAlertsPanelPage() {
     const lastRead = alertsLastReadAt();
     let locallyRead = 0;
     const shownActivities = activities.map((a) => {
-      const t = a && a.created_at ? Date.parse(a.created_at) : NaN;
-      if (lastRead && !Number.isNaN(t) && t <= lastRead) {
+      const t8 = a && a.created_at ? Date.parse(a.created_at) : NaN;
+      if (lastRead && !Number.isNaN(t8) && t8 <= lastRead) {
         locallyRead++;
         return { ...a, is_new: false };
       }
@@ -14959,15 +17831,15 @@ async function loadAlertsPanelPage() {
     list.innerHTML = expiredHtml + activityHtml || alertsEmptyHtml(alertsPanelUserId != null, alertsPanelOffset === 0);
     const info = document.getElementById("alerts-panel-page-info");
     if (info) {
-      info.textContent = alertsPageInfoLabel(shownActivities.length, all.length) + (locallyRead ? ` \xB7 ${locallyRead} marcada(s) aqu\xED` : "") + (expiredCount ? ` \xB7 ${expiredCount} expirada(s) en la cola del custodio` : "");
+      info.textContent = alertsPageInfoLabel(shownActivities.length, all.length) + (locallyRead ? " \xB7 " + t("alerts.marked_here", { count: locallyRead }) : "") + (expiredCount ? " \xB7 " + t("alerts.expired_in_custody", { count: expiredCount }) : "");
     }
     updateActivityBadge(data && data.unread || 0);
   } catch (e) {
     console.warn("[loadAlertsPanelPage]", e);
     list.innerHTML = renderEmptyState({
-      message: "No se pudieron cargar las alertas",
-      hint: "Comprueba la conexi\xF3n y vuelve a intentarlo.",
-      action: { variant: "outline", dataAction: "alerts-retry", text: "Reintentar" }
+      message: t("alerts.load_error"),
+      hint: t("alerts.load_error_hint"),
+      action: { variant: "outline", dataAction: "alerts-retry", text: t("common.retry") }
     });
   }
 }
@@ -15150,8 +18022,8 @@ function renderInviteLinkModal(invite, deps) {
   if (typeof deps.trapFocus !== "function") {
     throw new TypeError("renderInviteLinkModal requires a complete modals deps bag (trapFocus)");
   }
-  document.getElementById("invite-link-title").textContent = "Invitaci\xF3n Creada";
-  document.getElementById("invite-link-msg").textContent = "Tu contacto no est\xE1 despierto, pero podr\xE1 acceder a tu proyecto cuando se despierte con este enlace.";
+  document.getElementById("invite-link-title").textContent = t("share.invite_created");
+  document.getElementById("invite-link-msg").textContent = t("share.invite_created_msg");
   const inviteLinkEl = document.getElementById("invite-link-url");
   const token = invite.token;
   const url = invite.custodian_url || invite.server_url;
@@ -15166,7 +18038,7 @@ function renderInviteLinkModal(invite, deps) {
       import_qrcode.default.toDataURL(linkValue, { width: 288, margin: 1 }).then((dataUrl) => {
         const img = document.createElement("img");
         img.src = dataUrl;
-        img.alt = "C\xF3digo QR del enlace de invitaci\xF3n";
+        img.alt = t("share.invite_qr_alt");
         img.width = 144;
         img.height = 144;
         qrHolder.replaceChildren(img);
@@ -15209,10 +18081,10 @@ var RemotePurgeModal = {
       this._overlay.setAttribute("aria-labelledby", "purge-title");
       const details = [];
       if (rows) {
-        if (rows.incoming_changes) details.push(rows.incoming_changes + " cambio(s) entrante(s)");
-        if (rows.local_backups) details.push(rows.local_backups + " copia(s) de seguridad");
-        if (rows.trash_items) details.push(rows.trash_items + " elemento(s) en la papelera");
-        if (rows.pending_changes) details.push(rows.pending_changes + " cambio(s) pendiente(s) de enviar");
+        if (rows.incoming_changes) details.push(rows.incoming_changes + " " + t("projects.incoming_changes_count_suffix"));
+        if (rows.local_backups) details.push(rows.local_backups + " " + t("projects.backup_copies_count_suffix"));
+        if (rows.trash_items) details.push(rows.trash_items + " " + t("projects.trash_items_count_suffix"));
+        if (rows.pending_changes) details.push(rows.pending_changes + " " + t("sync.pending_to_send_count"));
       }
       const content = document.createElement("div");
       content.className = "modal-content";
@@ -15314,7 +18186,9 @@ var STATUS_LABELS = {
 var NEUTRAL_SPEED = "\u2014";
 var PUSH_PHASE = "push";
 var PULL_PHASE = "pull";
-var FALLBACK_CAUSE = "No se pudo completar la transferencia.";
+function fallbackCause() {
+  return t("transfer.could_not_complete");
+}
 var CAUSE_MAX_LENGTH = 120;
 var dismissed = /* @__PURE__ */ new Set();
 function toFiniteNumber(value) {
@@ -15323,7 +18197,7 @@ function toFiniteNumber(value) {
 }
 function safeProjectName(raw, rpId) {
   let name = typeof raw === "string" ? raw.trim() : "";
-  const fallback = "Proyecto " + rpId;
+  const fallback = t("transfer.project_fallback", { id: rpId });
   if (!name) return fallback;
   const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
   let pathStart = -1;
@@ -15368,7 +18242,7 @@ function findProject(rpKey, projects) {
 }
 function projectNameFor(rpKey, projects) {
   const p = findProject(rpKey, projects);
-  if (!p) return "Proyecto " + rpKey;
+  if (!p) return t("transfer.project_fallback", { id: rpKey });
   return safeProjectName(p.project_name || p.name, rpKey);
 }
 function idIsDismissed(rpKey, rpId, dismissedSet) {
@@ -15541,27 +18415,28 @@ function firstSentenceBoundary(text) {
   }
   return -1;
 }
-function shortCause(raw, fallback = FALLBACK_CAUSE) {
+function shortCause(raw, fallback = void 0) {
+  const fallbackValue = () => fallback !== void 0 ? fallback : fallbackCause();
   let text = typeof raw === "string" ? raw : detailsText(raw);
   if (!text && raw && typeof raw === "object") text = errorText(raw);
-  if (!text || !text.trim()) return fallback;
+  if (!text || !text.trim()) return fallbackValue();
   let phrase = text.replace(/\s+/g, " ").trim();
   phrase = phrase.replace(
-    /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
+    /^(Descarga de cambios fallida|Descarga de cambios fallido|Env\u00edo de cambios fallido|Env\u00edo de cambios fallida|Descarga fallida|Env\u00edo fallido|Error al actualizar|Error al enviar|Error de conexi\u00f3n)\s*:\s*/i,
     ""
   );
   phrase = phrase.trim();
-  if (!phrase) return fallback;
+  if (!phrase) return fallbackValue();
   const boundary = firstSentenceBoundary(phrase);
   if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
-  if (!phrase) return fallback;
+  if (!phrase) return fallbackValue();
   if (phrase.length > CAUSE_MAX_LENGTH) {
     let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
     const lastSpace = clipped.lastIndexOf(" ");
     if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
     phrase = clipped.trimEnd() + "\u2026";
   }
-  return phrase || fallback;
+  return phrase || fallbackValue();
 }
 function phaseNames(phase) {
   if (phase === PUSH_PHASE) {
@@ -15656,10 +18531,10 @@ function resolveRowStatus(status, activity, actionResult) {
   if (status === "subiendo") return result("subiendo");
   if (status === "bajando") return result("bajando");
   if (status === "reintentando") {
-    return result("reintentando", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+    return result("reintentando", shortCause(actionResultError(actionResult)));
   }
   if (status === "completado") return result("completado");
-  if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+  if (status === "fallido") return result("fallido", shortCause(actionResultError(actionResult)));
   if (status === "neutral") return result("neutral");
   if (status === "iniciando") return result("iniciando");
   if (status === "parked") return result("parked");
@@ -15755,9 +18630,9 @@ function resolveRowStatus(status, activity, actionResult) {
   return result("neutral");
 }
 function actionResultCause(actionResult) {
-  if (!actionResult || typeof actionResult !== "object") return FALLBACK_CAUSE;
+  if (!actionResult || typeof actionResult !== "object") return fallbackCause();
   const raw = actionResultError(actionResult) || actionResult.message || actionResult.cause || actionResult.details || actionResult.errorMessage || "";
-  return shortCause(raw, FALLBACK_CAUSE);
+  return shortCause(raw);
 }
 function statusPayloadCause(status) {
   if (!status || typeof status !== "object") return "";
@@ -15766,7 +18641,7 @@ function statusPayloadCause(status) {
   return shortCause(raw, "");
 }
 function transferFailureCause(status, actionResult) {
-  return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
+  return shortCause(statusPayloadCause(status) || actionResultCause(actionResult));
 }
 function latestFailureAnyPhase(activity) {
   const failed = latestMatching(activity, ["sync_push_failed", "sync_pull_failed"]);
@@ -15880,12 +18755,12 @@ function parseTransferStoreKey(key) {
 }
 function sourceDisplayLabel(source) {
   const labels = {
-    server_push: "servidor",
-    bridge: "bridge",
-    sync: "sync",
-    inbox: "bandeja",
-    upload: "carga",
-    download: "descarga"
+    server_push: t("transfer.source_server"),
+    bridge: t("transfer.source_bridge"),
+    sync: t("transfer.source_sync"),
+    inbox: t("transfer.source_inbox"),
+    upload: t("transfer.source_upload"),
+    download: t("transfer.source_download")
   };
   return labels[source] || source;
 }
@@ -16298,7 +19173,7 @@ var transferStore = {
         try {
           resolved = resolveRowStatus(viewWithoutResolvedStatus(this.state[id]), refreshedForId, actionResult);
         } catch (_) {
-          resolved = { status: "fallido", cause: "No se pudo completar la transferencia." };
+          resolved = { status: "fallido", cause: t("transfer.could_not_complete") };
         }
       }
       const realFailure = Boolean(actionResult && actionResult.error) || (transferActivityCache[key] || []).some((entry) => isCurrentAttemptFailure(entry, prev.startedAt));
@@ -16374,14 +19249,14 @@ function cancelTransfer(key) {
   const k = String(key);
   const st = transferStore.state[k];
   if (!st) {
-    showToast("No se encontr\xF3 la transferencia", "error");
+    showToast(t("transfer.not_found"), "error");
     return;
   }
   const ctl = transferAborts.get(k);
   if (ctl && !ctl.signal.aborted) {
     ctl.abort();
     transferAborts.delete(k);
-    showToast("Transferencia interrumpida", "info");
+    showToast(t("transfer.interrupted"), "info");
     renderTransferPanelState(transferStore.state);
     return;
   }
@@ -16393,7 +19268,7 @@ function cancelTransfer(key) {
       return;
     }
   }
-  showToast("No se pudo interrumpir la transferencia; el servidor sigue ejecut\xE1ndola.", "warning");
+  showToast(t("transfer.interrupt_failed"), "warning");
 }
 function setTransferBar(pct, phase) {
   const fill = document.getElementById("transfer-bar-fill");
@@ -16415,14 +19290,14 @@ function panelStatusLabel(status) {
   return STATUS_LABELS[status] || STATUS_LABELS.neutral;
 }
 function panelDirectionLabel(direction) {
-  if (direction === "subiendo") return "Subida";
-  if (direction === "bajando") return "Bajada";
-  return "Progreso";
+  if (direction === "subiendo") return t("transfer.direction_upload");
+  if (direction === "bajando") return t("transfer.direction_download");
+  return t("transfer.direction_progress");
 }
 function panelDirectionText(direction) {
-  if (direction === "subiendo") return "\u2191 subiendo";
-  if (direction === "bajando") return "\u2193 bajando";
-  return "sin direcci\xF3n";
+  if (direction === "subiendo") return "\u2191 " + t("transfer.status.subiendo");
+  if (direction === "bajando") return "\u2193 " + t("transfer.status.bajando");
+  return t("transfer.no_direction");
 }
 function formatTransferBytes(value) {
   const n = Number(value);
@@ -16499,13 +19374,13 @@ function updateTransferPanelRow(li, row) {
     sourceEl.remove();
   }
   if (row.session_id) {
-    li.setAttribute("title", `Transferencia ${row.id} \xB7 sesi\xF3n ${row.session_id}`);
+    li.setAttribute("title", t("transfer.row_title", { id: row.id, session: row.session_id }));
     li.setAttribute("aria-label", `${row.name} \xB7 ${panelDirectionText(row.direction)} \xB7 ${panelStatusLabel(row.status)}`);
   }
   const progress = li.querySelector(".transfer-panel-progress");
   progress.max = 100;
   progress.setAttribute("max", "100");
-  progress.setAttribute("aria-label", `${panelDirectionLabel(row.direction)} de ${row.name}`);
+  progress.setAttribute("aria-label", t("transfer.progress_aria", { direction: panelDirectionLabel(row.direction), name: row.name }));
   const pctKnown = row.pct !== null && row.pct !== void 0;
   if (pctKnown) {
     progress.value = row.pct;
@@ -16546,7 +19421,7 @@ function updateTransferPanelRow(li, row) {
     retry = document.createElement("button");
     retry.type = "button";
     retry.className = "transfer-panel-retry";
-    retry.textContent = "Reintentar";
+    retry.textContent = t("transfer.retry");
     actions.appendChild(retry);
   } else if (!renderRetry && retry) {
     retry.remove();
@@ -16559,11 +19434,11 @@ function updateTransferPanelRow(li, row) {
     retry.dataset.action = "act_136";
     retry.dataset.op = "retry";
     retry.dataset.id = idText;
-    retry.textContent = "Reintentar";
-    retry.setAttribute("aria-label", `Reintentar transferencia de ${row.name}`);
-    retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? "No se puede reintentar porque no se conoce la direcci\xF3n." : "");
+    retry.textContent = t("transfer.retry");
+    retry.setAttribute("aria-label", t("transfer.retry_aria", { name: row.name }));
+    retryDisabledReason = retryReasonForStatus(row.status) || (!retryDirectionKnown ? t("transfer.retry_unknown_direction") : "");
     retry.disabled = row.status !== "fallido" || !retryDirectionKnown;
-    retry.title = retryDisabledReason || "Reintentar esta transferencia";
+    retry.title = retryDisabledReason || t("transfer.retry_title");
     if (retryDisabledReason) {
       const reasonId = `transfer-retry-reason-${idKey}`;
       if (!reason) {
@@ -16626,10 +19501,10 @@ function updateTransferPanelRow(li, row) {
     cancelBtn.dataset.action = "act_136";
     cancelBtn.dataset.op = "cancel";
     cancelBtn.dataset.id = String(row.id);
-    cancelBtn.textContent = "Interrumpir";
-    cancelBtn.setAttribute("aria-label", `Interrumpir transferencia de ${row.name}`);
+    cancelBtn.textContent = t("transfer.interrupt");
+    cancelBtn.setAttribute("aria-label", t("transfer.interrupt_aria", { name: row.name }));
     cancelBtn.disabled = !cancellable;
-    cancelBtn.title = cancellable ? "Interrumpir esta transferencia" : "No se puede interrumpir esta transferencia desde aqu\xED.";
+    cancelBtn.title = cancellable ? t("transfer.interrupt_title") : t("transfer.interrupt_unavailable");
     if (!cancellable) {
       const reasonId = `transfer-cancel-reason-${idKey}`;
       let reason2 = actions.querySelector(".transfer-panel-cancel-reason");
@@ -16662,16 +19537,16 @@ function updateTransferPanelRow(li, row) {
     clearBtn.dataset.action = "act_136";
     clearBtn.dataset.op = "clear";
     clearBtn.dataset.id = idText;
-    clearBtn.textContent = "Eliminar";
-    clearBtn.setAttribute("aria-label", `Eliminar transferencia completada de ${row.name}`);
-    clearBtn.title = "Quitar la fila y limpiar su estado; no borra archivos.";
+    clearBtn.textContent = t("transfer.clear");
+    clearBtn.setAttribute("aria-label", t("transfer.clear_aria", { name: row.name }));
+    clearBtn.title = t("transfer.clear_title");
   }
   if (actions && actions.childNodes.length === 0) actions.remove();
 }
 function retryReasonForStatus(status) {
-  if (status === "subiendo") return "No se puede reintentar mientras la transferencia est\xE1 subiendo.";
-  if (status === "bajando") return "No se puede reintentar mientras la transferencia est\xE1 bajando.";
-  if (status === "reintentando") return "La transferencia ya se est\xE1 reintentando; espera a que termine.";
+  if (status === "subiendo") return t("transfer.retry_blocked_uploading");
+  if (status === "bajando") return t("transfer.retry_blocked_downloading");
+  if (status === "reintentando") return t("transfer.retry_blocked_retrying");
   return "";
 }
 function announceTransferPanelChanges(rows, liveRegion) {
@@ -17202,14 +20077,14 @@ function renderTransferPanelState(state) {
     if (list) {
       const empty = document.createElement("li");
       empty.className = "transfer-panel-empty";
-      empty.textContent = "Sin transferencias en curso ni pendientes.";
+      empty.textContent = t("transfer.empty");
       const hint = document.createElement("small");
       hint.className = "transfer-panel-empty-hint";
-      hint.textContent = "Aqu\xED aparecer\xE1n las subidas y bajadas cuando sincronices un proyecto.";
+      hint.textContent = t("transfer.empty_hint");
       empty.appendChild(hint);
       list.replaceChildren(empty);
     }
-    if (summary) summary.textContent = "Transferencias";
+    if (summary) summary.textContent = t("transfer.title");
     if (liveRegion) liveRegion.textContent = "";
     if (detail) detail.hidden = !expanded;
     if (list) {
@@ -17342,9 +20217,9 @@ async function trackBackgroundSync2(remoteProjectId) {
       return;
     }
     if (resolved.status === "fallido") {
-      const cause = resolved.cause || "No se pudo completar la transferencia.";
+      const cause = resolved.cause || t("transfer.could_not_complete");
       try {
-        showToast("La sincronizaci\xF3n no se pudo completar: " + cause, "error");
+        showToast(t("transfer.sync_failed", { cause }), "error");
       } catch (e) {
       }
     }
@@ -17358,8 +20233,8 @@ function onCancel() {
 }
 var transferActionsStarted = false;
 function transferActionEl(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
+  const t8 = ev && ev.target;
+  return t8 && t8.closest ? t8.closest("[data-action]") : null;
 }
 function transferIntDataset(el, key) {
   const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
@@ -17502,19 +20377,19 @@ async function waitForBackendReady() {
       updateSubsystemStatus("gate", data.gate_ok);
       updateSubsystemStatus("http", data.http_ok);
       const failed = [];
-      if (data.db_ok === false) failed.push("base de datos");
-      if (data.storage_ok === false) failed.push("almacenamiento");
-      if (data.network_ok === false) failed.push("red");
-      if (data.gate_ok === false) failed.push("puerta de acceso");
-      if (data.http_ok === false) failed.push("servidor HTTP");
+      if (data.db_ok === false) failed.push(t("backend.subsystem_db"));
+      if (data.storage_ok === false) failed.push(t("backend.subsystem_storage"));
+      if (data.network_ok === false) failed.push(t("backend.subsystem_network"));
+      if (data.gate_ok === false) failed.push(t("backend.subsystem_gate"));
+      if (data.http_ok === false) failed.push(t("backend.subsystem_http"));
       if (messageEl) {
         const detail = failed.length ? " (" + failed.join(", ") + ")" : "";
-        messageEl.textContent = "Iniciando EspejoSync..." + detail;
+        messageEl.textContent = t("backend.starting") + detail;
       }
     } catch (e) {
       console.error(`[waitForBackendReady] Attempt ${attempt + 1}: caught exception`, e);
       if (messageEl) {
-        messageEl.textContent = "Iniciando EspejoSync... (conectando)";
+        messageEl.textContent = t("backend.starting_connecting");
       }
       updateSubsystemStatus("db", null);
       updateSubsystemStatus("storage", null);
@@ -17536,15 +20411,15 @@ function updateSubsystemStatus(key, ready) {
   if (ready === true) {
     el.classList.add("ready");
     iconEl.textContent = "\u2713";
-    statusEl.textContent = "Listo";
+    statusEl.textContent = t("backend.ready");
   } else if (ready === false) {
     el.classList.add("failed");
     iconEl.textContent = "\u2717";
-    statusEl.textContent = "Fall\xF3";
+    statusEl.textContent = t("backend.failed");
   } else {
     el.classList.add("checking");
     iconEl.textContent = "\u23F3";
-    statusEl.textContent = "Comprobando...";
+    statusEl.textContent = t("backend.checking");
   }
 }
 
@@ -17637,7 +20512,7 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
     if (!field || field.type !== "password" && field.type !== "text") return;
     const wasHidden = field.type === "password";
     field.type = wasHidden ? "text" : "password";
-    const label = wasHidden ? "Ocultar" : "Ver";
+    const label = wasHidden ? t("common.hide") : t("common.show");
     btn.setAttribute("aria-label", label);
     btn.setAttribute("title", label);
     btn.setAttribute("aria-pressed", wasHidden ? "true" : "false");
@@ -17651,8 +20526,8 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
 // web/static/features/files/files-actions.js
 var extraBindersStarted = false;
 function actionEl4(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
+  const t8 = ev && ev.target;
+  return t8 && t8.closest ? t8.closest("[data-action]") : null;
 }
 function initFilesActions() {
   delegateActions(/* @__PURE__ */ new Map([
@@ -17698,8 +20573,8 @@ function initFilesActions() {
   if (extraBindersStarted) return;
   extraBindersStarted = true;
   document.addEventListener("dblclick", (ev) => {
-    const t = ev && ev.target;
-    const row = t && t.closest ? t.closest("tr[data-file-dir]") : null;
+    const t8 = ev && ev.target;
+    const row = t8 && t8.closest ? t8.closest("tr[data-file-dir]") : null;
     if (row) filesNavigateTo(row.dataset.filePath || "/");
   });
 }
@@ -17730,15 +20605,15 @@ async function resolveMembershipFromButton(ev, decision) {
       body: JSON.stringify({ project_id: projectId, did, change_id: changeId, action: "resolve_membership", decision })
     });
   } catch (e) {
-    showToast(e && e.message || "Error al resolver la membres\xEDa", "error");
+    showToast(t("sync.resolve_membership_error"), "error");
     return;
   }
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
-    showToast(err.error || "No se pudo resolver la membres\xEDa", "error");
+    showToast(err.error ? translateError(err.error) : t("sync.resolve_membership_failed"), "error");
     return;
   }
-  showToast(decision === "include" ? "Miembro incluido; el cambio sigue pendiente" : "Miembro no incluido; cambio rechazado", "success");
+  showToast(decision === "include" ? t("sync.member_included") : t("sync.member_excluded"), "success");
   const container = btn.closest ? btn.closest('[id^="pd-members-"]') : null;
   const tabId = container && container.id ? container.id.slice("pd-members-".length) : activeTabId;
   try {
@@ -17754,8 +20629,8 @@ async function resolveMembershipFromButton(ev, decision) {
 // web/static/features/projects/projects-actions.js
 var bulkSearchStarted = false;
 function actionEl5(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
+  const t8 = ev && ev.target;
+  return t8 && t8.closest ? t8.closest("[data-action]") : null;
 }
 function intDataset(el, key) {
   const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
@@ -17914,82 +20789,29 @@ function initProjectsActions() {
   if (bulkSearchStarted) return;
   bulkSearchStarted = true;
   document.addEventListener("input", (ev) => {
-    const t = ev && ev.target;
-    const el = t && t.closest ? t.closest("[data-bulk-search]") : null;
-    if (el) filesBulkSearch(el.dataset.tabId || activeTabId, t.value);
+    const t8 = ev && ev.target;
+    const el = t8 && t8.closest ? t8.closest("[data-bulk-search]") : null;
+    if (el) filesBulkSearch(el.dataset.tabId || activeTabId, t8.value);
   });
   document.addEventListener("keydown", (ev) => {
     if (!ev || ev.key !== "Escape") return;
-    const t = ev.target;
-    const el = t && t.closest ? t.closest("[data-bulk-search]") : null;
+    const t8 = ev.target;
+    const el = t8 && t8.closest ? t8.closest("[data-bulk-search]") : null;
     if (el) filesBulkSearchKey(ev, el.dataset.tabId || activeTabId);
   });
-}
-
-// web/static/features/network/relay.js
-function buildRelayStatusHtml(relay) {
-  if (!relay) return "";
-  if (relay.running) {
-    const pid = relay.pid ? " (pid " + relay.pid + ")" : "";
-    const dash = relay.dashboard_port ? "http://127.0.0.1:" + relay.dashboard_port : "desactivado";
-    let resolvedNote = "";
-    if (relay.resolved_addrs && relay.resolved_addrs.length) {
-      resolvedNote = '<div class="stat-label" style="color:#e6a23c;margin-top:var(--space-2);">Aviso DNS</div><div class="text-secondary" style="font-size:var(--fs-xs);">El dominio <code>' + relay.subdomain_host + "</code> resuelve a: <code>" + relay.resolved_addrs.join(", ") + '</code>.<br>Verifica que apunte al servidor de esta m\xE1quina (registro A/AAAA), si no los colaboradores no podr\xE1n llegar al relay.</div><div class="text-secondary" style="font-size:var(--fs-xs);margin-top:var(--space-1);">Comprueba que el wildcard (*.&lt;dominio&gt;) apunte tambi\xE9n a esta m\xE1quina y que los puertos 7000 y 80 est\xE9n abiertos en router/firewall: sin ellos los colaboradores no llegar\xE1n al relay.</div>';
-    }
-    return '<div class="stat-card"><div class="stat-label">Relay activo' + pid + '</div><div class="stat-value">' + relay.bind_addr + ":" + relay.bind_port + " &middot; vhost :" + relay.vhost_http_port + '</div><div class="text-secondary" style="font-size:var(--fs-xs);margin-top:var(--space-1);">Dominio base: <code>' + relay.subdomain_host + "</code><br>Token: <code>" + relay.token + "</code><br>Dashboard: " + dash + "</div>" + resolvedNote + "</div>";
-  } else if (relay.enabled) {
-    return '<div class="text-secondary" style="font-size:var(--fs-xs);">Relay configurado y pendiente de iniciar.</div>';
-  }
-  return "";
-}
-function renderRelay(relay) {
-  const statusEl = document.getElementById("relay-status");
-  const stopBtn = document.getElementById("relay-stop-btn");
-  if (!statusEl || !relay) return;
-  const prefill = !relay.running;
-  const set = function(id, val) {
-    if (!val) return;
-    const el = document.getElementById(id);
-    if (el && prefill) el.value = val;
-  };
-  set("relay-token", relay.token);
-  set("relay-subdomain-host", relay.subdomain_host);
-  set("relay-bind-addr", relay.bind_addr);
-  set("relay-bind-port", relay.bind_port);
-  set("relay-vhost-port", relay.vhost_http_port);
-  set("relay-dashboard-port", relay.dashboard_port);
-  if (stopBtn) stopBtn.style.display = relay.running ? "inline-block" : "none";
-  statusEl.innerHTML = buildRelayStatusHtml(relay);
-}
-function buildRelayStartPayload({ token, host, bindAddr, bindPort, vhostPort, dashboardPort, allowPorts }) {
-  return {
-    relay_token: token,
-    relay_subdomain_host: host,
-    relay_bind_addr: bindAddr || "0.0.0.0",
-    relay_bind_port: bindPort || 7e3,
-    relay_vhost_http_port: vhostPort || 80,
-    relay_dashboard_port: dashboardPort || 0,
-    relay_allow_ports: allowPorts
-  };
-}
-var WARN_RELAY_EXPOSE = "Este relay expone estos puertos a Internet. Solo contin\xFAa si sabes lo que haces.";
-function buildRelayConfirmMessage({ bindAddr, bindPort, vhostPort, allowPorts }) {
-  const ports = ["bind " + (bindAddr || "0.0.0.0") + ":" + (bindPort || 7e3), "vhost :" + (vhostPort || 80)];
-  if (allowPorts) ports.push("adicionales: " + allowPorts);
-  return WARN_RELAY_EXPOSE + " Puertos: " + ports.join(", ") + ".";
 }
 
 // web/static/features/network/status.js
 function networkStatusText(mode, healthy) {
   switch (mode) {
     case "LAN":
-      return healthy ? "Conectado (LAN)" : "Solo LAN (sin IP)";
+      return healthy ? t("network.status_lan_ok") : t("network.status_lan_no_ip");
     case "Tailcat":
-      return healthy ? "Conectado (Tailcat)" : "Tailcat: Reconectando...";
+      return healthy ? t("network.status_tailcat_ok") : t("network.status_tailcat_reconnecting");
     case "Relay":
-      return healthy ? "Conectado (Relay)" : "Relay: Sin conexi\xF3n";
+      return healthy ? t("network.status_relay_ok") : t("network.status_relay_no_connection");
     default:
-      return "Desconocido";
+      return t("network.status_unknown");
   }
 }
 function activeRouteView(data) {
@@ -17998,13 +20820,13 @@ function activeRouteView(data) {
     id: route && route.id ? String(route.id) : "unknown",
     state: route && route.state ? String(route.state) : "down",
     healthy: !!(route && route.healthy),
-    label: route && route.label ? String(route.label) : "Desconocido",
+    label: route && route.label ? String(route.label) : t("network.status_unknown"),
     reason: route && route.reason ? String(route.reason) : ""
   };
 }
 function formatStatusLastCheck(iso) {
   const date = new Date(iso);
-  return date.toLocaleString("es-ES");
+  return date.toLocaleString(getLocale());
 }
 var lastUnifiedStatus = null;
 function getLastUnifiedStatus() {
@@ -18023,21 +20845,20 @@ function updateNetworkStatusIndicator(data) {
   indicator.setAttribute("title", view.reason || view.label);
   lastUnifiedStatus = data;
 }
-var WARN_PLAIN_HTTP = "Est\xE1s en HTTP plano: cualquiera en tu red local puede leer el tr\xE1fico. Activa HTTPS en Configuraci\xF3n.";
-var WARN_TUNNEL_CLEARTEXT = "T\xFAnel activo sin HTTPS: tus credenciales viajan en claro hasta el relay. Activa HTTPS.";
-var WARN_DERP_LIMITED = "Conexi\xF3n Tailcat limitada (DERP con l\xEDmite): la velocidad puede ser baja. \xDAsalo para colaborar, no para video pesado.";
+var WARN_PLAIN_HTTP = t("network.warn_plain_http");
+var WARN_TUNNEL_CLEARTEXT = t("network.warn_tunnel_cleartext");
+var WARN_DERP_LIMITED = t("network.warn_derp_limited");
 function isTlsInactive(tls) {
   return tls === false || tls === 0 || tls === "" || tls === "0" || tls === "false" || tls == null;
 }
-function tunnelServing(data) {
-  return !!(data && (data.tunnel_url && data.tunnel_url !== "Waiting for tunnel URL..." || data.tailcat_enabled));
+function tailcatServing(data) {
+  return !!(data && data.tailcat_enabled);
 }
 function showPlainHttpWarning(data) {
-  const serving = tunnelServing(data) || !!(data && data.relay && data.relay.running);
-  return isTlsInactive(data ? data.tls : void 0) && !serving;
+  return isTlsInactive(data ? data.tls : void 0) && !tailcatServing(data);
 }
 function showTunnelCleartextWarning(data) {
-  return tunnelServing(data) && isTlsInactive(data ? data.tls : void 0);
+  return tailcatServing(data) && isTlsInactive(data ? data.tls : void 0);
 }
 function showDerpLimitedWarning(data) {
   const err = data && data.tailcat_error ? String(data.tailcat_error) : "";
@@ -18045,9 +20866,9 @@ function showDerpLimitedWarning(data) {
 }
 function paintSecurityWarnings(data) {
   const pairs = [
-    ["warn-plain-http", WARN_PLAIN_HTTP, showPlainHttpWarning(data)],
-    ["warn-tunnel-cleartext", WARN_TUNNEL_CLEARTEXT, showTunnelCleartextWarning(data)],
-    ["warn-derp-limited", WARN_DERP_LIMITED, showDerpLimitedWarning(data)]
+    ["warn-plain-http", t("network.warn_plain_http"), showPlainHttpWarning(data)],
+    ["warn-tunnel-cleartext", t("network.warn_tunnel_cleartext"), showTunnelCleartextWarning(data)],
+    ["warn-derp-limited", t("network.warn_derp_limited"), showDerpLimitedWarning(data)]
   ];
   const result2 = {};
   for (const [id, copy, visible] of pairs) {
@@ -18076,7 +20897,7 @@ async function loadNetwork() {
     const statusDot = document.getElementById("net-status-dot");
     const statusText = document.getElementById("net-status-text");
     if (statusDot) statusDot.className = "net-status-row-indicator ok";
-    if (statusText) statusText.textContent = "Servidor activo";
+    if (statusText) statusText.textContent = t("network.server_active");
     document.getElementById("net-lan-ip").textContent = data.lan_ip || "---";
     const urlEl = document.getElementById("net-external-url");
     if (data.external_url) {
@@ -18095,9 +20916,9 @@ async function loadNetwork() {
       if (hint) {
         const eff = data.invite_host ? data.invite_host : "";
         if (networkMode === "lan") {
-          hint.textContent = saved ? `Puesto a mano: los colaboradores usan "${saved}".` : `Autom\xE1tico: ahora mismo "${eff}". Si usas Tailscale y necesitas una URL fija, escribe aqu\xED el hostname del tailnet (p.ej. maquina.tailnet.ts.net).`;
+          hint.textContent = saved ? t("network.invite_host_manual", { host: saved }) : t("network.invite_host_auto", { host: eff });
         } else {
-          hint.textContent = "Solo aplica en modo LAN (sin t\xFAnel de internet activo).";
+          hint.textContent = t("network.invite_host_lan_only");
         }
         hint.style.color = "var(--text-secondary)";
       }
@@ -18109,24 +20930,24 @@ async function loadNetwork() {
     const tcHint = document.getElementById("net-tailcat-hint");
     if (tcStatus) {
       const tcOn = !!data.tailcat_enabled;
-      tcStatus.textContent = tcOn ? "Activo" : data.tailcat_addr ? "Detenido (misma direcci\xF3n)" : "Inactivo";
+      tcStatus.textContent = tcOn ? t("network.active") : data.tailcat_addr ? t("network.tailcat_stopped_same_address") : t("network.inactive");
       tcStatus.style.color = tcOn ? "var(--accent)" : "var(--text-secondary)";
     }
     if (tcAddr) tcAddr.value = data.tailcat_addr || "";
     if (tcBtn) {
       const tcOn = !!data.tailcat_enabled;
-      tcBtn.textContent = tcOn ? "Detener" : "Iniciar";
+      tcBtn.textContent = tcOn ? t("network.stop") : t("network.start");
       tcBtn.className = tcOn ? "btn btn-sm btn-danger net-internet-btn" : "btn btn-sm btn-primary net-internet-btn";
     }
     if (tcHint) {
       if (data.tailcat_error) {
-        tcHint.textContent = "Error: " + data.tailcat_error;
+        tcHint.textContent = t("network.error_prefix", { message: translateError(data.tailcat_error) });
         tcHint.style.color = "var(--danger, #f44336)";
       } else if (data.tailcat_addr) {
-        tcHint.textContent = "Tailcat activo: la ruta se elige autom\xE1ticamente desde la invitaci\xF3n firmada.";
+        tcHint.textContent = t("network.tailcat_active_hint");
         tcHint.style.color = "var(--text-secondary)";
       } else {
-        tcHint.textContent = "Crea un t\xFAnel Tailcat embebido (sin cuenta, sin instalaci\xF3n) para permitir la colaboraci\xF3n desde Internet.";
+        tcHint.textContent = t("network.tailcat_create_hint");
         tcHint.style.color = "var(--text-secondary)";
       }
     }
@@ -18135,17 +20956,16 @@ async function loadNetwork() {
     if (data.tls) {
       if (tlsDot) tlsDot.className = "net-status-row-indicator ok";
       if (tlsInline) {
-        tlsInline.textContent = "Activo";
+        tlsInline.textContent = t("network.active");
         tlsInline.style.color = "var(--accent)";
       }
     } else {
       if (tlsDot) tlsDot.className = "net-status-row-indicator";
       if (tlsInline) {
-        tlsInline.textContent = "Inactivo";
+        tlsInline.textContent = t("network.inactive");
         tlsInline.style.color = "var(--text-secondary)";
       }
     }
-    renderRelay(data.relay);
     paintSecurityWarnings(data);
   } catch (e) {
     console.error("Network error:", e);
@@ -18170,7 +20990,7 @@ async function loadUnifiedStatus() {
       const text = document.getElementById("topbar-net-status-text");
       if (dot) dot.style.background = "var(--error)";
       if (text) {
-        text.textContent = "Error de red";
+        text.textContent = t("network.error");
         text.style.color = "var(--error)";
       }
     }
@@ -18188,11 +21008,11 @@ function showNetworkStatusModal() {
   const fallbacksEl = document.getElementById("net-modal-fallbacks");
   const detailsEl = document.getElementById("net-modal-details");
   if (modeEl) {
-    modeEl.textContent = escapeHtml(active_route.label || "Desconocido");
-    if (active_route.reason) modeEl.title = escapeHtml(active_route.reason);
+    modeEl.textContent = active_route.label || t("network.status_unknown");
+    if (active_route.reason) modeEl.title = String(active_route.reason);
   }
   if (healthyEl) {
-    healthyEl.textContent = data.healthy ? "Saludable" : "Con problemas";
+    healthyEl.textContent = data.healthy ? t("network.healthy") : t("network.unhealthy");
     healthyEl.style.color = data.healthy ? "var(--success)" : "var(--error)";
   }
   if (lastCheckEl) {
@@ -18209,28 +21029,28 @@ function showNetworkStatusModal() {
 }
 async function refreshNetworkStatus() {
   await loadUnifiedStatus();
-  showToast("Estado actualizado", "info");
+  showToast(t("network.status_updated"), "info");
 }
 async function forceNetworkReconnect() {
   try {
     await networkAction("stop");
-    showToast("T\xFAnel desconectado: ahora se usa la ruta LAN. Para volver a Internet, inicia el t\xFAnel desde Conexi\xF3n.", "info");
+    showToast(t("network.tunnel_disconnected_lan_fallback"), "info");
     await loadUnifiedStatus();
   } catch (e) {
-    showToast("Error al desconectar el t\xFAnel", "error");
+    showToast(t("network.tunnel_disconnect_error"), "error");
   }
 }
 async function loadTLSStatus() {
   try {
     let setTLS = function(ok) {
       if (badge) {
-        badge.textContent = ok ? "TLS: \u2705" : "TLS: \u274C";
+        badge.textContent = ok ? `TLS: ${t("network.active")}` : `TLS: ${t("network.inactive")}`;
         badge.style.background = ok ? "rgba(76,175,80,0.2)" : "rgba(244,67,54,0.2)";
         badge.style.color = ok ? "#4caf50" : "#f44336";
         badge.style.border = ok ? "1px solid #4caf50" : "1px solid #f44336";
       }
       if (badgeInline) {
-        badgeInline.textContent = ok ? "Activo" : "Inactivo";
+        badgeInline.textContent = ok ? t("network.active") : t("network.inactive");
         badgeInline.style.color = ok ? "var(--success, #4caf50)" : "var(--danger, #f44336)";
       }
       if (ok) {
@@ -18260,22 +21080,22 @@ async function loadTLSStatus() {
   }
 }
 async function regenerateTLSCert() {
-  if (!await ConfirmationModal.show("\xBFRegenerar certificado TLS autofirmado? Esto invalidar\xE1 el certificado actual.")) return;
+  if (!await ConfirmationModal.show(t("network.regenerate_tls_confirm"))) return;
   const btn = document.getElementById("btn-tls-regenerate");
   const orig = btn.textContent;
-  btn.textContent = "Regenerando...";
+  btn.textContent = t("network.regenerating");
   btn.disabled = true;
   try {
     const resp = await apiRaw("/api/network/tls/regenerate", { method: "POST" });
     if (resp.ok) {
-      showToast("Certificado TLS regenerado", "success");
+      showToast(t("network.tls_regenerated"), "success");
       loadTLSStatus();
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || "desconocido"), "error");
+      showToast(t("network.error_prefix", { message: translateError(err.error || t("network.unknown_error")) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: e.message }), "error");
   } finally {
     btn.textContent = orig;
     btn.disabled = false;
@@ -18286,10 +21106,10 @@ async function downloadCACert() {
     const resp = await apiRaw("/api/cert/ca");
     if (!resp.ok) {
       if (resp.status === 404) {
-        showToast("CA no disponible (TLS deshabilitado)", "info");
+        showToast(t("network.ca_unavailable_tls_disabled"), "info");
         return;
       }
-      throw new Error("No se pudo descargar CA");
+      throw new Error(t("network.ca_download_failed"));
     }
     const blob = await resp.blob();
     const url = URL.createObjectURL(blob);
@@ -18298,30 +21118,30 @@ async function downloadCACert() {
     a.download = "ca.pem";
     a.click();
     URL.revokeObjectURL(url);
-    showToast("CA descargado como ca.pem", "success");
+    showToast(t("network.ca_downloaded"), "success");
   } catch (e) {
-    showToast("Error descargando CA: " + e.message, "error");
+    showToast(t("network.ca_download_error", { message: e.message }), "error");
   }
 }
 async function saveCustomTLSCerts(btnEl) {
   const cert = document.getElementById("tls-cert-input").value.trim();
   const key = document.getElementById("tls-key-input").value.trim();
   if (!cert || !key) {
-    showToast("Certificado y clave son requeridos", "warning");
+    showToast(t("network.cert_key_required"), "warning");
     return;
   }
   if (!cert.includes("-----BEGIN CERTIFICATE-----")) {
-    showToast("El certificado debe comenzar con -----BEGIN CERTIFICATE-----", "warning");
+    showToast(t("network.cert_pem_format_error"), "warning");
     return;
   }
   if (!key.includes("-----BEGIN PRIVATE KEY-----") && !key.includes("-----BEGIN RSA PRIVATE KEY-----")) {
-    showToast("La clave privada debe comenzar con -----BEGIN PRIVATE KEY----- o -----BEGIN RSA PRIVATE KEY-----", "warning");
+    showToast(t("network.key_pem_format_error"), "warning");
     return;
   }
   const btn = btnEl || null;
   const orig = btn ? btn.textContent : "";
   if (btn) {
-    btn.textContent = "Guardando...";
+    btn.textContent = t("network.saving");
     btn.disabled = true;
   }
   try {
@@ -18330,13 +21150,13 @@ async function saveCustomTLSCerts(btnEl) {
       body: JSON.stringify({ cert_pem: cert, key_pem: key })
     });
     if (resp.ok) {
-      showToast("Certificados personalizados guardados. Reinicia el servidor para aplicar.", "success");
+      showToast(t("network.custom_certs_saved_restart"), "success");
     } else {
       const err = await resp.json().catch(() => ({}));
-      showToast("Error: " + (err.error || "No se pudo guardar"), "error");
+      showToast(t("network.error_prefix", { message: translateError(err.error || t("network.could_not_save")) }), "error");
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: e.message }), "error");
   } finally {
     if (btn) {
       btn.textContent = orig;
@@ -18354,88 +21174,80 @@ async function loadFirewallDiagnostics() {
     const elevEl = document.getElementById("diag-elevated");
     const discEl = document.getElementById("diag-discovery");
     const hintEl = document.getElementById("firewall-hint");
-    if (rulesEl) rulesEl.textContent = d.rules_exist ? "Reglas OK" : "Sin reglas";
+    if (rulesEl) rulesEl.textContent = d.rules_exist ? t("network.rules_ok") : t("network.rules_missing");
     if (profileEl) {
-      if (d.network_profile === "private") profileEl.textContent = "Privada (OK)";
-      else if (d.network_profile === "public") profileEl.textContent = "P\xFAblica (puede bloquear)";
-      else if (d.network_profile === "domain") profileEl.textContent = "Dominio";
-      else profileEl.textContent = d.network_profile || "Desconocido";
+      if (d.network_profile === "private") profileEl.textContent = t("network.profile_private_ok");
+      else if (d.network_profile === "public") profileEl.textContent = t("network.profile_public_warning");
+      else if (d.network_profile === "domain") profileEl.textContent = t("network.profile_domain");
+      else profileEl.textContent = d.network_profile || t("network.unknown");
       profileEl.style.color = d.network_profile === "private" ? "var(--success, #4caf50)" : "var(--warning, #ff9800)";
     }
     if (elevEl) {
-      elevEl.textContent = d.is_elevated ? "Admin (OK)" : "No admin";
+      elevEl.textContent = d.is_elevated ? t("network.admin_ok") : t("network.not_admin");
       elevEl.style.color = d.is_elevated ? "var(--success, #4caf50)" : "var(--danger, #ef5350)";
     }
-    if (discEl) discEl.textContent = "Activo (multi cast + broadcast + HTTP)";
+    if (discEl) discEl.textContent = t("network.discovery_active");
     if (hintEl) {
+      hintEl.replaceChildren();
       if (!d.rules_exist && d.is_elevated) {
-        hintEl.innerHTML = 'Pulsa "Agregar Regla Firewall" para permitir conexiones entrantes.';
+        hintEl.textContent = t("network.firewall_hint_add_rule");
       } else if (!d.rules_exist && !d.is_elevated) {
-        hintEl.innerHTML = 'No tienes permisos de admin. Opciones:<br>1. Cierra el programa, haz clic derecho &gt; "Ejecutar como administrador" y pulsa el bot\xF3n.<br>2. O manualmente en cmd como admin: <code>netsh advfirewall firewall add rule name=EspejoSync dir=in action=allow protocol=tcp localport=' + d.port + ' program="' + (d.exe_path || "C:\\ruta\\espejosync.exe") + '"</code>';
+        hintEl.append(document.createTextNode(t("network.firewall_hint_no_admin_intro")));
+        hintEl.append(document.createElement("br"));
+        hintEl.append(document.createTextNode(t("network.firewall_hint_no_admin_option1")));
+        hintEl.append(document.createElement("br"));
+        hintEl.append(document.createTextNode(t("network.firewall_hint_no_admin_option2")));
+        const code = document.createElement("code");
+        code.textContent = `netsh advfirewall firewall add rule name=EspejoSync dir=in action=allow protocol=tcp localport=${d.port} program="${d.exe_path || "C:\\ruta\\espejosync.exe"}"`;
+        hintEl.append(code);
       } else if (d.rules_exist) {
-        hintEl.innerHTML = 'Firewall configurado correctamente. Si el colaborador no conecta, revisa que ambos est\xE9n en la misma red y que la red sea "Privada".';
+        hintEl.textContent = t("network.firewall_hint_configured");
       }
     }
   } catch (e) {
     console.error("Firewall diag error:", e);
   }
 }
-var READINESS_CHECK_LABELS = {
-  tls_active: "TLS activo",
-  ca_installed: "Certificado CA instalado",
-  firewall_rules_exist: "Reglas de firewall",
-  invite_url_ok: "Enlace de invitaci\xF3n",
-  lan_ip: "IP local visible",
-  domain_configured: "Dominio propio configurado",
-  domain_expiring: "Dominio por renovar (< 120 d\xEDas)",
-  domain_expired: "Dominio expirado",
-  frp_port_ok: "Puerto 7000 accesible",
-  frp_port_fail: "Puerto 7000 no accesible",
-  // 18-03 (D-18-11): Cloudflare credential chip labels — fed by the
-  // cf_credentials_valid payload built in 18-02 (validateCredentialsJSON).
-  cf_credentials_ok: "Credenciales v\xE1lidas",
-  cf_credentials_missing: "Falta credentials.json"
-};
+function readinessCheckLabels() {
+  return {
+    tls_active: t("network.readiness.tls_active"),
+    ca_installed: t("network.readiness.ca_installed"),
+    firewall_rules_exist: t("network.readiness.firewall_rules_exist"),
+    invite_url_ok: t("network.readiness.invite_url_ok"),
+    lan_ip: t("network.readiness.lan_ip")
+  };
+}
 function computeReadinessSummary(d) {
   const checks = {
     tls_active: !!d.tls_active,
     ca_installed: !!(d.ca_installed || d.ca_status === "skipped"),
     firewall_rules_exist: !!(d.firewall_rules_exist || !d.is_elevated),
     invite_url_ok: !!d.invite_url_ok,
-    lan_ip: !!d.lan_ip,
-    // 16-05 (OQ-13): informational expiry checks (never block ready)
-    domain_expiring: !!d.tunnel_hostname_expiring,
-    domain_expired: !!d.tunnel_hostname_expired
+    lan_ip: !!d.lan_ip
   };
-  let domainConfigured = !d.tunnel_hostname_expired && (!!(d.tunnel_hostname && d.tunnel_hostname.length > 0) || !!(d.tunnel_active && d.tunnel_url && d.tunnel_hostname && d.tunnel_url.includes(d.tunnel_hostname)));
-  if (d.tunnel_provider === "frp" && d.require_frp_port_check && d.frp_port_accessible === false) {
-    domainConfigured = false;
-  }
-  checks.domain_configured = domainConfigured;
-  checks.frp_port = d.tunnel_provider !== "frp" || d.frp_port_accessible !== false;
-  checks.cf_credentials = d.tunnel_provider !== "cloudflared" || d.cf_credentials_valid === true;
   const blocked = [];
   if (!(!d.tls_active || d.ca_installed || d.ca_status === "skipped")) blocked.push("ca_installed");
   if (!(d.firewall_rules_exist || !d.is_elevated)) blocked.push("firewall_rules_exist");
   if (!d.invite_url_ok) blocked.push("invite_url_ok");
   if (!d.lan_ip) blocked.push("lan_ip");
+  const labels = readinessCheckLabels();
   return {
     ready: !!d.ready,
     checks,
     blocked,
-    missing: blocked.map((key) => READINESS_CHECK_LABELS[key] || key)
+    missing: blocked.map((key) => labels[key] || key)
   };
 }
 function readinessCaLabel(status) {
   switch (status) {
     case "installed":
-      return "instalado";
+      return t("network.ca_status.installed");
     case "skipped":
-      return "no aplica";
+      return t("network.ca_status.skipped");
     case "failed":
-      return "fall\xF3 \u2014 reintentar";
+      return t("network.ca_status.failed");
     case "installing":
-      return "instalando\u2026";
+      return t("network.ca_status.installing");
     default:
       return "";
   }
@@ -18446,7 +21258,7 @@ async function loadReadiness(force = false) {
     const resp = await apiRaw(url);
     if (!resp.ok) {
       const summary2 = document.getElementById("readiness-summary");
-      if (summary2) summary2.textContent = "No se pudo comprobar el estado";
+      if (summary2) summary2.textContent = t("network.readiness_check_failed");
       return;
     }
     const d = await resp.json();
@@ -18454,10 +21266,10 @@ async function loadReadiness(force = false) {
     const summary = document.getElementById("readiness-summary");
     if (title) {
       if (d.ready) {
-        title.textContent = "Listo para colaborar";
+        title.textContent = t("network.readiness_ready_title");
         title.style.color = "var(--success, #4caf50)";
       } else {
-        title.textContent = "Faltan pasos";
+        title.textContent = t("network.readiness_missing_title");
         title.style.color = "var(--error, #ef4444)";
       }
     }
@@ -18472,11 +21284,11 @@ async function loadReadiness(force = false) {
     if (caDetail) caDetail.textContent = readinessCaLabel(d.ca_status);
     if (summary) {
       if (d.ready) {
-        summary.textContent = "El nodo puede recibir colaboraciones.";
+        summary.textContent = t("network.readiness_ready_summary");
       } else if (missing.length > 0) {
-        summary.textContent = "Falta: " + missing.join(", ") + ".";
+        summary.textContent = t("network.readiness_missing_prefix") + missing.join(", ") + ".";
       } else {
-        summary.textContent = "Reinicia EspejoSync para aplicar el cambio de HTTPS.";
+        summary.textContent = t("network.readiness_restart_https");
       }
     }
     const toggleRow = document.getElementById("tls-toggle-row");
@@ -18495,7 +21307,7 @@ async function loadReadiness(force = false) {
       const showHint = !d.firewall_rules_exist && !d.is_elevated;
       adminHint.hidden = !showHint;
       if (showHint) {
-        adminHint.textContent = 'Las reglas de firewall no se aplicaron autom\xE1ticamente: ejecuta la app como administrador o usa "Agregar Regla Firewall".';
+        adminHint.textContent = t("network.readiness_admin_hint");
       } else {
         adminHint.textContent = "";
       }
@@ -18503,9 +21315,9 @@ async function loadReadiness(force = false) {
     const fwAttempt = document.getElementById("readiness-fw-attempt");
     if (fwAttempt) {
       const fwText = {
-        ok: "Firewall configurado autom\xE1ticamente.",
-        needs_admin: "El setup autom\xE1tico de firewall requiere permisos de administrador.",
-        error: "El intento autom\xE1tico de configurar el firewall fall\xF3. Agrega la regla manualmente."
+        ok: t("network.firewall_setup_ok"),
+        needs_admin: t("network.firewall_setup_needs_admin"),
+        error: t("network.firewall_setup_error")
       }[d.firewall_setup_result];
       const showFw = d.firewall_setup_result === "ok" || d.firewall_setup_result === "needs_admin" || d.firewall_setup_result === "error";
       fwAttempt.hidden = !showFw;
@@ -18532,57 +21344,41 @@ async function networkAction(action, config = null) {
       await loadNetwork();
       if (action === "tls_enable" || action === "tls_disable") {
         if (data.restart_required) {
-          showToast(data.message || (action === "tls_enable" ? "HTTPS se activar\xE1 al reiniciar EspejoSync." : "HTTPS se desactivar\xE1 al reiniciar EspejoSync."), "info");
+          showToast(data.message ? translateError(data.message) : t(action === "tls_enable" ? "network.https_enable_restart" : "network.https_disable_restart"), "info");
         } else {
-          showToast(data.message || "Configuraci\xF3n HTTPS actualizada.", "success");
+          showToast(data.message ? translateError(data.message) : t("network.https_config_updated"), "success");
         }
         loadReadiness();
       } else if (action === "lan") {
         if (data.external_url) {
-          showToast(`Modo LAN (por defecto). Tu URL para compartir:
-${data.external_url}`, "info");
+          showToast(t("network.lan_mode_share_url", { url: data.external_url }), "info");
         }
       } else if (action === "firewall") {
         if (data.needs_admin) {
-          const hint = data.hint || "Ejecuta como administrador y vuelve a intentarlo.";
-          showToast("No se pudieron agregar las reglas de firewall:\n\n" + hint, "warning");
+          const hint = data.hint ? translateError(data.hint) : t("network.firewall_needs_admin_hint");
+          showToast(t("network.firewall_rules_add_failed", { hint }), "warning");
         } else {
-          showToast(data.message || `Regla de firewall agregada en el puerto ${data.port}.
-El colaborador ya deber\xEDa poder conectarse.`, "success");
+          showToast(data.message ? translateError(data.message) : t("network.firewall_rule_added", { port: data.port }), "success");
         }
         loadFirewallDiagnostics();
       } else if (action === "stop") {
-        showToast("Tunnel detenido. Has vuelto a modo LAN.", "info");
-      } else if (action === "internet" && data.tunnel_url === "Waiting for tunnel URL...") {
-        showToast("Tunnel iniciado. Esperando la URL (puede tardar unos segundos)... vuelve a la pestana Red en unos instantes.", "info");
-      } else if (action === "internet" && data.tunnel_kind === "named" && data.tunnel_url) {
-        showToast(`T\xFAnel nombrado iniciado: ${data.tunnel_url}`, "success");
-      } else if (action === "frp" && data.tunnel_url === "Waiting for tunnel URL...") {
-        showToast("FRP tunnel iniciado. Esperando la URL del servidor...", "info");
-      } else if (action === "named_tunnel") {
-        showToast(data.message || "T\xFAnel nombrado guardado. Ya puedes pulsar Exponer servidor.", "success");
-      } else if (action === "clear_named_tunnel") {
-        showToast("Volviste al t\xFAnel quick (URL aleatoria trycloudflare.com)", "info");
-      } else if (action === "relay") {
-        showToast("Relay iniciado. Comparte token y dominio base con tus colaboradores.", "success");
-      } else if (action === "relay_stop") {
-        showToast("Relay detenido.", "info");
+        showToast(t("network.tunnel_stopped_lan"), "info");
       } else if (action === "set_lan_invite_host") {
-        showToast(data.message || "Host de invitaci\xF3n actualizado.", data.lan_invite_host ? "success" : "info");
+        showToast(data.message ? translateError(data.message) : t("network.invite_host_updated"), data.lan_invite_host ? "success" : "info");
       } else if (action === "tailcat") {
-        showToast("T\xFAnel Tailcat iniciado. La direcci\xF3n se incluye en las nuevas invitaciones.", "success");
+        showToast(t("network.tailcat_started"), "success");
       } else if (action === "tailcat_stop") {
-        showToast("T\xFAnel Tailcat detenido (la direcci\xF3n sigue siendo la misma para los colaboradores).", "info");
+        showToast(t("network.tailcat_stopped"), "info");
       }
       return true;
     } else {
-      let errMsg = "Error de red";
+      let errMsg = t("network.error");
       let hint = "";
       try {
         const err = await response.json();
-        errMsg = err.error || errMsg;
+        errMsg = err.error ? translateError(err.error) : errMsg;
         if (err.output) errMsg += "\n\n" + err.output;
-        if (err.hint) hint = err.hint;
+        if (err.hint) hint = err.hint ? translateError(err.hint) : "";
       } catch (_) {
       }
       let alertMsg = errMsg;
@@ -18591,7 +21387,7 @@ El colaborador ya deber\xEDa poder conectarse.`, "success");
       return false;
     }
   } catch (e) {
-    showToast("Error de conexi\xF3n: " + e.message, "error");
+    showToast(t("error.connection_detail", { message: e.message }), "error");
     return false;
   }
 }
@@ -18601,16 +21397,16 @@ async function saveLanInviteHost() {
 }
 async function toggleTailcat() {
   const btn = document.getElementById("btn-toggle-tailcat");
-  const stopping = btn && btn.textContent.trim() === "Detener";
+  const stopping = !!(btn && btn.classList.contains("btn-danger"));
   return await networkAction(stopping ? "tailcat_stop" : "tailcat");
 }
 function copyTailcatAddr() {
   const input = document.getElementById("net-tailcat-addr");
   if (!input || !input.value) {
-    showToast("Sin direcci\xF3n tailcat", "warning");
+    showToast(t("network.no_tailcat_address"), "warning");
     return;
   }
-  copyToClipboard(input.value).then(() => showToast("Direcci\xF3n tailcat copiada", "success")).catch(() => showToast("No se pudo copiar la direcci\xF3n tailcat", "error"));
+  copyToClipboard(input.value).then(() => showToast(t("network.tailcat_address_copied"), "success")).catch(() => showToast(t("network.tailcat_address_copy_error"), "error"));
 }
 function startReadinessPolling() {
   if (readinessPollInterval) clearInterval(readinessPollInterval);
@@ -18672,8 +21468,8 @@ function initNetworkActions() {
 
 // web/static/features/users/users-actions.js
 function actionEl6(ev) {
-  const t = ev && ev.target;
-  return t && t.closest ? t.closest("[data-action]") : null;
+  const t8 = ev && ev.target;
+  return t8 && t8.closest ? t8.closest("[data-action]") : null;
 }
 function intDataset2(el, key) {
   const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
@@ -18789,11 +21585,11 @@ pendingSharesStore.subscribe((p) => renderPendingSharesInConexiones(p));
 pendingSharesStore.subscribe((p) => renderPendingProjectShares(p));
 window.addEventListener("error", (e) => {
   console.error("Uncaught error:", e.error || e.message);
-  showToast("Error JS: " + (e.error && e.error.message || e.message), "error");
+  showToast(t("app.js_error", { message: e.error && e.error.message || e.message || "" }), "error");
 });
 window.addEventListener("unhandledrejection", (e) => {
   console.error("Unhandled rejection:", e.reason);
-  showToast("Error JS: " + (e.reason && e.reason.message || String(e.reason)), "error");
+  showToast(t("app.js_error", { message: e.reason && e.reason.message || String(e.reason) || "" }), "error");
 });
 document.addEventListener("DOMContentLoaded", async () => {
   const tabBar = document.getElementById("tab-bar");
@@ -18830,7 +21626,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   if (!checkAuth()) return;
   setupDropdowns();
   setupFileExplorer();
+  await initI18n();
+  applyI18n(document);
   await loadViews();
+  applyI18n(document);
   bindActions(document.getElementById("main-content"));
   await seedTransferPollingFromRemoteProjects();
   mountAppExtensionRulesSetting();
