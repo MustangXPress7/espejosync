@@ -550,7 +550,7 @@ function createChangeRowHtml(change, isOwner) {
 	const statusClass = getRowStatusClass(change.status);
 	const typeIcon = getTypeIcon(change.type);
 	const conflictBadge = change.conflict ? '<span class="change-conflict-badge">⚠ Conflicto</span>' : '';
-	const crownBadge = change.type === 'transfer_ownership' ? '<span class="change-corona-badge">👑 Corona</span>' : '';
+	const crownBadge = change.type === 'transfer_ownership' ? `<span class="change-corona-badge">👑 ${escapeHtml(t('changes.filter_crown'))}</span>` : '';
 	const sizeStr = formatFileSize(change.size);
 	const rowClass = change.conflict ? 'conflict' : (change.type === 'transfer_ownership' ? 'corona' : '');
 	
@@ -563,7 +563,7 @@ function createChangeRowHtml(change, isOwner) {
 		return `<button class="action-btn ${variant} sm" data-action="${action}" data-change-key="${changeKey(change)}">${label}</button>`;
 	}).join(' ');
 
-	let ownerCol = `<td class="col-owner">${change.owner_display_name || 'Propietario'}</td>`;
+	let ownerCol = `<td class="col-owner">${escapeHtml(change.owner_display_name || t('changes.role_owner'))}</td>`;
 	let youCol = `<td class="col-you">Tú</td>`;
 	if (isOwner) {
 		ownerCol = `<td class="col-owner">${change.owner_display_name || 'Tú'}</td>`;
@@ -619,23 +619,23 @@ function createCrownRowHtml(collaborators) {
 				<div class="change-info">
 					<span class="change-icon">👑</span>
 					<div class="change-details">
-						<div class="change-path">Transferir propiedad del proyecto</div>
+						<div class="change-path">${escapeHtml(t('changes.transfer_ownership_row_title'))}</div>
 						<div class="change-meta">
 							<span class="change-corona-badge">👑 Corona</span>
 						</div>
 					</div>
 				</div>
 			</td>
-			<td class="col-owner">Tú (Propietario actual)</td>
+			<td class="col-owner">${escapeHtml(t('changes.role_you_owner'))}</td>
 			<td class="col-you">
-				<select class="crown-target-select" aria-label="Seleccionar nuevo propietario">
-					<option value="">-- Seleccionar colaborador --</option>
+				<select class="crown-target-select" aria-label="${escapeHtml(t('changes.select_new_owner'))}">
+					<option value="">${escapeHtml(t('changes.choose_collaborator'))}</option>
 					${optionsHtml}
 				</select>
 			</td>
-			<td><span class="owner-action offered">Ofrecida</span></td>
+			<td><span class="owner-action offered">${escapeHtml(t('changes.offered'))}</span></td>
 			<td class="action-cell">
-				<button class="action-btn primary sm crown-transfer-btn" data-action="transfer_ownership" disabled>Entregar corona</button>
+				<button class="action-btn primary sm crown-transfer-btn" data-action="transfer_ownership" disabled>${escapeHtml(t('changes.transfer_btn'))}</button>
 			</td>
 		</tr>
 	`;
@@ -666,12 +666,12 @@ export function render() {
 	}
 	
 	if (err) {
-		container.innerHTML = `<div class="${UI_PREFIX}error"><h3>Error</h3><p>${escapeHtml(err)}</p></div>`;
+		container.innerHTML = `<div class="${UI_PREFIX}error"><h3>${escapeHtml(t('common.error'))}</h3><p>${escapeHtml(err)}</p></div>`;
 		return;
 	}
 	
 	if (!m) {
-		container.innerHTML = `<div class="${UI_PREFIX}empty"><div class="${UI_PREFIX}empty-icon">⚖️</div><h3>Sin cambios</h3><p>No hay cambios pendientes en este proyecto</p></div>`;
+		container.innerHTML = `<div class="${UI_PREFIX}empty"><div class="${UI_PREFIX}empty-icon">??</div><h3>${escapeHtml(t('changes.no_changes'))}</h3><p>${escapeHtml(t('changes.no_pending_project'))}</p></div>`;
 		return;
 	}
 	
@@ -680,19 +680,19 @@ export function render() {
 	const filterTabs = `
 		<div class="${UI_PREFIX}filters" role="tablist">
 			<button class="filter-btn ${activeFilter() === 'all' ? 'active' : ''}" data-filter="all" role="tab">
-				Todos <span class="count">${panelChanges().length}</span>
+				${escapeHtml(t('changes.filter_all'))} <span class="count">${panelChanges().length}</span>
 			</button>
 			<button class="filter-btn ${activeFilter() === 'conflicts' ? 'active' : ''}" data-filter="conflicts" role="tab">
-				Conflictos <span class="count">${getConflictCount()()}</span>
+				${escapeHtml(t('changes.filter_conflicts'))} <span class="count">${getConflictCount()()}</span>
 			</button>
 			<button class="filter-btn ${activeFilter() === 'pending' ? 'active' : ''}" data-filter="pending" role="tab">
-				Pendientes <span class="count">${getPendingCount()()}</span>
+				${escapeHtml(t('changes.filter_pending'))} <span class="count">${getPendingCount()()}</span>
 			</button>
 			<button class="filter-btn ${activeFilter() === 'history' ? 'active' : ''}" data-filter="history" role="tab">
-				Historial
+				${escapeHtml(t('changes.filter_history'))}
 			</button>
 			<button class="filter-btn ${activeFilter() === 'corona' ? 'active' : ''}" data-filter="corona" role="tab">
-				Corona <span class="count">${getCoronaCount()()}</span>
+				${escapeHtml(t('changes.filter_crown'))} <span class="count">${getCoronaCount()()}</span>
 			</button>
 		</div>
 	`;
@@ -709,11 +709,11 @@ export function render() {
 	const bulkActions = (selectedKeys.size > 0 && (applyAllAction || rejectAllAction))
 		? `
 		<div class="${UI_PREFIX}bulk-actions" style="display: flex;">
-			<span class="bulk-count">${selectedKeys.size} seleccionados</span>
-			<button class="action-btn secondary sm" data-bulk-action="select-all">Seleccionar todo</button>
+			<span class="bulk-count">${escapeHtml(t('changes.selected_count', { count: selectedKeys.size }))}</span>
+			<button class="action-btn secondary sm" data-bulk-action="select-all">${escapeHtml(t('changes.select_all'))}</button>
 			${applyAllAction ? `<button class="action-btn primary sm" data-bulk-action="apply-all">${bulkActionLabel(applyAllAction)}</button>` : ''}
 			${rejectAllAction ? `<button class="action-btn secondary sm" data-bulk-action="x-to-all">${bulkActionLabel(rejectAllAction)}</button>` : ''}
-			<button class="action-btn secondary sm" data-bulk-action="clear">Limpiar</button>
+			<button class="action-btn secondary sm" data-bulk-action="clear">${escapeHtml(t('changes.clear_selection'))}</button>
 		</div>`
 		: '';
 	
@@ -732,16 +732,16 @@ export function render() {
 				<thead>
 					<tr>
 						<th><input type="checkbox" id="select-all-changes"></th>
-						<th>Archivo</th>
-						<th class="col-owner">Propietario</th>
-						<th class="col-you">Tú</th>
-						<th>Estado</th>
-						<th>Acciones</th>
+						<th>${escapeHtml(t('changes.col_file'))}</th>
+						<th class="col-owner">${escapeHtml(t('changes.role_owner'))}</th>
+						<th class="col-you">${escapeHtml(t('changes.col_you'))}</th>
+						<th>${escapeHtml(t('changes.col_state'))}</th>
+						<th>${escapeHtml(t('changes.col_actions'))}</th>
 					</tr>
 				</thead>
 				<tbody>
 					${crownRowHtml}
-					${tableRows || `<tr><td colspan="6" class="${UI_PREFIX}empty" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--space-12);"><div class="${UI_PREFIX}empty-icon">📄</div><h3>Sin cambios</h3><p>No hay cambios para este filtro</p></td></tr>`}
+					${tableRows || `<tr><td colspan="6" class="${UI_PREFIX}empty" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--space-12);"><div class="${UI_PREFIX}empty-icon">??</div><h3>${escapeHtml(t('changes.no_changes'))}</h3><p>${escapeHtml(t('changes.no_filter_match'))}</p></td></tr>`}
 				</tbody>
 			</table>
 		</div>
@@ -1271,7 +1271,7 @@ export async function executeAction(change, action) {
 		// ack, so no endpoint that omits `status` can invent one (INV-12).
 		const hasCanonicalState = Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, returnedState);
 		const stateText = hasCanonicalState ? statusLabel({ status: returnedState }) : '';
-		emitToast('success', stateText ? `Cambio registrado: ${stateText}` : 'Cambio registrado por el custodio');
+		emitToast('success', stateText ? t('changes.decision_registered', { state: stateText }) : t('changes.decision_registered_custodian'));
 		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		// F-UAT-20 (owner UAT 2026-10-13): a resolved action only repainted
 		// the matrix — dashboard pills, remote cards and the explorer kept
@@ -1335,7 +1335,7 @@ async function executeCrownTransfer(targetUserId, targetDisplayName) {
 		}
 		
 		await api.post('/projects/transfer-ownership', { project_id: currentProjectId, new_owner_local_id: targetLocalId });
-		emitToast('success', `Corona transferida a ${targetDisplayName}`);
+		emitToast('success', t('changes.crown_transferred', { name: targetDisplayName }));
 		// The subscribed handler is the single reload path after a crown
 		// transfer (D9). Publish the event here so the table never keeps the
 		// previous owner's rows while an argument-less reload early-returns.

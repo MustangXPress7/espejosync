@@ -105,7 +105,7 @@ export function dispatchOpenChanges(projectId, explicitRole, globalProjectId) {
 export function dispatchCrownTransfer(projectId) {
     if (!currentProject || currentProject.id !== projectId) return;
     if (!currentUser || currentProject.owner_id !== currentUser.id) {
-        showToast('Solo el propietario puede transferir la corona', 'warning');
+        showToast(t('projects.only_owner_transfer_crown'), 'warning');
         return;
     }
     dispatchOpenChanges(projectId, 'owner');
@@ -291,7 +291,7 @@ export async function loadProjectTabData(tabId) {
                 folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : '';
                 storageEl.innerHTML = folderName
                     ? `<span>${escapeHtml(folderName)}</span>`
-                    : `<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span>`;
+                    : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t('projects.no_location_assigned'))}</span>`;
                 storageEl.classList.remove('u-js-hidden'); storageEl.style.display = '';
             }
 
@@ -316,7 +316,7 @@ export async function loadProjectTabData(tabId) {
             if (storageEl && authorityLoaded) {
                 storageEl.innerHTML = folderName
                     ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}`
-                    : `<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span> ${changeBtn}`;
+                    : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t('projects.no_location_assigned'))}</span> ${changeBtn}`;
             }
 
             filesLoadDir();
@@ -338,7 +338,7 @@ export async function loadProjectTabData(tabId) {
                 try { updateProjectServerToggle(tabId, project.id); } catch (e) {}
             }
             loadProjectExtensionRules(tabId);
-        } catch (e) { showToast('Error al cargar proyecto', 'error'); }
+        } catch (e) { showToast(t('projects.load_error'), 'error'); }
     }
 }
 
@@ -356,12 +356,12 @@ export async function loadRemoteProjectTabData(tabId) {
         const list = await response.json();
         const rp = (list || []).find(r => r.id === remoteId);
         if (!rp) {
-            showToast('Proyecto remoto no encontrado', 'error');
+            showToast(t('projects.remote_not_found'), 'error');
             return;
         }
         state.remoteProject = rp;
         renderRemoteProjectTab(tabId, rp);
-    } catch (e) { showToast('Error al cargar proyecto remoto', 'error'); }
+    } catch (e) { showToast(t('projects.remote_load_error'), 'error'); }
 }
 
 export async function openRemoteChangesModal(remoteId) {
@@ -376,7 +376,7 @@ export async function openRemoteChangesModal(remoteId) {
             if (rp && typeof tabStates !== 'undefined' && tabStates[tabId]) tabStates[tabId].remoteProject = rp;
         }
         if (!rp) {
-            showToast('Proyecto remoto no encontrado', 'error');
+            showToast(t('projects.remote_not_found'), 'error');
             return;
         }
         // The owner's own-register row ("sent to server") is the OWNER's
@@ -387,7 +387,7 @@ export async function openRemoteChangesModal(remoteId) {
         // route dead-ends on the folderless own-register row.
         dispatchOpenChanges(rp.project_id, isOwnRegisterRemoteProject(rp) ? 'owner' : 'collaborator', rp.global_project_id || undefined);
     } catch (e) {
-        showToast('Error al abrir la revisión', 'error');
+        showToast(t('projects.open_review_error'), 'error');
     }
 }
 
@@ -404,7 +404,7 @@ export function markBrowsePath(markId, state, allowMissing) {
         return;
     }
     if (allowMissing) {
-        mark.textContent = 'Todavía no existe: la crearás al mover la carpeta a mano.';
+        mark.textContent = t('projects.not_yet_exists');
         mark.style.color = 'var(--text-secondary)';
         return;
     }
@@ -468,9 +468,9 @@ export async function loadDashboard() {
             const name = currentUser ? (currentUser.display_name || currentUser.username) : '';
             const greetingText = greeting.querySelector('.dash-greeting-text');
             if (greetingText) {
-                greetingText.textContent = name ? `Bienvenido, ${name}` : 'Bienvenido';
+                greetingText.textContent = name ? t('projects.welcome_name', { name }) : t('projects.welcome');
             } else {
-                greeting.textContent = name ? `Bienvenido, ${name}` : 'Bienvenido';
+                greeting.textContent = name ? t('projects.welcome_name', { name }) : t('projects.welcome');
             }
         }
 
@@ -500,7 +500,7 @@ export async function loadDashboard() {
         const projectDetails = captureDashboardDetails(projContainer);
 
         if (projects.length === 0 && remoteJoinedProjects.length === 0) {
-            projContainer.innerHTML = renderEmptyState({ message: 'Sin proyectos todavía', hint: 'Crea un proyecto local o únete a uno remoto con un token de invitación.', action: { variant: 'primary', dataAction: 'projects-new-project', text: 'Nuevo proyecto' } });
+            projContainer.innerHTML = renderEmptyState({ message: t('projects.empty_title'), hint: t('projects.empty_hint'), action: { variant: 'primary', dataAction: 'projects-new-project', text: t('projects.new_project') } });
         } else {
             const ownProjectsHtml = projects.map(p => {
                 const date = new Date(p.created_at).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
@@ -509,16 +509,16 @@ export async function loadDashboard() {
                 // is now selected by ListProjects and scanned into p.LockedUntilSynced.
                 const isLocked = p.locked_until_synced || p.LockedUntilSynced;
                 const lockAria = isLocked ? 'true' : 'false';
-                const lockTitle = isLocked ? 'Desbloquear proyecto' : 'Bloquear proyecto';
+                const lockTitle = isLocked ? t('projects.unlock_title') : t('projects.lock_title');
                 // EXTRA3: el icono de bloqueo lleva la clase que el tema pinta
                 // en lila; el botón de envío pierde su realce mientras bloqueado.
                 const lockClass = isLocked ? 'btn-secondary dash-lock-locked is-locked' : 'btn-outline';
                 // Etiqueta de rol: propio (badge en cada pastilla, D-01)
-                const roleBadge = `<span class="badge badge-info dash-role-badge">propio</span>`;
+                const roleBadge = `<span class="badge badge-info dash-role-badge">${escapeHtml(t('projects.role_own_badge'))}</span>`;
                 // El bloqueo del propietario debe verse en el dashboard, no solo
                 // cambiar el color del candado (los pushes llegan como 423).
                 const lockBadge = isLocked
-                    ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="Los colaboradores no pueden enviar cambios hasta que sincronices">Bloqueado</span></span>`
+                    ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t('projects.locked_collab_tooltip'))}">${escapeHtml(t('projects.locked_badge_text'))}</span></span>`
                     : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
                 // 23.4: "Enviar a servidor" pill — unify with project tab toggle
                 // D-08 metadata strings (e.g. "share_id:99|origen:...") are not real
@@ -533,7 +533,7 @@ export async function loadDashboard() {
                 // alojado siga ofreciendo "En servidor" y su revocación.
                 const serverToggleBtn = hasServerContactsDash
                     ? (isSentToServerDash
-                        ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="Proyecto en servidor: clic para pasarlo a local" aria-label="En servidor">En servidor</button>`
+                        ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t('projects.on_server_title')}" aria-label="${t('projects.on_server')}">${t('projects.on_server')}</button>`
                         : isLocked
                             // EXTRA3/INV-13: bloqueado = botón deshabilitado con motivo visible.
                             ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloquéalo para enviarlo al servidor" aria-label="Envío a servidor bloqueado">☁</button>`
@@ -550,11 +550,11 @@ export async function loadDashboard() {
                             </div>
                             <div class="dash-card-status">
                                 <span class="conn-presence" id="conn-presence-owner-${p.id}"></span>
-                                <span id="conn-progress-owner-${p.id}">Sin actividad</span>
+                                <span id="conn-progress-owner-${p.id}">${escapeHtml(t('projects.no_activity'))}</span>
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="Forzar envío" aria-label="Forzar envío">📤</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t('projects.force_send'))}" aria-label="${escapeHtml(t('projects.force_send'))}">📤</button>
                             ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="Abrir carpeta" aria-label="Abrir carpeta">📁</button>` : ''}
                             <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}">🔒</button>
                             <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? `Revisar ${pendingCount} cambio${pendingCount === 1 ? '' : 's'}` : 'Sin cambios pendientes'}" aria-label="${pendingCount > 0 ? `Cambios pendientes: ${pendingCount}` : 'Sin cambios pendientes'}">
@@ -570,8 +570,8 @@ export async function loadDashboard() {
                 const lockBanner = rp.locked_until_synced
                     ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
                         <span>🔒</span>
-                        <strong>Proyecto bloqueado por el propietario</strong> — debes sincronizar para continuar.
-                        <button class="btn btn-primary btn-sm ml-auto" data-action="projects-remote-pull" data-remote-id="${rp.id}">Sincronizar ahora</button>
+                        <strong>${escapeHtml(t('projects.project_blocked_owner_banner'))}</strong> ? ${escapeHtml(t('projects.must_sync_to_continue'))}
+                        <button class="btn btn-primary btn-sm ml-auto" data-action="projects-remote-pull" data-remote-id="${rp.id}">${escapeHtml(t('projects.sync_now'))}</button>
                       </div>`
                     : '';
                 // 22.6-B3: a card with an empty title was the "mystery project"
@@ -579,15 +579,15 @@ export async function loadDashboard() {
                 // apart from a leftover. Name it by its own id while the owner has
                 // not told us the real name; the next sync fills it in.
                 const rpName = (rp.project_name || '').trim();
-                const rpTitle = rpName || `Proyecto remoto #${rp.project_id}`;
+                const rpTitle = rpName || t('projects.remote_project_fallback', { id: rp.project_id });
                 // Etiqueta de rol: remoto (badge en cada pastilla, D-01)
-                const roleBadge = `<span class="badge badge-secondary dash-role-badge">remoto</span>`;
+                const roleBadge = `<span class="badge badge-secondary dash-role-badge">${escapeHtml(t('projects.role_remote_badge'))}</span>`;
                 // 22.12-11 (task 3): incoming-changes badge on remote cards,
                 // same surface the owner gets for pending_count (payload now
                 // carries incoming_count from ListRemoteProjects).
                 const incomingCount = rp.incoming_count || 0;
                 const canSync = rp.local_path && !rp.revoked_at;
-                const metaParts = [rp.server_url || '', rp.revoked_at ? 'Revocado' : '', rpName ? '' : 'sin nombre'].filter(Boolean);
+                const metaParts = [rp.server_url || '', rp.revoked_at ? t('projects.revoked_label') : '', rpName ? '' : t('projects.no_name_label')].filter(Boolean);
                 return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" data-action="projects-open-remote-folder">
                     ${lockBanner}
                     <div class="dash-card-head">
@@ -602,12 +602,12 @@ export async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="Enviar cambios" aria-label="Enviar cambios">📤</button>` : ''}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="Recibir cambios" aria-label="Recibir cambios">📥</button>` : ''}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="Copias de seguridad" aria-label="Copias de seguridad">💾</button>` : ''}
+                            ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes'))}" aria-label="${escapeHtml(t('projects.send_changes'))}">📤</button>` : ''}
+                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes'))}" aria-label="${escapeHtml(t('projects.receive_changes'))}">📥</button>` : ''}
+                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.backups'))}" aria-label="${escapeHtml(t('projects.backups'))}">💾</button>` : ''}
                             <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="Cambiar ubicación" aria-label="Cambiar ubicación">📁</button>
                             <span class="dash-action-sep" aria-hidden="true"></span>
-                            <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="Quitar proyecto remoto" aria-label="Quitar proyecto remoto">✗</button>
+                            <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.remove_remote_project'))}" aria-label="${escapeHtml(t('projects.remove_remote_project'))}">✗</button>
                             <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? `Revisar ${incomingCount} cambio${incomingCount === 1 ? '' : 's'} entrante${incomingCount === 1 ? '' : 's'}` : 'Sin cambios entrantes'}" aria-label="${incomingCount > 0 ? `Cambios entrantes: ${incomingCount}` : 'Sin cambios entrantes'}">
                                 <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ''}</span>
@@ -659,7 +659,7 @@ export async function loadDashboard() {
         });
         let peersHtml = '';
         if (unmatchedPeers.length === 0 && peers.length === 0) {
-            peersHtml = renderEmptyState({ message: 'No hay otros PCs detectados en la red.', hint: 'Asegúrate de que los otros equipos estén encendidos y en la misma red local.' });
+            peersHtml = renderEmptyState({ message: t('projects.no_peers'), hint: t('projects.no_peers_hint') });
         } else {
             peersHtml = unmatchedPeers.map(p => {
                 const lastSeen = new Date(p.last_seen).toLocaleTimeString('es-ES');
@@ -673,10 +673,10 @@ export async function loadDashboard() {
                 // side is DID-less.
                 const knownContact = (peerContacts || []).find(c => lanPeerFusesIntoContact(p, c)) || null;
                 const peerAction = !peerDid ? '' : knownContact
-                    ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos ✓</span>'
+                    ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t('projects.in_contacts'))}</span>`
                     : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">Añadir contacto</button>`;
                 const peerActionBtn = !peerDid ? '' : knownContact
-                    ? '<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">En contactos ✓</span>'
+                    ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t('projects.in_contacts'))}</span>`
                     : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Añadir este PC a tus contactos">Añadir contacto</button>`;
                 return `<div class="dash-card dash-peer-lean">
                     <div class="dash-card-head">
@@ -716,8 +716,8 @@ export async function loadDashboard() {
                 peersContainer.innerHTML = contactsHtml;
             } else {
                 peersContainer.innerHTML =
-                    groupTitle(true, 'Personas') + contactsHtml +
-                    groupTitle(true, 'En la red') + peersHtml;
+                    groupTitle(true, t('projects.people_group')) + contactsHtml +
+                    groupTitle(true, t('projects.in_network')) + peersHtml;
             }
             restoreDashboardDetails(peersContainer, peerDetails);
             bindConnectionsCards(peersContainer);
@@ -821,9 +821,9 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
         if (lanPeer) {
             const lanHost = ((lanPeer.hostname || lanPeer.ip) || '').replace(/'/g, "\\'");
             const lanSeen = lanPeer.last_seen ? new Date(lanPeer.last_seen).toLocaleTimeString('es-ES') : '';
-            lanHtml = `<div class="contact-lan-row"><span class="label">En la red:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || '')}`
+            lanHtml = `<div class="contact-lan-row"><span class="label">${escapeHtml(t('projects.in_network'))}:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || '')}`
                 + `<span class="text-secondary text-xs"> ${escapeHtml(lanPeer.ip || '')}${lanPeer.port ? ':' + lanPeer.port : ''}${lanSeen ? ' · ' + escapeHtml(lanSeen) : ''}</span>`
-                + ' <span class="text-secondary text-xs">En contactos ✓</span></div>';
+                + ` <span class="text-secondary text-xs">${escapeHtml(t('projects.in_contacts'))}</span></div>`;
         }
         // 22.12-15 (G-22.12-2-7): single unified LAN card action replaces the
         // coexisting Invitar + Compartir proyecto buttons — one affordance,
@@ -842,7 +842,7 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
         // dead "Invitar" button or a misleading "sin verificar" chip.
         const outgoingReq = c.did ? outgoingRequestForDid(pendingSharesStore.state, c.did) : null;
         const inviteStateHtml = outgoingReq
-            ? '<div class="contact-hub-row"><span class="label">Solicitud:</span> enviada — esperando que el contacto la acepte</div>'
+            ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t('projects.request_sent_waiting'))}</span> ${escapeHtml(t('projects.request_sent_waiting_detail'))}</div>`
             : '';
         const activity = formatContactActivity(c.last_seen);
         return `
@@ -859,9 +859,9 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
                     </div>
                     <div class="dash-card-actions">
                         ${primaryAction}
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ''))}" title="Ver actividad de este contacto" aria-label="Ver actividad">🔔</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="Editar nombre" aria-label="Editar nombre">✏</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="Más información" aria-label="Más información" aria-expanded="false">▸</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ''))}" title="${escapeHtml(t('projects.view_contact_activity'))}" aria-label="${escapeHtml(t('projects.view_contact_activity'))}">🔔</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t('projects.edit_name'))}" aria-label="${escapeHtml(t('projects.edit_name'))}">✏</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="${escapeHtml(t('projects.more_info'))}" aria-label="${escapeHtml(t('projects.more_info'))}" aria-expanded="false">▸</button>
                     </div>
                 </div>
                 <div id="contact-extra-${c.id}" hidden class="dash-card-submeta" style="margin-top:4px;">
@@ -870,8 +870,8 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
                     ${inviteStateHtml ? `<div style="margin-top:4px;">${inviteStateHtml}</div>` : ''}
                 </div>
                 <div class="contact-save-btns hidden" style="margin-top:6px;display:flex;gap:4px;">
-                    <button class="btn btn-primary btn-sm" data-action="contact-save" data-contact-id="${escapeHtml(String(c.id))}">Guardar</button>
-                    <button class="btn btn-secondary btn-sm" data-action="contact-cancel" data-contact-id="${escapeHtml(String(c.id))}">Cancelar</button>
+                    <button class="btn btn-primary btn-sm" data-action="contact-save" data-contact-id="${escapeHtml(String(c.id))}">${escapeHtml(t('common.save'))}</button>
+                    <button class="btn btn-secondary btn-sm" data-action="contact-cancel" data-contact-id="${escapeHtml(String(c.id))}">${escapeHtml(t('common.cancel'))}</button>
                 </div>
             </div>
         `;
@@ -920,7 +920,7 @@ export async function addPeerAsContact(btn) {
         const contacts = resp.ok ? await resp.json().catch(() => []) : [];
         const existing = (contacts || []).find(c => c.did && c.did === did);
         if (existing) {
-            showToast(`Ya es contacto: ${existing.display_name || existing.username || 'contacto'}`, 'info');
+            showToast(t('projects.already_contact_name', { name: existing.display_name || existing.username || t('projects.contact_fallback') }), 'info');
             await loadDashboard();
             return;
         }
@@ -946,7 +946,7 @@ export async function addPeerAsContact(btn) {
         );
         await loadDashboard();
     } catch (e) {
-        const msg = (e && e.data && e.data.error) || 'Error de conexión';
+        const msg = (e && e.data && e.data.error) || t('projects.connection_error');
         showToast(msg, 'error');
     } finally {
         if (btn) btn.disabled = false;
@@ -958,15 +958,15 @@ export async function openProjectFolder(id) {
         const resp = await apiRaw(`/api/projects/open-folder?project_id=${id}`, { method: 'POST' });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'No se pudo abrir la carpeta', 'error');
+            showToast(translateError(err.error) || t('projects.open_folder_error'), 'error');
             return;
         }
         const data = await resp.json().catch(() => ({}));
         // Mismo comportamiento esperado que en proyectos remotos: si el backend
         // abre el explorador, mostrar confirmación; si solo devuelve ruta, dar
         // feedback útil sin romper el flujo.
-        if (data && (data.opened || data.message === 'Carpeta abierta en el explorador de archivos')) {
-            showToast('Carpeta abierta en el explorador de archivos', 'success');
+        if (data && (data.opened || data.message === t('projects.folder_opened', {}, 'es'))) {
+            showToast(t('projects.folder_opened'), 'success');
             return;
         }
         if (data && data.path) {
@@ -976,11 +976,11 @@ export async function openProjectFolder(id) {
                 return;
             } catch (_) {}
             const copyBox = prompt('Copia esta ruta manualmente:', data.path);
-            if (copyBox !== null) showToast('Ruta lista para copiar', 'info');
+            if (copyBox !== null) showToast(t('projects.path_ready'), 'info');
             return;
         }
-        showToast('Carpeta del proyecto abierta', 'success');
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+        showToast(t('projects.project_folder_opened'), 'success');
+    } catch (e) { showToast(t('error.connection_detail', { message: e.message }), 'error'); }
 }
 
 export async function openRemoteProjectFolder(id) {
@@ -988,11 +988,11 @@ export async function openRemoteProjectFolder(id) {
         const resp = await apiRaw(`/api/remote-projects/open-folder?id=${id}`, { method: 'POST' });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'No se pudo abrir la carpeta', 'error');
+            showToast(translateError(err.error) || t('projects.open_folder_error'), 'error');
             return;
         }
-        showToast('Carpeta abierta en el explorador de archivos', 'success');
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+        showToast(t('projects.folder_opened'), 'success');
+    } catch (e) { showToast(t('error.connection_detail', { message: e.message }), 'error'); }
 }
 
 export async function closeCreatedProject() {
@@ -1020,7 +1020,7 @@ export function matchCreatedProject(list, { name, storage_path: storage, id } = 
 }
 
 export async function reconcileCreatedProject(name, storage, id) {
-    showToast('Está tardando; verificando…', 'warning');
+    showToast(t('projects.verifying_slow'), 'warning');
     let serverReachable = false;
     let matched = null;
     try {
@@ -1035,13 +1035,13 @@ export async function reconcileCreatedProject(name, storage, id) {
     }
     if (matched) {
         await closeCreatedProject();
-        showToast('Proyecto creado; ha tardado más de lo esperado', 'success');
+        showToast(t('projects.created_slow'), 'success');
         return;
     }
     if (serverReachable) {
-        showToast('No se pudo confirmar; revisa si se creó', 'error');
+        showToast(t('projects.confirm_create_failed'), 'error');
     } else {
-        showToast('Error de conexión', 'error');
+        showToast(t('projects.connection_error'), 'error');
     }
 }
 
@@ -1049,8 +1049,8 @@ export async function createProject() {
     const name = document.getElementById('project-name').value;
     const desc = document.getElementById('project-desc').value;
     const storage = document.getElementById('project-storage').value.trim();
-    if (!name) { showToast('Nombre del proyecto requerido', 'warning'); return; }
-    if (!storage) { showToast('La ubicación física es obligatoria. Indica la carpeta local donde vivirán los archivos del proyecto.', 'warning'); return; }
+    if (!name) { showToast(t('projects.name_required'), 'warning'); return; }
+    if (!storage) { showToast(t('projects.location_required'), 'warning'); return; }
     // F-UAT-08 (owner 2026-10-13): project creation scans the manifest and
     // takes seconds — a second click while the first POST is in flight
     // created a duplicate project. In-flight guard, restored on every exit.
@@ -1080,7 +1080,7 @@ export async function createProject() {
         if (response.status === 400 && body.error && body.error.indexOf('no existe en el servidor') !== -1) {
             showToast(body.error, 'error');
         } else {
-            showToast('Error al crear proyecto: ' + (body.error || response.status), 'error');
+            showToast(t('projects.create_error', { message: body.error || response.status }), 'error');
         }
     } catch (e) {
         // local error: timeout/abort/network/malformed -> reconcile with server
@@ -1111,7 +1111,7 @@ export async function openProject(id, name) {
             const folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : '';
             storageEl.innerHTML = folderName
                 ? `<span>${escapeHtml(folderName)}</span>`
-                : '<span style="color:var(--warning,#ff9800)">Sin ubicación asignada</span>';
+                : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t('projects.no_location_assigned'))}</span>`;
             storageEl.classList.remove('u-js-hidden'); storageEl.style.display = '';
         }
 
@@ -1133,8 +1133,8 @@ export async function openProject(id, name) {
             // EXTRA3: la etiqueta, el aria-checked y la clase del icono salen
             // del MISMO dato hidratado; antes el texto se quedaba desfasado.
             btnLock.setAttribute('aria-checked', isLocked ? 'true' : 'false');
-            btnLock.innerHTML = isLocked ? '🔒 Bloqueado' : '🔒 Bloquear';
-            btnLock.title = isLocked ? 'Desbloquear proyecto' : 'Bloquear hasta sincronizar';
+            btnLock.innerHTML = isLocked ? t('projects.locked_badge') : t('projects.lock_badge');
+            btnLock.title = isLocked ? t('projects.unlock_title') : t('projects.lock_until_sync');
             btnLock.classList.toggle('is-locked', !!isLocked);
             btnLock.classList.toggle('dash-lock-locked', !!isLocked);
             // EXTRA3: same initialiser as syncLockedUi — locked → btn-warning,
@@ -1153,7 +1153,7 @@ export async function openProject(id, name) {
         setFilesCurrentPath('/');
         tabStates[tabId].filesCurrentPath = '/';
         filesLoadDir();
-    } catch (e) { showToast('Error al cargar proyecto', 'error'); }
+    } catch (e) { showToast(t('projects.load_error'), 'error'); }
 }
 
 export function isProjectLockedState(projectId) {
@@ -1192,12 +1192,12 @@ export function syncLockedUi(projectId, locked, explicitBtn) {
         btn.classList.toggle('dash-lock-locked', locked);
         btn.classList.toggle('btn-warning', locked);
         btn.classList.toggle('btn-secondary', !locked);
-        const title = locked ? 'Desbloquear proyecto' : 'Bloquear proyecto';
+        const title = locked ? t('projects.unlock_title') : t('projects.lock_title');
         btn.title = title;
         btn.setAttribute('aria-label', title);
         // La pestaña del proyecto muestra texto; la tarjeta del dashboard, icono.
         btn.innerHTML = (btn.id && btn.id.startsWith('pd-btn-lock-'))
-            ? (locked ? '🔒 Bloqueado' : '🔒 Bloquear')
+            ? (locked ? t('projects.locked_badge') : t('projects.lock_badge'))
             : '🔒';
     });
 
@@ -1221,13 +1221,13 @@ export function syncLockedUi(projectId, locked, explicitBtn) {
         btn.setAttribute('aria-disabled', locked ? 'true' : 'false');
         btn.disabled = locked;
         if (locked) {
-            btn.title = 'Proyecto bloqueado: desbloquéalo para enviarlo al servidor';
+            btn.title = t('projects.locked_send_blocked');
         } else if (btn.id && btn.id.startsWith('pd-btn-send-server-')) {
-            btn.title = 'Enviar proyecto a un servidor';
-        } else if ((btn.textContent || '').trim() === 'En servidor') {
-            btn.title = 'Proyecto en servidor: clic para pasarlo a local';
+            btn.title = t('projects.send_to_server_title');
+        } else if ((btn.textContent || '').trim() === t('projects.on_server')) {
+            btn.title = t('projects.on_server_title');
         } else {
-            btn.title = 'Servidor disponible: clic para alojar este proyecto';
+            btn.title = t('projects.server_available_title');
         }
     });
 
@@ -1237,7 +1237,7 @@ export function syncLockedUi(projectId, locked, explicitBtn) {
     document.querySelectorAll(`[data-force-sync="${pid}"]`).forEach(btn => {
         btn.classList.add('btn-primary');
         btn.classList.remove('btn-secondary');
-        btn.title = 'Forzar envío (disponible aunque el proyecto esté bloqueado)';
+        btn.title = t('projects.force_send_title');
     });
 
     // El switch "Enviar a servidor" de la pestaña recalcula su estado con el
@@ -1270,15 +1270,15 @@ export async function lockProject(projectId, btnEl) {
         });
         if (resp.ok) {
             completed = true;
-            showToast(unlocking ? 'Proyecto desbloqueado' : 'Proyecto bloqueado hasta sincronizar', 'success');
+            showToast(unlocking ? t('projects.unlocked') : t('projects.locked'), 'success');
             // EXTRA3: una sola fuente para badge, icono y etiqueta de la pestaña.
             // Antes el `original` podía resucitar la etiqueta vieja al desbloquear.
             syncLockedUi(pid, !unlocking, btn);
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || (unlocking ? 'Error al desbloquear' : 'Error al bloquear'), 'error');
+            showToast(translateError(err.error) || (unlocking ? t('projects.unlock_error') : t('projects.lock_error')), 'error');
         }
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('projects.connection_error'), 'error'); }
     finally {
         if (btn) {
             btn.disabled = false;
@@ -1292,7 +1292,7 @@ export async function forceSyncProject(projectId) {
     // dashboard pasa su project_id, la toolbar cae a currentProject.
     const pid = projectId ?? currentProject?.id;
     if (!pid) return;
-    if (!await ConfirmationModal.show('Enviar los cambios al colaborador? Los recibirá en su próxima sincronización.')) return;
+    if (!await ConfirmationModal.show(t('projects.force_sync_confirm'))) return;
     const btn = document.getElementById(`pd-btn-force-sync-${activeTabId}`);
     const original = btn?.innerHTML;
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-sm"></span> Enviando...'; }
@@ -1302,7 +1302,7 @@ export async function forceSyncProject(projectId) {
             body: JSON.stringify({ project_id: pid }),
         });
         if (resp.ok) {
-            showToast('Envío iniciado: el colaborador recibirá los cambios en su próxima sincronización', 'success');
+            showToast(t('projects.force_sync_started'), 'success');
             // 23.14-10: the backend now creates an owner_push marker for every
             // collaborator, so refresh the Pendientes window/badge immediately.
             // EXTRA2: también se repinta la tarjeta (chip has-changes) sin
@@ -1310,15 +1310,15 @@ export async function forceSyncProject(projectId) {
             await refreshPendingState();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al enviar', 'error');
+            showToast(translateError(err.error) || t('projects.send_error'), 'error');
         }
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('projects.connection_error'), 'error'); }
     finally { if (btn) { btn.disabled = false; btn.innerHTML = original; } }
 }
 
 export async function deleteProject() {
     if (!currentProject) return;
-    if (!await ConfirmationModal.show(`Eliminar el proyecto "${currentProject.name}"? Esta acción no se puede deshacer.`)) return;
+    if (!await ConfirmationModal.show(t('projects.delete_confirm', { name: currentProject.name }))) return;
     try {
         // Bug 6: a hosted project must also be purged on its custodian.
         // Enqueue the existing delete_hosted_copy command BEFORE deleting the
@@ -1343,7 +1343,7 @@ export async function deleteProject() {
                 revocationOK = false;
             }
             if (!revocationOK) {
-                showToast('No se pudo quitar el proyecto del servidor; el proyecto local se conserva', 'error');
+                showToast(t('projects.server_delete_failed_local_kept'), 'error');
                 return;
             }
         }
@@ -1355,9 +1355,9 @@ export async function deleteProject() {
             showToast(hosted ? t('projects.deleted_hosted') : t('projects.deleted'), 'success');
         } else {
             const err = await response.json();
-            showToast(err.error || 'Error al eliminar proyecto', 'error');
+            showToast(translateError(err.error) || t('projects.delete_error'), 'error');
         }
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('projects.connection_error'), 'error'); }
 }
 
 export async function loadMembersSidebar(tabId) {
@@ -1392,7 +1392,7 @@ export async function loadMembersSidebar(tabId) {
 
         // Members section
         if (!members || members.length === 0) {
-            html += renderEmptyState({ message: 'No hay miembros' });
+            html += renderEmptyState({ message: t('projects.no_members') });
         } else {
             html += (members || []).filter(m => {
                 // Never show server contacts/users as project members
@@ -1636,7 +1636,7 @@ export async function loadMembersSidebar(tabId) {
         container.querySelectorAll('[data-action="leave-project"]').forEach(btn => {
             btn.addEventListener('click', async (e) => {
                 const userId = parseInt(e.currentTarget.dataset.userId, 10);
-                if (!await ConfirmationModal.show('Abandonar este proyecto? Perderás el acceso a sus archivos.')) return;
+                if (!await ConfirmationModal.show(t('projects.leave_confirm'))) return;
                 try {
                     const resp = await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: 'DELETE' });
                     if (!resp.ok) {
@@ -1645,7 +1645,7 @@ export async function loadMembersSidebar(tabId) {
                         return;
                     }
                     await loadMembersSidebar(activeTabId);
-                } catch (err) { showToast('Error al abandonar proyecto', 'error'); }
+                } catch (err) { showToast(t('projects.leave_error_generic'), 'error'); }
             });
         });
         // R22-04 force-sync (22-13): owner pushes the project's non-persistent
@@ -1659,8 +1659,8 @@ export async function loadMembersSidebar(tabId) {
                 const member = (members || []).find(m => m.user_id === userId);
                 const name = member ? (member.display_name || member.username) : 'este usuario';
                 if (!await ConfirmationModal.show(
-                    `Enviar los cambios no persistentes de este proyecto a ${name} para revisión?`,
-                    { title: 'Enviar cambios', confirmText: 'Enviar', variant: 'primary' }
+                    t('projects.send_changes_confirm', { name }),
+                    { title: t('projects.send_changes_title'), confirmText: t('common.send'), variant: 'primary' }
                 )) return;
                 try {
                     const resp = await apiRaw('/api/sync/force-push', {
@@ -1669,18 +1669,18 @@ export async function loadMembersSidebar(tabId) {
                     });
                     const data = await resp.json();
                     if (!resp.ok) {
-                        showToast(data.error || 'Error al enviar', 'error');
+                        showToast(translateError(data.error) || t('projects.send_error'), 'error');
                         return;
                     }
                     const failed = data.failed || [];
                     if (data.enqueued > 0 && failed.length === 0) {
-                        showToast(`Envío programado: los cambios no persistentes llegarán a ${name} para revisión`, 'success');
+                        showToast(t('projects.schedule_send_ok', { name }), 'success');
                     } else if (data.enqueued > 0) {
-                        showToast(`Envío parcial: ${data.enqueued} programada(s), ${failed.length} fallida(s) (${failed.map(f => f.reason).join(', ')})`, 'warning');
+                        showToast(t('projects.schedule_send_partial', { ok: data.enqueued, failed: failed.length, reasons: failed.map(f => f.reason).join(', ') }), 'warning');
                     } else {
-                        showToast(`No se pudo programar: ${failed.map(f => f.reason).join(', ')}`, 'error');
+                        showToast(t('projects.schedule_send_failed', { reasons: failed.map(f => f.reason).join(', ') }), 'error');
                     }
-                } catch (err) { showToast('Error de conexión', 'error'); }
+                } catch (err) { showToast(t('projects.connection_error'), 'error'); }
             });
         });
         // 22-20: borrar invitación pendiente. El aviso explica que la acción
@@ -1691,8 +1691,8 @@ export async function loadMembersSidebar(tabId) {
                 const inviteId = parseInt(e.currentTarget.dataset.inviteId, 10);
                 if (isNaN(inviteId)) return;
                 const ok = await ConfirmationModal.show(
-                    'Esta acción retirará la invitación de la lista. Si alguien ya la tenía, el enlace dejará de funcionar.',
-                    { title: '¿Estás seguro?', confirmText: 'Borrar invitación', variant: 'danger' }
+                    t('projects.invite_delete_confirm'),
+                    { title: t('projects.are_you_sure'), confirmText: t('projects.delete_invite_action'), variant: 'danger' }
                 );
                 if (!ok) return;
                 try {
@@ -1702,15 +1702,15 @@ export async function loadMembersSidebar(tabId) {
                     );
                     if (!resp.ok) {
                         const data = await resp.json().catch(() => ({}));
-                        showToast(data.error || 'No se pudo borrar la invitación', 'error');
+                        showToast(translateError(data.error) || t('projects.invite_delete_error'), 'error');
                         return;
                     }
-                    showToast('Invitación borrada', 'success');
+                    showToast(t('projects.invite_deleted'), 'success');
                     // Repintar la lista: el modal se recarga entero, con la
                     // invitación ya fuera y el contador al día.
                     await loadMembersSidebar(activeTabId);
                 } catch (err) {
-                    showToast('Error de conexión', 'error');
+                    showToast(t('projects.connection_error'), 'error');
                 }
             });
         });
@@ -1718,8 +1718,8 @@ export async function loadMembersSidebar(tabId) {
             btn.addEventListener('click', async (e) => {
                 const link = e.currentTarget.dataset.link;
                 copyToClipboard(link)
-                    .then(() => showToast('Enlace de invitación copiado', 'success'))
-                    .catch(() => showToast('No se pudo copiar el enlace', 'error'));
+                    .then(() => showToast(t('projects.invite_link_copied'), 'success'))
+                    .catch(() => showToast(t('projects.invite_link_copy_error'), 'error'));
             });
         });
 
@@ -1730,7 +1730,7 @@ export async function loadMembersSidebar(tabId) {
                 openInviteKnownMember(userId, userName);
             });
         });
-    } catch (e) { showToast('Error al cargar miembros', 'error'); }
+    } catch (e) { showToast(t('projects.members_load_error'), 'error'); }
 }
 
 export async function confirmRevokeMember() {
@@ -1759,13 +1759,13 @@ export async function confirmRevokeMember() {
         const resp = await apiRaw(`/api/projects/members?${params.toString()}`, { method: 'DELETE' });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al revocar miembro', 'error');
+            showToast(translateError(err.error) || t('projects.member_revoke_error'), 'error');
             return;
         }
         showToast(`Acceso revocado a ${target.userName || ''}`, 'success');
         await loadMembersSidebar(activeTabId);
     } catch (err) {
-        showToast('Error de conexión: ' + err.message, 'error');
+        showToast(t('error.connection_detail', { message: err.message }), 'error');
     }
     revokeTarget = null;
 }
@@ -1789,12 +1789,12 @@ export async function loadProjectExclusions() {
         const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}`);
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al cargar exclusiones', 'error');
+            showToast(translateError(err.error) || t('projects.exclusions_load_error'), 'error');
             return;
         }
         const exclusions = await resp.json();
         if (!Array.isArray(exclusions) || exclusions.length === 0) {
-            listEl.innerHTML = renderEmptyState({ message: 'No hay exclusiones activas.' });
+            listEl.innerHTML = renderEmptyState({ message: t('projects.no_exclusions') });
             return;
         }
         const capsExclusions = await projectActionCapabilities(currentProject.id);
@@ -1815,23 +1815,23 @@ export async function loadProjectExclusions() {
                     ${undo}
                 </div>`;
         }).join('');
-    } catch (e) { showToast('Error al cargar exclusiones', 'error'); }
+    } catch (e) { showToast(t('projects.exclusions_load_error'), 'error'); }
 }
 
 export async function revertProjectExclusion(exclusionId) {
     if (!currentProject) return;
-    if (!await ConfirmationModal.show('Re-incluir este contenido? Volverá a pasar por revisión en el próximo push.')) return;
+    if (!await ConfirmationModal.show(t('projects.reinclude_confirm'))) return;
     try {
         const resp = await apiRaw(`/api/projects/exclusions?project_id=${currentProject.id}&id=${exclusionId}`, { method: 'DELETE' });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al revertir la exclusión', 'error');
+            showToast(translateError(err.error) || t('projects.exclusion_revert_error'), 'error');
             return;
         }
         showToast('Contenido re-incluido', 'success');
         // 22.11-05 (D-06): the window list is the only surface now.
         loadProjectExclusions();
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('projects.connection_error'), 'error'); }
 }
 
 export function showTrashWindow() {
@@ -1855,14 +1855,14 @@ export async function loadProjectTrash() {
         const resp = await apiRaw(`/api/trash?project_id=${currentProject.id}`);
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al cargar la papelera', 'error');
+            showToast(translateError(err.error) || t('projects.trash_load_error'), 'error');
             return;
         }
         const payload = await resp.json();
         const items = Array.isArray(payload.items) ? payload.items : [];
         if (countEl) countEl.textContent = items.length > 0 ? `(${items.length})` : '';
         if (items.length === 0) {
-            listEl.innerHTML = renderEmptyState({ message: 'La papelera está vacía.' });
+            listEl.innerHTML = renderEmptyState({ message: t('projects.trash_empty') });
             return;
         }
         const days = payload.retention_days || 7;
@@ -1882,7 +1882,7 @@ export async function loadProjectTrash() {
                     </div>
                 </div>`;
         }).join('');
-    } catch (e) { showToast('Error al cargar la papelera', 'error'); }
+    } catch (e) { showToast(t('projects.trash_load_error'), 'error'); }
 }
 
 export async function restoreTrashItem(trashId) {
@@ -1891,7 +1891,7 @@ export async function restoreTrashItem(trashId) {
         const resp = await apiRaw('/api/trash/restore', { method: 'POST', body: JSON.stringify({ id: trashId }) });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
-            showToast(data.error || 'Error al restaurar el archivo', 'error');
+            showToast(translateError(data.error) || t('projects.trash_restore_error'), 'error');
             return;
         }
         // El archivo puede aterrizar al lado del original si algo ocupa su
@@ -1900,23 +1900,23 @@ export async function restoreTrashItem(trashId) {
         // 22.11-05 (D-06): refresh the window list, not a tab section.
         loadProjectTrash();
         filesLoadDir();
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('projects.connection_error'), 'error'); }
 }
 
 export async function purgeTrashItem(trashId) {
     if (!currentProject) return;
-    if (!await ConfirmationModal.show('Eliminar este archivo definitivamente? No se puede deshacer.')) return;
+    if (!await ConfirmationModal.show(t('projects.trash_purge_confirm'))) return;
     try {
         const resp = await apiRaw('/api/trash/purge', { method: 'POST', body: JSON.stringify({ id: trashId }) });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al eliminar el archivo', 'error');
+            showToast(translateError(err.error) || t('projects.trash_delete_error'), 'error');
             return;
         }
-        showToast('Archivo eliminado definitivamente', 'success');
+        showToast(t('projects.trash_deleted'), 'success');
         // 22.11-05 (D-06): refresh the window list, not a tab section.
         loadProjectTrash();
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('projects.connection_error'), 'error'); }
 }
 
 export async function loadProjectSnapshots() {
@@ -1934,14 +1934,14 @@ export async function loadProjectSnapshots() {
         const resp = await apiRaw(`/api/projects/snapshots?project_id=${currentProject.id}`);
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            listEl.innerHTML = renderEmptyState({ message: err.error || 'Error al cargar las instantáneas' });
-            showToast(err.error || 'Error al cargar las instantáneas', 'error');
+            listEl.innerHTML = renderEmptyState({ message: translateError(err.error) || t('projects.snapshots_load_error') });
+            showToast(translateError(err.error) || t('projects.snapshots_load_error'), 'error');
             return;
         }
         const payload = await resp.json();
         const snapshots = Array.isArray(payload.snapshots) ? payload.snapshots : [];
         if (snapshots.length === 0) {
-            listEl.innerHTML = renderEmptyState({ message: 'No hay instantáneas todavía.' });
+            listEl.innerHTML = renderEmptyState({ message: t('projects.snapshots_empty') });
             return;
         }
         listEl.innerHTML = snapshots.map(snap => {
@@ -1961,53 +1961,53 @@ export async function loadProjectSnapshots() {
                     </div>
                 </div>`;
         }).join('');
-    } catch (e) { showToast('Error al cargar las instantáneas', 'error'); }
+    } catch (e) { showToast(t('projects.snapshots_load_error'), 'error'); }
 }
 
 export async function createSnapshot() {
     if (!currentProject) return;
-    if (!await ConfirmationModal.show('Crear una instantánea copia todo el árbol del proyecto y puede tardar un rato en proyectos grandes. ¿Continuar?', { variant: 'primary' })) return;
+    if (!await ConfirmationModal.show(t('projects.snapshot_create_confirm'), { variant: 'primary' })) return;
     try {
         const resp = await apiRaw('/api/projects/snapshot', { method: 'POST', body: JSON.stringify({ project_id: currentProject.id, name: '' }) });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
-            showToast(data.error || 'Error al crear la instantánea', 'error');
+            showToast(translateError(data.error) || t('projects.snapshot_create_error'), 'error');
             return;
         }
-        showToast(data.name ? `Instantánea creada: ${data.name}` : 'Instantánea creada', 'success');
+        showToast(data.name ? t('projects.snapshot_created_named', { name: data.name }) : t('projects.snapshot_created'), 'success');
         loadProjectSnapshots();
-    } catch (e) { showToast('Error al crear la instantánea', 'error'); }
+    } catch (e) { showToast(t('projects.snapshot_create_error'), 'error'); }
 }
 
 export async function restoreSnapshot(name) {
     if (!currentProject || !name) return;
-    if (!await ConfirmationModal.show('Restaurar esta instantánea reemplaza el árbol actual; antes se guarda una copia de seguridad automática. ¿Continuar?')) return;
+    if (!await ConfirmationModal.show(t('projects.snapshot_restore_confirm'))) return;
     try {
         const resp = await apiRaw('/api/projects/snapshot/restore', { method: 'POST', body: JSON.stringify({ project_id: currentProject.id, name }) });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
-            showToast(data.error || 'Error al restaurar la instantánea', 'error');
+            showToast(translateError(data.error) || t('projects.snapshot_restore_error'), 'error');
             return;
         }
-        showToast(data.safety_snapshot ? `Instantánea restaurada (copia de seguridad: ${data.safety_snapshot})` : 'Instantánea restaurada', 'success');
+        showToast(data.safety_snapshot ? t('projects.snapshot_restored_named', { name: data.safety_snapshot }) : t('projects.snapshot_restored'), 'success');
         loadProjectSnapshots();
         filesLoadDir();
-    } catch (e) { showToast('Error al restaurar la instantánea', 'error'); }
+    } catch (e) { showToast(t('projects.snapshot_restore_error'), 'error'); }
 }
 
 export async function deleteSnapshot(name) {
     if (!currentProject || !name) return;
-    if (!await ConfirmationModal.show('Eliminar esta instantánea? No se puede deshacer.')) return;
+    if (!await ConfirmationModal.show(t('projects.snapshot_delete_confirm'))) return;
     try {
         const resp = await apiRaw('/api/projects/snapshot/delete', { method: 'POST', body: JSON.stringify({ project_id: currentProject.id, name }) });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al eliminar la instantánea', 'error');
+            showToast(translateError(err.error) || t('projects.snapshot_delete_error'), 'error');
             return;
         }
-        showToast('Instantánea eliminada', 'success');
+        showToast(t('projects.snapshot_deleted'), 'success');
         loadProjectSnapshots();
-    } catch (e) { showToast('Error al eliminar la instantánea', 'error'); }
+    } catch (e) { showToast(t('projects.snapshot_delete_error'), 'error'); }
 }
 
 export function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAddr) {
@@ -2047,7 +2047,7 @@ export function resetInviteKnownMember() {
     const wrap = document.getElementById('invite-known-user-wrap');
     if (wrap) wrap.style.display = 'none';
     const title = document.getElementById('invite-project-title');
-    if (title) title.textContent = 'Invitar a Proyecto';
+    if (title) title.textContent = t('projects.invite_project_title');
 }
 
 export async function openGeneralInvite(contactId) {
@@ -2063,7 +2063,7 @@ export async function openGeneralInvite(contactId) {
             }
         } catch (e) { /* falls through to the not-found toast */ }
     }
-    if (!contact) { showToast('Contacto no encontrado', 'error'); return; }
+    if (!contact) { showToast(t('projects.contact_not_found'), 'error'); return; }
     // 22.12-07 (G-22.12-1-4 part 4a): resolve the contact's other-instance
     // address now, while the LAN peer feed is at hand — the invite modal
     // runs later, after the project picker, when the feed is gone. A
@@ -2089,7 +2089,7 @@ export async function openGeneralInvite(contactId) {
         sel.innerHTML = '';
         const placeholder = document.createElement('option');
         placeholder.value = '';
-        placeholder.textContent = 'Elige un proyecto…';
+        placeholder.textContent = t('projects.pick_project_placeholder');
         sel.appendChild(placeholder);
         try {
             const resp = await apiRaw('/api/projects');
@@ -2097,7 +2097,7 @@ export async function openGeneralInvite(contactId) {
             (projects || []).forEach(p => {
                 const opt = document.createElement('option');
                 opt.value = String(p.id);
-                opt.textContent = p.name || ('Proyecto ' + p.id);
+                opt.textContent = p.name || t('projects.project_fallback', { id: p.id });
                 sel.appendChild(opt);
             });
         } catch (e) { /* the picker still opens with the placeholder */ }
@@ -2121,8 +2121,8 @@ export async function confirmGeneralInvite() {
     if (!target) return;
     const sel = document.getElementById('invite-pick-project');
     const pid = sel ? parseInt(sel.value, 10) : NaN;
-    if (!pid) { showToast('Elige un proyecto para invitar a esta persona', 'warning'); return; }
-    const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : ('Proyecto ' + pid);
+    if (!pid) { showToast(t('projects.pick_project_to_invite'), 'warning'); return; }
+    const pname = sel.options[sel.selectedIndex] ? sel.options[sel.selectedIndex].textContent : t('projects.project_fallback', { id: pid });
     pendingGeneralInvite = null;
     closeModal('invite-pick-project-modal');
     // The invite modal works on currentProject: open the picked project
@@ -2139,7 +2139,7 @@ export function cancelGeneralInvite() {
 
 export async function inviteContact(contactId) {
     const contact = (typeof lastContactsCache !== 'undefined' && lastContactsCache || []).find(c => c.id === contactId);
-    if (!contact) { showToast('Contacto no encontrado', 'error'); return; }
+    if (!contact) { showToast(t('projects.contact_not_found'), 'error'); return; }
 
     // Symptom 7 gate: never invite a peer that is already a hosted collaborator
     // (a server contact). Derive from hosted rows, never contacts.server_url.
@@ -2151,7 +2151,7 @@ export async function inviteContact(contactId) {
         }
     } catch (e) { /* best effort: fall through to normal flow */ }
     if (isServerContact(contact, _remoteProjectsForGate)) {
-        showToast('Este contacto ya es un colaborador alojado en el servidor', 'info');
+        showToast(t('projects.server_contact_info'), 'info');
         return;
     }
     // Symptom 4: "Invitar" sends a PROJECT invitation (project_id > 0) with
@@ -2159,7 +2159,7 @@ export async function inviteContact(contactId) {
     // A project must be selected first.
     const project = currentProject;
     if (!project || !project.id) {
-        showToast('Selecciona un proyecto para invitar', 'warning');
+        showToast(t('projects.select_project_to_invite'), 'warning');
         return;
     }
 
@@ -2183,7 +2183,7 @@ export async function inviteContact(contactId) {
 
     // No address at all → refuse degraded: nothing sent, no local row.
     if (!peer && !contact.tailcat_addr && !contact.server_url) {
-        showToast('No hay dirección de red para este contacto; no se puede enviar la invitación.', 'warning');
+        showToast(t('projects.no_network_address'), 'warning');
         return;
     }
 
@@ -2213,7 +2213,7 @@ export async function inviteContact(contactId) {
         const parked = response.ok && data && data.parked === true;
         if (parked) {
             if (data.token) renderInviteLinkModal(data);
-            showToast('Invitación preparada: tu contacto la verá al despertar.', 'success');
+            showToast(t('projects.invite_prepared'), 'success');
         } else {
             if (response.ok && fb.showLink && data && data.token) renderInviteLinkModal(data);
             showToast(fb.text, fb.kind);
@@ -2223,7 +2223,7 @@ export async function inviteContact(contactId) {
             // Re-paint collaborator rows so the button flips to "Solicitud enviada".
             try { await loadServerDashboard(); } catch (e) { /* best effort */ }
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: e.message }), 'error'); }
 }
 
 export async function inviteToProject() {
@@ -2297,10 +2297,10 @@ export async function inviteToProject() {
                 if (directDelivered) {
                     // Entregada directamente al colaborador conectado:
                     // no mostramos el token de invitación manual.
-                    showToast('Invitación entregada al colaborador; aparecerá en sus Pendientes al despertar.', 'success');
+                    showToast(t('projects.invite_delivered'), 'success');
                 } else if (parked) {
                     if (data.token) renderInviteLinkModal(data);
-                    showToast('Invitación preparada: tu contacto la verá al despertar.', 'success');
+                    showToast(t('projects.invite_prepared'), 'success');
                 } else {
                     if (fb.showLink && data && data.token) renderInviteLinkModal(data);
                     showToast(fb.text, fb.kind);
@@ -2309,7 +2309,7 @@ export async function inviteToProject() {
             } else {
                 showToast(fb.text, fb.kind);
             }
-        } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+        } catch (e) { showToast(t('error.connection_detail', { message: e.message }), 'error'); }
         if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
         return;
     }
@@ -2325,9 +2325,9 @@ export async function inviteToProject() {
             renderInviteLinkModal(invite);
         } else {
             const body = await response.json().catch(() => ({}));
-            showToast('Error al invitar: ' + (body.error || response.status), 'error');
+            showToast(t('projects.invite_create_error', { message: body.error || response.status }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: e.message }), 'error'); }
     if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
 }
 
@@ -2336,7 +2336,7 @@ export function copyInviteLink() {
     if (!input) return;
     copyToClipboard(input.value)
         .then(() => closeModal('invite-link-modal'))
-        .catch(() => { input.select(); showToast('No se pudo copiar el enlace', 'error'); });
+        .catch(() => { input.select(); showToast(t('projects.invite_link_copy_error'), 'error'); });
 }
 
 export function updateActivityBadge(count) {
@@ -2407,8 +2407,8 @@ export async function checkPingStatus(projectId) {
 
 export function showPingToast(incoming, lastPing) {
     const message = incoming === 1
-        ? 'Cambios nuevos del propietario — 1 archivo pendiente'
-        : `Cambios nuevos del propietario — ${incoming} archivos pendientes`;
+        ? t('projects.ping_one')
+        : t('projects.ping_many', { count: incoming });
     const toast = document.createElement('div');
     toast.className = 'toast toast-info';
     toast.setAttribute('role', 'alert');
@@ -2444,7 +2444,7 @@ export async function refreshProject() {
         // 23.17.1-07 (D-7/INV-12): recargar el manifest no confirma nada;
         // el toast honesto lo emite `pullRemoteChanges` con su 2xx.
     } catch (e) {
-        showToast('Error al sincronizar: ' + e.message, 'error');
+        showToast(t('projects.sync_error', { message: e.message }), 'error');
     }
 }
 
@@ -2484,10 +2484,10 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
         const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}`);
         const list = await resp.json();
         if (!list || list.length === 0) {
-            container.innerHTML = renderEmptyState({ message: 'No hay recursos protegidos. Selecciona una carpeta y usa el botón "Reglas" para marcarla.' });
+            container.innerHTML = renderEmptyState({ message: t('projects.no_protected_resources') });
         } else {
             container.innerHTML = list.map(r => {
-                const kindLabel = r.kind === 'project_file' ? 'Archivo de proyecto' : 'Persistente';
+                const kindLabel = r.kind === 'project_file' ? t('projects.project_file_kind') : t('projects.rule_persistent');
                 const kindClass = r.kind === 'project_file' ? ' persistent-kind--project' : '';
                 // 22-14: every persistent resource is auto-synced, so the
                 // badge is unconditional (no per-row flag to consult).
@@ -2509,15 +2509,15 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
                 `;
             }).join('');
         }
-    } catch (e) { container.innerHTML = renderEmptyState({ message: 'Error al cargar los recursos persistentes', hint: 'Puede ser un problema temporal de conexión.', action: { variant: 'outline', dataAction: 'projects-persistent', text: 'Reintentar' } }); }
+    } catch (e) { container.innerHTML = renderEmptyState({ message: t('projects.persistent_load_error'), hint: t('projects.persistent_load_hint'), action: { variant: 'outline', dataAction: 'projects-persistent', text: t('common.retry') } }); }
 }
 
 export async function confirmMarkPersistent() {
     if (!currentProject) return;
     const resourcePath = document.getElementById('persistent-mark-path').textContent;
     const kind = document.getElementById('persistent-kind').value;
-    const kindLabel = kind === 'project_file' ? 'Archivo de proyecto' : 'Persistente';
-    const message = `Marcar ${resourcePath} como ${kindLabel}? El contenido llegará automáticamente al colaborador, sin revisión archivo a archivo.`;
+    const kindLabel = kind === 'project_file' ? t('projects.project_file_kind') : t('projects.rule_persistent');
+    const message = t('projects.mark_persistent_confirm', { path: resourcePath, kind: kindLabel });
     if (!await ConfirmationModal.show(message, { variant: 'primary' })) return;
     try {
         const resp = await apiRaw('/api/projects/persistent', {
@@ -2528,14 +2528,14 @@ export async function confirmMarkPersistent() {
             await showPersistentPanel(false);
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al marcar como persistente', 'error');
+            showToast(translateError(err.error) || t('projects.persistent_mark_error'), 'error');
         }
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('projects.connection_error'), 'error'); }
 }
 
 export async function unmarkPersistent(resourcePath) {
     if (!currentProject) return;
-    if (!await ConfirmationModal.show('Quitar protección de ' + resourcePath + '?')) return;
+    if (!await ConfirmationModal.show(t('projects.unmark_persistent_confirm', { path: resourcePath }))) return;
     try {
         const resp = await apiRaw(`/api/projects/persistent?project_id=${currentProject.id}&resource_path=${encodeURIComponent(resourcePath)}`, {
             method: 'DELETE',
@@ -2547,6 +2547,6 @@ export async function unmarkPersistent(resourcePath) {
         }
         await showPersistentPanel();
         filesLoadDir();
-    } catch (e) { showToast('Error al quitar protección', 'error'); }
+    } catch (e) { showToast(t('projects.persistent_unmark_error_toast'), 'error'); }
 }
 

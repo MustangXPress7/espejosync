@@ -30,7 +30,7 @@ describe('estado de bloqueo en el dashboard del propietario', () => {
 		const idx = app.indexOf('const lockBadge = isLocked');
 		expect(idx, 'falta el badge de bloqueo condicionado a isLocked').toBeGreaterThan(-1);
 		expect(app.slice(idx, idx + 300)).toContain('dash-lock-badge');
-		expect(app.slice(idx, idx + 300)).toContain('Bloqueado');
+		expect(app.slice(idx, idx + 300)).toContain('projects.locked_badge_text');
 
 		// El badge debe pintarse en la plantilla de la tarjeta propia, no solo
 		// cambiar el color del botón candado.
@@ -92,7 +92,7 @@ describe('estado de bloqueo en el dashboard del propietario', () => {
 
 		const hosted = app.match(/<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server"[^`]*`/)?.[0] || '';
 		expect(hosted, 'falta la plantilla de proyecto alojado').not.toBe('');
-		expect(hosted).toContain('En servidor');
+		expect(hosted).toContain("t('projects.on_server')");
 		// 24.14-03: the revoke click travels as data-action + dataset context
 		// (projects-actions routes it to the same revokeFromServer body).
 		expect(hosted).toContain('data-action="projects-revoke-server"');
