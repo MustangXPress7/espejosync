@@ -10,6 +10,7 @@
  * Pure logic + a thin espejo:toast dispatch so it is unit-testable under
  * vitest without booting the SPA. esbuild inlines this module into dist/app.js.
  */
+import { t } from '../../lib/i18n.js';
 
 const TTL_MS = 5000;
 
@@ -40,7 +41,7 @@ export function showSyncCompletedToast(operation, projectId) {
 	seen.add(key);
 	setTimeout(() => seen.delete(key), TTL_MS);
 
-	const msg = 'Sincronización completada';
+	const msg = t('sync.completed');
 	// 24.14-07: the shell renderer listens for espejo:toast on document and is
 	// installed when the app bundle evaluates — before any sync can complete
 	// (completion only happens after boot, from user-triggered work). With no

@@ -85,8 +85,6 @@ const ALLOWLIST_FILE_TEXT = new Set([
 // tracked as residual debt in 24.17-07-SUMMARY.md and must be burned down in a
 // follow-up i18n closure plan. Do NOT add plan-07 mandatory modules here.
 const ALLOWLIST_FILES = new Set([
-  // 24.17-09 regression: removed from allowlist but not fully localized; tracked for follow-up
-  'web/static/features/projects/projects-dashboard.js',
 ]);
 
 const DATA_I18N_RE = /\bdata-i18n(?:-[a-z-]+)?\s*=/i;

@@ -229,8 +229,8 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
         expect(modal).toContain('id="invite-link-url"');
         expect(modal).not.toContain('invite-link-server');
         expect(modal).not.toContain('invite-link-tc');
-        expect(modal).toContain('data-action="act_99">Copiar enlace');
-        expect(modal).toContain('data-action="act_98">Cerrar');
+        expect(modal).toMatch(/data-action="act_99"[^>]*>Copiar enlace<\/button>/);
+        expect(modal).toMatch(/data-action="act_98"[^>]*>Cerrar<\/button>/);
 
         // 24.10-05: renderInviteLinkModal lives in app-modals.js now
         // (exported); app.js only keeps its delegating wrapper.
@@ -242,7 +242,7 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
         const render = app.slice(renderStart, renderEnd);
         expect(render).not.toContain('invite-link-server');
         expect(render).not.toContain('invite-link-tc');
-        expect(render).toContain('Tu contacto no está despierto, pero podrá acceder a tu proyecto cuando se despierte con este enlace.');
+        expect(render).toContain("t('share.invite_created_msg')");
         expect(render).toContain('custodian_url');
     });
 });

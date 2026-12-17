@@ -6,6 +6,7 @@ import { apiRaw } from '../../core/api.js';
 import { showToast } from '../../ui/toast.js';
 import { loadMembersSidebar, dispatchOpenChanges } from '../projects/projects-dashboard.js';
 import { activeTabId } from '../ui/app-tabs.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 
 export function initMembersTrash(){
   delegateActions(new Map([
@@ -29,15 +30,15 @@ export async function resolveMembershipFromButton(ev, decision) {
             method: 'POST',
             body: JSON.stringify({ project_id: projectId, did, change_id: changeId, action: 'resolve_membership', decision }),
         });
-    } catch (e) { showToast((e && e.message) || 'Error al resolver la membresía', 'error'); return; }
+    } catch (e) { showToast(t('sync.resolve_membership_error'), 'error'); return; }
     if (!resp.ok) {
         const err = await resp.json().catch(() => ({}));
-        showToast(err.error || 'No se pudo resolver la membresía', 'error');
+        showToast(err.error ? translateError(err.error) : t('sync.resolve_membership_failed'), 'error');
         return;
     }
     showToast(decision === 'include'
-        ? 'Miembro incluido; el cambio sigue pendiente'
-        : 'Miembro no incluido; cambio rechazado', 'success');
+        ? t('sync.member_included')
+        : t('sync.member_excluded'), 'success');
     // Sidebar + changes reload only after a real 2xx ack (INV-12).
     const container = btn.closest ? btn.closest('[id^="pd-members-"]') : null;
     const tabId = container && container.id ? container.id.slice('pd-members-'.length) : activeTabId;

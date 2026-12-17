@@ -8,6 +8,7 @@
  */
 
 import { escapeHtml } from '../../lib/escape.js';
+import { t } from '../../lib/i18n.js';
 
 export const EXTENSION_RULES_ENDPOINT = '/api/settings/extension-rules';
 // 23.19-10 (owner): only two meaningful destinations for an extension — it is
@@ -15,9 +16,15 @@ export const EXTENSION_RULES_ENDPOINT = '/api/settings/extension-rules';
 // belong to per-file exclusions, not to this menu.
 export const APP_RULES = ['persistent', 'project'];
 export const APP_RULE_LABELS = {
-    persistent: 'Persistente',
-    project: 'Proyecto',
+    persistent: t('projects.rule_persistent'),
+    project: t('projects.rule_project'),
 };
+
+function ruleLabel(rule) {
+    if (rule === 'persistent') return t('projects.rule_persistent');
+    if (rule === 'project') return t('projects.rule_project');
+    return APP_RULE_LABELS[rule] || String(rule || '');
+}
 
 const VALID_EXT = /^\.[A-Za-z0-9_-]{1,15}$/;
 
@@ -50,20 +57,20 @@ export function extensionRulesControlHtml(rules = {}) {
     const rows = Object.keys(entries).sort().map(ext => `
         <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
             <code>${escapeHtml(ext)}</code>
-            <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[entries[ext]])}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
+            <span class="text-secondary">${escapeHtml(ruleLabel(entries[ext]))}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t('settings.extension_rule_remove_title', { ext }))}">${escapeHtml(t('settings.extension_rule_remove'))}</button>
         </li>`).join('');
     return `<div class="net-status-block" id="app-extension-rules-block">
-    <div class="net-status-row"><span class="net-status-label">Reglas por extensión (aplicación)</span></div>
+    <div class="net-status-row"><span class="net-status-label">${escapeHtml(t('projects.extension_rules_title'))}</span></div>
     <div class="net-status-detail u-flex-wrap u-gap-2">
-        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="Extensión (por ejemplo .MP4)" maxlength="16">
-        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="Regla">
-            ${APP_RULES.map(rule => `<option value="${rule}">${APP_RULE_LABELS[rule]}</option>`).join('')}
+        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="${escapeHtml(t('projects.extension_rule_ext_aria'))}" maxlength="16">
+        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="${escapeHtml(t('projects.extension_rule_aria'))}">
+            ${APP_RULES.map(rule => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join('')}
         </select>
-        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">Añadir regla</button>
+        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">${escapeHtml(t('projects.extension_rule_add'))}</button>
     </div>
-    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || '<li class="text-secondary">Sin reglas globales</li>'}</ul>
-    <p class="text-secondary text-xs mt-1">Ejemplo: <code>.MP4</code> → Persistente hace que todos los vídeos de esa extensión se guarden como recursos persistentes; Proyecto los trata como archivos del proyecto. Puedes sobreescribirlo archivo por archivo en el proyecto.</p>
+    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || `<li class="text-secondary">${escapeHtml(t('settings.extension_rule_none'))}</li>`}</ul>
+    <p class="text-secondary text-xs mt-1">${escapeHtml(t('projects.extension_rules_example_prefix'))} <code>.MP4</code> → ${escapeHtml(t('projects.extension_rules_example_body'))}</p>
 </div>`;
 }
 
@@ -79,10 +86,10 @@ export function createExtensionRulesController({ root, api, onSaved, onError, in
             ? entries.map(ext => `
                 <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
                     <code>${escapeHtml(ext)}</code>
-                    <span class="text-secondary">${escapeHtml(APP_RULE_LABELS[confirmed[ext]])}</span>
-                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="Quitar regla de ${escapeHtml(ext)}">Quitar</button>
+                    <span class="text-secondary">${escapeHtml(ruleLabel(confirmed[ext]))}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t('settings.extension_rule_remove_title', { ext }))}">${escapeHtml(t('settings.extension_rule_remove'))}</button>
                 </li>`).join('')
-            : '<li class="text-secondary">Sin reglas globales</li>';
+            : `<li class="text-secondary">${escapeHtml(t('settings.extension_rule_none'))}</li>`;
     }
 
     async function save(next) {

@@ -1,7 +1,10 @@
-// D-24.8-03 (wave 5): toast logic extracted out of app.js.
-// BL-02: message and title are escaped AT THE SINK (parity-twin escapeText),
-// so peer-controlled strings can never execute. No caller may pre-escape.
+﻿/**
+ * Toast - single notification sink (INV-12)
+ * BL-02: message and title are escaped AT THE SINK (parity-twin escapeText),
+ * so peer-controlled strings can never execute. No caller may pre-escape.
+ */
 import { escapeText } from '../lib/escape.js';
+import { t } from '../lib/i18n.js';
 
 const ICONS = {
     success: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>`,
@@ -10,12 +13,10 @@ const ICONS = {
     info: `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
 };
 
-const TITLES = {
-    success: 'Éxito',
-    error: 'Error',
-    warning: 'Advertencia',
-    info: 'Información'
-};
+function titleFor(type) {
+    const key = `toast.${type}`;
+    return t(key);
+}
 
 export function showToast(message, type = 'info', title = '', duration = 4000) {
     const container = document.getElementById('toast-container');
@@ -33,10 +34,10 @@ export function showToast(message, type = 'info', title = '', duration = 4000) {
     toast.innerHTML = `
         <span class="toast-icon" aria-hidden="true">${ICONS[resolvedType]}</span>
         <div class="toast-content">
-            <div class="toast-title">${escapeText(title || TITLES[resolvedType])}</div>
+            <div class="toast-title">${escapeText(title || titleFor(resolvedType))}</div>
             <div class="toast-message">${escapeText(message)}</div>
         </div>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">×</button>
+        <button class="toast-close" aria-label="${escapeText(t('toast.close'))}" data-action="act_135">×</button>
     `;
 
     container.appendChild(toast);

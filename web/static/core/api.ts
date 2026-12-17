@@ -2,6 +2,8 @@
  * Core API module - fetch wrapper with auth, retry, and error handling
  */
 
+import { t, translateError, getLang } from '../lib/i18n.js';
+
 const API_BASE = '/api';
 
 interface FetchOptions extends RequestInit {
@@ -76,11 +78,11 @@ export async function apiRaw(url: string, options: FetchOptions = {}): Promise<R
 			headers: { 'Content-Type': 'application/json', ...(options.headers as Record<string, string> | undefined) },
 		});
 		if (response.type === 'opaqueredirect') {
-			throw new Error('Solicitud rechazada: redirección no seguida.');
+			throw new Error(t('api.redirect_rejected'));
 		}
 		if (response.status === 401) {
 			window.location.href = '/gate';
-			throw new Error('Sesión expirada.');
+			throw new Error(t('api.session_expired'));
 		}
 		return response;
 	} finally {
@@ -108,7 +110,8 @@ async function handleResponse(response: Response): Promise<any> {
 				} catch { /* stays text — the status fallback below applies */ }
 			}
 		}
-		const error = new Error((data as any)?.error || (typeof data === 'string' && data.trim() ? data.trim() : '') || `HTTP ${response.status}`) as ApiError;
+		const rawMsg = (data as any)?.error || (typeof data === 'string' && data.trim() ? data.trim() : '') || `HTTP ${response.status}`;
+		const error = new Error(translateError(rawMsg, getLang())) as ApiError;
 		error.status = response.status;
 		error.response = response;
 		error.data = data;

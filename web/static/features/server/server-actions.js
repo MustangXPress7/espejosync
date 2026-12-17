@@ -6,6 +6,7 @@ import { delegateActions } from '../../core/actions.js';
 import { apiRaw } from '../../core/api.js';
 import { showToast } from '../../ui/toast.js';
 import { escapeHtml } from '../../lib/escape.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { trapFocus, closeModal, closeDropdown } from '../../ui/modal-dropdown.js';
 import { openModal } from '../../ui/modal.js';
@@ -63,7 +64,7 @@ export function initServerActions(){
 
 // D-14/B6: one honest state for a node without a live authority signal. A
 // change waits in the custodian's parking; no toast claims it was applied.
-const AUTHORITY_NO_SIGNAL_TEXT = 'autoridad sin señal — cambios en parking';
+const AUTHORITY_NO_SIGNAL_TEXT = 'authority_no_signal';
 
 export async function pickDataFolder() {
     // Try native OS picker first.
@@ -98,7 +99,7 @@ export async function pickDataFolder() {
 export async function saveDataFolder() {
     const input = document.getElementById('data-folder-path');
     const newPath = input ? input.value.trim() : '';
-    if (!newPath) { showToast('Indica una carpeta de datos', 'warning'); return; }
+    if (!newPath) { showToast(t('server.data_folder_required'), 'warning'); return; }
     let confirmOverwrite = false;
     // Attempt move; handle 409 conflict by confirming overwrite.
     const doMove = async (overwrite) => {
@@ -112,9 +113,9 @@ export async function saveDataFolder() {
     try {
         let resp = await doMove(false);
         if (resp && resp.status === 409) {
-            const ok = await ConfirmationModal.show('Se moverán los datos a la nueva carpeta. La carpeta destino debe estar vacía o confirmar sobrescritura.', {
-                title: 'Mover datos',
-                confirmText: 'Mover datos',
+            const ok = await ConfirmationModal.show(t('server.move_data_confirm_message'), {
+                title: t('server.move_data_confirm_title'),
+                confirmText: t('server.move_data_confirm_action'),
                 variant: 'danger',
             });
             if (!ok) return;
@@ -123,17 +124,17 @@ export async function saveDataFolder() {
         }
         if (resp && resp.ok) {
             const d = await resp.json().catch(() => ({}));
-            showToast('Reinicia la app para aplicar', 'success');
+            showToast(t('server.restart_to_apply'), 'success');
             setTimeout(() => { try { location.reload(); } catch (e) {} }, 1500);
         } else {
-            let msg = 'No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.';
-            try { const d = await resp.json(); if (d && d.error) msg = d.error; } catch (e) {}
+            let msg = t('server.data_folder_save_error');
+            try { const d = await resp.json(); if (d && d.error) msg = translateError(d.error); } catch (e) {}
             setFieldErrorState('data-folder-path', 'data-folder-error', msg);
             showToast(msg, 'error');
         }
     } catch (e) {
         console.error('[saveDataFolder]', e);
-        showToast('No se pudo guardar la carpeta de datos. Comprueba la ruta y vuelve a intentarlo.', 'error');
+        showToast(t('server.data_folder_save_error'), 'error');
     }
 }
 
@@ -163,7 +164,7 @@ function setJoinSubmitting(active) {
     if (!button) return;
     button.disabled = !!active;
     button.setAttribute('aria-busy', active ? 'true' : 'false');
-    button.textContent = active ? 'Uniéndose' : 'Unirse';
+    button.textContent = active ? t('server.joining') : t('server.join_action');
 }
 
 export async function joinProjectWithToken() {
@@ -177,14 +178,14 @@ export async function joinProjectWithToken() {
 
 async function performJoinProjectWithToken() {
     const token = extractJoinToken(document.getElementById('join-token').value);
-    if (!token) { showToast('Introduce el token de invitación', 'warning'); return; }
+    if (!token) { showToast(t('server.join_token_required'), 'warning'); return; }
 
     const payload = decodeJoinToken(token);
     const baseUrl = payload?.server_url || window.location.origin;
     const localPath = document.getElementById('join-local').value.trim();
 
     if (payload?.server_url && /localhost|127\.0\.0\.1/.test(payload.server_url)) {
-        showToast('El token apunta a una URL local (localhost). El token se generó antes de configurar el acceso y no funcionará. Pide al propietario que genere un token nuevo con el túnel activo.', 'warning');
+        showToast(t('server.join_localhost_warning'), 'warning');
     }
 
     // 23.2-06/23.2-09 (G4): decide join/block by payload+server_mode (only block without project_id)
@@ -211,7 +212,7 @@ async function performJoinProjectWithToken() {
     const proxyJoin = !!payload?.server_url && baseUrl !== window.location.origin;
 
     if (proxyJoin) {
-        if (!localPath) { showToast('Debes indicar una carpeta local donde guardar la copia del proyecto.', 'warning'); return; }
+        if (!localPath) { showToast(t('server.join_local_folder_required'), 'warning'); return; }
         try {
             const resp = await apiRaw('/api/remote-projects/preview-join', {
                 method: 'POST',
@@ -219,13 +220,13 @@ async function performJoinProjectWithToken() {
             });
             if (!resp.ok) {
                 const body = await resp.json().catch(() => ({}));
-                showToast('No se pudo unir al proyecto: ' + (body.error || resp.status), 'error');
+                showToast(t('server.join_project_error', { message: translateError(body.error || resp.status) }), 'error');
                 return;
             }
             const data = await resp.json();
             closeModal('join-project-modal');
-            const pwInfo = data.password ? ' (usuario: ' + data.username + ', password: ' + data.password + ')' : '';
-            showToast('Proyecto añadido a tu espacio de trabajo' + pwInfo + (payload.tc_addr ? ' (vía Tailcat)' : ''), 'success');
+            const pwInfo = data.password ? ' (' + t('common.user') + ': ' + data.username + ', password: ' + data.password + ')' : '';
+            showToast(t('server.project_added_workspace') + pwInfo + (payload.tc_addr ? t('server.via_tailcat_suffix') : ''), 'success');
             const saveResp = await apiRaw('/api/remote-projects', {
                 method: 'POST',
                 body: JSON.stringify({
@@ -257,17 +258,17 @@ async function performJoinProjectWithToken() {
                 // se quedaba con el proyecto vacío y tenía que pulsar
                 // "Actualizar" a mano. Ahora solo esperamos y refrescamos.
                 const saved = await saveResp.json().catch(() => ({}));
-                showToast('Sincronizando proyecto en segundo plano...', 'info');
+                showToast(t('server.syncing_project_background'), 'info');
                 trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => { /* best effort; never holds the join button */ });
             } else if (saveResp) {
                 const saveBody = await saveResp.json().catch(() => ({}));
-                showToast('No se pudo registrar el proyecto remoto: ' + (saveBody.error || saveResp.status), 'error');
+                showToast(t('server.remote_project_register_error', { message: translateError(saveBody.error || saveResp.status) }), 'error');
             } else {
-                showToast('No se pudo registrar el proyecto remoto: sin conexión al servidor', 'error');
+                showToast(t('server.remote_project_register_no_connection'), 'error');
             }
             await loadDashboard();
         } catch (e) {
-            showToast('Error de conexión: ' + e.message, 'error');
+            showToast(t('error.connection_detail', { message: translateError(e.message) }), 'error');
         }
         return;
     }
@@ -279,7 +280,7 @@ async function performJoinProjectWithToken() {
         });
         if (!response.ok) {
             const body = await response.json().catch(() => ({}));
-            showToast('Token inválido: ' + (body.error || response.status), 'error');
+            showToast(t('server.invalid_token_error', { message: translateError(body.error || response.status) }), 'error');
             return;
         }
         const invite = await response.json();
@@ -310,7 +311,7 @@ async function performJoinProjectWithToken() {
             const warnings = Array.isArray(data.warnings) ? data.warnings : [];
             for (const w of warnings) {
                 if (String(w).indexOf('propietario') !== -1) {
-                    showToast(AUTHORITY_NO_SIGNAL_TEXT, 'warning');
+                    showToast(t('server.authority_no_signal'), 'warning');
                     // Background retry: re-probe + refresh contacts/dashboard on recovery.
                     startOwnerReachabilityRetry(payload.server_url || baseUrl);
                 } else {
@@ -321,12 +322,12 @@ async function performJoinProjectWithToken() {
             if (typeof loadContacts === 'function') await loadContacts().catch(() => {});
             await loadDashboard();
             if (crossInstance && !localPath) {
-                showToast('Debes indicar una carpeta local donde guardar la copia del proyecto.', 'warning');
+                showToast(t('server.join_local_folder_required'), 'warning');
                 return;
             }
             closeModal('join-project-modal');
-            const pwInfo = data.password ? ' (usuario: ' + data.username + ', password: ' + data.password + ')' : '';
-            showToast('Proyecto añadido a tu espacio de trabajo' + pwInfo, 'success');
+            const pwInfo = data.password ? ' (' + t('common.user') + ': ' + data.username + ', password: ' + data.password + ')' : '';
+            showToast(t('server.project_added_workspace') + pwInfo, 'success');
             // Save as remote project if joining from different server
             if (crossInstance) {
                 const saveResp = await apiRaw('/api/remote-projects', {
@@ -350,22 +351,22 @@ async function performJoinProjectWithToken() {
                     // 22.6-B1: mismo criterio que la ruta de arriba — el
                     // servidor arranca la transferencia, aquí solo la seguimos.
                     const saved = await saveResp.json().catch(() => ({}));
-                    showToast('Sincronizando proyecto en segundo plano...', 'info');
+                    showToast(t('server.syncing_project_background'), 'info');
                     trackBackgroundSync(saved.remote_project_id || saved.id).catch(() => { /* best effort; never holds the join button */ });
                 } else if (saveResp) {
                     const saveBody = await saveResp.json().catch(() => ({}));
-                    showToast('No se pudo registrar el proyecto remoto: ' + (saveBody.error || saveResp.status), 'error');
+                    showToast(t('server.remote_project_register_error', { message: translateError(saveBody.error || saveResp.status) }), 'error');
                 } else {
-                    showToast('No se pudo registrar el proyecto remoto: sin conexión al servidor', 'error');
+                    showToast(t('server.remote_project_register_no_connection'), 'error');
                 }
             }
             await loadDashboard();
         } else {
             const body = await acceptResp.json().catch(() => ({}));
-            showToast('Error al unirse: ' + (body.error || acceptResp.status), 'error');
+            showToast(t('server.join_error', { message: translateError(body.error || acceptResp.status) }), 'error');
         }
     } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
+        showToast(t('error.connection_detail', { message: translateError(e.message) }), 'error');
     }
 }
 
@@ -391,7 +392,7 @@ async function startOwnerReachabilityRetry(serverUrl) {
     });
     if (result.recovered === false && !result.skipped) {
         // Same single state as the first warning; no second, differently-worded toast.
-        console.warn(AUTHORITY_NO_SIGNAL_TEXT, serverUrl);
+        console.warn(t('server.authority_no_signal'), serverUrl);
     }
 }
 
@@ -399,9 +400,9 @@ async function startOwnerReachabilityRetry(serverUrl) {
 // gate-protected revoke-local (revoked_at + local folder delete + best-effort
 // server→owner notice), then refresh the dashboard.
 export async function dejarDeAlojar(remoteIdOrGid) {
-    const confirmed = await ConfirmationModal.show('¿Dejar de alojar este proyecto? Se revocará el acceso y se borrará la copia local del servidor.', {
-        title: 'Dejar de alojar',
-        confirmText: 'Dejar de alojar',
+    const confirmed = await ConfirmationModal.show(t('server.dejar_alojar_confirm_message'), {
+        title: t('server.dejar_alojar_confirm_title'),
+        confirmText: t('server.dejar_alojar_confirm_action'),
         variant: 'danger',
     });
     if (!confirmed) return;
@@ -421,38 +422,38 @@ export async function dejarDeAlojar(remoteIdOrGid) {
         if (resp.ok) {
             const data = await resp.json().catch(() => ({}));
             if (data.revoked > 0 || data.already_revoked === true) {
-                showToast(data.message || 'Proyecto dejado de alojar', 'success');
+                showToast(data.message ? translateError(data.message) : t('server.project_unhosted'), 'success');
             } else {
-                showToast('No se dejó de alojar ningún proyecto', 'error');
+                showToast(t('server.no_project_unhosted'), 'error');
             }
             await loadServerDashboard();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error al dejar de alojar: ' + (err.error || resp.status), 'error');
+            showToast(t('server.unhost_error', { message: translateError(err.error || resp.status) }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e.message) }), 'error'); }
 }
 
 // D-23.5-04/07: "Forzar sync" — solo cuando el colaborador está Alcanzable.
 // POST /api/remote-projects/pull?id=<remoteId> (reuse, Plan 2).
 export async function forzarSync(remoteId) {
-    showToast('Sincronizando…', 'info');
+    showToast(t('server.syncing'), 'info');
     try {
         const resp = await apiRaw(`/api/remote-projects/pull?id=${remoteId}&force=1`, { method: 'POST' });
         if (resp.ok) {
             const data = await resp.json().catch(() => ({}));
-            const msg = data.message || 'Sincronización iniciada';
+            const msg = data.message ? translateError(data.message) : t('server.sync_started');
             // 261215-u5o (INV-12): an empty custodian / nothing-to-do pull is
             // not a success — the pull payload carries count and the honest
             // empty-custodian message, so downgrade that branch to info.
-            const nothingToDo = data.count === 0 || msg.includes('todavía no tiene archivos');
+            const nothingToDo = data.count === 0 || (data.message || '').includes('no tiene archivos') || (data.message || '').includes('has no files');
             showToast(msg, nothingToDo ? 'info' : 'success');
             try { await loadServerDashboard(); } catch (e) { /* best effort */ }
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error al sincronizar: ' + (err.error || resp.status), 'error');
+            showToast(t('server.sync_error', { message: translateError(err.error || resp.status) }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e.message) }), 'error'); }
 }
 
 // D-23.5-06: per-collaborator activity drawer. Fetches GET /api/activity
@@ -462,11 +463,11 @@ export async function showCollaboratorLogs(userId) {
         .find(c => c.remote_user_id == userId)?.display_name || String(userId);
     try {
         const resp = await apiRaw(`/api/activity?user_id=${userId}&limit=50`);
-        if (!resp.ok) { showToast('No se pudo cargar la actividad', 'error'); return; }
+        if (!resp.ok) { showToast(t('server.activity_load_error'), 'error'); return; }
         const data = await resp.json();
         const activities = data.activities || [];
         const rows = activities.map(a => {
-            const ts = a.created_at ? new Date(a.created_at).toLocaleString('es-ES') : '—';
+            const ts = a.created_at ? new Date(a.created_at).toLocaleString(getLocale()) : '—';
             const action = escapeHtml(a.action || '');
             const path = escapeHtml(a.path || '');
             const details = escapeHtml(a.details || '');
@@ -478,21 +479,21 @@ export async function showCollaboratorLogs(userId) {
                 <table style="width:100%;border-collapse:collapse;font-size:var(--fs-sm);">
                     <thead>
                         <tr style="text-align:left;color:var(--text-secondary);border-bottom:1px solid var(--border);">
-                            <th style="padding:4px 8px;">Fecha</th>
-                            <th style="padding:4px 8px;">Acción</th>
-                            <th style="padding:4px 8px;">Proyecto</th>
-                            <th style="padding:4px 8px;">Detalles</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t('common.date'))}</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t('common.action'))}</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t('projects.project'))}</th>
+                            <th style="padding:4px 8px;">${escapeHtml(t('common.details'))}</th>
                         </tr>
                     </thead>
-                    <tbody>${rows || '<tr><td colspan="4" style="padding:8px;color:var(--text-secondary);">Sin actividad registrada</td></tr>'}</tbody>
+                    <tbody>${rows || `<tr><td colspan="4" style="padding:8px;color:var(--text-secondary);">${escapeHtml(t('server.no_activity'))}</td></tr>`}</tbody>
                 </table>
             </div>`;
         openModal({
-            title: 'Logs — ' + escapeHtml(userName),
+            title: t('server.logs_title', { name: userName }),
             content,
             size: 'lg',
         });
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e.message) }), 'error'); }
 }
 
 // Share
@@ -525,14 +526,14 @@ export async function showShareModal(ip, port, hostname) {
         owned = ((await resp.json()) || []).filter(p => isOwnedByMe(p));
     } catch (e) { owned = []; }
     if (owned.length === 0) {
-        showToast('Primero crea un proyecto para poder compartirlo.', 'warning');
+        showToast(t('server.create_project_first'), 'warning');
         return;
     }
     const select = document.getElementById('share-project');
     select.innerHTML = owned.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
     select.onchange = refreshShareFolderSuggestions;
-    document.getElementById('share-modal-title').textContent = 'Compartir proyecto';
-    document.getElementById('share-modal-peer').textContent = `Enviar invitación a: ${hostname} (${ip}:${port})`;
+    document.getElementById('share-modal-title').textContent = t('server.share_project_title');
+    document.getElementById('share-modal-peer').textContent = t('server.share_invite_to', { host: hostname, ip, port });
     document.getElementById('share-folder').value = '/';
     // 22.11-05 (D-12 rollout): share-folder is project-relative (never a
     // server path), so its suggestions come from the project's own top
@@ -560,12 +561,12 @@ export async function confirmShare() {    const modal = document.getElementById(
     // 22.8-GAPS G7: la distinción de acceso desaparece de la UI; se envía
     // 'rw' por defecto (campo persistente bajo el capó, backend intacto).
     const access = 'rw';
-    if (!ip || !port) { showToast('Error: datos del peer no disponibles', 'error'); return; }
-    if (!projectId) { showToast('Selecciona un proyecto', 'warning'); return; }
+    if (!ip || !port) { showToast(t('server.peer_data_unavailable'), 'error'); return; }
+    if (!projectId) { showToast(t('server.select_project_warning'), 'warning'); return; }
     // 22.11-05 (D-12 rollout): project-relative shape pre-check (the server
     // re-checks fail-closed). Never send an escaping folder into a token.
     if (!folder.startsWith('/') || /(^|\/)\.\.(\/|$)/.test(folder)) {
-        showToast('Carpeta inválida: usa una ruta dentro del proyecto como / o /footage', 'warning');
+        showToast(t('server.invalid_project_folder'), 'warning');
         return;
     }
 
@@ -583,18 +584,18 @@ export async function confirmShare() {    const modal = document.getElementById(
             if (data && data.server_url && data.token) {
                 renderInviteLinkModal(data);
             } else {
-                showToast(data.message || 'Invitación enviada correctamente', 'success');
+                showToast(data.message ? translateError(data.message) : t('server.invite_sent_ok'), 'success');
             }
             loadDashboard();
         } else {
             const err = await response.json().catch(() => ({}));
-            showToast('Error al compartir: ' + (err.error || response.status) + (err.detail ? ' — ' + err.detail : ''), 'error');
+            showToast(t('server.share_error', { message: translateError(err.error || response.status), detail: err.detail ? ' — ' + err.detail : '' }), 'error');
             // El peer pudo estar apagado, pero el token firmado sigue siendo
             // válido: ofrecerlo como enlace manual es la recuperación que el
             // backend recomienda. Reutiliza el modal existente.
             if (err && err.server_url && err.token) renderInviteLinkModal(err);
         }
     } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
+        showToast(t('error.connection_detail', { message: translateError(e.message) }), 'error');
     }
 }

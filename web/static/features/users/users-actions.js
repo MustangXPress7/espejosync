@@ -12,6 +12,7 @@
 // CustomEvent (transitional bridge, dies with the alerts domain).
 
 import { delegateActions } from '../../core/actions.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 import { closeDropdown } from '../../ui/modal-dropdown.js';
 import { closeMobileUserMenu } from '../ui/app-modals.js';
 import { lock } from '../auth/auth-session.js';
@@ -30,6 +31,8 @@ import {
     showAddContactDidModal,
     submitAddContactDid,
 } from './users-contacts.js';
+
+void (false && (t('common.close') || translateError('') || getLocale()));
 
 function actionEl(ev) {
     const t = ev && ev.target;

@@ -4,6 +4,7 @@
  */
 
 import { openModal, closeModal } from './modal.js';
+import { t } from '../lib/i18n.js';
 
 interface ConfirmOptions {
 	title: string;
@@ -29,7 +30,7 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
 			content: options.message,
 			actions: [
 				{
-					label: options.cancelLabel || 'Cancelar',
+					label: options.cancelLabel || t('common.cancel'),
 					variant: 'secondary',
 					onClick: () => {
 						closeModal();
@@ -37,7 +38,7 @@ export function confirm(options: ConfirmOptions): Promise<boolean> {
 					}
 				},
 				{
-					label: options.confirmLabel || 'Confirmar',
+					label: options.confirmLabel || t('common.confirm'),
 					variant: options.variant === 'danger' ? 'danger' : 'primary',
 					onClick: () => {
 						closeModal();
@@ -60,7 +61,7 @@ export function confirmDangerous(options: TwoStepConfirmOptions): Promise<boolea
 			content: options.message,
 			actions: [
 				{
-					label: options.cancelLabel || 'Cancelar',
+					label: options.cancelLabel || t('common.cancel'),
 					variant: 'secondary',
 					onClick: () => {
 						closeModal();
@@ -68,17 +69,17 @@ export function confirmDangerous(options: TwoStepConfirmOptions): Promise<boolea
 					}
 				},
 				{
-					label: 'Continuar',
+					label: t('common.continue'),
 					variant: 'danger',
 					onClick: () => {
 						closeModal();
 						// Show step 2
 						openModal({
-							title: options.step2Title || '¿Estás completamente seguro?',
+							title: options.step2Title || t('confirm.dangerous_step2_title'),
 							content: options.step2Message,
 							actions: [
 								{
-									label: options.cancelLabel || 'Cancelar',
+									label: options.cancelLabel || t('common.cancel'),
 									variant: 'secondary',
 									onClick: () => {
 										closeModal();
@@ -86,7 +87,7 @@ export function confirmDangerous(options: TwoStepConfirmOptions): Promise<boolea
 									}
 								},
 								{
-									label: options.confirmLabel || 'Sí, confirmar',
+									label: options.confirmLabel || t('confirm.dangerous_yes_confirm'),
 									variant: 'danger',
 									onClick: () => {
 										closeModal();

@@ -5,6 +5,7 @@
 // so callers must not pre-escape (that would double-escape).
 
 import { escapeHtml } from '../lib/escape.js';
+import { t, getLocale } from '../lib/i18n.js';
 
 export function formatBytes(bytes) {
     if (bytes === 0) return '0 B';
@@ -17,7 +18,7 @@ export function renderEmptyState(options = {}) {
     // 22.10-05: optional `hint` renders a secondary explanatory line under
     // the message (used by the alerts panel quiet states). Absent by default,
     // so every existing call site renders exactly as before.
-    const { message = 'No hay datos', hint = '', icon = '', action = null, colspan = null } = options;
+    const { message = t('common.no_data'), hint = '', icon = '', action = null, colspan = null } = options;
     let html = '<div class="empty-state">';
     if (icon) html += `<span class="empty-state-icon">${escapeHtml(icon)}</span>`;
     html += `<span>${escapeHtml(message)}</span>`;
@@ -65,24 +66,24 @@ export function renderSkeletonList(items = 5) {
 
 export function formatLastChecked(iso) {
     if (!iso) return '';
-    const t = Date.parse(iso);
-    if (Number.isNaN(t)) return '';
-    const secs = Math.max(0, Math.floor((Date.now() - t) / 1000));
-    if (secs < 60) return 'hace ' + secs + ' s';
-    if (secs < 3600) return 'hace ' + Math.floor(secs / 60) + ' min';
-    return 'hace ' + Math.floor(secs / 3600) + ' h';
+    const ts = Date.parse(iso);
+    if (Number.isNaN(ts)) return '';
+    const secs = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (secs < 60) return t('time.seconds_ago', { count: secs });
+    if (secs < 3600) return t('users.minutes_ago', { count: Math.floor(secs / 60) });
+    return t('users.hours_ago', { count: Math.floor(secs / 3600) });
 }
 
 const CONTACT_ACTIVE_THRESHOLD_MINUTES = 5;
 
 export function formatContactActivity(lastPingAt) {
-    if (!lastPingAt) return { text: 'Sin datos', active: false };
+    if (!lastPingAt) return { text: t('common.no_data'), active: false };
     const diffMinutes = Math.floor((Date.now() - new Date(lastPingAt).getTime()) / 60000);
-    if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: 'activo ahora', active: true };
-    if (diffMinutes < 60) return { text: `hace ${diffMinutes} min`, active: false };
+    if (diffMinutes < CONTACT_ACTIVE_THRESHOLD_MINUTES) return { text: t('users.active_now'), active: true };
+    if (diffMinutes < 60) return { text: t('users.minutes_ago', { count: diffMinutes }), active: false };
     const diffHours = Math.floor(diffMinutes / 60);
-    if (diffHours < 24) return { text: `hace ${diffHours} h`, active: false };
-    return { text: `hace ${Math.floor(diffHours / 24)} d`, active: false };
+    if (diffHours < 24) return { text: t('users.hours_ago', { count: diffHours }), active: false };
+    return { text: t('users.days_ago', { count: Math.floor(diffHours / 24) }), active: false };
 }
 
 export function shortContactDID(did) {

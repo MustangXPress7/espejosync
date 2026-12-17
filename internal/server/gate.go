@@ -138,27 +138,24 @@ func (g *GateHandler) handleStatus(w http.ResponseWriter, r *http.Request) {
 	configured := err == nil
 	cookie, _ := r.Cookie(gateCookieName)
 	unlocked := cookie != nil && g.validateGateCookie(cookie.Value)
+	lang := "es"
+	if v, err := g.database.GetSetting("ui_language"); err == nil {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "en":
+			lang = "en"
+		case "es":
+			lang = "es"
+		}
+	}
 	slog.Info("gate status", "configured", configured, "unlocked", unlocked, "cookie_present", cookie != nil)
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]bool{
+	json.NewEncoder(w).Encode(map[string]interface{}{
 		"configured": configured,
 		"unlocked":   unlocked,
+		"language":   lang,
 	})
 }
 
-// handleSetup: POST /api/gate/setup {password, display_name, enable_https, setup_token}
-// (only when no master password exists yet). Setup always configures LAN
-// automatically; Internet access is an explicit later step from the Red tab.
-//
-// C-02 / D-24.3-02 hardening:
-//   - initial setup is reachable only from a loopback address OR with a
-//     one-time token shown at startup (stored in the settings KV, no migration,
-//     no new visible surface); no remote registration without it;
-//   - it shares the same auth limiter key as handleValidate ("gate");
-//   - the strengthened minimum password is enforced;
-//   - SetMasterPassword + operator creation + operator id + instance name +
-//     tls preference + token consumption run in ONE transaction, so two
-//     concurrent setups produce exactly one winner and no partial state.
 func (g *GateHandler) handleSetup(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, `{"error":"método no permitido"}`, http.StatusMethodNotAllowed)

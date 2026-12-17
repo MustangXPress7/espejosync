@@ -19,6 +19,7 @@
 // getAuthHeader therefore stays an empty header object, as before.
 
 import { currentUser, setCurrentUser } from '../shell/app-state.js';
+import { t } from '../../lib/i18n.js';
 
 /**
  * Seed the optimistic user, repaint it, then adopt the real profile when
@@ -27,7 +28,7 @@ import { currentUser, setCurrentUser } from '../shell/app-state.js';
  * profile fetch; a failed/absent profile simply keeps the seed.
  */
 export function checkAuth() {
-    setCurrentUser({ id: 1, username: 'Operador' });
+    setCurrentUser({ id: 1, username: t('auth.operator_default') });
     fetch('/api/user/profile', { credentials: 'same-origin' })
         .then(r => r.ok ? r.json() : null)
         .then(data => {

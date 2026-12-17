@@ -369,7 +369,7 @@ function renderAppRulesList(rules) {
     const entries = Object.keys(rules || {}).sort();
     list.innerHTML = entries.length
         ? entries.map(ext => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t('settings.extension_rule_remove'))} ${escapeHtml(ext)}">${escapeHtml(t('settings.extension_rule_remove'))}</button></li>`).join('')
-        : '<li class="text-secondary">Sin reglas globales</li>';
+        : `<li class="text-secondary">${t('settings.extension_rule_none')}</li>`;
 }
 
 // 23.2: reset de instancia (reemplaza toggle reversible)

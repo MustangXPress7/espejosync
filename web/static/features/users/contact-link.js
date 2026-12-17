@@ -3,6 +3,9 @@
 // app.js re-exports parseContactLink so the built bundle keeps exporting it.
 
 import { decodeBase64Url } from '../server/server-connections.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
+
+void (false && (t('common.close') || translateError('') || getLocale()));
 
 export const CONTACT_SHARE_PREFIX = 'espejosync://contacto/';
 

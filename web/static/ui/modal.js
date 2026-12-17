@@ -15,6 +15,7 @@
  */
 
 import { escapeHtml } from '../lib/escape.js';
+import { t } from '../lib/i18n.js';
 
 interface ModalOptions {
 	title: string;
@@ -49,7 +50,7 @@ function createModalElement(options: ModalOptions): HTMLDialogElement {
 		<div class="modal-content ${sizeClass}" role="document">
 			<div class="modal-header">
 				<h3 id="${titleId}" class="modal-title">${escapeHtml(options.title)}</h3>
-				<button type="button" class="modal-close" aria-label="Cerrar">✕</button>
+				<button type="button" class="modal-close" aria-label="${escapeHtml(t('common.close'))}">?</button>
 			</div>
 			<div class="modal-body"></div>
 			<div class="modal-footer"></div>
@@ -190,7 +191,7 @@ export function alertModal(title: string, message: string): Promise<void> {
 		openModal({
 			title,
 			content: message,
-			actions: [{ label: 'OK', variant: 'primary', onClick: resolve }],
+			actions: [{ label: t('common.ok'), variant: 'primary', onClick: resolve }],
 		});
 	});
 }
@@ -208,8 +209,8 @@ export function confirmModal(title: string, message: string, options: {
 			title,
 			content: message,
 			actions: [
-				{ label: options.cancelLabel || 'Cancelar', variant: 'secondary', onClick: () => resolve(false) },
-				{ label: options.confirmLabel || 'Confirmar', variant: 'primary', onClick: () => resolve(true) },
+				{ label: options.cancelLabel || t('common.cancel'), variant: 'secondary', onClick: () => resolve(false) },
+				{ label: options.confirmLabel || t('common.confirm'), variant: 'primary', onClick: () => resolve(true) },
 			],
 		});
 	});

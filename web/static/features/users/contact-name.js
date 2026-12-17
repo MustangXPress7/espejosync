@@ -4,6 +4,7 @@
  * frontend suite covers the predicate directly; esbuild inlines it into
  * app.js like share-card and lan-fusion (no second runtime copy).
  */
+import { t } from '../../lib/i18n.js';
 
 // Mirrors the backend IsUsernameShaped guard (sqlite.go): exactly
 // "operator" or collab_<digits>_<digits>.
@@ -30,5 +31,5 @@ export function displayContactName(c) {
     if (legacy && !isUsernameShaped(legacy) && !isDIDShaped(legacy)) return legacy;
     // A DID-created contact has a negative placeholder remote_user_id; never
     // render that internal id as a human name.
-    return 'Contacto sin nombre';
+    return t('users.contact_no_name');
 }

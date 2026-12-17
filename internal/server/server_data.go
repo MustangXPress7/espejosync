@@ -1299,3 +1299,71 @@ func removeDirContents(dir string) {
 		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
 	}
 }
+// handleLanguageSetting reads/writes the UI language setting (es|en).
+// Operator-only. GET returns current value; POST sets it.
+func (s *Server) handleLanguageSetting(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	opID, err := s.database.GetOperatorUserID()
+	if err != nil || opID == 0 || opID != userID {
+		http.Error(w, `{"error":"solo el operador"}`, http.StatusForbidden)
+		return
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		v, _ := s.database.GetSetting("ui_language")
+		lang := normalizeUILanguage(v)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"language": lang,
+		})
+	case http.MethodPost:
+		var req struct {
+			Language string `json:"language"`
+			Value    string `json:"value"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+			return
+		}
+		raw := strings.TrimSpace(req.Language)
+		if raw == "" {
+			raw = strings.TrimSpace(req.Value)
+		}
+		lang, ok := parseUILanguage(raw)
+		if !ok {
+			http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+			return
+		}
+		if err := s.database.SetSetting("ui_language", lang); err != nil {
+			http.Error(w, `{"error":"failed to save"}`, http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"language": lang,
+		})
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
+}
+
+func normalizeUILanguage(v string) string {
+	lang, ok := parseUILanguage(v)
+	if ok {
+		return lang
+	}
+	return "es"
+}
+
+func parseUILanguage(v string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "es":
+		return "es", true
+	case "en":
+		return "en", true
+	default:
+		return "", false
+	}
+}
+

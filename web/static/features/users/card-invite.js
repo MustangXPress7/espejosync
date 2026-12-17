@@ -20,6 +20,9 @@
  */
 
 import { lanPeerFusesIntoContact } from '../network/lan-fusion.js';
+import { t, getLocale, translateError } from '../../lib/i18n.js';
+
+void (false && getLocale());
 
 /**
  * @param {{did?: string, server_url?: string}|null} contact
@@ -94,20 +97,20 @@ export function buildCardInviteBody(args) {
 export function cardInviteFeedback(args) {
     const data = (args && args.data) || {};
     if (!args.ok) {
-        const err = (typeof data.error === 'string' && data.error) ? data.error : String(args.status || '');
-        return { kind: 'error', text: 'Error al invitar: ' + err, showLink: false };
+        const err = (typeof data.error === 'string' && data.error) ? (translateError(data.error) || data.error) : String(args.status || '');
+        return { kind: 'error', text: t('users.invite_error', { message: err }), showLink: false };
     }
     // Degraded shape: the body carried no peer address but the server
     // reported non-delivery — never claim plain success (T-22.12-07-03).
     if (data.delivered === false) {
         const msg = (typeof data.message === 'string' && data.message)
             ? data.message
-            : 'Tu contacto no está despierto, pero podrá acceder a tu proyecto cuando se despierte con este enlace.';
+            : t('share.invite_created_msg');
         return { kind: 'warning', text: msg, showLink: typeof data.token === 'string' && !!data.token };
     }
     if (args.sentPeer) {
         if (data.delivered === true) {
-            const msg = (typeof data.message === 'string' && data.message) ? data.message : 'Invitación enviada al contacto';
+            const msg = (typeof data.message === 'string' && data.message) ? data.message : t('users.invite_sent_to_contact');
             return { kind: 'success', text: msg, showLink: false };
         }
         // delivered === false (or absent on an older server): the member
@@ -115,10 +118,10 @@ export function cardInviteFeedback(args) {
         // when the server minted one.
         const msg = (typeof data.message === 'string' && data.message)
             ? data.message
-            : 'Tu contacto no está despierto, pero podrá acceder a tu proyecto cuando se despierte con este enlace.';
+            : t('share.invite_created_msg');
         return { kind: 'warning', text: msg, showLink: typeof data.token === 'string' && !!data.token };
     }
-    return { kind: 'success', text: 'Miembro añadido al proyecto', showLink: false };
+    return { kind: 'success', text: t('users.member_added_to_project'), showLink: false };
 }
 
 /**
@@ -137,7 +140,7 @@ export function cardInviteFeedback(args) {
 export function buildLanCardAction(contact, lanPeer) {
     const hasLan = !!lanPeer;
     const title = hasLan
-        ? 'Invitar o compartir un proyecto con este contacto en la red local'
-        : 'Invitar a esta persona a un proyecto (elegirás el proyecto después)';
+        ? t('users.invite_general_lan_title')
+        : t('users.invite_general_title');
     return `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}">✉</button>`;
 }

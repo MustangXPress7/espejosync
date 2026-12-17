@@ -11,6 +11,7 @@
 // 'espejo:manual-transfer' (same-bundle bridge, PATTERNS cross-bundle mold).
 
 import { apiRaw } from '../../core/api.js';
+import { t, getLocale, translateError } from '../../lib/i18n.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus } from '../../ui/modal-dropdown.js';
@@ -56,7 +57,7 @@ export function filesLoadDir() {
     apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`)
         .then(r => r.json())
         .then(files => {
-            if (!files || files.length === 0) { tbody.innerHTML = renderEmptyState({ message: 'Carpeta vacía', colspan: 6 }); return; }
+            if (!files || files.length === 0) { tbody.innerHTML = renderEmptyState({ message: t('files.empty_folder'), colspan: 6 }); return; }
             files.sort((a, b) => { if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1; return a.name.localeCompare(b.name); });
             // Ensure selectedFiles exists for this tab
             if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: '/' };
@@ -65,12 +66,12 @@ export function filesLoadDir() {
             tbody.innerHTML = files.map(f => {
                 const icon = f.is_dir ? '\uD83D\uDCC1' : getFileIcon(f.name);
                 const dblclick = f.is_dir ? ' data-file-dir="1"' : '';
-                const date = new Date(f.modified).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
+                const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
                 const isSelected = selectedFiles.has(f.path);
                 return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
                     <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
                     <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
-                    <td>${(() => { const kind = f.persistent_kind === 'project_file' ? 'Proyecto' : f.persistent_kind ? 'Persistente' : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })()}</td>
+                    <td>${(() => { const kind = f.persistent_kind === 'project_file' ? t('projects.rule_project') : f.persistent_kind ? t('projects.rule_persistent') : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })()}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
                          media type — the kind reads as a suffix ("Vídeo ·
                          Persistente") instead of eating it; unmarked files
@@ -79,14 +80,14 @@ export function filesLoadDir() {
                     <td>${f.is_dir ? '-' : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
                     <td>
-                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">Bajar</button>` : ''}
-                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">X</button>
+                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t('files.download'))}</button>` : ''}
+                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t('files.delete_short'))}</button>
                     </td>
                 </tr>`;
             }).join('');
             filesUpdateBulkBar();
         })
-        .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: 'Error al cargar: ' + (e.message || e), action: { variant: 'outline', dataAction: 'files-retry', text: 'Reintentar' }, colspan: 6 }); });
+        .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: t('files.load_error', { message: (e.message || e) }), action: { variant: 'outline', dataAction: 'files-retry', text: t('common.retry') }, colspan: 6 }); });
     filesUpdateBreadcrumb();
 }
 
@@ -108,47 +109,48 @@ export function getFileIcon(name) {
 // Derived from is_dir + extension; backend does not provide mime or per-file sync state
 const FILE_TYPE_MAP = {
     // Documentos
-    txt: 'Documento', md: 'Documento', rtf: 'Documento', tex: 'Documento',
-    pdf: 'PDF',
-    doc: 'Documento', docx: 'Documento', odt: 'Documento',
+    txt: 'files.type_document', md: 'files.type_document', rtf: 'files.type_document', tex: 'files.type_document',
+    pdf: 'files.type_pdf',
+    doc: 'files.type_document', docx: 'files.type_document', odt: 'files.type_document',
     // Hojas de cálculo
-    xls: 'Hoja de cálculo', xlsx: 'Hoja de cálculo', ods: 'Hoja de cálculo', csv: 'Hoja de cálculo',
+    xls: 'files.type_spreadsheet', xlsx: 'files.type_spreadsheet', ods: 'files.type_spreadsheet', csv: 'files.type_spreadsheet',
     // Imágenes
-    jpg: 'Imagen', jpeg: 'Imagen', png: 'Imagen', gif: 'Imagen', svg: 'Imagen', webp: 'Imagen', bmp: 'Imagen', tiff: 'Imagen', ico: 'Imagen',
+    jpg: 'files.type_image', jpeg: 'files.type_image', png: 'files.type_image', gif: 'files.type_image', svg: 'files.type_image', webp: 'files.type_image', bmp: 'files.type_image', tiff: 'files.type_image', ico: 'files.type_image',
     // Vídeo
-    mp4: 'Vídeo', mov: 'Vídeo', avi: 'Vídeo', mkv: 'Vídeo', webm: 'Vídeo', flv: 'Vídeo', wmv: 'Vídeo',
+    mp4: 'files.type_video', mov: 'files.type_video', avi: 'files.type_video', mkv: 'files.type_video', webm: 'files.type_video', flv: 'files.type_video', wmv: 'files.type_video',
     // Audio
-    mp3: 'Audio', wav: 'Audio', flac: 'Audio', ogg: 'Audio', m4a: 'Audio', aac: 'Audio',
+    mp3: 'files.type_audio', wav: 'files.type_audio', flac: 'files.type_audio', ogg: 'files.type_audio', m4a: 'files.type_audio', aac: 'files.type_audio',
     // Código
-    js: 'Código', ts: 'Código', jsx: 'Código', tsx: 'Código',
-    py: 'Código', rb: 'Código', php: 'Código', java: 'Código', cpp: 'Código', c: 'Código', h: 'Código', hpp: 'Código',
-    cs: 'Código', go: 'Código', rs: 'Código', swift: 'Código', kt: 'Código',
-    html: 'Código', htm: 'Código', css: 'Código', scss: 'Código', sass: 'Código', less: 'Código',
-    json: 'Código', xml: 'Código', yaml: 'Código', yml: 'Código', toml: 'Código',
-    sql: 'Código', sh: 'Código', bat: 'Código', ps1: 'Código',
+    js: 'files.type_code', ts: 'files.type_code', jsx: 'files.type_code', tsx: 'files.type_code',
+    py: 'files.type_code', rb: 'files.type_code', php: 'files.type_code', java: 'files.type_code', cpp: 'files.type_code', c: 'files.type_code', h: 'files.type_code', hpp: 'files.type_code',
+    cs: 'files.type_code', go: 'files.type_code', rs: 'files.type_code', swift: 'files.type_code', kt: 'files.type_code',
+    html: 'files.type_code', htm: 'files.type_code', css: 'files.type_code', scss: 'files.type_code', sass: 'files.type_code', less: 'files.type_code',
+    json: 'files.type_code', xml: 'files.type_code', yaml: 'files.type_code', yml: 'files.type_code', toml: 'files.type_code',
+    sql: 'files.type_code', sh: 'files.type_code', bat: 'files.type_code', ps1: 'files.type_code',
     // Archivos comprimidos
-    zip: 'Archivo', rar: 'Archivo', '7z': 'Archivo', tar: 'Archivo', gz: 'Archivo', bz2: 'Archivo', xz: 'Archivo',
+    zip: 'files.type_archive', rar: 'files.type_archive', '7z': 'files.type_archive', tar: 'files.type_archive', gz: 'files.type_archive', bz2: 'files.type_archive', xz: 'files.type_archive',
     // Otros
-    psd: 'Diseño', ai: 'Diseño', fig: 'Diseño', sketch: 'Diseño', xd: 'Diseño',
-    prproj: 'Proyecto', aep: 'Proyecto', fcp: 'Proyecto',
-    exe: 'Ejecutable', dll: 'Ejecutable', so: 'Ejecutable', dylib: 'Ejecutable', app: 'Ejecutable',
-    apk: 'Ejecutable', ipa: 'Ejecutable',
-    db: 'Base de datos', sqlite: 'Base de datos', sqlitedb: 'Base de datos',
-    log: 'Log',
-    font: 'Fuente', ttf: 'Fuente', otf: 'Fuente', woff: 'Fuente', woff2: 'Fuente',
+    psd: 'files.type_design', ai: 'files.type_design', fig: 'files.type_design', sketch: 'files.type_design', xd: 'files.type_design',
+    prproj: 'files.type_project', aep: 'files.type_project', fcp: 'files.type_project',
+    exe: 'files.type_executable', dll: 'files.type_executable', so: 'files.type_executable', dylib: 'files.type_executable', app: 'files.type_executable',
+    apk: 'files.type_executable', ipa: 'files.type_executable',
+    db: 'files.type_database', sqlite: 'files.type_database', sqlitedb: 'files.type_database',
+    log: 'files.type_log',
+    font: 'files.type_font', ttf: 'files.type_font', otf: 'files.type_font', woff: 'files.type_font', woff2: 'files.type_font',
 };
 
 export function getFileType(file) {
-    if (file.is_dir) return 'Carpeta';
+    if (file.is_dir) return t('files.type_folder');
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    return FILE_TYPE_MAP[ext] || 'Archivo';
+    const key = FILE_TYPE_MAP[ext];
+    return key ? t(key) : t('files.type_file');
 }
 
 export function filesUpdateBreadcrumb() {
     const container = getTabEl('file-breadcrumb');
     if (!container) return;
     const parts = filesCurrentPath.split('/').filter(Boolean);
-    let html = '<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="Raíz">🏠</button>';
+    let html = `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t('files.root'))}">🏠</button>`;
     let cumulative = '';
     for (const part of parts) {
         cumulative += '/' + part;
@@ -159,7 +161,7 @@ export function filesUpdateBreadcrumb() {
     // Add "Subir" button when not at root
     if (filesCurrentPath !== '/') {
         const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf('/')) || '/';
-        html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml(parentPath)}" title="Subir a carpeta padre" aria-label="Subir">↑ Subir</button>` + html;
+        html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml(parentPath)}" title="${escapeHtml(t('files.up_parent_title'))}" aria-label="${escapeHtml(t('files.up'))}">↑ ${escapeHtml(t('files.up'))}</button>` + html;
     }
     container.innerHTML = html;
 }
@@ -179,10 +181,10 @@ export function filesUpdateBulkBar() {
     const count = selected.length;
     if (count > 0) {
         bulkBar.classList.remove('hidden');
-        countEl.textContent = `${count} seleccionado${count !== 1 ? 's' : ''}`;
+        countEl.textContent = t('files.selected_count', { count });
     } else {
         bulkBar.classList.add('hidden');
-        countEl.textContent = '0 seleccionados';
+        countEl.textContent = t('files.selected_none');
         // Nothing selected means nothing to search: drop a stale query so it
         // does not reappear (and hide rows) on the next selection.
         filesResetBulkSearch(activeTabId);
@@ -226,7 +228,7 @@ export function filesApplyBulkSearch() {
     if (counter) {
         const total = selected.size;
         counter.textContent = query
-            ? `${matched} de ${total} archivo${total !== 1 ? 's' : ''} coincide${matched !== 1 ? 'n' : ''}`
+            ? t('files.search_match_count', { matched, total })
             : '';
     }
     return { matched, total: selected.size };
@@ -358,14 +360,14 @@ export function filesClearSelection() {
 export async function filesBulkAction(tabId, action) {
     const paths = filesGetSelectedPaths();
     if (paths.length === 0) {
-        showToast('No hay archivos seleccionados', 'warning');
+        showToast(t('files.none_selected'), 'warning');
         return;
     }
     
     const actionLabels = {
-        delete: 'Eliminar',
-        persistent: 'Marcar como persistente',
-        project_file: 'Marcar como archivo de proyecto'
+        delete: t('files.action_delete'),
+        persistent: t('files.action_mark_persistent'),
+        project_file: t('files.action_mark_project_file')
     };
     
     const actionLabel = actionLabels[action] || action;
@@ -374,10 +376,10 @@ export async function filesBulkAction(tabId, action) {
     // Show confirmation modal with file list
     const displayPaths = paths.slice(0, 5);
     const moreCount = paths.length - 5;
-    let message = `¿${actionLabel} ${paths.length} elemento${paths.length !== 1 ? 's' : ''}?\n\n`;
+    let message = t('files.bulk_confirm_message', { action: actionLabel, count: paths.length }) + '\n\n';
     message += displayPaths.map(p => `• ${p}`).join('\n');
     if (moreCount > 0) {
-        message += `\n• ... y ${moreCount} m\u00e1s`;
+        message += '\n' + t('files.bulk_more', { count: moreCount });
     }
     
     let confirmed = false;
@@ -385,18 +387,18 @@ export async function filesBulkAction(tabId, action) {
     if (action === 'delete') {
         // For delete, require typing "ELIMINAR"
         confirmed = await ConfirmationModal.show(message, {
-            title: 'Confirmar eliminaci\u00f3n en lote',
-            confirmText: 'Eliminar',
-            cancelText: 'Cancelar',
+            title: t('files.bulk_delete_title'),
+            confirmText: t('files.action_delete'),
+            cancelText: t('common.cancel'),
             variant: 'danger',
-            requireInput: 'ELIMINAR',
-            inputPlaceholder: 'Escribe ELIMINAR para confirmar'
+            requireInput: t('files.bulk_delete_confirm_word'),
+            inputPlaceholder: t('files.bulk_delete_placeholder')
         });
     } else {
         confirmed = await ConfirmationModal.show(message, {
-            title: `Confirmar ${actionLabel.toLowerCase()} en lote`,
+            title: t('files.bulk_action_title', { action: actionLabel.toLowerCase() }),
             confirmText: actionLabel,
-            cancelText: 'Cancelar',
+            cancelText: t('common.cancel'),
             variant: action === 'persistent' ? 'primary' : 'secondary'
         });
     }
@@ -416,7 +418,7 @@ export async function filesBulkAction(tabId, action) {
         const result = await resp.json();
         
         if (!resp.ok) {
-            showToast(result.error || 'Error en acci\u00f3n en lote', 'error');
+            showToast(translateError(result.error || result) || t('files.bulk_action_error'), 'error');
             return;
         }
         
@@ -425,11 +427,11 @@ export async function filesBulkAction(tabId, action) {
         const failed = result.failed || [];
         
         if (succeeded.length > 0) {
-            showToast(`${succeeded.length} elemento${succeeded.length !== 1 ? 's' : ''} ${action === 'delete' ? 'eliminado' : 'actualizado'}${succeeded.length !== 1 ? 's' : ''} correctamente`, 'success');
+            showToast(t(action === 'delete' ? 'files.bulk_delete_success' : 'files.bulk_update_success', { count: succeeded.length }), 'success');
         }
         if (failed.length > 0) {
-            const reasons = failed.map(f => `${f.path}: ${f.reason}`).join('; ');
-            showToast(`${failed.length} fallaron: ${reasons}`, 'error');
+            const reasons = failed.map(f => `${f.path}: ${filesBulkFailureText(f.reason)}`).join('; ');
+            showToast(t('files.bulk_failed', { count: failed.length, reasons }), 'error');
         }
         
         // Refresh the file list and clear selection
@@ -437,38 +439,43 @@ export async function filesBulkAction(tabId, action) {
         filesLoadDir();
         
     } catch (e) {
-        showToast('Error de conexi\u00f3n', 'error');
+        showToast(translateError(e) || t('error.connection'), 'error');
     }
 }
 
 // The two owner kinds the bulk edit modal can apply, with the label used in
 // every user-facing string so the toast and the button always agree.
-const BULK_EDIT_KINDS = {
-    persistent: {
-        label: 'persistente',
-        action: 'Convertir a persistente',
-        hint: 'Un archivo persistente no se borra por error y se sincroniza siempre con el resto del proyecto.'
-    },
-    project_file: {
-        label: 'archivo de proyecto',
-        action: 'Marcar como archivo de proyecto',
-        hint: 'El archivo queda etiquetado como material del proyecto, visible para el resto de miembros.'
-    }
-};
+function getBulkEditKinds() {
+    return {
+        persistent: {
+            label: t('files.kind_persistent'),
+            action: t('files.kind_make_persistent'),
+            hint: t('files.kind_persistent_hint')
+        },
+        project_file: {
+            label: t('files.kind_project_file'),
+            action: t('files.kind_make_project_file'),
+            hint: t('files.kind_project_file_hint')
+        }
+    };
+}
 
 // Server reasons are English and logged server-side; the UI shows them in
 // Spanish. An unknown reason falls through untouched rather than being hidden.
-const BULK_FAILURE_REASONS = {
-    'not found': 'no encontrado',
-    'access denied': 'sin permiso',
-    'failed to mark': 'no se pudo marcar',
-    'failed to delete': 'no se pudo eliminar',
-    'internal error': 'error interno'
-};
+function getBulkFailureReasons() {
+    return {
+        'not found': t('files.reason_not_found'),
+        'access denied': t('files.reason_access_denied'),
+        'failed to mark': t('files.reason_failed_mark'),
+        'failed to delete': t('files.reason_failed_delete'),
+        'internal error': t('files.reason_internal_error')
+    };
+}
 
 export function filesBulkFailureText(reason) {
-    if (!reason) return 'error desconocido';
-    return BULK_FAILURE_REASONS[reason] || reason;
+    if (!reason) return t('files.reason_unknown');
+    const reasons = getBulkFailureReasons();
+    return reasons[reason] || reason;
 }
 
 // showBulkEditModal opens the kind picker for the current selection. The
@@ -479,7 +486,7 @@ export function showBulkEditModal(tabId) {
     const targetTabId = tabId || activeTabId;
     const selected = filesGetSelectedPaths();
     if (selected.length === 0) {
-        showToast('No hay archivos seleccionados', 'warning');
+        showToast(t('files.none_selected'), 'warning');
         return;
     }
 
@@ -490,15 +497,15 @@ export function showBulkEditModal(tabId) {
         : selected;
 
     if (candidates.length === 0) {
-        showToast('Ningún archivo seleccionado coincide con la búsqueda', 'warning');
+        showToast(t('files.none_match_search'), 'warning');
         return;
     }
 
     const summary = document.getElementById('bulk-edit-summary');
     if (summary) {
         summary.textContent = query
-            ? `${candidates.length} de ${selected.length} archivo${selected.length !== 1 ? 's' : ''} seleccionado${selected.length !== 1 ? 's' : ''} coincide${candidates.length !== 1 ? 'n' : ''} con la búsqueda`
-            : `${selected.length} archivo${selected.length !== 1 ? 's' : ''} seleccionado${selected.length !== 1 ? 's' : ''}`;
+            ? t('files.edit_summary_search', { candidates: candidates.length, selected: selected.length })
+            : t('files.edit_summary', { count: selected.length });
     }
 
     const list = document.getElementById('bulk-edit-list');
@@ -531,7 +538,8 @@ export function showBulkEditModal(tabId) {
 export function filesBulkEditKindChanged() {
     const kindSelect = document.getElementById('bulk-edit-kind');
     if (!kindSelect) return;
-    const kind = BULK_EDIT_KINDS[kindSelect.value] || BULK_EDIT_KINDS.persistent;
+    const kinds = getBulkEditKinds();
+    const kind = kinds[kindSelect.value] || kinds.persistent;
     const submit = document.getElementById('bulk-edit-submit');
     if (submit) submit.textContent = kind.action;
     const hint = document.getElementById('bulk-edit-kind-hint');
@@ -549,11 +557,12 @@ export async function submitBulkEdit() {
 
     const checked = Array.from(list.querySelectorAll('.bulk-edit-file:checked')).map(cb => cb.value);
     if (checked.length === 0) {
-        showToast('Selecciona al menos un archivo', 'warning');
+        showToast(t('files.select_one'), 'warning');
         return;
     }
 
-    const kind = BULK_EDIT_KINDS[kindSelect.value] ? kindSelect.value : 'persistent';
+    const kinds = getBulkEditKinds();
+    const kind = kinds[kindSelect.value] ? kindSelect.value : 'persistent';
     const submitBtn = document.getElementById('bulk-edit-submit');
     if (submitBtn) submitBtn.disabled = true;
 
@@ -567,7 +576,7 @@ export async function submitBulkEdit() {
         const result = await resp.json();
 
         if (!resp.ok) {
-            showToast(result.error || 'Error al editar los archivos', 'error');
+            showToast(translateError(result.error || result) || t('files.bulk_edit_error'), 'error');
             return;
         }
 
@@ -576,24 +585,24 @@ export async function submitBulkEdit() {
 
         if (succeeded.length > 0) {
             const n = succeeded.length;
-            showToast(`${n} archivo${n !== 1 ? 's' : ''} marcado${n !== 1 ? 's' : ''} como ${BULK_EDIT_KINDS[kind].label}`, 'success');
+            showToast(t('files.bulk_marked_success', { count: n, kind: kinds[kind].label }), 'success');
         }
         if (failed.length > 0) {
             // Name the first few so the message stays readable; the count
             // still reports the true total.
             const MAX_SHOWN = 3;
             const shown = failed.slice(0, MAX_SHOWN)
-                .map(f => `${f.path}: ${filesBulkFailureText(f.reason)} — omitido`)
+                .map(f => t('files.bulk_edit_failed_item', { path: f.path, reason: filesBulkFailureText(f.reason) }))
                 .join('; ');
-            const rest = failed.length > MAX_SHOWN ? `; y ${failed.length - MAX_SHOWN} más` : '';
-            showToast(`${failed.length} sin editar: ${shown}${rest}`, 'error');
+            const rest = failed.length > MAX_SHOWN ? t('files.bulk_edit_more', { count: failed.length - MAX_SHOWN }) : '';
+            showToast(t('files.bulk_edit_failed', { count: failed.length, details: shown + rest }), 'error');
         }
 
         closeModal('bulk-edit-modal');
         filesClearSelection();
         filesLoadDir();
     } catch (e) {
-        showToast('Error de conexi\u00f3n', 'error');
+        showToast(translateError(e) || t('error.connection'), 'error');
     } finally {
         if (submitBtn) submitBtn.disabled = false;
     }
@@ -621,25 +630,25 @@ export function filesHandleUpload(fileList) {
     for (let i = 0; i < fileList.length; i++) formData.append('files', fileList[i]);
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `/api/files?action=upload&project_id=${currentProject.id}`);
-    showToast('Subiendo archivo(s)...', 'info', 'Transferencia', 30000);
-    registerManualTransfer(currentProject.id, 'push', currentProject.name || 'Proyecto ' + currentProject.id);
+    showToast(t('files.uploading'), 'info', t('files.transfer_title'), 30000);
+    registerManualTransfer(currentProject.id, 'push', currentProject.name || t('transfer.project_fallback', { id: currentProject.id }));
     xhr.upload.onprogress = (ev) => {
         if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
     };
     xhr.onload = () => {
         if (xhr.status === 200) {
-            showToast('Archivo(s) subido(s)', 'success');
+            showToast(t('files.upload_success'), 'success');
             document.dispatchEvent(new CustomEvent('espejo:manual-transfer', { detail: { type: 'finish', id: currentProject.id, status: 'completado' } }));
             filesLoadDir();
             return;
         }
-        let msg = 'Error al subir';
-        try { const data = JSON.parse(xhr.responseText || ''); if (data && data.error) msg = String(data.error); } catch (_) { /* keep generic */ }
+        let msg = t('files.upload_error');
+        try { const data = JSON.parse(xhr.responseText || ''); if (data && (data.error || data.message)) msg = translateError(data); } catch (_) { /* keep generic */ }
         showToast(msg, 'error');
         document.dispatchEvent(new CustomEvent('espejo:manual-transfer', { detail: { type: 'finish', id: currentProject.id, status: 'fallido' } }));
     };
     xhr.onerror = () => {
-        showToast('Error de conexión al subir', 'error');
+        showToast(t('files.upload_connection_error'), 'error');
         document.dispatchEvent(new CustomEvent('espejo:manual-transfer', { detail: { type: 'finish', id: currentProject.id, status: 'fallido' } }));
     };
     xhr.send(formData);
@@ -647,20 +656,20 @@ export function filesHandleUpload(fileList) {
 
 export function filesMkdir() {
     if (!currentProject) return;
-    PromptModal.show('Nombre de la nueva carpeta:', { placeholder: 'Nueva carpeta' }).then(name => {
+    PromptModal.show(t('files.mkdir_prompt'), { placeholder: t('files.mkdir_placeholder') }).then(name => {
         if (!name) return;
         apiRaw(`/api/files?action=mkdir&project_id=${currentProject.id}`, {
             method: 'POST',
             body: JSON.stringify({ path: filesCurrentPath, name }),
-        }).then(r => r.json()).then(() => filesLoadDir()).catch(() => showToast('Error al crear carpeta', 'error'));
+        }).then(r => r.json()).then(() => filesLoadDir()).catch((e) => showToast(translateError(e) || t('files.mkdir_error'), 'error'));
     });
 }
 
 export async function filesDelete(path, name) {
     if (!currentProject) return;
-    if (!await ConfirmationModal.show('Eliminar "' + name + '"?')) return;
+    if (!await ConfirmationModal.show(t('files.delete_confirm', { name }))) return;
     apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: 'DELETE' })
-        .then(r => r.json()).then(() => filesLoadDir()).catch(() => showToast('Error al eliminar', 'error'));
+        .then(r => r.json()).then(() => filesLoadDir()).catch((e) => showToast(translateError(e) || t('files.delete_error'), 'error'));
 }
 
 export function filesDownload(path, name) {

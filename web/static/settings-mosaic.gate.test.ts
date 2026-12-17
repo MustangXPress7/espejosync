@@ -155,10 +155,13 @@ describe('settings mosaic gate (D-33, owner decision 2026-11-26, fifth revision)
     // new section, tab, modal or column. The 20th data-action is the also
     // owner-authorized autosync interval range input (commit 6a8dce5), so the
     // frozen input count is 6, not 5. No other count changes; no control removed.
+    // 24.17-01 (phase i18n): owner-authorized language <select> adds +1 data-action
+    // and +1 select (act_language_change) inside existing #settings-general; no
+    // new section/tab/modal/column.
     expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(16);
-    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(20);
+    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(21);
     expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(6);
-    expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(1);
+    expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(2);
     expect([...html.matchAll(/<textarea\b/g)].length, 'aparecio un textarea nuevo').toBe(2);
 
     expect(html, 'aparecio un dialogo nuevo').not.toMatch(/<dialog\b/i);

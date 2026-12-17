@@ -7,6 +7,7 @@
 import { apiRaw } from '../../core/api.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
+import { t, translateError } from '../../lib/i18n.js';
 import { getParkingStateLabel } from './parking-view.js';
 import { showSyncCompletedToast } from './sync-toast.js';
 import { emitIncomingChanges } from '../../core/events.js';
@@ -25,7 +26,7 @@ export async function pushRemoteChanges(id) {
     const ctl = new AbortController();
     transferAborts.set(String(id), ctl);
     try {
-        const ok = await ConfirmationModal.show('Enviar tus cambios locales al propietario para revisión?');
+        const ok = await ConfirmationModal.show(t('transfer.push_confirm'));
         if (!ok) { renderTransferPanelState(transferStore.state); return; }
 
         showTransferToast(id, 'push');
@@ -38,7 +39,7 @@ export async function pushRemoteChanges(id) {
                 const data = await pushResp.json().catch(() => ({}));
                 const count = data.count != null ? data.count : (changes ? changes.length : 0);
                 const stateLabel = getParkingStateLabel({ ...data, state: data.state || 'parked' });
-                showToast(`${count} cambios: ${stateLabel}`, 'info');
+                showToast(t('transfer.push_parked', { count, state: stateLabel }), 'info');
                 transferResult = {
                     status: pushResp.status,
                     httpStatus: pushResp.status,
@@ -56,13 +57,13 @@ export async function pushRemoteChanges(id) {
                     httpStatus: pushResp.status,
                     phase: 'push',
                 };
-                showToast('Error al enviar: ' + (err.error || pushResp.status), 'error');
+                showToast(t('transfer.send_error', { message: translateError(err.error || String(pushResp.status)) }), 'error');
             }
         } catch (e) {
-            transferResult = { error: e.message || 'Error de conexión', phase: 'push' };
-            showToast('Error de conexión: ' + e.message, 'error');
+            transferResult = { error: e.message || t('error.connection'), phase: 'push' };
+            showToast(t('error.connection_detail', { message: translateError(e) }), 'error');
         } finally {
-            await hideTransferToast(id, transferResult || { error: 'No se pudo completar la transferencia.', phase: 'push' }, 'push');
+            await hideTransferToast(id, transferResult || { error: t('transfer.could_not_complete'), phase: 'push' }, 'push');
         }
     } finally {
         if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
@@ -80,9 +81,9 @@ export async function pullRemoteChanges(id) {
             if (resp.ok) {
                 transferResult = { ok: true, status: resp.status, httpStatus: resp.status, phase: 'pull' };
                 const data = await resp.json();
-                showToast(data.message || 'Proyecto actualizado', 'success');
+                showToast(data.message || t('transfer.project_updated'), 'success');
                 if (data.collaborator_changes && Array.isArray(data.collaborator_changes) && data.collaborator_changes.length > 0) {
-                    showToast(`Tienes ${data.collaborator_changes.length} cambio(s) pendiente(s) del colaborador para revisar`, 'info');
+                    showToast(t('transfer.pending_collab_changes', { count: data.collaborator_changes.length }), 'info');
                 }
                 try { showSyncCompletedToast('pull', id); } catch (e) { /* best effort */ }
                 await loadRemoteProjects();
@@ -95,13 +96,13 @@ export async function pullRemoteChanges(id) {
                     httpStatus: resp.status,
                     phase: 'pull',
                 };
-                showToast('Error al actualizar: ' + (err.error || resp.status), 'error');
+                showToast(t('transfer.update_error', { message: translateError(err.error || String(resp.status)) }), 'error');
             }
         } catch (e) {
-            transferResult = { error: e.message || 'Error de conexión', phase: 'pull' };
-            showToast('Error de conexión: ' + e.message, 'error');
+            transferResult = { error: e.message || t('error.connection'), phase: 'pull' };
+            showToast(t('error.connection_detail', { message: translateError(e) }), 'error');
         } finally {
-            hideTransferToast(id, transferResult || { error: 'No se pudo completar la transferencia.', phase: 'pull' }, 'pull');
+            hideTransferToast(id, transferResult || { error: t('transfer.could_not_complete'), phase: 'pull' }, 'pull');
         }
     } finally {
         if (transferAborts.get(String(id)) === ctl) transferAborts.delete(String(id));
@@ -109,7 +110,7 @@ export async function pullRemoteChanges(id) {
 }
 
 export async function restoreBackup(id, projectId) {
-    if (!await ConfirmationModal.show('Restaurar esta copia sobre el archivo actual?')) return;
+    if (!await ConfirmationModal.show(t('transfer.restore_backup_confirm'))) return;
     try {
         const resp = await apiRaw('/api/remote-projects/backups/restore', {
             method: 'POST',
@@ -117,14 +118,14 @@ export async function restoreBackup(id, projectId) {
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || 'Copia restaurada', 'success');
+            showToast(data.message || t('transfer.backup_restored'), 'success');
             await loadBackupList(projectId);
             await loadRemoteProjects();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error al restaurar: ' + (err.error || resp.status), 'error');
+            showToast(t('transfer.restore_error', { message: translateError(err.error || String(resp.status)) }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 // SC3 (INV-07/08/12): resend a preserved Copia as a NEW change. The
@@ -136,7 +137,7 @@ export async function restoreBackup(id, projectId) {
 // before both acks: pushRemoteChanges owns the parked-state toast, and a
 // restore refusal surfaces the backend error and never pushes.
 export async function resendCopiaAsNewChange(backupId, projectId, path) {
-    if (!await ConfirmationModal.show(`Reenviar esta copia como cambio nuevo? Se restaurará «${path || ''}» en tu espacio de trabajo. Tu versión conservada no se borra.`)) return false;
+    if (!await ConfirmationModal.show(t('transfer.resend_copy_confirm', { path: path || '' }))) return false;
     try {
         const resp = await apiRaw('/api/remote-projects/backups/restore', {
             method: 'POST',
@@ -144,11 +145,11 @@ export async function resendCopiaAsNewChange(backupId, projectId, path) {
         });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error al restaurar: ' + (err.error || resp.status), 'error');
+            showToast(t('transfer.restore_error', { message: translateError(err.error || String(resp.status)) }), 'error');
             return false;
         }
     } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
+        showToast(t('error.connection_detail', { message: translateError(e) }), 'error');
         return false;
     }
     await pushRemoteChanges(projectId);
@@ -160,7 +161,7 @@ export async function downloadBackup(id) {
         const resp = await apiRaw(`/api/remote-projects/backups/download?id=${id}`);
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error al descargar: ' + (err.error || resp.status), 'error');
+            showToast(t('transfer.download_error', { message: translateError(err.error || String(resp.status)) }), 'error');
             return;
         }
         const blob = await resp.blob();
@@ -175,13 +176,13 @@ export async function downloadBackup(id) {
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 export async function cancelParkingEntry(id, source) {
     const numericId = typeof id === 'number' ? id : parseInt(id, 10);
     if (!Number.isFinite(numericId) || numericId <= 0) {
-        showToast('No se pudo cancelar el envío', 'error');
+        showToast(t('transfer.cancel_send_error'), 'error');
         return;
     }
     try {
@@ -191,31 +192,31 @@ export async function cancelParkingEntry(id, source) {
         });
         if (!resp || !resp.ok) {
             const err = resp ? await resp.json().catch(() => ({})) : {};
-            showToast(err.error || 'No se pudo cancelar el envío', 'error');
+            showToast(translateError(err.error) || t('transfer.cancel_send_error'), 'error');
             return;
         }
-        showToast('Envío cancelado', 'success');
+        showToast(t('transfer.send_cancelled'), 'success');
         loadPendingShipments();
     } catch (e) {
-        showToast('Error de conexión al cancelar', 'error');
+        showToast(t('transfer.cancel_connection_error'), 'error');
     }
 }
 
 export async function deleteBackup(id, projectId) {
-    if (!await ConfirmationModal.show('Borrar esta copia de seguridad?')) return;
+    if (!await ConfirmationModal.show(t('transfer.delete_backup_confirm'))) return;
     try {
         const resp = await apiRaw('/api/remote-projects/backups/delete', {
             method: 'POST',
             body: JSON.stringify({ id }),
         });
         if (resp.ok) {
-            showToast('Copia borrada', 'success');
+            showToast(t('transfer.backup_deleted'), 'success');
             await loadBackupList(projectId);
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error al borrar: ' + (err.error || resp.status), 'error');
+            showToast(t('transfer.delete_error', { message: translateError(err.error || String(resp.status)) }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 export function pushResponseIndicatesCompletion(pushResp, data) {

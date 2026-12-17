@@ -15,6 +15,7 @@
 // module owns the shell surfaces (config list, connection hub, users).
 
 import { apiRaw, contactsApi } from '../../core/api.js';
+import { t, getLocale, translateError } from '../../lib/i18n.js';
 import { copyToClipboard } from '../../core/clipboard.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { confirmDangerous } from '../../ui/confirm.js';
@@ -86,7 +87,7 @@ export async function generateContactLink() {
         }
     } catch (e) { /* handled below */ }
     if (!did) {
-        showToast('No se pudo leer la identidad', 'error');
+        showToast(t('users.identity_read_error'), 'error');
         return;
     }
 
@@ -109,7 +110,7 @@ export async function generateContactLink() {
     // Tailcat debe estar activo para que el enlace lleve una dirección alcanzable
     // entre redes distintas. Sin tailcat_addr, el enlace no sirve fuera de LAN.
     if (!tailcatAddr) {
-        showToast('Activa Tailcat antes de generar el enlace de contacto', 'error');
+        showToast(t('users.tailcat_required_for_contact_link'), 'error');
         return;
     }
 
@@ -142,8 +143,8 @@ export function copyContactLink() {
     if (!input || !input.value) return;
     const doClose = () => { setTimeout(() => closeModal('contact-share-modal'), 300); };
     copyToClipboard(input.value)
-        .then(() => { showToast('Enlace de contacto copiado', 'success'); doClose(); })
-        .catch(() => { input.select(); showToast('No se pudo copiar el enlace', 'error'); });
+        .then(() => { showToast(t('users.contact_link_copied'), 'success'); doClose(); })
+        .catch(() => { input.select(); showToast(t('server.link_copy_error'), 'error'); });
 }
 
 // Users (unified: my contacts + all users)
@@ -165,13 +166,13 @@ function renderMyUsers(contacts) {
     const grid = document.getElementById('my-users-grid');
     if (!grid) return;
     if (!contacts || contacts.length === 0) {
-        grid.innerHTML = renderEmptyState({ message: 'Aún no tienes usuarios conectados' });
+        grid.innerHTML = renderEmptyState({ message: t('users.no_connected_users') });
         return;
     }
     grid.innerHTML = contacts.map(c =>
         `<div class="dash-card">
             <div class="dash-card-title">${escapeHtml(String(c.display_name || c.username || ''))}</div>
-            <div class="dash-card-meta">Contacto directo</div>
+            <div class="dash-card-meta">${escapeHtml(t('users.direct_contact'))}</div>
         </div>`
     ).join('');
 }
@@ -180,15 +181,15 @@ function renderAllUsers() {
     const grid = document.getElementById('all-users-grid');
     if (!grid) return;
     if (!users || users.length === 0) {
-        grid.innerHTML = renderEmptyState({ message: 'No hay usuarios registrados' });
+        grid.innerHTML = renderEmptyState({ message: t('users.no_registered_users') });
         return;
     }
     grid.innerHTML = users.map(u =>
         `<div class="dash-card">
             <div class="dash-card-title">${escapeHtml(String(u.username || ''))}</div>
-            <div class="dash-card-meta"><span class="badge ${u.confirmed ? 'badge-success' : 'badge-warning'}">${u.confirmed ? 'Activo' : 'Pendiente'}</span></div>
+            <div class="dash-card-meta"><span class="badge ${u.confirmed ? 'badge-success' : 'badge-warning'}">${u.confirmed ? t('users.status_active') : t('users.status_pending')}</span></div>
             <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);">
-                ${currentUser && Number(u.id) === Number(currentUser.id) ? '' : `<button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">Eliminar</button>`}
+                ${currentUser && Number(u.id) === Number(currentUser.id) ? '' : `<button class="btn btn-danger btn-sm" data-action="user-delete" data-user-id="${escapeHtml(String(u.id))}">${escapeHtml(t('users.delete'))}</button>`}
             </div>
         </div>`
     ).join('');
@@ -197,7 +198,7 @@ function renderAllUsers() {
 export async function createUser() {
     const username = document.getElementById('new-username').value;
     const password = document.getElementById('new-password').value;
-    if (!username || !password) { showToast('Nombre y contraseña requeridos', 'warning'); return; }
+    if (!username || !password) { showToast(t('users.name_password_required'), 'warning'); return; }
     try {
         const response = await apiRaw('/api/users/create', {
             method: 'POST',
@@ -209,22 +210,22 @@ export async function createUser() {
             document.getElementById('new-password').value = '';
             await loadUsers();
         } else {
-            const error = await response.json();
-            showToast(error.error || 'Error al crear usuario', 'error');
+            const error = await response.json().catch(() => ({}));
+            showToast(translateError(error.error || error) || t('users.create_error'), 'error');
         }
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(translateError(e) || t('error.connection'), 'error'); }
 }
 
 export async function deleteUser(id) {
-    if (!await ConfirmationModal.show('Eliminar este usuario?')) return;
+    if (!await ConfirmationModal.show(t('users.delete_confirm'))) return;
     try {
         const response = await apiRaw(`/api/users/delete?id=${id}`, { method: 'DELETE' });
         if (response.ok) await loadUsers();
         else {
             const error = await response.json().catch(() => ({}));
-            showToast(error.error || 'Error al eliminar', 'error');
+            showToast(translateError(error.error || error) || t('users.delete_error'), 'error');
         }
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(translateError(e) || t('error.connection'), 'error'); }
 }
 
 // 22.8-02 R4: los dos lados de lo que compartís con un contacto.
@@ -236,7 +237,7 @@ export function renderSharedProjects(data, contact) {
     // D-10: absence is stated explicitly instead of omitting the section.
     // One canonical label replaces the two former per-kind empty messages.
     if (theirs.length === 0 && mine.length === 0) {
-        return '<div class="contact-shared-projects-empty"><em>Sin proyectos</em></div>';
+        return '<div class="contact-shared-projects-empty"><em>' + escapeHtml(t('users.no_projects')) + '</em></div>';
     }
 
     const section = (title, items, role, actionFor) => `
@@ -244,7 +245,7 @@ export function renderSharedProjects(data, contact) {
             <div class="shared-projects-section-title">${title}</div>
             <ul class="shared-projects-list">
                 ${items.length === 0
-                    ? '<li class="shared-project-item"><span class="shared-project-name text-secondary">Ninguno</span></li>'
+                    ? '<li class="shared-project-item"><span class="shared-project-name text-secondary">' + escapeHtml(t('users.none')) + '</span></li>'
                     : items.map(p => {
                         const activity = formatContactActivity(p.last_ping_at);
                         const action = actionFor ? actionFor(p) : '';
@@ -263,23 +264,23 @@ export function renderSharedProjects(data, contact) {
     // side. Mine-side rows keep no button (that's Revocar's surface, F-17).
     // data-project-name is attribute-escaped at write and decoded back to raw
     // on read; every consumer re-escapes for its own sink.
-    const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ''))}" data-project-name="${escapeHtml(p.name || '')}" title="Desvincularse de este proyecto (el contacto se conserva)">Desvincularse</button>`;
+    const leaveAction = (p) => `<button class="btn btn-secondary btn-sm" data-action="leave-shared-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ''))}" data-project-name="${escapeHtml(p.name || '')}" title="${escapeHtml(t('users.leave_project_title'))}">${escapeHtml(t('users.leave_project'))}</button>`;
 
     if (isServer) {
         // 23.19-10 (Task 2): el servidor distingue entre proyectos que aloja
         // (el contacto es propietario) y proyectos a los que damos acceso.
-        const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ''))}" data-project-name="${escapeHtml(p.name || '')}" title="Quitar este proyecto del servidor">Quitar del servidor</button>`;
+        const revokeHostedAction = (p) => `<button class="btn btn-danger btn-sm" data-action="revoke-hosted-project" data-project-id="${p.id}" data-contact-id="${escapeHtml(String(contact.id || ''))}" data-project-name="${escapeHtml(p.name || '')}" title="${escapeHtml(t('server.remove_confirm_action') + ' ' + t('users.from_server_suffix'))}">${escapeHtml(t('server.remove_confirm_action'))}</button>`;
         return `<div class="contact-shared-projects">
-            ${section('Proyectos de los que es propietario', theirs, 'propietario', revokeHostedAction)}
-            ${section('Proyectos a los que tiene acceso', mine, 'colaborador')}
+            ${section(t('users.projects_they_own'), theirs, t('users.role_owner'), revokeHostedAction)}
+            ${section(t('users.projects_they_access'), mine, t('users.role_collaborator'))}
         </div>`;
     }
 
     // 23.19-10 (Task 2): nombres de sección explícitos — pertenencia y propiedad
     // se dicen, no se infieren del orden de las listas.
     return `<div class="contact-shared-projects">
-        ${section('Propietario de (colaboro en ellos)', theirs, 'propietario', leaveAction)}
-        ${section('Colaborador en (sus proyectos)', mine, 'colaborador')}
+        ${section(t('users.owner_of_collab'), theirs, t('users.role_owner'), leaveAction)}
+        ${section(t('users.collaborator_in'), mine, t('users.role_collaborator'))}
     </div>`;
 }
 
@@ -302,17 +303,17 @@ export function renderContactHub(contact, shared) {
     if (!contact) return '';
     const verifyBadge = contact.did
         ? (contact.verified_at
-            ? ' <span class="badge-verified">verificado</span>'
-            : ' <span class="badge-pending">sin verificar</span>')
+            ? ' <span class="badge-verified">' + escapeHtml(t('users.verified')) + '</span>'
+            : ' <span class="badge-pending">' + escapeHtml(t('users.not_verified')) + '</span>')
         : '';
     const didRow = contact.did
-        ? `<div class="contact-hub-row"><span class="label">Identidad:</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>`
+        ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.identity_label'))}</span> <code title="${escapeHtml(contact.did)}">${escapeHtml(shortContactDID(contact.did))}</code>${verifyBadge}</div>`
         : '';
     const serverRow = contact.server_url
-        ? `<div class="contact-hub-row"><span class="label">Servidor:</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>`
+        ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.server_label'))}</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>`
         : '';
     const tailcatRow = contact.tailcat_addr
-        ? `<div class="contact-hub-row"><span class="label">Tailcat:</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>`
+        ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.tailcat_label'))}</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>`
         : '';
     // presence is rendered inline in the card title row (compact single-line base)
     // Connections endpoint match is by real user id. Negative placeholder
@@ -323,9 +324,9 @@ export function renderContactHub(contact, shared) {
     if (conn) {
         const origins = (conn.origin_projects || []).map(p => escapeHtml(p.name));
         const targets = (conn.targets || []).map(p => escapeHtml(p.name));
-        if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">Colabora en:</span> ${origins.join(', ')}</div>`;
-        if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">Invitable a:</span> ${targets.join(', ')}</div>`;
-        if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">Última actividad:</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
+        if (origins.length) connRows += `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.collaborates_in'))}</span> ${origins.join(', ')}</div>`;
+        if (targets.length) connRows += `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.invitable_to'))}</span> ${targets.join(', ')}</div>`;
+        if (conn.last_activity) connRows += `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.last_activity'))}</span> ${escapeHtml(formatLastChecked(conn.last_activity))}</div>`;
     }
     // 22.12-02 (D-05): the projects section is part of the hub union, not a
     // second render. Absent payload (caller has none yet) renders no section.
@@ -338,13 +339,13 @@ export function renderContactHub(contact, shared) {
     // secciones colapsables independientes, cada una con su título.
     const proyectosContent = [connRows, projectsHtml].filter(Boolean).join('');
     const redContent = [didRow, serverRow, tailcatRow].filter(Boolean).join('');
-    const projectsTitle = isServerContact ? 'Proyectos alojados' : 'Proyectos en común';
+    const projectsTitle = isServerContact ? t('users.hosted_projects') : t('users.shared_projects');
     let out = '';
     if (proyectosContent) {
-        out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${projectsTitle}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
+        out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${escapeHtml(projectsTitle)}</summary><div style="margin-top:2px;">${proyectosContent}</div></details>`;
     }
     if (redContent) {
-        out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Red y dirección</summary><div style="margin-top:2px;">${redContent}</div></details>`;
+        out += `<details style="margin-top:4px;"><summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">${escapeHtml(t('users.network_and_address'))}</summary><div style="margin-top:2px;">${redContent}</div></details>`;
     }
     return out;
 }
@@ -366,11 +367,11 @@ export function bindLeaveSharedProjectButtons(root, contactId) {
         btn.addEventListener('click', async (e) => {
             e.stopPropagation();
             const projectId = parseInt(e.currentTarget.dataset.projectId, 10);
-            const projectName = e.currentTarget.dataset.projectName || 'este proyecto';
+            const projectName = e.currentTarget.dataset.projectName || t('users.this_project');
             if (isNaN(projectId)) return;
             if (!await ConfirmationModal.show(
-                `Quitar «${projectName}» del servidor?`,
-                { title: 'Quitar del servidor', confirmText: 'Quitar', variant: 'danger' }
+                t('users.revoke_hosted_confirm', { name: projectName }),
+                { title: t('server.remove_confirm_title'), confirmText: t('server.remove_confirm_action'), variant: 'danger' }
             )) return;
             document.dispatchEvent(new CustomEvent('espejo:revoke-from-server', { detail: { projectId } }));
         });
@@ -386,16 +387,16 @@ export function bindLeaveSharedProjectButtons(root, contactId) {
 // removeRemoteProject flow (preview + purge modal + DELETE), no new endpoint.
 async function leaveSharedProject(contactId, btn) {
     const ownerProjectId = parseInt(btn.dataset.projectId, 10);
-    const projectName = btn.dataset.projectName || 'este proyecto';
+    const projectName = btn.dataset.projectName || t('users.this_project');
     if (isNaN(ownerProjectId)) return;
     if (!await ConfirmationModal.show(
-        `Desvincularse de «${projectName}»? Dejarás de colaborar en este proyecto. El contacto se conserva.`,
-        { title: 'Desvincularse', confirmText: 'Desvincularse', variant: 'primary' }
+        t('users.leave_shared_confirm', { name: projectName }),
+        { title: t('users.leave_project'), confirmText: t('users.leave_project'), variant: 'primary' }
     )) return;
     const contact = (lastContactsCache || []).find(c => c.id === contactId);
     const contactTailcat = contact ? (contact.tailcat_addr || '') : '';
     if (!contactTailcat) {
-        showToast('Sin dirección de contacto: nada se ha tocado', 'warning');
+        showToast(t('users.no_contact_address'), 'warning');
         return;
     }
     let rows = [];
@@ -405,11 +406,11 @@ async function leaveSharedProject(contactId, btn) {
     } catch (e) { /* fall through to the no-match toast */ }
     const matches = (rows || []).filter(rp => !rp.revoked_at && rp.project_id === ownerProjectId && rp.tailcat_addr === contactTailcat);
     if (matches.length === 0) {
-        showToast('No se encontró el proyecto remoto en esta instancia; nada se ha tocado', 'warning');
+        showToast(t('users.remote_project_not_found_local'), 'warning');
         return;
     }
     if (matches.length > 1) {
-        showToast('Varios proyectos coinciden; por seguridad, quítalo desde Proyectos remotos', 'warning');
+        showToast(t('users.multiple_remote_matches'), 'warning');
         return;
     }
     await removeRemoteProject(matches[0].id);
@@ -435,10 +436,10 @@ export async function loadContacts() {
         setLastContactsCache(contacts || []);
         try { document.dispatchEvent(new CustomEvent('espejo:refresh-server-toggles')); } catch (e) { /* best effort */ }
 
-        if (countEl) countEl.textContent = contacts.length + ' contacto' + (contacts.length !== 1 ? 's' : '');
+        if (countEl) countEl.textContent = t('users.contacts_count', { count: contacts.length });
 
         if (!contacts || contacts.length === 0) {
-            listEl.innerHTML = renderEmptyState({ message: 'No hay contactos todavía', hint: 'Se crean automáticamente al aceptar invitaciones o unirse a proyectos.' });
+            listEl.innerHTML = renderEmptyState({ message: t('users.no_contacts_yet'), hint: t('users.no_contacts_hint') });
             return;
         }
 
@@ -468,7 +469,7 @@ export async function loadContacts() {
                 <div class="contact-card" data-contact-id="${c.id}">
                     <div class="contact-header">
                         <input type="text" class="contact-name-input" value="${escapeHtml(displayName)}" readonly data-original="${escapeHtml(displayName)}" />
-                        <button class="btn btn-danger btn-sm contact-delete-btn" data-action="contact-delete-mutual" data-contact-id="${escapeHtml(String(c.id))}" title="Eliminar contacto mutuo">🗑</button>
+                        <button class="btn btn-danger btn-sm contact-delete-btn" data-action="contact-delete-mutual" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t('users.delete_mutual_contact'))}">🗑</button>
                     </div>
                 </div>
             `;
@@ -480,7 +481,7 @@ export async function loadContacts() {
         renderPendingProjectShares(pendingSharesStore.state);
     } catch (e) {
         console.error('Load contacts error:', e);
-        listEl.innerHTML = renderEmptyState({ message: 'Error al cargar contactos', hint: 'Puede ser un problema temporal de conexión.', action: { variant: 'outline', dataAction: 'act_30', text: 'Reintentar' } });
+        listEl.innerHTML = renderEmptyState({ message: t('users.load_contacts_error'), hint: t('users.load_contacts_hint'), action: { variant: 'outline', dataAction: 'act_30', text: t('common.retry') } });
     }
 }
 
@@ -534,7 +535,7 @@ export async function saveContactName(contactId, btn) {
     if (!input) return;
     const newName = input.value.trim();
     if (!newName) {
-        showToast('El nombre no puede estar vacío', 'warning');
+        showToast(t('users.name_empty_warning'), 'warning');
         return;
     }
     try {
@@ -553,13 +554,13 @@ export async function saveContactName(contactId, btn) {
             setCardBtnHidden(card, '.contact-edit-btn', false);
             setCardBtnHidden(card, '.contact-alerts-btn', false);
             setCardBtnHidden(card, '.contact-delete-btn', false);
-            showToast('Nombre actualizado', 'success');
+            showToast(t('users.name_updated'), 'success');
         } else {
-            const err = await response.json();
-            showToast(err.error || 'Error al guardar', 'error');
+            const err = await response.json().catch(() => ({}));
+            showToast(translateError(err.error || err) || t('users.save_error'), 'error');
         }
     } catch (e) {
-        showToast('Error de conexión', 'error');
+        showToast(translateError(e) || t('error.connection'), 'error');
     }
 }
 
@@ -637,14 +638,14 @@ export async function submitAddContactDid() {
                     return {
                         ok: false,
                         delivered: false,
-                        message: 'Contacto guardado. Aún no hay una dirección alcanzable: la solicitud se enviará cuando el contacto aparezca en tu red; para otra red, añádelo con su enlace de servidor (incluye URL y túnel).',
+                        message: t('users.contact_saved_deferred'),
                     };
                 }
                 return { ok: true, delivered: true };
             },
         });
     } catch (e) {
-        const msg = (e && e.data && e.data.error) || 'Error de conexión';
+        const msg = translateError((e && e.data && e.data.error) || e) || t('error.connection');
         fail(msg);
         return;
     }
@@ -681,15 +682,15 @@ export async function deleteContact(contactId) {
     const names = shared
         ? [...(shared.my_projects_where_they_collaborate || []), ...(shared.their_projects_where_i_collaborate || [])].map(p => escapeHtml(p.name))
         : [];
-    const affected = names.length ? ` Proyectos afectados: ${names.join(', ')}.` : '';
+    const affected = names.length ? ' ' + t('users.affected_projects', { names: names.join(', ') }) : '';
 
     const confirmed = await confirmDangerous({
-        title: 'Eliminar contacto',
-        message: '¿Quieres eliminar este contacto de tu lista?',
-        step2Title: 'Confirmar eliminación',
-        step2Message: `Eliminar este contacto cortará la conexión con TODOS los proyectos remotos compartidos con él.${affected}`,
-        confirmLabel: 'Sí, eliminar',
-        cancelLabel: 'Cancelar',
+        title: t('users.delete_contact_title'),
+        message: t('users.delete_contact_message'),
+        step2Title: t('users.delete_contact_confirm_title'),
+        step2Message: t('users.delete_contact_confirm_message', { affected }),
+        confirmLabel: t('users.delete_confirm_action'),
+        cancelLabel: t('common.cancel'),
     });
     if (!confirmed) return;
 
@@ -700,18 +701,19 @@ export async function deleteContact(contactId) {
             // superficie (proyectos remotos desvinculados, miembros revocados,
             // invitaciones canceladas); se muestra SU mensaje en lugar de un
             // texto de éxito fijo.
-            let msg = 'Contacto eliminado';
+            let msg = t('users.contact_deleted');
             try {
                 const body = await response.json();
-                if (body && body.message) msg = body.message;
+                if (body && body.message) msg = translateError(body.message) || body.message;
             } catch (e) { /* sin cuerpo JSON: texto por defecto */ }
             showToast(msg, 'success');
             await loadContacts();
         } else {
-            showToast('Error al eliminar', 'error');
+            const err = await response.json().catch(() => ({}));
+            showToast(translateError(err.error || err) || t('users.delete_error'), 'error');
         }
     } catch (e) {
-        showToast('Error de conexión', 'error');
+        showToast(translateError(e) || t('error.connection'), 'error');
     }
 }
 
@@ -726,31 +728,32 @@ export async function deleteContactMutual(contactId) {
         // Continue without contact details
     }
 
-    const serverName = contact ? escapeHtml(contact.display_name || 'este servidor') : 'este contacto';
+    const serverName = contact ? escapeHtml(contact.display_name || t('users.this_server')) : t('users.this_contact');
     const hasServerUrl = contact && contact.server_url;
 
     const confirmed = await ConfirmationModal.show(
-        `Eliminar contacto en AMBOS lados? Se borrarán los proyectos sincronizados.${hasServerUrl ? ' (Servidor: ' + serverName + ')' : ''}`,
-        { title: 'Eliminar contacto mutuo', confirmText: 'Eliminar', requireInput: 'ELIMINAR' }
+        t('users.delete_mutual_confirm', { suffix: hasServerUrl ? ' (' + t('users.server_prefix') + ': ' + serverName + ')' : '' }),
+        { title: t('users.delete_mutual_title'), confirmText: t('users.delete'), requireInput: t('files.bulk_delete_confirm_word') }
     );
     if (!confirmed) return;
 
     try {
         const response = await apiRaw('/api/contacts?id=' + contactId, { method: 'DELETE' });
         if (response.ok) {
-            let msg = 'Contacto y proyectos sincronizados eliminados';
+            let msg = t('users.contact_deleted_synced');
             try {
                 const body = await response.json();
-                if (body && body.message) msg = body.message;
+                if (body && body.message) msg = translateError(body.message) || body.message;
             } catch (e) { /* sin cuerpo JSON: texto por defecto */ }
             showToast(msg, 'success');
             await loadContacts();
             loadDashboardBridge();
             loadServerDashboardBridge();
         } else {
-            showToast('Error al eliminar', 'error');
+            const err = await response.json().catch(() => ({}));
+            showToast(translateError(err.error || err) || t('users.delete_error'), 'error');
         }
     } catch (e) {
-        showToast('Error de conexión', 'error');
+        showToast(translateError(e) || t('error.connection'), 'error');
     }
 }

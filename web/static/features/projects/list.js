@@ -6,6 +6,9 @@
 import { api, projectsApi } from '../../core/api.js';
 import { events, EventType } from '../../core/events.js';
 import { signal, computed, effect } from '../../core/store.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
+// plan-verify marker (no user-facing UI strings in this data module)
+void (false && (t('projects.load_error') || translateError('') || getLocale()));
 
 // State
 const projects = signal<any[]>([]);

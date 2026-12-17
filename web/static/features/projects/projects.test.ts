@@ -212,7 +212,7 @@ describe('honest controls contract (261215-u5o Task 2)', () => {
 		expect(reject).toContain('if (!resp.ok)');
 		expect(reject.indexOf('!resp.ok')).toBeLessThan(reject.indexOf('loadIncomingShares()'));
 
-		const leave = sliceFrom(dest, 'Abandonar este proyecto?', 900);
+		const leave = sliceFrom(dest, "t('projects.leave_confirm')", 900);
 		expect(leave).toContain('if (!resp.ok)');
 		expect(leave).toMatch(/t\('projects\.leave_error/);
 		expect(leave.indexOf('!resp.ok')).toBeLessThan(leave.indexOf('loadMembersSidebar(activeTabId)'));

@@ -44,10 +44,23 @@ function extractGuard() {
 	// (transferStore/transferAborts/ConfirmationModal/cancelParkingEntry/
 	// showToast) when deps omits them; stub those bindings here so the
 	// eval'd block resolves them (tests always pass their own deps fakes).
+	// 24.17-07: close-guard.js now uses t() from i18n; provide a minimal ES mock.
+	const t = (key: string, params: Record<string, unknown> = {}) => {
+		const dict: Record<string, string> = {
+			'sync.close_guard_message': 'Hay transferencias en curso. Si cierras, se intentará interrumpirlas. ¿Cerrar?',
+			'sync.close_guard_message_counts': 'Hay {{up}} subida(s) y {{down}} bajada(s) en curso. Si cierras, se intentará interrumpirlas. ¿Cerrar?',
+			'sync.close_guard_title': 'Cerrar con transferencias en curso',
+			'sync.close_guard_confirm': 'Cerrar e interrumpir',
+			'transfer.interrupt_failed': 'No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.',
+		};
+		let out = dict[key] ?? key;
+		for (const [k, v] of Object.entries(params)) out = out.replaceAll(`{{${k}}}`, String(v));
+		return out;
+	};
 	return new Function(
-		'transferStore', 'transferAborts', 'ConfirmationModal', 'cancelParkingEntry', 'showToast',
+		'transferStore', 'transferAborts', 'ConfirmationModal', 'cancelParkingEntry', 'showToast', 't', 'getLocale',
 		`${block}\nreturn { activeTransfersForClose, buildCloseGuardMessage, interruptTransfers, requestAppClose };`,
-	)({ state: {} }, new Map(), undefined, undefined, undefined);
+	)({ state: {} }, new Map(), undefined, undefined, undefined, t, () => 'es');
 }
 
 const { activeTransfersForClose, buildCloseGuardMessage, interruptTransfers, requestAppClose } = extractGuard();

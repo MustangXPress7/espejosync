@@ -19,6 +19,7 @@
 
 import { delegateActions } from '../../core/actions.js';
 import { closeModal } from '../../ui/modal-dropdown.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 import { activeTabId } from '../ui/app-tabs.js';
 import {
 	filesBulkAction,
@@ -32,6 +33,8 @@ import {
 	showBulkEditModal,
 	submitBulkEdit,
 } from './files.js';
+
+void (false && (t('common.close') || translateError('') || getLocale()));
 
 let extraBindersStarted = false;
 

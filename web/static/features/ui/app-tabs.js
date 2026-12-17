@@ -28,6 +28,7 @@ import { apiRaw } from '../../core/api.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { initProjectDetailRules } from '../projects/detail.js';
 import { renderCancelButton, isCancellableParkingEntry, getParkingStateLabel, getParkingSourceLabel, getParkingSourceBadge, renderCapacityWarning } from '../sync/parking-view.js';
+import { t } from '../../lib/i18n.js';
 
 export let openTabs = [];       // [{id, type, label, projectId|remoteId}]
 export let activeTabId = null;  // 'dashboard' | 'conexion' | projectId | project-remote-<id>
@@ -187,15 +188,15 @@ export function createProjectTabContent(tabId) {
                     <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
                         <h2 id="pd-name-${tabId}" style="margin:0;font-size:var(--fs-lg);"></h2>
                         <span style="display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" data-action="projects-lock" data-project-id="${project ? project.id : ''}" role="switch" aria-checked="false" title="Bloquear hasta sincronizar" style="padding:2px 8px;">🔒 Bloquear</button>
-                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="Enviar cambios" style="padding:2px 8px;">Enviar</button>
+                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" data-action="projects-lock" data-project-id="${project ? project.id : ''}" role="switch" aria-checked="false" title="${escapeHtml(t('projects.lock_until_sync'))}" style="padding:2px 8px;">🔒 ${escapeHtml(t('projects.lock'))}</button>
+                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="${escapeHtml(t('projects.send_changes'))}" style="padding:2px 8px;">${escapeHtml(t('common.send'))}</button>
                             <div style="display:flex;align-items:center;gap:var(--space-2);" title="Enviar o quitar del servidor">
-                                <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ''}" data-locked="false" title="Enviar/Quitar del servidor" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
-                                <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">Servidor</span>
+                                <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ''}" data-locked="false" title="${escapeHtml(t('projects.send_remove_server_title'))}" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
+                                <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">${escapeHtml(t('common.server'))}</span>
                             </div>
                         </span>
                         <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" data-action="projects-delete" title="Eliminar" style="padding:2px 8px;">Eliminar</button>
+                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" data-action="projects-delete" title="${escapeHtml(t('common.delete'))}" style="padding:2px 8px;">${escapeHtml(t('common.delete'))}</button>
                         </span>
                     </div>
                     <div id="pd-meta-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;">
@@ -203,48 +204,48 @@ export function createProjectTabContent(tabId) {
                     </div>
                     <div id="pd-storage-${tabId}" class="flex items-center gap-2" style="font-size:var(--fs-xs);color:var(--text-secondary);margin-top:2px;"></div>
                 </div>
-                <h3>Archivos</h3>
+                <h3>${escapeHtml(t('files.title'))}</h3>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
                     <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
                     <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px 6px;">
-                        <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">Opciones</span>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" style="padding:2px 8px;">Exclusiones</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" data-action="projects-trash" style="padding:2px 8px;">Papelera</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">Reglas</button>
+                        <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(t('common.options'))}</span>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" style="padding:2px 8px;">${escapeHtml(t('projects.exclusions'))}</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" data-action="projects-trash" style="padding:2px 8px;">${escapeHtml(t('projects.trash'))}</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">${escapeHtml(t('projects.rules'))}</button>
                     </span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
                     <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
-                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="Buscar en la selección" aria-label="Buscar entre los archivos seleccionados" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
+                            <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="${escapeHtml(t('files.search_selection_placeholder'))}" aria-label="${escapeHtml(t('files.search_selection_aria'))}" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
                             <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>
                         </div>
-                        <span class="bulk-count" id="pd-bulk-count-${tabId}">0 seleccionados</span>
+                        <span class="bulk-count" id="pd-bulk-count-${tabId}">${escapeHtml(t('files.selected_none'))}</span>
                         <div class="bulk-actions">
-                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-edit" data-tab-id="${tabId}">Editar</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-edit" data-tab-id="${tabId}">${escapeHtml(t('common.edit'))}</button>
                             <button class="btn btn-danger btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="delete">Eliminar</button>
-                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">Persistente</button>
-                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">Proyecto</button>
+                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">${escapeHtml(t('projects.rule_persistent'))}</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">${escapeHtml(t('projects.rule_project'))}</button>
                         </div>
                     </div>
                 </div>
                 <!-- Drop zone retirado: la gestión de archivos se hace desde la carpeta de sync -->
-                <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">Suelta los archivos</div>
-                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="Seleccionar todos"></th><th>Nombre</th><th>Tipo</th><th>Tamaño</th><th>Fecha</th><th>Acciones</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
+                <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">${escapeHtml(t('files.drop_files_here'))}</div>
+                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="${escapeHtml(t('files.select_all'))}"></th><th>${escapeHtml(t('common.name'))}</th><th>${escapeHtml(t('common.type'))}</th><th>${escapeHtml(t('common.size'))}</th><th>${escapeHtml(t('common.date'))}</th><th>${escapeHtml(t('common.actions'))}</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
                      propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
                      #trash-modal), nunca como secciones inline. -->
             </div>
             <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
-                <h3>Miembros</h3>
-                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" data-action="projects-invite" style="padding:2px 8px;margin-bottom:6px;">Invitar miembro</button>
-                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="Miembros del proyecto"></div>
+                <h3>${escapeHtml(t('projects.members'))}</h3>
+                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" data-action="projects-invite" style="padding:2px 8px;margin-bottom:6px;">${escapeHtml(t('projects.invite_member'))}</button>
+                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="${escapeHtml(t('projects.project_members_aria'))}"></div>
                 <!-- 23.19-fix (owner 2026-11-29): las reglas por extensión se
                      funden en la ventana «Reglas» junto a los archivos
                      persistentes. La sidebar conserva solo miembros y cambios. -->
                 <div class="pd-sidebar-cambios">
-                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" data-action="projects-open-changes" data-project-id="${projectId}">⚖️ Cambios</button>
-                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" title="Transferir la propiedad a un colaborador">👑 Corona</button>
+                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" data-action="projects-open-changes" data-project-id="${projectId}">⚖️ ${escapeHtml(t('projects.changes'))}</button>
+                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" title="${escapeHtml(t('projects.transfer_ownership_title'))}">👑 ${escapeHtml(t('projects.crown'))}</button>
                 </div>
             </aside>
         </div>
@@ -280,16 +281,16 @@ export function createRemoteProjectTabContent(tabId) {
                 <h2 id="rp-name-${tabId}"></h2>
                 <p id="rp-server-${tabId}" class="dash-card-meta"></p>
                 <p id="rp-local-${tabId}" class="dash-card-meta"></p>
-                <div id="rp-conn-${tabId}" class="dash-card-meta">Estado de conexión: ver bloques de conexión del dashboard.</div>
+                <div id="rp-conn-${tabId}" class="dash-card-meta">${escapeHtml(t('projects.remote_connection_status_hint'))}</div>
                 <div class="toolbar">
-                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" data-action="projects-remote-push" data-remote-id="${remoteId}">Enviar cambios</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" data-action="projects-remote-pull" data-remote-id="${remoteId}">Actualizar / Recibir</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" data-action="projects-remote-review" data-remote-id="${remoteId}" title="Revisar cambios con el propietario en el sentenciador">⚖️ Revisar</button>
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" data-action="projects-remote-backup" data-remote-id="${remoteId}">Copias</button>
+                    <button class="btn btn-primary btn-sm" id="rp-btn-push-${tabId}" data-action="projects-remote-push" data-remote-id="${remoteId}">${escapeHtml(t('projects.send_changes'))}</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-pull-${tabId}" data-action="projects-remote-pull" data-remote-id="${remoteId}">${escapeHtml(t('projects.update_receive'))}</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-review-${tabId}" data-action="projects-remote-review" data-remote-id="${remoteId}" title="${escapeHtml(t('projects.review_with_owner_title'))}">⚖️ ${escapeHtml(t('projects.review'))}</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-backup-${tabId}" data-action="projects-remote-backup" data-remote-id="${remoteId}">${escapeHtml(t('projects.copies'))}</button>
                 </div>
                 <div style="margin-top:var(--space-3);display:flex;gap:var(--space-2);flex-wrap:wrap;">
-                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" data-action="projects-remote-relocate" data-remote-id="${remoteId}">Cambiar ubicación</button>
-                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" data-action="projects-remote-remove" data-remote-id="${remoteId}">Quitar conexión</button>
+                    <button class="btn btn-secondary btn-sm" id="rp-btn-relocate-${tabId}" data-action="projects-remote-relocate" data-remote-id="${remoteId}">${escapeHtml(t('projects.change_location'))}</button>
+                    <button class="btn btn-danger btn-sm" id="rp-btn-remove-${tabId}" data-action="projects-remote-remove" data-remote-id="${remoteId}">${escapeHtml(t('projects.remove_connection'))}</button>
                 </div>
             </div>
         </div>
@@ -300,13 +301,13 @@ export function createRemoteProjectTabContent(tabId) {
 
 export function renderRemoteProjectTab(tabId, rp) {
     const remoteId = parseInt(tabId.replace('project-remote-', ''), 10);
-    const title = (rp.project_name || '').trim() || `Proyecto remoto #${rp.project_id}`;
+    const title = (rp.project_name || '').trim() || t('projects.remote_project_fallback', { id: rp.project_id });
     const nameEl = document.getElementById(`rp-name-${tabId}`);
     const serverEl = document.getElementById(`rp-server-${tabId}`);
     const localEl = document.getElementById(`rp-local-${tabId}`);
     if (nameEl) nameEl.textContent = title;
-    if (serverEl) serverEl.textContent = `${rp.server_url || ''}${rp.revoked_at ? ' · Revocado' : ''}`;
-    if (localEl) localEl.textContent = rp.local_path ? `Carpeta local: ${rp.local_path}` : 'Sin ubicación asignada';
+    if (serverEl) serverEl.textContent = `${rp.server_url || ''}${rp.revoked_at ? ' · ' + t('projects.revoked') : ''}`;
+    if (localEl) localEl.textContent = rp.local_path ? t('projects.local_folder_value', { path: rp.local_path }) : t('projects.no_location_assigned');
     const hasSync = rp.local_path && !rp.revoked_at;
     ['push', 'pull', 'review', 'backup'].forEach(k => {
         const btn = document.getElementById(`rp-btn-${k}-${tabId}`);

@@ -31,13 +31,13 @@ const CANCELLABLE_STATES = new Set(['parked', 'delivered']);
 // Etiquetas del pipeline colaborador (4 estados).
 export const COLLAB_PIPELINE_LABELS = {
     // Etapa 1: server_pending (to_authority)
-    'server_pending:to_authority': 'Enviando al servidor...',
+    'server_pending:to_authority': t('sync.pipeline_sending_server'),
     // Etapa 2: bridge_queues (to_authority)
-    'bridge_queues:to_authority': 'En servidor, enviando al propietario',
+    'bridge_queues:to_authority': t('sync.pipeline_on_server_to_owner'),
     // Etapa 3: incoming_changes (pending/review)
-    'incoming_changes:pending': 'Preparado para revisión por el propietario',
+    'incoming_changes:pending': t('sync.pipeline_ready_owner_review'),
     // Etapa 4: incoming_changes (accepted/rejected/superseded)
-    'incoming_changes:done': 'Aprobado/Rechazado por el propietario',
+    'incoming_changes:done': t('sync.pipeline_owner_decided'),
 };
 
 // Badges del pipeline colaborador.
@@ -49,13 +49,13 @@ export const COLLAB_PIPELINE_BADGES = {
 };
 
 // 24.7-02: entrada de miembro añadido en el panel de parking.
-export const MEMBER_ADDED_LABEL = 'Se ha unido un miembro';
+export const MEMBER_ADDED_LABEL = t('sync.member_added_label');
 
 /** Devuelve "Nombre se ha unido a tu proyecto" o la etiqueta genérica. */
 export function memberAddedLabel(memberName) {
     const nombre = typeof memberName === 'string' ? memberName.trim() : '';
     if (!nombre) return MEMBER_ADDED_LABEL;
-    return `${escapeHtml(nombre)} se ha unido a tu proyecto`;
+    return t('sync.member_added_named', { name: escapeHtml(nombre) });
 }
 
 /**
@@ -96,7 +96,7 @@ export function parkingCancelButtonHtml(entry, escapeHtml) {
         + ` data-source="${source}"`
         + ` data-id="${numericId}"`
         + ` data-stage="${stageAttr}"`
-        + ` aria-label="Cancelar envío en etapa ${stage}">Cancelar</button>`;
+        + ` aria-label="${escapeHtml(t('sync.cancel_send_stage_aria', { stage }))}">${escapeHtml(t('common.cancel'))}</button>`;
 }
 
 /**
@@ -114,8 +114,8 @@ export function isCancellableParkingEntry(source, state) {
  */
 export function getParkingDirectionLabel(entry) {
     if (!entry || typeof entry !== 'object') return '';
-    if (entry.direction === 'to_authority') return 'Hacia la autoridad';
-    if (entry.direction === 'to_collaborator') return 'Hacia el colaborador';
+    if (entry.direction === 'to_authority') return t('sync.direction_to_authority');
+    if (entry.direction === 'to_collaborator') return t('sync.direction_to_collaborator');
     return '';
 }
 
@@ -149,6 +149,7 @@ export function getParkingSourceBadge(entry) {
 // node text and inside attribute values (data-id, data-source). Re-exported
 // for existing consumers/tests of this module.
 import { escapeHtml } from '../../lib/escape.js';
+import { t } from '../../lib/i18n.js';
 export { escapeHtml };
 
 // --- Estado honesto del cambio (D-23 / INV-12) ------------------------------
@@ -162,22 +163,22 @@ export { escapeHtml };
  * ser solo un estado de miembro (`remote_project_members.status`).
  */
 export const CHANGE_STATE_LABELS = Object.freeze({
-    draft: 'Borrador en el espacio de trabajo',
-    parked: 'En la cola del custodio, pendiente de decisión',
-    approved: 'Aprobado por la autoridad; esperando aplicación al árbol canónico',
-    applied: 'En el árbol canónico del custodio',
-    rejected: 'Rechazado por la autoridad; el workspace conserva la copia',
-    expired: 'Retirado por la política de retención sin decisión',
+    draft: t('sync.state_draft'),
+    parked: t('sync.state_parked'),
+    approved: t('sync.state_approved'),
+    applied: t('sync.state_applied'),
+    rejected: t('sync.state_rejected'),
+    expired: t('sync.state_expired'),
 });
 
 // `delivered` es un estado de transporte (ack del hub), no del ciclo: solo
 // califica el envío, nunca sustituye a `parked` ni a `applied`.
-export const DELIVERY_QUALIFIER = 'enviado';
+export const DELIVERY_QUALIFIER = t('sync.qualifier_sent');
 
 // Calificador transitorio de aplicación (D-02): se añade solo cuando hay ack
 // real de aplicación; NO es un estado canónico, NO es un segundo mapa y NO
 // sustituye a `applied`. Separado de `DELIVERY_QUALIFIER`.
-export const APPLYING_QUALIFIER = 'en aplicación';
+export const APPLYING_QUALIFIER = t('sync.qualifier_applying');
 
 function canonicalState(entry) {
     if (!entry || typeof entry !== 'object') return '';
@@ -232,11 +233,11 @@ export function getParkingStateLabel(entry) {
 // etiqueta visible principal; sin nombre ni DID -> 'Colaborador'.
 // Pure; rendering escapes at the callsite.
 export function resolveAuthorLabel(change) {
-    if (!change || typeof change !== 'object') return 'Colaborador';
+    if (!change || typeof change !== 'object') return t('sync.collaborator_fallback');
     const pick = (v) => (typeof v === 'string' ? v.trim() : '');
     return pick(change.author_display_name)
         || pick(change.author_did)
-        || 'Colaborador';
+        || t('sync.collaborator_fallback');
 }
 
 // 24.6-02 (D-24.6-04/10/11): pending-membership linked decisions. Reuses
@@ -277,7 +278,7 @@ export function membershipPendingSummary(pendingMemberships, parkingRows, approv
             did,
             count: count || changeIds.length,
             changeIds,
-            label: `${count || changeIds.length} cambios pendientes`.replace(/^1 cambios/, '1 cambio'),
+            label: (count || changeIds.length) === 1 ? t('sync.pending_changes_one') : t('sync.pending_changes_many', { count: count || changeIds.length }),
         });
     }
     return result;
@@ -292,9 +293,9 @@ function normalizeDidKey(s) {
 export function membershipPendingLinkHtml(summary, escapeHtmlFn) {
     const esc = escapeHtmlFn || ((s) => String(s));
     if (!summary || typeof summary !== 'object' || !(summary.count > 0)) return '';
-    const label = `${summary.count} cambio${summary.count === 1 ? '' : 's'} pendiente${summary.count === 1 ? '' : 's'}`;
+    const label = summary.count === 1 ? t('sync.pending_changes_one') : t('sync.pending_changes_many', { count: summary.count });
     const did = typeof summary.did === 'string' ? summary.did : '';
-    const title = did ? `Ver membresía pendiente para ${did}` : 'Ver membresía pendiente';
+    const title = did ? t('sync.pending_membership_for', { did }) : t('sync.pending_membership');
     return `<a href="#" class="membership-pending-link" data-did="${esc(did)}" title="${esc(title)}">${esc(label)}</a>`;
 }
 
@@ -305,7 +306,7 @@ export function membershipPendingLinkHtml(summary, escapeHtmlFn) {
  * `capacity_warning`/`can_host` del objeto devuelto por el hub; no crea un
  * botón muerto ni un modal nuevo (INV-13/18).
  */
-export const CAPACITY_WARNING_TEXT = 'Sin capacidad: la autoridad elige destino.';
+export const CAPACITY_WARNING_TEXT = t('sync.capacity_warning');
 
 export function getCapacityWarningText(info) {
     if (!info || typeof info !== 'object') return '';
@@ -345,7 +346,7 @@ export function renderCancelButton(entry) {
     const id = escapeHtml(String(entry.raw_id ?? entry.id ?? ''));
     const source = escapeHtml(String(entry.source ?? ''));
     const stage = escapeHtml(String(entry.source ?? ''));
-    return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="Cancelar este envio">Cancelar</button>`;
+    return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-id="${id}" data-source="${source}" data-stage="${stage}" title="${escapeHtml(t('sync.cancel_send_title'))}">${escapeHtml(t('common.cancel'))}</button>`;
 }
 
 // --- Vista «Copias» del espacio de trabajo (D-06 / INV-07 / INV-08) --------
@@ -356,10 +357,10 @@ export function renderCancelButton(entry) {
  * (INV-12). Helpers puros: sin DOM ni fetch.
  */
 export const WORKSPACE_COPY_LABELS = Object.freeze({
-    copy: 'Copia',
-    pending: 'Pendiente de decisión de la autoridad',
-    sent: 'enviado',
-    applied: 'aplicado',
+    copy: t('sync.workspace_copy'),
+    pending: t('sync.workspace_pending_decision'),
+    sent: t('sync.workspace_sent'),
+    applied: t('sync.workspace_applied'),
 });
 
 /**
@@ -402,6 +403,6 @@ export function renderWorkspaceCopiaRow(entry, escapeFn, projectId) {
     return `<tr class="copia-row" data-id="${id}" data-path="${path}" data-source="workspace">`
         + `<td>${path}</td>`
         + `<td><span class="badge badge-secondary">${label}</span></td>`
-        + `<td><button class="btn btn-secondary btn-sm copia-resend-btn" data-action="transfer-copia-resend" data-id="${id}" data-path="${path}" data-project-id="${pid}" title="Reenviar como cambio nuevo">Reenviar como cambio nuevo</button></td>`
+        + `<td><button class="btn btn-secondary btn-sm copia-resend-btn" data-action="transfer-copia-resend" data-id="${id}" data-path="${path}" data-project-id="${pid}" title="${escapeHtml(t('sync.resend_as_new_change'))}">${escapeHtml(t('sync.resend_as_new_change'))}</button></td>`
         + `</tr>`;
 }

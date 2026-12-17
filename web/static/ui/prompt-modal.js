@@ -7,6 +7,7 @@ import { apiRaw } from '../core/api.js';
 import { escapeHtml } from '../lib/escape.js';
 import { trapFocus, releaseFocusTrap } from './modal-dropdown.js';
 import { renderEmptyState } from './render-helpers.js';
+import { t, translateError } from '../lib/i18n.js';
 
 // FileBrowserModal — async folder picker dialog
 export const FileBrowserModal = {
@@ -33,12 +34,12 @@ export const FileBrowserModal = {
 
             this._overlay.innerHTML = `
                 <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
-                    <h3 id="browse-title">Seleccionar carpeta</h3>
+                    <h3 id="browse-title">${t('file_browser.select_folder')}</h3>
                     <div class="browse-breadcrumb" id="browse-breadcrumb" style="font-size:var(--fs-sm);color:var(--text-secondary);margin:var(--space-2) 0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
                     <div id="browse-list" style="flex:1;overflow-y:auto;min-height:200px;max-height:400px;border:1px solid var(--border);border-radius:var(--radius);padding:var(--space-1);"></div>
                     <div class="modal-actions" style="margin-top:var(--space-3);">
-                        <button class="btn btn-secondary" data-action="cancel">Cancelar</button>
-                        <button class="btn btn-primary" data-action="select" disabled>Seleccionar</button>
+                        <button class="btn btn-secondary" data-action="cancel">${t('common.cancel')}</button>
+                        <button class="btn btn-primary" data-action="select" disabled>${t('common.select')}</button>
                     </div>
                 </div>
             `;
@@ -63,7 +64,8 @@ export const FileBrowserModal = {
         const list = this._overlay.querySelector('#browse-list');
         const breadcrumb = this._overlay.querySelector('#browse-breadcrumb');
         const selectBtn = this._overlay.querySelector('[data-action="select"]');
-        list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);">Cargando...</p>';
+        list.innerHTML = '<p style="color:var(--text-secondary);padding:var(--space-2);"></p>';
+        list.querySelector('p').textContent = t('app.loading');
 
         try {
             const url = path ? `/api/browse?path=${encodeURIComponent(path)}` : '/api/browse';
@@ -85,7 +87,7 @@ export const FileBrowserModal = {
                 </div>`;
             }
             if (!data.directories || data.directories.length === 0) {
-                html = renderEmptyState({ message: 'Sin subcarpetas', hint: 'Puedes seleccionar esta carpeta aunque no tenga subcarpetas.' });
+                html = renderEmptyState({ message: t('file_browser.no_subfolders'), hint: t('file_browser.no_subfolders_hint') });
             }
             list.innerHTML = html;
 
@@ -103,7 +105,7 @@ export const FileBrowserModal = {
                 item.addEventListener('mouseleave', () => item.style.background = '');
             });
         } catch (e) {
-            list.innerHTML = renderEmptyState({ message: 'Error al cargar la carpeta', hint: e.message || 'Error inesperado.', action: { variant: 'outline', text: 'Reintentar' } });
+            list.innerHTML = renderEmptyState({ message: t('file_browser.load_error'), hint: translateError(e), action: { variant: 'outline', text: t('common.retry') } });
             // Local retry binding: the browser modal instance is not global (T-23.1-13).
             const retryBtn = list.querySelector('.empty-state-action button');
             if (retryBtn) retryBtn.onclick = () => this._loadBrowse(path);

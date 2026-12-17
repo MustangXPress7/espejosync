@@ -6,6 +6,7 @@
 import { api, projectsApi } from '../../core/api.js';
 import { events, EventType } from '../../core/events.js';
 import { signal, computed } from '../../core/store.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 
 // State
 const projectDetail = signal<any | null>(null);
@@ -19,11 +20,10 @@ const extensionRules = signal<any[]>([]);
 // (INV-15). These three values are the only accepted ones, mirrored from the
 // database CHECK constraint. UI labels live here; rule values stay canonical.
 export const EXTENSION_RULES = ['persistent', 'project', 'exclude'];
-const EXTENSION_RULE_LABELS = {
-	persistent: 'Persistente',
-	project: 'Proyecto',
-	exclude: 'Excluir',
-};
+function extensionRuleLabel(value) {
+	const labels = { persistent: t('projects.rule_persistent'), project: t('projects.rule_project'), exclude: t('projects.rule_exclude') };
+	return labels[value] || value;
+}
 // El valor canónico de BD para «Proyecto» es `include`; el menú global usa
 // `project`. Ambos se muestran como «Proyecto» y se escriben como `include`
 // en una regla de proyecto, para que la push los clasifique como archivo de
@@ -135,7 +135,7 @@ export function buildExtensionRuleChips(persistentResources: any[], rules: any[]
 				source,
 				chips: EXTENSION_RULES.map(value => ({
 					value,
-					label: EXTENSION_RULE_LABELS[value],
+					label: extensionRuleLabel(value),
 					selected: value === rule,
 				})),
 			};
@@ -202,22 +202,22 @@ export function renderExtensionRuleChips(projectId: number, container?: HTMLElem
 			return `<button type="button" class="btn btn-secondary btn-sm ext-rule-chip${option.selected ? ' selected' : ''}" data-rule-action="set" data-ext="${safeExt}" data-rule="${escapeChip(option.value)}" aria-pressed="${pressed}"${pending ? ' disabled aria-disabled="true"' : ''}>${escapeChip(option.label)}</button>`;
 		}).join('');
 		const remove = configured
-			? `<button type="button" class="btn btn-secondary btn-sm ext-rule-remove" data-rule-action="remove" data-ext="${safeExt}"${pending ? ' disabled aria-disabled="true"' : ''}>Quitar regla</button>`
+			? `<button type="button" class="btn btn-secondary btn-sm ext-rule-remove" data-rule-action="remove" data-ext="${safeExt}"${pending ? ' disabled aria-disabled="true"' : ''}>${escapeChip(t('projects.rule_remove'))}</button>`
 			: '';
-		const origin = source === 'global' ? '<span class="ext-rule-origin">General</span>' : '';
-		const status = pendingRules.has(ext) ? '<span class="ext-rule-pending" role="status">Guardando…</span>' : '';
+		const origin = source === 'global' ? `<span class="ext-rule-origin">${escapeChip(t('projects.rule_global'))}</span>` : '';
+		const status = pendingRules.has(ext) ? `<span class="ext-rule-pending" role="status">${escapeChip(t('common.saving'))}</span>` : '';
 		return `<div class="ext-rule-row${pending ? ' pending' : ''}" data-ext="${safeExt}"><span class="ext-rule-ext">${safeExt}</span>${origin}<span class="ext-rule-chips">${buttons}${remove}</span>${status}</div>`;
 	}).join('');
 
 	const hasProjectRules = (extensionRules() || []).some((r: any) => r.source !== 'global');
 	const reset = hasProjectRules
-		? `<button type="button" class="btn btn-secondary btn-sm ext-rule-reset" data-rule-action="reset"${pendingReset ? ' disabled aria-disabled="true"' : ''}>${pendingReset ? 'Restableciendo…' : 'Restablecer reglas'}</button>`
+		? `<button type="button" class="btn btn-secondary btn-sm ext-rule-reset" data-rule-action="reset"${pendingReset ? ' disabled aria-disabled="true"' : ''}>${pendingReset ? escapeChip(t('projects.rules_resetting')) : escapeChip(t('projects.rules_reset'))}</button>`
 		: '';
 
 	// No success copy here: a durable selection is shown only after loadExtensionRules
 	// reads the 2xx ack back (INV-12). Errors are reported in Spanish (INV-13).
 	const error = rulesError ? `<p class="ext-rule-error" role="alert">${escapeChip(rulesError)}</p>` : '';
-	target.innerHTML = `<div class="pd-sidebar-section ext-rules"><h4>Reglas por extensión</h4><p class="ext-rule-hint">Persistente y Proyecto se sincronizan solos; Excluir deja el archivo fuera de la revisión.</p>${error}${reset}<div class="ext-rule-list">${rows || '<p class="ext-rule-empty">No hay extensiones con reglas todavía.</p>'}</div></div>`;
+	target.innerHTML = `<div class="pd-sidebar-section ext-rules"><h4>${escapeChip(t('projects.extension_rules_title'))}</h4><p class="ext-rule-hint">${escapeChip(t('projects.extension_rules_hint'))}</p>${error}${reset}<div class="ext-rule-list">${rows || `<p class="ext-rule-empty">${escapeChip(t('projects.no_extension_rules'))}</p>`}</div></div>`;
 
 	target.querySelectorAll('[data-rule-action]').forEach(node => {
 		node.addEventListener('click', () => {
@@ -250,8 +250,8 @@ async function applyRuleAction(ext: string, rule: string, action: string) {
 		// The failed writer never touched the rules signal: repaint restores the
 		// previous durable selection and reports the problem in Spanish (INV-13).
 		rulesError = action === 'reset'
-			? 'No se pudieron restablecer las reglas. Inténtalo de nuevo.'
-			: 'No se pudo guardar la regla. Inténtalo de nuevo.';
+			? t('projects.rules_reset_error')
+			: t('projects.rule_save_error');
 	} finally {
 		pendingRules.delete(ext);
 		pendingReset = false;

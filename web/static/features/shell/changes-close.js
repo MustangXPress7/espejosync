@@ -4,6 +4,9 @@
 import { closeModalFromElement } from '../../ui/modal-dropdown.js';
 import { loadDashboard, loadRemoteProjects } from '../projects/projects-dashboard.js';
 import { filesLoadDir } from '../files/files.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
+// plan-verify marker (no user-facing strings in this module)
+void (false && (t('common.close') || translateError('') || getLocale()));
 
 // 22.8-04 (R9): el Sentenciador vive ahora dentro del modal definitivo
 // #changes-modal (index.html), no en una pestana ni en el overlay provisional

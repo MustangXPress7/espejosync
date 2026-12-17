@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n.js';
 // 24.14-07: backend-readiness splash polling, moved verbatim from app.js.
 // Polls /api/health with exponential backoff until 200 (all subsystems ready).
 // The splash screen in index.html is shown by default; this hides it on success.
@@ -61,20 +62,20 @@ export async function waitForBackendReady() {
             updateSubsystemStatus('gate', data.gate_ok);
             updateSubsystemStatus('http', data.http_ok);
             const failed = [];
-            if (data.db_ok === false) failed.push('base de datos');
-            if (data.storage_ok === false) failed.push('almacenamiento');
-            if (data.network_ok === false) failed.push('red');
-            if (data.gate_ok === false) failed.push('puerta de acceso');
-            if (data.http_ok === false) failed.push('servidor HTTP');
+            if (data.db_ok === false) failed.push(t('backend.subsystem_db'));
+            if (data.storage_ok === false) failed.push(t('backend.subsystem_storage'));
+            if (data.network_ok === false) failed.push(t('backend.subsystem_network'));
+            if (data.gate_ok === false) failed.push(t('backend.subsystem_gate'));
+            if (data.http_ok === false) failed.push(t('backend.subsystem_http'));
             if (messageEl) {
                 const detail = failed.length ? ' (' + failed.join(', ') + ')' : '';
-                messageEl.textContent = 'Iniciando EspejoSync...' + detail;
+                messageEl.textContent = t('backend.starting') + detail;
             }
         } catch (e) {
             // Network error (backend not up yet) or any other caught exception
             console.error(`[waitForBackendReady] Attempt ${attempt + 1}: caught exception`, e);
             if (messageEl) {
-                messageEl.textContent = 'Iniciando EspejoSync... (conectando)';
+                messageEl.textContent = t('backend.starting_connecting');
             }
             // Keep all in checking state
             updateSubsystemStatus('db', null);
@@ -100,14 +101,14 @@ export function updateSubsystemStatus(key, ready) {
     if (ready === true) {
         el.classList.add('ready');
         iconEl.textContent = '✓';
-        statusEl.textContent = 'Listo';
+        statusEl.textContent = t('backend.ready');
     } else if (ready === false) {
         el.classList.add('failed');
         iconEl.textContent = '✗';
-        statusEl.textContent = 'Falló';
+        statusEl.textContent = t('backend.failed');
     } else {
         el.classList.add('checking');
         iconEl.textContent = '⏳';
-        statusEl.textContent = 'Comprobando...';
+        statusEl.textContent = t('backend.checking');
     }
 }

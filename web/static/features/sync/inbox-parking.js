@@ -30,6 +30,7 @@ import {
 import { cancelParkingEntry } from './transfer-actions.js';
 import { loadDashboard } from '../projects/projects-dashboard.js';
 import { showToast } from '../../ui/toast.js';
+import { t, getLocale } from '../../lib/i18n.js';
 
 export { pendingShareCardHtml, bindShareCardActions, partitionPendingShares };
 
@@ -53,14 +54,14 @@ export function formatInboxTimestamp(value) {
     if (!value) return '---';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return String(value);
-    return d.toLocaleString('es-ES');
+    return d.toLocaleString(getLocale());
 }
 
 export function renderPendingInboxEntries(entries, targetId = 'pending-inbox-list') {
     const listEl = document.getElementById(targetId);
     if (!listEl) return;
     if (!Array.isArray(entries) || entries.length === 0) {
-        listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">Sin peticiones pendientes</div>';
+        listEl.innerHTML = `<div class="text-muted text-xs" style="padding:var(--space-2) 0;">${escapeHtml(t('sync.no_pending_requests'))}</div>`;
         return;
     }
     const rows = entries.map(entry => {
@@ -82,7 +83,7 @@ export function renderPendingInboxEntries(entries, targetId = 'pending-inbox-lis
         </tr>`;
     }).join('');
     listEl.innerHTML = `<div class="table-wrap"><table class="table">
-        <thead><tr><th>ID</th><th>Proyecto</th><th>Tipo</th><th>Estado</th><th>Intentos</th><th>Creado</th></tr></thead>
+        <thead><tr><th>ID</th><th>${escapeHtml(t('common.project'))}</th><th>${escapeHtml(t('common.type'))}</th><th>${escapeHtml(t('common.state'))}</th><th>${escapeHtml(t('common.attempts'))}</th><th>${escapeHtml(t('common.created'))}</th></tr></thead>
         <tbody>${rows}</tbody>
     </table></div>`;
 }
@@ -99,7 +100,7 @@ export async function loadPendingInboxPanel() {
     } catch (e) {
         console.warn('[loadPendingInboxPanel]', e);
         if (listEl) {
-            listEl.innerHTML = '<div class="text-muted text-xs" style="padding:var(--space-2) 0;">No se pudieron cargar las peticiones pendientes.</div>';
+            listEl.innerHTML = `<div class="text-muted text-xs" style="padding:var(--space-2) 0;">${escapeHtml(t('sync.pending_requests_load_error'))}</div>`;
         }
     } finally {
         inboxPanelLoading = false;
@@ -128,27 +129,28 @@ export function formatParkingTime(value) {
     if (!value) return '';
     const d = new Date(value);
     if (Number.isNaN(d.getTime())) return value;
-    return d.toLocaleString('es-ES', { dateStyle: 'short', timeStyle: 'short' });
+    return d.toLocaleString(getLocale(), { dateStyle: 'short', timeStyle: 'short' });
 }
 
 // 23.18: las clases diferidas firmadas por la autoridad pasan por el mismo
 // renderizador de la cola `parking`. Solo se normaliza la etiqueta: no hay
 // segundo renderizador, diálogo, botón de decisión ni estado nuevo (INV-18).
 export const DEFERRED_PARKING_KIND_LABELS = Object.freeze({
-    project_invite: 'Invitación de proyecto',
-    contact_request: 'Solicitud de contacto',
-    hosted_copy_revoked: 'Copia alojada revocada',
-    member_added: 'Se ha unido un miembro',
+    project_invite: 'project_invite',
+    contact_request: 'contact_request',
+    hosted_copy_revoked: 'hosted_copy_revoked',
+    member_added: 'member_added',
 });
 
 export function normalizeParkingKind(kind) {
     if (!kind) return 'cambio';
-    const label = DEFERRED_PARKING_KIND_LABELS[String(kind)];
+    const labelKey = {project_invite:'sync.kind_project_invite',contact_request:'sync.kind_contact_request',hosted_copy_revoked:'sync.kind_hosted_copy_revoked',member_added:'sync.kind_member_added'}[String(kind)];
+    const label = labelKey ? t(labelKey) : null;
     return label || String(kind);
 }
 
 export function renderParkingEntry(e, options = {}) {
-    const project = e.project_name || ('Proyecto ' + e.project_id);
+    const project = e.project_name || t('projects.remote_project_fallback', { id: e.project_id });
     const sourceLabel = getParkingSourceLabel(e);
     const sourceBadge = getParkingSourceBadge(e);
     const kind = normalizeParkingKind(e.kind);
@@ -158,7 +160,7 @@ export function renderParkingEntry(e, options = {}) {
     // E19: el destino ya viene en /api/parking (dest_did / recipient). Solo se
     // acorta para mostrarlo; no se inventa ningún destinatario ni ruta nueva.
     const dest = e.dest_did || e.recipient || '';
-    const destText = dest ? ' · Para: ' + escapeHtml(shortContactDID(String(dest))) : '';
+    const destText = dest ? ' · ' + escapeHtml(t('sync.for_recipient', { name: shortContactDID(String(dest)) })) : '';
     // 23.14-05/11: las filas cancelables (fuente de envío + parked/delivered)
     // muestran el botón Cancelar; el resto sigue siendo de solo lectura.
     // The custodian panel passes allowCancel:false: it is a read-only view,
@@ -202,10 +204,10 @@ export function setPendingShipmentsSummary(entries) {
     const projects = new Set(rows.map(e => {
         if (!e) return null;
         const projectId = e.project_id !== undefined ? e.project_id : e.ProjectID;
-        return e.project_name || e.ProjectName || (projectId !== undefined ? ('Proyecto ' + projectId) : null);
+        return e.project_name || e.ProjectName || (projectId !== undefined ? t('projects.remote_project_fallback', { id: projectId }) : null);
     }).filter(Boolean));
     summary.textContent = rows.length
-        ? ` · ${rows.length} cambio(s) pendiente(s) en ${projects.size} proyecto(s)`
+        ? ` · ${t('sync.pending_shipments_summary', { count: rows.length, projects: projects.size })}`
         : '';
 }
 
@@ -305,7 +307,7 @@ export async function loadPendingShipments() {
         }
         setPendingShipmentsSummary(entries);
         if (!entries.length) {
-            list.innerHTML = '<div class="empty-state"><span>No hay envíos pendientes.</span></div>';
+            list.innerHTML = `<div class="empty-state"><span>${escapeHtml(t('sync.no_pending_shipments'))}</span></div>`;
             return;
         }
         // One renderer for both modes; the custodian view stays read-only.
@@ -323,7 +325,7 @@ export async function loadPendingShipments() {
     } catch (e) {
         console.warn('[loadPendingShipments]', e);
         setPendingShipmentsSummary([]);
-        list.innerHTML = '<div class="empty-state"><span>No se pudieron cargar los envíos pendientes.</span><button class="btn btn-secondary btn-sm" data-action="act_128">Reintentar</button></div>';
+        list.innerHTML = `<div class="empty-state"><span>${escapeHtml(t('sync.pending_shipments_load_error'))}</span><button class="btn btn-secondary btn-sm" data-action="act_128">${escapeHtml(t('common.retry'))}</button></div>`;
     }
 }
 
@@ -339,12 +341,12 @@ export function bindParkingCleanup() {
                 const resp = await apiRaw('/api/parking/ack-fulfilled', { method: 'POST', body: '{}' });
                 if (resp.ok) {
                     const data = await resp.json().catch(() => ({}));
-                    showToast(`Entradas entregadas limpiadas: ${data.acked || 0}.`, 'success');
+                    showToast(t('sync.cleaned_delivered_entries', { count: data.acked || 0 }), 'success');
                 } else {
-                    showToast('No se pudieron limpiar las entradas entregadas.', 'error');
+                    showToast(t('sync.clean_delivered_entries_error'), 'error');
                 }
             } catch (e) {
-                showToast('No se pudieron limpiar las entradas entregadas.', 'error');
+                showToast(t('sync.clean_delivered_entries_error'), 'error');
             }
             await loadPendingShipments();
         });
@@ -575,7 +577,7 @@ export function renderPendingProjectShares(pending) {
 
     const heading = document.createElement('div');
     heading.className = 'dash-column-group-title pending-project-share';
-    heading.textContent = 'Invitaciones de proyecto';
+    heading.textContent = t('sync.project_invitations');
     colEl.prepend(heading);
 
     let anchor = heading;

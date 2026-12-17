@@ -37,12 +37,14 @@
 // the panel cleanup; the browser makes the background inert and restores focus
 // to the invoker, so no manual focus trap or __returnFocusTo is needed.
 import { apiRaw } from '../../core/api.js';
+import { t } from '../../lib/i18n.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { trapFocus, releaseFocusTrap } from '../../ui/modal-dropdown.js';
 import { currentUser, currentProject } from '../shell/app-state.js';
 import QRCode from 'qrcode';
 import { fetchIdentity } from './ui-misc-actions.js';
 import { resetInviteKnownMember } from '../projects/projects-dashboard.js';
+import { t, getLocale } from '../../lib/i18n.js';
 // 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
 // object from tests still wins per-member (undefined members throw TypeError
 // at the call site, preserving the WR-03 fail-fast pins that pass them).
@@ -302,8 +304,8 @@ export function renderInviteLinkModal(invite, deps) {
     if (typeof deps.trapFocus !== 'function') {
         throw new TypeError('renderInviteLinkModal requires a complete modals deps bag (trapFocus)');
     }
-    document.getElementById('invite-link-title').textContent = 'Invitación Creada';
-    document.getElementById('invite-link-msg').textContent = 'Tu contacto no está despierto, pero podrá acceder a tu proyecto cuando se despierte con este enlace.';
+    document.getElementById('invite-link-title').textContent = t('share.invite_created');
+    document.getElementById('invite-link-msg').textContent = t('share.invite_created_msg');
     const inviteLinkEl = document.getElementById('invite-link-url');
     const token = invite.token;
     // 23.18-15 (G-23.18-1): point at the custodian when the invite names it;
@@ -325,7 +327,7 @@ export function renderInviteLinkModal(invite, deps) {
             QRCode.toDataURL(linkValue, { width: 288, margin: 1 }).then((dataUrl) => {
                 const img = document.createElement('img');
                 img.src = dataUrl;
-                img.alt = 'Código QR del enlace de invitación';
+                img.alt = t('share.invite_qr_alt');
                 img.width = 144;
                 img.height = 144;
                 qrHolder.replaceChildren(img);
@@ -396,10 +398,10 @@ export const RemotePurgeModal = {
 
             const details = [];
             if (rows) {
-                if (rows.incoming_changes) details.push(rows.incoming_changes + ' cambio(s) entrante(s)');
-                if (rows.local_backups) details.push(rows.local_backups + ' copia(s) de seguridad');
-                if (rows.trash_items) details.push(rows.trash_items + ' elemento(s) en la papelera');
-                if (rows.pending_changes) details.push(rows.pending_changes + ' cambio(s) pendiente(s) de enviar');
+                if (rows.incoming_changes) details.push(rows.incoming_changes + ' ' + t('projects.incoming_changes_count_suffix'));
+                if (rows.local_backups) details.push(rows.local_backups + ' ' + t('projects.backup_copies_count_suffix'));
+                if (rows.trash_items) details.push(rows.trash_items + ' ' + t('projects.trash_items_count_suffix'));
+                if (rows.pending_changes) details.push(rows.pending_changes + ' ' + t('sync.pending_to_send_count'));
             }
 
             const content = document.createElement('div');

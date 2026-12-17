@@ -5,6 +5,7 @@
 
 import { api } from '../../core/api.js';
 import { copyToClipboard } from '../../core/clipboard.js';
+import { t, getLocale, translateError } from '../../lib/i18n.js';
 import { events, EventType, emitToast, emitConfirm } from '../../core/events.js';
 import { signal, computed } from '../../core/store.js';
 import { 
@@ -101,7 +102,7 @@ export async function createInvitation(projectId: number, options: {
 		
 		// Get project name
 		const project = await api.projects.get(projectId);
-		if (!project) throw new Error('Proyecto no encontrado');
+		if (!project) throw new Error(t('error.project_not_found'));
 		
 		// Create JWT token
 		const token = await createInvitationToken({
@@ -131,12 +132,12 @@ export async function createInvitation(projectId: number, options: {
 			created_at: new Date().toISOString(),
 		}]);
 		
-		emitToast('success', 'Invitación creada');
+		emitToast('success', t('users.invite_created'));
 		
 		return { token, url: inviteUrl, serverInvite };
 	} catch (error: any) {
 		console.error('Failed to create invitation:', error);
-		emitToast('error', error.data?.error || 'Error al crear invitación');
+		emitToast('error', translateError(error.data?.error || error) || t('users.invite_create_error'));
 		throw error;
 	} finally {
 		isCreating.set(false);
@@ -148,9 +149,9 @@ export async function createInvitation(projectId: number, options: {
 export async function copyInvitationUrl(url: string) {
 	try {
 		await copyToClipboard(url);
-		emitToast('success', 'Enlace copiado al portapapeles');
+		emitToast('success', t('users.invite_link_copied'));
 	} catch (error) {
-		emitToast('error', 'No se pudo copiar el enlace al portapapeles');
+		emitToast('error', t('users.invite_link_copy_error'));
 	}
 }
 
@@ -159,13 +160,13 @@ export async function acceptInvitation(token: string, displayName?: string) {
 	try {
 		// Verify token locally first
 		const parsed = parseInvitationUrl(`espejosync://join?token=${token}&peer_id=check`);
-		if (!parsed) throw new Error('Token inválido');
+		if (!parsed) throw new Error(t('users.invalid_token'));
 		
 		// The token is a JWT - we need the issuer's public key to verify
 		// For now, we'll let the server verify and accept
 		const response = await api.join.accept(token, displayName);
 		
-		emitToast('success', 'Invitación aceptada');
+		emitToast('success', t('users.invite_accepted'));
 		
 		// Reload pending
 		await loadPendingInvites();
@@ -176,7 +177,7 @@ export async function acceptInvitation(token: string, displayName?: string) {
 		return response;
 	} catch (error: any) {
 		console.error('Failed to accept invitation:', error);
-		emitToast('error', error.data?.error || 'Error al aceptar invitación');
+		emitToast('error', translateError(error.data?.error || error) || t('users.invite_accept_error'));
 		throw error;
 	}
 }
@@ -184,16 +185,16 @@ export async function acceptInvitation(token: string, displayName?: string) {
 // Reject invitation
 export async function rejectInvitation(token: string) {
 	emitConfirm({
-		title: 'Rechazar invitación',
-		message: '¿Estás seguro de que quieres rechazar esta invitación?',
-		confirmLabel: 'Rechazar',
+		title: t('users.reject_invite_title'),
+		message: t('users.reject_invite_confirm'),
+		confirmLabel: t('users.reject'),
 		onConfirm: async () => {
 			try {
 				await api.invites.reject(token);
-				emitToast('success', 'Invitación rechazada');
+				emitToast('success', t('users.invite_rejected'));
 				await loadPendingInvites();
 			} catch (error: any) {
-				emitToast('error', error.data?.error || 'Error al rechazar invitación');
+				emitToast('error', translateError(error.data?.error || error) || t('users.invite_reject_error'));
 			}
 		},
 	});
@@ -236,9 +237,9 @@ export async function handleDeepLink(url: string) {
 	
 	// Show confirmation modal
 	emitConfirm({
-		title: 'Unirse a proyecto',
-		message: `¿Quieres unirte a este proyecto?`,
-		confirmLabel: 'Unirse',
+		title: t('users.join_project_title'),
+		message: t('users.join_project_confirm'),
+		confirmLabel: t('users.join'),
 		onConfirm: () => acceptInvitation(parsed.token),
 	});
 	

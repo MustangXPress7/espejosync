@@ -3,6 +3,7 @@
 // of active transfers on close. requestAppClose gains defaults from imports
 // (ConfirmationModal, transferStore, transferAborts, cancelParkingEntry,
 // showToast) so shell callers pass only the message.
+import { t } from '../../lib/i18n.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { transferStore, transferAborts } from './transfer-panel-actions.js';
@@ -10,8 +11,12 @@ import { cancelParkingEntry } from './transfer-actions.js';
 
 // ==== Guardia de cierre: transferencias activas con bytes en vuelo ====
 
-// Mensaje de confirmación al cerrar con transferencias en curso (español).
-export const CLOSE_GUARD_MESSAGE = 'Hay transferencias en curso. Si cierras, se intentará interrumpirlas. ¿Cerrar?';
+// Message shown when closing with active transfers.
+export function getCloseGuardMessage() {
+    return t('sync.close_guard_message');
+}
+
+export const CLOSE_GUARD_MESSAGE = getCloseGuardMessage();
 
 // Devuelve solo las transferencias con bytes en vuelo que un cierre interrumpiría:
 // subida/bajada real (phase push|pull|upload|download, active === true) con
@@ -48,9 +53,9 @@ export function activeTransfersForClose(state) {
 export function buildCloseGuardMessage(active) {
     const up = active.filter(t => t.direction === 'subiendo' || t.phase === 'push' || t.phase === 'upload').length;
     const down = active.filter(t => t.direction === 'bajando' || t.phase === 'pull' || t.phase === 'download').length;
-    let msg = CLOSE_GUARD_MESSAGE;
+    let msg = getCloseGuardMessage();
     if (up || down) {
-        msg = `Hay ${up} subida(s) y ${down} bajada(s) en curso. Si cierras, se intentará interrumpirlas. ¿Cerrar?`;
+        msg = t('sync.close_guard_message_counts', { up, down });
     }
     return msg;
 }
@@ -60,28 +65,28 @@ export function buildCloseGuardMessage(active) {
 // sin acierto real; si no se puede interrumpir, se avisa honestamente).
 export function interruptTransfers(active, deps) {
     const { abortTransfer, cancelParkingEntry, showToast } = deps || {};
-    for (const t of active) {
-        const key = String(t.id);
+    for (const entry of active) {
+        const key = String(entry.id);
         let interrupted = false;
         if (abortTransfer) {
             try { interrupted = Boolean(abortTransfer(key)); } catch (_) { interrupted = false; }
         }
         if (interrupted) continue;
-        if (cancelParkingEntry && t.parked) {
+        if (cancelParkingEntry && entry.parked) {
             // El id de aparcamiento se resuelve de la entrada almacenada (su rpId),
             // no de t.rpId ni de la clave: las claves compuestas
             // (id|source|direction|session_id) no llevan rpId en la clave, y la
             // entrada guardada por startPolling es la fuente de verdad (IN-01/WR-02).
-            const stored = (typeof transferStore !== 'undefined' && transferStore.state) ? transferStore.state[String(t.id)] : undefined;
-            const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : t.rpId;
+            const stored = (typeof transferStore !== 'undefined' && transferStore.state) ? transferStore.state[String(entry.id)] : undefined;
+            const parkingId = stored && stored.rpId != null ? Number(stored.rpId) : entry.rpId;
             if (Number.isFinite(parkingId) && parkingId > 0) {
-                try { cancelParkingEntry(parkingId, t.source || ''); } catch (_) { /* best effort */ }
+                try { cancelParkingEntry(parkingId, entry.source || ''); } catch (_) { /* best effort */ }
                 continue;
             }
             // Sin id de aparcamiento resoluble: aviso honesto, nunca se llama al
             // endpoint con una clave compuesta ni se inventa éxito (INV-12).
         }
-        if (showToast) showToast('No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.', 'warning');
+        if (showToast) showToast(t('transfer.interrupt_failed'), 'warning');
     }
 }
 
@@ -97,9 +102,9 @@ export function requestAppClose(message, deps) {
     const active = activeTransfersForClose(state);
     if (!active || active.length === 0) return Promise.resolve(true);
     return ConfirmationModalImpl.show(message || buildCloseGuardMessage(active), {
-        title: 'Cerrar con transferencias en curso',
-        confirmText: 'Cerrar e interrumpir',
-        cancelText: 'Cancelar',
+        title: t('sync.close_guard_title'),
+        confirmText: t('sync.close_guard_confirm'),
+        cancelText: t('common.cancel'),
         variant: 'danger',
     }).then((ok) => {
         if (!ok) return false;   // Cancelar: app + transferencias sin cambios, sin toast
@@ -134,7 +139,7 @@ export function guardCloseIntent() {
 // Cierre controlado de la app: guardia + confirmación + window.close cuando
 // el usuario acepta. Se expone para los caminos de cierre controlados.
 export function closeApp() {
-    return requestAppClose(CLOSE_GUARD_MESSAGE, {
+    return requestAppClose(getCloseGuardMessage(), {
         state: transferStore.state,
         ConfirmationModal,
         interrupt: (active, d) => interruptTransfers(active, {
@@ -165,7 +170,7 @@ export function installCloseGuard() {
     // la página no se descarga. Si se va, se intentó abortar las peticiones en vuelo.
     window.addEventListener('beforeunload', (e) => {
         if (activeTransfersForClose(transferStore.state).length === 0) return;
-        const message = CLOSE_GUARD_MESSAGE;
+        const message = getCloseGuardMessage();
         e.returnValue = message;
         e.preventDefault();
         return message;
@@ -176,4 +181,3 @@ export function installCloseGuard() {
         guardCloseIntent();
     });
 }
-

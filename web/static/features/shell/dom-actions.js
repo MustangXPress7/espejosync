@@ -6,6 +6,7 @@ import { toggleDropdown, closeDropdown } from '../../ui/modal-dropdown.js';
 import { openPendingPanel, loadPendingInboxPanel, closePendingPanel, loadPendingShipments } from '../sync/inbox-parking.js';
 import { onCancel } from '../sync/transfer-panel-actions.js';
 import { closeChangesModal } from './changes-close.js';
+import { t } from '../../lib/i18n.js';
 
 export const DOM_ACTIONS = new Map([
     ["act_0", function invoke_toggleMobileUserMenu_0(ev) {
@@ -74,7 +75,7 @@ export const DOM_ACTIONS = new Map([
         if (!field || (field.type !== 'password' && field.type !== 'text')) return;
         const wasHidden = field.type === 'password';
         field.type = wasHidden ? 'text' : 'password';
-        const label = wasHidden ? 'Ocultar' : 'Ver';
+        const label = wasHidden ? t('common.hide') : t('common.show');
         btn.setAttribute('aria-label', label);
         btn.setAttribute('title', label);
         btn.setAttribute('aria-pressed', wasHidden ? 'true' : 'false');

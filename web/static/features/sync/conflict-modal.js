@@ -5,6 +5,7 @@
 
 import { events, EventType, emitToast } from '../../core/events.js';
 import { signal, computed } from '../../core/store.js';
+import { t } from '../../lib/i18n.js';
 
 interface ConflictData {
 	changeId: number;
@@ -87,7 +88,7 @@ export function getConflictMessage() {
 		if (!data) return '';
 		
 		const fileName = data.path.split('/').pop() || data.path;
-		return `Conflicto: ${fileName}`;
+		return t('sync.conflict_message', { name: fileName });
 	});
 }
 
@@ -97,9 +98,12 @@ export function getConflictDetail() {
 		if (!data) return '';
 		
 		if (data.localHash && data.remoteHash) {
-			return `Hash local: ${data.localHash.slice(0, 8)}… ≠ Hash entrante: ${data.remoteHash.slice(0, 8)}…`;
+			return t('sync.conflict_hash_detail', {
+				local: data.localHash.slice(0, 8),
+				remote: data.remoteHash.slice(0, 8),
+			});
 		}
-		return 'El archivo tiene diferencias entre la versión local y la entrante.';
+		return t('sync.conflict_diff_detail');
 	});
 }
 

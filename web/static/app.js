@@ -241,6 +241,7 @@ import { contactStateLabel, contactTypeLabel, contactDetailStateLabel, isAccepte
 import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml } from './features/sync/alerts-view.js';
 // 23.17-05: static view fragments are mounted before the first switchTab.
 import { loadViews, bindActions } from './core/view-loader.js';
+import { initI18n, applyI18n, t } from './lib/i18n.js';
 
 
 // 23-Servidor: server mode tracking + the last painted project list live
@@ -321,11 +322,11 @@ pendingSharesStore.subscribe((p) => _renderPendingProjectShares(p));
 // Init
 window.addEventListener('error', (e) => {
     console.error('Uncaught error:', e.error || e.message);
-    showToast('Error JS: ' + (e.error && e.error.message || e.message), 'error');
+    showToast(t('app.js_error', { message: (e.error && e.error.message) || e.message || '' }), 'error');
 });
 window.addEventListener('unhandledrejection', (e) => {
     console.error('Unhandled rejection:', e.reason);
-    showToast('Error JS: ' + (e.reason && e.reason.message || String(e.reason)), 'error');
+    showToast(t('app.js_error', { message: (e.reason && e.reason.message) || String(e.reason) || '' }), 'error');
 });
 document.addEventListener('DOMContentLoaded', async () => {
     // 24.14-07 (fused ARIA tablist): standard keyboard pattern — Arrow keys
@@ -373,10 +374,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     setupDropdowns();
     setupFileExplorer();
 
+    // 24.17-01 (D-24.17-02/04): resolve language before first paint, then re-apply after fragments mount.
+    await initI18n();
+    applyI18n(document);
+
     // 23.17-05: mount the three /static/views fragments before the first
     // switchTab; loadViews() calls bindActions() on each mount, and the
     // document-level click/change delegation covers the inserted markup.
     await loadViews();
+    applyI18n(document);
     bindActions(document.getElementById('main-content'));
     // 24.5-02 (D-24.5-06): recover active/failed transfers after refresh.
     // ids come only from the role-filtered remote-project list; status polling
