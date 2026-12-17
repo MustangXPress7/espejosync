@@ -256,6 +256,16 @@ func bootHostedTransportRig(t *testing.T) *hostedTransportRig {
 	if ownerProject.ID != project.ID {
 		t.Fatalf("authority project id %d != custodian canonical project id %d", ownerProject.ID, project.ID)
 	}
+	// Align the global project identity: the custodian hosts this owner's
+	// project, so the canonical copy carries the owner's global id (the one
+	// the signed invite/token will name).
+	ownerGID, gerr := owner.database.GlobalIDForProject(ownerProject.ID)
+	if gerr != nil || strings.TrimSpace(ownerGID) == "" {
+		t.Fatalf("owner project global id: %v", gerr)
+	}
+	if _, err := custodian.database.Exec(`UPDATE projects SET global_id = ? WHERE id = ?`, ownerGID, project.ID); err != nil {
+		t.Fatal(err)
+	}
 	ownerMux := http.NewServeMux()
 	if err := owner.registerRoutes(ownerMux); err != nil {
 		t.Fatal(err)
@@ -275,6 +285,9 @@ func bootHostedTransportRig(t *testing.T) *hostedTransportRig {
 	}
 	seedAcceptedCustodian(t, owner.database, ownerUser.ID, custIdent.UserID, custSrv.URL)
 	bindHostedProjectOwner(custodian.database, project.ID, ownerIdent.UserID)
+	if gid, gerr := owner.database.GlobalIDForProject(ownerProject.ID); gerr == nil && strings.TrimSpace(gid) != "" {
+		bindHostedProjectOwner(custodian.database, project.ID, ownerIdent.UserID, gid)
+	}
 
 	return &hostedTransportRig{
 		owner: owner, ownerMux: ownerMux, ownerSrv: ownerSrv, ownerCookie: ownerCookie,

@@ -1166,8 +1166,22 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		// existing row and duplicate it under the new URL.
 		var existing *db.RemoteProject
 		var findErr error
-		if tokenGID := globalIDFromShareToken(req.Token); tokenGID != "" {
+		tokenGID := globalIDFromShareToken(req.Token)
+		if tokenGID != "" {
 			existing, findErr = s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName, tokenGID)
+			if findErr != nil || existing == nil {
+				// Clean-state / legacy reconnect: the row was created before the
+				// signed global id was known, so it has an empty global_project_id
+				// and the GID-only lookup misses. Reuse that untagged row only when
+				// there is no row already bound to this GID (the GID lookup above
+				// already proved that) and the row itself carries no different GID.
+				// This preserves the GID fence: a row bound to another global project
+				// is never paired.
+				legacy, lerr := s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName)
+				if lerr == nil && legacy != nil && strings.TrimSpace(legacy.GlobalProjectID) == "" {
+					existing, findErr = legacy, nil
+				}
+			}
 		} else {
 			existing, findErr = s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName)
 		}
@@ -1218,6 +1232,13 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 			if claims, cerr := ValidateJoinTokenGrant(tok, proxyJoinerDID(s), req.ProjectID); cerr == nil && claims != nil {
 				if serr := s.database.SetRemoteProjectInviteToken(int64(rp.ID), tok); serr != nil {
 					slog.Warn("remote-projects: failed to store invite token", "error", serr)
+				}
+				// Bind the signed global project identity so future reconnects match
+				// by GID and the row is not left as an untagged legacy row.
+				if gid := globalIDFromShareToken(tok); gid != "" {
+					if gerr := s.database.SetRemoteProjectGlobalID(int64(rp.ID), gid); gerr != nil {
+						slog.Warn("remote-projects: failed to bind global project id", "error", gerr)
+					}
 				}
 				// 23.19-fix: the signed grant also fills the membership rows,
 				// so the owner contact lists this project and the collaborator
