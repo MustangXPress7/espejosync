@@ -63,21 +63,6 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: Prepare embedded binaries (Windows)
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $tmp = Join-Path $env:RUNNER_TEMP "espejosync-bin"
-          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-          gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir $tmp --clobber
-          Copy-Item (Join-Path $tmp "cloudflared-windows-amd64.exe") "internal/cloudflared/cloudflared.exe" -Force
-          gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir $tmp --clobber
-          Expand-Archive -Path (Join-Path $tmp "frp_0.61.1_windows_amd64.zip") -DestinationPath $tmp -Force
-          Get-ChildItem -Recurse -Filter "frpc.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frpc/frpc.exe" -Force
-          Get-ChildItem -Recurse -Filter "frps.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frps/frps.exe" -Force
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - name: Build binary
         shell: bash
         env:
@@ -132,30 +117,6 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache: true
-
-      - name: Prepare embedded binaries (macOS)
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="${RUNNER_TEMP}/espejosync-bin"
-          mkdir -p "${tmp}"
-          if [ ! -f internal/cloudflared/cloudflared.exe ]; then
-            gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir "${tmp}" --clobber
-            cp "${tmp}/cloudflared-windows-amd64.exe" internal/cloudflared/cloudflared.exe
-          fi
-          if [ ! -f internal/frpc/frpc.exe ]; then
-            gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir "${tmp}" --clobber
-            unzip -o "${tmp}/frp_0.61.1_windows_amd64.zip" -d "${tmp}/frp-win" >/dev/null
-            frpc_bin="$(find "${tmp}/frp-win" -type f -name 'frpc.exe' | head -n1)"
-            cp "${frpc_bin}" "internal/frpc/frpc.exe"
-          fi
-          frps_asset="frp_0.61.1_darwin_${{ matrix.goarch }}.tar.gz"
-          gh release download v0.61.1 --repo fatedier/frp --pattern "${frps_asset}" --dir "${tmp}" --clobber
-          tar -xzf "${tmp}/${frps_asset}" -C "${tmp}"
-          frps_bin="$(find "${tmp}" -type f -name 'frps' | head -n1)"
-          cp "${frps_bin}" "internal/frps/frps_darwin_${{ matrix.goarch }}"
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Build binary
         shell: bash
@@ -350,30 +311,6 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends build-essential gcc pkg-config libgtk-3-dev libayatana-appindicator3-dev
-
-      - name: Prepare embedded binaries (Linux)
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="${RUNNER_TEMP}/espejosync-bin"
-          mkdir -p "${tmp}"
-          if [ ! -f internal/cloudflared/cloudflared.exe ]; then
-            gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir "${tmp}" --clobber
-            cp "${tmp}/cloudflared-windows-amd64.exe" internal/cloudflared/cloudflared.exe
-          fi
-          if [ ! -f internal/frpc/frpc.exe ]; then
-            gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir "${tmp}" --clobber
-            unzip -o "${tmp}/frp_0.61.1_windows_amd64.zip" -d "${tmp}/frp-win" >/dev/null
-            frpc_bin="$(find "${tmp}/frp-win" -type f -name 'frpc.exe' | head -n1)"
-            cp "${frpc_bin}" "internal/frpc/frpc.exe"
-          fi
-          frps_asset="frp_0.61.1_linux_${{ matrix.goarch }}.tar.gz"
-          gh release download v0.61.1 --repo fatedier/frp --pattern "${frps_asset}" --dir "${tmp}" --clobber
-          tar -xzf "${tmp}/${frps_asset}" -C "${tmp}"
-          frps_bin="$(find "${tmp}" -type f -name 'frps' | head -n1)"
-          cp "${frps_bin}" "internal/frps/frps_linux_${{ matrix.goarch }}"
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Build binary
         shell: bash
@@ -734,28 +671,6 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Prepare embedded binaries for Docker build
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="${RUNNER_TEMP}/espejosync-bin"
-          mkdir -p "${tmp}"
-          gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir "${tmp}" --clobber
-          cp "${tmp}/cloudflared-windows-amd64.exe" internal/cloudflared/cloudflared.exe
-          gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir "${tmp}" --clobber
-          unzip -o "${tmp}/frp_0.61.1_windows_amd64.zip" -d "${tmp}/frp-win" >/dev/null
-          frpc_bin="$(find "${tmp}/frp-win" -type f -name 'frpc.exe' | head -n1)"
-          cp "${frpc_bin}" "internal/frpc/frpc.exe"
-          for arch in amd64 arm64; do
-            asset="frp_0.61.1_linux_${arch}.tar.gz"
-            gh release download v0.61.1 --repo fatedier/frp --pattern "${asset}" --dir "${tmp}" --clobber
-            tar -xzf "${tmp}/${asset}" -C "${tmp}"
-            frps_bin="$(find "${tmp}" -type f -name 'frps' -path "*linux_${arch}*" | head -n1)"
-            cp "${frps_bin}" "internal/frps/frps_linux_${arch}"
-          done
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
