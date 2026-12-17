@@ -16,20 +16,25 @@
     <!-- Splash screen: shown immediately, hidden by waitForBackendReady() once /api/health returns 200.
          Must be inline (no external JS dependency) so it renders before app.js bootstraps. -->
     <div id="splash-screen" class="splash-screen" role="status" aria-live="polite">
+        <div class="lang-toggle" aria-label="Language / Idioma">
+            <button type="button" class="lang-toggle-btn" data-lang-toggle="es">ES</button>
+            <span class="lang-toggle-sep" aria-hidden="true">/</span>
+            <button type="button" class="lang-toggle-btn" data-lang-toggle="en">EN</button>
+        </div>
         <div class="splash-content">
             <div class="splash-spinner" aria-hidden="true"></div>
             <h1 class="splash-title">EspejoSync</h1>
             <p class="splash-message" id="splash-message" data-i18n="app.loading_starting">Iniciando EspejoSync...</p>
-            <div class="splash-subsystems u-mt-6 u-js-hidden" id="splash-subsystems" role="list" aria-label="Estado de subsistemas">
+            <div class="splash-subsystems u-mt-6 u-js-hidden" id="splash-subsystems" role="list" aria-label="Estado de subsistemas" data-i18n-aria-label="backend.subsystems_status">
                 <div class="splash-subsystem" id="subsystem-db" data-subsystem="db">
                     <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
-                    <span class="splash-subsystem-label">Base de datos</span>
-                    <span class="splash-subsystem-status" id="subsystem-db-status">Comprobando...</span>
+                    <span class="splash-subsystem-label" data-i18n="backend.database">Base de datos</span>
+                    <span class="splash-subsystem-status" id="subsystem-db-status" data-i18n="backend.checking">Comprobando...</span>
                 </div>
                 <div class="splash-subsystem" id="subsystem-storage" data-subsystem="storage">
                     <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
-                    <span class="splash-subsystem-label">Almacenamiento</span>
-                    <span class="splash-subsystem-status" id="subsystem-storage-status">Comprobando...</span>
+                    <span class="splash-subsystem-label" data-i18n="backend.storage">Almacenamiento</span>
+                    <span class="splash-subsystem-status" id="subsystem-storage-status" data-i18n="backend.checking">Comprobando...</span>
                 </div>
                 <div class="splash-subsystem" id="subsystem-network" data-subsystem="network">
                     <span class="splash-subsystem-icon" aria-hidden="true">⏳</span>
@@ -49,6 +54,29 @@
             </div>
         </div>
     </div>
+    <script type="module">
+        import { initI18n, applyI18n, getLang, setLang, onLangChange } from '/static/lib/i18n.js';
+        const sync = () => {
+            const lang = getLang();
+            document.querySelectorAll('[data-lang-toggle]').forEach((btn) => {
+                const active = btn.dataset.langToggle === lang;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+            });
+            try { document.documentElement.lang = lang; } catch (_) { /* no-op */ }
+        };
+        document.querySelectorAll('[data-lang-toggle]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const next = btn.dataset.langToggle;
+                if (!next || next === getLang()) return;
+                setLang(next, { persistLocal: true });
+                applyI18n(document);
+                sync();
+            });
+        });
+        onLangChange(() => { sync(); });
+        try { await initI18n(); applyI18n(document); sync(); } catch (_) { /* splash still renders */ }
+    </script>
 
     <a href="#main-content" class="skip-link visually-hidden" data-i18n="app.skip_to_content">Saltar al contenido principal</a>
     <!-- Mobile user menu trigger — only visible on ≤768px -->
@@ -89,11 +117,11 @@
                     <button class="tab-action-btn primary" aria-expanded="false" aria-controls="new-project-menu" data-action="act_6"><span aria-hidden="true">+</span> <span data-i18n="common.new">Nuevo</span></button>
                     <div class="dropdown-menu" id="new-project-menu" popover>
                         <div class="dropdown-menu-status u-p-2-3 u-border-b u-fs-sm u-text-secondary" id="menu-connection-state" role="status" title="Estado de conexión actual" data-i18n-title="network.status_current"><span data-i18n="network.status_connecting">Conectando...</span></div>
-                        <button class="dropdown-item" data-action="act_7" data-i18n="projects.create_local_action" title="Crear un proyecto local en este equipo" data-client-surface="create-project">proyecto</button>
-                        <button class="dropdown-item" data-action="act_8" data-i18n="projects.join_remote_action" title="Unirse a un proyecto remoto con un token de invitación" data-client-surface="join-project">proyecto remoto</button>
-                        <button class="dropdown-item" data-action="act_9" data-i18n="server.register_with_link_action" title="Registrar un servidor EspejoSync con un enlace compartido" data-client-surface="add-server">Servidor</button>
-                        <button class="dropdown-item" data-action="act_10">Contacto</button>
-                        <div class="dropdown-menu-help u-p-2-3 u-border-t u-fs-xs u-text-secondary u-max-w-240 u-whitespace-normal" data-i18n="index.auto_proyecto_crea_uno_local_en_este_equipo_1">proyecto crea uno local en este equipo; proyecto remoto te une con un token de invitación.</div>
+                        <button class="dropdown-item" data-action="act_7" data-i18n="projects.create_local_action" data-i18n-title="projects.create_local_action" title="Crear un proyecto local en este equipo" data-client-surface="create-project">Crear proyecto</button>
+                        <button class="dropdown-item" data-action="act_8" data-i18n="projects.join_remote_action" title="Unirse a un proyecto remoto con un token de invitación" data-client-surface="join-project" data-i18n-title="projects.join_remote_action">Unirse a proyecto remoto</button>
+                        <button class="dropdown-item" data-action="act_9" data-i18n="server.register_with_link_action" data-i18n-title="server.register_with_link_action" title="Registrar un servidor EspejoSync con un enlace compartido" data-client-surface="add-server">Servidor</button>
+                        <button class="dropdown-item" data-action="act_10" data-i18n="projects.add_contact">Contacto</button>
+                        <div class="dropdown-menu-help u-p-2-3 u-border-t u-fs-xs u-text-secondary u-max-w-240 u-whitespace-normal" data-i18n="projects.new_menu_help">Crea un proyecto local en este equipo o únete a uno remoto con un token de invitación.</div>
                     </div>
                 </div>
                 <button class="tab-action-btn" id="btn-alertas" data-action="act_11" title="Alertas" data-i18n-title="nav.alerts"><span data-i18n="nav.alerts">Alertas</span> <span class="tab-badge" id="activity-badge">0</span></button>
@@ -281,14 +309,14 @@
     <!-- 23.10-02 T1: compartir el enlace de contacto personal (opt-in) -->
     <div class="modal" id="contact-share-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="contact-share-title">
-            <h3 id="contact-share-title">Mi enlace de contacto</h3>
+            <h3 id="contact-share-title" data-i18n="connection.contact_link_title">Mi enlace de contacto</h3>
             <p class="text-secondary text-sm mb-3" data-i18n="users.share_contact_hint">El enlace lleva tu DID, nombre visible, URL y dirección tailcat. Quien lo reciba podrá añadirte como contacto desde «+ Nuevo contacto» sin servidor común. <strong>Rol en el enlace: Contacto.</strong></p>
             <label class="u-flex u-items-start u-gap-2 u-cursor-pointer u-mb-3">
                 <input class="u-w-auto u-mt-half" type="checkbox" id="contact-share-optin" data-action="act_90">
-                <span>Quiero generar y compartir mi enlace de contacto personal.</span>
+                <span data-i18n="connection.contact_link_optin">Quiero generar y compartir mi enlace de contacto personal.</span>
             </label>
             <div class="form-group u-js-hidden" id="contact-share-output">
-                <label for="contact-share-link">Enlace de contacto</label>
+                <label for="contact-share-link" data-i18n="connection.contact_link_label">Enlace de contacto</label>
                 <div class="u-flex u-gap-2 u-items-center">
                     <input type="password" id="contact-share-link" readonly class="font-mono text-xs w-full">
                     <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="contact-share-link" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button>
@@ -296,7 +324,7 @@
             </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_91" data-i18n="common.cancel">Cancelar</button>
-                <button class="btn btn-primary" id="contact-share-generate" disabled data-action="act_92">Generar enlace</button>
+                <button class="btn btn-primary" id="contact-share-generate" disabled data-action="act_92" data-i18n="connection.contact_link_generate">Generar enlace</button>
                 <button class="btn btn-primary u-js-hidden" id="contact-share-copy" data-action="act_93" data-i18n="common.copy_link">Copiar enlace</button>
             </div>
         </div>
@@ -546,14 +574,14 @@
                 <button type="button" class="btn btn-ghost btn-sm" data-action="act_124" aria-label="Cerrar panel de alertas" data-i18n-aria-label="alerts.close_panel"><span aria-hidden="true">×</span></button>
             </div>
             <div class="alerts-panel-toolbar u-flex u-gap-2 u-p-3-5 u-border-b u-flex-wrap u-shrink-0">
-                <label for="alerts-type-filter" class="text-secondary text-sm u-self-center">Filtrar por tipo:</label>
+                <label for="alerts-type-filter" class="text-secondary text-sm u-self-center" data-i18n="alerts.filter_by_type">Filtrar por tipo:</label>
                 <select id="alerts-type-filter" class="px-3 py-2 rounded border bg-bg text-sm u-min-w-180" data-action="act_25">
-                    <option value="">Todos</option>
-                    <option value="invitation">Invitaciones</option>
-                    <option value="sync">Cambios de sync</option>
-                    <option value="conflict">Conflictos</option>
+                    <option value="" data-i18n="alerts.type_all">Todos</option>
+                    <option value="invitation" data-i18n="alerts.type_invitation">Invitaciones</option>
+                    <option value="sync" data-i18n="alerts.type_sync">Cambios de sync</option>
+                    <option value="conflict" data-i18n="alerts.type_conflict">Conflictos</option>
                     <option value="connection" data-i18n="nav.connection">Conexión</option>
-                    <option value="other">Otros</option>
+                    <option value="other" data-i18n="alerts.type_other">Otros</option>
                 </select>
             </div>
             <div id="alerts-panel-list" class="activity-list u-flex-1 u-overflow-y-auto u-p-3-5" aria-live="polite" aria-label="Alertas filtradas" data-i18n-aria-label="alerts.filtered"></div>
@@ -584,7 +612,7 @@
     </dialog>
 
     <div id="transfer-toast" class="transfer-toast hidden">
-        <div class="transfer-toast-text" id="transfer-toast-text">Transferencia…</div>
+        <div class="transfer-toast-text" id="transfer-toast-text" data-i18n="transfer.in_progress">Transferencia en curso</div>
         <div class="transfer-bar"><div class="transfer-bar-fill" id="transfer-bar-fill"></div></div>
     </div>
 
