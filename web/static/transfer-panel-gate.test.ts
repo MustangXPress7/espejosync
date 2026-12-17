@@ -232,7 +232,7 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 
 	it('retry: renderiza Reintentar por fila; habilitado solo en fallido con dirección conocida', () => {
 		const row = rowBlock();
-		expect(row).toContain("retry.textContent = 'Reintentar'");
+		expect(row).toContain("retry.textContent = t('transfer.retry')");
 		expect(row).toContain("retry.dataset.action = 'act_136'");
 		expect(row).toContain("retry.dataset.op = 'retry'");
 		expect(row).toContain('retry.dataset.id');
@@ -240,7 +240,7 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 		expect(row).toContain('retryDisabledReason');
 		expect(row).toContain('retry.title = retryDisabledReason');
 		expect(row).toContain('reason.textContent = retryDisabledReason');
-		expect(row).toContain("retry.setAttribute('aria-label', `Reintentar transferencia de ${row.name}`)");
+		expect(row).toContain("retry.setAttribute('aria-label', t('transfer.retry_aria', { name: row.name }))");
 		// D-24.15-03 deliberately flips this pin: fallido renders Reintentar
 		// only when the direction is known, never as a disabled terminal button.
 		expect(row).toContain("['subiendo', 'bajando', 'reintentando'].includes(row.status)");
@@ -251,9 +251,9 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 		const row = rowBlock();
 		expect(row).toContain("['subiendo', 'bajando', 'reintentando'].includes(row.status)");
 		expect(row).toContain("(row.status === 'fallido' && retryDirectionKnown)");
-		expect(panelActions).toContain("if (status === 'subiendo') return 'No se puede reintentar mientras la transferencia está subiendo.';");
-		expect(panelActions).toContain("if (status === 'bajando') return 'No se puede reintentar mientras la transferencia está bajando.';");
-		expect(panelActions).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
+		expect(panelActions).toContain("if (status === 'subiendo') return t('transfer.retry_blocked_uploading');");
+		expect(panelActions).toContain("if (status === 'bajando') return t('transfer.retry_blocked_downloading');");
+		expect(panelActions).toContain("if (status === 'reintentando') return t('transfer.retry_blocked_retrying');");
 	});
 
 	it('retry: el estado reintentando concreto deshabilita reintento; fallido con dirección real lo habilita', () => {
@@ -284,7 +284,7 @@ describe('transfer-panel retry... per-row retry reuses existing sync, never a pa
 		);
 		expect(rowsReintentando[0].status).toBe('reintentando');
 		// Source gate ties the rendered disabled flag to this resolved status.
-		expect(panelActions).toContain("if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';");
+		expect(panelActions).toContain("if (status === 'reintentando') return t('transfer.retry_blocked_retrying');");
 
 		const failed = buildTransferRows(
 			{ 1: { active: false, phase: 'pull' } },
@@ -305,8 +305,8 @@ describe('24.5-GAP: the pill opens even with no transfers', () => {
 		const start = panelActions.indexOf('function renderTransferPanelState(');
 		const end = panelActions.indexOf('transferStore.subscribe(renderTransferToastState);', start);
 		const block = panelActions.slice(start, end);
-		expect(block).toContain("empty.textContent = 'Sin transferencias en curso ni pendientes.'");
-		expect(block).toContain("hint.textContent = 'Aquí aparecerán las subidas y bajadas cuando sincronices un proyecto.'");
+		expect(block).toContain("empty.textContent = t('transfer.empty');");
+		expect(block).toContain("hint.textContent = t('transfer.empty_hint');");
 		const emptyBranch = sliceBetween(block, 'if (rows.length === 0)', 'return;');
 		expect(emptyBranch).toContain("panel.classList.toggle('hidden', !expanded)");
 		expect(emptyBranch).not.toContain("panel.classList.add('hidden')");
@@ -387,8 +387,8 @@ describe('transfer-panel direction is explicit, not colour-only (GAP UI-SPEC)', 
 	});
 
 	it('direction is carried by an arrow glyph plus the Spanish label', () => {
-		expect(panelActions).toContain("if (direction === 'subiendo') return '↑ subiendo';");
-		expect(panelActions).toContain("if (direction === 'bajando') return '↓ bajando';");
+		expect(panelActions).toContain("return '↑ ' + t('transfer.status.subiendo');");
+		expect(panelActions).toContain("return '↓ ' + t('transfer.status.bajando');");
 		expect(dashboardMod).toContain("const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');");
 		expect(panelActions).toContain("relevant.direction === 'subiendo' ? '↑ Subiendo'");
 		expect(panelActions).toContain("relevant.direction === 'bajando' ? '↓ Bajando'");

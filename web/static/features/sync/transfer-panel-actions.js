@@ -12,6 +12,7 @@ import { delegateActions } from '../../core/actions.js';
 import { showToast } from '../../ui/toast.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { formatBytes, renderEmptyState } from '../../ui/render-helpers.js';
+import { t, getLocale, translateError } from '../../lib/i18n.js';
 import { bindDialogClose } from '../ui/app-modals.js';
 import { renderConnectionBlocksState as _renderConnectionBlocksState } from '../server/server-dashboard.js';
 import {
@@ -26,6 +27,7 @@ import {
 } from './transfer-panel.js';
 import { showSyncCompletedToast } from './sync-toast.js';
 import { getWorkspaceCopyLabel, renderWorkspaceCopiaRow } from './parking-view.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 import {
     cancelParkingEntry,
     pushRemoteChanges,
@@ -462,7 +464,7 @@ export const transferStore = {
                 // Fall through to normal resolution with refreshed evidence.
                 const refreshedForId = Array.isArray(transferActivityCache[key]) ? transferActivityCache[key] : [];
                 try { resolved = resolveRowStatus(viewWithoutResolvedStatus(this.state[id]), refreshedForId, actionResult); }
-                catch (_) { resolved = { status: 'fallido', cause: 'No se pudo completar la transferencia.' }; }
+                catch (_) { resolved = { status: 'fallido', cause: t('transfer.could_not_complete') }; }
             }
             const realFailure = Boolean(actionResult && actionResult.error) ||
                 (transferActivityCache[key] || []).some(entry => isCurrentAttemptFailure(entry, prev.startedAt));
@@ -577,14 +579,14 @@ function cancelTransfer(key) {
     const k = String(key);
     const st = transferStore.state[k];
     if (!st) {
-        showToast('No se encontró la transferencia', 'error');
+        showToast(t('transfer.not_found'), 'error');
         return;
     }
     const ctl = transferAborts.get(k);
     if (ctl && !ctl.signal.aborted) {
         ctl.abort();
         transferAborts.delete(k);
-        showToast('Transferencia interrumpida', 'info');
+        showToast(t('transfer.interrupted'), 'info');
         renderTransferPanelState(transferStore.state);
         return;
     }
@@ -596,7 +598,7 @@ function cancelTransfer(key) {
             return;
         }
     }
-    showToast('No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.', 'warning');
+    showToast(t('transfer.interrupt_failed'), 'warning');
 }
 
 function setTransferBar(pct, phase) {
@@ -628,16 +630,16 @@ function panelStatusLabel(status) {
 }
 
 function panelDirectionLabel(direction) {
-    if (direction === 'subiendo') return 'Subida';
-    if (direction === 'bajando') return 'Bajada';
-    return 'Progreso';
+    if (direction === 'subiendo') return t('transfer.direction_upload');
+    if (direction === 'bajando') return t('transfer.direction_download');
+    return t('transfer.direction_progress');
 }
 
 function panelDirectionText(direction) {
-    // Direction is carried by the arrow glyph + Spanish label, never by colour alone (GAP UI-SPEC).
-    if (direction === 'subiendo') return '↑ subiendo';
-    if (direction === 'bajando') return '↓ bajando';
-    return 'sin dirección';
+    // Direction is carried by the arrow glyph + localized label, never by colour alone (GAP UI-SPEC).
+    if (direction === 'subiendo') return '↑ ' + t('transfer.status.subiendo');
+    if (direction === 'bajando') return '↓ ' + t('transfer.status.bajando');
+    return t('transfer.no_direction');
 }
 
 function formatTransferBytes(value) {
@@ -736,14 +738,14 @@ function updateTransferPanelRow(li, row) {
         sourceEl.remove();
     }
     if (row.session_id) {
-        li.setAttribute('title', `Transferencia ${row.id} · sesión ${row.session_id}`);
+        li.setAttribute('title', t('transfer.row_title', { id: row.id, session: row.session_id }));
         li.setAttribute('aria-label', `${row.name} · ${panelDirectionText(row.direction)} · ${panelStatusLabel(row.status)}`);
     }
 
     const progress = li.querySelector('.transfer-panel-progress');
     progress.max = 100;
     progress.setAttribute('max', '100');
-    progress.setAttribute('aria-label', `${panelDirectionLabel(row.direction)} de ${row.name}`);
+    progress.setAttribute('aria-label', t('transfer.progress_aria', { direction: panelDirectionLabel(row.direction), name: row.name }));
     const pctKnown = row.pct !== null && row.pct !== undefined;
     if (pctKnown) {
         progress.value = row.pct;
@@ -798,7 +800,7 @@ function updateTransferPanelRow(li, row) {
         retry = document.createElement('button');
         retry.type = 'button';
         retry.className = 'transfer-panel-retry';
-        retry.textContent = 'Reintentar';   // rendered inertly; accessible name extended in place
+        retry.textContent = t('transfer.retry');   // rendered inertly; accessible name extended in place
         actions.appendChild(retry);
     } else if (!renderRetry && retry) {
         retry.remove();
@@ -812,12 +814,12 @@ function updateTransferPanelRow(li, row) {
         retry.dataset.action = 'act_136';
         retry.dataset.op = 'retry';
         retry.dataset.id = idText;
-        retry.textContent = 'Reintentar';
-        retry.setAttribute('aria-label', `Reintentar transferencia de ${row.name}`);
+        retry.textContent = t('transfer.retry');
+        retry.setAttribute('aria-label', t('transfer.retry_aria', { name: row.name }));
         retryDisabledReason = retryReasonForStatus(row.status) ||
-            (!retryDirectionKnown ? 'No se puede reintentar porque no se conoce la dirección.' : '');
+            (!retryDirectionKnown ? t('transfer.retry_unknown_direction') : '');
         retry.disabled = row.status !== 'fallido' || !retryDirectionKnown;
-        retry.title = retryDisabledReason || 'Reintentar esta transferencia';
+        retry.title = retryDisabledReason || t('transfer.retry_title');
 
         if (retryDisabledReason) {
             const reasonId = `transfer-retry-reason-${idKey}`;
@@ -896,12 +898,12 @@ function updateTransferPanelRow(li, row) {
         // el que cancelTransfer encuentra la entrada (WR-02). row.rpId solo
         // sirve para reintentar/ocultar, que requieren id numérico.
         cancelBtn.dataset.id = String(row.id);
-        cancelBtn.textContent = 'Interrumpir';
-        cancelBtn.setAttribute('aria-label', `Interrumpir transferencia de ${row.name}`);
+        cancelBtn.textContent = t('transfer.interrupt');
+        cancelBtn.setAttribute('aria-label', t('transfer.interrupt_aria', { name: row.name }));
         cancelBtn.disabled = !cancellable;
         cancelBtn.title = cancellable
-            ? 'Interrumpir esta transferencia'
-            : 'No se puede interrumpir esta transferencia desde aquí.';
+            ? t('transfer.interrupt_title')
+            : t('transfer.interrupt_unavailable');
         if (!cancellable) {
             const reasonId = `transfer-cancel-reason-${idKey}`;
             let reason = actions.querySelector('.transfer-panel-cancel-reason');
@@ -939,18 +941,18 @@ function updateTransferPanelRow(li, row) {
         clearBtn.dataset.action = 'act_136';
         clearBtn.dataset.op = 'clear';
         clearBtn.dataset.id = idText;
-        clearBtn.textContent = 'Eliminar';
-        clearBtn.setAttribute('aria-label', `Eliminar transferencia completada de ${row.name}`);
-        clearBtn.title = 'Quitar la fila y limpiar su estado; no borra archivos.';
+        clearBtn.textContent = t('transfer.clear');
+        clearBtn.setAttribute('aria-label', t('transfer.clear_aria', { name: row.name }));
+        clearBtn.title = t('transfer.clear_title');
     }
 
     if (actions && actions.childNodes.length === 0) actions.remove();
 }
 
 function retryReasonForStatus(status) {
-    if (status === 'subiendo') return 'No se puede reintentar mientras la transferencia está subiendo.';
-    if (status === 'bajando') return 'No se puede reintentar mientras la transferencia está bajando.';
-    if (status === 'reintentando') return 'La transferencia ya se está reintentando; espera a que termine.';
+    if (status === 'subiendo') return t('transfer.retry_blocked_uploading');
+    if (status === 'bajando') return t('transfer.retry_blocked_downloading');
+    if (status === 'reintentando') return t('transfer.retry_blocked_retrying');
     return '';
 }
 
@@ -1647,14 +1649,14 @@ export function renderTransferPanelState(state) {
         if (list) {
             const empty = document.createElement('li');
             empty.className = 'transfer-panel-empty';
-            empty.textContent = 'Sin transferencias en curso ni pendientes.';
+            empty.textContent = t('transfer.empty');
             const hint = document.createElement('small');
             hint.className = 'transfer-panel-empty-hint';
-            hint.textContent = 'Aquí aparecerán las subidas y bajadas cuando sincronices un proyecto.';
+            hint.textContent = t('transfer.empty_hint');
             empty.appendChild(hint);
             list.replaceChildren(empty);
         }
-        if (summary) summary.textContent = 'Transferencias';
+        if (summary) summary.textContent = t('transfer.title');
         if (liveRegion) liveRegion.textContent = '';   // sin filas: sin anuncio residuo
         if (detail) detail.hidden = !expanded;
         if (list) { list.scrollTop = listScrollTop; list.scrollLeft = listScrollLeft; }
@@ -1805,8 +1807,8 @@ export async function trackBackgroundSync(remoteProjectId) {
             return;
         }
         if (resolved.status === 'fallido') {
-            const cause = resolved.cause || 'No se pudo completar la transferencia.';
-            try { showToast('La sincronización no se pudo completar: ' + cause, 'error'); } catch (e) { /* best effort */ }
+            const cause = resolved.cause || t('transfer.could_not_complete');
+            try { showToast(t('transfer.sync_failed', { cause }), 'error'); } catch (e) { /* best effort */ }
         }
         // `reintentando`, `neutral`, inactive-only, and disappeared ids must not
         // print success or a stale "continues in background" message.

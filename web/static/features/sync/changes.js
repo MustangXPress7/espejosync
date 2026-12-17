@@ -19,6 +19,7 @@ import { routeIncomingOrPending } from './route-incoming-or-pending.js';
 import { CHANGE_STATE_LABELS, getParkingStateLabel, resolveAuthorLabel } from './parking-view.js';
 import { videoInclusionNoteHtml } from './alerts-view.js';
 import { escapeHtml } from '../../lib/escape.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 
 // DOM id/class prefix only (not a window key): built from fragments so the
 // retired word never reappears in this source file.
@@ -60,7 +61,7 @@ const NON_EXECUTABLE_ACTIONS = new Set(['cancel']);
 // 23.17.1-06 (D-23/INV-12): one label function for the whole panel, fed by the
 // single canonical map in parking-view.js. Legacy matrix statuses are not part
 // of the PRODUCT cycle, so they get an honest neutral text, never a synonym.
-const UNCONFIRMED_STATE_TEXT = 'Pendiente de decisión de la autoridad';
+const UNCONFIRMED_STATE_TEXT = t('changes.unconfirmed_state');
 
 export function statusLabel(change) {
 	if (!change || typeof change !== 'object') return '';
@@ -94,7 +95,7 @@ export function allowedRowActions(change) {
 }
 
 function bulkActionLabel(action) {
-	if (action === 'save_copy') return 'Guardar copia de todo';
+	if (action === 'save_copy') return t('changes.save_copy_all');
 	if (action === 'accept' || action === 'apply') return `${getActionLabel(action)} todos`;
 	return `${getActionLabel(action)} todo`;
 }
@@ -119,7 +120,7 @@ function openExternalButtonHtml(change) {
 	// the backend must know which table this change_id lives in, and open the
 	// PARKED artifact of the change, not the canonical unmodified file.
 	const source = change.source === 'incoming' ? 'incoming' : 'pending';
-	return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" data-open-external-source="${source}" title="Abrir con la aplicación del sistema">Abrir</button>`;
+	return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" data-open-external-source="${source}" title="${escapeHtml(t('changes.open_external_title'))}">${escapeHtml(t('changes.open'))}</button>`;
 }
 
 // The toast only acknowledges the launch after the backend confirmed it
@@ -127,7 +128,7 @@ function openExternalButtonHtml(change) {
 export async function openChangeExternal(rawId, source = 'pending') {
 	const id = Number(rawId);
 	if (!Number.isFinite(id) || id <= 0) {
-		emitToast('error', 'Cambio no válido para abrir');
+		emitToast('error', t('changes.invalid_open'));
 		return;
 	}
 	// 24.3 bug 4: route by source so the backend opens the parked artifact of
@@ -135,9 +136,9 @@ export async function openChangeExternal(rawId, source = 'pending') {
 	const src = source === 'incoming' ? 'incoming' : 'pending';
 	try {
 		await api.post(`/sync/open-external?change_id=${encodeURIComponent(id)}&source=${encodeURIComponent(src)}`, {});
-		emitToast('info', 'Archivo abierto con la aplicación del sistema');
+		emitToast('info', t('changes.opened_external'));
 	} catch (err) {
-		emitToast('error', err.data?.error || err.message || 'No se pudo abrir el archivo');
+		emitToast('error', err?.data?.error ? translateError(err.data.error) : (err?.message ? translateError(err.message) : t('changes.preview_open_error')));
 	}
 }
 
@@ -145,10 +146,10 @@ export async function openChangeExternal(rawId, source = 'pending') {
 // external-open action as the backstop instead of showing an empty box.
 function showPreviewFallback(id) {
 	openModal({
-		title: 'Vista previa no disponible',
-		content: '<p>Este archivo no se puede previsualizar dentro de la aplicación. Puedes abrirlo con la aplicación del sistema.</p>',
+		title: t('changes.preview_unavailable'),
+		content: `<p>${escapeHtml(t('changes.preview_unavailable_body'))}</p>`,
 		actions: [{
-			label: 'Abrir con la aplicación del sistema',
+			label: t('changes.open_external_title'),
 			variant: 'primary',
 			onClick: () => { void openChangeExternal(id); },
 		}],
@@ -162,7 +163,7 @@ function showPreviewFallback(id) {
 export async function previewChange(rawId) {
 	const id = Number(rawId);
 	if (!Number.isFinite(id) || id <= 0) {
-		emitToast('error', 'Cambio no válido para previsualizar');
+		emitToast('error', t('changes.invalid_preview'));
 		return;
 	}
 
@@ -170,7 +171,7 @@ export async function previewChange(rawId) {
 	try {
 		response = await fetch(`/api/sync/preview?change_id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
 	} catch (err) {
-		emitToast('error', err?.message || 'No se pudo cargar la vista previa');
+		emitToast('error', err?.message ? translateError(err.message) : t('changes.preview_load_error'));
 		return;
 	}
 
@@ -179,7 +180,7 @@ export async function previewChange(rawId) {
 		return;
 	}
 	if (!response.ok) {
-		let message = `No se pudo cargar la vista previa (HTTP ${response.status})`;
+		let message = t('changes.preview_load_http_error', { status: response.status });
 		try {
 			const text = await response.text();
 			if (text) {
@@ -204,7 +205,7 @@ export async function previewChange(rawId) {
 	try {
 		blob = await response.blob();
 	} catch {
-		emitToast('error', 'No se pudo leer la vista previa');
+		emitToast('error', t('changes.preview_read_error'));
 		return;
 	}
 
@@ -224,13 +225,13 @@ export async function previewChange(rawId) {
 		const element = document.createElement(isPdf ? 'iframe' : 'img');
 		element.className = isPdf ? 'change-preview-pdf' : 'change-preview-image';
 		element.setAttribute('src', objectUrl);
-		if (isPdf) element.setAttribute('title', 'Vista previa del archivo');
-		else element.setAttribute('alt', 'Vista previa del archivo');
+		if (isPdf) element.setAttribute('title', t('changes.preview_title'));
+		else element.setAttribute('alt', t('changes.preview_title'));
 		body.appendChild(element);
 	}
 
 	openModal({
-		title: 'Vista previa del cambio',
+		title: t('changes.preview_change_title'),
 		content: body,
 		size: 'lg',
 		onClose: objectUrl && typeof URL.revokeObjectURL === 'function'
@@ -487,7 +488,7 @@ function openChangesFromDetail(detail) {
 	trapFocus(modal);
 	initChanges(projectId, role, detail && detail.globalProjectId).catch((err) => {
 		console.error('changes panel open failed:', err);
-		emitToast('error', 'Error: Panel de Cambios no disponible');
+		emitToast('error', t('changes.panel_unavailable'));
 	});
 }
 
@@ -838,12 +839,13 @@ function attachEventListeners(container) {
 			const targetDisplayName = targetOption.text.split(' (')[0];
 			
 			// Use confirmDangerous for 2-step confirmation
+						// Use confirmDangerous for 2-step confirmation
 			const confirmed = await confirmDangerous({
-				title: 'Transferir la corona',
-				message: `¿Transferir la corona a ${targetDisplayName}?`,
-				step2Message: 'PERDERÁS CONTROL TOTAL del proyecto. ¿Confirmar?',
-				confirmLabel: 'Sí, transferir',
-				cancelLabel: 'Cancelar',
+				title: t('changes.transfer_crown_title'),
+				message: t('changes.transfer_crown_confirm', { name: targetDisplayName }),
+				step2Message: t('changes.transfer_crown_body'),
+				confirmLabel: t('changes.transfer_crown_yes'),
+				cancelLabel: t('common.cancel'),
 			});
 			
 			if (confirmed) {
@@ -864,7 +866,7 @@ function attachEventListeners(container) {
 			} else {
 				// F-UAT-13: a button whose row left the matrix (stale render)
 				// reported nothing at all — now it says so.
-				emitToast('error', `Fila ${key ? key : 'desconocida'} ya no está en la matriz; recarga los cambios`);
+				emitToast('error', t('changes.row_not_in_matrix', { n: key || '?' }));
 			}
 		});
 	});
@@ -1003,17 +1005,17 @@ function renderChangeDetailsHtml(change) {
 	const isOwner = currentRole === 'owner';
 	const typeNames = {
 		upload: 'Subida',
-		delete: 'Eliminación',
-		modify: 'Modificación',
+		delete: t('changes.kind_deletion'),
+		modify: t('changes.kind_modification'),
 		transfer_ownership: 'Transferencia de propiedad',
 	};
 	const consequenceText = {
-		accept: 'El cambio se aplica al proyecto; el otro lado lo recibe en su próxima sincronización.',
+		accept: t('changes.desc_default'),
 		reject: 'El cambio se descarta: no se aplica y sale de la cola.',
 		keep_both: 'Se conservan las dos versiones sin sobrescribir ninguna.',
-		overwrite: 'La versión existente se reemplaza por la entrante.',
-		restore: 'Se vuelve a la versión anterior a este cambio.',
-		forced: 'El cambio se aplica sin esperar a la próxima sincronización.',
+		overwrite: t('changes.desc_modification'),
+		restore: t('changes.desc_revert'),
+		forced: t('changes.desc_force_accept'),
 	};
 	const allowedActions = allowedRowActions(change);
 	const consequences = allowedActions.length > 0
@@ -1030,9 +1032,9 @@ function renderChangeDetailsHtml(change) {
 		change.type === 'transfer_ownership' ? '<span class="change-corona-badge">👑 Corona</span>' : '',
 		sizeStr ? `<span class="change-size">${sizeStr}</span>` : '',
 	].join('');
-	let decisionNote = 'Como colaborador, el propietario decidirá sobre este cambio; tu acción queda registrada y la decisión final es suya.';
+	let decisionNote = t('changes.owner_context_collaborator');
 	if (isOwner) {
-		decisionNote = 'Como propietario decides sobre la cola de revisión: la acción se aplica y el colaborador la recibe al sincronizar.';
+		decisionNote = t('changes.owner_context_owner');
 	}
 	return `
 		<div class="${UI_PREFIX}change-details" data-change-details="true" data-change-key="${changeKey(change)}">
@@ -1070,7 +1072,7 @@ async function loadMatrix(projectId, role, globalProjectId) {
 		});
 	} catch (err) {
 		console.error('Failed to load decision matrix:', err);
-		error.set(err.data?.error || 'Error al cargar la matriz de decisiones');
+		error.set(err?.data?.error ? translateError(err.data.error) : t('changes.load_matrix_error'));
 	} finally {
 		isLoading.set(false);
 	}
@@ -1192,12 +1194,12 @@ export async function executeAction(change, action) {
 	// F-UAT-13: every exit toasts. Silent returns made dead buttons
 	// indistinguishable from backend failures (owner UAT: "no toast at
 	// all") — a dismissed action still reports itself.
-	if (!currentProjectId) { emitToast('error', 'Sin proyecto activo'); return; }
+	if (!currentProjectId) { emitToast('error', t('changes.no_active_project')); return; }
 
 	// 23.17.1-05 (D8): cancel is no longer offered by the UI. This defensive
 	// guard keeps a stale caller from turning a local dismissal into a real
 	// approve/reject POST; it reports honestly and writes nothing.
-	if (NON_EXECUTABLE_ACTIONS.has(action)) { emitToast('info', 'Sin cambios: la fila sigue pendiente'); return; }
+	if (NON_EXECUTABLE_ACTIONS.has(action)) { emitToast('info', t('changes.no_change_row_pending')); return; }
 
 	// The success text is derived from the state the backend actually returned;
 	// no generic "action executed" claim before a 2xx/ack (INV-12).
@@ -1213,7 +1215,7 @@ export async function executeAction(change, action) {
 			// window). /api/sync/decide never supported these actions.
 			const resolution = action === 'keep_both' || action === 'save_copy' ? 'mine' : action === 'overwrite' || action === 'accept' || action === 'apply' ? 'theirs' : action === 'reject' ? 'mine' : null;
 			// F-UAT-13: unknown actions report instead of vanishing.
-			if (!resolution) { emitToast('error', `Acción no soportada: ${action}`); return; }
+			if (!resolution) { emitToast('error', t('changes.unsupported_action', { action })); return; }
 			backendResult = await api.post('/sync/resolve', {
 				project_id: currentProjectId,
 				change_id: change.change_id,
@@ -1289,7 +1291,7 @@ export async function executeAction(change, action) {
 			const rest = (typeof matrix === 'function' && matrix()) ? matrix().changes || [] : [];
 			const open = rest.some(c => c && c.status === 'pending');
 			if (!open) {
-				emitToast('info', 'Cola vacía: sin cambios pendientes');
+				emitToast('info', t('changes.queue_empty'));
 				// 24.14-06 Task 2: close through the shell-owned closer (focus
 				// restore + destroy + surface repaint stay single-sourced there).
 				document.dispatchEvent(new CustomEvent('espejo:close-changes'));
@@ -1301,7 +1303,7 @@ export async function executeAction(change, action) {
 		// when the server sends it as text/plain), so surface err.message when
 		// err.data is a plain string. Without this the toast degraded to the
 		// generic "Error al ejecutar acción" on every non-JSON error body.
-		emitToast('error', err.data?.error || err.message || 'Error al ejecutar acción');
+		emitToast('error', err?.data?.error ? translateError(err.data.error) : (err?.message ? translateError(err.message) : t('changes.run_action_error')));
 	}
 }
 
@@ -1316,7 +1318,7 @@ async function executeCrownTransfer(targetUserId, targetDisplayName) {
 	// never self) is reachable for numeric ids through new_owner_local_id.
 	const targetLocalId = parseInt(targetUserId, 10);
 	if (!Number.isFinite(targetLocalId) || targetLocalId <= 0) {
-		emitToast('error', 'Colaborador no válido para transferir la corona');
+		emitToast('error', t('changes.invalid_transfer_target'));
 		return;
 	}
 
@@ -1343,7 +1345,7 @@ async function executeCrownTransfer(targetUserId, targetDisplayName) {
 		});
 	} catch (err) {
 		console.error('Failed to transfer ownership:', err);
-		emitToast('error', err.data?.error || 'Error al transferir la corona');
+		emitToast('error', err?.data?.error ? translateError(err.data.error) : t('changes.transfer_crown_error'));
 		// Remove animation class on error
 		const container = panelContainer();
 		const crownRow = container?.querySelector('.crown-row');
@@ -1369,14 +1371,14 @@ export async function executeActionAll(action) {
 
 export function getActionLabel(action) {
 	const labels = {
-		accept: 'Aceptar',
-		reject: 'Rechazar',
-		keep_both: 'Mantener ambos',
-		overwrite: 'Sobrescribir',
-		restore: 'Restaurar',
-		forced: 'Forzado',
-		apply: 'Aplicar',
-		save_copy: 'Guardar copia',
+		accept: t('common.accept'),
+		reject: t('common.reject'),
+		keep_both: t('common.keep_both'),
+		overwrite: t('common.overwrite'),
+		restore: t('common.restore'),
+		forced: t('common.forced'),
+		apply: t('common.apply'),
+		save_copy: t('changes.save_copy'),
 	};
 	return labels[action] || action;
 }

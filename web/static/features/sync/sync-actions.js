@@ -20,6 +20,7 @@ import { setupServerPathPicker } from '../server/server-connections.js';
 import { CLOSE_GUARD_MESSAGE, requestAppClose } from './close-guard.js';
 import { RemotePurgeModal } from '../ui/app-modals.js';
 import { loadServerDashboard } from '../server/server-dashboard.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
 
@@ -45,7 +46,7 @@ export function showConflictModal(changeId, projectId, path, size, hash) {
     overlay.innerHTML = `
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
-                <h3 id="conflict-modal-title">⚠ Conflicto detectado</h3>
+                <h3 id="conflict-modal-title">⚠ ${t('sync.conflict_title')}</h3>
                 <button class="btn btn-ghost btn-sm" data-action="sync-conflict-close">×</button>
             </div>
             <p class="conflict-modal-description">El archivo local <strong>${path}</strong> (${humanSize(size)}) ha sido modificado y difiere de la versión entrante.</p>
@@ -53,23 +54,23 @@ export function showConflictModal(changeId, projectId, path, size, hash) {
             
             <!-- Tabs -->
             <div class="conflict-tab-bar" role="tablist" aria-label="Resolución de conflicto">
-                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="conflict-tab-resolve" id="tab-resolve" data-tab="resolve">Resolver</button>
-                <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="conflict-tab-diff" id="tab-diff" data-tab="diff">Diff</button>
+                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="conflict-tab-resolve" id="tab-resolve" data-tab="resolve">${t("sync.conflict_resolve")}</button>
+                <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="conflict-tab-diff" id="tab-diff" data-tab="diff">${t("sync.conflict_diff")}</button>
             </div>
             
             <!-- Resolver tab -->
             <div class="conflict-tab-content active" role="tabpanel" aria-labelledby="tab-resolve" id="conflict-tab-resolve" data-tab="resolve">
                 <div class="conflict-actions">
-                    <button class="btn btn-secondary btn-sm" data-testid="conflict-cancel-btn" data-action="cancel" data-change-id="${changeId}" data-project-id="${projectId}">Cancelar</button>
-                    <button class="btn btn-warning btn-sm" data-testid="conflict-keep-both-btn" data-action="keep_both" data-change-id="${changeId}" data-project-id="${projectId}">Mantener ambos</button>
-                    <button class="btn btn-primary btn-sm" data-testid="conflict-overwrite-btn" data-action="overwrite" data-change-id="${changeId}" data-project-id="${projectId}">Sobrescribir</button>
+                    <button class="btn btn-secondary btn-sm" data-testid="conflict-cancel-btn" data-action="cancel" data-change-id="${changeId}" data-project-id="${projectId}">${t("common.cancel")}</button>
+                    <button class="btn btn-warning btn-sm" data-testid="conflict-keep-both-btn" data-action="keep_both" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.conflict_keep_both")}</button>
+                    <button class="btn btn-primary btn-sm" data-testid="conflict-overwrite-btn" data-action="overwrite" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.conflict_overwrite")}</button>
                 </div>
             </div>
             
             <!-- Diff tab -->
             <div class="conflict-tab-content" role="tabpanel" aria-labelledby="tab-diff" id="conflict-tab-diff" data-tab="diff">
                 <div id="conflict-diff-${changeId}" class="conflict-diff-container">
-                    <p class="conflict-diff-placeholder">Cargando diff...</p>
+                    <p class="conflict-diff-placeholder">${t("sync.conflict_loading_diff")}</p>
                 </div>
             </div>
         </div>
@@ -122,7 +123,7 @@ function normalizeDiffPayload(data) {
 function renderDiffInto(container, data) {
     const norm = normalizeDiffPayload(data);
     if (!norm) {
-        container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: 'El servidor no devolvió contenido para comparar.' });
+        container.innerHTML = renderEmptyState({ message: t('sync.conflict_diff_error'), hint: t('sync.conflict_diff_no_content') });
         return;
     }
     const inner = norm.inner;
@@ -151,7 +152,7 @@ function renderDiffInto(container, data) {
         `;
         return;
     }
-    container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: 'Formato de comparación no reconocido.' });
+    container.innerHTML = renderEmptyState({ message: t('sync.conflict_diff_error'), hint: t('sync.conflict_diff_unknown') });
 }
 
 async function loadConflictDiff(changeId, projectId) {
@@ -163,7 +164,7 @@ async function loadConflictDiff(changeId, projectId) {
         if (!resp.ok) throw new Error('Failed to load diff');
         renderDiffInto(container, await resp.json());
     } catch (e) {
-        container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: e.message || 'Error inesperado.', action: { variant: 'outline', text: 'Reintentar' } });
+        container.innerHTML = renderEmptyState({ message: t('sync.conflict_diff_error'), hint: e.message || t('sync.conflict_diff_unexpected'), action: { variant: 'outline', text: t('common.retry') } });
         // The retry target is not a global handler: bind it locally instead of
         // interpolating ids into an inline onclick (T-23.1-13).
         const retryBtn = container.querySelector('.empty-state-action button');
@@ -178,10 +179,10 @@ async function loadPendingDiff(changeId, containerId) {
     if (!container) return;
     try {
         const resp = await apiRaw(`/api/sync/pending-diff?change_id=${changeId}`);
-        if (!resp.ok) throw new Error('No se pudo cargar el diff');
+        if (!resp.ok) throw new Error(t('sync.conflict_diff_load_failed'));
         renderDiffInto(container, await resp.json());
     } catch (e) {
-        container.innerHTML = renderEmptyState({ message: 'Error cargando diff', hint: e.message || 'Error inesperado.', action: { variant: 'outline', text: 'Reintentar' } });
+        container.innerHTML = renderEmptyState({ message: t('sync.conflict_diff_error'), hint: e.message || t('sync.conflict_diff_unexpected'), action: { variant: 'outline', text: t('common.retry') } });
         const retryBtn = container.querySelector('.empty-state-action button');
         if (retryBtn) retryBtn.onclick = () => loadPendingDiff(changeId, containerId);
     }
@@ -206,16 +207,16 @@ export async function resolveConflict(changeId, projectId, resolution, btn) {
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || 'Conflicto resuelto', 'success');
+            showToast(data.message || t('sync.conflict_resolved'), 'success');
             releaseFocusTrap(overlay);
             overlay.remove();
             await loadRemoteProjects();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || resp.status), 'error');
+            showToast(t('sync.conflict_error_prefix', { message: translateError(err.error || String(resp.status)) }), 'error');
         }
     } catch (e) { 
-        showToast('Error de conexión: ' + e.message, 'error'); 
+        showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); 
     } finally {
         btn.textContent = originalText;
         btn.disabled = false;
@@ -237,7 +238,7 @@ export function showOwnerConflictModal(changeId, projectId, path) {
     overlay.innerHTML = `
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
-                <h3 id="owner-conflict-title">⚠ Conflicto con un cambio entrante</h3>
+                <h3 id="owner-conflict-title">⚠ ${t("sync.owner_conflict_title")}</h3>
                 <button class="btn btn-ghost btn-sm" data-action="sync-conflict-close">×</button>
             </div>
             <p class="conflict-modal-description">
@@ -246,31 +247,31 @@ export function showOwnerConflictModal(changeId, projectId, path) {
             </p>
 
             <div class="conflict-tab-bar" role="tablist" aria-label="Resolución de conflicto">
-                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="owner-conflict-tab-merged" id="owner-tab-merged" data-otab="merged">Merge manual</button>
+                <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="owner-conflict-tab-merged" id="owner-tab-merged" data-otab="merged">${t("sync.owner_merge_manual")}</button>
                 <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="owner-conflict-tab-diff" id="owner-tab-diff" data-otab="diff">Diff</button>
             </div>
 
             <div class="conflict-tab-content active" role="tabpanel" aria-labelledby="owner-tab-merged" id="owner-conflict-tab-merged" data-otab="merged">
                 <label for="owner-merge-${changeId}" style="display:block;margin-bottom:var(--space-2);font-size:var(--fs-sm);color:var(--text-secondary);">
-                    Resultado de la fusión (pégalo y edítalo aquí):
+                    ${t("sync.owner_merge_label")}
                 </label>
                 <textarea id="owner-merge-${changeId}" rows="12" spellcheck="false"
                     style="width:100%;font-family:var(--font-mono,monospace);font-size:var(--fs-sm);padding:var(--space-2);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;"
                     aria-label="Contenido fusionado"></textarea>
                 <p class="conflict-diff-placeholder" style="margin-top:var(--space-2);">
-                    Se guardará una copia de seguridad de tu versión actual antes de escribir.
+                    ${t("sync.owner_merge_hint")}
                 </p>
                 <div class="conflict-actions" style="margin-top:var(--space-3);">
                     <button class="btn btn-ghost btn-sm" data-action="cancel">Cancelar</button>
-                    <button class="btn btn-secondary btn-sm" data-testid="owner-resolve-mine-btn" data-action="mine" data-change-id="${changeId}" data-project-id="${projectId}">Mantener la mía</button>
-                    <button class="btn btn-warning btn-sm" data-testid="owner-resolve-theirs-btn" data-action="theirs" data-change-id="${changeId}" data-project-id="${projectId}">Aceptar la del colaborador</button>
-                    <button class="btn btn-primary btn-sm" data-testid="owner-resolve-merged-btn" data-action="merged" data-change-id="${changeId}" data-project-id="${projectId}">Guardar merge manual</button>
+                    <button class="btn btn-secondary btn-sm" data-testid="owner-resolve-mine-btn" data-action="mine" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_keep_mine")}</button>
+                    <button class="btn btn-warning btn-sm" data-testid="owner-resolve-theirs-btn" data-action="theirs" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_accept_theirs")}</button>
+                    <button class="btn btn-primary btn-sm" data-testid="owner-resolve-merged-btn" data-action="merged" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_save_merge")}</button>
                 </div>
             </div>
 
             <div class="conflict-tab-content" role="tabpanel" aria-labelledby="owner-tab-diff" id="owner-conflict-tab-diff" data-otab="diff">
                 <div id="owner-diff-${changeId}" class="conflict-diff-container">
-                    <p class="conflict-diff-placeholder">Cargando diff...</p>
+                    <p class="conflict-diff-placeholder">${t("sync.conflict_loading_diff")}</p>
                 </div>
             </div>
         </div>
@@ -350,23 +351,23 @@ export async function resolveOwnerConflict(changeId, projectId, resolution, btn)
             }
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || resp.status), 'error');
+            showToast(t('sync.conflict_error_prefix', { message: translateError(err.error || String(resp.status)) }), 'error');
             btn.textContent = originalText;
             btn.disabled = false;
         }
     } catch (e) {
-        showToast('Error de conexión: ' + e.message, 'error');
+        showToast(t('error.connection_detail', { message: translateError(e) }), 'error');
         btn.textContent = originalText;
         btn.disabled = false;
     }
 }
 
 export async function decideAllIncoming(id, decision) {
-    const verb = decision === 'accept' ? 'Aceptar' : 'Rechazar';
+        const verb = decision === 'accept' ? t('sync.accept_all') : t('sync.reject_all');
     const note = decision === 'accept'
-        ? ' Los cambios en conflicto conservarán tu versión local (copia de seguridad).'
-        : ' Los archivos entrantes en conflicto no se descargarán.';
-    if (!await ConfirmationModal.show(`¿${verb} todos los cambios entrantes?${note}`)) return;
+        ? t('sync.accept_all_note_accept')
+        : t('sync.accept_all_note_reject');
+    if (!await ConfirmationModal.show(t('sync.decide_all_confirm', { verb, note }))) return;
     try {
         const resp = await apiRaw('/api/remote-projects/incoming/decide-all', {
             method: 'POST',
@@ -374,14 +375,14 @@ export async function decideAllIncoming(id, decision) {
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || `${verb}dos todos`, 'success');
+            showToast(data.message || (getLocale()==='en-US' ? `${verb}ed all` : `${verb}dos todos`), 'success');
             // EXTRA2: la decisión retira filas del parking; repintar ya.
             await refreshPendingState();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || resp.status), 'error');
+            showToast(t('sync.conflict_error_prefix', { message: translateError(err.error || String(resp.status)) }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
     // 22.12-03 (D-11): sin panel Entrantes que repintar; solo el repaint
     // habitual (el sentenciador recarga su matriz al abrirse y tras cada
     // accion propia via executeAction).
@@ -402,20 +403,20 @@ export async function decideIncoming(id, decision = 'accept') {
             // el toast refleja ese estado honesto en vez de "aplicado".
             const applied = decision === 'accept' && data && data.count > 0;
             if (applied) {
-                showToast(data.message || 'Cambio aceptado', 'success');
+                showToast(data.message || t('sync.change_accepted'), 'success');
             } else if (decision === 'accept') {
-                showToast(data.message || 'Cambio aceptado (pendiente en el arbol)', 'info');
+                showToast(data.message || t('sync.change_accepted_pending'), 'info');
             } else {
-                showToast(data.message || 'Cambio rechazado', 'success');
+                showToast(data.message || t('sync.change_rejected'), 'success');
             }
             await loadRemoteProjects();
             // EXTRA2: el cambio deja de estar pendiente en cuanto se decide.
             await refreshPendingState();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || resp.status), 'error');
+            showToast(t('sync.conflict_error_prefix', { message: translateError(err.error || String(resp.status)) }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 export async function downloadIncoming(changeId, projectId) {
@@ -430,20 +431,20 @@ export async function downloadIncoming(changeId, projectId) {
             // real de que la descarga concluyó (ack de bytes recibidos), no ante
             // cualquier 2xx. Sin confirmación, toast honesto de pendiente.
             if (data && data.downloaded === true) {
-                showToast(data.message || 'Descarga completada', 'success');
+                showToast(data.message || t('sync.download_done'), 'success');
             } else {
-                showToast(data.message || 'Descarga recibida (pendiente de confirmación)', 'info');
+                showToast(data.message || t('sync.download_pending'), 'info');
             }
             await loadRemoteProjects();
         } else {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || resp.status), 'error');
+            showToast(t('sync.conflict_error_prefix', { message: translateError(err.error || String(resp.status)) }), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 
-// 18-03 (D-18-12): relative es-ES "last checked" text for chip tooltips.
+// 18-03 (D-18-12): relative locale "last checked" text for chip tooltips.
 // Parses an RFC3339 string, diffs against Date.now(), formats with plain
 // arithmetic (no Intl.RelativeTimeFormat per the repo's vanilla state).
 
@@ -480,7 +481,7 @@ export function openRelocateModal(kind, id, currentPath) {
     const input = document.getElementById('relocate-path');
     input.value = currentPath || '';
     const currentEl = document.getElementById('relocate-current');
-    if (currentEl) currentEl.textContent = currentPath || 'Sin ubicación asignada';
+    if (currentEl) currentEl.textContent = currentPath || t('sync.no_location_assigned');
     // The destination does not exist yet (manual move after close), so the
     // mark stays informational and the save rides the relocate flag.
     setupServerPathPicker('relocate-path', 'relocate-path-list', 'relocate-path-mark', { allowMissing: true });
@@ -494,7 +495,7 @@ export function openRelocateModal(kind, id, currentPath) {
 export function confirmRelocate() {
     const input = document.getElementById('relocate-path');
     const location = input ? input.value.trim() : '';
-    if (!location) { showToast('Pega la nueva ruta donde moverás la carpeta', 'warning'); return; }
+    if (!location) { showToast(t('sync.relocate_paste_path'), 'warning'); return; }
     showRelocationWarning(location);
 }
 
@@ -578,8 +579,8 @@ export async function doRelocate(location) {
         try {
             await apiRaw('/api/app/close', { method: 'POST', body: '{}' });
         } catch (e) { /* the shutdown won the race; that is the point */ }
-        showToast('Ubicación guardada. Cerrando la app para que muevas la carpeta…', 'info');
-    } catch (e) { showToast('Error de conexión', 'error'); }
+        showToast(t('sync.relocate_saved_closing'), 'info');
+    } catch (e) { showToast(t('error.connection'), 'error'); }
 }
 
 // pullNewRemoteProject / pullNewRemoteProjectById were removed in 22.6-B1.
@@ -609,17 +610,17 @@ export async function removeRemoteProject(id) {
         const resp = await apiRaw(`/api/remote-projects?id=${id}&scope=${scope}`, { method: 'DELETE' });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || ('Error al quitar el proyecto remoto (' + resp.status + ')'), 'error');
+            showToast(err.error ? translateError(err.error) : t('sync.remote_remove_error'), 'error');
             return;
         }
         const data = await resp.json().catch(() => ({}));
         if (data.quarantined_to) {
-            showToast('Proyecto quitado. La carpeta se ha apartado a: ' + data.quarantined_to, 'success');
+            showToast(t('sync.remote_removed_quarantined', { path: data.quarantined_to }), 'success');
         } else {
-            showToast('Proyecto quitado y estado interno eliminado', 'success');
+            showToast(t('sync.remote_removed'), 'success');
         }
         await loadRemoteProjects();
-    } catch (e) { showToast('Error al quitar proyecto remoto', 'error'); }
+    } catch (e) { showToast(t('sync.remote_remove_error'), 'error'); }
 }
 
 // closeCreatedProject / matchCreatedProject / reconcileCreatedProject live
@@ -689,8 +690,8 @@ export async function loadIncomingShares() {
                 // 24.14-07: this module lives in the app bundle, so the arrival
                 // toast calls the imported showToast directly (the former
                 // window ride died with the espejo:toast bridge in P7).
-                const label = s.direction === 'out' ? 'Solicitud enviada' : 'Nueva invitación';
-                showToast(`${label}: ${s.project_name || 'Proyecto'} — ${s.from_name || 'sin nombre'}`, 'info');
+                const label = s.direction === 'out' ? t('sync.request_sent_label') : t('sync.new_invite_label');
+                showToast(`${label}: ${s.project_name || t('transfer.project_fallback', { id: '' }).trim()} — ${s.from_name || ''}`, 'info');
             });
             if (fresh.length > 0) {
                 const badge = document.getElementById('activity-badge');
@@ -704,7 +705,7 @@ export async function loadIncomingShares() {
             answered.forEach(a => {
                 const accepted = a.status === 'accepted';
                 showToast(
-                    accepted ? 'Tu contacto aceptó la solicitud: ya está verificado' : 'Tu contacto rechazó la solicitud',
+                    accepted ? t('sync.contact_request_accepted') : t('sync.contact_request_rejected'),
                     accepted ? 'success' : 'info',
                 );
             });
@@ -758,8 +759,8 @@ export function showAcceptShareModal(id, projectName, fromName) {
         acceptQueue.enqueue(id, projectName);
         return;
     }
-    document.getElementById('accept-share-title').textContent = 'Aceptar proyecto compartido';
-    document.getElementById('accept-share-msg').textContent = `${projectName || 'Proyecto'} — compartido por ${fromName || 'otra instancia'}. Indica la carpeta local donde guardar la copia.`;
+    document.getElementById('accept-share-title').textContent = t('sync.accept_shared_title');
+    document.getElementById('accept-share-msg').textContent = t('sync.accept_shared_msg', { project: projectName || t('common.project'), from: fromName || t('sync.other_instance') });
     document.getElementById('accept-share-local').value = '';
     document.getElementById('accept-share-modal').dataset.shareId = id;
     // 22.11-05 (D-09/D-10/D-12 rollout): server-validated text+datalist
@@ -800,12 +801,12 @@ export async function acceptShareDirect(shareId, projectName) {
 
         let localPath = '';
         if (!isContactRequest) {
-            const safeName = (projectName || 'Proyecto').replace(/[<>:"/\\|?*]/g, '_').trim() || 'Proyecto';
+            const safeName = (projectName || t('common.project')).replace(/[<>:"/\\|?*]/g, '_').trim() || t('common.project');
             localPath = dataFolder ? (dataFolder.replace(/[\/\\]+$/, '') + '/' + safeName) : safeName;
             localPath = localPath.replace(/\\/g, '/');
-            showToast('Aceptando invitación en carpeta de datos del servidor...', 'info');
+            showToast(t('sync.accepting_invite_server'), 'info');
         } else {
-            showToast('Aceptando solicitud de contacto...', 'info');
+            showToast(t('sync.accepting_contact'), 'info');
         }
 
         
@@ -817,7 +818,7 @@ export async function acceptShareDirect(shareId, projectName) {
             const data = await resp.json();
             // 22.10-01 tracer (D-06): one warning toast per warn-only entry
             for (const w of (data.warnings || [])) { showToast(w, 'warning'); }
-            showToast(data.message || 'Proyecto añadido', 'success');
+            showToast(data.message || t('sync.project_added'), 'success');
             await loadIncomingShares();  // D-07: remove accepted invite immediately
             await loadRemoteProjects();
             await loadContacts();
@@ -830,20 +831,20 @@ export async function acceptShareDirect(shareId, projectName) {
                     pollAcceptPullProgress(remoteId, data.project_name); // D-05: transferStore pull pastilla
                 } catch (e) {}
             } else {
-                showToast('Solicitud aceptada', 'success');
+                showToast(t('sync.contact_accepted'), 'success');
                 try { await loadContacts(); } catch (e) { /* best effort */ }
             }
         } else {
             const err = await resp.json().catch(() => ({}));
             showToast('Error: ' + (err.error || resp.status) + (err.detail ? '\n' + err.detail : ''), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 export async function rejectShareDirect(shareId) {
     // Direct reject for server mode contact requests — no modal, direct API call
     if (!serverModeState) {
-        showToast('Error: esta función solo está disponible en modo servidor', 'error');
+        showToast(t('sync.server_only_action'), 'error');
         return;
     }
 
@@ -854,21 +855,21 @@ export async function rejectShareDirect(shareId) {
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || 'Solicitud rechazada', 'success');
+            showToast(data.message || t('sync.contact_rejected'), 'success');
             await loadIncomingShares();
             try { await loadServerDashboard(); } catch (e) {}
         } else {
             const err = await resp.json().catch(() => ({}));
             showToast('Error: ' + (err.error || resp.status) + (err.detail ? '\n' + err.detail : ''), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 export async function acceptShare() {
     const modal = document.getElementById('accept-share-modal');
     const shareId = parseInt(modal.dataset.shareId);
     const localPath = document.getElementById('accept-share-local').value.trim();
-    if (!localPath) { showToast('Debes indicar una carpeta local', 'warning'); return; }
+    if (!localPath) { showToast(t('sync.local_folder_required'), 'warning'); return; }
     try {
         const resp = await apiRaw('/api/network/shares/accept', {
             method: 'POST',
@@ -880,7 +881,7 @@ export async function acceptShare() {
             // 22.10-01 tracer (D-06): one warning toast per warn-only entry
             // carried through from the owner, before the success toast.
             for (const w of (data.warnings || [])) { showToast(w, 'warning'); }
-            showToast(data.message || 'Proyecto añadido', 'success');
+            showToast(data.message || t('sync.project_added'), 'success');
             await loadIncomingShares();
             await loadRemoteProjects();
             // 22.10-03 (E1): the new contact appears in Conexiones at once.
@@ -900,7 +901,7 @@ export async function acceptShare() {
             const err = await resp.json().catch(() => ({}));
             showToast('Error: ' + (err.error || resp.status) + (err.detail ? '\n' + err.detail : ''), 'error');
         }
-    } catch (e) { showToast('Error de conexión: ' + e.message, 'error'); }
+    } catch (e) { showToast(t('error.connection_detail', { message: translateError(e) }), 'error'); }
 }
 
 // 22.12-02 (D-02): resolve the freshly accepted remote-project row id so the
@@ -951,7 +952,7 @@ export function pollAcceptPullProgress(remoteId, projectName, phase) {
 }
 
 export async function rejectShare(id) {
-    if (!await ConfirmationModal.show('Rechazar esta invitación?')) return;
+    if (!await ConfirmationModal.show(t('sync.reject_invite_confirm'))) return;
     try {
         const resp = await apiRaw('/api/network/shares/reject', {
             method: 'POST',
@@ -959,11 +960,11 @@ export async function rejectShare(id) {
         });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast('Error: ' + (err.error || resp.status), 'error');
+            showToast(t('sync.conflict_error_prefix', { message: translateError(err.error || String(resp.status)) }), 'error');
             return;
         }
         await loadIncomingShares();
-    } catch (e) { showToast('Error de conexión', 'error'); }
+    } catch (e) { showToast(t('error.connection'), 'error'); }
 }
 
 
@@ -1040,10 +1041,10 @@ export function initConflictModalDelegation() {
                 await loadDashboard();
             } else {
                 const err = await resp.json().catch(() => ({}));
-                showToast('Error: ' + (err.error || resp.status), 'error');
+                showToast(t('sync.conflict_error_prefix', { message: translateError(err.error || String(resp.status)) }), 'error');
             }
         } catch (err) {
-            showToast('Error de conexión: ' + err.message, 'error');
+            showToast(t('error.connection_detail', { message: translateError(err) }), 'error');
         } finally {
             target.textContent = originalText;
             target.disabled = false;

@@ -84,6 +84,9 @@ function extractFunction(source: string, name: string): string {
 beforeEach(() => {
 	_resetTransferPanelForTests();
 	document.body.innerHTML = '';
+	(globalThis as any).t = t;
+	(globalThis as any).getLocale = getLocale;
+	(globalThis as any).translateError = translateError;
 });
 
 describe('CR-01 per-attempt evidence cannot leak or override current evidence', () => {

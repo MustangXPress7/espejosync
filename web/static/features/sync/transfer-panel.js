@@ -34,7 +34,6 @@ const PUSH_PHASE = 'push';
 const PULL_PHASE = 'pull';
 
 function fallbackCause() { return t('transfer.could_not_complete'); }
-const FALLBACK_CAUSE = 'No se pudo completar la transferencia.'; // kept for legacy ref; use fallbackCause()
 const CAUSE_MAX_LENGTH = 120;
 
 // UI-only dismissals. Nothing here touches transfer state, activity, parking,
@@ -259,7 +258,7 @@ function hasContradictingFailure(activity, phase, evidenceAtMs) {
 
 const KNOWN_ABBREVIATIONS = new Set([
     'etc', 'ej', 'p.ej', 'pej', 'p', 'sr', 'sra', 'srta', 'dr', 'dra',
-    'vs', 'cf', 'i.e', 'e.g', 'pag', 'pág', 'núm', 'num', 'art', 'vol',
+    'vs', 'cf', 'i.e', 'e.g', 'pag', 'p\u00e1g', 'n\u00fam', 'num', 'art', 'vol',
     'cap', 'fig', 'tel', 'aprox', 'no', 'sig', 'ant', 'izq', 'der',
 ]);
 

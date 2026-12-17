@@ -7,6 +7,7 @@
 import { apiRaw, contactsApi } from '../../core/api.js';
 import { copyToClipboard } from '../../core/clipboard.js';
 import { escapeHtml } from '../../lib/escape.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus, releaseFocusTrap, restoreFocus } from '../../ui/modal-dropdown.js';
@@ -1351,7 +1352,7 @@ export async function deleteProject() {
         if (response.ok) {
             closeTab(activeTabId);
             // `revoke` removes server-side copy; no stronger ack than server returned.
-            showToast(hosted ? 'Proyecto eliminado; borrado en servidor solicitado' : 'Proyecto eliminado', 'success');
+            showToast(hosted ? t('projects.deleted_hosted') : t('projects.deleted'), 'success');
         } else {
             const err = await response.json();
             showToast(err.error || 'Error al eliminar proyecto', 'error');
@@ -1640,7 +1641,7 @@ export async function loadMembersSidebar(tabId) {
                     const resp = await apiRaw(`/api/projects/members?project_id=${project.id}&user_id=${userId}`, { method: 'DELETE' });
                     if (!resp.ok) {
                         const err = await resp.json().catch(() => ({}));
-                        showToast(err.error || 'Error al abandonar el proyecto', 'error');
+                        showToast(err.error ? translateError(err.error) : t('projects.leave_error'), 'error');
                         return;
                     }
                     await loadMembersSidebar(activeTabId);
@@ -2541,7 +2542,7 @@ export async function unmarkPersistent(resourcePath) {
         });
         if (!resp.ok) {
             const err = await resp.json().catch(() => ({}));
-            showToast(err.error || 'Error al quitar la protección', 'error');
+            showToast(err.error ? translateError(err.error) : t('projects.unmark_persistent_error'), 'error');
             return;
         }
         await showPersistentPanel();
