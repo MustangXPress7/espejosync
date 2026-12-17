@@ -434,8 +434,9 @@ func TestHostedOfflineAcceptReconcilesHostedConfirmed(t *testing.T) {
 		t.Fatalf("owner reconciling pull: %v", err)
 	}
 
-	gotUser, _ := od.GetSetting(hostedSyncUserKey(rig.project.ID))
-	gotPass, _ := od.GetSetting(hostedSyncPassKey(rig.project.ID))
+	orp3, _ := od.GetRemoteProjectByProjectID(rig.project.ID)
+	gotUser, _ := getHostedSyncUserSetting(od, orp3)
+	gotPass, _ := getHostedSyncPassSetting(od, orp3)
 	if gotUser != hostedUser || gotPass != hostedPass {
 		t.Fatalf("pull did not persist hosted settings (user match=%v pass match=%v)", gotUser == hostedUser, gotPass == hostedPass)
 	}
