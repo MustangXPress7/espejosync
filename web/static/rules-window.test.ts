@@ -11,7 +11,7 @@ describe('23.19-fix: una sola ventana «Reglas» con estilo de la app', () => {
         const modalStart = html.indexOf('<div class="modal" id="persistent-modal">');
         const modalEnd = html.indexOf('</div>\n\n    <!-- 22.11-05', modalStart);
         const modal = html.slice(modalStart, modalEnd > modalStart ? modalEnd : modalStart + 2500);
-        expect(modal).toContain('id="persistent-title">Reglas<');
+        expect(modal).toMatch(/id="persistent-title"[^>]*>\s*(Reglas|<span[^>]*data-i18n)/);
         expect(modal).toContain('id="rules-extension-content"');
         expect(modal).toContain('id="persistent-list"');
     });
@@ -32,7 +32,8 @@ describe('23.19-fix: una sola ventana «Reglas» con estilo de la app', () => {
         const tabs = read('web/static/features/ui/app-tabs.js');
         // 24.14-03: the inline onclick became data-action + data-show-mark
         // (projects-actions routes it to the same showPersistentPanel body).
-        expect(tabs).toContain('id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">Reglas</button>');
+        expect(tabs).toContain('id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1"');
+        expect(tabs).toContain("t('projects.rules')");
         expect(tabs).not.toContain('id="pd-extension-rules-${tabId}"');
         expect(tabs).toContain("document.getElementById('rules-extension-content')");
 

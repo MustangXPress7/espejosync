@@ -22,6 +22,7 @@ import {
 	_resetTransferPanelForTests,
 } from './transfer-panel.js';
 import { escapeHtml } from '../../lib/escape.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 
 const root = process.cwd();
 const appSource = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
@@ -999,7 +1000,7 @@ async function runPushRemoteChanges(status: number, data: Record<string, unknown
 		'ConfirmationModal', 'apiRaw', 'showToast', 'renderTransferPanelState',
 		'showTransferToast', 'hideTransferToast', 'getParkingStateLabel',
 		'loadRemoteProjects', 'refreshPendingState', 'transferStore',
-		'transferAborts', 'pushResponseIndicatesCompletion',
+		'transferAborts', 'pushResponseIndicatesCompletion', 't', 'translateError', 'getLocale',
 		`${collectSource}\n${pushSource}; return pushRemoteChanges;`,
 	)(
 		{ show: async () => true },
@@ -1014,6 +1015,7 @@ async function runPushRemoteChanges(status: number, data: Record<string, unknown
 		{ state: {} },
 		new Map(),
 		pushResponseIndicatesCompletion,
+		t, translateError, getLocale,
 	);
 	await pushRemoteChanges(1);
 	if (!transferResult) throw new Error('hideTransferToast was not called');
@@ -1094,9 +1096,9 @@ async function runTrackBackgroundSync(
 		'resolveTransferRowStatus',
 		'showSyncCompletedToast',
 		'showToast',
-		'transferDismissed',
+		'transferDismissed', 't',
 		`${trackSource}; return trackBackgroundSync;`,
-	)(transferStore, resolveTransferRowStatus, showSyncCompletedToast, showToast, transferDismissed);
+	)(transferStore, resolveTransferRowStatus, showSyncCompletedToast, showToast, transferDismissed, t);
 	await trackBackgroundSync(1);
 	const registered = completionCallback;
 	if (registered) await registered();

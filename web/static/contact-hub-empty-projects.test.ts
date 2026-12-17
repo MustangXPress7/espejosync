@@ -24,7 +24,7 @@ describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () =>
         expect(end).toBeGreaterThan(start);
         const render = app.slice(start, end);
         expect(render).toContain('theirs.length === 0 && mine.length === 0');
-        expect(render).toContain('<em>Sin proyectos</em>');
+        expect(render).toContain("t('users.no_projects')");
         expect(render).not.toContain('No compartís proyectos con este contacto todavía.');
         expect(render).not.toContain('No hay proyectos alojados en este servidor todavía.');
     });
@@ -33,7 +33,7 @@ describe('23.19-05 — D-10: explicit "Sin proyectos" in the contact hub', () =>
         const app = usersModule();
         const hub = app.slice(app.indexOf('function renderContactHub'));
         expect(hub).toContain('renderSharedProjects(shared, contact)');
-        expect(bundle()).toContain('<em>Sin proyectos</em>');
+        expect(bundle()).toContain('users.no_projects');
     });
 });
 

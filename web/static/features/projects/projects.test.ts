@@ -112,7 +112,8 @@ describe('projects domain gate — Task 3 extension (24.14-03)', () => {
 
 	it('same endpoints, payloads and post-ack toasts as before the move', () => {
 		expect(dest).toContain("apiRaw('/api/projects/force-sync'");
-		expect(dest).toContain("showToast(hosted ? 'Proyecto eliminado; borrado en servidor solicitado' : 'Proyecto eliminado', 'success')");
+		expect(dest).toContain("t('projects.deleted_hosted')");
+		expect(dest).toContain("t('projects.deleted')");
 		expect(dest).toContain("'/api/projects/lock'");
 		expect(dest).toContain("'/api/projects/unlock'");
 		expect(dest).toContain("apiRaw('/api/contacts/' + c.id + '/shared-projects')");
@@ -189,7 +190,7 @@ describe('honest controls contract (261215-u5o Task 2)', () => {
 		expect(dest).toContain('const quitarBtn = authorityPersistent');
 		const unmark = sliceFrom(dest, 'export async function unmarkPersistent', 900);
 		expect(unmark).toContain('if (!resp.ok)');
-		expect(unmark).toContain("err.error || 'Error al quitar la protección'");
+		expect(unmark).toMatch(/t\('projects\.|translateError\(err\.error\)/);
 		// Sin recarga silenciosa tras un rechazo: el reload va tras el chequeo.
 		expect(unmark.indexOf('!resp.ok')).toBeLessThan(unmark.indexOf('showPersistentPanel()'));
 	});
@@ -213,7 +214,7 @@ describe('honest controls contract (261215-u5o Task 2)', () => {
 
 		const leave = sliceFrom(dest, 'Abandonar este proyecto?', 900);
 		expect(leave).toContain('if (!resp.ok)');
-		expect(leave).toContain("err.error || 'Error al abandonar el proyecto'");
+		expect(leave).toMatch(/t\('projects\.leave_error/);
 		expect(leave.indexOf('!resp.ok')).toBeLessThan(leave.indexOf('loadMembersSidebar(activeTabId)'));
 	});
 });

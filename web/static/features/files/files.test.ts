@@ -41,8 +41,8 @@ describe('files domain gate (24.14-02)', () => {
 		expect(files).toContain("body: JSON.stringify({ action: 'edit', kind, paths: checked })");
 		expect(files).toContain("`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`");
 		expect(files).toContain("`/api/files?action=mkdir&project_id=${currentProject.id}`");
-		expect(files).toContain("message: 'Carpeta vacía'");
-		expect(files).toContain("showToast('Subiendo archivo(s)...', 'info', 'Transferencia', 30000)");
+		expect(files).toContain("t('files.empty_folder')");
+		expect(files).toContain("t('files.uploading')");
 	});
 
 	it('templates carry data-action + data-* context, never inline handlers or interpolated code', () => {

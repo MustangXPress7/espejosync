@@ -21,6 +21,7 @@
  */
 import { describe, it, expect, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { t } from './lib/i18n.js';
 import { resolve } from 'node:path';
 // 24.14-01: the time-boxed raw facade lives in core/api.ts now; these pins
 // exercise the imported apiRaw behaviorally (same assertions as the former
@@ -117,15 +118,15 @@ describe('showJoinProjectModal resets the join control on every open', () => {
         document.body.innerHTML = `
             <div class="modal" id="join-project-modal"><div class="modal-content"></div>
             <input id="join-token"><input id="join-local"><input id="join-display-name">
-            <button id="join-submit" data-action="act_81">Uniéndose</button></div>`;
+            <button id="join-submit" data-action="act_81">${t('server.joining')}</button></div>`;
         const btn = document.getElementById('join-submit') as HTMLButtonElement;
         btn.disabled = true; btn.setAttribute('aria-busy', 'true');
         // eslint-disable-next-line no-new-func
-        const factory = new Function('document', 'setupServerPathPicker', 'markBrowsePath', 'trapFocus',
+        const factory = new Function('document', 'setupServerPathPicker', 'markBrowsePath', 'trapFocus', 't',
             `${setter}\n${show}\nreturn showJoinProjectModal;`);
-        const showJoinProjectModal = factory(document, () => {}, () => {}, () => {});
+        const showJoinProjectModal = factory(document, () => {}, () => {}, () => {}, t);
         showJoinProjectModal();
-        expect(btn.textContent).toBe('Unirse');
+        expect(btn.textContent).toBe(t('server.join_action'));
         expect(btn.disabled).toBe(false);
         expect(btn.getAttribute('aria-busy')).toBe('false');
     });
@@ -162,11 +163,11 @@ describe('end-to-end: hanging background sync cannot strand Uniéndose', () => {
 
         btn().dispatchEvent(new window.MouseEvent('click', { bubbles: true, cancelable: true }));
         await vi.advanceTimersByTimeAsync(0);
-        expect(btn().textContent).toBe('Uniéndose'); // honest in-flight state (INV-12)
+        expect(btn().textContent).toBe(t('server.joining')); // honest in-flight state (INV-12)
 
         await vi.advanceTimersByTimeAsync(60000); // let timeouts + trackBackgroundSync ticks settle
 
-        expect(btn().textContent).toBe('Unirse');
+        expect(btn().textContent).toBe(t('server.join_action'));
         expect(btn().disabled).toBe(false);
         expect(btn().getAttribute('aria-busy')).toBe('false');
         vi.useRealTimers();

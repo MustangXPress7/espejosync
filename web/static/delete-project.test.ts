@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { t, translateError, getLocale } from './lib/i18n.js';
 
 const root = process.cwd();
 // 24.14-03: deleteProject body moved to projects-dashboard.js; the slice
@@ -44,6 +45,7 @@ function makeDeleteProject(remoteRows: unknown[], revokeFn?: (...args: unknown[]
 		'closeTab',
 		'activeTabId',
 		'revokeFromServer',
+		't', 'translateError', 'getLocale',
 		`${extractFunction(destSource, 'deleteProject')}; return deleteProject;`,
 	)(
 		async (path: string, options?: { method?: string }) => {
@@ -64,6 +66,7 @@ function makeDeleteProject(remoteRows: unknown[], revokeFn?: (...args: unknown[]
 			revokeCalls.push({ projectId, opts });
 			return true;
 		}),
+		t, translateError, getLocale,
 	) as () => Promise<void>;
 	return { deleteProject, calls, toasts, revokeCalls, isClosed: () => closed, revokeOrder: () => revokeOrder, localDeleteOrder: () => localDeleteOrder };
 }
@@ -78,7 +81,7 @@ describe('deleteProject purges the hosted copy (Bug 6)', () => {
 		expect(ctx.revokeCalls[0].opts).toMatchObject({ skipConfirmation: true, silent: true });
 		expect(ctx.revokeOrder()).toBeGreaterThanOrEqual(0);
 		expect(ctx.localDeleteOrder()).toBeGreaterThan(ctx.revokeOrder());
-		expect(ctx.toasts.join(' ')).toContain('borrado en servidor solicitado');
+		expect(ctx.toasts.join(' ')).toContain(t('projects.deleted_hosted'));
 		expect(ctx.isClosed()).toBe(true);
 	});
 
@@ -88,7 +91,7 @@ describe('deleteProject purges the hosted copy (Bug 6)', () => {
 
 		expect(ctx.revokeCalls.length).toBe(0);
 		expect(ctx.calls.some(c => c.path === '/api/projects?id=7')).toBe(true);
-		expect(ctx.toasts).toEqual(['Proyecto eliminado']);
+		expect(ctx.toasts).toEqual([t('projects.deleted')]);
 	});
 
 	it('does not delete locally when server revocation cannot run', async () => {
@@ -98,8 +101,8 @@ describe('deleteProject purges the hosted copy (Bug 6)', () => {
 		);
 		await ctx.deleteProject();
 
-		expect(ctx.toasts.join(' ')).toContain('No se pudo quitar el proyecto del servidor');
-		expect(ctx.toasts.join(' ')).not.toContain('Proyecto eliminado');
+		expect(ctx.toasts.join(' ')).toContain(t('projects.server_delete_failed_local_kept'));
+		expect(ctx.toasts.join(' ')).not.toContain(t('projects.deleted'));
 		expect(ctx.calls.some(c => c.path === '/api/projects?id=7' && c.options?.method === 'DELETE')).toBe(false);
 	});
 
@@ -110,7 +113,7 @@ describe('deleteProject purges the hosted copy (Bug 6)', () => {
 		);
 		await ctx.deleteProject();
 
-		expect(ctx.toasts.join(' ')).toContain('No se pudo quitar el proyecto del servidor; el proyecto local se conserva');
+		expect(ctx.toasts.join(' ')).toContain(t('projects.server_delete_failed_local_kept'));
 		expect(ctx.calls.some(c => c.path === '/api/projects?id=7' && c.options?.method === 'DELETE')).toBe(false);
 	});
 });
@@ -144,11 +147,13 @@ describe('revokeFromServer existing server purge wiring (Bug 6)', () => {
 			'window',
 			'updateProjectServerToggle',
 			'resolveDeps',
+			't', 'translateError', 'getLocale',
 			`${extractFunction(shareSource, 'revokeFromServer')}; return revokeFromServer;`,
 		)(
 			{ location: { origin: 'http://owner:9091', protocol: 'http:', port: '9091' } },
 			() => {},
 			resolveDeps,
+			t, translateError, getLocale,
 		) as (projectId: number, opts?: Record<string, unknown>, deps?: unknown) => Promise<void>;
 
 		await revokeFromServer(7, { skipConfirmation: true, silent: true }, deps);

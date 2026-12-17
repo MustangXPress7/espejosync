@@ -1,3 +1,4 @@
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 /**
  * Global transfer panel helpers (24.5-01 + 24.5-02).
  *
@@ -32,7 +33,8 @@ export const NEUTRAL_SPEED = '—';
 const PUSH_PHASE = 'push';
 const PULL_PHASE = 'pull';
 
-const FALLBACK_CAUSE = 'No se pudo completar la transferencia.';
+function fallbackCause() { return t('transfer.could_not_complete'); }
+const FALLBACK_CAUSE = 'No se pudo completar la transferencia.'; // kept for legacy ref; use fallbackCause()
 const CAUSE_MAX_LENGTH = 120;
 
 // UI-only dismissals. Nothing here touches transfer state, activity, parking,
@@ -49,7 +51,7 @@ function toFiniteNumber(value) {
 // Markup-looking names are data, not HTML; only path shape triggers shortening.
 function safeProjectName(raw, rpId) {
     let name = typeof raw === 'string' ? raw.trim() : '';
-    const fallback = 'Proyecto ' + rpId;
+    const fallback = t('transfer.project_fallback', { id: rpId });
     if (!name) return fallback;
 
     const driveMatch = name.match(/[a-zA-Z]:[\\/]/);
@@ -111,7 +113,7 @@ function findProject(rpKey, projects) {
 
 function projectNameFor(rpKey, projects) {
     const p = findProject(rpKey, projects);
-    if (!p) return 'Proyecto ' + rpKey;
+    if (!p) return t('transfer.project_fallback', { id: rpKey });
     return safeProjectName(p.project_name || p.name, rpKey);
 }
 
@@ -289,30 +291,31 @@ function firstSentenceBoundary(text) {
     return -1;
 }
 
-function shortCause(raw, fallback = FALLBACK_CAUSE) {
+function shortCause(raw, fallback = undefined) {
+    const fallbackValue = () => (fallback !== undefined ? fallback : fallbackCause());
     let text = typeof raw === 'string' ? raw : detailsText(raw);
     if (!text && raw && typeof raw === 'object') text = errorText(raw);
-    if (!text || !text.trim()) return fallback;
+    if (!text || !text.trim()) return fallbackValue();
 
     let phrase = text.replace(/\s+/g, ' ').trim();
     phrase = phrase.replace(
-        /^(Descarga de cambios fallida|Descarga de cambios fallido|Envío de cambios fallido|Envío de cambios fallida|Descarga fallida|Envío fallido|Error al actualizar|Error al enviar|Error de conexión)\s*:\s*/i,
+        /^(Descarga de cambios fallida|Descarga de cambios fallido|Env\u00edo de cambios fallido|Env\u00edo de cambios fallida|Descarga fallida|Env\u00edo fallido|Error al actualizar|Error al enviar|Error de conexi\u00f3n)\s*:\s*/i,
         '',
     );
     phrase = phrase.trim();
-    if (!phrase) return fallback;
+    if (!phrase) return fallbackValue();
 
     const boundary = firstSentenceBoundary(phrase);
     if (boundary > 0) phrase = phrase.slice(0, boundary).trim();
-    if (!phrase) return fallback;
+    if (!phrase) return fallbackValue();
 
     if (phrase.length > CAUSE_MAX_LENGTH) {
         let clipped = phrase.slice(0, CAUSE_MAX_LENGTH - 1);
         const lastSpace = clipped.lastIndexOf(' ');
         if (lastSpace > 40) clipped = clipped.slice(0, lastSpace);
-        phrase = clipped.trimEnd() + '…';
+        phrase = clipped.trimEnd() + '\u2026';
     }
-    return phrase || fallback;
+    return phrase || fallbackValue();
 }
 
 function phaseNames(phase) {
@@ -435,10 +438,10 @@ export function resolveRowStatus(status, activity, actionResult) {
     if (status === 'subiendo') return result('subiendo');
     if (status === 'bajando') return result('bajando');
     if (status === 'reintentando') {
-        return result('reintentando', shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+        return result('reintentando', shortCause(actionResultError(actionResult)));
     }
     if (status === 'completado') return result('completado');
-    if (status === 'fallido') return result('fallido', shortCause(actionResultError(actionResult), FALLBACK_CAUSE));
+    if (status === 'fallido') return result('fallido', shortCause(actionResultError(actionResult)));
     if (status === 'neutral') return result('neutral');
     // Estados terminales o sin bytes en vuelo: se devuelven tal cual, nunca
     // colapsan a `subiendo`/`bajando` ni se inventan como activo (INV-12).
@@ -559,14 +562,14 @@ export function resolveRowStatus(status, activity, actionResult) {
 }
 
 function actionResultCause(actionResult) {
-    if (!actionResult || typeof actionResult !== 'object') return FALLBACK_CAUSE;
+    if (!actionResult || typeof actionResult !== 'object') return fallbackCause();
     const raw = actionResultError(actionResult) ||
         actionResult.message ||
         actionResult.cause ||
         actionResult.details ||
         actionResult.errorMessage ||
         '';
-    return shortCause(raw, FALLBACK_CAUSE);
+    return shortCause(raw);
 }
 
 // The real status payload is the first source of an honest cause. Rendering
@@ -581,7 +584,7 @@ function statusPayloadCause(status) {
 }
 
 export function transferFailureCause(status, actionResult) {
-    return shortCause(statusPayloadCause(status) || actionResultCause(actionResult), FALLBACK_CAUSE);
+    return shortCause(statusPayloadCause(status) || actionResultCause(actionResult));
 }
 
 function latestFailureAnyPhase(activity) {
@@ -747,12 +750,12 @@ function parseTransferStoreKey(key) {
 
 export function sourceDisplayLabel(source) {
     const labels = {
-        server_push: 'servidor',
-        bridge: 'bridge',
-        sync: 'sync',
-        inbox: 'bandeja',
-        upload: 'carga',
-        download: 'descarga',
+        server_push: t('transfer.source_server'),
+        bridge: t('transfer.source_bridge'),
+        sync: t('transfer.source_sync'),
+        inbox: t('transfer.source_inbox'),
+        upload: t('transfer.source_upload'),
+        download: t('transfer.source_download'),
     };
     return labels[source] || source;
 }

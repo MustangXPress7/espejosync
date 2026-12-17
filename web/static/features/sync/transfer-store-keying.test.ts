@@ -14,6 +14,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { t } from '../../lib/i18n.js';
 
 const appSource = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
 const panelSource = readFileSync(resolve(process.cwd(), 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
@@ -117,6 +118,7 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 			'renderTransferPanelState',
 			'showToast',
 			'abortTransfer',
+			't',
 			`${resetSource}\n${transferStoreSource}\n${cancelSource}\n${interruptSource}\nreturn {cancelTransfer, interruptTransfers, transferStore};`,
 		);
 		return factory(
@@ -129,6 +131,8 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 			impls.cancelParkingEntry,
 			impls.renderTransferPanelState,
 			impls.showToast,
+			impls.abortTransfer,
+			t,
 			impls.abortTransfer,
 		) as {
 			cancelTransfer: (key: string, deps: { showToast?: () => void }) => void;
@@ -171,7 +175,7 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 		transferStore.startPolling(7, 'pull', 'bridge', 'download', 's9');
 		cancelTransfer('9|bridge|pull|s9');
 		expect(impls.cancelParkingEntry).not.toHaveBeenCalled();
-		expect(impls.showToast).toHaveBeenCalledWith('No se encontró la transferencia', 'error');
+		expect(impls.showToast).toHaveBeenCalledWith(t('transfer.not_found'), 'error');
 	});
 
 	it('interruptTransfers resolves the parking id from the stored entry (rpId), not t.rpId/key', () => {
@@ -195,9 +199,6 @@ describe('transferStore cancelTransfer / interruptTransfers on compound keys (WR
 			{ abortTransfer: impls.abortTransfer, cancelParkingEntry: impls.cancelParkingEntry, showToast: impls.showToast } as never,
 		);
 		expect(impls.cancelParkingEntry).not.toHaveBeenCalled();
-		expect(impls.showToast).toHaveBeenCalledWith(
-			'No se pudo interrumpir la transferencia; el servidor sigue ejecutándola.',
-			'warning',
-		);
+		expect(impls.showToast).toHaveBeenCalledWith(t('transfer.interrupt_failed'), 'warning');
 	});
 });

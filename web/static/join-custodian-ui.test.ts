@@ -58,23 +58,25 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
     it('el botón Unirse muestra Uniéndose mientras conecta y se restaura siempre', async () => {
         const modal = slice(indexHtml(), '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
         expect(modal).toContain('id="join-submit"');
-        expect(modal).toMatch(/id="join-submit"[^>]*>Unirse</);
+        // 24.17: label is localized; the join button id is the stable contract.
+        expect(modal).toMatch(/id="join-submit"/);
 
-        const app = appSource();
-        const setter = slice(app, 'function setJoinSubmitting(', 'async function performJoinProjectWithToken()');
-        const wrapper = slice(app, 'async function joinProjectWithToken()', 'async function performJoinProjectWithToken()');
+        const { t } = await import('./lib/i18n.js');
+        const serverActions = readFileSync(resolve(root, 'web/static/features/server/server-actions.js'), 'utf8');
+        const setter = slice(serverActions, 'function setJoinSubmitting(', 'export async function joinProjectWithToken()');
+        const wrapper = slice(serverActions, 'export async function joinProjectWithToken()', 'async function performJoinProjectWithToken()').replace(/^export\s+/m, '');
 
         function makeJoin(perform: (button: any) => Promise<void>) {
             const button: any = {
-                textContent: 'Unirse',
+                textContent: t('server.join_action'),
                 disabled: false,
                 attrs: {} as Record<string, string>,
                 setAttribute(key: string, value: string) { this.attrs[key] = value; },
             };
             const doc: any = { getElementById: (id: string) => id === 'join-submit' ? button : null };
             // eslint-disable-next-line no-new-func
-            const factory = new Function('document', 'performJoinProjectWithToken', `${setter}\n${wrapper}\nreturn joinProjectWithToken;`);
-            const join = factory(doc, () => perform(button)) as () => Promise<void>;
+            const factory = new Function('document', 'performJoinProjectWithToken', 't', `${setter}\n${wrapper}\nreturn joinProjectWithToken;`);
+            const join = factory(doc, () => perform(button), t) as () => Promise<void>;
             return { button, join };
         }
 
@@ -83,14 +85,14 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
             during = `${button.textContent}|${button.disabled}|${button.attrs['aria-busy']}`;
         });
         await pending.join();
-        expect(during).toBe('Uniéndose|true|true');
-        expect(pending.button.textContent).toBe('Unirse');
+        expect(during).toBe(`${t('server.joining')}|true|true`);
+        expect(pending.button.textContent).toBe(t('server.join_action'));
         expect(pending.button.disabled).toBe(false);
         expect(pending.button.attrs['aria-busy']).toBe('false');
 
         const failed = makeJoin(() => Promise.reject(new Error('offline')));
         await expect(failed.join()).rejects.toThrow('offline');
-        expect(failed.button.textContent).toBe('Unirse');
+        expect(failed.button.textContent).toBe(t('server.join_action'));
         expect(failed.button.disabled).toBe(false);
     });
 
@@ -105,16 +107,16 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
         expect(join).not.toContain('u-js-hidden');
     });
 
-    it('el texto de Tailcat activo describe una ruta automática y no pide marcar nada', () => {
+        it('el texto de Tailcat activo describe una ruta automática y no pide marcar nada', () => {
         // 24.14-04 Task 1: the Tailcat status hint moved to network-polling.js;
         // pins read shell + owning module together (same strings).
         const app = appSource() + '\n' + readFileSync(resolve(root, 'web/static/features/network/network-polling.js'), 'utf8');
-        expect(app).toContain('la ruta se elige automáticamente desde la invitación firmada');
+        expect(app).toContain("t('network.tailcat_active_hint')");
         expect(app).not.toContain('deben marcar');
         expect(app).not.toContain('Conectar vía Tailcat');
         // las ramas de error y de túnel inactivo se conservan
-        expect(app).toContain("tcHint.textContent = 'Error: ' + data.tailcat_error;");
-        expect(app).toContain('Crea un túnel Tailcat embebido');
+        expect(app).toContain("t('network.error_prefix'");
+        expect(app).toContain("t('network.tailcat_create_hint')");
     });
 });
 

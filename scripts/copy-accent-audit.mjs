@@ -419,15 +419,29 @@ export function extractVisibleStrings(files) {
   for (const rel of files) {
     const abs = path.isAbsolute(rel) ? rel : path.join(REPO_ROOT, rel);
     if (!fs.existsSync(abs)) continue;
-    const content = fs.readFileSync(abs, 'utf8');
+    let content = fs.readFileSync(abs, 'utf8');
     const relPath = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
     filesScanned.push(relPath);
+    // i18n.js contains intentional EN dict + ERROR_MAP matching keys (including
+    // unaccented variants to match backend errors). Skip both (D-24.17-04).
+    if (relPath.endsWith('web/static/lib/i18n.js')) {
+      const enStart = content.indexOf('const EN = {');
+      const dictsStart = content.indexOf('export const DICTS', enStart);
+      if (enStart !== -1 && dictsStart !== -1) {
+        content = content.slice(0, enStart) + content.slice(dictsStart);
+      }
+      const errStart = content.indexOf('const ERROR_MAP = {');
+      const errEnd = content.indexOf('};', errStart);
+      if (errStart !== -1 && errEnd !== -1) {
+        content = content.slice(0, errStart) + content.slice(errEnd + 2);
+      }
+    }
     const isHtml = /\.html?$/i.test(abs);
     const extracted = isHtml ? extractHtmlStrings(content) : extractJsStrings(content);
-    for (const s of extracted) {
-      if (!/[\p{L}]/u.test(s.text)) continue;
-      const text = s.kind === 'js' ? maskString(s.text) : s.text;
-      const entry = { file: relPath, line: s.line, text, kind: s.kind };
+    for (const item of extracted) {
+      if (!/[\p{L}]/u.test(item.text)) continue;
+      const text = item.kind === 'js' ? maskString(item.text) : item.text;
+      const entry = { file: relPath, line: item.line, text, kind: item.kind };
       if (isCodeToken(entry)) continue;
       strings.push(entry);
     }

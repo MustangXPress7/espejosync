@@ -16,6 +16,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { t, translateError } from './lib/i18n.js';
 
 const root = process.cwd();
 // 24.14-03: createProject bodies moved to projects-dashboard.js; the slice
@@ -98,18 +99,18 @@ function makeCreateProject(handlers: Record<string, (path: string, opts?: unknow
 	// Real reconcileCreatedProject extracted from app.js, wired to the mocked
 	// showToast/api and the harness closeCreatedProject + wrapped match.
 	const realReconcileCreatedProject = new Function(
-		'showToast', 'apiRaw', 'closeCreatedProject', 'matchCreatedProject',
+		'showToast', 'apiRaw', 'closeCreatedProject', 'matchCreatedProject', 't',
 		`${extractFunction(destSource, 'reconcileCreatedProject')}; return reconcileCreatedProject;`,
-	)(showToast, api, closeCreatedProject, matchCreatedProject);
+	)(showToast, api, closeCreatedProject, matchCreatedProject, t);
 
 	// Real createProject extracted from app.js, wired to all deps.
 	const createProject = new Function(
 		'apiRaw', 'showToast', 'closeModal', 'markProjectStorageExists', 'loadDashboard',
-		'matchCreatedProject', 'closeCreatedProject', 'reconcileCreatedProject', 'document',
+		'matchCreatedProject', 'closeCreatedProject', 'reconcileCreatedProject', 'document', 't', 'translateError',
 		`${extractFunction(destSource, 'createProject')}; return createProject;`,
 	)(
 		api, showToast, closeModal, markProjectStorageExists, loadDashboard,
-		matchCreatedProject, closeCreatedProject, realReconcileCreatedProject, document,
+		matchCreatedProject, closeCreatedProject, realReconcileCreatedProject, document, t, translateError,
 	) as () => Promise<void>;
 
 	return {
@@ -150,7 +151,7 @@ describe('createProject reconciliation (GREEN)', () => {
 		expect(ctx.closed).toBe(true);
 		expect(ctx.cleared).toBe(true);
 		expect(ctx.dashboardCalls).toBe(1);
-		expect(ctx.toasts.some(t => t.msg === 'Error de conexión')).toBe(false);
+		expect(ctx.toasts.some(x => x.msg === t('projects.connection_error'))).toBe(false);
 	});
 
 	it('reconciles by id after abort: `Está tardando; verificando…` then GET /api/projects', async () => {
@@ -158,7 +159,7 @@ describe('createProject reconciliation (GREEN)', () => {
 			'/api/projects': async () => { throw new Error('aborted'); },
 		});
 		await ctx.createProject();
-		expect(ctx.toasts.some(t => t.msg === 'Está tardando; verificando…')).toBe(true);
+		expect(ctx.toasts.some(x => x.msg === t('projects.verifying_slow'))).toBe(true);
 		expect(ctx.calls.some(c => c.path === '/api/projects' && !c.method)).toBe(true);
 	});
 
@@ -173,7 +174,7 @@ describe('createProject reconciliation (GREEN)', () => {
 		});
 		await ctx.createProject();
 		expect(ctx.closed).toBe(true);
-		expect(ctx.toasts.some(t => t.msg === 'Proyecto creado; ha tardado más de lo esperado')).toBe(true);
+		expect(ctx.toasts.some(x => x.msg === t('projects.created_slow'))).toBe(true);
 		expect(ctx.dashboardCalls).toBe(1);
 		expect(getCalls).toBe(2);
 	});
@@ -189,7 +190,7 @@ describe('createProject reconciliation (GREEN)', () => {
 		});
 		await ctx.createProject();
 		expect(ctx.closed).toBe(true);
-		expect(ctx.toasts.some(t => t.msg === 'Proyecto creado; ha tardado más de lo esperado')).toBe(true);
+		expect(ctx.toasts.some(x => x.msg === t('projects.created_slow'))).toBe(true);
 	});
 
 	it('keeps modal open + `No se pudo confirmar; revisa si se creó` when no match', async () => {
@@ -201,8 +202,8 @@ describe('createProject reconciliation (GREEN)', () => {
 		});
 		await ctx.createProject();
 		expect(ctx.closed).toBe(false);
-		expect(ctx.toasts.some(t => t.msg === 'No se pudo confirmar; revisa si se creó')).toBe(true);
-		expect(ctx.toasts.some(t => t.msg === 'Error de conexión')).toBe(false);
+		expect(ctx.toasts.some(x => x.msg === t('projects.confirm_create_failed'))).toBe(true);
+		expect(ctx.toasts.some(x => x.msg === t('projects.connection_error'))).toBe(false);
 	});
 
 	it('`Error de conexión` only when server unreachable and unconfirmed', async () => {
@@ -210,7 +211,7 @@ describe('createProject reconciliation (GREEN)', () => {
 			'/api/projects': async () => { throw new TypeError('Failed to fetch'); },
 		});
 		await ctx.createProject();
-		expect(ctx.toasts.some(t => t.msg === 'Error de conexión')).toBe(true);
+		expect(ctx.toasts.some(x => x.msg === t('projects.connection_error'))).toBe(true);
 		expect(ctx.closed).toBe(false);
 	});
 
@@ -224,8 +225,8 @@ describe('createProject reconciliation (GREEN)', () => {
 			},
 		});
 		await ctx.createProject();
-		expect(ctx.toasts.some(t => t.msg === 'No se pudo confirmar; revisa si se creó')).toBe(true);
-		expect(ctx.toasts.some(t => t.msg === 'Error de conexión')).toBe(false);
+		expect(ctx.toasts.some(x => x.msg === t('projects.confirm_create_failed'))).toBe(true);
+		expect(ctx.toasts.some(x => x.msg === t('projects.connection_error'))).toBe(false);
 		expect(ctx.closed).toBe(false);
 	});
 
@@ -237,7 +238,7 @@ describe('createProject reconciliation (GREEN)', () => {
 			await ctx.createProject();
 			expect(ctx.closed).toBe(false);
 			expect(ctx.toasts.some(t => t.kind === 'error')).toBe(true);
-			expect(ctx.toasts.some(t => t.msg === 'Está tardando; verificando…')).toBe(false);
+			expect(ctx.toasts.some(x => x.msg === t('projects.verifying_slow'))).toBe(false);
 		});
 	});
 
