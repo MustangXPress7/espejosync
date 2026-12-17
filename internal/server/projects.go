@@ -725,44 +725,6 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 
 	peerLabel := firstNonEmpty(peerIP, peerServerURL, peerTailcatAddr)
 
-	// Entrega directa al colaborador conectado (mejor esfuerzo): si el peer
-	// tiene dirección de red, postea el share-incoming firmado directamente
-	// a su /api/network/share-incoming para que lo vea inmediatamente, sin
-	// necesidad del token de invitación manual. Si falla (peer dormido), la
-	// invitación sigue aparcada para cuando se despierte.
-	directDeliveredOK := false
-	if strings.TrimSpace(peerIP) != "" || peerPort > 0 ||
-		strings.TrimSpace(peerTailcatAddr) != "" || strings.TrimSpace(peerServerURL) != "" {
-		toDID := strings.TrimSpace(joinerDID)
-		shareBody, signErr := signShareIncoming(h.Database, crypto.SignedPayload{
-			ToDID:         toDID,
-			Token:         token,
-			ServerURL:     serverURL,
-			FromServerURL: serverURL,
-			ProjectID:     project.ID,
-			ProjectName:   project.Name,
-			FolderPath:    folderPath,
-			Access:        access,
-			ExpiresAt:     expiresAt.Format(time.RFC3339),
-			TcAddr:        tcAddr,
-			TcPort:        tcPort,
-			FromName:      shareFromName(h.Database),
-		})
-		if signErr == nil {
-			targets := peerPostTargets(h.Port, peerIP, peerPort, peerServerURL, peerTailcatAddr, 0)
-			if len(targets) > 0 {
-				if _, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err != nil {
-					slog.Warn("projects/members: direct peer delivery failed", "peer", peerLabel, "error", err)
-				} else {
-					directDeliveredOK = true
-					slog.Info("projects/members: direct peer delivery ok", "peer", peerLabel)
-				}
-			}
-		} else {
-			slog.Warn("projects/members: direct peer delivery sign failed", "peer", peerLabel, "error", signErr)
-		}
-	}
-
 	// 23.18-09: the delivery mechanism for project invitations issued from
 	// Conexiones is no longer the direct POST to the peer's share-incoming
 	// endpoint. The authority parks a signed project_invite in the custodio's
@@ -783,25 +745,14 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	if parkCardInviteInCustodian(h, project, joinerDID, token, folderPath, access, expiresAt,
 		shareData, peerIP, peerPort, peerServerURL, peerTailcatAddr, tcAddr, tcPort) {
 		slog.Info("projects/members: card invite parked in custodian", "project", project.Name, "recipient", joinerDID)
-		if directDeliveredOK {
-			base["message"] = "Invitación entregada al colaborador; aparecerá en sus Pendientes al despertar."
-			base["delivered"] = true
-			base["parked"] = true
-			base["directDelivered"] = true
-			base["token"] = token
-			base["server_url"] = serverURL
-			base["tc_addr"] = tcAddr
-			base["tc_port"] = tcPort
-		} else {
-			base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
-			base["delivered"] = true
-			base["parked"] = true
-			base["directDelivered"] = false
-			base["token"] = token
-			base["server_url"] = serverURL
-			base["tc_addr"] = tcAddr
-			base["tc_port"] = tcPort
-		}
+		base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
+		base["delivered"] = true
+		base["parked"] = true
+		base["directDelivered"] = false
+		base["token"] = token
+		base["server_url"] = serverURL
+		base["tc_addr"] = tcAddr
+		base["tc_port"] = tcPort
 		w.WriteHeader(http.StatusCreated)
 		json.NewEncoder(w).Encode(base)
 		return
