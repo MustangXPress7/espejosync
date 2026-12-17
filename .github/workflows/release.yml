@@ -3,10 +3,10 @@
 # macOS/Windows built on native runners. Docker image (headless) no prioritario.
 # Targets: windows/amd64, linux/amd64, linux/arm64, darwin/amd64, darwin/arm64
 # Assets: raw updater payloads (.exe on Windows, extensionless on macOS/Linux,
-# listed in manifest.json) plus .tar.gz packages for Linux and .dmg packages
-# (EspejoSync.app, ad-hoc signed) for macOS.
+# listed in manifest.json) plus .dmg packages (EspejoSync.app, ad-hoc signed)
+# for macOS and an AppImage for Linux amd64.
 # Raw payloads keep their names because the in-app updater replaces the running
-# executable with the manifest asset; the .dmg/.tar.gz files are the human downloads.
+# executable with the manifest asset; the package files are the human downloads.
 # Version comes from the pushed tag; workflow_dispatch uses the fallback below.
 
 name: Release
@@ -24,7 +24,7 @@ permissions:
 env:
   GO_VERSION: '1.27.4'
   # workflow_dispatch runs without a tag; manual runs use this fallback.
-  DEFAULT_VERSION_TAG: beta-0.2.0
+  DEFAULT_VERSION_TAG: beta-0.2.4
 
 jobs:
   meta:
@@ -302,38 +302,13 @@ jobs:
           fi
           echo "Smoke OK: DB created at ${db}; nothing written inside the bundle"
 
-      - name: Package .tar.gz
-        shell: bash
-        run: |
-          set -euo pipefail
-          pkg="espejosync-${{ needs.meta.outputs.version_tag }}-darwin-${{ matrix.goarch }}.tar.gz"
-          stage="${RUNNER_TEMP}/espejosync-pkg"
-          mkdir -p "${stage}"
-          cp "${ARTIFACT}" "${stage}/espejosync"
-          chmod +x "${stage}/espejosync"
-          cat > "${stage}/LEEME.txt" <<'TXT'
-          EspejoSync — macOS (darwin)
-
-          1. Extrae este archivo en una carpeta de tu usuario (por ejemplo ~/EspejoSync).
-          2. Si el sistema no lo marca como ejecutable: chmod +x espejosync
-          3. Arranca con: ./espejosync
-
-          Los datos (database/, storage/, logs/ y temp/) se crean junto al ejecutable.
-          Si Gatekeeper bloquea el binario: xattr -d com.apple.quarantine espejosync
-
-          Verifica la descarga con SHA256SUMS o con el campo sha256 de manifest.json.
-          TXT
-          tar -czf "${pkg}" -C "${stage}" espejosync LEEME.txt
-          echo "PACKAGE=${pkg}" >> "$GITHUB_ENV"
-
       - name: Compute SHA-256
         shell: bash
         run: |
           set -euo pipefail
           shasum -a 256 "${ARTIFACT}" > "${ARTIFACT}.sha256"
-          shasum -a 256 "${PACKAGE}" > "${PACKAGE}.sha256"
           shasum -a 256 "${DMG}" > "${DMG}.sha256"
-          cat "${ARTIFACT}.sha256" "${PACKAGE}.sha256" "${DMG}.sha256"
+          cat "${ARTIFACT}.sha256" "${DMG}.sha256"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -342,8 +317,6 @@ jobs:
           path: |
             ${{ env.ARTIFACT }}
             ${{ env.ARTIFACT }}.sha256
-            ${{ env.PACKAGE }}
-            ${{ env.PACKAGE }}.sha256
             ${{ env.DMG }}
             ${{ env.DMG }}.sha256
           if-no-files-found: error
@@ -429,27 +402,6 @@ jobs:
           fi
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
 
-      - name: Package .tar.gz
-        shell: bash
-        run: |
-          set -euo pipefail
-          pkg="espejosync-${{ needs.meta.outputs.version_tag }}-linux-${{ matrix.goarch }}.tar.gz"
-          stage="${RUNNER_TEMP}/espejosync-pkg"
-          mkdir -p "${stage}"
-          cp "${ARTIFACT}" "${stage}/espejosync"
-          chmod +x "${stage}/espejosync"
-          cat > "${stage}/LEEME.txt" <<'TXT'
-          EspejoSync — Linux (${{ matrix.goarch }})
-
-          1. Extrae este archivo en una carpeta de tu usuario (por ejemplo ~/EspejoSync).
-          2. Arranca con: ./espejosync
-          3. Requiere GTK3 y AppIndicator3 instalados en el sistema.
-
-          Los datos (database/, storage/, logs/ y temp/) se crean junto al ejecutable.
-          Verifica la descarga con SHA256SUMS o con el campo sha256 de manifest.json.
-          TXT
-          tar -czf "${pkg}" -C "${stage}" espejosync LEEME.txt
-          echo "PACKAGE=${pkg}" >> "$GITHUB_ENV"
 
       # Linux human channel (24.16-04, D-24.16-05): amd64 only in this phase.
       # The arm64 leg deliberately skips this step (honest guard over
@@ -522,8 +474,7 @@ jobs:
         run: |
           set -euo pipefail
           sha256sum "${ARTIFACT}" > "${ARTIFACT}.sha256"
-          sha256sum "${PACKAGE}" > "${PACKAGE}.sha256"
-          cat "${ARTIFACT}.sha256" "${PACKAGE}.sha256"
+          cat "${ARTIFACT}.sha256"
           if [ -n "${APPIMAGE_FILE:-}" ]; then
             sha256sum "${APPIMAGE_FILE}" > "${APPIMAGE_FILE}.sha256"
             cat "${APPIMAGE_FILE}.sha256"
@@ -536,8 +487,6 @@ jobs:
           path: |
             ${{ env.ARTIFACT }}
             ${{ env.ARTIFACT }}.sha256
-            ${{ env.PACKAGE }}
-            ${{ env.PACKAGE }}.sha256
           if-no-files-found: error
 
       # Separate upload step (own artifact name: upload-artifact v4 artifacts
@@ -623,11 +572,7 @@ jobs:
                   f"got {len(assets)}"
               )
 
-          # Packages are for humans: checksummed, but never in the manifest.
-          for path in sorted(glob.glob(prefix + "*.tar.gz")):
-              name = os.path.basename(path)
-              sums_lines.append(f"{digest(path)}  {name}")
-
+          # Human packages (.dmg/.AppImage): checksummed, never in the manifest.
           # .dmg packages are for humans too (24.16): checksummed in
           # SHA256SUMS, never in the manifest.
           for path in sorted(glob.glob(prefix + "*.dmg")):
@@ -744,30 +689,26 @@ jobs:
             --notes "$(cat <<'EOF'
           EspejoSync ${{ needs.meta.outputs.version }} (red de custodia para equipos audiovisuales).
 
-          ## Cambios respecto a beta-0.2.2
-          - **macOS tiene por fin descarga humana con doble clic:** `.dmg` con `EspejoSync.app` (amd64 y arm64) y cask de Homebrew como canal principal (`brew install --cask mustangxpress7/tap/espejosync`). El `.tar.gz` de macOS queda como formato avanzado/de servidor.
-          - **Linux amd64 estrena AppImage de doble clic** (`.desktop` e icono incluidos, con las notas honestas de FUSE/GTK/glibc de abajo). Linux arm64 sigue en `.tar.gz` por ahora.
-          - **Los datos viven fuera del paquete** en instalaciones empaquetadas: `~/Library/Application Support/EspejoSync` en macOS y `${XDG_DATA_HOME:-~/.local/share}/espejosync` en Linux. Tu `database/` ya no nace dentro de la `.app` firmada ni del punto de montaje del AppImage. Windows y el `.tar.gz` siguen junto al ejecutable, sin cambio.
-          - **El actualizador interno respeta los paquetes:** ante una `.app` o un AppImage se niega a tocar el binario y te guía a actualizar con el paquete completo (`brew upgrade --cask espejosync` / nuevo AppImage), con diálogo visible desde el tray en macOS y Linux.
-          - **El autostart de Linux apunta al fichero real** (tu `.AppImage`), no al montaje efímero que muere al cerrar; las unidades viejas que apuntaban a una ruta muerta ahora se reportan como deshabilitadas en vez de «activas» falsas.
-          - **Proyectos alojados con identidad global:** los enlaces hospedados, las credenciales y los sobres firmados se atan a la identidad global del proyecto (menos confusiones con homónimos al reconectar), y todo 401/403 deja el motivo en el log sin filtrar secretos.
-          - **Papelera y alertas más claras:** las snapshots de proyecto se ven en la Papelera con su nombre (y QR de invitación cuando aplica), las filas de parking caducadas aparecen en Alertas y se retiraron controles muertos o engañosos.
-          - **Revocaciones más estrictas:** revocar a un miembro remoto o cerrar su acceso queda cercado por su identidad y credenciales en el custodio; el token de miembro ya no se reenvía a quien no es el propietario.
+          ## Cambios respecto a beta-0.2.3
+          - **Interfaz en ingl?s/espa?ol (24.17):** selector de idioma en Ajustes > General, idioma persistido, gate y p?ginas principales localizadas, y errores de backend traducidos sin fugas en ingl?s.
+          - **Limpieza de red heredada (24.18):** se retira la superficie de t?neles/relevo/frp retirada de la beta (c?digo, pruebas y restos de empaquetado), dejando Tailcat/LAN como caminos soportados.
+          - **Correcciones de sync/contactos:** reconexi?n hosted reutiliza la fila remota sin etiqueta por GID, la matriz de decisi?n ya no atribuye acciones al nombre de transporte, y se elimina la entrega legacy `card-invite` por share-incoming.
 
           ## Descargas
           - **Windows (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe`, doble clic.
           - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.dmg`, arrastra `EspejoSync.app` a Aplicaciones y haz doble clic.
           - **macOS (Homebrew, canal principal):** `brew install --cask mustangxpress7/tap/espejosync`
-          - **Linux (amd64, canal humano):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y doble clic según el escritorio (en GNOME puede pedir «permitir ejecución» desde Propiedades la primera vez; es el comportamiento documentado, no un fallo).
-          - **Linux (arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-arm64.tar.gz`, extrae y ejecuta `./espejosync` (formato avanzado/de servidor; el `.AppImage` arm64 es un slice posterior).
+          - **Linux (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y ejec?talo (en GNOME puede pedir ?permitir ejecuci?n? desde Propiedades la primera vez).
 
-          Los binarios sin extensión (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
+          Los binarios sin extensi?n (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
 
           ## Notas
           - Beta privada: el repositorio permanece privado.
-          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho → Abrir la primera vez; es la limitación conocida, no un fallo. El `.tar.gz` de macOS queda como formato avanzado/de servidor.
-          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa guía en vez de tocar el binario empaquetado.
-          - Linux: tanto el `.AppImage` (v1) como el `.tar.gz` requieren GTK3/AppIndicator3 del sistema anfitrión; el empaquetado/bundling de GTK es un slice posterior y no se promete en esta release. Sin `/dev/fuse` o sin libfuse2, arranca el `.AppImage` con `--appimage-extract-and-run` o instala `libfuse2t64`. El `.AppImage` amd64 se construye en un runner Ubuntu reciente sin fijar una base antigua: requiere glibc ≥ 2.39 (Ubuntu 24.04+ o equivalente); en distribuciones anteriores puede no arrancar por versión de glibc — es la limitación declarada de esta release, no un fallo de instalación. El `.tar.gz` de Linux queda como formato avanzado/de servidor (en arm64, por ahora, es además el único canal publicado).
+          - Esta release no publica paquetes `.tar.gz` de macOS/Linux; usa el `.dmg`/cask en macOS y el AppImage en Linux amd64.
+          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho ? Abrir la primera vez; es la limitaci?n conocida, no un fallo.
+          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa gu?a en vez de tocar el binario empaquetado.
+          - Linux: el `.AppImage` (v1) requiere GTK3/AppIndicator3 del sistema anfitri?n; el empaquetado/bundling de GTK es un slice posterior y no se promete en esta release. Sin `/dev/fuse` o sin libfuse2, arranca el `.AppImage` con `--appimage-extract-and-run` o instala `libfuse2t64`. El `.AppImage` amd64 se construye en un runner Ubuntu reciente sin fijar una base antigua: requiere glibc >= 2.39 (Ubuntu 24.04+ o equivalente).
+          - Linux arm64 no publica AppImage en esta release; el binario raw queda como payload t?cnico del actualizador, no como canal de instalaci?n humana.
           - Android queda fuera de esta release (ver `24-ANDROID-GATE.md`).
           - Verifica las descargas con `SHA256SUMS` o con el campo `sha256` de `manifest.json`.
           EOF

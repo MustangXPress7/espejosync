@@ -1,4 +1,4 @@
-package server
+﻿package server
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 //
 //	go build -ldflags "-X espejosync/internal/server.Version=v2.1.0 -X espejosync/internal/server.Commit=abc123"
 var (
-	Version   = "beta 0.2.0"
+	Version   = "beta 0.2.4"
 	Commit    = "none"
 	BuildDate = "unknown"
 )
@@ -48,7 +48,7 @@ func (st subsystemState) Ready() bool {
 //   - Network: the handler must have settled on a mode. New() always ends on
 //     EnableLANInternal or a tunnel, so an empty Mode means the boot chain did
 //     not finish.
-//   - Gate: the HMAC secret must be loaded — without it no session cookie can
+//   - Gate: the HMAC secret must be loaded â€” without it no session cookie can
 //     be signed and every gated call would bounce to /gate.
 func (s *Server) checkSubsystems() subsystemState {
 	st := subsystemState{}
@@ -79,7 +79,7 @@ func (s *Server) checkSubsystems() subsystemState {
 }
 
 // handleHealth reports readiness across every subsystem the dashboard needs.
-// Intentionally unauthenticated: it exposes no user data — only booleans about
+// Intentionally unauthenticated: it exposes no user data â€” only booleans about
 // whether subsystems are up, plus the build version.
 //
 // 200 means ALL of them are ready; anything else is 503 with status=degraded
