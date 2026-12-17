@@ -201,13 +201,16 @@ func (db *Database) GetDecisionMatrix(projectID, userID int64, role string, glob
 				}
 			}
 			if resolvedName == "" {
-				resolvedName = strings.TrimSpace(displayName) // users table: COALESCE(display_name, username)
+				// users table: COALESCE(display_name, username). Transport-generated
+				// collab_* names are not human-friendly identities; never surface them.
+				candidate := strings.TrimSpace(displayName)
+				if candidate != "" && !strings.HasPrefix(candidate, "collab_") {
+					resolvedName = candidate
+				}
 			}
 			change.AuthorDisplayName = resolvedName
 			change.CollaboratorDisplayName = resolvedName
-			if change.CollaboratorDisplayName == "" {
-				change.CollaboratorDisplayName = change.AuthorDID
-			}
+			// Unknown author: leave empty so the frontend shows "Colaborador" (never raw DID).
 		}
 		// 22.8-04 (R9): el autor de la fila frente al solicitante. La subida del
 		// propio owner tambien cae en pending_changes (y el owner la decide en su
