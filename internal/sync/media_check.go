@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -228,4 +229,82 @@ func isWindowsAbs(v string) bool {
 	}
 	drive := v[0]
 	return ((drive >= 'a' && drive <= 'z') || (drive >= 'A' && drive <= 'Z')) && v[1] == ':' && (v[2] == '/' || v[2] == '\\')
+}
+
+// FindMissingMedia compares referenced media paths against files present under
+// projectRoot. It returns missing references (normalized, relative when possible).
+// It degrades gracefully: empty input returns an empty list.
+func FindMissingMedia(projectRoot string, referenced []string) ([]string, error) {
+	if len(referenced) == 0 {
+		return []string{}, nil
+	}
+	rootAbs, err := filepath.Abs(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	missing := make([]string, 0)
+	seen := map[string]bool{}
+	for _, ref := range referenced {
+		norm := normalizeReferencedPath(ref)
+		if norm == "" {
+			continue
+		}
+		exists, display := referencedExists(rootAbs, norm)
+		if exists {
+			continue
+		}
+		if display == "" {
+			display = norm
+		}
+		if seen[display] {
+			continue
+		}
+		seen[display] = true
+		missing = append(missing, display)
+	}
+	sort.Strings(missing)
+	return missing, nil
+}
+
+func referencedExists(projectRootAbs, ref string) (bool, string) {
+	// Absolute paths: check as-is.
+	if filepath.IsAbs(ref) || isWindowsAbs(ref) || strings.HasPrefix(ref, "//") {
+		candidate := filepath.FromSlash(ref)
+		if _, err := os.Stat(candidate); err == nil {
+			return true, filepath.ToSlash(ref)
+		}
+		// Also try mapping a foreign absolute path to basename under project root.
+		base := filepath.Base(candidate)
+		if base != "." && base != string(filepath.Separator) && base != "" {
+			local := filepath.Join(projectRootAbs, base)
+			if _, err := os.Stat(local); err == nil {
+				return true, filepath.ToSlash(base)
+			}
+		}
+		return false, filepath.ToSlash(ref)
+	}
+
+	cleanRel := filepath.Clean(filepath.FromSlash(ref))
+	candidate := filepath.Join(projectRootAbs, cleanRel)
+	if _, err := os.Stat(candidate); err == nil {
+		rel, relErr := filepath.Rel(projectRootAbs, candidate)
+		if relErr == nil {
+			return true, filepath.ToSlash(rel)
+		}
+		return true, filepath.ToSlash(ref)
+	}
+
+	// Fallback: ignore leading ../ segments (common in project exports).
+	trimmed := strings.TrimPrefix(filepath.ToSlash(cleanRel), "../")
+	for strings.HasPrefix(trimmed, "../") {
+		trimmed = strings.TrimPrefix(trimmed, "../")
+	}
+	if trimmed != "" && trimmed != filepath.ToSlash(cleanRel) {
+		alt := filepath.Join(projectRootAbs, filepath.FromSlash(trimmed))
+		if _, err := os.Stat(alt); err == nil {
+			return true, filepath.ToSlash(trimmed)
+		}
+	}
+
+	return false, filepath.ToSlash(filepath.Clean(filepath.FromSlash(ref)))
 }

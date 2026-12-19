@@ -116,3 +116,38 @@ func stringsJoin(v []string) string {
 	}
 	return s
 }
+func TestFindMissingMedia(t *testing.T) {
+	root := t.TempDir()
+	writeWorkspaceFile(t, root, "media/present.mp4", "ok")
+	writeWorkspaceFile(t, root, "audio/voice.wav", "ok")
+
+	missing, err := FindMissingMedia(root, []string{
+		"media/present.mp4",
+		"../audio/voice.wav",
+		"media/missing.mov",
+		"C:/other/place/missing2.mxf",
+	})
+	if err != nil {
+		t.Fatalf("FindMissingMedia: %v", err)
+	}
+	if len(missing) != 2 {
+		t.Fatalf("missing count=%d want 2 (%v)", len(missing), missing)
+	}
+	joined := stringsJoin(missing)
+	if !containsRef(missing, "media/missing.mov") {
+		t.Fatalf("expected missing media/missing.mov: %v", missing)
+	}
+	if !containsRef(missing, "C:/other/place/missing2.mxf") && !containsRef(missing, "missing2.mxf") {
+		t.Fatalf("expected missing2.mxf in %v (%s)", missing, joined)
+	}
+}
+
+func TestFindMissingMedia_GracefulEmpty(t *testing.T) {
+	missing, err := FindMissingMedia(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("FindMissingMedia nil: %v", err)
+	}
+	if len(missing) != 0 {
+		t.Fatalf("expected empty, got %v", missing)
+	}
+}
