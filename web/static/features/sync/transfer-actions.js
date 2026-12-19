@@ -29,24 +29,38 @@ export async function pushRemoteChanges(id) {
     try {
         const localPayload = await collectLocalChangesPayload(id);
         const missingMedia = getMissingMediaFromLocalChanges(localPayload);
+        const noteField = {
+            label: t('transfer.push_note_label'),
+            placeholder: t('transfer.push_note_placeholder'),
+        };
+        let note = '';
         if (missingMedia.length > 0) {
             const proceed = await ConfirmationModal.show(buildMissingMediaWarningMessage(missingMedia), {
                 title: 'Faltan clips en la carpeta',
                 confirmText: 'Enviar de todos modos',
                 cancelText: 'Cancelar (añadir clips primero)',
                 variant: 'warning',
+                noteField,
             });
-            if (!proceed) { renderTransferPanelState(transferStore.state); return; }
+            if (proceed === null) { renderTransferPanelState(transferStore.state); return; }
+            note = typeof proceed === 'string' ? proceed : '';
         } else {
-            const ok = await ConfirmationModal.show(t('transfer.push_confirm'));
-            if (!ok) { renderTransferPanelState(transferStore.state); return; }
+            const result = await ConfirmationModal.show(t('transfer.push_confirm'), { noteField });
+            if (result === null) { renderTransferPanelState(transferStore.state); return; }
+            note = typeof result === 'string' ? result : '';
         }
 
         showTransferToast(id, 'push');
         let transferResult = null;
         try {
             const changes = (localPayload && Array.isArray(localPayload.changes)) ? localPayload.changes : [];
-            const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, { method: 'POST', timeout: 0, signal: ctl.signal });
+            const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, {
+                method: 'POST',
+                timeout: 0,
+                signal: ctl.signal,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ note }),
+            });
 
             if (pushResp.ok) {
                 const data = await pushResp.json().catch(() => ({}));

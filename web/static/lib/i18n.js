@@ -284,6 +284,8 @@ const ES = {
 	"share.invite_qr_alt": "Código QR del enlace de invitación",
 	// projects / transfer / sync (24.17-03)
 	'transfer.push_confirm': '¿Enviar tus cambios locales al propietario para revisión?',
+	'transfer.push_note_label': 'Nota (opcional)',
+	'transfer.push_note_placeholder': 'ej. nuevo etalonaje, escena 3',
 	'transfer.push_parked': '{{count}} cambios: {{state}}',
 	'transfer.send_error': 'Error al enviar: {{message}}',
 	'transfer.update_error': 'Error al actualizar: {{message}}',
@@ -1617,6 +1619,8 @@ const EN = {
 	"connection.about_docs_hint": "Documentation and update links will be added together with the update engine (future phase).",
 	// projects / transfer / sync (24.17-03)
 	'transfer.push_confirm': 'Send your local changes to the owner for review?',
+	'transfer.push_note_label': 'Note (optional)',
+	'transfer.push_note_placeholder': 'e.g. new color grade, scene 3',
 	'transfer.push_parked': '{{count}} changes: {{state}}',
 	'transfer.send_error': 'Error sending: {{message}}',
 	'transfer.update_error': 'Error updating: {{message}}',

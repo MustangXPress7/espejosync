@@ -103,12 +103,14 @@ export const ConfirmationModal = {
     _resolve: null,
     _overlay: null,
     _triggerId: null,
+    _noteMode: false,
 
     show(message, options = {}) {
         return new Promise((resolve) => {
-            const { title = t('dialog.confirm_title'), confirmText = t('dialog.confirm_title'), cancelText = t('common.cancel'), variant = 'danger', requireInput, inputPlaceholder } = options;
+            const { title = t('dialog.confirm_title'), confirmText = t('dialog.confirm_title'), cancelText = t('common.cancel'), variant = 'danger', requireInput, inputPlaceholder, noteField } = options;
 
             this.hide();
+            this._noteMode = !!noteField;
 
             // Store trigger for focus return
             const active = document.activeElement;
@@ -135,10 +137,22 @@ export const ConfirmationModal = {
                     </div>
                 `;
             }
+            let noteHtml = '';
+            if (noteField) {
+                const noteLabel = typeof noteField === 'object' && noteField.label ? noteField.label : 'Nota (opcional)';
+                const notePlaceholder = typeof noteField === 'object' && noteField.placeholder ? noteField.placeholder : '';
+                noteHtml = `
+                    <div class="form-group" style="margin-top:var(--space-3);">
+                        <label for="confirm-note" style="display:block;margin-bottom:var(--space-1);color:var(--text-secondary);font-size:0.9em;">${escapeHtml(noteLabel)}</label>
+                        <textarea id="confirm-note" class="w-full" rows="2" placeholder="${escapeHtml(notePlaceholder)}" style="resize:vertical;"></textarea>
+                    </div>
+                `;
+            }
             titleEl.innerHTML = `
                 <h3 id="confirm-title">${escapeHtml(title)}</h3>
                 <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml(message)}</p>
                 ${inputHtml}
+                ${noteHtml}
                 <div class="modal-actions">
                     <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
                     <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? 'disabled' : ''}>${escapeHtml(confirmText)}</button>
@@ -164,14 +178,19 @@ export const ConfirmationModal = {
                 });
                 input.addEventListener('keydown', (e) => {
                     if (e.key === 'Enter' && !confirmBtn.disabled) confirmBtn.click();
-                    if (e.key === 'Escape') this.hide(false);
+                    if (e.key === 'Escape') this.hide(false, null);
                 });
             }
 
-            confirmBtn.addEventListener('click', () => this.hide(true));
-            cancelBtn.addEventListener('click', () => this.hide(false));
+            const readNote = () => {
+                if (!this._noteMode) return undefined;
+                const noteEl = this._overlay ? this._overlay.querySelector('#confirm-note') : null;
+                return noteEl ? String(noteEl.value || '').trim() : '';
+            };
+            confirmBtn.addEventListener('click', () => this.hide(true, readNote()));
+            cancelBtn.addEventListener('click', () => this.hide(false, null));
             this._overlay.addEventListener('click', (e) => {
-                if (e.target === this._overlay) this.hide(false);
+                if (e.target === this._overlay) this.hide(false, null);
             });
 
             document.body.appendChild(this._overlay);
@@ -182,7 +201,7 @@ export const ConfirmationModal = {
             this._overlay._confirmTimer = setTimeout(() => {
                 if (this._resolve) {
                     showToast(t('dialog.timeout_cancelled'), 'warning');
-                    this.hide(false);
+                    this.hide(false, null);
                 }
             }, 15000);
 
@@ -196,7 +215,7 @@ export const ConfirmationModal = {
         });
     },
 
-    hide(result) {
+    hide(result, noteValue) {
         if (this._overlay) {
             if (this._overlay._confirmTimer) {
                 clearTimeout(this._overlay._confirmTimer);
@@ -215,8 +234,14 @@ export const ConfirmationModal = {
             this._triggerId = null;
         }
         if (this._resolve) {
-            this._resolve(!!result);
+            if (this._noteMode) {
+                // note mode: null = cancelled, string = confirmed (nota opcional)
+                this._resolve(result ? String(noteValue ?? '') : null);
+            } else {
+                this._resolve(!!result);
+            }
             this._resolve = null;
         }
+        this._noteMode = false;
     }
 };
