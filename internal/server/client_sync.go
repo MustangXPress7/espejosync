@@ -983,17 +983,18 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	}
 
 	var out struct {
-		ProjectName         string                   `json:"project_name"`
-		Manifest            string                   `json:"manifest"`
-		Ops                 []sync.Op                `json:"ops"`
-		AutoSyncPaths       []string                 `json:"auto_sync_paths"`
-		ForcePushPaths      []string                 `json:"force_push_paths"`
-		ProjectFilePaths    []string                 `json:"project_file_paths"`
-		ExtensionRules      map[string]string        `json:"extension_rules"`
-		WriteUsername       string                   `json:"write_username"`
-		WritePassword       string                   `json:"write_password"`
-		DeferredInbox       []db.InboxEntry          `json:"deferred_inbox"`
-		CollaboratorChanges []map[string]interface{} `json:"collaborator_changes"`
+		ProjectName              string                   `json:"project_name"`
+		Manifest                 string                   `json:"manifest"`
+		Ops                      []sync.Op                `json:"ops"`
+		AutoSyncPaths            []string                 `json:"auto_sync_paths"`
+		ForcePushPaths           []string                 `json:"force_push_paths"`
+		ProjectFilePaths         []string                 `json:"project_file_paths"`
+		ExtensionRules           map[string]string        `json:"extension_rules"`
+		WriteUsername            string                   `json:"write_username"`
+		WritePassword            string                   `json:"write_password"`
+		DeferredInbox            []db.InboxEntry          `json:"deferred_inbox"`
+		CollaboratorChanges      []map[string]interface{} `json:"collaborator_changes"`
+		CollaboratorRestrictions []db.CollaboratorRule    `json:"collaborator_restrictions"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return 0, err
@@ -1004,6 +1005,11 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	if c.Database != nil {
 		if snapshot := resp.Header.Get("X-EspejoSync-Rules"); snapshot != "" {
 			_ = c.Database.SetSetting(rulesFingerprintKey(rp), snapshot)
+		}
+		// 24.19-08: cachear restricciones propias del colaborador para mostrarlas
+		// en el watcher/UI local (sin endpoint nuevo).
+		if b, err := json.Marshal(out.CollaboratorRestrictions); err == nil {
+			_ = c.Database.SetSetting(fmt.Sprintf("collaborator_restrictions:%d", rp.ID), string(b))
 		}
 	}
 

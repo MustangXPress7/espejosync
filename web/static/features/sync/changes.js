@@ -30,6 +30,7 @@ const matrix = signal(null);
 // 24.19-01-03: drafts del espacio de trabajo, leidos del endpoint existente
 // /api/remote-projects/{id}/local-changes. No es una cola nueva ni un estado.
 const unsentCount = signal(0);
+const unsentBlockedCount = signal(0);
 const isLoading = signal(false);
 const error = signal(null);
 const activeFilter = signal('all');
@@ -343,14 +344,18 @@ function stopIncomingWatch() {
 async function loadUnsentCount(remoteProjectId) {
 	if (currentRole !== 'collaborator' || !remoteProjectId) {
 		unsentCount.set(0);
+		unsentBlockedCount.set(0);
 		return;
 	}
 	try {
 		const data = await remoteProjectsApi.localChanges(remoteProjectId);
 		const n = Number(data?.count);
+		const b = Number(data?.blocked_count);
 		unsentCount.set(Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+		unsentBlockedCount.set(Number.isFinite(b) && b > 0 ? Math.floor(b) : 0);
 	} catch (e) {
 		unsentCount.set(0);
+		unsentBlockedCount.set(0);
 	}
 }
 
@@ -754,8 +759,9 @@ export function render() {
 	
 	// 24.19-01-03: contador informativo, sin boton. Describe drafts locales,
 	// nunca afirma que se han enviado (INV-04/INV-12).
+	// 24.19-08: si hay restricciones por colaborador, muestra cuántos están bloqueados.
 	const unsentCounterHtml = currentRole === 'collaborator'
-		? `<div class="${UI_PREFIX}unsent-counter" data-testid="unsent-changes-counter" role="status">${escapeHtml(formatUnsentChangesMessage(unsentCount()))}</div>`
+		? `<div class="${UI_PREFIX}unsent-counter" data-testid="unsent-changes-counter" role="status">${escapeHtml(formatUnsentChangesMessage(unsentCount(), unsentBlockedCount()))}</div>`
 		: '';
 
 	const tableRows = filteredChanges.map(change => createChangeRowHtml(change, isOwner)).join('');

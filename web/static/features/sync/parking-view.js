@@ -186,12 +186,22 @@ export const APPLYING_QUALIFIER = t('sync.qualifier_applying');
  * del nodo ni que la autoridad ha decidido (INV-04/INV-12).
  * Puro y determinista; el llamador escapa el resultado al pintar HTML.
  */
-export function formatUnsentChangesMessage(count) {
+export function formatUnsentChangesMessage(count, blockedCount = 0) {
 	const n = Number(count);
 	const safe = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-	if (safe === 0) return t('sync.unsent_changes_none');
-	if (safe === 1) return t('sync.unsent_changes_one');
-	return t('sync.unsent_changes_many', { count: safe });
+	const b = Number(blockedCount);
+	const safeBlocked = Number.isFinite(b) && b > 0 ? Math.min(Math.floor(b), safe) : 0;
+	let base;
+	if (safe === 0) base = t('sync.unsent_changes_none');
+	else if (safe === 1) base = t('sync.unsent_changes_one');
+	else base = t('sync.unsent_changes_many', { count: safe });
+	if (safeBlocked > 0 && safe > 0) {
+		const blockedMsg = safeBlocked === 1
+			? t('sync.unsent_changes_blocked_one')
+			: t('sync.unsent_changes_blocked_many', { count: safeBlocked });
+		return `${base} ${blockedMsg}`;
+	}
+	return base;
 }
 
 function canonicalState(entry) {

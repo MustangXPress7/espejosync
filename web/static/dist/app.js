@@ -2767,6 +2767,23 @@ var ES = {
   "projects.rules_resetting": "Restableciendo\u2026",
   "projects.rules_reset": "Restablecer reglas",
   "projects.extension_rules_title": "Reglas por extensi\xF3n (aplicaci\xF3n)",
+  "projects.collaborator_rules_title": "Restricciones por colaborador",
+  "projects.collaborator_rules_hint": "Define qu\xE9 puede sincronizar cada colaborador. Las reglas se eval\xFAan en el servidor antes de aceptar cambios.",
+  "projects.collaborator_rules_select": "Colaborador",
+  "projects.collaborator_rules_kind": "Tipo de restricci\xF3n",
+  "projects.collaborator_rules_value": "Valor",
+  "projects.collaborator_rules_add": "A\xF1adir restricci\xF3n",
+  "projects.collaborator_rules_none": "Sin restricciones para este colaborador.",
+  "projects.collaborator_rules_empty": "No hay colaboradores en este proyecto.",
+  "projects.collaborator_rule_deny_ext": "Extensi\xF3n prohibida",
+  "projects.collaborator_rule_max_size": "Tama\xF1o m\xE1ximo (MB)",
+  "projects.collaborator_rule_deny_folder": "Carpeta prohibida",
+  "projects.collaborator_rule_value_ext_placeholder": ".prproj",
+  "projects.collaborator_rule_value_size_placeholder": "1024",
+  "projects.collaborator_rule_value_folder_placeholder": "footage/raw",
+  "projects.collaborator_rule_saved_error": "No se pudo guardar la restricci\xF3n.",
+  "projects.collaborator_rule_delete_error": "No se pudo eliminar la restricci\xF3n.",
+  "projects.collaborator_rule_max_size_hint": "MB",
   "projects.extension_rules_hint": "Persistente y Proyecto se sincronizan solos; Excluir deja el archivo fuera de la revisi\xF3n.",
   "projects.no_extension_rules": "No hay extensiones con reglas todav\xEDa.",
   "projects.rules_reset_error": "No se pudieron restablecer las reglas. Int\xE9ntalo de nuevo.",
@@ -3283,6 +3300,8 @@ var ES = {
   "sync.unsent_changes_none": "No tienes cambios sin enviar",
   "sync.unsent_changes_one": "Tienes 1 cambio sin enviar",
   "sync.unsent_changes_many": "Tienes {{count}} cambios sin enviar",
+  "sync.unsent_changes_blocked_one": "(1 bloqueado por las restricciones de tu perfil)",
+  "sync.unsent_changes_blocked_many": "({{count}} bloqueados por las restricciones de tu perfil)",
   "sync.state_parked": "En la cola del custodio, pendiente de decisi\xF3n",
   "sync.state_approved": "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
   "sync.state_applied": "En el \xE1rbol can\xF3nico del custodio",
@@ -4105,6 +4124,23 @@ var EN = {
   "common.saving": "Saving\u2026",
   "projects.extension_rules_hint": "Persistent and Project sync automatically; Exclude keeps the file out of review.",
   "projects.extension_rules_title": "Extension rules (application)",
+  "projects.collaborator_rules_title": "Per-collaborator sync restrictions",
+  "projects.collaborator_rules_hint": "Define what each collaborator can sync. Rules are evaluated on the server before accepting changes.",
+  "projects.collaborator_rules_select": "Collaborator",
+  "projects.collaborator_rules_kind": "Restriction type",
+  "projects.collaborator_rules_value": "Value",
+  "projects.collaborator_rules_add": "Add restriction",
+  "projects.collaborator_rules_none": "No restrictions for this collaborator.",
+  "projects.collaborator_rules_empty": "No collaborators in this project.",
+  "projects.collaborator_rule_deny_ext": "Forbidden extension",
+  "projects.collaborator_rule_max_size": "Max size (MB)",
+  "projects.collaborator_rule_deny_folder": "Forbidden folder",
+  "projects.collaborator_rule_value_ext_placeholder": ".prproj",
+  "projects.collaborator_rule_value_size_placeholder": "1024",
+  "projects.collaborator_rule_value_folder_placeholder": "footage/raw",
+  "projects.collaborator_rule_saved_error": "Could not save the restriction.",
+  "projects.collaborator_rule_delete_error": "Could not delete the restriction.",
+  "projects.collaborator_rule_max_size_hint": "MB",
   "projects.no_extension_rules": "No extension rules yet.",
   "projects.rule_exclude": "Exclude",
   "projects.rule_global": "General",
@@ -4820,6 +4856,8 @@ var EN = {
   "sync.unsent_changes_none": "You have no unsent changes",
   "sync.unsent_changes_one": "You have 1 unsent change",
   "sync.unsent_changes_many": "You have {{count}} unsent changes",
+  "sync.unsent_changes_blocked_one": "(1 blocked by your profile restrictions)",
+  "sync.unsent_changes_blocked_many": "({{count}} blocked by your profile restrictions)",
   "sync.state_expired": "Removed by retention policy without decision",
   "sync.state_parked": "In custodian queue, pending decision",
   "sync.state_rejected": "Rejected by authority; workspace keeps the copy",
@@ -8448,12 +8486,20 @@ var CHANGE_STATE_LABELS = Object.freeze({
 });
 var DELIVERY_QUALIFIER = t("sync.qualifier_sent");
 var APPLYING_QUALIFIER = t("sync.qualifier_applying");
-function formatUnsentChangesMessage(count) {
+function formatUnsentChangesMessage(count, blockedCount = 0) {
   const n = Number(count);
   const safe = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-  if (safe === 0) return t("sync.unsent_changes_none");
-  if (safe === 1) return t("sync.unsent_changes_one");
-  return t("sync.unsent_changes_many", { count: safe });
+  const b = Number(blockedCount);
+  const safeBlocked = Number.isFinite(b) && b > 0 ? Math.min(Math.floor(b), safe) : 0;
+  let base;
+  if (safe === 0) base = t("sync.unsent_changes_none");
+  else if (safe === 1) base = t("sync.unsent_changes_one");
+  else base = t("sync.unsent_changes_many", { count: safe });
+  if (safeBlocked > 0 && safe > 0) {
+    const blockedMsg = safeBlocked === 1 ? t("sync.unsent_changes_blocked_one") : t("sync.unsent_changes_blocked_many", { count: safeBlocked });
+    return `${base} ${blockedMsg}`;
+  }
+  return base;
 }
 function canonicalState(entry) {
   if (!entry || typeof entry !== "object") return "";
@@ -9302,6 +9348,7 @@ function renderExtensionRuleChips(projectId, container) {
       void applyRuleAction(button.dataset.ext || "", button.dataset.rule || "", button.dataset.ruleAction || "", button.dataset.template || "");
     });
   });
+  void renderCollaboratorRestrictions(projectId, target);
 }
 var EXTENSION_TEMPLATES = {
   adobe: {
@@ -9363,16 +9410,122 @@ async function applyRuleAction(ext, rule, action, templateName = "") {
     repaintRules();
   }
 }
+var collabRules = [];
+var collabSelectedUserId = 0;
+var collabRulesError = "";
+function collabRulesKindLabel(kind) {
+  if (kind === "deny_ext") return t("projects.collaborator_rule_deny_ext");
+  if (kind === "max_size_bytes") return t("projects.collaborator_rule_max_size");
+  if (kind === "deny_folder") return t("projects.collaborator_rule_deny_folder");
+  return kind;
+}
+function formatCollabRuleValue(rule) {
+  if (rule.kind === "max_size_bytes") {
+    const n = Number(rule.value || 0);
+    if (Number.isFinite(n) && n > 0) return String(Math.round(n / (1024 * 1024))) + " " + t("projects.collaborator_rule_max_size_hint");
+  }
+  return String(rule.value || "");
+}
+async function loadCollaboratorRules(projectId) {
+  try {
+    const data = await api.get(`/projects/exclusions?project_id=${projectId}&view=collaborator_rules`);
+    collabRules = Array.isArray(data) ? data : [];
+  } catch (error) {
+    console.error("Failed to load collaborator rules:", error);
+    collabRules = [];
+  }
+}
+async function renderCollaboratorRestrictions(projectId, container) {
+  const target = container || rulesContainer;
+  if (!target) return;
+  let host = target.querySelector("[data-collab-rules]");
+  if (!host) {
+    host = document.createElement("div");
+    host.setAttribute("data-collab-rules", "1");
+    target.appendChild(host);
+  }
+  const memberList = (typeof getMembers === "function" ? getMembers()() || [] : []).filter((m) => m && !m.remote && Number(m.user_id) > 0);
+  if (!collabSelectedUserId && memberList.length > 0) {
+    collabSelectedUserId = Number(memberList[0].user_id);
+  }
+  if (collabSelectedUserId && !memberList.some((m) => Number(m.user_id) === collabSelectedUserId)) {
+    collabSelectedUserId = memberList.length > 0 ? Number(memberList[0].user_id) : 0;
+  }
+  const selectedRules = collabRules.filter((r) => Number(r.user_id) === Number(collabSelectedUserId));
+  const options = memberList.map((m) => {
+    const id = Number(m.user_id);
+    const name = m.display_name || m.username || "#" + id;
+    const sel2 = id === collabSelectedUserId ? " selected" : "";
+    return '<option value="' + id + '"' + sel2 + ">" + escapeChip(name) + "</option>";
+  }).join("");
+  const rulesHtml = selectedRules.length ? selectedRules.map(
+    (r) => '<div class="ext-rule-row" data-collab-rule-id="' + escapeChip(r.id) + '"><span class="ext-rule-ext">' + escapeChip(collabRulesKindLabel(r.kind)) + '</span><span class="ext-rule-count">' + escapeChip(formatCollabRuleValue(r)) + '</span><span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-collab-rule-delete="' + escapeChip(r.id) + '">' + escapeChip(t("projects.rule_remove")) + "</button></span></div>"
+  ).join("") : '<p class="ext-rule-empty">' + escapeChip(memberList.length ? t("projects.collaborator_rules_none") : t("projects.collaborator_rules_empty")) + "</p>";
+  const err = collabRulesError ? '<p class="ext-rule-error" role="alert">' + escapeChip(collabRulesError) + "</p>" : "";
+  host.innerHTML = '<div class="pd-sidebar-section ext-rules mt-4" style="margin-top:16px"><h4>' + escapeChip(t("projects.collaborator_rules_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.collaborator_rules_hint")) + "</p>" + err + '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_select")) + '</label><select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList.length ? "" : "disabled") + ">" + (options || '<option value="0">' + escapeChip(t("projects.collaborator_rules_empty")) + "</option>") + '</select></div><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_kind")) + '</label><select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2"><option value="deny_ext">' + escapeChip(t("projects.collaborator_rule_deny_ext")) + '</option><option value="max_size_bytes">' + escapeChip(t("projects.collaborator_rule_max_size")) + '</option><option value="deny_folder">' + escapeChip(t("projects.collaborator_rule_deny_folder")) + '</option></select><input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t("projects.collaborator_rule_value_ext_placeholder")) + '" style="min-width:140px" /><button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId ? "" : "disabled") + ">" + escapeChip(t("projects.collaborator_rules_add")) + '</button></div><div class="ext-rule-list" style="margin-top:8px">' + rulesHtml + "</div></div>";
+  const sel = host.querySelector("#collab-rules-user");
+  if (sel) sel.addEventListener("change", () => {
+    collabSelectedUserId = Number(sel.value || 0);
+    void renderCollaboratorRestrictions(projectId, target);
+  });
+  const kindSel = host.querySelector("#collab-rules-kind");
+  const valInp = host.querySelector("#collab-rules-value");
+  if (kindSel && valInp) kindSel.addEventListener("change", () => {
+    const k = kindSel.value;
+    valInp.placeholder = k === "deny_ext" ? t("projects.collaborator_rule_value_ext_placeholder") : k === "max_size_bytes" ? t("projects.collaborator_rule_value_size_placeholder") : t("projects.collaborator_rule_value_folder_placeholder");
+  });
+  const addBtn = host.querySelector("#collab-rules-add");
+  if (addBtn) addBtn.addEventListener("click", async () => {
+    collabRulesError = "";
+    const kind = kindSel ? kindSel.value : "deny_ext";
+    let value = valInp ? String(valInp.value || "").trim() : "";
+    if (kind === "max_size_bytes") {
+      const mb = Number(value);
+      if (!Number.isFinite(mb) || mb <= 0) {
+        collabRulesError = t("projects.collaborator_rule_saved_error");
+        await renderCollaboratorRestrictions(projectId, target);
+        return;
+      }
+      value = String(Math.round(mb * 1024 * 1024));
+    }
+    try {
+      await api.post("/projects/exclusions", { project_id: projectId, collaborator_user_id: collabSelectedUserId, collab_kind: kind, collab_value: value });
+      if (valInp) valInp.value = "";
+      await loadCollaboratorRules(projectId);
+    } catch (e) {
+      console.error("Failed to save collaborator rule:", e);
+      collabRulesError = t("projects.collaborator_rule_saved_error");
+    }
+    await renderCollaboratorRestrictions(projectId, target);
+  });
+  host.querySelectorAll("[data-collab-rule-delete]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      collabRulesError = "";
+      const ruleId = Number(btn.getAttribute("data-collab-rule-delete") || 0);
+      try {
+        await api.delete(`/projects/exclusions?project_id=${projectId}&collaborator_rule_id=${ruleId}`);
+        await loadCollaboratorRules(projectId);
+      } catch (e) {
+        console.error("Failed to delete collaborator rule:", e);
+        collabRulesError = t("projects.collaborator_rule_delete_error");
+      }
+      await renderCollaboratorRestrictions(projectId, target);
+    });
+  });
+}
 async function initProjectDetailRules(projectId, container) {
   rulesProjectId = projectId;
   rulesContainer = container;
   pendingRules.clear();
   pendingReset = false;
   rulesError = "";
+  collabRulesError = "";
   await loadPersistent(projectId);
   await loadExtensionRules(projectId);
   await loadExtensionScan(projectId);
+  await loadCollaboratorRules(projectId);
   renderExtensionRuleChips(projectId, container);
+  await renderCollaboratorRestrictions(projectId, container);
 }
 if (typeof window !== "undefined") {
   window.initProjectDetailRules = initProjectDetailRules;

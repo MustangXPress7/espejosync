@@ -1439,14 +1439,27 @@ func (s *Server) handleRemoteProjectLocalChanges(w http.ResponseWriter, r *http.
 		return
 	}
 	ops := sync.ComputeDelta(localManifest, base)
+	// 24.19-08: evaluar restricciones de sincronización por colaborador cacheadas
+	// (recibidas del custodio en el pull) para avisar qué cambios están bloqueados.
+	var collabRules []db.CollaboratorRule
+	if raw, gerr := s.database.GetSetting(fmt.Sprintf("collaborator_restrictions:%d", id)); gerr == nil && strings.TrimSpace(raw) != "" {
+		_ = json.Unmarshal([]byte(raw), &collabRules)
+	}
 	changes := make([]map[string]interface{}, len(ops))
 	changedPaths := make([]string, 0, len(ops))
+	blockedCount := 0
 	for i, op := range ops {
+		blockedReason := collaboratorRuleViolation(collabRules, op, localManifest)
+		if blockedReason != "" {
+			blockedCount++
+		}
 		changes[i] = map[string]interface{}{
-			"type":        op.Type,
-			"path":        op.Path,
-			"target_path": op.TargetPath,
-			"size":        op.Size,
+			"type":           op.Type,
+			"path":           op.Path,
+			"target_path":    op.TargetPath,
+			"size":           op.Size,
+			"blocked":        blockedReason != "",
+			"blocked_reason": blockedReason,
 		}
 		changedPaths = append(changedPaths, op.Path)
 	}
@@ -1460,6 +1473,7 @@ func (s *Server) handleRemoteProjectLocalChanges(w http.ResponseWriter, r *http.
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"changes":       changes,
 		"count":         len(changes),
+		"blocked_count": blockedCount,
 		"missing_media": missingMedia,
 	})
 }
