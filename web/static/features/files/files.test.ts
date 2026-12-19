@@ -1,10 +1,10 @@
-/**
+﻿/**
  * 24.14-02 (D-24.14-06): source-reading gate for the migrated files domain.
  *
  * The explorer bodies/templates moved from app.js to features/files/ with no
  * residual wrapper: this gate pins (a) the bodies live in the destination
  * module with the same endpoints/payloads/toasts, (b) templates carry no
- * inline on*= handlers — context travels in data-* read from the dataset,
+ * inline on*= handlers â€” context travels in data-* read from the dataset,
  * (c) act_102/103/104 left the central registry and resolve in
  * files-actions, (d) no module imports app.js and the window.* files slice
  * is gone, and (e) manual transfers cross the espejo:manual-transfer bridge
@@ -109,5 +109,45 @@ describe('files domain gate (24.14-02)', () => {
 		expect(appTabs).toContain('data-action="files-toggle-select-all" data-tab-id="${tabId}"');
 		expect(projectsActions).toContain("closest('[data-bulk-search]')");
 		expect(filesActions).toContain("closest('tr[data-file-dir]')");
+	});
+});
+
+describe('files preview (24.19-06)', () => {
+	it('fila de archivo expone acciÃ³n Abrir y el nombre abre la vista previa', () => {
+		expect(files).toContain('data-action="files-open"');
+		expect(files).toContain("t('files.open')");
+		expect(files).toContain('file-open-trigger');
+		expect(filesActions).toContain("['files-open'");
+		expect(filesActions).toContain('filesOpen(');
+	});
+
+	it('la vista previa reutiliza el modal y soporta imagen/texto/PDF y vÃ­deo sin reproducciÃ³n', () => {
+		expect(files).toContain("import { openModal } from '../../ui/modal.js'");
+		expect(files).toContain('export async function filesOpen(');
+		expect(files).toContain("action=download&project_id=");
+		expect(files).toContain("className = 'change-preview-text'");
+		expect(files).toContain("className = kind === 'pdf' ? 'change-preview-pdf' : 'change-preview-image'");
+		expect(files).toContain("t('files.preview_video_note')");
+		expect(files).toContain("t('files.download')");
+		// sin reproductor de vÃ­deo embebido
+		expect(files).not.toContain('<video');
+		expect(files).not.toContain('createElement(\'video\')');
+	});
+
+	it('fila de archivo de imagen/vídeo muestra miniatura o placeholder', () => {
+		expect(files).toContain('class="file-thumb"');
+		expect(files).toContain('/api/files?action=thumbnail');
+		expect(files).toContain('filesCanThumbnail(');
+		expect(files).toContain('filesBindThumbFallbacks(');
+		// fallback a icono genérico si la miniatura falla
+		expect(files).toContain('img.replaceWith(fallback)');
+	});
+
+	it('vista previa de vídeo muestra metadatos y botón de descarga', () => {
+		expect(files).toContain("kind === 'video'");
+		expect(files).toContain("t('files.preview_meta_name')");
+		expect(files).toContain("t('files.preview_meta_size')");
+		expect(files).toContain("t('files.preview_meta_type')");
+		expect(files).toContain("label: t('files.download')");
 	});
 });

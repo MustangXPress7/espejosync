@@ -5152,3 +5152,16 @@ body[data-server-mode="pending"] .dash-columns {
     font-weight: 600;
 }
 .lang-toggle-sep { opacity: 0.6; }
+
+/* 24.19-06: vista previa de archivos en pestaña de proyecto */
+.file-open-trigger { background: none; border: none; padding: 0; margin: 0; color: var(--text-primary); cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.file-thumb { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); flex: 0 0 auto; }
+.file-open-trigger:hover { color: var(--primary); text-decoration: underline; }
+.file-preview-meta { padding: 16px 0; }
+.file-preview-meta-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0 0; }
+.file-preview-meta-list dt { color: var(--text-secondary); font-size: 0.9em; }
+.file-preview-meta-list dd { margin: 0; word-break: break-word; }
+.file-preview-video-icon { font-size: 48px; line-height: 1; }
+.change-preview-text { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--surface); padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
+.change-preview-image { max-width: 100%; max-height: 60vh; display: block; margin: 0 auto; border-radius: 8px; }
+.change-preview-pdf { width: 100%; height: 60vh; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }

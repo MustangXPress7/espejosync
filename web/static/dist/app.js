@@ -2923,6 +2923,14 @@ var ES = {
   // files (24.17-05)
   "files.empty_folder": "Carpeta vac\xEDa",
   "files.download": "Bajar",
+  "files.open": "Abrir",
+  "files.preview_title": "Vista previa",
+  "files.preview_error": "No se pudo abrir la vista previa",
+  "files.preview_unavailable": "Este tipo de archivo no se puede previsualizar aqu\xED.",
+  "files.preview_meta_name": "Nombre",
+  "files.preview_meta_size": "Tama\xF1o",
+  "files.preview_meta_type": "Tipo",
+  "files.preview_video_note": "La reproducci\xF3n de v\xEDdeo no est\xE1 disponible dentro de la aplicaci\xF3n.",
   "files.delete_short": "X",
   "files.load_error": "Error al cargar: {{message}}",
   "files.root": "Ra\xEDz",
@@ -4259,6 +4267,14 @@ var EN = {
   // files (24.17-05)
   "files.empty_folder": "Empty folder",
   "files.download": "Download",
+  "files.open": "Open",
+  "files.preview_title": "Preview",
+  "files.preview_error": "Could not open preview",
+  "files.preview_unavailable": "This file type cannot be previewed here.",
+  "files.preview_meta_name": "Name",
+  "files.preview_meta_size": "Size",
+  "files.preview_meta_type": "Type",
+  "files.preview_video_note": "Video playback is not available inside the app.",
   "files.delete_short": "X",
   "files.load_error": "Error loading: {{message}}",
   "files.root": "Root",
@@ -14508,13 +14524,17 @@ function filesLoadDir() {
       const dblclick = f.is_dir ? ' data-file-dir="1"' : "";
       const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: "2-digit", month: "short", year: "numeric" });
       const isSelected = selectedFiles.has(f.path);
-      return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
-                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
-                    <td>${(() => {
+      const typeLabel = (() => {
         const kind = f.persistent_kind === "project_file" ? t("projects.rule_project") : f.persistent_kind ? t("projects.rule_persistent") : "";
         return kind ? `${getFileType(f)} \xB7 ${kind}` : getFileType(f);
-      })()}</td>
+      })();
+      const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : f.size || 0}" data-type-label="${escapeHtml(typeLabel)}"`;
+      const canThumb = !f.is_dir && filesCanThumbnail(f.name);
+      const thumbHtml = canThumb ? `<img class="file-thumb" loading="lazy" alt="" src="/api/files?action=thumbnail&project_id=${encodeURIComponent(String(currentProject.id))}&path=${encodeURIComponent(f.path)}">` : `<span class="file-icon">${icon}</span>`;
+      return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
+                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
+                    <td>${f.is_dir ? `<span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span>` : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t("files.open"))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
+                    <td>${typeLabel}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
                          media type \u2014 the kind reads as a suffix ("V\xEDdeo \xB7
                          Persistente") instead of eating it; unmarked files
@@ -14523,11 +14543,13 @@ function filesLoadDir() {
                     <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
                     <td>
+                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" ${openAttrs}>${escapeHtml(t("files.open"))}</button>` : ""}
                         ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t("files.download"))}</button>` : ""}
                         <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t("files.delete_short"))}</button>
                     </td>
                 </tr>`;
     }).join("");
+    filesBindThumbFallbacks(tbody);
     filesUpdateBulkBar();
   }).catch((e) => {
     console.error("filesLoadDir error:", e);
@@ -15105,6 +15127,141 @@ function filesDownload(path, name) {
     a.download = name;
     a.click();
     URL.revokeObjectURL(url);
+  });
+}
+var FILE_PREVIEW_TEXT_EXTS = /* @__PURE__ */ new Set(["txt", "md", "log", "csv", "json", "xml", "yaml", "yml", "toml", "ini", "conf", "html", "htm", "css", "js", "ts", "go", "py", "sh", "sql", "svg"]);
+var FILE_PREVIEW_IMAGE_EXTS = /* @__PURE__ */ new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif"]);
+var FILE_PREVIEW_PDF_EXTS = /* @__PURE__ */ new Set(["pdf"]);
+var FILE_PREVIEW_VIDEO_EXTS = /* @__PURE__ */ new Set(["mp4", "mov", "avi", "mkv", "webm", "flv", "wmv"]);
+var FILE_THUMB_EXTS = /* @__PURE__ */ new Set(["jpg", "jpeg", "png", "gif", "webp", "bmp", "mp4", "mov", "avi", "mkv", "webm", "flv", "wmv"]);
+function filesCanThumbnail(name) {
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  return FILE_THUMB_EXTS.has(ext);
+}
+function filesBindThumbFallbacks(container) {
+  if (!container) return;
+  container.querySelectorAll("img.file-thumb").forEach((img) => {
+    img.addEventListener("error", () => {
+      const fallback = document.createElement("span");
+      fallback.className = "file-icon";
+      const row = img.closest("tr");
+      const path = row ? row.dataset.filePath || "" : "";
+      const name = path.split("/").pop() || "";
+      fallback.textContent = getFileIcon(name);
+      img.replaceWith(fallback);
+    }, { once: true });
+  });
+}
+function filesPreviewKind(name) {
+  const ext = (name.split(".").pop() || "").toLowerCase();
+  if (FILE_PREVIEW_IMAGE_EXTS.has(ext)) return "image";
+  if (FILE_PREVIEW_PDF_EXTS.has(ext)) return "pdf";
+  if (FILE_PREVIEW_TEXT_EXTS.has(ext)) return "text";
+  if (FILE_PREVIEW_VIDEO_EXTS.has(ext)) return "video";
+  return "other";
+}
+async function filesOpen(path, name, size = 0, typeLabel = "") {
+  if (!currentProject) return;
+  const kind = filesPreviewKind(name);
+  const safeName = name || path.split("/").pop() || path;
+  const sizeLabel = Number(size) > 0 ? formatBytes(Number(size)) : "-";
+  if (kind === "video") {
+    const body2 = document.createElement("div");
+    body2.className = "change-preview-body file-preview-body";
+    const meta = document.createElement("div");
+    meta.className = "file-preview-meta";
+    meta.innerHTML = `
+            <div class="file-preview-video-icon" aria-hidden="true">\u{1F3AC}</div>
+            <dl class="file-preview-meta-list">
+                <dt>${escapeHtml(t("files.preview_meta_name"))}</dt><dd>${escapeHtml(safeName)}</dd>
+                <dt>${escapeHtml(t("files.preview_meta_size"))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
+                <dt>${escapeHtml(t("files.preview_meta_type"))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
+            </dl>
+            <p class="text-secondary" style="margin-top:8px;">${escapeHtml(t("files.preview_video_note"))}</p>
+        `;
+    body2.appendChild(meta);
+    openModal({
+      title: `${t("files.preview_title")}: ${safeName}`,
+      content: body2,
+      size: "lg",
+      actions: [{
+        label: t("files.download"),
+        variant: "primary",
+        onClick: () => {
+          filesDownload(path, safeName);
+        }
+      }]
+    });
+    return;
+  }
+  if (kind === "other") {
+    const body2 = document.createElement("div");
+    body2.className = "change-preview-body file-preview-body";
+    body2.innerHTML = `
+            <div class="file-preview-meta">
+                <div class="file-preview-video-icon" aria-hidden="true">${getFileIcon(safeName)}</div>
+                <dl class="file-preview-meta-list">
+                    <dt>${escapeHtml(t("files.preview_meta_name"))}</dt><dd>${escapeHtml(safeName)}</dd>
+                    <dt>${escapeHtml(t("files.preview_meta_size"))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
+                    <dt>${escapeHtml(t("files.preview_meta_type"))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
+                </dl>
+                <p class="text-secondary" style="margin-top:8px;">${escapeHtml(t("files.preview_unavailable"))}</p>
+            </div>`;
+    openModal({
+      title: `${t("files.preview_title")}: ${safeName}`,
+      content: body2,
+      actions: [{
+        label: t("files.download"),
+        variant: "primary",
+        onClick: () => {
+          filesDownload(path, safeName);
+        }
+      }]
+    });
+    return;
+  }
+  let response;
+  try {
+    response = await fetch(`/api/files?action=download&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { credentials: "same-origin" });
+  } catch (err) {
+    showToast(err?.message ? translateError(err.message) : t("files.preview_error"), "error");
+    return;
+  }
+  if (!response.ok) {
+    showToast(t("files.preview_error"), "error");
+    return;
+  }
+  let blob;
+  try {
+    blob = await response.blob();
+  } catch {
+    showToast(t("files.preview_error"), "error");
+    return;
+  }
+  const body = document.createElement("div");
+  body.className = "change-preview-body file-preview-body";
+  let objectUrl = "";
+  if (kind === "text") {
+    const pre = document.createElement("pre");
+    pre.className = "change-preview-text";
+    pre.textContent = typeof blob?.text === "function" ? await blob.text() : "";
+    body.appendChild(pre);
+  } else {
+    if (typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
+      objectUrl = URL.createObjectURL(blob);
+    }
+    const element = document.createElement(kind === "pdf" ? "iframe" : "img");
+    element.className = kind === "pdf" ? "change-preview-pdf" : "change-preview-image";
+    element.setAttribute("src", objectUrl);
+    if (kind === "pdf") element.setAttribute("title", safeName);
+    else element.setAttribute("alt", safeName);
+    body.appendChild(element);
+  }
+  openModal({
+    title: `${t("files.preview_title")}: ${safeName}`,
+    content: body,
+    size: "lg",
+    onClose: objectUrl && typeof URL.revokeObjectURL === "function" ? () => URL.revokeObjectURL(objectUrl) : void 0
   });
 }
 
@@ -20713,6 +20870,10 @@ function initFilesActions() {
     ["files-nav", (ev) => {
       const el = actionEl4(ev);
       if (el) filesNavigateTo(el.dataset.path || "/");
+    }],
+    ["files-open", (ev) => {
+      const el = actionEl4(ev);
+      if (el) filesOpen(el.dataset.path || "", el.dataset.name || "", el.dataset.size || "0", el.dataset.typeLabel || "");
     }],
     ["files-download", (ev) => {
       const el = actionEl4(ev);

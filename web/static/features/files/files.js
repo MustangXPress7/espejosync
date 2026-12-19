@@ -15,6 +15,7 @@ import { t, getLocale, translateError } from '../../lib/i18n.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus } from '../../ui/modal-dropdown.js';
+import { openModal } from '../../ui/modal.js';
 import { renderEmptyState, renderSkeletonTable, formatBytes } from '../../ui/render-helpers.js';
 import { ConfirmationModal, PromptModal } from '../../ui/dialogs.js';
 import { activeTabId, tabStates } from '../ui/app-tabs.js';
@@ -68,10 +69,18 @@ export function filesLoadDir() {
                 const dblclick = f.is_dir ? ' data-file-dir="1"' : '';
                 const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
                 const isSelected = selectedFiles.has(f.path);
+                const typeLabel = (() => { const kind = f.persistent_kind === 'project_file' ? t('projects.rule_project') : f.persistent_kind ? t('projects.rule_persistent') : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })();
+                const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : (f.size || 0)}" data-type-label="${escapeHtml(typeLabel)}"`;
+                const canThumb = !f.is_dir && filesCanThumbnail(f.name);
+                const thumbHtml = canThumb
+                    ? `<img class="file-thumb" loading="lazy" alt="" src="/api/files?action=thumbnail&project_id=${encodeURIComponent(String(currentProject.id))}&path=${encodeURIComponent(f.path)}">`
+                    : `<span class="file-icon">${icon}</span>`;
                 return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
                     <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
-                    <td><span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span></td>
-                    <td>${(() => { const kind = f.persistent_kind === 'project_file' ? t('projects.rule_project') : f.persistent_kind ? t('projects.rule_persistent') : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })()}</td>
+                    <td>${f.is_dir
+                        ? `<span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span>`
+                        : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t('files.open'))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
+                    <td>${typeLabel}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
                          media type — the kind reads as a suffix ("Vídeo ·
                          Persistente") instead of eating it; unmarked files
@@ -80,11 +89,13 @@ export function filesLoadDir() {
                     <td>${f.is_dir ? '-' : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
                     <td>
+                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" ${openAttrs}>${escapeHtml(t('files.open'))}</button>` : ''}
                         ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t('files.download'))}</button>` : ''}
                         <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t('files.delete_short'))}</button>
                     </td>
                 </tr>`;
             }).join('');
+            filesBindThumbFallbacks(tbody);
             filesUpdateBulkBar();
         })
         .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: t('files.load_error', { message: (e.message || e) }), action: { variant: 'outline', dataAction: 'files-retry', text: t('common.retry') }, colspan: 6 }); });
@@ -681,5 +692,152 @@ export function filesDownload(path, name) {
         const a = document.createElement('a');
         a.href = url; a.download = name; a.click();
         URL.revokeObjectURL(url);
+    });
+}
+
+const FILE_PREVIEW_TEXT_EXTS = new Set(['txt', 'md', 'log', 'csv', 'json', 'xml', 'yaml', 'yml', 'toml', 'ini', 'conf', 'html', 'htm', 'css', 'js', 'ts', 'go', 'py', 'sh', 'sql', 'svg']);
+const FILE_PREVIEW_IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'ico', 'avif']);
+const FILE_PREVIEW_PDF_EXTS = new Set(['pdf']);
+const FILE_PREVIEW_VIDEO_EXTS = new Set(['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'wmv']);
+const FILE_THUMB_EXTS = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'wmv']);
+
+export function filesCanThumbnail(name) {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    return FILE_THUMB_EXTS.has(ext);
+}
+
+export function filesBindThumbFallbacks(container) {
+    if (!container) return;
+    container.querySelectorAll('img.file-thumb').forEach((img) => {
+        img.addEventListener('error', () => {
+            const fallback = document.createElement('span');
+            fallback.className = 'file-icon';
+            const row = img.closest('tr');
+            const path = row ? (row.dataset.filePath || '') : '';
+            const name = path.split('/').pop() || '';
+            fallback.textContent = getFileIcon(name);
+            img.replaceWith(fallback);
+        }, { once: true });
+    });
+}
+
+function filesPreviewKind(name) {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    if (FILE_PREVIEW_IMAGE_EXTS.has(ext)) return 'image';
+    if (FILE_PREVIEW_PDF_EXTS.has(ext)) return 'pdf';
+    if (FILE_PREVIEW_TEXT_EXTS.has(ext)) return 'text';
+    if (FILE_PREVIEW_VIDEO_EXTS.has(ext)) return 'video';
+    return 'other';
+}
+
+export async function filesOpen(path, name, size = 0, typeLabel = '') {
+    if (!currentProject) return;
+    const kind = filesPreviewKind(name);
+    const safeName = name || path.split('/').pop() || path;
+    const sizeLabel = Number(size) > 0 ? formatBytes(Number(size)) : '-';
+
+    if (kind === 'video') {
+        const body = document.createElement('div');
+        body.className = 'change-preview-body file-preview-body';
+
+        const meta = document.createElement('div');
+        meta.className = 'file-preview-meta';
+        meta.innerHTML = `
+            <div class="file-preview-video-icon" aria-hidden="true">🎬</div>
+            <dl class="file-preview-meta-list">
+                <dt>${escapeHtml(t('files.preview_meta_name'))}</dt><dd>${escapeHtml(safeName)}</dd>
+                <dt>${escapeHtml(t('files.preview_meta_size'))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
+                <dt>${escapeHtml(t('files.preview_meta_type'))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
+            </dl>
+            <p class="text-secondary" style="margin-top:8px;">${escapeHtml(t('files.preview_video_note'))}</p>
+        `;
+        body.appendChild(meta);
+
+        openModal({
+            title: `${t('files.preview_title')}: ${safeName}`,
+            content: body,
+            size: 'lg',
+            actions: [{
+                label: t('files.download'),
+                variant: 'primary',
+                onClick: () => { filesDownload(path, safeName); },
+            }],
+        });
+        return;
+    }
+
+    if (kind === 'other') {
+        const body = document.createElement('div');
+        body.className = 'change-preview-body file-preview-body';
+        body.innerHTML = `
+            <div class="file-preview-meta">
+                <div class="file-preview-video-icon" aria-hidden="true">${getFileIcon(safeName)}</div>
+                <dl class="file-preview-meta-list">
+                    <dt>${escapeHtml(t('files.preview_meta_name'))}</dt><dd>${escapeHtml(safeName)}</dd>
+                    <dt>${escapeHtml(t('files.preview_meta_size'))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
+                    <dt>${escapeHtml(t('files.preview_meta_type'))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
+                </dl>
+                <p class="text-secondary" style="margin-top:8px;">${escapeHtml(t('files.preview_unavailable'))}</p>
+            </div>`;
+        openModal({
+            title: `${t('files.preview_title')}: ${safeName}`,
+            content: body,
+            actions: [{
+                label: t('files.download'),
+                variant: 'primary',
+                onClick: () => { filesDownload(path, safeName); },
+            }],
+        });
+        return;
+    }
+
+    let response;
+    try {
+        response = await fetch(`/api/files?action=download&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { credentials: 'same-origin' });
+    } catch (err) {
+        showToast(err?.message ? translateError(err.message) : t('files.preview_error'), 'error');
+        return;
+    }
+    if (!response.ok) {
+        showToast(t('files.preview_error'), 'error');
+        return;
+    }
+
+    let blob;
+    try {
+        blob = await response.blob();
+    } catch {
+        showToast(t('files.preview_error'), 'error');
+        return;
+    }
+
+    const body = document.createElement('div');
+    body.className = 'change-preview-body file-preview-body';
+    let objectUrl = '';
+    if (kind === 'text') {
+        // textContent (never innerHTML): a file must not execute scripts.
+        const pre = document.createElement('pre');
+        pre.className = 'change-preview-text';
+        pre.textContent = typeof blob?.text === 'function' ? await blob.text() : '';
+        body.appendChild(pre);
+    } else {
+        if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+            objectUrl = URL.createObjectURL(blob);
+        }
+        const element = document.createElement(kind === 'pdf' ? 'iframe' : 'img');
+        element.className = kind === 'pdf' ? 'change-preview-pdf' : 'change-preview-image';
+        element.setAttribute('src', objectUrl);
+        if (kind === 'pdf') element.setAttribute('title', safeName);
+        else element.setAttribute('alt', safeName);
+        body.appendChild(element);
+    }
+
+    openModal({
+        title: `${t('files.preview_title')}: ${safeName}`,
+        content: body,
+        size: 'lg',
+        onClose: objectUrl && typeof URL.revokeObjectURL === 'function'
+            ? () => URL.revokeObjectURL(objectUrl)
+            : undefined,
     });
 }

@@ -28,6 +28,7 @@ import {
 	filesDownload,
 	filesLoadDir,
 	filesNavigateTo,
+	filesOpen,
 	filesToggleRow,
 	filesToggleSelectAll,
 	showBulkEditModal,
@@ -52,6 +53,10 @@ export function initFilesActions() {
 		['files-nav', (ev) => {
 			const el = actionEl(ev);
 			if (el) filesNavigateTo(el.dataset.path || '/');
+		}],
+		['files-open', (ev) => {
+			const el = actionEl(ev);
+			if (el) filesOpen(el.dataset.path || '', el.dataset.name || '', el.dataset.size || '0', el.dataset.typeLabel || '');
 		}],
 		['files-download', (ev) => {
 			const el = actionEl(ev);
