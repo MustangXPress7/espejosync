@@ -2437,6 +2437,8 @@ var ES = {
   "share.invite_qr_alt": "C\xF3digo QR del enlace de invitaci\xF3n",
   // projects / transfer / sync (24.17-03)
   "transfer.push_confirm": "\xBFEnviar tus cambios locales al propietario para revisi\xF3n?",
+  "transfer.push_note_label": "Nota (opcional)",
+  "transfer.push_note_placeholder": "ej. nuevo etalonaje, escena 3",
   "transfer.push_parked": "{{count}} cambios: {{state}}",
   "transfer.send_error": "Error al enviar: {{message}}",
   "transfer.update_error": "Error al actualizar: {{message}}",
@@ -3765,6 +3767,8 @@ var EN = {
   "connection.about_docs_hint": "Documentation and update links will be added together with the update engine (future phase).",
   // projects / transfer / sync (24.17-03)
   "transfer.push_confirm": "Send your local changes to the owner for review?",
+  "transfer.push_note_label": "Note (optional)",
+  "transfer.push_note_placeholder": "e.g. new color grade, scene 3",
   "transfer.push_parked": "{{count}} changes: {{state}}",
   "transfer.send_error": "Error sending: {{message}}",
   "transfer.update_error": "Error updating: {{message}}",
@@ -5646,10 +5650,12 @@ var ConfirmationModal = {
   _resolve: null,
   _overlay: null,
   _triggerId: null,
+  _noteMode: false,
   show(message, options = {}) {
     return new Promise((resolve) => {
-      const { title = t("dialog.confirm_title"), confirmText = t("dialog.confirm_title"), cancelText = t("common.cancel"), variant = "danger", requireInput, inputPlaceholder } = options;
+      const { title = t("dialog.confirm_title"), confirmText = t("dialog.confirm_title"), cancelText = t("common.cancel"), variant = "danger", requireInput, inputPlaceholder, noteField } = options;
       this.hide();
+      this._noteMode = !!noteField;
       const active = document.activeElement;
       if (active && active.id) this._triggerId = active.id;
       else this._triggerId = null;
@@ -5671,10 +5677,22 @@ var ConfirmationModal = {
                     </div>
                 `;
       }
+      let noteHtml = "";
+      if (noteField) {
+        const noteLabel = typeof noteField === "object" && noteField.label ? noteField.label : "Nota (opcional)";
+        const notePlaceholder = typeof noteField === "object" && noteField.placeholder ? noteField.placeholder : "";
+        noteHtml = `
+                    <div class="form-group" style="margin-top:var(--space-3);">
+                        <label for="confirm-note" style="display:block;margin-bottom:var(--space-1);color:var(--text-secondary);font-size:0.9em;">${escapeHtml(noteLabel)}</label>
+                        <textarea id="confirm-note" class="w-full" rows="2" placeholder="${escapeHtml(notePlaceholder)}" style="resize:vertical;"></textarea>
+                    </div>
+                `;
+      }
       titleEl.innerHTML = `
                 <h3 id="confirm-title">${escapeHtml(title)}</h3>
                 <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${escapeHtml(message)}</p>
                 ${inputHtml}
+                ${noteHtml}
                 <div class="modal-actions">
                     <button class="btn btn-secondary" data-action="cancel">${escapeHtml(cancelText)}</button>
                     <button class="btn btn-${variant}" data-action="confirm" ${requireInput ? "disabled" : ""}>${escapeHtml(confirmText)}</button>
@@ -5697,13 +5715,18 @@ var ConfirmationModal = {
         });
         input.addEventListener("keydown", (e) => {
           if (e.key === "Enter" && !confirmBtn.disabled) confirmBtn.click();
-          if (e.key === "Escape") this.hide(false);
+          if (e.key === "Escape") this.hide(false, null);
         });
       }
-      confirmBtn.addEventListener("click", () => this.hide(true));
-      cancelBtn.addEventListener("click", () => this.hide(false));
+      const readNote = () => {
+        if (!this._noteMode) return void 0;
+        const noteEl = this._overlay ? this._overlay.querySelector("#confirm-note") : null;
+        return noteEl ? String(noteEl.value || "").trim() : "";
+      };
+      confirmBtn.addEventListener("click", () => this.hide(true, readNote()));
+      cancelBtn.addEventListener("click", () => this.hide(false, null));
       this._overlay.addEventListener("click", (e) => {
-        if (e.target === this._overlay) this.hide(false);
+        if (e.target === this._overlay) this.hide(false, null);
       });
       document.body.appendChild(this._overlay);
       requestAnimationFrame(() => {
@@ -5712,7 +5735,7 @@ var ConfirmationModal = {
       this._overlay._confirmTimer = setTimeout(() => {
         if (this._resolve) {
           showToast(t("dialog.timeout_cancelled"), "warning");
-          this.hide(false);
+          this.hide(false, null);
         }
       }, 15e3);
       if (requireInput) {
@@ -5724,7 +5747,7 @@ var ConfirmationModal = {
       trapFocus(this._overlay);
     });
   },
-  hide(result2) {
+  hide(result2, noteValue) {
     if (this._overlay) {
       if (this._overlay._confirmTimer) {
         clearTimeout(this._overlay._confirmTimer);
@@ -5742,9 +5765,14 @@ var ConfirmationModal = {
       this._triggerId = null;
     }
     if (this._resolve) {
-      this._resolve(!!result2);
+      if (this._noteMode) {
+        this._resolve(result2 ? String(noteValue ?? "") : null);
+      } else {
+        this._resolve(!!result2);
+      }
       this._resolve = null;
     }
+    this._noteMode = false;
   }
 };
 
@@ -9757,29 +9785,43 @@ async function pushRemoteChanges(id) {
   try {
     const localPayload = await collectLocalChangesPayload(id);
     const missingMedia = getMissingMediaFromLocalChanges(localPayload);
+    const noteField = {
+      label: t("transfer.push_note_label"),
+      placeholder: t("transfer.push_note_placeholder")
+    };
+    let note = "";
     if (missingMedia.length > 0) {
       const proceed = await ConfirmationModal.show(buildMissingMediaWarningMessage(missingMedia), {
         title: "Faltan clips en la carpeta",
         confirmText: "Enviar de todos modos",
         cancelText: "Cancelar (a\xF1adir clips primero)",
-        variant: "warning"
+        variant: "warning",
+        noteField
       });
-      if (!proceed) {
+      if (proceed === null) {
         renderTransferPanelState(transferStore.state);
         return;
       }
+      note = typeof proceed === "string" ? proceed : "";
     } else {
-      const ok = await ConfirmationModal.show(t("transfer.push_confirm"));
-      if (!ok) {
+      const result2 = await ConfirmationModal.show(t("transfer.push_confirm"), { noteField });
+      if (result2 === null) {
         renderTransferPanelState(transferStore.state);
         return;
       }
+      note = typeof result2 === "string" ? result2 : "";
     }
     showTransferToast(id, "push");
     let transferResult = null;
     try {
       const changes = localPayload && Array.isArray(localPayload.changes) ? localPayload.changes : [];
-      const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: ctl.signal });
+      const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, {
+        method: "POST",
+        timeout: 0,
+        signal: ctl.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note })
+      });
       if (pushResp.ok) {
         const data = await pushResp.json().catch(() => ({}));
         const count = data.count != null ? data.count : changes ? changes.length : 0;

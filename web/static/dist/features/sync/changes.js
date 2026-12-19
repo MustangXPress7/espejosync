@@ -281,6 +281,8 @@ var ES = {
   "share.invite_qr_alt": "C\xF3digo QR del enlace de invitaci\xF3n",
   // projects / transfer / sync (24.17-03)
   "transfer.push_confirm": "\xBFEnviar tus cambios locales al propietario para revisi\xF3n?",
+  "transfer.push_note_label": "Nota (opcional)",
+  "transfer.push_note_placeholder": "ej. nuevo etalonaje, escena 3",
   "transfer.push_parked": "{{count}} cambios: {{state}}",
   "transfer.send_error": "Error al enviar: {{message}}",
   "transfer.update_error": "Error al actualizar: {{message}}",
@@ -1609,6 +1611,8 @@ var EN = {
   "connection.about_docs_hint": "Documentation and update links will be added together with the update engine (future phase).",
   // projects / transfer / sync (24.17-03)
   "transfer.push_confirm": "Send your local changes to the owner for review?",
+  "transfer.push_note_label": "Note (optional)",
+  "transfer.push_note_placeholder": "e.g. new color grade, scene 3",
   "transfer.push_parked": "{{count}} changes: {{state}}",
   "transfer.send_error": "Error sending: {{message}}",
   "transfer.update_error": "Error updating: {{message}}",
@@ -4315,7 +4319,14 @@ function rejectionReasonLabel(change) {
   if (typeof change.status !== "string" || change.status !== "rejected") return "";
   const reason = typeof change.rejection_reason === "string" ? change.rejection_reason.trim() : "";
   if (!reason) return "";
-  return `Motivo del rechazo: ${escapeHtml(reason)}`;
+  return `Motivo de rechazo: ${escapeHtml(reason)}`;
+}
+function sendNoteLabel(change) {
+  if (!change || typeof change !== "object") return "";
+  const details = typeof change.details === "string" ? change.details.trim() : "";
+  if (!details) return "";
+  if (/^(Subir |Mover |Eliminar )/.test(details)) return "";
+  return `Nota de env\xEDo: ${escapeHtml(details)}`;
 }
 function allowedRowActions(change) {
   const cap = capabilities() || {};
@@ -4676,6 +4687,7 @@ function createChangeRowHtml(change, isOwner) {
 			${youCol}
 			<td>
 				<span class="owner-action ${statusClass}">${escapeHtml(statusLabel(change))}</span>
+				${sendNoteLabel(change) ? `<div class="change-send-note text-secondary" style="margin-top:4px;font-size:0.85em;">${sendNoteLabel(change)}</div>` : ""}
 				${change.status === "rejected" ? `<div class="rejection-reason">${rejectionReasonLabel(change)}</div>` : ""}
 			</td>
 			<td class="action-cell">${actionButtons}</td>
@@ -5026,6 +5038,8 @@ function renderChangeDetailsHtml(change) {
 			</div>
 			<div class="scd-body">
 				<p class="scd-note">${decisionNote}</p>
+				${sendNoteLabel(change) ? `<p class="scd-send-note"><strong>Nota de env\xEDo:</strong> ${escapeHtml((change.details || "").trim())}</p>` : ""}
+				${change.status === "rejected" && change.rejection_reason ? `<p class="scd-rejection-reason"><strong>Motivo de rechazo:</strong> ${escapeHtml(String(change.rejection_reason).trim())}</p>` : ""}
 				${isOwner ? videoInclusionNoteHtml(change) : ""}
 				<ul class="scd-consequences">${consequences}</ul>
 				<div class="scd-actions">${actionButtons}</div>
@@ -5335,6 +5349,7 @@ export {
   render,
   requestCrownTransfer,
   selectAllVisible,
+  sendNoteLabel,
   setActiveFilter,
   statusLabel,
   toggleChangeSelection
