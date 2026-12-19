@@ -943,6 +943,16 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 	}
 	defaultCategory := h.Database.GetDefaultFingerprintCategory()
 
+	// Restricciones de sincronización por colaborador (24.19-08): política por
+	// proyecto configurada por el propietario. Se evalúa antes de aceptar/stage
+	// (draft->parked). Defensa en profundidad en servidor.
+	collabRules, err := loadCollaboratorRulesForUser(h.Database, projectID, userID)
+	if err != nil {
+		slog.Error("sync/push: collaborator restriction lookup failed, refusing push to maintain security", "project_id", projectID, "user_id", userID, "error", err)
+		http.Error(w, `{"error":"sistema de restricciones de sincronización no disponible, push rechazado; puede reintentarse"}`, http.StatusServiceUnavailable)
+		return
+	}
+
 	created := 0
 	skipped := 0
 	changeIDs := []int64{}
@@ -989,6 +999,14 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 				slog.Error("sync/push: failed to audit extension-skipped op", "path", op.Path, "error", err)
 			}
 			continue
+		}
+
+		// Restricciones de sincronización por colaborador (24.19-08): rechaza el
+		// push antes de stagear/crear el cambio (queda en draft en el cliente).
+		if msg := collaboratorRuleViolation(collabRules, op, manifest); msg != "" {
+			slog.Info("sync/push: blocked by collaborator restriction", "project_id", projectID, "user_id", userID, "path", op.Path, "type", op.Type)
+			http.Error(w, `{"error":`+strconv.Quote(msg)+`}`, http.StatusForbidden)
+			return
 		}
 
 		details := filepath.Base(op.Path)
@@ -1838,6 +1856,15 @@ func (h *SyncHandler) handlePull(w http.ResponseWriter, r *http.Request) {
 		// to the owner on pull so changes flow servidor→owner even when the
 		// server cannot push proactively.
 		"collaborator_changes": collaboratorChanges,
+		// 24.19-08: restricciones de sincronización propias del colaborador (para
+		// que su nodo pueda mostrar qué cambios quedan bloqueados antes de enviar).
+		"collaborator_restrictions": func() []db.CollaboratorRule {
+			rules, rerr := h.Database.GetCollaboratorRules(project.ID, userID)
+			if rerr != nil || rules == nil {
+				return []db.CollaboratorRule{}
+			}
+			return rules
+		}(),
 	})
 
 	// 24.15-11 (S1/Z5): the pull-served final report above was only a

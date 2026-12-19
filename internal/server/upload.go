@@ -32,24 +32,24 @@ import (
 // only references the session id, so a resumed session can never write
 // outside the destination it was created with.
 type uploadSession struct {
-	ID           string
-	UserID       int64
-	ProjectID    int64
+	ID        string
+	UserID    int64
+	ProjectID int64
 	// GlobalProjectID / RemoteProjectID pin the resolution taken at init
 	// (SC3): chunk/commit/sweep rebuild the project from these, never from
 	// a same-int local homonym. Empty/zero on legacy sessions.
 	GlobalProjectID string
 	RemoteProjectID int64
-	RelPath      string
-	SourcePath   string
-	Size         int64
-	SHA256       string
-	Received     int64
-	InstanceID   string
-	InstanceName string
-	Note         string // 24.19-03: nota opcional del colaborador al enviar
-	CreatedAt    time.Time
-	lastActivity time.Time // guarded by uploadMu; zero until first chunk
+	RelPath         string
+	SourcePath      string
+	Size            int64
+	SHA256          string
+	Received        int64
+	InstanceID      string
+	InstanceName    string
+	Note            string // 24.19-03: nota opcional del colaborador al enviar
+	CreatedAt       time.Time
+	lastActivity    time.Time // guarded by uploadMu; zero until first chunk
 }
 
 // UpdatedAt reports the last known activity time for janitorial sweeps.
@@ -337,6 +337,23 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 	}
 	projectDir := projectDirFor(project, h.StorageRoot)
 
+	// Restricciones de sincronización por colaborador (24.19-08): el custodio
+	// evalúa la política antes de aceptar el cambio (draft->parked). Defensa en
+	// profundidad (el cliente también la consulta).
+	if rules, rerr := loadCollaboratorRulesForUser(h.Database, sess.ProjectID, sess.UserID); rerr != nil {
+		return 0, fmt.Errorf("no se pudieron validar las restricciones de sincronización")
+	} else if len(rules) > 0 {
+		action := "upload"
+		if strings.TrimSpace(sess.SourcePath) != "" {
+			action = "move"
+		}
+		op := sync.Op{Type: action, Path: sess.RelPath, TargetPath: sess.SourcePath, Size: sess.Size}
+		manifest := sync.Manifest{sess.RelPath: sync.FileMeta{Size: sess.Size, Hash: sess.SHA256}}
+		if msg := collaboratorRuleViolation(rules, op, manifest); msg != "" {
+			return 0, fmt.Errorf("%s", msg)
+		}
+	}
+
 	blobRel := filepath.ToSlash(filepath.Join(".espejosync", "uploads", sess.ID+".blob"))
 	blobRel = filepath.Clean(blobRel)
 	_, blobRelPath, err := ResolvePath(projectDir, blobRel)
@@ -572,6 +589,8 @@ func statusForUploadErr(msg string) int {
 		msg == "uploaded data missing or wrong size":
 		return http.StatusConflict
 	case strings.HasPrefix(msg, "cuota del proyecto"):
+		return http.StatusForbidden
+	case strings.HasPrefix(msg, "No se puede enviar"):
 		return http.StatusForbidden
 	default:
 		return http.StatusInternalServerError

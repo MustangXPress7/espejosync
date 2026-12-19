@@ -17,29 +17,29 @@ import (
 
 // errExclusionNotFound is the in-transaction sentinel that rolls back the
 // revert transaction when no matching active row exists (wrong id, another
-// project's id, or already reverted) — nothing must be written in that case.
+// project's id, or already reverted) â€” nothing must be written in that case.
 var errExclusionNotFound = errors.New("exclusion not found")
 
 // extensionRuleProject is the application-wide rule from the Nodo settings
 // menu. It is deliberately distinct from the DB's `include` value: `include`
-// means "no rule" in extensionRuleDecision, while «Proyecto» must produce a
+// means "no rule" in extensionRuleDecision, while Â«ProyectoÂ» must produce a
 // project_file mark that survives an offline-authority pull.
 const extensionRuleProject = "project"
 
 // ExclusionsHandler serves the standing-rejection surface (D-03/D-05/D-06):
 // content the owner has permanently refused from review. One handler, two
-// mounts with different credentials — behind gateMW at /api/projects/exclusions
+// mounts with different credentials â€” behind gateMW at /api/projects/exclusions
 // for the browser, behind syncAuth at /api/sync/exclusions for
 // instance-to-instance callers. Both middlewares resolve the same user id;
 // the scope checks below are the real control, the credentials only say who
 // is asking.
 //
 // Scope by method, deliberately different:
-//   - list   — any member of the project may read; the payload never carries
+//   - list   â€” any member of the project may read; the payload never carries
 //     the content hash (T-22-02-03: hashes are metadata about files the
 //     caller may not be entitled to know exist)
-//   - create — the owner only
-//   - revert — the owner only, scoped by project id AND exclusion id in the
+//   - create â€” the owner only
+//   - revert â€” the owner only, scoped by project id AND exclusion id in the
 //     same statement so another project's id matches no row
 type ExclusionsHandler struct {
 	Database    *db.Database
@@ -83,7 +83,7 @@ type ExtensionRuleDecision struct {
 	PersistentKind string
 }
 
-// loadExtensionRules collapses the project's stored rules into an ext → rule
+// loadExtensionRules collapses the project's stored rules into an ext â†’ rule
 // map for the push hot path. A read error propagates so the caller can fail
 // closed, exactly as the exclusion-hash lookup does.
 func loadExtensionRules(database *db.Database, projectID int64) (map[string]string, error) {
@@ -116,7 +116,7 @@ func extensionRuleDecision(defaultCat string, rules map[string]string, opPath st
 			d.PersistentKind = db.PersistentKindOrdinary
 		}
 	case db.ExtensionRuleInclude, extensionRuleProject:
-		// «Proyecto» — stored as `include` in a project, as `project` in the
+		// Â«ProyectoÂ» â€” stored as `include` in a project, as `project` in the
 		// application-wide settings. Both force the reviewed project_file kind
 		// so the custodian persists the classification and serves it in
 		// project_file_paths when the authority is offline. Treating `include`
@@ -273,7 +273,7 @@ func (h *ExclusionsHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Member-or-owner scope, the same check the sync path trusts — never the
+	// Member-or-owner scope, the same check the sync path trusts â€” never the
 	// bare project-id read the members list does.
 	if !h.Database.CheckProjectAccess(userID, project.ID, "", false) {
 		http.Error(w, `{"error":"acceso denegado"}`, http.StatusForbidden)
@@ -317,13 +317,13 @@ func (h *ExclusionsHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// view=scan: lista las extensiones presentes en el árbol del proyecto para
+	// view=scan: lista las extensiones presentes en el Ã¡rbol del proyecto para
 	// que la UI pueda configurarlas de golpe. Misma ruta, sin endpoint nuevo.
 	if r.URL.Query().Get("view") == "scan" {
 		root := projectDirFor(project, h.StorageRoot)
 		counts, err := sync.ScanProjectExtensions(root)
 		if err != nil {
-			// Árbol no disponible/no legible: lista vacía, nunca error opaco.
+			// Ãrbol no disponible/no legible: lista vacÃ­a, nunca error opaco.
 			counts = map[string]int{}
 		}
 		type scanEntry struct {
@@ -341,6 +341,40 @@ func (h *ExclusionsHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(out)
+		return
+	}
+
+	// view=collaborator_rules: restricciones de sincronización por colaborador
+	// (24.19-08). Mismo endpoint, sin superficie nueva.
+	if r.URL.Query().Get("view") == "collaborator_rules" {
+		if uidStr := r.URL.Query().Get("user_id"); uidStr != "" {
+			uid, perr := strconv.ParseInt(uidStr, 10, 64)
+			if perr != nil || uid <= 0 {
+				http.Error(w, `{"error":"user_id invalido"}`, http.StatusBadRequest)
+				return
+			}
+			rules, err := h.Database.GetCollaboratorRules(project.ID, uid)
+			if err != nil {
+				http.Error(w, `{"error":"error de base de datos"}`, http.StatusInternalServerError)
+				return
+			}
+			if rules == nil {
+				rules = []db.CollaboratorRule{}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(rules)
+			return
+		}
+		rules, err := h.Database.ListProjectCollaboratorRules(project.ID)
+		if err != nil {
+			http.Error(w, `{"error":"error de base de datos"}`, http.StatusInternalServerError)
+			return
+		}
+		if rules == nil {
+			rules = []db.CollaboratorRule{}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(rules)
 		return
 	}
 
@@ -367,6 +401,10 @@ func (h *ExclusionsHandler) handleCreate(w http.ResponseWriter, r *http.Request)
 		Reason       string `json:"reason"`
 		Ext          string `json:"ext"`
 		Rule         string `json:"rule"`
+		// 24.19-08: restricciones de sincronización por colaborador
+		CollaboratorUserID int64  `json:"collaborator_user_id"`
+		CollabKind         string `json:"collab_kind"`
+		CollabValue        string `json:"collab_value"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"peticion invalida"}`, http.StatusBadRequest)
@@ -381,6 +419,22 @@ func (h *ExclusionsHandler) handleCreate(w http.ResponseWriter, r *http.Request)
 
 	if project.OwnerID != userID {
 		http.Error(w, `{"error":"solo el propietario puede crear exclusiones"}`, http.StatusForbidden)
+		return
+	}
+
+	// Restricciones de sincronización por colaborador (24.19-08).
+	if strings.TrimSpace(req.CollabKind) != "" {
+		if req.CollaboratorUserID <= 0 {
+			http.Error(w, `{"error":"collaborator_user_id requerido"}`, http.StatusBadRequest)
+			return
+		}
+		if err := h.Database.SetCollaboratorRule(project.ID, req.CollaboratorUserID, strings.TrimSpace(req.CollabKind), req.CollabValue); err != nil {
+			http.Error(w, `{"error":`+strconv.Quote("No se pudo guardar la restricción: "+err.Error())+`}`, http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]string{"message": "restricción guardada"})
 		return
 	}
 
@@ -442,7 +496,8 @@ func (h *ExclusionsHandler) handleRevert(w http.ResponseWriter, r *http.Request)
 	idStr := r.URL.Query().Get("id")
 	extStr := r.URL.Query().Get("ext")
 	resetStr := r.URL.Query().Get("reset")
-	if projectIDStr == "" || (idStr == "" && extStr == "" && resetStr != "1") {
+	collabRuleIDStr := r.URL.Query().Get("collaborator_rule_id")
+	if projectIDStr == "" || (idStr == "" && extStr == "" && resetStr != "1" && collabRuleIDStr == "") {
 		http.Error(w, `{"error":"project_id e id o ext requeridos"}`, http.StatusBadRequest)
 		return
 	}
@@ -471,7 +526,22 @@ func (h *ExclusionsHandler) handleRevert(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// «Restablecer» drops every override of this project through the same
+	// 24.19-08: borrar restricción de sincronización por colaborador.
+	if collabRuleIDStr != "" {
+		ruleID, perr := strconv.ParseInt(collabRuleIDStr, 10, 64)
+		if perr != nil || ruleID <= 0 {
+			http.Error(w, `{"error":"collaborator_rule_id invalido"}`, http.StatusBadRequest)
+			return
+		}
+		if err := h.Database.DeleteCollaboratorRule(project.ID, ruleID); err != nil {
+			http.Error(w, `{"error":"no se pudo eliminar la restricción"}`, http.StatusInternalServerError)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]string{"message": "restricción eliminada"})
+		return
+	}
+
+	// Â«RestablecerÂ» drops every override of this project through the same
 	// DELETE endpoint (?reset=1) so the application-wide rules take over again.
 	// No second route, table or settings surface (INV-18).
 	if resetStr == "1" {
@@ -512,7 +582,7 @@ func (h *ExclusionsHandler) handleRevert(w http.ResponseWriter, r *http.Request)
 		if !ok {
 			return errExclusionNotFound
 		}
-		// Audit trail names the project and the exclusion id — enough to
+		// Audit trail names the project and the exclusion id â€” enough to
 		// explain the decision without exposing any content hash.
 		return h.Database.LogActivity(userID, "exclusion_reverted", project.Name,
 			fmt.Sprintf("Exclusion revertida (id %d): el contenido vuelve a ser revisable", exclusionID), tx)
