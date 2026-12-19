@@ -92,6 +92,15 @@ type SyncClient struct {
 	// offline owner is not retried on every sweep.
 	autoSyncBackoff map[int64]pullBackoffState
 
+	// workspaceWatchers and workspaceDrafts belong to the single AutoSyncLoop
+	// goroutine (same discipline as autoSyncBackoff): no second timer, no new
+	// queue. workspaceDraftCount is published under workspaceMu so the gated
+	// HTTP handler can read a snapshot without racing the loop.
+	workspaceWatchers   map[int64]*sync.WorkspaceWatcher
+	workspaceDrafts     map[int64]map[string]string
+	workspaceMu         stdSync.RWMutex
+	workspaceDraftCount map[int64]int
+
 	// pulling guards against two concurrent pulls of the same remote project.
 	// The auto-sync loop and a user pressing "Actualizar" would otherwise
 	// interleave two applies over the same local folder.

@@ -5,10 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"espejosync/internal/db"
+	"espejosync/internal/sync"
 )
 
 // Grupo mirror de SyncClient: mirrors + autosync (RegisterBridgeMirror, pullBridgeMirrors, AutoSyncLoop/sweep), extraido de client.go
@@ -243,6 +246,10 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 			}
 		}
 		rp := &rps[i]
+		// Paso 1 del unico bucle: detectar el delta local y marcarlo como
+		// draft. Paso 2: el pull existente, mas abajo. Ninguno de los dos
+		// envia nada al custodio (INV-04).
+		c.scanWorkspace(rp)
 		hasToken := rp.Username != "" && rp.Password != ""
 		if !hasToken && c.Database != nil {
 			if tok, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID)); err == nil && tok != "" {
@@ -265,6 +272,101 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 	}
 }
 
+// scanWorkspace ejecuta la deteccion local de un proyecto una vez por ciclo de
+// AutoSyncLoop. Los paths detectados quedan como drafts en memoria: nunca se
+// envian. El unico camino a parked sigue siendo el boton Enviar del usuario
+// (INV-04). No se crea ninguna cola ni estado nuevo.
+func (c *SyncClient) scanWorkspace(rp *db.RemoteProject) {
+	if c == nil || c.Database == nil || rp == nil || rp.ID == 0 ||
+		rp.LocalPath == "" || rp.IsBridge || rp.RevokedAt != nil {
+		return
+	}
+	rpID := int64(rp.ID)
+	if c.workspaceWatchers == nil {
+		c.workspaceWatchers = make(map[int64]*sync.WorkspaceWatcher)
+	}
+	if c.workspaceDrafts == nil {
+		c.workspaceDrafts = make(map[int64]map[string]string)
+	}
+	if c.workspaceDraftCount == nil {
+		c.workspaceDraftCount = make(map[int64]int)
+	}
+
+	w := c.workspaceWatchers[rpID]
+	if w == nil || w.Root() != rp.LocalPath {
+		var err error
+		w, err = sync.NewWorkspaceWatcher(rp.LocalPath, c.workspaceExclusions(rp))
+		if err != nil {
+			slog.Warn("auto-sync: cannot watch workspace", "rp_id", rpID,
+				"dir", rp.LocalPath, "error", err)
+			return
+		}
+		c.workspaceWatchers[rpID] = w
+	}
+
+	changes := w.Scan(nil)
+	if len(changes) == 0 {
+		return
+	}
+	drafts := c.workspaceDrafts[rpID]
+	if drafts == nil {
+		drafts = make(map[string]string)
+		c.workspaceDrafts[rpID] = drafts
+	}
+	for _, ch := range changes {
+		if ch.Op == sync.WorkspaceOpDelete {
+			delete(drafts, ch.Path)
+		} else {
+			drafts[ch.Path] = ch.Op
+		}
+	}
+	c.workspaceMu.Lock()
+	c.workspaceDraftCount[rpID] = len(drafts)
+	c.workspaceMu.Unlock()
+	slog.Info("auto-sync: local changes ready to send (draft, not sent)",
+		"rp_id", rpID, "project", rp.ProjectName, "changes", len(changes))
+}
+
+// workspaceExclusions traduce las reglas activas del proyecto a un predicado de
+// ruta relativa para el watcher. Las exclusiones por content_hash no se usan
+// aqui: hashlear cada fichero en cada barrido seria inviable con media de 35 GB.
+func (c *SyncClient) workspaceExclusions(rp *db.RemoteProject) func(string) bool {
+	if c == nil || c.Database == nil || rp == nil {
+		return nil
+	}
+	rows, err := c.Database.ListProjectExclusions(rp.ProjectID)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	paths := make(map[string]struct{}, len(rows))
+	for _, e := range rows {
+		rel := filepath.ToSlash(strings.TrimPrefix(e.ResourcePath, "/"))
+		if rel != "" {
+			paths[rel] = struct{}{}
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return func(rel string) bool {
+		_, ok := paths[rel]
+		return ok
+	}
+}
+
+// WorkspaceDraftCount devuelve cuantos cambios locales ha detectado el watcher
+// y siguen sin enviarse en el proyecto rpID. Es una senal de UI: la verdad
+// autoritativa del delta sigue siendo el endpoint existente /local-changes.
+func (c *SyncClient) WorkspaceDraftCount(rpID int64) (int, bool) {
+	if c == nil {
+		return 0, false
+	}
+	c.workspaceMu.RLock()
+	defer c.workspaceMu.RUnlock()
+	n, ok := c.workspaceDraftCount[rpID]
+	return n, ok
+}
+
 // autoSyncOne pulls a single project by id, used for the immediate wake-up
 // after an invite or share link is accepted. Any failure is logged and left to
 // the next sweep: the user is not waiting on a response here.
@@ -274,6 +376,7 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 		slog.Error("auto-sync: immediate pull target not found", "rp_id", rpID, "error", err)
 		return
 	}
+	c.scanWorkspace(rp)
 	hasToken := rp.Username != "" && rp.Password != ""
 	if !hasToken && c.Database != nil {
 		if tok, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID)); err == nil && tok != "" {
