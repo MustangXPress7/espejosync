@@ -9737,20 +9737,48 @@ function outgoingStatusChanges(previous, next) {
   return changed;
 }
 
+// web/static/features/sync/media-warning.js
+function getMissingMediaFromLocalChanges(payload) {
+  if (!payload || !Array.isArray(payload.missing_media)) return [];
+  return payload.missing_media.filter((x) => typeof x === "string" && x.trim() !== "");
+}
+function buildMissingMediaWarningMessage(missing) {
+  const list = Array.isArray(missing) ? missing.filter(Boolean) : [];
+  const count = list.length;
+  const names = list.slice(0, 8).join(", ");
+  const extra = count > 8 ? ` y ${count - 8} m\xE1s` : "";
+  return `Este montaje usa ${count} clip${count === 1 ? "" : "s"} que no ${count === 1 ? "est\xE1" : "est\xE1n"} en la carpeta: ${names}${extra}.`;
+}
+
 // web/static/features/sync/transfer-actions.js
 async function pushRemoteChanges(id) {
   const ctl = new AbortController();
   transferAborts.set(String(id), ctl);
   try {
-    const ok = await ConfirmationModal.show(t("transfer.push_confirm"));
-    if (!ok) {
-      renderTransferPanelState(transferStore.state);
-      return;
+    const localPayload = await collectLocalChangesPayload(id);
+    const missingMedia = getMissingMediaFromLocalChanges(localPayload);
+    if (missingMedia.length > 0) {
+      const proceed = await ConfirmationModal.show(buildMissingMediaWarningMessage(missingMedia), {
+        title: "Faltan clips en la carpeta",
+        confirmText: "Enviar de todos modos",
+        cancelText: "Cancelar (a\xF1adir clips primero)",
+        variant: "warning"
+      });
+      if (!proceed) {
+        renderTransferPanelState(transferStore.state);
+        return;
+      }
+    } else {
+      const ok = await ConfirmationModal.show(t("transfer.push_confirm"));
+      if (!ok) {
+        renderTransferPanelState(transferStore.state);
+        return;
+      }
     }
     showTransferToast(id, "push");
     let transferResult = null;
     try {
-      const changes = await collectLocalChanges(id);
+      const changes = localPayload && Array.isArray(localPayload.changes) ? localPayload.changes : [];
       const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, { method: "POST", timeout: 0, signal: ctl.signal });
       if (pushResp.ok) {
         const data = await pushResp.json().catch(() => ({}));
@@ -9945,14 +9973,21 @@ function pushResponseIndicatesCompletion(pushResp, data) {
   return responseStatus === 200;
 }
 async function collectLocalChanges(remoteId) {
+  const payload = await collectLocalChangesPayload(remoteId);
+  return payload && Array.isArray(payload.changes) ? payload.changes : [];
+}
+async function collectLocalChangesPayload(remoteId) {
   try {
     const resp = await apiRaw(`/api/remote-projects/${remoteId}/local-changes`);
-    if (!resp.ok) return [];
+    if (!resp.ok) return { changes: [], missing_media: [] };
     const data = await resp.json();
-    return data.changes || [];
+    return {
+      changes: Array.isArray(data.changes) ? data.changes : [],
+      missing_media: Array.isArray(data.missing_media) ? data.missing_media : []
+    };
   } catch (e) {
     console.warn("[collectLocalChanges] failed:", e);
-    return [];
+    return { changes: [], missing_media: [] };
   }
 }
 

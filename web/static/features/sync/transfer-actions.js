@@ -11,6 +11,7 @@ import { t, translateError } from '../../lib/i18n.js';
 import { getParkingStateLabel } from './parking-view.js';
 import { showSyncCompletedToast } from './sync-toast.js';
 import { emitIncomingChanges } from '../../core/events.js';
+import { getMissingMediaFromLocalChanges, buildMissingMediaWarningMessage } from './media-warning.js';
 import {
     transferStore,
     transferAborts,
@@ -26,13 +27,25 @@ export async function pushRemoteChanges(id) {
     const ctl = new AbortController();
     transferAborts.set(String(id), ctl);
     try {
-        const ok = await ConfirmationModal.show(t('transfer.push_confirm'));
-        if (!ok) { renderTransferPanelState(transferStore.state); return; }
+        const localPayload = await collectLocalChangesPayload(id);
+        const missingMedia = getMissingMediaFromLocalChanges(localPayload);
+        if (missingMedia.length > 0) {
+            const proceed = await ConfirmationModal.show(buildMissingMediaWarningMessage(missingMedia), {
+                title: 'Faltan clips en la carpeta',
+                confirmText: 'Enviar de todos modos',
+                cancelText: 'Cancelar (añadir clips primero)',
+                variant: 'warning',
+            });
+            if (!proceed) { renderTransferPanelState(transferStore.state); return; }
+        } else {
+            const ok = await ConfirmationModal.show(t('transfer.push_confirm'));
+            if (!ok) { renderTransferPanelState(transferStore.state); return; }
+        }
 
         showTransferToast(id, 'push');
         let transferResult = null;
         try {
-            const changes = await collectLocalChanges(id);
+            const changes = (localPayload && Array.isArray(localPayload.changes)) ? localPayload.changes : [];
             const pushResp = await apiRaw(`/api/remote-projects/push?id=${id}`, { method: 'POST', timeout: 0, signal: ctl.signal });
 
             if (pushResp.ok) {
@@ -248,13 +261,22 @@ export function pushResponseIndicatesCompletion(pushResp, data) {
 // collectLocalChanges recoge los cambios locales pendientes para un proyecto remoto.
 // Devuelve un array de operaciones de cambio (create/update/delete/move).
 export async function collectLocalChanges(remoteId) {
+    const payload = await collectLocalChangesPayload(remoteId);
+    return (payload && Array.isArray(payload.changes)) ? payload.changes : [];
+}
+
+// collectLocalChangesPayload devuelve el payload completo (changes + missing_media).
+export async function collectLocalChangesPayload(remoteId) {
     try {
         const resp = await apiRaw(`/api/remote-projects/${remoteId}/local-changes`);
-        if (!resp.ok) return [];
+        if (!resp.ok) return { changes: [], missing_media: [] };
         const data = await resp.json();
-        return data.changes || [];
+        return {
+            changes: Array.isArray(data.changes) ? data.changes : [],
+            missing_media: Array.isArray(data.missing_media) ? data.missing_media : [],
+        };
     } catch (e) {
         console.warn('[collectLocalChanges] failed:', e);
-        return [];
+        return { changes: [], missing_media: [] };
     }
 }

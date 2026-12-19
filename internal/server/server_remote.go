@@ -1433,6 +1433,7 @@ func (s *Server) handleRemoteProjectLocalChanges(w http.ResponseWriter, r *http.
 	}
 	ops := sync.ComputeDelta(localManifest, base)
 	changes := make([]map[string]interface{}, len(ops))
+	changedPaths := make([]string, 0, len(ops))
 	for i, op := range ops {
 		changes[i] = map[string]interface{}{
 			"type":        op.Type,
@@ -1440,10 +1441,18 @@ func (s *Server) handleRemoteProjectLocalChanges(w http.ResponseWriter, r *http.
 			"target_path": op.TargetPath,
 			"size":        op.Size,
 		}
+		changedPaths = append(changedPaths, op.Path)
+	}
+	// Best-effort local validation (INV-04): warn about media referenced by
+	// project files that is missing from the workspace. Never blocks the push.
+	missingMedia, _ := sync.CheckProjectMediaMissing(rp.LocalPath, changedPaths)
+	if missingMedia == nil {
+		missingMedia = []string{}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"changes": changes,
-		"count":   len(changes),
+		"changes":       changes,
+		"count":         len(changes),
+		"missing_media": missingMedia,
 	})
 }
