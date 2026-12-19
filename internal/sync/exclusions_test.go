@@ -53,3 +53,56 @@ func TestScanProjectExtensions(t *testing.T) {
 		}
 	}
 }
+
+func TestExclusionPatterns(t *testing.T) {
+	cases := []struct {
+		name string
+		kind string // "file" or "dir"
+		want bool
+	}{
+		{"Thumbs.db", "file", true},
+		{"thumbs.db", "file", true},
+		{"~$archivo.xlsx", "file", true},
+		{"~$budget.docx", "file", true},
+		{".DS_Store", "file", true},
+		{"desktop.ini", "file", true},
+		{"clip.mp4", "file", false},
+		{"proyecto.prproj", "file", false},
+		{"notes.txt", "file", false},
+		{"Media Cache", "dir", true},
+		{"Media Cache Files", "dir", true},
+		{"Adobe Premiere Pro Video Previews", "dir", true},
+		{"Adobe After Effects Disk Cache", "dir", true},
+		{".git", "dir", true},
+		{".pending", "dir", true},
+		{".espejosync", "dir", true},
+		{"footage", "dir", false},
+		{"src", "dir", false},
+	}
+	for _, tc := range cases {
+		var got bool
+		if tc.kind == "dir" {
+			got = ShouldIgnoreDirName(tc.name)
+		} else {
+			got = ShouldIgnoreFileName(tc.name)
+		}
+		if got != tc.want {
+			t.Errorf("%s %q: got %v want %v", tc.kind, tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestShouldIgnoreRelPath(t *testing.T) {
+	if !ShouldIgnoreRelPath("media/Thumbs.db") {
+		t.Error("Thumbs.db debe excluirse")
+	}
+	if !ShouldIgnoreRelPath("sub/~$archivo.xlsx") {
+		t.Error("~$archivo.xlsx debe excluirse")
+	}
+	if !ShouldIgnoreRelPath("Media Cache Files/something.cfa") {
+		t.Error("archivos dentro de Media Cache Files deben excluirse")
+	}
+	if ShouldIgnoreRelPath("media/clip.mp4") {
+		t.Error("clip.mp4 no debe excluirse")
+	}
+}
