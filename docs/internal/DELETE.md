@@ -35,7 +35,8 @@ merge. Un PR que solo añade no se acepta.
 | Ruta `/api/sync/review`, `SetPendingChangeApplied` y `RevertExpiredLoop` (24.7-10) | Superficie duplicada con `decide`; el camino temporal de revisión se retiró | `/api/sync/decide` (approve/reject definitivo, sin ventana de auto-revert) |
 | Snapshots automáticos del review | Solo existen para el auto-revert | Backup interno, fuera del workflow |
 | Matriz del sentenciador | Es una UI para un modelo de permisos confuso | Capacidades calculadas por rol |
-| Force-push y lock como features | Son políticas del cambio | Estados y política del proyecto |
+| Force-push como feature | Política del cambio | Estados y política del proyecto |
+| Lock de archivo (reserva por colaborador) | — | Entra en Phase 24.20 como "estado de cambio reservado" dentro de la política del proyecto (no feature nueva de WebDAV) |
 | Cuotas, modos almacén/alojado/pasarela, solicitudes y lista negra | Es hosting completo, no beta | Post-beta |
 | Cloudflare quick/named, FRP, FRPS, UPnP y Pangolin | Demasiados caminos y poca validación | Tailcat primero; LAN como proveedor. (Nota factual 24.18: remnants de c?digo/embeds FRPC/cloudflared/frps podados f?sicamente; clasificaci?n retirada intacta.) |
 | Plugins | Plataforma antes de producto | Post-beta |
