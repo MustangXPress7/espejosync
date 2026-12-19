@@ -29,11 +29,16 @@ describe('24.19-04 extension scan UI', () => {
     expect(byExt['.mp4'].chips.map((c: any) => c.value)).toEqual(['persistent', 'project', 'exclude']);
   });
 
-  it('plantilla Adobe define exclusiones correctas', async () => {
+  it('TestApplyAdobeTemplate: plantilla Adobe aplica exclusiones correctas', async () => {
     const dist = await import('../../dist/features/projects/detail.js');
     const tpl = dist.getExtensionTemplate('adobe');
     expect(tpl['.pek']).toBe('exclude');
     expect(tpl['.cfa']).toBe('exclude');
+    expect(tpl['.ims']).toBe('exclude');
     expect(Object.keys(tpl).length).toBeGreaterThanOrEqual(2);
+    // la UI expone el botón de plantilla Adobe
+    const src = read('web/static/features/projects/detail.js');
+    expect(src).toContain('data-template="adobe"');
+    expect(src).toContain('extension_template_adobe');
   });
 });
