@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Projects Feature - Detail module
  * Project detail view and settings
  */
@@ -25,10 +25,10 @@ function extensionRuleLabel(value) {
 	const labels = { persistent: t('projects.rule_persistent'), project: t('projects.rule_project'), exclude: t('projects.rule_exclude') };
 	return labels[value] || value;
 }
-// El valor canónico de BD para «Proyecto» es `include`; el menú global usa
-// `project`. Ambos se muestran como «Proyecto» y se escriben como `include`
+// El valor canÃ³nico de BD para Â«ProyectoÂ» es `include`; el menÃº global usa
+// `project`. Ambos se muestran como Â«ProyectoÂ» y se escriben como `include`
 // en una regla de proyecto, para que la push los clasifique como archivo de
-// proyecto (antes `include` era un no-op y el botón parecía decorativo).
+// proyecto (antes `include` era un no-op y el botÃ³n parecÃ­a decorativo).
 function ruleForDisplay(rule: string): string {
 	return rule === 'include' || rule === 'project' ? 'project' : rule;
 }
@@ -128,7 +128,7 @@ export function buildExtensionRuleChips(persistentResources: any[], rules: any[]
 	for (const entry of scanned || []) {
 		const ext = String(entry?.ext ?? '').toLowerCase();
 		if (!ext && ext !== '') continue;
-		// normalizar: sólo extensiones con punto (o vacía = sin extensión)
+		// normalizar: sÃ³lo extensiones con punto (o vacÃ­a = sin extensiÃ³n)
 		const key = ext === '' ? '' : (ext.startsWith('.') ? ext : '.' + ext);
 		counts.set(key, Number(entry?.count) || 0);
 		if (!byExt.has(key)) byExt.set(key, ruleForDisplay('include'));
@@ -217,7 +217,7 @@ export function renderExtensionRuleChips(projectId: number, container?: HTMLElem
 
 	const entries = buildExtensionRuleChips(persistent(), extensionRules(), scannedExtensions());
 	// Only a project-level override can be removed here. A global rule is shown
-	// as «General» and a derived extension has no stored rule at all (D-07/D-08).
+	// as Â«GeneralÂ» and a derived extension has no stored rule at all (D-07/D-08).
 	const rows = entries.map(({ ext, chips, configured, source, count }) => {
 		const safeExt = escapeChip(ext);
 		const pending = pendingRules.has(ext) || pendingReset;
@@ -269,6 +269,7 @@ export function renderExtensionRuleChips(projectId: number, container?: HTMLElem
 			void applyRuleAction(button.dataset.ext || '', button.dataset.rule || '', button.dataset.ruleAction || '', button.dataset.template || '');
 		});
 	});
+	void renderCollaboratorRestrictions(projectId, target);
 }
 
 export const EXTENSION_TEMPLATES: Record<string, Record<string, string>> = {
@@ -341,16 +342,145 @@ async function applyRuleAction(ext: string, rule: string, action: string, templa
 	}
 }
 
+// --- Restricciones de sincronización por colaborador (24.19-08) ---
+let collabRules = [];
+let collabSelectedUserId = 0;
+let collabRulesError = '';
+
+function collabRulesKindLabel(kind) {
+  if (kind === 'deny_ext') return t('projects.collaborator_rule_deny_ext');
+  if (kind === 'max_size_bytes') return t('projects.collaborator_rule_max_size');
+  if (kind === 'deny_folder') return t('projects.collaborator_rule_deny_folder');
+  return kind;
+}
+
+function formatCollabRuleValue(rule) {
+  if (rule.kind === 'max_size_bytes') {
+    const n = Number(rule.value || 0);
+    if (Number.isFinite(n) && n > 0) return String(Math.round(n / (1024 * 1024))) + ' ' + t('projects.collaborator_rule_max_size_hint');
+  }
+  return String(rule.value || '');
+}
+
+async function loadCollaboratorRules(projectId) {
+  try {
+    const data = await api.get(`/projects/exclusions?project_id=${projectId}&view=collaborator_rules`);
+    collabRules = Array.isArray(data) ? data : [];
+  } catch (error) {
+    console.error('Failed to load collaborator rules:', error);
+    collabRules = [];
+  }
+}
+
+async function renderCollaboratorRestrictions(projectId, container) {
+  const target = container || rulesContainer;
+  if (!target) return;
+  let host = target.querySelector('[data-collab-rules]');
+  if (!host) {
+    host = document.createElement('div');
+    host.setAttribute('data-collab-rules', '1');
+    target.appendChild(host);
+  }
+  const memberList = (typeof getMembers === 'function' ? (getMembers()() || []) : [])
+    .filter(m => m && !m.remote && Number(m.user_id) > 0);
+  if (!collabSelectedUserId && memberList.length > 0) {
+    collabSelectedUserId = Number(memberList[0].user_id);
+  }
+  if (collabSelectedUserId && !memberList.some(m => Number(m.user_id) === collabSelectedUserId)) {
+    collabSelectedUserId = memberList.length > 0 ? Number(memberList[0].user_id) : 0;
+  }
+  const selectedRules = collabRules.filter(r => Number(r.user_id) === Number(collabSelectedUserId));
+  const options = memberList.map(m => {
+    const id = Number(m.user_id);
+    const name = (m.display_name || m.username || ('#' + id));
+    const sel = id===collabSelectedUserId ? ' selected' : '';
+    return '<option value="' + id + '"' + sel + '>' + escapeChip(name) + '</option>';
+  }).join('');
+  const rulesHtml = selectedRules.length ? selectedRules.map(r =>
+    '<div class="ext-rule-row" data-collab-rule-id="' + escapeChip(r.id) + '">' +
+      '<span class="ext-rule-ext">' + escapeChip(collabRulesKindLabel(r.kind)) + '</span>' +
+      '<span class="ext-rule-count">' + escapeChip(formatCollabRuleValue(r)) + '</span>' +
+      '<span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-collab-rule-delete="' + escapeChip(r.id) + '">' + escapeChip(t('projects.rule_remove')) + '</button></span>' +
+    '</div>'
+  ).join('') : '<p class="ext-rule-empty">' + escapeChip(memberList.length ? t('projects.collaborator_rules_none') : t('projects.collaborator_rules_empty')) + '</p>';
+  const err = collabRulesError ? '<p class="ext-rule-error" role="alert">' + escapeChip(collabRulesError) + '</p>' : '';
+  host.innerHTML = '<div class="pd-sidebar-section ext-rules mt-4" style="margin-top:16px">' +
+    '<h4>' + escapeChip(t('projects.collaborator_rules_title')) + '</h4>' +
+    '<p class="ext-rule-hint">' + escapeChip(t('projects.collaborator_rules_hint')) + '</p>' +
+    err +
+    '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap">' +
+      '<label class="text-secondary text-xs">' + escapeChip(t('projects.collaborator_rules_select')) + '</label>' +
+      '<select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList.length?'':'disabled') + '>' + (options || '<option value="0">' + escapeChip(t('projects.collaborator_rules_empty')) + '</option>') + '</select>' +
+    '</div>' +
+    '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px">' +
+      '<label class="text-secondary text-xs">' + escapeChip(t('projects.collaborator_rules_kind')) + '</label>' +
+      '<select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2">' +
+        '<option value="deny_ext">' + escapeChip(t('projects.collaborator_rule_deny_ext')) + '</option>' +
+        '<option value="max_size_bytes">' + escapeChip(t('projects.collaborator_rule_max_size')) + '</option>' +
+        '<option value="deny_folder">' + escapeChip(t('projects.collaborator_rule_deny_folder')) + '</option>' +
+      '</select>' +
+      '<input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t('projects.collaborator_rule_value_ext_placeholder')) + '" style="min-width:140px" />' +
+      '<button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId? '':'disabled') + '>' + escapeChip(t('projects.collaborator_rules_add')) + '</button>' +
+    '</div>' +
+    '<div class="ext-rule-list" style="margin-top:8px">' + rulesHtml + '</div>' +
+  '</div>';
+
+  const sel = host.querySelector('#collab-rules-user');
+  if (sel) sel.addEventListener('change', () => { collabSelectedUserId = Number(sel.value || 0); void renderCollaboratorRestrictions(projectId, target); });
+  const kindSel = host.querySelector('#collab-rules-kind');
+  const valInp = host.querySelector('#collab-rules-value');
+  if (kindSel && valInp) kindSel.addEventListener('change', () => {
+    const k = kindSel.value;
+    valInp.placeholder = k === 'deny_ext' ? t('projects.collaborator_rule_value_ext_placeholder') : (k === 'max_size_bytes' ? t('projects.collaborator_rule_value_size_placeholder') : t('projects.collaborator_rule_value_folder_placeholder'));
+  });
+  const addBtn = host.querySelector('#collab-rules-add');
+  if (addBtn) addBtn.addEventListener('click', async () => {
+    collabRulesError = '';
+    const kind = kindSel ? kindSel.value : 'deny_ext';
+    let value = valInp ? String(valInp.value || '').trim() : '';
+    if (kind === 'max_size_bytes') {
+      const mb = Number(value);
+      if (!Number.isFinite(mb) || mb <= 0) { collabRulesError = t('projects.collaborator_rule_saved_error'); await renderCollaboratorRestrictions(projectId, target); return; }
+      value = String(Math.round(mb * 1024 * 1024));
+    }
+    try {
+      await api.post('/projects/exclusions', { project_id: projectId, collaborator_user_id: collabSelectedUserId, collab_kind: kind, collab_value: value });
+      if (valInp) valInp.value = '';
+      await loadCollaboratorRules(projectId);
+    } catch (e) {
+      console.error('Failed to save collaborator rule:', e);
+      collabRulesError = t('projects.collaborator_rule_saved_error');
+    }
+    await renderCollaboratorRestrictions(projectId, target);
+  });
+  host.querySelectorAll('[data-collab-rule-delete]').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      collabRulesError = '';
+      const ruleId = Number(btn.getAttribute('data-collab-rule-delete') || 0);
+      try {
+        await api.delete(`/projects/exclusions?project_id=${projectId}&collaborator_rule_id=${ruleId}`);
+        await loadCollaboratorRules(projectId);
+      } catch (e) {
+        console.error('Failed to delete collaborator rule:', e);
+        collabRulesError = t('projects.collaborator_rule_delete_error');
+      }
+      await renderCollaboratorRestrictions(projectId, target);
+    });
+  });
+}
 export async function initProjectDetailRules(projectId: number, container: HTMLElement | null) {
 	rulesProjectId = projectId;
 	rulesContainer = container;
 	pendingRules.clear();
 	pendingReset = false;
 	rulesError = '';
+	collabRulesError = '';
 	await loadPersistent(projectId);
 	await loadExtensionRules(projectId);
 	await loadExtensionScan(projectId);
+	await loadCollaboratorRules(projectId);
 	renderExtensionRuleChips(projectId, container);
+	await renderCollaboratorRestrictions(projectId, container);
 }
 
 // Window bridge used by app.js exactly like changes.js uses initSentenciador:
@@ -422,7 +552,7 @@ export async function addPersistent(projectId: number, data: any) {
 
 export async function setExtensionRule(projectId: number, ext: string, rule: string) {
 	try {
-		// `include` is the DB canonical value for the UI's «Proyecto».
+		// `include` is the DB canonical value for the UI's Â«ProyectoÂ».
 		if (rule !== 'include' && !EXTENSION_RULES.includes(rule)) throw new Error('invalid rule');
 		await api.post('/projects/exclusions', { project_id: projectId, ext, rule });
 		await loadExtensionRules(projectId);
@@ -442,7 +572,7 @@ export async function deleteExtensionRule(projectId: number, ext: string) {
 	}
 }
 
-// «Restablecer» drops only this project's overrides through the existing
+// Â«RestablecerÂ» drops only this project's overrides through the existing
 // exclusions DELETE endpoint (?reset=1), so the application-wide rules remain
 // in force. No new route, table or settings surface (INV-18).
 export async function resetExtensionRules(projectId: number) {
