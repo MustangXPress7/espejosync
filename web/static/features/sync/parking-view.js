@@ -180,6 +180,20 @@ export const DELIVERY_QUALIFIER = t('sync.qualifier_sent');
 // sustituye a `applied`. Separado de `DELIVERY_QUALIFIER`.
 export const APPLYING_QUALIFIER = t('sync.qualifier_applying');
 
+/**
+ * Texto del contador de cambios locales listos para enviar (24.19-01-03).
+ * Solo describe drafts del espacio de trabajo: no afirma que nada ha salido
+ * del nodo ni que la autoridad ha decidido (INV-04/INV-12).
+ * Puro y determinista; el llamador escapa el resultado al pintar HTML.
+ */
+export function formatUnsentChangesMessage(count) {
+	const n = Number(count);
+	const safe = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+	if (safe === 0) return t('sync.unsent_changes_none');
+	if (safe === 1) return t('sync.unsent_changes_one');
+	return t('sync.unsent_changes_many', { count: safe });
+}
+
 function canonicalState(entry) {
     if (!entry || typeof entry !== 'object') return '';
     const raw = typeof entry.state === 'string' ? entry.state

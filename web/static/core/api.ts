@@ -309,6 +309,7 @@ export const remoteProjectsApi = {
 	push: (data: any) => api.post('/remote-projects/push', data),
 	pull: (data: any) => api.post('/remote-projects/pull', data),
 	pushStatus: (remoteProjectId: number) => api.get(`/remote-projects/push/status?remote_project_id=${remoteProjectId}`),
+	localChanges: (remoteProjectId: number) => api.get(`/remote-projects/${remoteProjectId}/local-changes`),
 	incoming: (remoteProjectId: number) => api.get(`/remote-projects/incoming?remote_project_id=${remoteProjectId}`),
 	incomingDecide: (data: any) => api.post('/remote-projects/incoming/decide', data),
 	incomingDecideAll: (data: any) => api.post('/remote-projects/incoming/decide-all', data),

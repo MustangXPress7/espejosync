@@ -16,6 +16,7 @@ import {
     getWorkspaceCopyLabel,
     renderWorkspaceCopiaRow,
     CHANGE_STATE_LABELS,
+    formatUnsentChangesMessage,
     DELIVERY_QUALIFIER,
     APPLYING_QUALIFIER,
     isApplyingAck,
@@ -524,5 +525,26 @@ describe('memberAddedLabel (24.7-02: entrada de miembro añadido en el panel de 
     it('usa la etiqueta genérica sin nombre', () => {
         expect(memberAddedLabel('')).toBe(MEMBER_ADDED_LABEL);
         expect(memberAddedLabel(null as unknown as string)).toBe(MEMBER_ADDED_LABEL);
+    });
+});
+
+describe('formatUnsentChangesMessage (24.19-01-03: contador de drafts locales)', () => {
+    it('con 0 cambios no afirma que haya nada enviado', () => {
+        expect(formatUnsentChangesMessage(0)).toBe('No tienes cambios sin enviar');
+    });
+
+    it('con 1 cambio usa el singular', () => {
+        expect(formatUnsentChangesMessage(1)).toBe('Tienes 1 cambio sin enviar');
+    });
+
+    it('con N cambios usa el plural', () => {
+        expect(formatUnsentChangesMessage(4)).toBe('Tienes 4 cambios sin enviar');
+        expect(formatUnsentChangesMessage(12)).toBe('Tienes 12 cambios sin enviar');
+    });
+
+    it('valores no numericos o negativos cuentan como 0', () => {
+        expect(formatUnsentChangesMessage(undefined)).toBe('No tienes cambios sin enviar');
+        expect(formatUnsentChangesMessage(-3)).toBe('No tienes cambios sin enviar');
+        expect(formatUnsentChangesMessage(NaN)).toBe('No tienes cambios sin enviar');
     });
 });

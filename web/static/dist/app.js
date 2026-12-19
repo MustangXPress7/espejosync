@@ -3264,6 +3264,9 @@ var ES = {
   "sync.direction_to_authority": "Hacia la autoridad",
   "sync.direction_to_collaborator": "Hacia el colaborador",
   "sync.state_draft": "Borrador en el espacio de trabajo",
+  "sync.unsent_changes_none": "No tienes cambios sin enviar",
+  "sync.unsent_changes_one": "Tienes 1 cambio sin enviar",
+  "sync.unsent_changes_many": "Tienes {{count}} cambios sin enviar",
   "sync.state_parked": "En la cola del custodio, pendiente de decisi\xF3n",
   "sync.state_approved": "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
   "sync.state_applied": "En el \xE1rbol can\xF3nico del custodio",
@@ -4782,6 +4785,9 @@ var EN = {
   "sync.state_applied": "In custodian canonical tree",
   "sync.state_approved": "Approved by authority; waiting to apply to canonical tree",
   "sync.state_draft": "Draft in workspace",
+  "sync.unsent_changes_none": "You have no unsent changes",
+  "sync.unsent_changes_one": "You have 1 unsent change",
+  "sync.unsent_changes_many": "You have {{count}} unsent changes",
   "sync.state_expired": "Removed by retention policy without decision",
   "sync.state_parked": "In custodian queue, pending decision",
   "sync.state_rejected": "Rejected by authority; workspace keeps the copy",
@@ -5187,6 +5193,7 @@ var remoteProjectsApi = {
   push: (data) => api.post("/remote-projects/push", data),
   pull: (data) => api.post("/remote-projects/pull", data),
   pushStatus: (remoteProjectId) => api.get(`/remote-projects/push/status?remote_project_id=${remoteProjectId}`),
+  localChanges: (remoteProjectId) => api.get(`/remote-projects/${remoteProjectId}/local-changes`),
   incoming: (remoteProjectId) => api.get(`/remote-projects/incoming?remote_project_id=${remoteProjectId}`),
   incomingDecide: (data) => api.post("/remote-projects/incoming/decide", data),
   incomingDecideAll: (data) => api.post("/remote-projects/incoming/decide-all", data),
@@ -8385,6 +8392,13 @@ var CHANGE_STATE_LABELS = Object.freeze({
 });
 var DELIVERY_QUALIFIER = t("sync.qualifier_sent");
 var APPLYING_QUALIFIER = t("sync.qualifier_applying");
+function formatUnsentChangesMessage(count) {
+  const n = Number(count);
+  const safe = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (safe === 0) return t("sync.unsent_changes_none");
+  if (safe === 1) return t("sync.unsent_changes_one");
+  return t("sync.unsent_changes_many", { count: safe });
+}
 function canonicalState(entry) {
   if (!entry || typeof entry !== "object") return "";
   const raw = typeof entry.state === "string" ? entry.state : typeof entry.status === "string" ? entry.status : "";

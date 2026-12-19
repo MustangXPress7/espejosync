@@ -16,7 +16,7 @@ import { confirmDangerous } from '../../ui/confirm.js';
 import { openModal } from '../../ui/modal.js';
 import { trapFocus } from '../../ui/modal-dropdown.js';
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
-import { CHANGE_STATE_LABELS, getParkingStateLabel, resolveAuthorLabel } from './parking-view.js';
+import { CHANGE_STATE_LABELS, formatUnsentChangesMessage, getParkingStateLabel, resolveAuthorLabel } from './parking-view.js';
 import { videoInclusionNoteHtml } from './alerts-view.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { t, translateError, getLocale } from '../../lib/i18n.js';
@@ -27,6 +27,9 @@ const UI_PREFIX = ['sent', 'enciador'].join('') + '-';
 
 // State
 const matrix = signal(null);
+// 24.19-01-03: drafts del espacio de trabajo, leidos del endpoint existente
+// /api/remote-projects/{id}/local-changes. No es una cola nueva ni un estado.
+const unsentCount = signal(0);
 const isLoading = signal(false);
 const error = signal(null);
 const activeFilter = signal('all');
@@ -323,6 +326,23 @@ function stopIncomingWatch() {
 }
 
 // Initialize
+// El contador solo aplica al colaborador: es su espacio de trabajo el que
+// tiene drafts locales. Un fallo de red deja el ultimo valor conocido? No:
+// deja 0 para no afirmar cambios que no podemos confirmar (INV-12).
+async function loadUnsentCount(remoteProjectId) {
+	if (currentRole !== 'collaborator' || !remoteProjectId) {
+		unsentCount.set(0);
+		return;
+	}
+	try {
+		const data = await remoteProjectsApi.localChanges(remoteProjectId);
+		const n = Number(data?.count);
+		unsentCount.set(Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+	} catch (e) {
+		unsentCount.set(0);
+	}
+}
+
 export async function initChanges(projectId, role, globalProjectId) {
 	// Every open starts from a blank panel for the NEW project: drop the
 	// previous project's matrix, capabilities, selection, detail and
@@ -332,6 +352,7 @@ export async function initChanges(projectId, role, globalProjectId) {
 	eventSubs.length = 0;
 	stopIncomingWatch();
 	matrix.set(null);
+	unsentCount.set(0);
 	capabilities.set(null);
 	error.set(null);
 	activeFilter.set('all');
@@ -354,6 +375,7 @@ export async function initChanges(projectId, role, globalProjectId) {
 	if (role === 'owner') {
 		await loadRwCollaborators(projectId);
 	}
+	await loadUnsentCount(projectId);
 	await render();
 	// 22.12-20 Task 2: open collaborator panels watch for remote
 	// arrival so SYNC_INCOMING_CHANGES fires when a peer's changes land
@@ -378,6 +400,7 @@ export async function initChanges(projectId, role, globalProjectId) {
 	}));
 	eventSubs.push(events.on(EventType.SYNC_COMPLETE, async () => {
 		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
+		await loadUnsentCount(currentProjectId);
 		await render();
 	}));
 	eventSubs.push(events.on(EventType.PROJECT_OWNERSHIP_TRANSFERRED, async () => {
@@ -717,6 +740,12 @@ export function render() {
 		</div>`
 		: '';
 	
+	// 24.19-01-03: contador informativo, sin boton. Describe drafts locales,
+	// nunca afirma que se han enviado (INV-04/INV-12).
+	const unsentCounterHtml = currentRole === 'collaborator'
+		? `<div class="${UI_PREFIX}unsent-counter" data-testid="unsent-changes-counter" role="status">${escapeHtml(formatUnsentChangesMessage(unsentCount()))}</div>`
+		: '';
+
 	const tableRows = filteredChanges.map(change => createChangeRowHtml(change, isOwner)).join('');
 	
 	// Crown row for ownership transfer (shown at top when owner has rw collaborators)
@@ -725,6 +754,7 @@ export function render() {
 	const tableHtml = `
 		<div class="${UI_PREFIX}toolbar">
 			${filterTabs}
+			${unsentCounterHtml}
 		</div>
 		${bulkActions}
 		<div class="${UI_PREFIX}table-container">

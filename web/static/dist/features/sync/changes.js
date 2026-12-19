@@ -1108,6 +1108,9 @@ var ES = {
   "sync.direction_to_authority": "Hacia la autoridad",
   "sync.direction_to_collaborator": "Hacia el colaborador",
   "sync.state_draft": "Borrador en el espacio de trabajo",
+  "sync.unsent_changes_none": "No tienes cambios sin enviar",
+  "sync.unsent_changes_one": "Tienes 1 cambio sin enviar",
+  "sync.unsent_changes_many": "Tienes {{count}} cambios sin enviar",
   "sync.state_parked": "En la cola del custodio, pendiente de decisi\xF3n",
   "sync.state_approved": "Aprobado por la autoridad; esperando aplicaci\xF3n al \xE1rbol can\xF3nico",
   "sync.state_applied": "En el \xE1rbol can\xF3nico del custodio",
@@ -2626,6 +2629,9 @@ var EN = {
   "sync.state_applied": "In custodian canonical tree",
   "sync.state_approved": "Approved by authority; waiting to apply to canonical tree",
   "sync.state_draft": "Draft in workspace",
+  "sync.unsent_changes_none": "You have no unsent changes",
+  "sync.unsent_changes_one": "You have 1 unsent change",
+  "sync.unsent_changes_many": "You have {{count}} unsent changes",
   "sync.state_expired": "Removed by retention policy without decision",
   "sync.state_parked": "In custodian queue, pending decision",
   "sync.state_rejected": "Rejected by authority; workspace keeps the copy",
@@ -3031,6 +3037,7 @@ var remoteProjectsApi = {
   push: (data) => api.post("/remote-projects/push", data),
   pull: (data) => api.post("/remote-projects/pull", data),
   pushStatus: (remoteProjectId) => api.get(`/remote-projects/push/status?remote_project_id=${remoteProjectId}`),
+  localChanges: (remoteProjectId) => api.get(`/remote-projects/${remoteProjectId}/local-changes`),
   incoming: (remoteProjectId) => api.get(`/remote-projects/incoming?remote_project_id=${remoteProjectId}`),
   incomingDecide: (data) => api.post("/remote-projects/incoming/decide", data),
   incomingDecideAll: (data) => api.post("/remote-projects/incoming/decide-all", data),
@@ -4031,6 +4038,13 @@ var CHANGE_STATE_LABELS = Object.freeze({
 });
 var DELIVERY_QUALIFIER = t("sync.qualifier_sent");
 var APPLYING_QUALIFIER = t("sync.qualifier_applying");
+function formatUnsentChangesMessage(count) {
+  const n = Number(count);
+  const safe = Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+  if (safe === 0) return t("sync.unsent_changes_none");
+  if (safe === 1) return t("sync.unsent_changes_one");
+  return t("sync.unsent_changes_many", { count: safe });
+}
 function canonicalState(entry) {
   if (!entry || typeof entry !== "object") return "";
   const raw = typeof entry.state === "string" ? entry.state : typeof entry.status === "string" ? entry.status : "";
@@ -4277,6 +4291,7 @@ function alertsEmptyHtml(scoped, firstPage) {
 // web/static/features/sync/changes.js
 var UI_PREFIX = ["sent", "enciador"].join("") + "-";
 var matrix = signal(null);
+var unsentCount = signal(0);
 var isLoading = signal(false);
 var error = signal(null);
 var activeFilter = signal("all");
@@ -4478,6 +4493,19 @@ function stopIncomingWatch() {
   }
   incomingWatchSnapshot = null;
 }
+async function loadUnsentCount(remoteProjectId) {
+  if (currentRole !== "collaborator" || !remoteProjectId) {
+    unsentCount.set(0);
+    return;
+  }
+  try {
+    const data = await remoteProjectsApi.localChanges(remoteProjectId);
+    const n = Number(data?.count);
+    unsentCount.set(Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+  } catch (e) {
+    unsentCount.set(0);
+  }
+}
 async function initChanges(projectId, role, globalProjectId) {
   eventSubs.forEach((sub) => {
     if (sub && typeof sub.unsubscribe === "function") sub.unsubscribe();
@@ -4485,6 +4513,7 @@ async function initChanges(projectId, role, globalProjectId) {
   eventSubs.length = 0;
   stopIncomingWatch();
   matrix.set(null);
+  unsentCount.set(0);
   capabilities.set(null);
   error.set(null);
   activeFilter.set("all");
@@ -4499,6 +4528,7 @@ async function initChanges(projectId, role, globalProjectId) {
   if (role === "owner") {
     await loadRwCollaborators(projectId);
   }
+  await loadUnsentCount(projectId);
   await render();
   if (role === "collaborator") startIncomingWatch(projectId);
   eventSubs.push(events.on(EventType.SYNC_INCOMING_CHANGES, async () => {
@@ -4507,6 +4537,7 @@ async function initChanges(projectId, role, globalProjectId) {
   }));
   eventSubs.push(events.on(EventType.SYNC_COMPLETE, async () => {
     await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
+    await loadUnsentCount(currentProjectId);
     await render();
   }));
   eventSubs.push(events.on(EventType.PROJECT_OWNERSHIP_TRANSFERRED, async () => {
@@ -4740,11 +4771,13 @@ function render() {
 			${rejectAllAction ? `<button class="action-btn secondary sm" data-bulk-action="x-to-all">${bulkActionLabel(rejectAllAction)}</button>` : ""}
 			<button class="action-btn secondary sm" data-bulk-action="clear">${escapeHtml(t("changes.clear_selection"))}</button>
 		</div>` : "";
+  const unsentCounterHtml = currentRole === "collaborator" ? `<div class="${UI_PREFIX}unsent-counter" data-testid="unsent-changes-counter" role="status">${escapeHtml(formatUnsentChangesMessage(unsentCount()))}</div>` : "";
   const tableRows = filteredChanges.map((change) => createChangeRowHtml(change, isOwner)).join("");
   const crownRowHtml = showCrownRow ? createCrownRowHtml(collaborators) : "";
   const tableHtml = `
 		<div class="${UI_PREFIX}toolbar">
 			${filterTabs}
+			${unsentCounterHtml}
 		</div>
 		${bulkActions}
 		<div class="${UI_PREFIX}table-container">
