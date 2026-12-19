@@ -1007,6 +1007,16 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusBadRequest, "unknown op type: "+op.Type)
 			return
 		}
+		// Nota opcional del colaborador al enviar (24.19-03): si se indica,
+		// se guarda como detalle humano del cambio; si no, se conserva la
+		// descripción automática anterior.
+		if note := strings.TrimSpace(r.FormValue("note")); note != "" {
+			runes := []rune(note)
+			if len(runes) > 500 {
+				note = string(runes[:500])
+			}
+			details = note
+		}
 
 		// Stage file content for upload/move ops.
 		stagedKey := ""

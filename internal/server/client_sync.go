@@ -258,8 +258,6 @@ func (c *SyncClient) recoverRejectedAuthAfter401(rp *db.RemoteProject) bool {
 
 // PushChanges computes the delta between the collaborator's local folder and
 // the last state the owner knows, then submits it for review. The delta base
-// PushChanges computes the delta between the collaborator's local folder and
-// the last state the owner knows, then submits it for review. The delta base
 // is the outgoing manifest (the real local folder state as last shared), never
 // the owner's tree, so content still pending acceptance is not echoed back.
 //
@@ -268,32 +266,44 @@ func (c *SyncClient) recoverRejectedAuthAfter401(rp *db.RemoteProject) bool {
 // manifest as soon as it completes so a failed push never re-sends finished
 // multi-GB files.
 func (c *SyncClient) PushChanges(rp *db.RemoteProject) (int, error) {
-	return c.pushChanges(rp, c.clientFor)
+	return c.PushChangesWithNote(rp, "")
+}
+
+// PushChangesWithNote is like PushChanges but attaches an optional human note
+// (24.19-03) that the owner-side push handler stores with each created change.
+func (c *SyncClient) PushChangesWithNote(rp *db.RemoteProject, note string) (int, error) {
+	return c.pushChanges(rp, c.clientFor, note)
 }
 
 // PushChangesWithTunnel is like PushChanges but forces the Tailcat tunnel
 // transport (no direct LAN probe). Used as a fallback when direct push fails
 // but the remote project has a Tailcat address configured.
 func (c *SyncClient) PushChangesWithTunnel(rp *db.RemoteProject) (int, error) {
+	return c.PushChangesWithTunnelWithNote(rp, "")
+}
+
+// PushChangesWithTunnelWithNote is like PushChangesWithTunnel but attaches an
+// optional human note (24.19-03).
+func (c *SyncClient) PushChangesWithTunnelWithNote(rp *db.RemoteProject, note string) (int, error) {
 	// When using the tunnel, the HTTP request URL must point to the owner's
 	// localhost through the tunnel (not the LAN ServerURL).
 	dialPort := tailcatDialPort(rp)
 	tunnelBaseURL := fmt.Sprintf("http://localhost:%d", dialPort)
-	return c.pushChangesWithBaseURL(rp, c.tunnelClientFor, tunnelBaseURL)
+	return c.pushChangesWithBaseURL(rp, c.tunnelClientFor, tunnelBaseURL, note)
 }
 
 // pushChanges is the internal implementation shared by PushChanges and
 // PushChangesWithTunnel. clientFactory provides the HTTP client to use for
 // all transport (multipart push, chunked uploads, moves).
-func (c *SyncClient) pushChanges(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client) (int, error) {
-	return c.pushChangesWithBaseURL(rp, clientFactory, strings.TrimSuffix(rp.ServerURL, "/"))
+func (c *SyncClient) pushChanges(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client, note string) (int, error) {
+	return c.pushChangesWithBaseURL(rp, clientFactory, strings.TrimSuffix(rp.ServerURL, "/"), note)
 }
 
 // pushChangesWithBaseURL is like pushChanges but allows specifying a custom
 // base URL for the HTTP requests. This is needed for Tailcat tunnel fallback
 // where the dial goes through the tunnel to the owner's localhost, but the
 // ServerURL still points to the LAN address.
-func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) (int, error) {
+func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) (int, error) {
 	startTotal := time.Now()
 	slog.Info("push pipeline", "stage", "push_start", "rp_id", rp.ID, "project_id", rp.ProjectID, "is_bridge", rp.IsBridge)
 
@@ -345,7 +355,7 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 			// resumability. The session carries the move's source path so
 			// completion stages a move pending change at the destination.
 			meta := localManifest[op.Path]
-			if err := c.sendLargeMoveWithClient(rp, op.Path, op.TargetPath, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL); err != nil {
+			if err := c.sendLargeMoveWithClient(rp, op.Path, op.TargetPath, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL, note); err != nil {
 				return sentCount, fmt.Errorf("move of %s failed: %w", op.Path, err)
 			}
 			// The source path no longer exists locally; drop it from
@@ -362,7 +372,7 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		}
 		if op.Type == "upload" && op.Size > sync.LargeFileThreshold {
 			meta := localManifest[op.Path]
-			if err := c.sendLargeFileWithClient(rp, op.Path, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL); err != nil {
+			if err := c.sendLargeFileWithClient(rp, op.Path, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL, note); err != nil {
 				return sentCount, fmt.Errorf("upload of %s failed: %w", op.Path, err)
 			}
 			knownOutgoing[op.Path] = meta
@@ -403,6 +413,9 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		}
 		mw.WriteField("instance_id", instanceID)
 		mw.WriteField("instance_name", instanceName)
+		if strings.TrimSpace(note) != "" {
+			mw.WriteField("note", strings.TrimSpace(note))
+		}
 
 		for _, op := range rest {
 			if op.Type != "upload" && op.Type != "move" {
@@ -505,13 +518,13 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 // control channel has no source-path field, and a move that completed as a
 // plain upload would leave the owner's old path behind forever.
 func (c *SyncClient) sendLargeMove(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string) error {
-	return c.sendLargeMoveWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "")
+	return c.sendLargeMoveWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "", "")
 }
 
 // sendLargeMoveWithClient is like sendLargeMove but uses the provided client
 // factory for all HTTP transport.
-func (c *SyncClient) sendLargeMoveWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) error {
-	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, clientFactory, baseURL)
+func (c *SyncClient) sendLargeMoveWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) error {
+	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, clientFactory, baseURL, note)
 }
 
 // chunkUploadFile sends one large file through /api/sync/upload/{init,chunk,
@@ -520,13 +533,13 @@ func (c *SyncClient) sendLargeMoveWithClient(rp *db.RemoteProject, rel, sourcePa
 // sourcePath is empty for uploads and carries the move's old path for
 // moves.
 func (c *SyncClient) chunkUploadFile(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string) error {
-	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "")
+	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "", "")
 }
 
 // chunkUploadFileWithClient is like chunkUploadFile but uses the provided
 // client factory for all HTTP transport. If baseURL is empty, falls back to
 // rp.ServerURL.
-func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) error {
+func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) error {
 	if baseURL == "" {
 		baseURL = strings.TrimSuffix(rp.ServerURL, "/")
 	}
@@ -552,6 +565,9 @@ func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, source
 	}
 	if sourcePath != "" {
 		initPayload["source_path"] = sourcePath
+	}
+	if strings.TrimSpace(note) != "" {
+		initPayload["note"] = strings.TrimSpace(note)
 	}
 	initBody, _ := json.Marshal(initPayload)
 	initReqBody := initBody

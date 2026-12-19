@@ -183,7 +183,7 @@ func (c *SyncClient) BridgePush(rp *db.RemoteProject) (int, error) {
 			// original path the owner must remove at review (D-21).
 			sourcePath = op.TargetPath
 		}
-		if err := c.chunkUploadFileWithClient(rp, op.Path, sourcePath, meta.Hash, op.Size, instanceID, instanceName, c.clientFor, strings.TrimSuffix(rp.ServerURL, "/")); err != nil {
+		if err := c.chunkUploadFileWithClient(rp, op.Path, sourcePath, meta.Hash, op.Size, instanceID, instanceName, c.clientFor, strings.TrimSuffix(rp.ServerURL, "/"), ""); err != nil {
 			return sentCount, fmt.Errorf("chunked upload of %s via bridge failed: %w", op.Path, err)
 		}
 		knownOutgoing[op.Path] = meta

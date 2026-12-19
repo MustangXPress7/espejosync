@@ -37,7 +37,7 @@ func (c *SyncClient) sendLargeFile(rp *db.RemoteProject, rel, shaHex string, siz
 // sendLargeFileWithClient is like sendLargeFile but forces the HTTP chunk
 // protocol using the provided client factory (bypasses WebRTC entirely).
 // Used for Tailcat tunnel fallback where we want deterministic transport.
-func (c *SyncClient) sendLargeFileWithClient(rp *db.RemoteProject, rel, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) error {
+func (c *SyncClient) sendLargeFileWithClient(rp *db.RemoteProject, rel, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) error {
 	src := filepath.Join(rp.LocalPath, filepath.FromSlash(rel))
 	f, err := os.Open(src)
 	if err != nil {
@@ -45,7 +45,7 @@ func (c *SyncClient) sendLargeFileWithClient(rp *db.RemoteProject, rel, shaHex s
 	}
 	defer f.Close()
 	// Uploads have no move origin; sendLargeMove passes the source path.
-	return c.chunkUploadFileWithClient(rp, rel, "", shaHex, size, instanceID, instanceName, clientFactory, baseURL)
+	return c.chunkUploadFileWithClient(rp, rel, "", shaHex, size, instanceID, instanceName, clientFactory, baseURL, note)
 }
 
 // FileTransport streams one large file's bytes to the owner. The control

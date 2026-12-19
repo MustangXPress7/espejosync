@@ -47,6 +47,7 @@ type uploadSession struct {
 	Received     int64
 	InstanceID   string
 	InstanceName string
+	Note         string // 24.19-03: nota opcional del colaborador al enviar
 	CreatedAt    time.Time
 	lastActivity time.Time // guarded by uploadMu; zero until first chunk
 }
@@ -444,8 +445,13 @@ func (h *SyncHandler) commitUploadSession(sess *uploadSession, via string) (int6
 	if sess.SourcePath != "" {
 		action = "move"
 		sourcePath = sess.SourcePath
-		details = fmt.Sprintf("Mover %s ??' %s", sess.SourcePath, sess.RelPath)
-		activity = fmt.Sprintf("Movimiento por chunks completado: %s ??' %s (%s)", sess.SourcePath, sess.RelPath, humanIBytes(sess.Size))
+		details = fmt.Sprintf("Mover %s → %s", sess.SourcePath, sess.RelPath)
+		activity = fmt.Sprintf("Movimiento por chunks completado: %s → %s (%s)", sess.SourcePath, sess.RelPath, humanIBytes(sess.Size))
+	}
+	// Nota opcional del colaborador al enviar (24.19-03): prima sobre la
+	// descripción automática cuando el remitente la proporciona.
+	if strings.TrimSpace(sess.Note) != "" {
+		details = strings.TrimSpace(sess.Note)
 	}
 	changeID, err := func() (int64, error) {
 		var changeID int64
@@ -501,6 +507,7 @@ func (h *SyncHandler) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		SHA256          string `json:"sha256"`
 		InstanceID      string `json:"instance_id"`
 		InstanceName    string `json:"instance_name"`
+		Note            string `json:"note"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		jsonError(w, http.StatusBadRequest, "invalid request")
@@ -541,6 +548,11 @@ func (h *SyncHandler) handleUploadInit(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, statusForUploadErr(err.Error()), err.Error())
 		return
 	}
+	sess.Note = strings.TrimSpace(req.Note)
+	if len([]rune(sess.Note)) > 500 {
+		sess.Note = string([]rune(sess.Note)[:500])
+	}
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"upload_id":  sess.ID,
 		"chunk_size": sync.ChunkSize,

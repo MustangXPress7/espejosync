@@ -28,6 +28,13 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 		http.Error(w, `{"error":"invalid id"}`, http.StatusBadRequest)
 		return
 	}
+	var body struct {
+		Note string `json:"note"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	pushNote := strings.TrimSpace(body.Note)
 	rp, err := s.database.GetRemoteProjectByID(id)
 	if err != nil {
 		http.Error(w, `{"error":"remote project not found"}`, http.StatusNotFound)
@@ -55,7 +62,7 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	}
-	count, err := s.syncClient.PushChanges(rp)
+	count, err := s.syncClient.PushChangesWithNote(rp, pushNote)
 	transportUsed := "direct"
 	if err != nil {
 		// A cancellation the user triggered is not a transfer failure.
@@ -72,7 +79,7 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 				"rp_id", id, "error", err, "transport", transportUsed)
 		} else if !errors.Is(err, context.Canceled) && rp.TailcatAddr != "" && isDialFailure(err) {
 			slog.Info("remote-push: direct dial failed, retrying via Tailcat tunnel", "rp_id", id, "tailcat_addr", rp.TailcatAddr)
-			count, err = s.syncClient.PushChangesWithTunnel(rp)
+			count, err = s.syncClient.PushChangesWithTunnelWithNote(rp, pushNote)
 			transportUsed = "tailcat"
 			if err == nil {
 				slog.Info("remote-push: Tailcat fallback succeeded", "rp_id", id, "count", count)
