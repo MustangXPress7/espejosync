@@ -816,6 +816,23 @@ var migrations = []func(db *Database) error{
 		`CREATE INDEX IF NOT EXISTS idx_local_backups_content_hash ON local_backups(content_hash) WHERE content_hash <> ''`,
 		`CREATE INDEX IF NOT EXISTS idx_trash_items_content_hash ON trash_items(content_hash) WHERE content_hash <> ''`,
 	),
+	// v67 — 24.19-08: restricciones de sincronización por colaborador.
+	// Política por proyecto+usuario (extensión denegada, tamaño máximo, carpeta
+	// denegada). Se evalúa en el servidor antes de aceptar cambios (draft->parked).
+	// No es "lista negra" de plataforma/hosting (DELETE.md la retira); es una
+	// política de proyecto por colaborador. Append-only.
+	mig(
+		`CREATE TABLE IF NOT EXISTS project_collaborator_rules (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			kind TEXT NOT NULL CHECK (kind IN ('deny_ext','max_size_bytes','deny_folder')),
+			value TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			UNIQUE(project_id, user_id, kind, value)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_project_collaborator_rules_project_user ON project_collaborator_rules(project_id, user_id)`,
+	),
 }
 
 // GenerateGlobalProjectID returns a UUID v4 string. It is the stable identity
@@ -946,7 +963,10 @@ func migrateV64(db *Database) error {
 	// the target name is free, so the credential pair stays project-scoped.
 	userRows, err := tx.Query(`SELECT id, username FROM users WHERE username LIKE 'hosted_%'`)
 	if err == nil {
-		type rename struct{ id int64; to string }
+		type rename struct {
+			id int64
+			to string
+		}
 		var renames []rename
 		for userRows.Next() {
 			var id int64
