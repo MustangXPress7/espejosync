@@ -314,3 +314,49 @@ func TestCreateSafetyBackupUsesContentStore(t *testing.T) {
 		t.Fatalf("expected 1 physical file in content store, got %d", count)
 	}
 }
+
+// TestPreserveStagedAsBackupUsesContentStore verifica que el backup del staged
+// (rechazo de cambio no aplicado) usa el almacén por hash (24.19-07).
+func TestPreserveStagedAsBackupUsesContentStore(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	projectID, _, collabID, projDir := setupProject(t, d)
+
+	dataRoot := filepath.Dir(filepath.Dir(projDir))
+	projectName := filepath.Base(projDir)
+	stagingDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "staging", fmt.Sprintf("%d", collabID))
+	if err := os.MkdirAll(stagingDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("staged content")
+	if err := os.WriteFile(filepath.Join(stagingDir, "scene.txt"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+	change := &db.PendingChange{ProjectID: projectID, UserID: collabID, TargetPath: "scene.txt"}
+	backupRel := h.preserveStagedAsBackup(projDir, change)
+	if backupRel == "" {
+		t.Fatalf("expected backupRel, got empty")
+	}
+	backupAbs := filepath.Join(dataRoot, filepath.FromSlash(backupRel))
+	got, err := os.ReadFile(backupAbs)
+	if err != nil {
+		t.Fatalf("backup file not readable: %v", err)
+	}
+	if string(got) != string(content) {
+		t.Fatalf("backup content mismatch: %q", got)
+	}
+
+	backups, err := d.ListLocalBackups(projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 1 || backups[0].ContentHash == "" {
+		t.Fatalf("expected 1 local backup with content_hash, got %+v", backups)
+	}
+	entry, err := d.ContentStoreGet(backups[0].ContentHash)
+	if err != nil || entry == nil {
+		t.Fatalf("expected content_store entry, err=%v entry=%v", err, entry)
+	}
+}

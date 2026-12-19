@@ -2555,7 +2555,8 @@ func (h *SyncHandler) executePendingDecision(project *db.Project, change *db.Pen
 // or the copy fails — a failed copy never blocks the owner's decision.
 func (h *SyncHandler) preserveStagedAsBackup(projectDir string, change *db.PendingChange) string {
 	staged := stagedPendingPath(h.StorageRoot, projectDir, h.TempDir, change)
-	if _, err := os.Stat(staged); err != nil {
+	info, err := os.Stat(staged)
+	if err != nil {
 		return ""
 	}
 	dataRoot := filepath.Dir(h.StorageRoot)
@@ -2573,9 +2574,37 @@ func (h *SyncHandler) preserveStagedAsBackup(projectDir string, change *db.Pendi
 	ts := time.Now().Format("20060102-150405")
 	backupRel := filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "backups", ts, targetRel))
 	backupAbs := filepath.Join(dataRoot, filepath.FromSlash(backupRel))
-	if err := h.copyFileSafe(dataRoot, staged, backupAbs); err != nil {
-		slog.Warn("sync/decide: could not preserve staged version before rejecting", "change_id", change.ID, "path", change.TargetPath, "error", err)
-		return ""
+
+	contentHash := ""
+	stored := false
+	if h.Database != nil {
+		cs := sync.NewContentStore(dataRoot, h.Database)
+		if hash, _, storeErr := cs.StoreContentByHash(staged); storeErr == nil && hash != "" {
+			contentHash = hash
+			storePath := filepath.Join(dataRoot, "storage", "content", contentHash[:2], contentHash)
+			if mkErr := os.MkdirAll(filepath.Dir(backupAbs), 0o755); mkErr == nil {
+				if linkErr := os.Link(storePath, backupAbs); linkErr == nil {
+					stored = true
+				} else if copyErr := h.copyFileSafe(dataRoot, storePath, backupAbs); copyErr == nil {
+					stored = true
+				}
+			}
+		} else if storeErr != nil {
+			slog.Warn("sync/decide: content store failed for staged backup, falling back to physical copy", "change_id", change.ID, "error", storeErr)
+		}
+	}
+	if !stored {
+		if err := h.copyFileSafe(dataRoot, staged, backupAbs); err != nil {
+			slog.Warn("sync/decide: could not preserve staged version before rejecting", "change_id", change.ID, "path", change.TargetPath, "error", err)
+			return ""
+		}
+	}
+
+	// Best-effort metadata row (links content_hash when available).
+	if h.Database != nil {
+		if _, err := h.Database.CreateLocalBackupWithHash(change.ProjectID, targetRel, backupRel, "proyecto", "overwrite", info.Size(), nil, contentHash); err != nil {
+			slog.Warn("sync/decide: could not record staged backup row", "change_id", change.ID, "error", err)
+		}
 	}
 	return backupRel
 }
