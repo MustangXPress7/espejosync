@@ -84,7 +84,18 @@ export function rejectionReasonLabel(change) {
 	if (typeof change.status !== 'string' || change.status !== 'rejected') return '';
 	const reason = typeof change.rejection_reason === 'string' ? change.rejection_reason.trim() : '';
 	if (!reason) return '';
-	return `Motivo del rechazo: ${escapeHtml(reason)}`;
+	return `Motivo de rechazo: ${escapeHtml(reason)}`;
+}
+
+// 24.19-03: nota opcional que el colaborador escribió al enviar el cambio.
+// Se guarda en `details` (columna existente). Las descripciones automáticas
+// heredadas ("Subir/Mover/Eliminar ...") no se muestran como nota.
+export function sendNoteLabel(change) {
+	if (!change || typeof change !== 'object') return '';
+	const details = typeof change.details === 'string' ? change.details.trim() : '';
+	if (!details) return '';
+	if (/^(Subir |Mover |Eliminar )/.test(details)) return '';
+	return `Nota de envío: ${escapeHtml(details)}`;
 }
 
 export function allowedRowActions(change) {
@@ -623,6 +634,7 @@ function createChangeRowHtml(change, isOwner) {
 			${youCol}
 			<td>
 				<span class="owner-action ${statusClass}">${escapeHtml(statusLabel(change))}</span>
+				${sendNoteLabel(change) ? `<div class="change-send-note text-secondary" style="margin-top:4px;font-size:0.85em;">${sendNoteLabel(change)}</div>` : ''}
 				${change.status === 'rejected' ? `<div class="rejection-reason">${rejectionReasonLabel(change)}</div>` : ''}
 			</td>
 			<td class="action-cell">${actionButtons}</td>
@@ -1079,6 +1091,8 @@ function renderChangeDetailsHtml(change) {
 			</div>
 			<div class="scd-body">
 				<p class="scd-note">${decisionNote}</p>
+				${sendNoteLabel(change) ? `<p class="scd-send-note"><strong>Nota de envío:</strong> ${escapeHtml((change.details || '').trim())}</p>` : ''}
+				${change.status === 'rejected' && change.rejection_reason ? `<p class="scd-rejection-reason"><strong>Motivo de rechazo:</strong> ${escapeHtml(String(change.rejection_reason).trim())}</p>` : ''}
 				${isOwner ? videoInclusionNoteHtml(change) : ''}
 				<ul class="scd-consequences">${consequences}</ul>
 				<div class="scd-actions">${actionButtons}</div>

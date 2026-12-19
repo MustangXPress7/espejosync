@@ -87,7 +87,7 @@ Object.defineProperty(globalThis, 'document', {
 });
 
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
-import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions, rejectionReasonLabel, getMatrix } from './changes.js';
+import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions, rejectionReasonLabel, sendNoteLabel, getMatrix } from './changes.js';
 
 const incomingChange = {
 	change_id: 42,
@@ -399,5 +399,29 @@ describe('rejectionReasonLabel (24.7-12)', () => {
 	it('devuelve cadena vacía para entrada vacía', () => {
 		expect(rejectionReasonLabel(null)).toBe('');
 		expect(rejectionReasonLabel(undefined)).toBe('');
+	});
+});
+
+describe('sendNoteLabel (24.19-03)', () => {
+	it('muestra la nota de envío cuando existe', () => {
+		const change = { ...pendingChange, details: 'nuevo etalonaje, escena 3' };
+		expect(sendNoteLabel(change)).toContain('Nota de envío:');
+		expect(sendNoteLabel(change)).toContain('nuevo etalonaje, escena 3');
+	});
+
+	it('no muestra nota cuando details está vacío', () => {
+		expect(sendNoteLabel({ ...pendingChange, details: '' })).toBe('');
+		expect(sendNoteLabel({ ...pendingChange, details: '   ' })).toBe('');
+	});
+
+	it('no confunde descripciones automáticas con nota del colaborador', () => {
+		expect(sendNoteLabel({ ...pendingChange, details: 'Subir clips/escena3.mov' })).toBe('');
+		expect(sendNoteLabel({ ...pendingChange, details: 'Eliminar clips/old.mov' })).toBe('');
+		expect(sendNoteLabel({ ...pendingChange, details: 'Mover a/b.mov → c/d.mov' })).toBe('');
+	});
+
+	it('devuelve cadena vacía para entrada vacía', () => {
+		expect(sendNoteLabel(null)).toBe('');
+		expect(sendNoteLabel(undefined)).toBe('');
 	});
 });
