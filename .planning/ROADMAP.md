@@ -1,4 +1,4 @@
-# ROADMAP ÃƒÂ¯Ã‚Â¿Ã‚Â½ EspejoSync
+﻿# ROADMAP ÃƒÂ¯Ã‚Â¿Ã‚Â½ EspejoSync
 
 > Fases, milestones y prÃƒÂ¯Ã‚Â¿Ã‚Â½ximos hitos. El estado actual del producto estÃƒÂ¯Ã‚Â¿Ã‚Â½ en
 > `docs/STATE.md`. Este roadmap se enfoca en **hacia dÃƒÂ¯Ã‚Â¿Ã‚Â½nde vamos**.
@@ -1002,7 +1002,7 @@ Plans:
 
 **Requirements**: D-24.19-01..D-24.19-NN (cobertura por decisiones en `24.19-CONTEXT.md`)
 **Depends on:** Phase 24.18
-**Plans:** 6/8 plans complete (24.19-01, 24.19-02, 24.19-03, 24.19-04, 24.19-05, 24.19-06; 2 pendientes)
+**Plans:** 7/8 plans complete (24.19-01, 24.19-02, 24.19-03, 24.19-04, 24.19-05, 24.19-06, 24.19-07; 1 pendiente)
 
 **Plans:**
 
@@ -1020,7 +1020,7 @@ Plans:
 
 - [x] 24.19-06-PLAN.md — Abrir archivos y miniaturas en la pestaña del owner: la lista de archivos permite abrir/vista previa; miniaturas ligeras para imagen y vídeo sin ffmpeg. **Completado 2026-12-19** — `24.19-06-SUMMARY.md`; commits `7f53bfa`, `5346431`, `a6fc3d0`.
 
-- [ ] 24.19-07-PLAN.md Ã¢â‚¬â€ Snapshots incrementales por hash SHA-256 (content-addressable store): almacÃƒÂ©n de contenido direccionable por hash bajo `data_root/storage/content/<hash>/`. Al guardar una versiÃƒÂ³n (backup/snapshot), se calcula el SHA-256; si el hash ya existe, no se copia el archivo de nuevo, solo se crea una referencia. Las tablas de backups (`local_backups`, `trash_items`) referencian el hash. MigraciÃƒÂ³n de BD para la nueva tabla. Fuera del workflow de review (no es "snapshots automÃƒÂ¡ticos del review" que `DELETE.md:36` retira). Sin estado de cambio nuevo, sin cola nueva.
+- [x] 24.19-07-PLAN.md Ã¢â‚¬â€ Snapshots incrementales por hash SHA-256 (content-addressable store): almacÃƒÂ©n de contenido direccionable por hash bajo `data_root/storage/content/<hash>/`. Al guardar una versiÃƒÂ³n (backup/snapshot), se calcula el SHA-256; si el hash ya existe, no se copia el archivo de nuevo, solo se crea una referencia. Las tablas de backups (`local_backups`, `trash_items`) referencian el hash. MigraciÃƒÂ³n de BD para la nueva tabla. Fuera del workflow de review (no es "snapshots automÃƒÂ¡ticos del review" que `DELETE.md:36` retira). Sin estado de cambio nuevo, sin cola nueva.
 
 - [ ] 24.19-08-PLAN.md Ã¢â‚¬â€ Blacklist por colaborador (vinculado al watcher 24.19-01): el propietario define quÃƒÂ© puede sincronizar cada colaborador (extensiones prohibidas, tamaÃƒÂ±os mÃƒÂ¡ximos, carpetas prohibidas). Se evalÃƒÂºa antes de que un cambio pase de `draft` a `parked`. Va de la mano con el watcher de cambios locales.
 

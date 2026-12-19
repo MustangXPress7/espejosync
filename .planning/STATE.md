@@ -1,18 +1,18 @@
----
+﻿---
 gsd_state_version: "1.0"
 milestone: 23.12-fix-permisos-propietario
 current_phase: "24.19"
 current_phase_name: Experiencia de trabajo con media (INSERTED)
-current_plan: 5
+current_plan: 7
 status: executing
-stopped_at: 24.19-05 complete, 24.19-06 next
-last_updated: 2026-12-19T14:58:00Z
-state_head: 8b5b44ff16f1af9381db24d9ea3f0a3e80b5128b
+stopped_at: 24.19-07 complete, 24.19-08 next
+last_updated: 2026-12-19T15:40:00Z
+state_head: c7b984696d72be9af301bfdf9880753a752acb09
 progress:
   total_phases: 44
   completed_phases: 22
   total_plans: 244
-  completed_plans: 232
+  completed_plans: 233
 milestone_name: milestone
 created: 2026-11-05
 ---
@@ -31,9 +31,10 @@ See: .planning/PROJECT.md (updated 2026-12-12)
 ## Current Position
 
 phase: 24.19 (Experiencia de trabajo con media (INSERTED)) â€” EXECUTING
-Current Plan: 6
+Current Plan: 7
 Total Plans in Phase: 8
-Status: Executing Phase 24.19 (plan 06 completado; 2 pendientes)
+Status: Executing Phase 24.19 (plan 07 completado; 1 pendiente)
+**Ejecución 24.19-07 (2026-12-19):** content store direccionable por hash SHA-256 (migración v66, `content_store` + `content_hash` en `local_backups`/`trash_items`) integrado en `createSafetyBackupIfNeeded` y `preserveStagedAsBackup` con dedup y fallback físico (nunca bloquea). GC best-effort de blobs con `ref_count=0` (loop periódico 24h + función on-demand). Commits `de272e9`, `c8d1f06`, `c3ab6db`, `f93cb0b`, `c7b9846`; SUMMARY `24.19-07-SUMMARY.md`. Verde: `go test ./internal/db -run ContentStore`, `go test ./internal/sync -run ContentStore|HashFile`, `go test ./internal/server -run TestCreateSafetyBackup|TestSafetyBackup|TestPreserveStagedAsBackupUsesContentStore`, `go build ./...`, `go vet ./...`. `go test ./...` completo: FAIL `internal/server` (600s, volcado goroutines tailscale/derp/magicsock, preexistente/ajeno al plan); resto de paquetes en verde. No se tocó `docs/internal/DELETE.md` ni `tmp_patch3.ps1`.
 **Ejecución 24.19-06 (2026-12-19):** vista previa de archivos en pestaña del owner (modal para imagen/texto/PDF; vídeo con metadatos+descarga sin reproducción) y miniaturas locales Go sin ffmpeg (imagen escalada, placeholder de vídeo) servidas por /api/files?action=thumbnail sobre endpoint existente (sin ruta/cola/estado nuevo). Commits `7f53bfa`, `5346431`, `a6fc3d0`; SUMMARY `24.19-06-SUMMARY.md`. Verde: `go test ./internal/sync/... -count=1`, `go build ./...`, vitest `files.test.ts` (10/10), `npm run build`. `npm test` completo: 1 fallo preexistente/ajeno (inbox-parking `collectLocalChanges` x2 desde 24.19-03). `go test ./internal/server/...` lanzado (suite larga; paquete compila). Cambios ajenos 24.19-07 intactos y sin stagear.
 **EjecuciÃ³n 24.19-05 (2026-12-19):** `internal/sync/diff.go` reescrito con algoritmo de Myers O((N+M)D) (traza + backtracking) manteniendo la firma `ComputeLineDiff` y la forma de salida `equal/insert/delete/replace`; las inserciones al principio ya no marcan el resto como `replace`. Regresiones aÃ±adidas en `internal/sync/diff_test.go` (inicio/fin, borrado inicio, mixto, idÃ©ntico, vacÃ­o, maxDiffLines). Commits `060b713`, `8b5b44f`; SUMMARY `24.19-05-SUMMARY.md`. Verde: `go test ./internal/sync/... -count=1`, `go vet ./internal/sync/...`, `go build ./...`. `TestSyncPushReviewDecidePullHTTP` y `TestProjectFileForcesReviewAndBackup` fallan tambiÃ©n en baseline limpio (preexistentes, ajenos al diff).
 **Ejecuci?n 24.19-04 (2026-12-19):** escaneo de extensiones del proyecto (`ScanProjectExtensions`) y `view=scan` en el endpoint existente `/api/projects/exclusions` (sin endpoint nuevo); pantalla Reglas ampliada con contador por extensi?n, selector persistente/proyecto/excluir, "Aplicar a todas" y plantilla Adobe (ES/EN). Patrones por defecto de nombre/carpeta (Thumbs.db, .DS_Store, desktop.ini, ~$*, cach?s Adobe/Media Cache) aplicados en `ComputeManifestCached` y `WorkspaceWatcher`. Sin migraci?n, sin superficie nueva. Commits `22c011f`, `b7983f9`, `68eab55`, `767f146`, `9ed3253`; SUMMARY `24.19-04-SUMMARY.md`. Verde: `go test ./internal/db/... ./internal/sync/... -count=1`, `go build ./...`, vitest reglas (19). `go test ./internal/server/...` completo agot? timeout 600s; dirigido `-run TestExclusion` ok y `TestRejectWithoutExclusionUnchanged` falla por 405 `/api/sync/review` preexistente (documentado en 24.19-03).
