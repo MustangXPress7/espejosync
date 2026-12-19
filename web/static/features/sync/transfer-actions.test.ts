@@ -127,7 +127,8 @@ describe('pushRemoteChanges (24.12 Wave 0 contracts)', () => {
     it('declined confirmation: api and showTransferToast never called, panel re-renders store state', async () => {
         (mocks.ConfirmationModal.show as ReturnType<typeof vi.fn>).mockResolvedValue(false);
         await pushRemoteChanges(7);
-        expect(mocks.apiRaw).not.toHaveBeenCalled();
+        const pushCalls = (mocks.apiRaw as ReturnType<typeof vi.fn>).mock.calls.filter((c: unknown[]) => String(c[0]).includes('/push'));
+        expect(pushCalls).toHaveLength(0);
         expect(mocks.showTransferToast).not.toHaveBeenCalled();
         expect(mocks.renderTransferPanelState).toHaveBeenCalledWith(mocks.transferStore.state);
     });
@@ -142,6 +143,8 @@ describe('pushRemoteChanges (24.12 Wave 0 contracts)', () => {
             method: 'POST',
             timeout: 0,
             signal: expect.any(AbortSignal),
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ note: '' }),
         });
         expect(mocks.getParkingStateLabel).toHaveBeenCalledWith(expect.objectContaining({ state: 'parked' }));
         expect(mocks.showToast).toHaveBeenCalledWith(`2 cambios: ${PARKED_LABEL}`, 'info');

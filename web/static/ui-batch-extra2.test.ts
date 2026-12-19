@@ -139,7 +139,7 @@ describe('EXTRA2 — refresco inmediato del estado pendiente', () => {
         const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
         const actions = readFileSync(resolve(process.cwd(), 'web/static/features/sync/transfer-actions.js'), 'utf8');
         const forceSync = app.slice(app.indexOf('async function forceSyncProject('), app.indexOf('async function forceSyncProject(') + 1600);
-        const push = actions.slice(actions.indexOf('export async function pushRemoteChanges('), actions.indexOf('export async function pushRemoteChanges(') + 2400);
+        const push = actions.slice(actions.indexOf('export async function pushRemoteChanges('), actions.indexOf('export async function pushRemoteChanges(') + 3200);
         expect(forceSync).toContain('if (resp.ok)');
         expect(forceSync).toContain('refreshPendingState()');
         expect(push).toContain('if (pushResp.ok)');

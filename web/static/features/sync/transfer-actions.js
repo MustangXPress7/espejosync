@@ -42,11 +42,11 @@ export async function pushRemoteChanges(id) {
                 variant: 'warning',
                 noteField,
             });
-            if (proceed === null) { renderTransferPanelState(transferStore.state); return; }
+            if (proceed === null || proceed === false) { renderTransferPanelState(transferStore.state); return; }
             note = typeof proceed === 'string' ? proceed : '';
         } else {
             const result = await ConfirmationModal.show(t('transfer.push_confirm'), { noteField });
-            if (result === null) { renderTransferPanelState(transferStore.state); return; }
+            if (result === null || result === false) { renderTransferPanelState(transferStore.state); return; }
             note = typeof result === 'string' ? result : '';
         }
 

@@ -988,7 +988,8 @@ describe('CR-02 push responses require real transfer completion evidence', () =>
 
 async function runPushRemoteChanges(status: number, data: Record<string, unknown>) {
 	const pushResponseSource = extractFunction(actionsSource, 'pushResponseIndicatesCompletion');
-	const collectSource = extractFunction(actionsSource, 'collectLocalChanges');
+	const collectSource = extractFunction(actionsSource, 'collectLocalChangesPayload');
+	const collectLegacySource = extractFunction(actionsSource, 'collectLocalChanges');
 	const pushSource = sliceBetween(actionsSource, 'export async function pushRemoteChanges', 'export async function pullRemoteChanges')
 		.replace(/^export\s+/m, '');
 	const pushResponseIndicatesCompletion = new Function(`${pushResponseSource}; return pushResponseIndicatesCompletion;`)();
@@ -1004,7 +1005,8 @@ async function runPushRemoteChanges(status: number, data: Record<string, unknown
 		'showTransferToast', 'hideTransferToast', 'getParkingStateLabel',
 		'loadRemoteProjects', 'refreshPendingState', 'transferStore',
 		'transferAborts', 'pushResponseIndicatesCompletion', 't', 'translateError', 'getLocale',
-		`${collectSource}\n${pushSource}; return pushRemoteChanges;`,
+		'getMissingMediaFromLocalChanges', 'buildMissingMediaWarningMessage',
+		`${collectSource}\n${collectLegacySource}\n${pushSource}; return pushRemoteChanges;`,
 	)(
 		{ show: async () => true },
 		async () => ({ ok: true, status, json: async () => data }),
@@ -1019,6 +1021,8 @@ async function runPushRemoteChanges(status: number, data: Record<string, unknown
 		new Map(),
 		pushResponseIndicatesCompletion,
 		t, translateError, getLocale,
+		() => [],
+		() => '',
 	);
 	await pushRemoteChanges(1);
 	if (!transferResult) throw new Error('hideTransferToast was not called');

@@ -9798,14 +9798,14 @@ async function pushRemoteChanges(id) {
         variant: "warning",
         noteField
       });
-      if (proceed === null) {
+      if (proceed === null || proceed === false) {
         renderTransferPanelState(transferStore.state);
         return;
       }
       note = typeof proceed === "string" ? proceed : "";
     } else {
       const result2 = await ConfirmationModal.show(t("transfer.push_confirm"), { noteField });
-      if (result2 === null) {
+      if (result2 === null || result2 === false) {
         renderTransferPanelState(transferStore.state);
         return;
       }
