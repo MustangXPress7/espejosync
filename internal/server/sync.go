@@ -3159,22 +3159,24 @@ func (h *SyncHandler) createSafetyBackupIfNeeded(projectDir string, projectID in
 		return nil // directories not handled
 	}
 
-	// If no incoming content hash, we can't compare — create backup anyway
-	// if file exists (conservative approach).
-	if incomingContentHash != "" {
-		// Compute current hash of file on disk
-		currentHash, err := sync.HashFile(targetAbs)
-		if err != nil {
+	// Compute current hash of file on disk (used for dedup decision and content store).
+	currentHash, err := sync.HashFile(targetAbs)
+	if err != nil {
+		// Fallback: if we cannot hash but a conservative backup is needed, proceed without hash.
+		if incomingContentHash == "" {
+			slog.Warn("sync/review: could not hash target for safety backup, falling back to physical copy", "path", targetRel, "error", err)
+			currentHash = ""
+		} else {
 			return fmt.Errorf("hash current file: %w", err)
-		}
-
-		// If hash matches incoming, no local modification — no backup needed
-		if currentHash == incomingContentHash {
-			return nil
 		}
 	}
 
-	// Hash differs (or no incoming hash): owner has local modifications or unknown.
+	// If hash matches incoming, no local modification — no backup needed.
+	if incomingContentHash != "" && currentHash != "" && currentHash == incomingContentHash {
+		return nil
+	}
+
+	// Hash differs (or no incoming hash / no current hash): owner has local modifications or unknown.
 	// Create timestamped backup.
 	timestamp := time.Now().Format("20060102-150405")
 	// Metadata interna vive bajo data_root/projects/<projectName>/.espejosync/,
@@ -3192,11 +3194,50 @@ func (h *SyncHandler) createSafetyBackupIfNeeded(projectDir string, projectID in
 	backupRel = filepath.Clean(backupRel)
 	backupAbs := filepath.Join(dataRoot, filepath.FromSlash(backupRel))
 
-	// Use copyFileSafe to create the backup (root = data_root for pathguard)
-	if err := h.copyFileSafe(dataRoot, targetAbs, backupAbs); err != nil {
-		return fmt.Errorf("copy safety backup: %w", err)
+	// Try content-addressed store first (dedup by hash). On any failure, fall back
+	// to the legacy physical copy so the safety net never blocks apply.
+	contentHash := ""
+	if currentHash != "" && h.Database != nil {
+		cs := sync.NewContentStore(dataRoot, h.Database)
+		storedHash, _, storeErr := cs.StoreContentByHash(targetAbs)
+		if storeErr == nil {
+			contentHash = storedHash
+			storePath := filepath.Join(dataRoot, "storage", "content", contentHash[:2], contentHash)
+			if err := os.MkdirAll(filepath.Dir(backupAbs), 0o755); err == nil {
+				// Prefer hard link (no extra bytes). Fallback to copying from the store.
+				if linkErr := os.Link(storePath, backupAbs); linkErr != nil {
+					if copyErr := h.copyFileSafe(dataRoot, storePath, backupAbs); copyErr != nil {
+						// Last resort: legacy path copy.
+						if err := h.copyFileSafe(dataRoot, targetAbs, backupAbs); err != nil {
+							return fmt.Errorf("copy safety backup: %w", err)
+						}
+					}
+				}
+			} else {
+				if err := h.copyFileSafe(dataRoot, targetAbs, backupAbs); err != nil {
+					return fmt.Errorf("copy safety backup: %w", err)
+				}
+			}
+		} else {
+			slog.Warn("sync/review: content store failed, falling back to physical copy", "path", targetRel, "error", storeErr)
+			if err := h.copyFileSafe(dataRoot, targetAbs, backupAbs); err != nil {
+				return fmt.Errorf("copy safety backup: %w", err)
+			}
+		}
+	} else {
+		// No hash or no DB: legacy physical copy.
+		if err := h.copyFileSafe(dataRoot, targetAbs, backupAbs); err != nil {
+			return fmt.Errorf("copy safety backup: %w", err)
+		}
 	}
 
-	slog.Info("sync/review: safety backup created", "path", targetRel, "backup", backupRel)
+	// Record backup metadata (best-effort; the file backup already exists).
+	if h.Database != nil {
+		if _, err := h.Database.CreateLocalBackupWithHash(projectID, targetRel, backupRel, "proyecto", "overwrite", info.Size(), nil, contentHash); err != nil {
+			slog.Warn("sync/review: could not record safety backup row", "path", targetRel, "error", err)
+		}
+	}
+
+	slog.Info("sync/review: safety backup created", "path", targetRel, "backup", backupRel, "content_hash", contentHash)
 	return nil
 }

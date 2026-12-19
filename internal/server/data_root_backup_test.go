@@ -233,3 +233,84 @@ func TestPromptMissingProjectFolder(t *testing.T) {
 		t.Fatalf("expected prompt message, got: %v", err)
 	}
 }
+// TestCreateSafetyBackupUsesContentStore verifica que el backup de seguridad
+// guarda el hash en local_backups.content_hash y deduplica en el almacén (24.19-07).
+func TestCreateSafetyBackupUsesContentStore(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	projectID, _, _, projDir := setupProject(t, d)
+
+	content := []byte("owner local\n")
+	if err := os.WriteFile(filepath.Join(projDir, "doc.txt"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+	if err := h.createSafetyBackupIfNeeded(projDir, projectID, "doc.txt", "different-hash"); err != nil {
+		t.Fatalf("createSafetyBackupIfNeeded: %v", err)
+	}
+
+	backups, err := d.ListLocalBackups(projectID)
+	if err != nil {
+		t.Fatalf("ListLocalBackups: %v", err)
+	}
+	if len(backups) == 0 {
+		t.Fatalf("expected at least one local backup row")
+	}
+	b := backups[0]
+	if b.ContentHash == "" {
+		t.Fatalf("expected content_hash to be set on local backup row")
+	}
+	entry, err := d.ContentStoreGet(b.ContentHash)
+	if err != nil {
+		t.Fatalf("ContentStoreGet: %v", err)
+	}
+	if entry == nil {
+		t.Fatalf("expected content_store entry for hash %s", b.ContentHash)
+	}
+	dataRoot := filepath.Dir(filepath.Dir(projDir))
+	storePath := filepath.Join(dataRoot, "storage", "content", b.ContentHash[:2], b.ContentHash)
+	if _, err := os.Stat(storePath); err != nil {
+		t.Fatalf("expected content store file at %s: %v", storePath, err)
+	}
+
+	// Segunda copia del mismo contenido: no debe crear otro archivo físico en el almacén.
+	if err := os.WriteFile(filepath.Join(projDir, "doc2.txt"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.createSafetyBackupIfNeeded(projDir, projectID, "doc2.txt", "different-hash-2"); err != nil {
+		t.Fatalf("createSafetyBackupIfNeeded second: %v", err)
+	}
+	backups2, err := d.ListLocalBackups(projectID)
+	if err != nil {
+		t.Fatalf("ListLocalBackups: %v", err)
+	}
+	if len(backups2) != 2 {
+		t.Fatalf("expected 2 backup rows, got %d", len(backups2))
+	}
+	// Ambos deben apuntar al mismo hash (mismo contenido).
+	hashes := map[string]bool{}
+	for _, bk := range backups2 {
+		if bk.ContentHash == "" {
+			t.Fatalf("expected content_hash set")
+		}
+		hashes[bk.ContentHash] = true
+	}
+	if len(hashes) != 1 {
+		t.Fatalf("expected same content_hash for identical content, got %v", hashes)
+	}
+	// Solo un archivo físico en el almacén.
+	storeDir := filepath.Join(dataRoot, "storage", "content")
+	count := 0
+	_ = filepath.WalkDir(storeDir, func(_ string, de os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if !de.IsDir() {
+			count++
+		}
+		return nil
+	})
+	if count != 1 {
+		t.Fatalf("expected 1 physical file in content store, got %d", count)
+	}
+}

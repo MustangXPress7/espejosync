@@ -235,6 +235,7 @@ type LocalBackup struct {
 	Size             int64      `json:"size"`
 	Decision         string     `json:"decision"` // 'overwrite' | 'keep_both' | 'cancel'
 	IncomingChangeID *int64     `json:"incoming_change_id,omitempty"`
+	ContentHash      string     `json:"content_hash,omitempty"`
 	CreatedAt        time.Time  `json:"created_at"`
 	RestoredAt       *time.Time `json:"restored_at,omitempty"`
 }

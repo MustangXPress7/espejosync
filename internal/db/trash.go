@@ -163,13 +163,19 @@ func (db *Database) ExpiredTrashItems(maxAgeDays int) ([]TrashItem, error) {
 // CreateLocalBackup records a backup of a file that would be overwritten during
 // conflict resolution. category is used to decide fingerprinting comparison.
 func (db *Database) CreateLocalBackup(projectID int64, originalPath, backupPath, category string, decision string, size int64, incomingChangeID *int64) (int64, error) {
+	return db.CreateLocalBackupWithHash(projectID, originalPath, backupPath, category, decision, size, incomingChangeID, "")
+}
+
+// CreateLocalBackupWithHash records a backup and links it to a content-addressed
+// hash (when the content store was used). contentHash may be empty for legacy/fallback rows.
+func (db *Database) CreateLocalBackupWithHash(projectID int64, originalPath, backupPath, category string, decision string, size int64, incomingChangeID *int64, contentHash string) (int64, error) {
 	if decision == "" {
 		decision = "overwrite"
 	}
 	result, err := db.conn.Exec(
-		`INSERT INTO local_backups (project_id, original_path, backup_path, category, size, decision, incoming_change_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		projectID, originalPath, backupPath, category, size, decision, incomingChangeID,
+		`INSERT INTO local_backups (project_id, original_path, backup_path, category, size, decision, incoming_change_id, content_hash)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		projectID, originalPath, backupPath, category, size, decision, incomingChangeID, contentHash,
 	)
 	if err != nil {
 		return 0, err
@@ -180,7 +186,7 @@ func (db *Database) CreateLocalBackup(projectID int64, originalPath, backupPath,
 // ListLocalBackups returns all backups for a project, ordered by creation time.
 func (db *Database) ListLocalBackups(projectID int64) ([]LocalBackup, error) {
 	rows, err := db.conn.Query(
-		`SELECT id, project_id, original_path, backup_path, category, size, decision, incoming_change_id, created_at, restored_at
+		`SELECT id, project_id, original_path, backup_path, category, size, decision, incoming_change_id, content_hash, created_at, restored_at
 		 FROM local_backups WHERE project_id = ? ORDER BY created_at DESC`,
 		projectID,
 	)
@@ -192,7 +198,7 @@ func (db *Database) ListLocalBackups(projectID int64) ([]LocalBackup, error) {
 	var backups []LocalBackup
 	for rows.Next() {
 		var b LocalBackup
-		if err := rows.Scan(&b.ID, &b.ProjectID, &b.OriginalPath, &b.BackupPath, &b.Category, &b.Size, &b.Decision, &b.IncomingChangeID, &b.CreatedAt, &b.RestoredAt); err != nil {
+		if err := rows.Scan(&b.ID, &b.ProjectID, &b.OriginalPath, &b.BackupPath, &b.Category, &b.Size, &b.Decision, &b.IncomingChangeID, &b.ContentHash, &b.CreatedAt, &b.RestoredAt); err != nil {
 			continue
 		}
 		backups = append(backups, b)
@@ -206,12 +212,12 @@ func (db *Database) ListLocalBackups(projectID int64) ([]LocalBackup, error) {
 // GetLocalBackup retrieves a backup by ID.
 func (db *Database) GetLocalBackup(id int64) (*LocalBackup, error) {
 	row := db.conn.QueryRow(
-		`SELECT id, project_id, original_path, backup_path, category, size, decision, incoming_change_id, created_at, restored_at
+		`SELECT id, project_id, original_path, backup_path, category, size, decision, incoming_change_id, content_hash, created_at, restored_at
 		 FROM local_backups WHERE id = ?`,
 		id,
 	)
 	var b LocalBackup
-	if err := row.Scan(&b.ID, &b.ProjectID, &b.OriginalPath, &b.BackupPath, &b.Category, &b.Size, &b.Decision, &b.IncomingChangeID, &b.CreatedAt, &b.RestoredAt); err != nil {
+	if err := row.Scan(&b.ID, &b.ProjectID, &b.OriginalPath, &b.BackupPath, &b.Category, &b.Size, &b.Decision, &b.IncomingChangeID, &b.ContentHash, &b.CreatedAt, &b.RestoredAt); err != nil {
 		return nil, err
 	}
 	return &b, nil
