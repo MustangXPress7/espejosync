@@ -106,7 +106,7 @@ func (w *WorkspaceWatcher) walk() (map[string]fileFingerprint, error) {
 			return nil
 		}
 		if info.IsDir() {
-			if IgnoredDirs[info.Name()] {
+			if ShouldIgnoreDirName(info.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -120,6 +120,9 @@ func (w *WorkspaceWatcher) walk() (map[string]fileFingerprint, error) {
 			return nil
 		}
 		rel = filepath.ToSlash(rel)
+		if ShouldIgnoreFileName(info.Name()) || ShouldIgnoreRelPath(rel) {
+			return nil
+		}
 		if w.exclude != nil && w.exclude(rel) {
 			return nil
 		}

@@ -3,6 +3,7 @@
 import (
 	"os"
 	"path/filepath"
+	"sort"
 	"testing"
 )
 
@@ -104,5 +105,53 @@ func TestShouldIgnoreRelPath(t *testing.T) {
 	}
 	if ShouldIgnoreRelPath("media/clip.mp4") {
 		t.Error("clip.mp4 no debe excluirse")
+	}
+}
+
+func TestManifestExcludesPatterns(t *testing.T) {
+	root := t.TempDir()
+	write := func(rel, content string) {
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("MkdirAll(%s): %v", rel, err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatalf("WriteFile(%s): %v", rel, err)
+		}
+	}
+
+	write("media/clip.mp4", "video")
+	write("media/Thumbs.db", "thumbs")
+	write("docs/~$archivo.xlsx", "tmp")
+	write("docs/real.xlsx", "ok")
+	write(".DS_Store", "ds")
+	write("Media Cache Files/cache.cfa", "cache")
+	write("sub/Adobe Premiere Pro Video Previews/preview.pek", "pek")
+
+	m, err := ComputeManifest(root)
+	if err != nil {
+		t.Fatalf("ComputeManifest: %v", err)
+	}
+
+	mustHave := []string{"media/clip.mp4", "docs/real.xlsx"}
+	for _, p := range mustHave {
+		if _, ok := m[p]; !ok {
+			keys := make([]string, 0, len(m))
+			for k := range m { keys = append(keys, k) }
+			sort.Strings(keys)
+			t.Errorf("debería estar en manifiesto: %s (got=%v)", p, keys)
+		}
+	}
+	mustNot := []string{
+		"media/Thumbs.db",
+		"docs/~$archivo.xlsx",
+		".DS_Store",
+		"Media Cache Files/cache.cfa",
+		"sub/Adobe Premiere Pro Video Previews/preview.pek",
+	}
+	for _, p := range mustNot {
+		if _, ok := m[p]; ok {
+			t.Errorf("no debería estar en manifiesto: %s", p)
+		}
 	}
 }
