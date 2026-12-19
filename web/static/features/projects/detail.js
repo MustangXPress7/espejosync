@@ -15,6 +15,7 @@ const members = signal<any[]>([]);
 const invites = signal<any[]>([]);
 const persistent = signal<any[]>([]);
 const extensionRules = signal<any[]>([]);
+const scannedExtensions = signal<any[]>([]);
 
 // Per-extension rules are a project policy (D-07/D-08), not feature settings
 // (INV-15). These three values are the only accepted ones, mirrored from the
@@ -105,12 +106,33 @@ async function loadExtensionRules(projectId: number) {
 	}
 }
 
+// Escaneo de extensiones presentes en el proyecto (view=scan, mismo endpoint).
+async function loadExtensionScan(projectId: number) {
+	try {
+		const data = await api.get(`/projects/exclusions?project_id=${projectId}&view=scan`);
+		scannedExtensions.set(Array.isArray(data) ? data : []);
+	} catch (error) {
+		console.error('Failed to scan project extensions:', error);
+		scannedExtensions.set([]);
+	}
+}
+
 // Builds the chip descriptors for the project detail view. The extension list
 // comes from the existing per-file persistent selection, so the chips replace
 // that list instead of adding a parallel one; configured rules override the
-// default (D-07/D-08/DELETE.md).
-export function buildExtensionRuleChips(persistentResources: any[], rules: any[]) {
+// default (D-07/D-08/DELETE.md). Si hay recuentos escaneados, se incorporan
+// para mostrar todas las extensiones presentes en el proyecto.
+export function buildExtensionRuleChips(persistentResources: any[], rules: any[], scanned: any[] = []) {
 	const byExt = new Map<string, string>();
+	const counts = new Map<string, number>();
+	for (const entry of scanned || []) {
+		const ext = String(entry?.ext ?? '').toLowerCase();
+		if (!ext && ext !== '') continue;
+		// normalizar: sólo extensiones con punto (o vacía = sin extensión)
+		const key = ext === '' ? '' : (ext.startsWith('.') ? ext : '.' + ext);
+		counts.set(key, Number(entry?.count) || 0);
+		if (!byExt.has(key)) byExt.set(key, ruleForDisplay('include'));
+	}
 	for (const rule of rules || []) {
 		const value = ruleForDisplay(rule.rule);
 		if (EXTENSION_RULES.includes(value)) byExt.set(rule.ext, value);
@@ -131,6 +153,7 @@ export function buildExtensionRuleChips(persistentResources: any[], rules: any[]
 			return {
 				ext,
 				rule,
+				count: counts.has(ext) ? counts.get(ext) : null,
 				configured: source === 'project',
 				source,
 				chips: EXTENSION_RULES.map(value => ({
@@ -192,9 +215,10 @@ export function renderExtensionRuleChips(projectId: number, container?: HTMLElem
 	const target = container || rulesContainer;
 	if (!target) return;
 
+	const entries = buildExtensionRuleChips(persistent(), extensionRules(), scannedExtensions());
 	// Only a project-level override can be removed here. A global rule is shown
 	// as «General» and a derived extension has no stored rule at all (D-07/D-08).
-	const rows = buildExtensionRuleChips(persistent(), extensionRules()).map(({ ext, chips, configured, source }) => {
+	const rows = entries.map(({ ext, chips, configured, source, count }) => {
 		const safeExt = escapeChip(ext);
 		const pending = pendingRules.has(ext) || pendingReset;
 		const buttons = chips.map(option => {
@@ -206,7 +230,11 @@ export function renderExtensionRuleChips(projectId: number, container?: HTMLElem
 			: '';
 		const origin = source === 'global' ? `<span class="ext-rule-origin">${escapeChip(t('projects.rule_global'))}</span>` : '';
 		const status = pendingRules.has(ext) ? `<span class="ext-rule-pending" role="status">${escapeChip(t('common.saving'))}</span>` : '';
-		return `<div class="ext-rule-row${pending ? ' pending' : ''}" data-ext="${safeExt}"><span class="ext-rule-ext">${safeExt}</span>${origin}<span class="ext-rule-chips">${buttons}${remove}</span>${status}</div>`;
+		const countBadge = (count !== null && count !== undefined)
+			? `<span class="ext-rule-count" title="${escapeChip(String(count))} ${escapeChip(t('projects.extension_files_count'))}">${escapeChip(String(count))}</span>`
+			: '';
+		const extLabel = ext === '' ? `<span class="ext-rule-ext ext-rule-ext-empty">${escapeChip(t('projects.extension_no_ext'))}</span>` : `<span class="ext-rule-ext">${safeExt}</span>`;
+		return `<div class="ext-rule-row${pending ? ' pending' : ''}" data-ext="${safeExt}">${extLabel}${countBadge}${origin}<span class="ext-rule-chips">${buttons}${remove}</span>${status}</div>`;
 	}).join('');
 
 	const hasProjectRules = (extensionRules() || []).some((r: any) => r.source !== 'global');
@@ -217,23 +245,57 @@ export function renderExtensionRuleChips(projectId: number, container?: HTMLElem
 	// No success copy here: a durable selection is shown only after loadExtensionRules
 	// reads the 2xx ack back (INV-12). Errors are reported in Spanish (INV-13).
 	const error = rulesError ? `<p class="ext-rule-error" role="alert">${escapeChip(rulesError)}</p>` : '';
-	target.innerHTML = `<div class="pd-sidebar-section ext-rules"><h4>${escapeChip(t('projects.extension_rules_title'))}</h4><p class="ext-rule-hint">${escapeChip(t('projects.extension_rules_hint'))}</p>${error}${reset}<div class="ext-rule-list">${rows || `<p class="ext-rule-empty">${escapeChip(t('projects.no_extension_rules'))}</p>`}</div></div>`;
+
+	const bulk = entries.length > 0
+		? `<div class="ext-rule-bulk u-flex u-items-center u-gap-2 mt-2">
+			<label class="text-secondary text-xs" for="ext-rule-bulk-value">${escapeChip(t('projects.extension_apply_all_label'))}</label>
+			<select id="ext-rule-bulk-value" class="rounded border bg-bg text-sm u-p-2" aria-label="${escapeChip(t('projects.extension_apply_all_label'))}">
+				${EXTENSION_RULES.map(v => `<option value="${escapeChip(v)}">${escapeChip(extensionRuleLabel(v))}</option>`).join('')}
+			</select>
+			<button type="button" class="btn btn-secondary btn-sm" data-rule-action="apply-all">${escapeChip(t('projects.extension_apply_all'))}</button>
+		</div>`
+		: '';
+
+	const templates = `<div class="ext-rule-templates u-flex u-items-center u-gap-2 mt-2">
+		<span class="text-secondary text-xs">${escapeChip(t('projects.extension_templates_label'))}</span>
+		<button type="button" class="btn btn-secondary btn-sm" data-rule-action="apply-template" data-template="adobe">${escapeChip(t('projects.extension_template_adobe'))}</button>
+	</div>`;
+
+	target.innerHTML = `<div class="pd-sidebar-section ext-rules"><h4>${escapeChip(t('projects.extension_rules_title'))}</h4><p class="ext-rule-hint">${escapeChip(t('projects.extension_rules_hint'))}</p>${error}${bulk}${templates}${reset}<div class="ext-rule-list">${rows || `<p class="ext-rule-empty">${escapeChip(t('projects.no_extension_rules'))}</p>`}</div></div>`;
 
 	target.querySelectorAll('[data-rule-action]').forEach(node => {
 		node.addEventListener('click', () => {
 			const button = node as HTMLElement;
-			void applyRuleAction(button.dataset.ext || '', button.dataset.rule || '', button.dataset.ruleAction || '');
+			void applyRuleAction(button.dataset.ext || '', button.dataset.rule || '', button.dataset.ruleAction || '', button.dataset.template || '');
 		});
 	});
 }
 
-async function applyRuleAction(ext: string, rule: string, action: string) {
+export const EXTENSION_TEMPLATES: Record<string, Record<string, string>> = {
+	adobe: {
+		'.pek': 'exclude',
+		'.cfa': 'exclude',
+		'.ims': 'exclude',
+		'.mcdb': 'exclude',
+		'.sav': 'exclude',
+		'.autosave': 'exclude',
+	},
+};
+
+export function getExtensionTemplate(name: string): Record<string, string> {
+	return { ...(EXTENSION_TEMPLATES[name] || {}) };
+}
+
+async function applyRuleAction(ext: string, rule: string, action: string, templateName = '') {
 	if (rulesProjectId === null) return;
 	if (action === 'set' && !EXTENSION_RULES.includes(rule)) return;
-	if (action !== 'set' && action !== 'remove' && action !== 'reset') return;
+	const valid = ['set', 'remove', 'reset', 'apply-all', 'apply-template'];
+	if (!valid.includes(action)) return;
 
 	if (action === 'reset') {
 		pendingReset = true;
+	} else if (action === 'apply-all' || action === 'apply-template') {
+		pendingReset = true; // bloquea UI mientras se aplica en lote
 	} else {
 		pendingRules.add(ext);
 	}
@@ -242,9 +304,29 @@ async function applyRuleAction(ext: string, rule: string, action: string) {
 	try {
 		// Every writer reloads the durable rules after the 2xx ack; repaint only
 		// afterwards so the UI never claims a write it cannot prove (INV-12).
-		if (action === 'remove') await deleteExtensionRule(rulesProjectId, ext);
-		else if (action === 'reset') await resetExtensionRules(rulesProjectId);
-		else await setExtensionRule(rulesProjectId, ext, ruleForWrite(rule));
+		if (action === 'remove') {
+			await deleteExtensionRule(rulesProjectId, ext);
+		} else if (action === 'reset') {
+			await resetExtensionRules(rulesProjectId);
+		} else if (action === 'apply-all') {
+			const select = rulesContainer?.querySelector('#ext-rule-bulk-value') as HTMLSelectElement | null;
+			const chosen = (select?.value || 'exclude') as string;
+			const value = EXTENSION_RULES.includes(chosen) ? chosen : 'exclude';
+			const targets = buildExtensionRuleChips(persistent(), extensionRules(), scannedExtensions()).map((e: any) => e.ext).filter((e: string) => e !== '');
+			for (const targetExt of targets) {
+				await setExtensionRule(rulesProjectId, targetExt, ruleForWrite(value));
+			}
+			await loadExtensionRules(rulesProjectId);
+		} else if (action === 'apply-template') {
+			const tpl = getExtensionTemplate(templateName);
+			for (const [tplExt, tplRule] of Object.entries(tpl)) {
+				const value = EXTENSION_RULES.includes(tplRule) ? tplRule : 'exclude';
+				await setExtensionRule(rulesProjectId, tplExt, ruleForWrite(value));
+			}
+			await loadExtensionRules(rulesProjectId);
+		} else {
+			await setExtensionRule(rulesProjectId, ext, ruleForWrite(rule));
+		}
 	} catch (error) {
 		console.error('Failed to save extension rule:', error);
 		// The failed writer never touched the rules signal: repaint restores the
@@ -267,6 +349,7 @@ export async function initProjectDetailRules(projectId: number, container: HTMLE
 	rulesError = '';
 	await loadPersistent(projectId);
 	await loadExtensionRules(projectId);
+	await loadExtensionScan(projectId);
 	renderExtensionRuleChips(projectId, container);
 }
 

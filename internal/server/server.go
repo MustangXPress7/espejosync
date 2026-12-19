@@ -205,7 +205,8 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 	}
 
 	exclusions := &ExclusionsHandler{
-		Database: database,
+		Database:    database,
+		StorageRoot: config.Storage.RootPath,
 	}
 
 	trash := &TrashHandler{

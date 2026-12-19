@@ -42,7 +42,8 @@ const extensionRuleProject = "project"
 //   - revert — the owner only, scoped by project id AND exclusion id in the
 //     same statement so another project's id matches no row
 type ExclusionsHandler struct {
-	Database *db.Database
+	Database    *db.Database
+	StorageRoot string
 }
 
 func (h *ExclusionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -313,6 +314,33 @@ func (h *ExclusionsHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		sort.Slice(merged, func(i, j int) bool { return merged[i].Ext < merged[j].Ext })
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(merged)
+		return
+	}
+
+	// view=scan: lista las extensiones presentes en el árbol del proyecto para
+	// que la UI pueda configurarlas de golpe. Misma ruta, sin endpoint nuevo.
+	if r.URL.Query().Get("view") == "scan" {
+		root := projectDirFor(project, h.StorageRoot)
+		counts, err := sync.ScanProjectExtensions(root)
+		if err != nil {
+			// Árbol no disponible/no legible: lista vacía, nunca error opaco.
+			counts = map[string]int{}
+		}
+		type scanEntry struct {
+			Ext   string `json:"ext"`
+			Count int    `json:"count"`
+		}
+		exts := make([]string, 0, len(counts))
+		for ext := range counts {
+			exts = append(exts, ext)
+		}
+		sort.Strings(exts)
+		out := make([]scanEntry, 0, len(exts))
+		for _, ext := range exts {
+			out = append(out, scanEntry{Ext: ext, Count: counts[ext]})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(out)
 		return
 	}
 
