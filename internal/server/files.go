@@ -70,6 +70,10 @@ func (h *FilesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch action {
 		case "download":
 			h.handleDownload(w, r, userID, projectID, projectDir)
+		case "preview":
+			h.handlePreview(w, r, userID, projectID, projectDir)
+		case "thumbnail":
+			h.handleThumbnail(w, r, userID, projectID, projectDir)
 		default:
 			h.handleList(w, r, userID, projectID, projectDir)
 		}
@@ -235,6 +239,100 @@ func (h *FilesHandler) handleDownload(w http.ResponseWriter, r *http.Request, us
 
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, info.Name()))
 	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+func (h *FilesHandler) handlePreview(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
+	reqPath := r.URL.Query().Get("path")
+	if reqPath == "" {
+		http.Error(w, `{"error":"path required"}`, http.StatusBadRequest)
+		return
+	}
+	_, relPath, root, err := h.resolveAndOpenRoot(projectDir, reqPath)
+	if err != nil {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+	defer root.Close()
+
+	if !h.Database.CheckProjectAccess(userID, projectID, reqPath, false) {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+
+	f, err := root.OpenFile(relPath, os.O_RDONLY, 0)
+	if err != nil {
+		if os.IsNotExist(err) {
+			http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+		} else {
+			http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		}
+		return
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
+	if err != nil || info.IsDir() {
+		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`inline; filename="%s"`, info.Name()))
+	http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+}
+
+func (h *FilesHandler) handleThumbnail(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
+	reqPath := r.URL.Query().Get("path")
+	if reqPath == "" {
+		http.Error(w, `{"error":"path required"}`, http.StatusBadRequest)
+		return
+	}
+	absTarget, relPath, root, err := h.resolveAndOpenRoot(projectDir, reqPath)
+	if err != nil {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+	defer root.Close()
+
+	if !h.Database.CheckProjectAccess(userID, projectID, reqPath, false) {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+
+	f, err := root.OpenFile(relPath, os.O_RDONLY, 0)
+	if err != nil {
+		if os.IsNotExist(err) {
+			http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+		} else {
+			http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		}
+		return
+	}
+	info, err := f.Stat()
+	f.Close()
+	if err != nil || info.IsDir() {
+		http.Error(w, `{"error":"not found"}`, http.StatusNotFound)
+		return
+	}
+
+	thumbPath, err := sync.GenerateThumbnail(absTarget, 320, 320)
+	if err != nil {
+		http.Error(w, `{"error":"thumbnail unavailable"}`, http.StatusUnsupportedMediaType)
+		return
+	}
+	thumbFile, err := os.Open(thumbPath)
+	if err != nil {
+		http.Error(w, `{"error":"thumbnail unavailable"}`, http.StatusInternalServerError)
+		return
+	}
+	defer thumbFile.Close()
+	thumbInfo, err := thumbFile.Stat()
+	if err != nil {
+		http.Error(w, `{"error":"thumbnail unavailable"}`, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Content-Disposition", "inline")
+	http.ServeContent(w, r, filepath.Base(thumbPath), thumbInfo.ModTime(), thumbFile)
 }
 
 func (h *FilesHandler) handleMkdir(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
