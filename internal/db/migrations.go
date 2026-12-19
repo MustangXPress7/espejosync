@@ -798,6 +798,24 @@ var migrations = []func(db *Database) error{
 		 WHERE (global_project_id = '' OR global_project_id IS NULL)`,
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_manifest_cache_global ON project_manifest_cache(global_project_id) WHERE global_project_id <> ''`,
 	),
+	// v66 — 24.19-07: content-addressable store for backups/snapshots.
+	// Each file content is stored once, identified by its SHA-256 hash.
+	// local_backups and trash_items gain content_hash to reference it.
+	// Append-only: no previous step is edited.
+	mig(
+		`CREATE TABLE IF NOT EXISTS content_store (
+			hash TEXT PRIMARY KEY,
+			size INTEGER NOT NULL,
+			path TEXT NOT NULL,
+			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+			ref_count INTEGER NOT NULL DEFAULT 1
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_content_store_path ON content_store(path)`,
+		`ALTER TABLE local_backups ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE trash_items ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''`,
+		`CREATE INDEX IF NOT EXISTS idx_local_backups_content_hash ON local_backups(content_hash) WHERE content_hash <> ''`,
+		`CREATE INDEX IF NOT EXISTS idx_trash_items_content_hash ON trash_items(content_hash) WHERE content_hash <> ''`,
+	),
 }
 
 // GenerateGlobalProjectID returns a UUID v4 string. It is the stable identity
