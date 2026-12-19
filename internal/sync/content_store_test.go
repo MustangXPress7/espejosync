@@ -52,11 +52,27 @@ func (f *fakeContentStoreDB) ContentStoreDecrementRef(hash string) (bool, error)
 	}
 	it.refs--
 	if it.refs <= 0 {
-		delete(f.items, hash)
+		it.refs = 0
+		f.items[hash] = it
 		return true, nil
 	}
 	f.items[hash] = it
 	return false, nil
+}
+
+func (f *fakeContentStoreDB) ContentStoreListUnreferenced() ([]string, error) {
+	var out []string
+	for h, it := range f.items {
+		if it.refs <= 0 {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeContentStoreDB) ContentStoreDelete(hash string) error {
+	delete(f.items, hash)
+	return nil
 }
 
 func TestStoreContentByHashDedup(t *testing.T) {
@@ -122,5 +138,61 @@ func TestStoreContentByHashDifferentContent(t *testing.T) {
 	}
 	if _, err := os.Stat(cs.contentPath(h2)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestGarbageCollectUnreferencedContent(t *testing.T) {
+	root := t.TempDir()
+	db := newFakeContentStoreDB()
+	cs := NewContentStore(root, db)
+
+	src := filepath.Join(root, "a.bin")
+	if err := os.WriteFile(src, []byte("orphan-me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	hash, _, err := cs.StoreContentByHash(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := cs.contentPath(hash)
+	if _, err := os.Stat(p); err != nil {
+		t.Fatalf("expected stored file: %v", err)
+	}
+
+	// Decrement ref to zero (simula liberación).
+	zero, err := cs.ReleaseContent(hash)
+	if err != nil {
+		t.Fatalf("ReleaseContent: %v", err)
+	}
+	if !zero {
+		t.Fatalf("expected ref_count to reach zero")
+	}
+	// ReleaseContent ya borra el fichero físico al llegar a 0; recreamos un
+	// huérfano para validar la ruta GC explícita.
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("orphan-me"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Reinyecta fila huérfana (ref_count=0) en el fake.
+	db.items[hash] = struct {
+		size int64
+		path string
+		refs int
+	}{size: int64(len("orphan-me")), path: hash, refs: 0}
+
+	removed, err := GarbageCollectUnreferencedContent(root, db)
+	if err != nil {
+		t.Fatalf("GarbageCollectUnreferencedContent: %v", err)
+	}
+	if removed != 1 {
+		t.Fatalf("expected 1 removed, got %d", removed)
+	}
+	if _, err := os.Stat(p); !os.IsNotExist(err) {
+		t.Fatalf("expected file to be deleted, stat err=%v", err)
+	}
+	if _, ok := db.items[hash]; ok {
+		t.Fatalf("expected db row deleted")
 	}
 }

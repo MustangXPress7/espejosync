@@ -17,6 +17,8 @@ type ContentStoreDB interface {
 	ContentStoreExists(hash string) (bool, error)
 	ContentStoreIncrementRef(hash string) error
 	ContentStoreDecrementRef(hash string) (bool, error)
+	ContentStoreListUnreferenced() ([]string, error)
+	ContentStoreDelete(hash string) error
 }
 
 // ContentStore manages the physical content-addressable store under
@@ -140,9 +142,51 @@ func (cs *ContentStore) ReleaseContent(hash string) (bool, error) {
 			dir := filepath.Join(cs.storeRoot(), hash[0:2])
 			os.Remove(dir) // best effort
 		}
+		if err := cs.db.ContentStoreDelete(hash); err != nil {
+			slog.Warn("content store: could not delete db row after release", "hash", hash, "error", err)
+		}
 		slog.Info("content store: deleted unreferenced content", "hash", hash)
 	}
 	return zero, nil
+}
+
+// GarbageCollectUnreferenced deletes physical files in the content store whose
+// ref_count has reached 0. It is safe to call on demand or periodically; it
+// never blocks user operations (best-effort).
+func (cs *ContentStore) GarbageCollectUnreferenced() (int, error) {
+	hashes, err := cs.db.ContentStoreListUnreferenced()
+	if err != nil {
+		return 0, fmt.Errorf("list unreferenced: %w", err)
+	}
+	removed := 0
+	for _, hash := range hashes {
+		if len(hash) < 2 {
+			_ = cs.db.ContentStoreDelete(hash)
+			continue
+		}
+		p := cs.contentPath(hash)
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			slog.Warn("content store gc: could not delete file", "hash", hash, "path", p, "error", err)
+			continue
+		}
+		// best-effort cleanup of empty shard dir
+		_ = os.Remove(filepath.Join(cs.storeRoot(), hash[0:2]))
+		if err := cs.db.ContentStoreDelete(hash); err != nil {
+			slog.Warn("content store gc: could not delete db row", "hash", hash, "error", err)
+			continue
+		}
+		removed++
+	}
+	if removed > 0 {
+		slog.Info("content store gc: removed unreferenced content", "count", removed)
+	}
+	return removed, nil
+}
+
+// GarbageCollectUnreferencedContent is a convenience wrapper that builds a
+// ContentStore rooted at dataRoot and removes unreferenced physical content.
+func GarbageCollectUnreferencedContent(dataRoot string, db ContentStoreDB) (int, error) {
+	return NewContentStore(dataRoot, db).GarbageCollectUnreferenced()
 }
 
 // hashAndSizeFile computes the SHA-256 hash and size of a file.

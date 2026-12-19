@@ -533,6 +533,8 @@ func (s *Server) Start() error {
 	// Trash sweep: an owner delete parks the collaborator's file for 7 days,
 	// then the bytes go away from both the database and the disk.
 	go TrashPurgeLoop(s.database)
+	// Content-store GC: borra blobs no referenciados (ref_count=0) sin bloquear.
+	go ContentStorePurgeLoop(s.database, filepath.Dir(s.config.Storage.RootPath))
 
 	// 22.6-B3: remote projects that a failed join left behind with no name and
 	// nothing to sync into are swept at startup and once a day. Rows that can
