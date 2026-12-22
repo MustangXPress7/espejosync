@@ -127,6 +127,11 @@ var ES = {
   "connection.display_name_label": "Nombre visible:",
   "connection.change_name": "Cambiar nombre",
   "connection.identity_token_label": "Token de identidad:",
+  "profile.title": "Mi Perfil",
+  "profile.identity_token_label": "Token de identidad",
+  "profile.identity_token_did_label": "Token de identidad (DID)",
+  "profile.identity_token_desc_before": "Este token identifica tu dispositivo (did:ed25519:...).",
+  "profile.identity_token_desc_after": "ni rompe ninguna conexi?n.",
   "connection.identity_token_label_aria": "Token de identidad",
   "connection.copy_contact_link": "Copiar mi enlace de contacto",
   "connection.contact_link_title": "Mi enlace de contacto",
@@ -486,6 +491,82 @@ var ES = {
   "sync.conflict_diff": "Diff",
   "sync.conflict_keep_both": "Mantener ambos",
   "sync.conflict_overwrite": "Sobrescribir",
+  "sync.cancel_send": "Cancelar env?o",
+  "sync.cancel_download": "Cancelar descarga",
+  "sync.cancel_transfer": "Cancelar transferencia",
+  "sync.send_now": "Enviar ahora",
+  "sync.connecting": "Conectando...",
+  "sync.transfer_in_progress_keep_open": "Transferencia en curso. Deja esta pantalla abierta hasta que termine.",
+  "sync.review_changes_panel_if_different": "Revisa el panel de Cambios. Si el servidor tiene archivos distintos,",
+  "sync.keep_your_changes_note": "dejar? una propuesta para que decidas si conservar tus cambios",
+  "sync.review_before_continue": "Revisa antes de continuar.",
+  "sync.force_sync_started": "Sincronizaci?n forzada iniciada",
+  "sync.server_unavailable_will_send_on_connect": "Servidor no disponible. Se enviar? al conectar.",
+  "sync.could_not_start_send_retry": "No se pudo iniciar el env?o. Int?ntalo de nuevo.",
+  "sync.cancel_transfer_in_progress": "Cancelar transferencia en curso",
+  "sync.no_transfer_in_progress": "No hay ninguna transferencia en curso.",
+  "sync.cancel_send_confirm": "Cancelar?s el env?o en curso.",
+  "sync.cancel_download_confirm": "Cancelar?s la descarga en curso.",
+  "sync.transfer_canceled": "Transferencia cancelada",
+  "sync.retry_download": "Reintentar descarga",
+  "share.link_label": "Enlace para compartir",
+  "share.create_token": "Crear token",
+  "projects.invite_pick_prompt_before": "Vas a invitar a",
+  "projects.invite_pick_prompt_after": ". Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.",
+  "projects.revoke_access_to": "Revocar acceso a",
+  "projects.workspace_copies_aria": "Copias del espacio de trabajo",
+  "roles.owner": "Propietario",
+  "roles.collaborator": "Colaborador",
+  "projects.change_location": "Cambiar ubicaci?n",
+  "projects.path_not_on_device_pick_suggestion": "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.",
+  "projects.server_blocked_unlock_to_send": "Proyecto bloqueado: desbloqu?alo para enviarlo al servidor",
+  "projects.server_send_blocked": "Env?o a servidor bloqueado",
+  "projects.server_available_click_to_host": "Servidor disponible: clic para alojar este proyecto",
+  "projects.send_to_server": "Enviar a servidor",
+  "projects.no_pending_changes": "Sin cambios pendientes",
+  "projects.review_changes_count": "Revisar {{count}} cambios",
+  "projects.review_change_one": "Revisar 1 cambio",
+  "projects.pending_change_one": "Cambio pendiente: 1",
+  "projects.review_incoming_changes_count": "Revisar {{count}} cambios entrantes",
+  "projects.review_incoming_change_one": "Revisar 1 cambio entrante",
+  "projects.incoming_change_one": "Cambio entrante: 1",
+  "projects.add_pc_to_contacts": "Agregar este PC a tus contactos",
+  "projects.add_contact": "A?adir contacto",
+  "projects.share_project_with_pc": "Compartir proyecto con este PC",
+  "projects.share_project": "Compartir proyecto",
+  "projects.contact_added_named": "Contacto agregado: {{name}}",
+  "projects.new_contact": "nuevo contacto",
+  "projects.path_copied_to_clipboard": "Ruta copiada al portapapeles: {{path}}",
+  "projects.copy_path_manually": "Copia esta ruta manualmente:",
+  "projects.locked_until_sync": "Los colaboradores no pueden enviar cambios hasta que sincronices",
+  "projects.from_invitation": "De invitaci?n",
+  "projects.invitation_used_at": "usada {{when}}",
+  "projects.send_non_persistent_for_review": "Enviar los cambios no persistentes de este proyecto a {{name}} para su revisi?n",
+  "projects.leave_project": "Abandonar proyecto",
+  "projects.copy_invite_link": "Copiar enlace de invitaci?n",
+  "projects.copy_link": "Copiar enlace",
+  "projects.delete_pending_invitation": "Borrar esta invitaci?n pendiente",
+  "projects.user_generic": "usuario",
+  "projects.pending_inclusion": "Pendientes de inclusi?n",
+  "projects.include_member": "Incluir este miembro",
+  "projects.include": "Incluir",
+  "projects.exclude_member_reason": "No incluir; rechaza este cambio con motivo",
+  "projects.exclude": "No incluir",
+  "projects.user_from_your_projects": "Usuario de tus proyectos",
+  "projects.reinclude": "Re-incluir",
+  "projects.invite_to_name": "Invitar a {{name}}",
+  "projects.syncing_with_owner": "Sincronizando con el propietario?",
+  "projects.auto_sync_enabled": "Auto-sincronizaci?n activada",
+  "projects.copy_path": "Copiar ruta",
+  "projects.could_not_open_folder_path": "No se pudo abrir la carpeta. La ruta es:",
+  "projects.open_from_finder": 'Abre el archivo "EspejoSync" desde Finder.',
+  "join.submit": "Unirse",
+  "network.status_title": "Estado de Red",
+  "network.mode_label": "Modo:",
+  "network.state_label": "Estado:",
+  "placeholders.project_path": "C:\\Proyectos\\MiProyecto",
+  "placeholders.project_path_local": "C:\\Proyectos\\MiProyectoLocal",
+  "placeholders.project_path_drive": "D:\\Proyectos\\MiProyecto",
   "sync.conflict_loading_diff": "Cargando diff...",
   "sync.conflict_diff_error": "Error cargando diff",
   "sync.conflict_diff_no_content": "El servidor no devolvi\xF3 contenido para comparar.",
@@ -579,6 +660,15 @@ var ES = {
   "changes.filter_crown": "Corona",
   "changes.no_pending": "Sin cambios pendientes",
   "changes.no_filter_match": "No hay cambios para este filtro.",
+  "changes.rejection_reason_label": "Motivo de rechazo",
+  "changes.send_note_label": "Nota de env?o",
+  "changes.conflict": "Conflicto",
+  "changes.ownership_transfer": "Transferencia de propiedad",
+  "changes.keep_both_versions_note": "Se conservan las dos versiones sin sobrescribir ninguna.",
+  "changes.no_actions_available": "Este cambio no tiene acciones disponibles desde tu lado.",
+  "changes.close_detail": "Cerrar detalle",
+  "changes.reject_consequence": "El cambio se descarta: no se aplica y sale de la cola.",
+  "changes.kind_upload": "Subida",
   "changes.no_changes": "Sin cambios",
   "changes.no_pending_project": "No hay cambios pendientes en este proyecto",
   "changes.empty_hint_owner": "Cuando haya cambios de tus colaboradores aparecer?n aqu?.",
@@ -824,6 +914,10 @@ var ES = {
   "files.bulk_more": "\u2022 ... y {{count}} m\xE1s",
   "files.bulk_delete_title": "Confirmar eliminaci\xF3n en lote",
   "files.bulk_delete_placeholder": "Escribe ELIMINAR para confirmar",
+  "files.persistent_files_title": "Archivos persistentes",
+  "files.mark_persistent_title": "Marcar como persistente",
+  "files.mark_action": "Marcar",
+  "files.trash_title": "Papelera",
   "files.bulk_action_title": "Confirmar {{action}} en lote",
   "files.bulk_action_error": "Error en acci\xF3n en lote",
   "files.bulk_delete_success": "{{count}} elemento(s) eliminado(s) correctamente",
@@ -979,6 +1073,17 @@ var ES = {
   "common.show": "Ver",
   "common.no_data": "No hay datos",
   "common.continue": "Continuar",
+  "common.create": "Crear",
+  "common.delete": "Eliminar",
+  "common.remove": "Quitar",
+  "common.server": "Servidor",
+  "common.you": "T?",
+  "common.all_masc": "todos",
+  "common.all_neutral": "todo",
+  "common.status": "Estado",
+  "common.internal_error": "Error interno",
+  "common.revoke": "Revocar",
+  "common.refresh": "Actualizar",
   "common.confirm": "Confirmar",
   "common.ok": "OK",
   "common.select": "Seleccionar",
@@ -1207,13 +1312,10 @@ var ES = {
   "projects.locked_send_blocked": "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor",
   "projects.send_server_blocked": "Env\xEDo a servidor bloqueado",
   "projects.server_available_send": "Servidor disponible: clic para alojar este proyecto",
-  "projects.send_to_server": "Enviar a servidor",
   "projects.send_to_server_title": "Enviar proyecto a un servidor",
   "projects.send_changes": "Enviar cambios",
   "common.send": "Enviar",
   "projects.send_remove_server_title": "Enviar/Quitar del servidor",
-  "common.server": "Servidor",
-  "common.delete": "Eliminar",
   "files.title": "Archivos",
   "common.options": "Opciones",
   "projects.exclusions": "Exclusiones",
@@ -1238,7 +1340,6 @@ var ES = {
   "projects.review_with_owner_title": "Revisar cambios con el propietario en el sentenciador",
   "projects.review": "Revisar",
   "projects.copies": "Copias",
-  "projects.change_location": "Cambiar ubicaci\xF3n",
   "projects.remove_connection": "Quitar conexi\xF3n",
   "projects.remote_project_fallback": "Proyecto remoto #{{id}}",
   "projects.revoked": "Revocado",
@@ -1246,11 +1347,12 @@ var ES = {
   "nav.logout": "Cerrar sesi\xF3n",
   "nav.account": "Cuenta",
   "nav.view_my_profile": "Ver mi perfil",
+  "nav.open_my_profile": "Abrir mi perfil",
+  "app.title": "EspejoSync - Espejos que se miran",
   "common.new": "Nuevo",
   "network.status_current": "Estado de conexi\xF3n actual",
   "projects.create_local_action": "Crear un proyecto local en este equipo",
   "projects.new_menu_help": "Crea un proyecto local en este equipo o \xFAnete a uno remoto con un token de invitaci\xF3n.",
-  "projects.add_contact": "Contacto",
   "projects.welcome": "Bienvenido",
   "projects.welcome_name": "Bienvenido, {{name}}",
   "projects.join_remote_action": "Unirse a un proyecto remoto con un token de invitaci\xF3n",
@@ -1338,7 +1440,6 @@ var ES = {
   "projects.no_other_pcs": "No hay otros PCs detectados en la red.",
   "projects.no_other_pcs_hint": "Aseg\xFArate de que los otros equipos est\xE9n encendidos y en la misma red local.",
   "projects.path_not_exists_yet": "Todav\xEDa no existe: la crear\xE1s al mover la carpeta a mano.",
-  "common.create": "Crear",
   "projects.create_token": "Crear token",
   "files.edit_selected_files": "Editar archivos seleccionados",
   "projects.incoming_changes": "Cambios entrantes",
@@ -1569,6 +1670,11 @@ var EN = {
   "connection.display_name_label": "Display name:",
   "connection.change_name": "Change name",
   "connection.identity_token_label": "Identity token:",
+  "profile.title": "My Profile",
+  "profile.identity_token_label": "Identity token",
+  "profile.identity_token_did_label": "Identity token (DID)",
+  "profile.identity_token_desc_before": "This token identifies your device (did:ed25519:...).",
+  "profile.identity_token_desc_after": "and does not break any existing connection.",
   "connection.identity_token_label_aria": "Identity token",
   "connection.copy_contact_link": "Copy my contact link",
   "connection.contact_link_title": "My contact link",
@@ -1849,6 +1955,82 @@ var EN = {
   "sync.conflict_diff": "Diff",
   "sync.conflict_keep_both": "Keep both",
   "sync.conflict_overwrite": "Overwrite",
+  "sync.cancel_send": "Cancel send",
+  "sync.cancel_download": "Cancel download",
+  "sync.cancel_transfer": "Cancel transfer",
+  "sync.send_now": "Send now",
+  "sync.connecting": "Connecting...",
+  "sync.transfer_in_progress_keep_open": "Transfer in progress. Keep this screen open until it finishes.",
+  "sync.review_changes_panel_if_different": "Check the Changes panel. If the server has different files,",
+  "sync.keep_your_changes_note": "it will leave a proposal so you can decide whether to keep your changes",
+  "sync.review_before_continue": "Review before continuing.",
+  "sync.force_sync_started": "Forced sync started",
+  "sync.server_unavailable_will_send_on_connect": "Server unavailable. It will be sent when connected.",
+  "sync.could_not_start_send_retry": "Could not start the send. Try again.",
+  "sync.cancel_transfer_in_progress": "Cancel transfer in progress",
+  "sync.no_transfer_in_progress": "There is no transfer in progress.",
+  "sync.cancel_send_confirm": "You will cancel the send in progress.",
+  "sync.cancel_download_confirm": "You will cancel the download in progress.",
+  "sync.transfer_canceled": "Transfer canceled",
+  "sync.retry_download": "Retry download",
+  "share.link_label": "Link to share",
+  "share.create_token": "Create token",
+  "projects.invite_pick_prompt_before": "You are about to invite",
+  "projects.invite_pick_prompt_after": ". Choose the project now: the invitation targets the project you choose, never an unshared one.",
+  "projects.revoke_access_to": "Revoke access for",
+  "projects.workspace_copies_aria": "Workspace copies",
+  "roles.owner": "Owner",
+  "roles.collaborator": "Collaborator",
+  "projects.change_location": "Change location",
+  "projects.path_not_on_device_pick_suggestion": "That path does not exist on this device. Pick a suggestion from the list.",
+  "projects.server_blocked_unlock_to_send": "Project locked: unlock it to send it to the server",
+  "projects.server_send_blocked": "Server send blocked",
+  "projects.server_available_click_to_host": "Server available: click to host this project",
+  "projects.send_to_server": "Send to server",
+  "projects.no_pending_changes": "No pending changes",
+  "projects.review_changes_count": "Review {{count}} changes",
+  "projects.review_change_one": "Review 1 change",
+  "projects.pending_change_one": "Pending changes: 1",
+  "projects.review_incoming_changes_count": "Review {{count}} incoming changes",
+  "projects.review_incoming_change_one": "Review 1 incoming change",
+  "projects.incoming_change_one": "Incoming changes: 1",
+  "projects.add_pc_to_contacts": "Add this PC to your contacts",
+  "projects.add_contact": "Add contact",
+  "projects.share_project_with_pc": "Share project with this PC",
+  "projects.share_project": "Share project",
+  "projects.contact_added_named": "Contact added: {{name}}",
+  "projects.new_contact": "new contact",
+  "projects.path_copied_to_clipboard": "Path copied to clipboard: {{path}}",
+  "projects.copy_path_manually": "Copy this path manually:",
+  "projects.locked_until_sync": "Collaborators cannot send changes until you sync",
+  "projects.from_invitation": "From invitation",
+  "projects.invitation_used_at": "used {{when}}",
+  "projects.send_non_persistent_for_review": "Send this project's non-persistent changes to {{name}} for review",
+  "projects.leave_project": "Leave project",
+  "projects.copy_invite_link": "Copy invitation link",
+  "projects.copy_link": "Copy link",
+  "projects.delete_pending_invitation": "Delete this pending invitation",
+  "projects.user_generic": "user",
+  "projects.pending_inclusion": "Pending inclusion",
+  "projects.include_member": "Include this member",
+  "projects.include": "Include",
+  "projects.exclude_member_reason": "Do not include; reject this change with a reason",
+  "projects.exclude": "Exclude",
+  "projects.user_from_your_projects": "User from your projects",
+  "projects.reinclude": "Re-include",
+  "projects.invite_to_name": "Invite {{name}}",
+  "projects.syncing_with_owner": "Syncing with the owner?",
+  "projects.auto_sync_enabled": "Auto-sync enabled",
+  "projects.copy_path": "Copy path",
+  "projects.could_not_open_folder_path": "Could not open the folder. The path is:",
+  "projects.open_from_finder": 'Open the "EspejoSync" file from Finder.',
+  "join.submit": "Join",
+  "network.status_title": "Network Status",
+  "network.mode_label": "Mode:",
+  "network.state_label": "Status:",
+  "placeholders.project_path": "C:\\Projects\\MyProject",
+  "placeholders.project_path_local": "C:\\Projects\\MyLocalProject",
+  "placeholders.project_path_drive": "D:\\Projects\\MyProject",
   "sync.conflict_loading_diff": "Loading diff...",
   "sync.conflict_diff_error": "Error loading diff",
   "sync.conflict_diff_no_content": "The server returned no content to compare.",
@@ -1942,6 +2124,15 @@ var EN = {
   "changes.filter_crown": "Crown",
   "changes.no_pending": "No pending changes",
   "changes.no_filter_match": "No changes for this filter.",
+  "changes.rejection_reason_label": "Rejection reason",
+  "changes.send_note_label": "Send note",
+  "changes.conflict": "Conflict",
+  "changes.ownership_transfer": "Ownership transfer",
+  "changes.keep_both_versions_note": "Both versions are kept without overwriting either.",
+  "changes.no_actions_available": "This change has no actions available on your side.",
+  "changes.close_detail": "Close detail",
+  "changes.reject_consequence": "The change is discarded: it is not applied and leaves the queue.",
+  "changes.kind_upload": "Upload",
   "changes.no_changes": "No changes",
   "changes.no_pending_project": "No pending changes in this project",
   "changes.empty_hint_owner": "When there are changes from your collaborators, they will appear here.",
@@ -2186,7 +2377,11 @@ var EN = {
   "files.bulk_confirm_message": "{{action}} {{count}} item(s)?",
   "files.bulk_more": "\u2022 ... and {{count}} more",
   "files.bulk_delete_title": "Confirm bulk delete",
-  "files.bulk_delete_placeholder": "Type ELIMINAR to confirm",
+  "files.bulk_delete_placeholder": "Type DELETE to confirm",
+  "files.persistent_files_title": "Persistent files",
+  "files.mark_persistent_title": "Mark as persistent",
+  "files.mark_action": "Mark",
+  "files.trash_title": "Trash",
   "files.bulk_action_title": "Confirm bulk {{action}}",
   "files.bulk_action_error": "Bulk action error",
   "files.bulk_delete_success": "{{count}} item(s) deleted successfully",
@@ -2342,6 +2537,17 @@ var EN = {
   "common.show": "Show",
   "common.no_data": "No data",
   "common.continue": "Continue",
+  "common.create": "Create",
+  "common.delete": "Delete",
+  "common.remove": "Remove",
+  "common.server": "Server",
+  "common.you": "You",
+  "common.all_masc": "all",
+  "common.all_neutral": "all",
+  "common.status": "Status",
+  "common.internal_error": "Internal error",
+  "common.revoke": "Revoke",
+  "common.refresh": "Refresh",
   "common.confirm": "Confirm",
   "common.ok": "OK",
   "common.select": "Select",
@@ -2372,10 +2578,8 @@ var EN = {
   "common.actions": "Actions",
   "common.add": "Add",
   "common.attempts": "Attempts",
-  "common.create": "Create",
   "common.created": "Created",
   "common.date": "Date",
-  "common.delete": "Delete",
   "common.description": "Description",
   "common.details": "Details",
   "common.edit": "Edit",
@@ -2432,7 +2636,6 @@ var EN = {
   "activity.rejected_change": "rejected a change in",
   "alerts.marked_here": "{{count}} marked here",
   "common.send": "Send",
-  "common.server": "Server",
   "common.size": "Size",
   "common.state": "Status",
   "common.pending": "Pending",
@@ -2447,20 +2650,20 @@ var EN = {
   "nav.account": "Account",
   "nav.logout": "Log out",
   "nav.view_my_profile": "View my profile",
+  "nav.open_my_profile": "Open my profile",
+  "app.title": "EspejoSync - Mirrors that see each other",
   "network.disconnect_tunnel_lan": "Disconnect tunnel (return to LAN)",
   "network.label": "Network",
   "network.status_current": "Current connection status",
   "projects.auto_sync_always_persistent": "Auto-sync: always enabled for persistent resources",
   "projects.backup_copies_count_suffix": "backup copy/copies",
   "projects.backups_hint": "Copies kept in your workspace and project backups. Restoring returns the file to your folder.",
-  "projects.change_location": "Change location",
   "projects.change_location_title": "Change project location",
   "projects.changes": "Changes",
   "projects.changes_need_decision": "Changes that need your decision",
   "projects.copies": "Copies",
   "projects.create_local_action": "Create a local project on this computer",
   "projects.new_menu_help": "Create a local project on this computer or join a remote one with an invitation token.",
-  "projects.add_contact": "Contact",
   "projects.welcome": "Welcome",
   "projects.welcome_name": "Welcome, {{name}}",
   "projects.create_project": "Create project",
@@ -2507,7 +2710,6 @@ var EN = {
   "projects.locked_send_blocked": "Project locked: unlock it to send to server",
   "projects.send_server_blocked": "Send to server blocked",
   "projects.server_available_send": "Server available: click to host this project",
-  "projects.send_to_server": "Send to server",
   "projects.send_to_server_title": "Send project to a server",
   "projects.lock_project": "Lock project",
   "projects.lock_until_sync": "Lock until sync",
@@ -4394,14 +4596,14 @@ function rejectionReasonLabel(change) {
   if (typeof change.status !== "string" || change.status !== "rejected") return "";
   const reason = typeof change.rejection_reason === "string" ? change.rejection_reason.trim() : "";
   if (!reason) return "";
-  return `Motivo de rechazo: ${escapeHtml(reason)}`;
+  return `${escapeHtml(t("changes.rejection_reason_label"))}: ${escapeHtml(reason)}`;
 }
 function sendNoteLabel(change) {
   if (!change || typeof change !== "object") return "";
   const details = typeof change.details === "string" ? change.details.trim() : "";
   if (!details) return "";
   if (/^(Subir |Mover |Eliminar )/.test(details)) return "";
-  return `Nota de env\xEDo: ${escapeHtml(details)}`;
+  return `${escapeHtml(t("changes.send_note_label"))}: ${escapeHtml(details)}`;
 }
 function allowedRowActions(change) {
   const cap = capabilities() || {};
@@ -4414,8 +4616,8 @@ function allowedRowActions(change) {
 }
 function bulkActionLabel(action) {
   if (action === "save_copy") return t("changes.save_copy_all");
-  if (action === "accept" || action === "apply") return `${getActionLabel(action)} todos`;
-  return `${getActionLabel(action)} todo`;
+  if (action === "accept" || action === "apply") return `${getActionLabel(action)} ${t("common.all_masc")}`;
+  return `${getActionLabel(action)} ${t("common.all_neutral")}`;
 }
 function isOpenableChange(change) {
   if (!change || change.type === "transfer_ownership") return false;
@@ -4728,7 +4930,7 @@ function panelContainer() {
 function createChangeRowHtml(change, isOwner) {
   const statusClass = getRowStatusClass(change.status);
   const typeIcon = getTypeIcon(change.type);
-  const conflictBadge = change.conflict ? '<span class="change-conflict-badge">\u26A0 Conflicto</span>' : "";
+  const conflictBadge = change.conflict ? `<span class="change-conflict-badge">? ${escapeHtml(t("changes.conflict"))}</span>` : "";
   const crownBadge = change.type === "transfer_ownership" ? `<span class="change-corona-badge">\u{1F451} ${escapeHtml(t("changes.filter_crown"))}</span>` : "";
   const sizeStr = formatFileSize(change.size);
   const rowClass = change.conflict ? "conflict" : change.type === "transfer_ownership" ? "corona" : "";
@@ -4738,9 +4940,9 @@ function createChangeRowHtml(change, isOwner) {
     return `<button class="action-btn ${variant} sm" data-action="${action}" data-change-key="${changeKey(change)}">${label}</button>`;
   }).join(" ");
   let ownerCol = `<td class="col-owner">${escapeHtml(change.owner_display_name || t("changes.role_owner"))}</td>`;
-  let youCol = `<td class="col-you">T\xFA</td>`;
+  let youCol = `<td class="col-you">${escapeHtml(t("common.you"))}</td>`;
   if (isOwner) {
-    ownerCol = `<td class="col-owner">${change.owner_display_name || "T\xFA"}</td>`;
+    ownerCol = `<td class="col-owner">${escapeHtml(change.owner_display_name || t("common.you"))}</td>`;
     youCol = `<td class="col-you">${escapeHtml(resolveAuthorLabel(change))}</td>`;
   }
   const isSelected = selectedChanges().has(changeKey(change));
@@ -5074,15 +5276,15 @@ function getSelectedChangeForRender() {
 function renderChangeDetailsHtml(change) {
   const isOwner = currentRole === "owner";
   const typeNames = {
-    upload: "Subida",
+    upload: t("changes.kind_upload"),
     delete: t("changes.kind_deletion"),
     modify: t("changes.kind_modification"),
-    transfer_ownership: "Transferencia de propiedad"
+    transfer_ownership: t("changes.ownership_transfer")
   };
   const consequenceText = {
     accept: t("changes.desc_default"),
-    reject: "El cambio se descarta: no se aplica y sale de la cola.",
-    keep_both: "Se conservan las dos versiones sin sobrescribir ninguna.",
+    reject: t("changes.reject_consequence"),
+    keep_both: t("changes.keep_both_versions_note"),
     overwrite: t("changes.desc_modification"),
     restore: t("changes.desc_revert"),
     forced: t("changes.desc_force_accept")
@@ -5090,13 +5292,13 @@ function renderChangeDetailsHtml(change) {
   const allowedActions = allowedRowActions(change);
   const consequences = allowedActions.length > 0 ? allowedActions.map(
     (action) => `<li><strong>${getActionLabel(action)}:</strong> ${consequenceText[action] || `Ejecuta "${getActionLabel(action)}" sobre este cambio.`}</li>`
-  ).join("") : "<li>Este cambio no tiene acciones disponibles desde tu lado.</li>";
+  ).join("") : `<li>${escapeHtml(t("changes.no_actions_available"))}</li>`;
   const actionButtons = allowedActions.map(
     (action) => `<button class="action-btn ${getActionVariant(action)} sm" data-action="${action}" data-change-key="${changeKey(change)}">${getActionLabel(action)}</button>`
   ).join(" ");
   const sizeStr = formatFileSize(change.size);
   const badges = [
-    change.conflict ? '<span class="change-conflict-badge">\u26A0 Conflicto</span>' : "",
+    change.conflict ? `<span class="change-conflict-badge">? ${escapeHtml(t("changes.conflict"))}</span>` : "",
     change.type === "transfer_ownership" ? '<span class="change-corona-badge">\u{1F451} Corona</span>' : "",
     sizeStr ? `<span class="change-size">${sizeStr}</span>` : ""
   ].join("");
@@ -5113,12 +5315,12 @@ function renderChangeDetailsHtml(change) {
 					<div class="scd-path">${escapeHtml(change.path)} ${openExternalButtonHtml(change)}</div>
 					<div class="scd-meta">${badges}</div>
 				</div>
-				<button class="btn btn-secondary btn-sm" data-close-details="true" title="Cerrar detalle">\u2715</button>
+				<button class="btn btn-secondary btn-sm" data-close-details="true" title="${escapeHtml(t("changes.close_detail"))}">\u2715</button>
 			</div>
 			<div class="scd-body">
 				<p class="scd-note">${decisionNote}</p>
-				${sendNoteLabel(change) ? `<p class="scd-send-note"><strong>Nota de env\xEDo:</strong> ${escapeHtml((change.details || "").trim())}</p>` : ""}
-				${change.status === "rejected" && change.rejection_reason ? `<p class="scd-rejection-reason"><strong>Motivo de rechazo:</strong> ${escapeHtml(String(change.rejection_reason).trim())}</p>` : ""}
+				${sendNoteLabel(change) ? `<p class="scd-send-note"><strong>${escapeHtml(t("changes.send_note_label"))}:</strong> ${escapeHtml((change.details || "").trim())}</p>` : ""}
+				${change.status === "rejected" && change.rejection_reason ? `<p class="scd-rejection-reason"><strong>${escapeHtml(t("changes.rejection_reason_label"))}:</strong> ${escapeHtml(String(change.rejection_reason).trim())}</p>` : ""}
 				${isOwner ? videoInclusionNoteHtml(change) : ""}
 				<ul class="scd-consequences">${consequences}</ul>
 				<div class="scd-actions">${actionButtons}</div>

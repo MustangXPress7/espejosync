@@ -2283,6 +2283,11 @@ var ES = {
   "connection.display_name_label": "Nombre visible:",
   "connection.change_name": "Cambiar nombre",
   "connection.identity_token_label": "Token de identidad:",
+  "profile.title": "Mi Perfil",
+  "profile.identity_token_label": "Token de identidad",
+  "profile.identity_token_did_label": "Token de identidad (DID)",
+  "profile.identity_token_desc_before": "Este token identifica tu dispositivo (did:ed25519:...).",
+  "profile.identity_token_desc_after": "ni rompe ninguna conexi?n.",
   "connection.identity_token_label_aria": "Token de identidad",
   "connection.copy_contact_link": "Copiar mi enlace de contacto",
   "connection.contact_link_title": "Mi enlace de contacto",
@@ -2642,6 +2647,82 @@ var ES = {
   "sync.conflict_diff": "Diff",
   "sync.conflict_keep_both": "Mantener ambos",
   "sync.conflict_overwrite": "Sobrescribir",
+  "sync.cancel_send": "Cancelar env?o",
+  "sync.cancel_download": "Cancelar descarga",
+  "sync.cancel_transfer": "Cancelar transferencia",
+  "sync.send_now": "Enviar ahora",
+  "sync.connecting": "Conectando...",
+  "sync.transfer_in_progress_keep_open": "Transferencia en curso. Deja esta pantalla abierta hasta que termine.",
+  "sync.review_changes_panel_if_different": "Revisa el panel de Cambios. Si el servidor tiene archivos distintos,",
+  "sync.keep_your_changes_note": "dejar? una propuesta para que decidas si conservar tus cambios",
+  "sync.review_before_continue": "Revisa antes de continuar.",
+  "sync.force_sync_started": "Sincronizaci?n forzada iniciada",
+  "sync.server_unavailable_will_send_on_connect": "Servidor no disponible. Se enviar? al conectar.",
+  "sync.could_not_start_send_retry": "No se pudo iniciar el env?o. Int?ntalo de nuevo.",
+  "sync.cancel_transfer_in_progress": "Cancelar transferencia en curso",
+  "sync.no_transfer_in_progress": "No hay ninguna transferencia en curso.",
+  "sync.cancel_send_confirm": "Cancelar?s el env?o en curso.",
+  "sync.cancel_download_confirm": "Cancelar?s la descarga en curso.",
+  "sync.transfer_canceled": "Transferencia cancelada",
+  "sync.retry_download": "Reintentar descarga",
+  "share.link_label": "Enlace para compartir",
+  "share.create_token": "Crear token",
+  "projects.invite_pick_prompt_before": "Vas a invitar a",
+  "projects.invite_pick_prompt_after": ". Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.",
+  "projects.revoke_access_to": "Revocar acceso a",
+  "projects.workspace_copies_aria": "Copias del espacio de trabajo",
+  "roles.owner": "Propietario",
+  "roles.collaborator": "Colaborador",
+  "projects.change_location": "Cambiar ubicaci?n",
+  "projects.path_not_on_device_pick_suggestion": "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.",
+  "projects.server_blocked_unlock_to_send": "Proyecto bloqueado: desbloqu?alo para enviarlo al servidor",
+  "projects.server_send_blocked": "Env?o a servidor bloqueado",
+  "projects.server_available_click_to_host": "Servidor disponible: clic para alojar este proyecto",
+  "projects.send_to_server": "Enviar a servidor",
+  "projects.no_pending_changes": "Sin cambios pendientes",
+  "projects.review_changes_count": "Revisar {{count}} cambios",
+  "projects.review_change_one": "Revisar 1 cambio",
+  "projects.pending_change_one": "Cambio pendiente: 1",
+  "projects.review_incoming_changes_count": "Revisar {{count}} cambios entrantes",
+  "projects.review_incoming_change_one": "Revisar 1 cambio entrante",
+  "projects.incoming_change_one": "Cambio entrante: 1",
+  "projects.add_pc_to_contacts": "Agregar este PC a tus contactos",
+  "projects.add_contact": "A?adir contacto",
+  "projects.share_project_with_pc": "Compartir proyecto con este PC",
+  "projects.share_project": "Compartir proyecto",
+  "projects.contact_added_named": "Contacto agregado: {{name}}",
+  "projects.new_contact": "nuevo contacto",
+  "projects.path_copied_to_clipboard": "Ruta copiada al portapapeles: {{path}}",
+  "projects.copy_path_manually": "Copia esta ruta manualmente:",
+  "projects.locked_until_sync": "Los colaboradores no pueden enviar cambios hasta que sincronices",
+  "projects.from_invitation": "De invitaci?n",
+  "projects.invitation_used_at": "usada {{when}}",
+  "projects.send_non_persistent_for_review": "Enviar los cambios no persistentes de este proyecto a {{name}} para su revisi?n",
+  "projects.leave_project": "Abandonar proyecto",
+  "projects.copy_invite_link": "Copiar enlace de invitaci?n",
+  "projects.copy_link": "Copiar enlace",
+  "projects.delete_pending_invitation": "Borrar esta invitaci?n pendiente",
+  "projects.user_generic": "usuario",
+  "projects.pending_inclusion": "Pendientes de inclusi?n",
+  "projects.include_member": "Incluir este miembro",
+  "projects.include": "Incluir",
+  "projects.exclude_member_reason": "No incluir; rechaza este cambio con motivo",
+  "projects.exclude": "No incluir",
+  "projects.user_from_your_projects": "Usuario de tus proyectos",
+  "projects.reinclude": "Re-incluir",
+  "projects.invite_to_name": "Invitar a {{name}}",
+  "projects.syncing_with_owner": "Sincronizando con el propietario?",
+  "projects.auto_sync_enabled": "Auto-sincronizaci?n activada",
+  "projects.copy_path": "Copiar ruta",
+  "projects.could_not_open_folder_path": "No se pudo abrir la carpeta. La ruta es:",
+  "projects.open_from_finder": 'Abre el archivo "EspejoSync" desde Finder.',
+  "join.submit": "Unirse",
+  "network.status_title": "Estado de Red",
+  "network.mode_label": "Modo:",
+  "network.state_label": "Estado:",
+  "placeholders.project_path": "C:\\Proyectos\\MiProyecto",
+  "placeholders.project_path_local": "C:\\Proyectos\\MiProyectoLocal",
+  "placeholders.project_path_drive": "D:\\Proyectos\\MiProyecto",
   "sync.conflict_loading_diff": "Cargando diff...",
   "sync.conflict_diff_error": "Error cargando diff",
   "sync.conflict_diff_no_content": "El servidor no devolvi\xF3 contenido para comparar.",
@@ -2735,6 +2816,15 @@ var ES = {
   "changes.filter_crown": "Corona",
   "changes.no_pending": "Sin cambios pendientes",
   "changes.no_filter_match": "No hay cambios para este filtro.",
+  "changes.rejection_reason_label": "Motivo de rechazo",
+  "changes.send_note_label": "Nota de env?o",
+  "changes.conflict": "Conflicto",
+  "changes.ownership_transfer": "Transferencia de propiedad",
+  "changes.keep_both_versions_note": "Se conservan las dos versiones sin sobrescribir ninguna.",
+  "changes.no_actions_available": "Este cambio no tiene acciones disponibles desde tu lado.",
+  "changes.close_detail": "Cerrar detalle",
+  "changes.reject_consequence": "El cambio se descarta: no se aplica y sale de la cola.",
+  "changes.kind_upload": "Subida",
   "changes.no_changes": "Sin cambios",
   "changes.no_pending_project": "No hay cambios pendientes en este proyecto",
   "changes.empty_hint_owner": "Cuando haya cambios de tus colaboradores aparecer?n aqu?.",
@@ -2980,6 +3070,10 @@ var ES = {
   "files.bulk_more": "\u2022 ... y {{count}} m\xE1s",
   "files.bulk_delete_title": "Confirmar eliminaci\xF3n en lote",
   "files.bulk_delete_placeholder": "Escribe ELIMINAR para confirmar",
+  "files.persistent_files_title": "Archivos persistentes",
+  "files.mark_persistent_title": "Marcar como persistente",
+  "files.mark_action": "Marcar",
+  "files.trash_title": "Papelera",
   "files.bulk_action_title": "Confirmar {{action}} en lote",
   "files.bulk_action_error": "Error en acci\xF3n en lote",
   "files.bulk_delete_success": "{{count}} elemento(s) eliminado(s) correctamente",
@@ -3135,6 +3229,17 @@ var ES = {
   "common.show": "Ver",
   "common.no_data": "No hay datos",
   "common.continue": "Continuar",
+  "common.create": "Crear",
+  "common.delete": "Eliminar",
+  "common.remove": "Quitar",
+  "common.server": "Servidor",
+  "common.you": "T?",
+  "common.all_masc": "todos",
+  "common.all_neutral": "todo",
+  "common.status": "Estado",
+  "common.internal_error": "Error interno",
+  "common.revoke": "Revocar",
+  "common.refresh": "Actualizar",
   "common.confirm": "Confirmar",
   "common.ok": "OK",
   "common.select": "Seleccionar",
@@ -3363,13 +3468,10 @@ var ES = {
   "projects.locked_send_blocked": "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor",
   "projects.send_server_blocked": "Env\xEDo a servidor bloqueado",
   "projects.server_available_send": "Servidor disponible: clic para alojar este proyecto",
-  "projects.send_to_server": "Enviar a servidor",
   "projects.send_to_server_title": "Enviar proyecto a un servidor",
   "projects.send_changes": "Enviar cambios",
   "common.send": "Enviar",
   "projects.send_remove_server_title": "Enviar/Quitar del servidor",
-  "common.server": "Servidor",
-  "common.delete": "Eliminar",
   "files.title": "Archivos",
   "common.options": "Opciones",
   "projects.exclusions": "Exclusiones",
@@ -3394,7 +3496,6 @@ var ES = {
   "projects.review_with_owner_title": "Revisar cambios con el propietario en el sentenciador",
   "projects.review": "Revisar",
   "projects.copies": "Copias",
-  "projects.change_location": "Cambiar ubicaci\xF3n",
   "projects.remove_connection": "Quitar conexi\xF3n",
   "projects.remote_project_fallback": "Proyecto remoto #{{id}}",
   "projects.revoked": "Revocado",
@@ -3402,11 +3503,12 @@ var ES = {
   "nav.logout": "Cerrar sesi\xF3n",
   "nav.account": "Cuenta",
   "nav.view_my_profile": "Ver mi perfil",
+  "nav.open_my_profile": "Abrir mi perfil",
+  "app.title": "EspejoSync - Espejos que se miran",
   "common.new": "Nuevo",
   "network.status_current": "Estado de conexi\xF3n actual",
   "projects.create_local_action": "Crear un proyecto local en este equipo",
   "projects.new_menu_help": "Crea un proyecto local en este equipo o \xFAnete a uno remoto con un token de invitaci\xF3n.",
-  "projects.add_contact": "Contacto",
   "projects.welcome": "Bienvenido",
   "projects.welcome_name": "Bienvenido, {{name}}",
   "projects.join_remote_action": "Unirse a un proyecto remoto con un token de invitaci\xF3n",
@@ -3494,7 +3596,6 @@ var ES = {
   "projects.no_other_pcs": "No hay otros PCs detectados en la red.",
   "projects.no_other_pcs_hint": "Aseg\xFArate de que los otros equipos est\xE9n encendidos y en la misma red local.",
   "projects.path_not_exists_yet": "Todav\xEDa no existe: la crear\xE1s al mover la carpeta a mano.",
-  "common.create": "Crear",
   "projects.create_token": "Crear token",
   "files.edit_selected_files": "Editar archivos seleccionados",
   "projects.incoming_changes": "Cambios entrantes",
@@ -3725,6 +3826,11 @@ var EN = {
   "connection.display_name_label": "Display name:",
   "connection.change_name": "Change name",
   "connection.identity_token_label": "Identity token:",
+  "profile.title": "My Profile",
+  "profile.identity_token_label": "Identity token",
+  "profile.identity_token_did_label": "Identity token (DID)",
+  "profile.identity_token_desc_before": "This token identifies your device (did:ed25519:...).",
+  "profile.identity_token_desc_after": "and does not break any existing connection.",
   "connection.identity_token_label_aria": "Identity token",
   "connection.copy_contact_link": "Copy my contact link",
   "connection.contact_link_title": "My contact link",
@@ -4005,6 +4111,82 @@ var EN = {
   "sync.conflict_diff": "Diff",
   "sync.conflict_keep_both": "Keep both",
   "sync.conflict_overwrite": "Overwrite",
+  "sync.cancel_send": "Cancel send",
+  "sync.cancel_download": "Cancel download",
+  "sync.cancel_transfer": "Cancel transfer",
+  "sync.send_now": "Send now",
+  "sync.connecting": "Connecting...",
+  "sync.transfer_in_progress_keep_open": "Transfer in progress. Keep this screen open until it finishes.",
+  "sync.review_changes_panel_if_different": "Check the Changes panel. If the server has different files,",
+  "sync.keep_your_changes_note": "it will leave a proposal so you can decide whether to keep your changes",
+  "sync.review_before_continue": "Review before continuing.",
+  "sync.force_sync_started": "Forced sync started",
+  "sync.server_unavailable_will_send_on_connect": "Server unavailable. It will be sent when connected.",
+  "sync.could_not_start_send_retry": "Could not start the send. Try again.",
+  "sync.cancel_transfer_in_progress": "Cancel transfer in progress",
+  "sync.no_transfer_in_progress": "There is no transfer in progress.",
+  "sync.cancel_send_confirm": "You will cancel the send in progress.",
+  "sync.cancel_download_confirm": "You will cancel the download in progress.",
+  "sync.transfer_canceled": "Transfer canceled",
+  "sync.retry_download": "Retry download",
+  "share.link_label": "Link to share",
+  "share.create_token": "Create token",
+  "projects.invite_pick_prompt_before": "You are about to invite",
+  "projects.invite_pick_prompt_after": ". Choose the project now: the invitation targets the project you choose, never an unshared one.",
+  "projects.revoke_access_to": "Revoke access for",
+  "projects.workspace_copies_aria": "Workspace copies",
+  "roles.owner": "Owner",
+  "roles.collaborator": "Collaborator",
+  "projects.change_location": "Change location",
+  "projects.path_not_on_device_pick_suggestion": "That path does not exist on this device. Pick a suggestion from the list.",
+  "projects.server_blocked_unlock_to_send": "Project locked: unlock it to send it to the server",
+  "projects.server_send_blocked": "Server send blocked",
+  "projects.server_available_click_to_host": "Server available: click to host this project",
+  "projects.send_to_server": "Send to server",
+  "projects.no_pending_changes": "No pending changes",
+  "projects.review_changes_count": "Review {{count}} changes",
+  "projects.review_change_one": "Review 1 change",
+  "projects.pending_change_one": "Pending changes: 1",
+  "projects.review_incoming_changes_count": "Review {{count}} incoming changes",
+  "projects.review_incoming_change_one": "Review 1 incoming change",
+  "projects.incoming_change_one": "Incoming changes: 1",
+  "projects.add_pc_to_contacts": "Add this PC to your contacts",
+  "projects.add_contact": "Add contact",
+  "projects.share_project_with_pc": "Share project with this PC",
+  "projects.share_project": "Share project",
+  "projects.contact_added_named": "Contact added: {{name}}",
+  "projects.new_contact": "new contact",
+  "projects.path_copied_to_clipboard": "Path copied to clipboard: {{path}}",
+  "projects.copy_path_manually": "Copy this path manually:",
+  "projects.locked_until_sync": "Collaborators cannot send changes until you sync",
+  "projects.from_invitation": "From invitation",
+  "projects.invitation_used_at": "used {{when}}",
+  "projects.send_non_persistent_for_review": "Send this project's non-persistent changes to {{name}} for review",
+  "projects.leave_project": "Leave project",
+  "projects.copy_invite_link": "Copy invitation link",
+  "projects.copy_link": "Copy link",
+  "projects.delete_pending_invitation": "Delete this pending invitation",
+  "projects.user_generic": "user",
+  "projects.pending_inclusion": "Pending inclusion",
+  "projects.include_member": "Include this member",
+  "projects.include": "Include",
+  "projects.exclude_member_reason": "Do not include; reject this change with a reason",
+  "projects.exclude": "Exclude",
+  "projects.user_from_your_projects": "User from your projects",
+  "projects.reinclude": "Re-include",
+  "projects.invite_to_name": "Invite {{name}}",
+  "projects.syncing_with_owner": "Syncing with the owner?",
+  "projects.auto_sync_enabled": "Auto-sync enabled",
+  "projects.copy_path": "Copy path",
+  "projects.could_not_open_folder_path": "Could not open the folder. The path is:",
+  "projects.open_from_finder": 'Open the "EspejoSync" file from Finder.',
+  "join.submit": "Join",
+  "network.status_title": "Network Status",
+  "network.mode_label": "Mode:",
+  "network.state_label": "Status:",
+  "placeholders.project_path": "C:\\Projects\\MyProject",
+  "placeholders.project_path_local": "C:\\Projects\\MyLocalProject",
+  "placeholders.project_path_drive": "D:\\Projects\\MyProject",
   "sync.conflict_loading_diff": "Loading diff...",
   "sync.conflict_diff_error": "Error loading diff",
   "sync.conflict_diff_no_content": "The server returned no content to compare.",
@@ -4098,6 +4280,15 @@ var EN = {
   "changes.filter_crown": "Crown",
   "changes.no_pending": "No pending changes",
   "changes.no_filter_match": "No changes for this filter.",
+  "changes.rejection_reason_label": "Rejection reason",
+  "changes.send_note_label": "Send note",
+  "changes.conflict": "Conflict",
+  "changes.ownership_transfer": "Ownership transfer",
+  "changes.keep_both_versions_note": "Both versions are kept without overwriting either.",
+  "changes.no_actions_available": "This change has no actions available on your side.",
+  "changes.close_detail": "Close detail",
+  "changes.reject_consequence": "The change is discarded: it is not applied and leaves the queue.",
+  "changes.kind_upload": "Upload",
   "changes.no_changes": "No changes",
   "changes.no_pending_project": "No pending changes in this project",
   "changes.empty_hint_owner": "When there are changes from your collaborators, they will appear here.",
@@ -4342,7 +4533,11 @@ var EN = {
   "files.bulk_confirm_message": "{{action}} {{count}} item(s)?",
   "files.bulk_more": "\u2022 ... and {{count}} more",
   "files.bulk_delete_title": "Confirm bulk delete",
-  "files.bulk_delete_placeholder": "Type ELIMINAR to confirm",
+  "files.bulk_delete_placeholder": "Type DELETE to confirm",
+  "files.persistent_files_title": "Persistent files",
+  "files.mark_persistent_title": "Mark as persistent",
+  "files.mark_action": "Mark",
+  "files.trash_title": "Trash",
   "files.bulk_action_title": "Confirm bulk {{action}}",
   "files.bulk_action_error": "Bulk action error",
   "files.bulk_delete_success": "{{count}} item(s) deleted successfully",
@@ -4498,6 +4693,17 @@ var EN = {
   "common.show": "Show",
   "common.no_data": "No data",
   "common.continue": "Continue",
+  "common.create": "Create",
+  "common.delete": "Delete",
+  "common.remove": "Remove",
+  "common.server": "Server",
+  "common.you": "You",
+  "common.all_masc": "all",
+  "common.all_neutral": "all",
+  "common.status": "Status",
+  "common.internal_error": "Internal error",
+  "common.revoke": "Revoke",
+  "common.refresh": "Refresh",
   "common.confirm": "Confirm",
   "common.ok": "OK",
   "common.select": "Select",
@@ -4528,10 +4734,8 @@ var EN = {
   "common.actions": "Actions",
   "common.add": "Add",
   "common.attempts": "Attempts",
-  "common.create": "Create",
   "common.created": "Created",
   "common.date": "Date",
-  "common.delete": "Delete",
   "common.description": "Description",
   "common.details": "Details",
   "common.edit": "Edit",
@@ -4588,7 +4792,6 @@ var EN = {
   "activity.rejected_change": "rejected a change in",
   "alerts.marked_here": "{{count}} marked here",
   "common.send": "Send",
-  "common.server": "Server",
   "common.size": "Size",
   "common.state": "Status",
   "common.pending": "Pending",
@@ -4603,20 +4806,20 @@ var EN = {
   "nav.account": "Account",
   "nav.logout": "Log out",
   "nav.view_my_profile": "View my profile",
+  "nav.open_my_profile": "Open my profile",
+  "app.title": "EspejoSync - Mirrors that see each other",
   "network.disconnect_tunnel_lan": "Disconnect tunnel (return to LAN)",
   "network.label": "Network",
   "network.status_current": "Current connection status",
   "projects.auto_sync_always_persistent": "Auto-sync: always enabled for persistent resources",
   "projects.backup_copies_count_suffix": "backup copy/copies",
   "projects.backups_hint": "Copies kept in your workspace and project backups. Restoring returns the file to your folder.",
-  "projects.change_location": "Change location",
   "projects.change_location_title": "Change project location",
   "projects.changes": "Changes",
   "projects.changes_need_decision": "Changes that need your decision",
   "projects.copies": "Copies",
   "projects.create_local_action": "Create a local project on this computer",
   "projects.new_menu_help": "Create a local project on this computer or join a remote one with an invitation token.",
-  "projects.add_contact": "Contact",
   "projects.welcome": "Welcome",
   "projects.welcome_name": "Welcome, {{name}}",
   "projects.create_project": "Create project",
@@ -4663,7 +4866,6 @@ var EN = {
   "projects.locked_send_blocked": "Project locked: unlock it to send to server",
   "projects.send_server_blocked": "Send to server blocked",
   "projects.server_available_send": "Server available: click to host this project",
-  "projects.send_to_server": "Send to server",
   "projects.send_to_server_title": "Send project to a server",
   "projects.lock_project": "Lock project",
   "projects.lock_until_sync": "Lock until sync",
@@ -13351,9 +13553,9 @@ async function loadServerDataFolder(deps) {
       capacityEl.classList.toggle("u-js-hidden", !warningHtml);
     }
     const msgs = [];
-    if (d.writable === false) msgs.push("La ruta no es escribible");
+    if (d.writable === false) msgs.push(t("server.path_not_writable"));
     const threshold = 1 * 1024 * 1024 * 1024;
-    if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push("Espacio libre bajo (menos de 1 GB)");
+    if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push(t("server.low_free_space"));
     if (d.is_unc) msgs.push(t("server.unc_warning"));
     deps.setFieldErrorState("data-folder-path", "data-folder-error", msgs.length ? msgs.join(" \xB7 ") : "");
   } catch (e) {
@@ -13534,13 +13736,13 @@ async function loadServerDashboard(deps) {
                         <details style="margin-top:6px;">
                             <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del proyecto</summary>
                             <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">ID proyecto:</span> ${deps.escapeHtml(String(p.project_id))}</div>` : ""}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Miembros:</span> ${deps.escapeHtml(String(memberCount))}</div>
-                                <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima se\xF1al:</span> ${deps.escapeHtml(lastSeenText)}</div>
-                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor/URL:</span> <code title="${deps.escapeHtml(String(p.server_url))}">${deps.escapeHtml(deps.shortContactURL(String(p.server_url)))}</code></div>` : ""}
+                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("server.project_id_label"))}:</span> ${deps.escapeHtml(String(p.project_id))}</div>` : ""}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("server.members_label"))}:</span> ${deps.escapeHtml(String(memberCount))}</div>
+                                <div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("server.last_signal_label"))}:</span> ${deps.escapeHtml(lastSeenText)}</div>
+                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("server.server_url_label"))}:</span> <code title="${deps.escapeHtml(String(p.server_url))}">${deps.escapeHtml(deps.shortContactURL(String(p.server_url)))}</code></div>` : ""}
                                 ${p.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(String(p.tailcat_addr))}">${deps.escapeHtml(deps.shortContactURL(String(p.tailcat_addr)))}</code></div>` : ""}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${pReachable ? "Alcanzable" : "Sin se\xF1al reciente"}</div>
-                                ${p.has_files === false ? `<div class="text-warning text-xs">Sin copia de archivos en el custodio. El propietario debe estar disponible para entregarlos.</div>` : ""}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("common.status"))}:</span> ${pReachable ? deps.escapeHtml(t("server.reachable")) : deps.escapeHtml(t("server.no_recent_signal"))}</div>
+                                ${p.has_files === false ? `<div class="text-warning text-xs">${deps.escapeHtml(t("server.no_custodian_copy_owner_must_deliver"))}</div>` : ""}
                             </div>
                         </details>`;
           return `<div class="dash-card project-card" data-role="remote" data-project-id="${p.id}" data-remote-id="${p.id}">
@@ -13558,9 +13760,9 @@ async function loadServerDashboard(deps) {
                                 </div>
                             </div>
                             <div class="dash-card-actions">
-                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="Forzar sincronizaci\xF3n" aria-label="Forzar sincronizaci\xF3n">\u21BB</button>
+                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="${t("server.force_sync")}" aria-label="${t("server.force_sync")}">\u21BB</button>
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ""}" title="Dejar de alojar" aria-label="Dejar de alojar">\u{1F5D1}</button>
+                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ""}" title="${t("server.stop_hosting")}" aria-label="${t("server.stop_hosting")}">\u{1F5D1}</button>
                             </div>
                         </div>
                         ${detailsHtml}
@@ -13614,7 +13816,7 @@ async function loadServerDashboard(deps) {
         const collabContact = (deps.getLastContactsCache() || []).find((c) => c.id === contactId);
         const collabUserId = collabContact ? collabContact.remote_user_id : 0;
         const isServerPeer = true;
-        const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">\u{1F5D1}</button>` : "";
+        const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="${deps.escapeHtml(t("server.remove_collaborator"))}" aria-label="${deps.escapeHtml(t("server.remove_collaborator"))}">\u{1F5D1}</button>` : "";
         const logsBtn = collabUserId ? `<button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>` : "";
         const actionsSep = logsBtn && deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>` : "";
         const details = `
@@ -13622,13 +13824,13 @@ async function loadServerDashboard(deps) {
                         <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Informaci\xF3n del contacto</summary>
                         <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
                             <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(displayName)}</div>
-                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(collabContact.did)}">${deps.escapeHtml(deps.shortContactDID(collabContact.did))}</code></div>` : ""}
-                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(collabContact.server_url)}">${deps.escapeHtml(deps.shortContactURL(collabContact.server_url))}</code></div>` : ""}
+                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("server.identity_label"))}:</span> <code title="${deps.escapeHtml(collabContact.did)}">${deps.escapeHtml(deps.shortContactDID(collabContact.did))}</code></div>` : ""}
+                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("common.server"))}:</span> <code title="${deps.escapeHtml(collabContact.server_url)}">${deps.escapeHtml(deps.shortContactURL(collabContact.server_url))}</code></div>` : ""}
                             ${collabContact && collabContact.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(collabContact.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(collabContact.tailcat_addr))}</code></div>` : ""}
                             <div><span class="label" style="color:var(--text);font-weight:600;">Proyectos alojados:</span> ${col.hostedCount}</div>
                             <div><span class="label" style="color:var(--text);font-weight:600;">Presencia:</span> ${deps.escapeHtml(presenceLabel)}</div>
                             <div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima sincronizaci\xF3n:</span> ${deps.escapeHtml(lastSync)}</div>
-                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${collabContact.verified_at ? "Verificado" : "Sin verificar"}</div>` : ""}
+                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("common.status"))}:</span> ${collabContact.verified_at ? deps.escapeHtml(t("server.verified")) : deps.escapeHtml(t("server.unverified"))}</div>` : ""}
                         </div>
                         ${deps.renderSharedProjects(serverSharedByContact.get(contactId) || {}, collabContact || { kind: "server" })}
                     </details>`;
@@ -13638,7 +13840,7 @@ async function loadServerDashboard(deps) {
                             <div class="dash-card-head-main">
                                 <div class="dash-card-identity">
                                     <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(displayName)}">${deps.escapeHtml(displayName)}</span>
-                                    <span class="badge badge-secondary dash-role-badge" title="Autoridad de los proyectos alojados">Propietario</span>
+                                    <span class="badge badge-secondary dash-role-badge" title="${t("server.hosted_projects_authority")}">Propietario</span>
                                 </div>
                                 <div class="dash-card-status">
                                     <span class="collab-count">${col.hostedCount} proyectos</span>
@@ -13663,10 +13865,10 @@ async function loadServerDashboard(deps) {
                         <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
                             <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(name)}</div>
                             <div><span class="label" style="color:var(--text);font-weight:600;">Tipo:</span> ${deps.contactTypeLabel(c)}</div>
-                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ""}
-                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ""}
+                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("server.identity_label"))}:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ""}
+                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("common.server"))}:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ""}
                             ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(c.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(c.tailcat_addr))}</code></div>` : ""}
-                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">\xDAltima actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString(getLocale()))}</div>` : ""}
+                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t("server.last_activity_label"))}:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString(getLocale()))}</div>` : ""}
                             <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${deps.contactDetailStateLabel(c)}</div>
                         </div>
                     </details>`;
@@ -13685,7 +13887,7 @@ async function loadServerDashboard(deps) {
                             </div>
                             <div class="dash-card-actions">
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="Eliminar este usuario del servidor" aria-label="Eliminar usuario">\u{1F5D1}</button>
+                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="${t("server.delete_user_from_server")}" aria-label="${t("server.delete_user")}">\u{1F5D1}</button>
                             </div>
                         </div>
                         ${details}
@@ -14689,10 +14891,9 @@ function filesLoadDir() {
                     <td>${f.is_dir ? `<span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span>` : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t("files.open"))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
                     <td>${typeLabel}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
-                         media type \u2014 the kind reads as a suffix ("V\xEDdeo \xB7
-                         Persistente") instead of eating it; unmarked files
-                         keep the extension label (never blank \u2014 getFileType
-                         falls back to "Archivo"). -->
+                         media type; the kind reads as a suffix (e.g. "Video - Persistent")
+                         instead of eating it; unmarked files keep the extension label
+                         (never blank - getFileType falls back to files.type_file). -->
                     <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
                     <td>
@@ -15676,7 +15877,7 @@ async function loadProjectTabData(tabId) {
       const storageEl = document.getElementById(`pd-storage-${tabId}`);
       if (nameEl) nameEl.textContent = project.name;
       if (descEl) descEl.textContent = project.description || "";
-      const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicaci\xF3n" style="padding:1px 4px;font-size:var(--fs-xs);">\u{1F4C1}</button>';
+      const changeBtn = `<button class="btn btn-secondary btn-sm" data-action="act_134" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}" style="padding:1px 4px;font-size:var(--fs-xs);">??</button>`;
       let folderName = "";
       if (storageEl) {
         const { storage_path: storagePath } = project || {};
@@ -15788,7 +15989,7 @@ function markBrowsePath(markId, state, allowMissing) {
     mark.style.color = "var(--text-secondary)";
     return;
   }
-  mark.textContent = "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.";
+  mark.textContent = t("projects.path_not_on_device_pick_suggestion");
   mark.style.color = "var(--error,#ef4444)";
 }
 async function refreshBrowseSuggestions(inputId, listId, markId) {
@@ -15870,7 +16071,7 @@ async function loadDashboard() {
           return su !== "" && /:\/\//.test(su);
         });
         const isSentToServerDash = (remoteProjects || []).some((rp) => rp.project_id === p.id && isConfirmedHostedRemoteProject(rp));
-        const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t("projects.on_server_title")}" aria-label="${t("projects.on_server")}">${t("projects.on_server")}</button>` : isLocked ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor" aria-label="Env\xEDo a servidor bloqueado">\u2601</button>` : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="Servidor disponible: clic para alojar este proyecto" aria-label="Enviar a servidor">\u2601</button>` : "";
+        const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t("projects.on_server_title")}" aria-label="${t("projects.on_server")}">${t("projects.on_server")}</button>` : isLocked ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t("projects.server_blocked_unlock_to_send"))}" aria-label="${escapeHtml(t("projects.server_send_blocked"))}">?</button>` : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t("projects.server_available_click_to_host"))}" aria-label="${escapeHtml(t("projects.send_to_server"))}">?</button>` : "";
         return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? "true" : "false"}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
@@ -15887,9 +16088,9 @@ async function loadDashboard() {
                         </div>
                         <div class="dash-card-actions">
                             <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}">\u{1F4E4}</button>
-                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="Abrir carpeta" aria-label="Abrir carpeta">\u{1F4C1}</button>` : ""}
+                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}">??</button>` : ""}
                             <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}">\u{1F512}</button>
-                            <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? `Revisar ${pendingCount} cambio${pendingCount === 1 ? "" : "s"}` : "Sin cambios pendientes"}" aria-label="${pendingCount > 0 ? `Cambios pendientes: ${pendingCount}` : "Sin cambios pendientes"}">
+                            <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? pendingCount === 1 ? t("projects.review_change_one") : t("projects.review_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}" aria-label="${pendingCount > 0 ? pendingCount === 1 ? t("projects.pending_change_one") : t("projects.pending_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}">
                                 <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${pendingCount > 0 ? pendingCount : ""}</span>
                             </button>
@@ -15926,10 +16127,10 @@ async function loadDashboard() {
                             ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.send_changes"))}" aria-label="${escapeHtml(t("projects.send_changes"))}">\u{1F4E4}</button>` : ""}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.receive_changes"))}" aria-label="${escapeHtml(t("projects.receive_changes"))}">\u{1F4E5}</button>` : ""}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.backups"))}" aria-label="${escapeHtml(t("projects.backups"))}">\u{1F4BE}</button>` : ""}
-                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="Cambiar ubicaci\xF3n" aria-label="Cambiar ubicaci\xF3n">\u{1F4C1}</button>
+                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}">??</button>
                             <span class="dash-action-sep" aria-hidden="true"></span>
                             <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.remove_remote_project"))}" aria-label="${escapeHtml(t("projects.remove_remote_project"))}">\u2717</button>
-                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? `Revisar ${incomingCount} cambio${incomingCount === 1 ? "" : "s"} entrante${incomingCount === 1 ? "" : "s"}` : "Sin cambios entrantes"}" aria-label="${incomingCount > 0 ? `Cambios entrantes: ${incomingCount}` : "Sin cambios entrantes"}">
+                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? incomingCount === 1 ? t("projects.review_incoming_change_one") : t("projects.review_incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}" aria-label="${incomingCount > 0 ? incomingCount === 1 ? t("projects.incoming_change_one") : t("projects.incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}">
                                 <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ""}</span>
                             </button>
@@ -15962,8 +16163,8 @@ async function loadDashboard() {
         const lastSeen = new Date(p.last_seen).toLocaleTimeString("es-ES");
         const peerDid = p.did || "";
         const knownContact = (peerContacts || []).find((c) => lanPeerFusesIntoContact(p, c)) || null;
-        const peerAction = !peerDid ? "" : knownContact ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t("projects.in_contacts"))}</span>` : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">A\xF1adir contacto</button>`;
-        const peerActionBtn = !peerDid ? "" : knownContact ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t("projects.in_contacts"))}</span>` : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="A\xF1adir este PC a tus contactos">A\xF1adir contacto</button>`;
+        const peerAction = !peerDid ? "" : knownContact ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t("projects.in_contacts"))}</span>` : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="${escapeHtml(t("projects.add_pc_to_contacts"))}">${escapeHtml(t("projects.add_contact"))}</button>`;
+        const peerActionBtn = !peerDid ? "" : knownContact ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t("projects.in_contacts"))}</span>` : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="${escapeHtml(t("projects.add_pc_to_contacts"))}">${escapeHtml(t("projects.add_contact"))}</button>`;
         return `<div class="dash-card dash-peer-lean">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
@@ -15977,7 +16178,7 @@ async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="Compartir proyecto con este PC" aria-label="Compartir proyecto">\u2709</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t("projects.share_project_with_pc"))}" aria-label="${escapeHtml(t("projects.share_project"))}">??</button>
                             ${peerActionBtn}
                         </div>
                     </div>
@@ -16085,7 +16286,7 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
       lanHtml = `<div class="contact-lan-row"><span class="label">${escapeHtml(t("projects.in_network"))}:</span> ${escapeHtml(lanPeer.hostname || lanPeer.ip || "")}<span class="text-secondary text-xs"> ${escapeHtml(lanPeer.ip || "")}${lanPeer.port ? ":" + lanPeer.port : ""}${lanSeen ? " \xB7 " + escapeHtml(lanSeen) : ""}</span> <span class="text-secondary text-xs">${escapeHtml(t("projects.in_contacts"))}</span></div>`;
     }
     const isServerContactCard = (c.kind || "") === "server";
-    const serverBadge = isServerContactCard ? '<span class="badge badge-info dash-role-badge">Servidor</span>' : "";
+    const serverBadge = isServerContactCard ? `<span class="badge badge-info dash-role-badge">${escapeHtml(t("common.server"))}</span>` : "";
     const primaryAction = isServerContactCard ? "" : buildLanCardAction(c, lanPeer);
     const outgoingReq = c.did ? outgoingRequestForDid(pendingSharesStore.state, c.did) : null;
     const inviteStateHtml = outgoingReq ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t("projects.request_sent_waiting"))}</span> ${escapeHtml(t("projects.request_sent_waiting_detail"))}</div>` : "";
@@ -16183,7 +16384,7 @@ async function addPeerAsContact(btn) {
       return;
     }
     showToast(
-      result2.outcome === "duplicate-merged" ? result2.message : `Contacto agregado: ${hostname || "nuevo contacto"}`,
+      result2.outcome === "duplicate-merged" ? result2.message : t("projects.contact_added_named", { name: hostname || t("projects.new_contact") }),
       result2.outcome === "duplicate-merged" ? "warning" : result2.tone || "success"
     );
     await loadDashboard();
@@ -16210,11 +16411,11 @@ async function openProjectFolder(id) {
     if (data && data.path) {
       try {
         await copyToClipboard(data.path);
-        showToast("Ruta copiada al portapapeles: " + data.path, "info");
+        showToast(t("projects.path_copied_to_clipboard", { path: data.path }), "info");
         return;
       } catch (_) {
       }
-      const copyBox = prompt("Copia esta ruta manualmente:", data.path);
+      const copyBox = prompt(t("projects.copy_path_manually"), data.path);
       if (copyBox !== null) showToast(t("projects.path_ready"), "info");
       return;
     }
@@ -16329,7 +16530,7 @@ async function createProject() {
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "Crear";
+      btn.textContent = t("common.create");
     }
   }
 }
@@ -16432,7 +16633,7 @@ function syncLockedUi(projectId, locked, explicitBtn) {
     btn.innerHTML = btn.id && btn.id.startsWith("pd-btn-lock-") ? locked ? t("projects.locked_badge") : t("projects.lock_badge") : "\u{1F512}";
   });
   document.querySelectorAll(`[data-lock-badge="${pid}"]`).forEach((slot) => {
-    slot.innerHTML = locked ? '<span class="badge badge-warning dash-lock-badge" title="Los colaboradores no pueden enviar cambios hasta que sincronices">Bloqueado</span>' : "";
+    slot.innerHTML = locked ? `<span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t("projects.locked_until_sync"))}">${escapeHtml(t("projects.locked"))}</span>` : "";
   });
   document.querySelectorAll(`[data-send-server-project="${pid}"]:not(.dash-host-server)`).forEach((btn) => {
     btn.classList.toggle("is-lock-blocked", locked);
@@ -16602,7 +16803,7 @@ async function loadMembersSidebar2(tabId) {
         const displayName = escapeHtml(rawName);
         const folderPath = escapeHtml(m.folder_path);
         const isOwnerRow = m.user_id === project.owner_id;
-        const accessLabel = escapeHtml(isOwnerRow ? "Propietario" : "Colaborador");
+        const accessLabel = escapeHtml(isOwnerRow ? t("roles.owner") : t("roles.collaborator"));
         const avatarInitial = escapeHtml(rawName ? rawName.charAt(0).toUpperCase() : "");
         const isCurrentUser = m.user_id === currentUser.id;
         const originInvite = m.user_id > 0 ? (invites2 || []).find((inv) => inv.used_by === m.user_id) : null;
@@ -16617,16 +16818,16 @@ async function loadMembersSidebar2(tabId) {
                         <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="0" data-did="${escapeHtml(m.did)}" data-user-name="${displayName}">Revocar</button>`;
         } else if (authorityMembers && !isOwnerRow && !isCurrentUser && !m.remote && m.user_id > 0) {
           actionHtml = `
-                        <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="Enviar los cambios no persistentes de este proyecto a ${displayName} para su revisi\xF3n">Enviar</button>
+                        <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="${escapeHtml(t("projects.send_non_persistent_for_review", { name: displayName }))}">${escapeHtml(t("common.send"))}</button>
                         <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="${m.user_id}" data-user-name="${displayName}">Revocar</button>`;
         } else if (!authorityMembers && isCurrentUser) {
-          actionHtml = `<button class="btn btn-secondary btn-sm" data-action="leave-project" data-user-id="${m.user_id}">Abandonar proyecto</button>`;
+          actionHtml = `<button class="btn btn-secondary btn-sm" data-action="leave-project" data-user-id="${m.user_id}">${escapeHtml(t("projects.leave_project"))}</button>`;
         }
         return `
                 <div class="member-row">
                     <div class="member-avatar">${avatarInitial}</div>
                     <div class="member-info">
-                        <div class="member-name">${displayName} ${isOwnerRow ? '<span style="color:var(--accent);font-size:var(--fs-xs);font-weight:600;">Propietario</span>' : ""}</div>
+                        <div class="member-name">${displayName} ${isOwnerRow ? `<span style="color:var(--accent);font-size:var(--fs-xs);font-weight:600;">${escapeHtml(t("roles.owner"))}</span>` : ""}</div>
                         <div class="member-folder">${folderPath} (${accessLabel})</div>
                         ${originChip}
                     </div>
@@ -16646,7 +16847,7 @@ async function loadMembersSidebar2(tabId) {
         const serverUrl = inv.server_url || "";
         const shareLink = serverUrl ? `${serverUrl}/join?join_token=${encodeURIComponent(token)}` : token;
         const folderPath = escapeHtml(inv.folder_path);
-        const accessLabel = "Colaborador";
+        const accessLabel = t("roles.collaborator");
         const expires = escapeHtml(formatLastChecked(inv.expires_at));
         const pending = !inv.used && new Date(inv.expires_at) > /* @__PURE__ */ new Date();
         let stateChip = '<span class="text-muted">Usada</span>';
@@ -16655,12 +16856,12 @@ async function loadMembersSidebar2(tabId) {
         } else if (!inv.used) {
           stateChip = '<span class="badge-pending">Vencida</span>';
         }
-        const copyBtn = pending ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="Copiar enlace de invitaci\xF3n">Copiar enlace</button>` : "";
-        const deleteBtn = pending ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="Borrar esta invitaci\xF3n pendiente">Borrar</button>` : "";
+        const copyBtn = pending ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="${escapeHtml(t("projects.copy_invite_link"))}">${escapeHtml(t("projects.copy_link"))}</button>` : "";
+        const deleteBtn = pending ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="${escapeHtml(t("projects.delete_pending_invitation"))}">${escapeHtml(t("common.delete"))}</button>` : "";
         let usedTrail = "";
         if (inv.used && (inv.used_by || inv.used_at)) {
           const consumer = inv.used_by ? (members2 || []).find((m) => m.user_id === inv.used_by) : null;
-          const who = consumer ? escapeHtml(consumer.display_name || consumer.username) : inv.used_by ? `usuario ${escapeHtml(String(inv.used_by))}` : "";
+          const who = consumer ? escapeHtml(consumer.display_name || consumer.username) : inv.used_by ? `${escapeHtml(t("projects.user_generic"))} ${escapeHtml(String(inv.used_by))}` : "";
           const when = inv.used_at ? escapeHtml(formatLastChecked(inv.used_at)) : "";
           const parts = [];
           if (who) parts.push(`usada por ${who}`);
@@ -16691,7 +16892,7 @@ async function loadMembersSidebar2(tabId) {
     }
     const pendingSummaries = membershipPendingSummary(pendingMemberships, null);
     if (authorityMembers && pendingSummaries.length > 0) {
-      html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Pendientes de inclusi\xF3n</h4>';
+      html += `<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">${escapeHtml(t("projects.pending_inclusion"))}</h4>`;
       for (const s of pendingSummaries) {
         const firstChangeId = s.changeIds && s.changeIds[0] || 0;
         const numericChangeId = Number(firstChangeId);
@@ -16705,8 +16906,8 @@ async function loadMembersSidebar2(tabId) {
                         <div class="member-folder">${label}</div>
                     </div>
                     <div class="invite-actions">
-                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
-                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
+                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="${escapeHtml(t("projects.include_member"))}">${escapeHtml(t("projects.include"))}</button>
+                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="${escapeHtml(t("projects.exclude_member_reason"))}">${escapeHtml(t("projects.exclude"))}</button>
                     </div>
                 </div>
                 `;
@@ -16723,7 +16924,7 @@ async function loadMembersSidebar2(tabId) {
                     <div class="member-avatar">${avatarInitial}</div>
                     <div class="member-info">
                         <div class="member-name">${displayName}</div>
-                        <div class="member-folder">${origin ? `Colabora en: ${origin}` : "Usuario de tus proyectos"}</div>
+                        <div class="member-folder">${origin ? `Colabora en: ${origin}` : t("projects.user_from_your_projects")}</div>
                     </div>
                     <button class="btn btn-primary btn-sm" data-action="invite-known" data-user-id="${m.user_id}" data-user-name="${displayName}">Invitar a este proyecto</button>
                 </div>
@@ -16919,7 +17120,7 @@ async function loadProjectExclusions() {
       const path = escapeHtml(ex.resource_path || "");
       const reason = ex.reason ? `<span class="pd-exclusion-reason">${escapeHtml(ex.reason)}</span> \xB7 ` : "";
       const when = escapeHtml(formatLastChecked(ex.created_at));
-      const undo = authorityExclusions && matrixActionAllowed(capsExclusions, "exclude") ? `<button class="btn btn-secondary btn-sm" data-action="projects-revert-exclusion" data-exclusion-id="${ex.id}">Re-incluir</button>` : "";
+      const undo = authorityExclusions && matrixActionAllowed(capsExclusions, "exclude") ? `<button class="btn btn-secondary btn-sm" data-action="projects-revert-exclusion" data-exclusion-id="${ex.id}">${escapeHtml(t("projects.reinclude"))}</button>` : "";
       return `
                 <div class="pd-exclusion-row">
                     <div class="pd-exclusion-info">
@@ -17138,7 +17339,7 @@ function openInviteKnownMember(userId, userName, did, peer, serverUrl, tailcatAd
   document.getElementById("invite-known-user-wrap").classList.remove("u-js-hidden");
   document.getElementById("invite-known-user-wrap").style.display = "";
   document.getElementById("invite-folder").value = "/";
-  document.getElementById("invite-project-title").textContent = "Invitar a " + userName;
+  document.getElementById("invite-project-title").textContent = t("projects.invite_to_name", { name: userName });
   const modal = document.getElementById("invite-project-modal");
   const trigger = document.activeElement;
   const content = modal.querySelector(".modal-content");
@@ -17394,7 +17595,7 @@ async function inviteToProject() {
     }
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "Crear token";
+      btn.textContent = t("share.create_token");
     }
     return;
   }
@@ -17416,7 +17617,7 @@ async function inviteToProject() {
   }
   if (btn) {
     btn.disabled = false;
-    btn.textContent = "Crear token";
+    btn.textContent = t("share.create_token");
   }
 }
 function copyInviteLink() {
@@ -17490,7 +17691,7 @@ function showPingToast(incoming, lastPing) {
             <div class="toast-message">${message}</div>
         </div>
         <button class="btn btn-primary btn-sm" data-action="projects-refresh">Actualizar</button>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">\xD7</button>
+        <button class="toast-close" aria-label="${escapeHtml(t("common.close"))}" data-action="act_135">?</button>
     `;
   const container = document.getElementById("toast-container");
   if (container) container.appendChild(toast);
@@ -17498,7 +17699,7 @@ function showPingToast(incoming, lastPing) {
 async function refreshProject() {
   if (!currentProject || !activeTabId) return;
   try {
-    showToast("Sincronizando con el propietario\u2026", "info");
+    showToast(t("projects.syncing_with_owner"), "info");
     const tabId = activeTabId;
     if (tabId.startsWith("project-")) {
       await loadProjectTabData(tabId);
@@ -17546,9 +17747,9 @@ async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
       container.innerHTML = list.map((r) => {
         const kindLabel = r.kind === "project_file" ? t("projects.project_file_kind") : t("projects.rule_persistent");
         const kindClass = r.kind === "project_file" ? " persistent-kind--project" : "";
-        const autoLabel = ' \xB7 <span class="persistent-autosync-on">Auto-sincronizaci\xF3n activada</span>';
+        const autoLabel = ` ? <span class="persistent-autosync-on">${escapeHtml(t("projects.auto_sync_enabled"))}</span>`;
         const attrPath = escapeHtml(r.resource_path);
-        const quitarBtn = authorityPersistent ? `<button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">Quitar</button>` : "";
+        const quitarBtn = authorityPersistent ? `<button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">${escapeHtml(t("common.remove"))}</button>` : "";
         return `
                 <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">
                     <div class="member-info">
