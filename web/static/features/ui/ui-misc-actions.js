@@ -459,19 +459,19 @@ function formatActivityTime(iso) {
 
 function getActionLabel(action) {
     return {
-        'upload': 'subio archivos en',
-        'delete': 'elimino',
-        'mkdir': 'creo carpeta en',
-        'move': 'movio',
-        'download': 'descargo de',
+        'upload': t('activity.upload'),
+        'delete': t('activity.delete'),
+        'mkdir': t('activity.mkdir'),
+        'move': t('activity.move'),
+        'download': t('activity.download'),
         // 22-02/22-03 activity vocabulary (D-12): the widget consumes the
         // existing log, so these actions need Spanish labels, not raw keys.
         'sync_push_started': t('activity.sync_push_started'),
         'sync_push_received': t('activity.sync_push_received'),
-        'sync_push_failed': 'no pudo enviar cambios en',
+        'sync_push_failed': t('activity.sync_push_failed'),
         'sync_pull_started': t('activity.sync_pull_started'),
         'sync_pull_received': t('activity.sync_pull_received'),
-        'sync_pull_failed': 'no pudo actualizar',
+        'sync_pull_failed': t('activity.sync_pull_failed'),
         'sync_push_skipped': t('activity.sync_push_skipped'),
         'auto_sync_applied': t('activity.auto_sync_applied'),
         // 22.10-05 (F-18/D-16): background-pull collaborator events need

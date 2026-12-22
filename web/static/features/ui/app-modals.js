@@ -230,7 +230,7 @@ export function markProjectStorageExists(state) {
         mark.style.color = 'var(--success,#059669)';
     } else {
         // UI-SPEC copywriting contract, verbatim.
-        mark.textContent = 'Esa ruta no existe en este equipo. Elige una sugerencia de la lista.';
+        mark.textContent = t('projects.path_not_on_device_pick_suggestion');
         mark.style.color = 'var(--error,#ef4444)';
     }
 }
@@ -407,18 +407,18 @@ export const RemotePurgeModal = {
             const content = document.createElement('div');
             content.className = 'modal-content';
             content.innerHTML = `
-                <h3 id="purge-title">Quitar "${deps.escapeHtml(projectName || 'proyecto remoto')}"</h3>
+                <h3 id="purge-title">${deps.escapeHtml(t('projects.remove_remote_project_title', { name: projectName || t('projects.remote_project_fallback') }))}</h3>
                 <p style="color:var(--text-secondary);margin:var(--space-4) 0;">
-                    Se eliminará todo el estado interno del proyecto${details.length ? ': ' + deps.escapeHtml(details.join(', ')) : ''}.
-                    También se borrarán las carpetas internas .espejosync y .pending.
+                    ${deps.escapeHtml(t('projects.remove_remote_project_body'))}${details.length ? ': ' + deps.escapeHtml(details.join(', ')) : ''}.
+                    ${deps.escapeHtml(t('projects.remove_remote_project_body2'))}
                 </p>
-                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">Carpeta local:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ''}
+                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">${deps.escapeHtml(t('projects.local_folder_label'))}:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ''}
                 <div class="modal-actions" style="flex-direction:column;gap:var(--space-2);align-items:stretch;">
-                    <button class="btn btn-secondary" data-scope="workspace">Quitar y conservar mis archivos</button>
-                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">Quitar y apartar también la carpeta</button>` : ''}
-                    <button class="btn btn-secondary" data-scope="">Cancelar</button>
+                    <button class="btn btn-secondary" data-scope="workspace">${deps.escapeHtml(t('projects.remove_keep_files'))}</button>
+                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">${deps.escapeHtml(t('projects.remove_and_park_folder'))}</button>` : ''}
+                    <button class="btn btn-secondary" data-scope="">${deps.escapeHtml(t('common.cancel'))}</button>
                 </div>
-                ${localPath ? '<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">La carpeta no se borra: se renombra junto a sí misma para que puedas recuperarla si te has equivocado.</p>' : ''}
+                ${localPath ? `<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">${deps.escapeHtml(t('projects.remove_folder_park_hint'))}</p>` : ''}
             `;
             this._overlay.appendChild(content);
 

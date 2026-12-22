@@ -139,7 +139,7 @@ export const ConfirmationModal = {
             }
             let noteHtml = '';
             if (noteField) {
-                const noteLabel = typeof noteField === 'object' && noteField.label ? noteField.label : 'Nota (opcional)';
+                const noteLabel = typeof noteField === 'object' && noteField.label ? noteField.label : t('common.note_optional');
                 const notePlaceholder = typeof noteField === 'object' && noteField.placeholder ? noteField.placeholder : '';
                 noteHtml = `
                     <div class="form-group" style="margin-top:var(--space-3);">

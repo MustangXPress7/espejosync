@@ -2647,6 +2647,15 @@ var ES = {
   "sync.conflict_diff": "Diff",
   "sync.conflict_keep_both": "Mantener ambos",
   "sync.conflict_overwrite": "Sobrescribir",
+  "sync.conflict_resolution_aria": "Resoluci?n de conflicto",
+  "sync.conflict_resolved": "Conflicto resuelto",
+  "sync.bulk_action_done": "Acci?n completada",
+  "sync.missing_media_more": " y {{count}} m?s",
+  "sync.missing_media_warning_one": "Este montaje usa {{count}} clip que no est? en la carpeta: {{names}}{{extra}}.",
+  "sync.missing_media_warning_many": "Este montaje usa {{count}} clips que no est?n en la carpeta: {{names}}{{extra}}.",
+  "sync.missing_clips_title": "Faltan clips en la carpeta",
+  "sync.send_anyway": "Enviar de todos modos",
+  "sync.cancel_add_clips_first": "Cancelar (a?adir clips primero)",
   "sync.cancel_send": "Cancelar env?o",
   "sync.cancel_download": "Cancelar descarga",
   "sync.cancel_transfer": "Cancelar transferencia",
@@ -2671,6 +2680,15 @@ var ES = {
   "projects.invite_pick_prompt_after": ". Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.",
   "projects.revoke_access_to": "Revocar acceso a",
   "projects.workspace_copies_aria": "Copias del espacio de trabajo",
+  "projects.remove_remote_project_title": 'Quitar "{{name}}"',
+  "projects.remote_project_fallback": "proyecto remoto",
+  "projects.remove_remote_project_body": "Se eliminar? todo el estado interno del proyecto",
+  "projects.remove_remote_project_body2": "Tambi?n se borrar?n las carpetas internas .espejosync y .pending.",
+  "projects.local_folder_label": "Carpeta local",
+  "projects.remove_keep_files": "Quitar y conservar mis archivos",
+  "projects.remove_and_park_folder": "Quitar y apartar tambi?n la carpeta",
+  "projects.remove_folder_park_hint": "La carpeta no se borra: se renombra junto a s? misma para que puedas recuperarla si te has equivocado.",
+  "projects.project_number": "Proyecto #{{id}}",
   "roles.owner": "Propietario",
   "roles.collaborator": "Colaborador",
   "projects.change_location": "Cambiar ubicaci?n",
@@ -2729,7 +2747,6 @@ var ES = {
   "sync.conflict_diff_unknown": "Formato de comparaci\xF3n no reconocido.",
   "sync.conflict_diff_unexpected": "Error inesperado.",
   "sync.conflict_diff_load_failed": "No se pudo cargar el diff",
-  "sync.conflict_resolved": "Conflicto resuelto",
   "sync.conflict_error_prefix": "Error: {{message}}",
   "sync.owner_conflict_title": "Conflicto con un cambio entrante",
   "sync.owner_merge_manual": "Merge manual",
@@ -3074,6 +3091,7 @@ var ES = {
   "files.mark_persistent_title": "Marcar como persistente",
   "files.mark_action": "Marcar",
   "files.trash_title": "Papelera",
+  "files.bulk_actions_aria": "Acciones en lote",
   "files.bulk_action_title": "Confirmar {{action}} en lote",
   "files.bulk_action_error": "Error en acci\xF3n en lote",
   "files.bulk_delete_success": "{{count}} elemento(s) eliminado(s) correctamente",
@@ -3240,6 +3258,7 @@ var ES = {
   "common.internal_error": "Error interno",
   "common.revoke": "Revocar",
   "common.refresh": "Actualizar",
+  "common.note_optional": "Nota (opcional)",
   "common.confirm": "Confirmar",
   "common.ok": "OK",
   "common.select": "Seleccionar",
@@ -3356,6 +3375,13 @@ var ES = {
   "activity.sync_pull_received": "sirvi\xF3 cambios de",
   "activity.sync_push_skipped": "omiti\xF3 un cambio excluido en",
   "activity.auto_sync_applied": "aplic\xF3 autom\xE1ticamente (auto-sync) en",
+  "activity.upload": "subi? archivos en",
+  "activity.delete": "elimin?",
+  "activity.mkdir": "cre? carpeta en",
+  "activity.move": "movi?",
+  "activity.download": "descarg? de",
+  "activity.sync_push_failed": "no pudo enviar cambios en",
+  "activity.sync_pull_failed": "no pudo actualizar",
   "activity.changes_published": "public\xF3 nuevos cambios en",
   "activity.sync_completed": "complet\xF3 la sincronizaci\xF3n de",
   "activity.exclusion_created": "rechaz\xF3 definitivamente en",
@@ -3497,7 +3523,6 @@ var ES = {
   "projects.review": "Revisar",
   "projects.copies": "Copias",
   "projects.remove_connection": "Quitar conexi\xF3n",
-  "projects.remote_project_fallback": "Proyecto remoto #{{id}}",
   "projects.revoked": "Revocado",
   "projects.local_folder_value": "Carpeta local: {{path}}",
   "nav.logout": "Cerrar sesi\xF3n",
@@ -4111,6 +4136,15 @@ var EN = {
   "sync.conflict_diff": "Diff",
   "sync.conflict_keep_both": "Keep both",
   "sync.conflict_overwrite": "Overwrite",
+  "sync.conflict_resolution_aria": "Conflict resolution",
+  "sync.conflict_resolved": "Conflict resolved",
+  "sync.bulk_action_done": "Action completed",
+  "sync.missing_media_more": " and {{count}} more",
+  "sync.missing_media_warning_one": "This edit uses {{count}} clip that is not in the folder: {{names}}{{extra}}.",
+  "sync.missing_media_warning_many": "This edit uses {{count}} clips that are not in the folder: {{names}}{{extra}}.",
+  "sync.missing_clips_title": "Missing clips in the folder",
+  "sync.send_anyway": "Send anyway",
+  "sync.cancel_add_clips_first": "Cancel (add clips first)",
   "sync.cancel_send": "Cancel send",
   "sync.cancel_download": "Cancel download",
   "sync.cancel_transfer": "Cancel transfer",
@@ -4135,6 +4169,15 @@ var EN = {
   "projects.invite_pick_prompt_after": ". Choose the project now: the invitation targets the project you choose, never an unshared one.",
   "projects.revoke_access_to": "Revoke access for",
   "projects.workspace_copies_aria": "Workspace copies",
+  "projects.remove_remote_project_title": 'Remove "{{name}}"',
+  "projects.remote_project_fallback": "remote project",
+  "projects.remove_remote_project_body": "All internal project state will be removed",
+  "projects.remove_remote_project_body2": "The internal .espejosync and .pending folders will also be deleted.",
+  "projects.local_folder_label": "Local folder",
+  "projects.remove_keep_files": "Remove and keep my files",
+  "projects.remove_and_park_folder": "Remove and also set the folder aside",
+  "projects.remove_folder_park_hint": "The folder is not deleted: it is renamed next to itself so you can recover it if you made a mistake.",
+  "projects.project_number": "Project #{{id}}",
   "roles.owner": "Owner",
   "roles.collaborator": "Collaborator",
   "projects.change_location": "Change location",
@@ -4193,7 +4236,6 @@ var EN = {
   "sync.conflict_diff_unknown": "Unrecognized comparison format.",
   "sync.conflict_diff_unexpected": "Unexpected error.",
   "sync.conflict_diff_load_failed": "Could not load the diff",
-  "sync.conflict_resolved": "Conflict resolved",
   "sync.conflict_error_prefix": "Error: {{message}}",
   "sync.owner_conflict_title": "Conflict with an incoming change",
   "sync.owner_merge_manual": "Manual merge",
@@ -4538,6 +4580,7 @@ var EN = {
   "files.mark_persistent_title": "Mark as persistent",
   "files.mark_action": "Mark",
   "files.trash_title": "Trash",
+  "files.bulk_actions_aria": "Bulk actions",
   "files.bulk_action_title": "Confirm bulk {{action}}",
   "files.bulk_action_error": "Bulk action error",
   "files.bulk_delete_success": "{{count}} item(s) deleted successfully",
@@ -4704,6 +4747,7 @@ var EN = {
   "common.internal_error": "Internal error",
   "common.revoke": "Revoke",
   "common.refresh": "Refresh",
+  "common.note_optional": "Note (optional)",
   "common.confirm": "Confirm",
   "common.ok": "OK",
   "common.select": "Select",
@@ -4783,6 +4827,13 @@ var EN = {
   "activity.sync_pull_received": "served changes from",
   "activity.sync_push_skipped": "skipped an excluded change in",
   "activity.auto_sync_applied": "auto-applied (auto-sync) in",
+  "activity.upload": "uploaded files to",
+  "activity.delete": "deleted",
+  "activity.mkdir": "created folder in",
+  "activity.move": "moved",
+  "activity.download": "downloaded from",
+  "activity.sync_push_failed": "could not send changes to",
+  "activity.sync_pull_failed": "could not update",
   "activity.changes_published": "published new changes in",
   "activity.sync_completed": "completed sync of",
   "activity.exclusion_created": "permanently rejected in",
@@ -4890,7 +4941,6 @@ var EN = {
   "projects.project_snapshots": "Project snapshots",
   "projects.project_trash": "Project trash",
   "projects.remote_connection_status_hint": "Connection status: see connection blocks on dashboard.",
-  "projects.remote_project_fallback": "Remote project #{{id}}",
   "projects.remove_connection": "Remove connection",
   "projects.review": "Review",
   "projects.review_with_owner_title": "Review changes with the owner in the arbiter",
@@ -5947,7 +5997,7 @@ var ConfirmationModal = {
       }
       let noteHtml = "";
       if (noteField) {
-        const noteLabel = typeof noteField === "object" && noteField.label ? noteField.label : "Nota (opcional)";
+        const noteLabel = typeof noteField === "object" && noteField.label ? noteField.label : t("common.note_optional");
         const notePlaceholder = typeof noteField === "object" && noteField.placeholder ? noteField.placeholder : "";
         noteHtml = `
                     <div class="form-group" style="margin-top:var(--space-3);">
@@ -9954,7 +10004,7 @@ function createProjectTabContent(tabId) {
                         <span style="display:inline-flex;gap:4px;align-items:center;">
                             <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ""}" data-action="projects-lock" data-project-id="${project ? project.id : ""}" role="switch" aria-checked="false" title="${escapeHtml(t("projects.lock_until_sync"))}" style="padding:2px 8px;">\u{1F512} ${escapeHtml(t("projects.lock"))}</button>
                             <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="${escapeHtml(t("projects.send_changes"))}" style="padding:2px 8px;">${escapeHtml(t("common.send"))}</button>
-                            <div style="display:flex;align-items:center;gap:var(--space-2);" title="Enviar o quitar del servidor">
+                            <div style="display:flex;align-items:center;gap:var(--space-2);" title="${escapeHtml(t("projects.send_remove_server_title"))}">
                                 <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ""}" data-locked="false" title="${escapeHtml(t("projects.send_remove_server_title"))}" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
                                 <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">${escapeHtml(t("common.server"))}</span>
                             </div>
@@ -9979,7 +10029,7 @@ function createProjectTabContent(tabId) {
                     </span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
-                    <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
+                    <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="${escapeHtml(t("files.bulk_actions_aria"))}">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
                             <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="${escapeHtml(t("files.search_selection_placeholder"))}" aria-label="${escapeHtml(t("files.search_selection_aria"))}" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
                             <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>
@@ -10227,8 +10277,8 @@ function buildMissingMediaWarningMessage(missing) {
   const list = Array.isArray(missing) ? missing.filter(Boolean) : [];
   const count = list.length;
   const names = list.slice(0, 8).join(", ");
-  const extra = count > 8 ? ` y ${count - 8} m\xE1s` : "";
-  return `Este montaje usa ${count} clip${count === 1 ? "" : "s"} que no ${count === 1 ? "est\xE1" : "est\xE1n"} en la carpeta: ${names}${extra}.`;
+  const extra = count > 8 ? t("sync.missing_media_more", { count: count - 8 }) : "";
+  return t(count === 1 ? "sync.missing_media_warning_one" : "sync.missing_media_warning_many", { count, names, extra });
 }
 
 // web/static/features/sync/transfer-actions.js
@@ -10245,9 +10295,9 @@ async function pushRemoteChanges(id) {
     let note = "";
     if (missingMedia.length > 0) {
       const proceed = await ConfirmationModal.show(buildMissingMediaWarningMessage(missingMedia), {
-        title: "Faltan clips en la carpeta",
-        confirmText: "Enviar de todos modos",
-        cancelText: "Cancelar (a\xF1adir clips primero)",
+        title: t("sync.missing_clips_title"),
+        confirmText: t("sync.send_anyway"),
+        cancelText: t("sync.cancel_add_clips_first"),
         variant: "warning",
         noteField
       });
@@ -10677,7 +10727,7 @@ function showConflictModal(changeId, projectId, path, size, hash2) {
             <p class="conflict-modal-hash">Hash local \u2260 Hash entrante (${hash2.substring(0, 16)}...)</p>
             
             <!-- Tabs -->
-            <div class="conflict-tab-bar" role="tablist" aria-label="Resoluci\xF3n de conflicto">
+            <div class="conflict-tab-bar" role="tablist" aria-label="${t("sync.conflict_resolution_aria")}">
                 <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="conflict-tab-resolve" id="tab-resolve" data-tab="resolve">${t("sync.conflict_resolve")}</button>
                 <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="conflict-tab-diff" id="tab-diff" data-tab="diff">${t("sync.conflict_diff")}</button>
             </div>
@@ -10836,7 +10886,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
                 Elige qu\xE9 versi\xF3n conservar. <em>Mantener la m\xEDa</em> no espera la ventana de revisi\xF3n.
             </p>
 
-            <div class="conflict-tab-bar" role="tablist" aria-label="Resoluci\xF3n de conflicto">
+            <div class="conflict-tab-bar" role="tablist" aria-label="${t("sync.conflict_resolution_aria")}">
                 <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="owner-conflict-tab-merged" id="owner-tab-merged" data-otab="merged">${t("sync.owner_merge_manual")}</button>
                 <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="owner-conflict-tab-diff" id="owner-tab-diff" data-otab="diff">Diff</button>
             </div>
@@ -10914,7 +10964,7 @@ async function resolveOwnerConflict(changeId, projectId, resolution, btn) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast(data.message || "Conflicto resuelto", "success");
+      showToast(data.message || t("sync.conflict_resolved"), "success");
       if (overlay) overlay.remove();
       const changesModal = document.getElementById("changes-modal");
       if (changesModal && changesModal.classList.contains("active") && currentProject && currentProject.id === projectId) {
@@ -10944,7 +10994,7 @@ async function decideAllIncoming(id, decision) {
     });
     if (resp.ok) {
       const data = await resp.json();
-      showToast(data.message || (getLocale() === "en-US" ? `${verb}ed all` : `${verb}dos todos`), "success");
+      showToast(data.message || t("sync.bulk_action_done"), "success");
       await refreshPendingState();
     } else {
       const err = await resp.json().catch(() => ({}));
@@ -11461,7 +11511,7 @@ function initConflictModalDelegation() {
       });
       if (resp.ok) {
         const data = await resp.json().catch(() => ({}));
-        showToast(data.message || "Conflicto resuelto", "success");
+        showToast(data.message || t("sync.conflict_resolved"), "success");
         releaseFocusTrap(overlay);
         overlay.remove();
         await loadRemoteProjects();
@@ -14450,7 +14500,7 @@ function renderSharedProjects(data, contact) {
     const action = actionFor ? actionFor(p) : "";
     return `
                             <li class="shared-project-item" data-project-id="${p.id}">
-                                <span class="shared-project-name">${escapeHtml(p.name || "Proyecto #" + p.id)}</span>
+                                <span class="shared-project-name">${escapeHtml(p.name || t("projects.project_number", { id: p.id }))}</span>
                                 ${role ? `<span class="shared-project-role">${escapeHtml(role)}</span>` : ""}
                                 <span class="shared-project-status${activity.active ? " active" : ""}">${escapeHtml(activity.text)}</span>
                                 ${action}
@@ -18319,19 +18369,19 @@ function formatActivityTime(iso) {
 }
 function getActionLabel(action) {
   return {
-    "upload": "subio archivos en",
-    "delete": "elimino",
-    "mkdir": "creo carpeta en",
-    "move": "movio",
-    "download": "descargo de",
+    "upload": t("activity.upload"),
+    "delete": t("activity.delete"),
+    "mkdir": t("activity.mkdir"),
+    "move": t("activity.move"),
+    "download": t("activity.download"),
     // 22-02/22-03 activity vocabulary (D-12): the widget consumes the
     // existing log, so these actions need Spanish labels, not raw keys.
     "sync_push_started": t("activity.sync_push_started"),
     "sync_push_received": t("activity.sync_push_received"),
-    "sync_push_failed": "no pudo enviar cambios en",
+    "sync_push_failed": t("activity.sync_push_failed"),
     "sync_pull_started": t("activity.sync_pull_started"),
     "sync_pull_received": t("activity.sync_pull_received"),
-    "sync_pull_failed": "no pudo actualizar",
+    "sync_pull_failed": t("activity.sync_pull_failed"),
     "sync_push_skipped": t("activity.sync_push_skipped"),
     "auto_sync_applied": t("activity.auto_sync_applied"),
     // 22.10-05 (F-18/D-16): background-pull collaborator events need
@@ -18661,7 +18711,7 @@ function markProjectStorageExists(state) {
     mark.textContent = "\u2713 existe";
     mark.style.color = "var(--success,#059669)";
   } else {
-    mark.textContent = "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.";
+    mark.textContent = t("projects.path_not_on_device_pick_suggestion");
     mark.style.color = "var(--error,#ef4444)";
   }
 }
@@ -18773,18 +18823,18 @@ var RemotePurgeModal = {
       const content = document.createElement("div");
       content.className = "modal-content";
       content.innerHTML = `
-                <h3 id="purge-title">Quitar "${deps.escapeHtml(projectName || "proyecto remoto")}"</h3>
+                <h3 id="purge-title">${deps.escapeHtml(t("projects.remove_remote_project_title", { name: projectName || t("projects.remote_project_fallback") }))}</h3>
                 <p style="color:var(--text-secondary);margin:var(--space-4) 0;">
-                    Se eliminar\xE1 todo el estado interno del proyecto${details.length ? ": " + deps.escapeHtml(details.join(", ")) : ""}.
-                    Tambi\xE9n se borrar\xE1n las carpetas internas .espejosync y .pending.
+                    ${deps.escapeHtml(t("projects.remove_remote_project_body"))}${details.length ? ": " + deps.escapeHtml(details.join(", ")) : ""}.
+                    ${deps.escapeHtml(t("projects.remove_remote_project_body2"))}
                 </p>
-                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">Carpeta local:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ""}
+                ${localPath ? `<p style="color:var(--text-secondary);margin:0 0 var(--space-4);font-size:var(--fs-xs);">${deps.escapeHtml(t("projects.local_folder_label"))}:<br><code>${deps.escapeHtml(localPath)}</code></p>` : ""}
                 <div class="modal-actions" style="flex-direction:column;gap:var(--space-2);align-items:stretch;">
-                    <button class="btn btn-secondary" data-scope="workspace">Quitar y conservar mis archivos</button>
-                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">Quitar y apartar tambi\xE9n la carpeta</button>` : ""}
-                    <button class="btn btn-secondary" data-scope="">Cancelar</button>
+                    <button class="btn btn-secondary" data-scope="workspace">${deps.escapeHtml(t("projects.remove_keep_files"))}</button>
+                    ${localPath ? `<button class="btn btn-danger" data-scope="everything">${deps.escapeHtml(t("projects.remove_and_park_folder"))}</button>` : ""}
+                    <button class="btn btn-secondary" data-scope="">${deps.escapeHtml(t("common.cancel"))}</button>
                 </div>
-                ${localPath ? '<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">La carpeta no se borra: se renombra junto a s\xED misma para que puedas recuperarla si te has equivocado.</p>' : ""}
+                ${localPath ? `<p style="color:var(--text-secondary);margin:var(--space-3) 0 0;font-size:var(--fs-xs);">${deps.escapeHtml(t("projects.remove_folder_park_hint"))}</p>` : ""}
             `;
       this._overlay.appendChild(content);
       this._overlay.addEventListener("click", (e) => {
@@ -20160,9 +20210,9 @@ function updateTransferPanelRow(li, row) {
     dismiss.dataset.action = "act_136";
     dismiss.dataset.op = "dismiss";
     dismiss.dataset.id = idText;
-    dismiss.textContent = "Ocultar aviso";
-    dismiss.setAttribute("aria-label", `Ocultar aviso de ${row.name}`);
-    dismiss.title = "Ocultar este aviso; no borra datos.";
+    dismiss.textContent = t("transfer.dismiss_warning");
+    dismiss.setAttribute("aria-label", t("transfer.dismiss_warning_for", { name: row.name }));
+    dismiss.title = t("transfer.dismiss_warning_hint");
   }
   let cancelBtn = actions ? actions.querySelector(".transfer-panel-cancel") : null;
   const byteStatuses = ["subiendo", "bajando", "reintentando", "iniciando"];
@@ -20679,7 +20729,7 @@ function syncTransferTopbarButton(rows) {
     btn.setAttribute("aria-pressed", expanded ? "true" : "false");
     btn.setAttribute("aria-expanded", expanded ? "true" : "false");
     btn.setAttribute("aria-controls", "transfer-panel-detail");
-    btn.title = expanded ? "Ocultar detalle de transferencias" : "Mostrar detalle de transferencias";
+    btn.title = expanded ? t("transfer.hide_transfer_details") : t("transfer.show_transfer_details");
     btn.classList.toggle("has-active-transfer", activeCount > 0);
   }
 }
@@ -20841,7 +20891,7 @@ async function loadBackupList(id) {
     const totalCopies = backups.length + workspaceCopies.length;
     if (countEl) countEl.textContent = totalCopies > 0 ? `(${totalCopies})` : "";
     if (!totalCopies) {
-      listEl.innerHTML = renderEmptyState({ message: "Sin copias en el espacio de trabajo." });
+      listEl.innerHTML = renderEmptyState({ message: t("transfer.no_workspace_copies") });
       return;
     }
     const workspaceRows = workspaceCopies.map((c) => renderWorkspaceCopiaRow(c, escapeHtml, id)).join("");

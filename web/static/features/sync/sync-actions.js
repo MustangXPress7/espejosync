@@ -53,7 +53,7 @@ export function showConflictModal(changeId, projectId, path, size, hash) {
             <p class="conflict-modal-hash">Hash local ≠ Hash entrante (${hash.substring(0, 16)}...)</p>
             
             <!-- Tabs -->
-            <div class="conflict-tab-bar" role="tablist" aria-label="Resolución de conflicto">
+            <div class="conflict-tab-bar" role="tablist" aria-label="${t('sync.conflict_resolution_aria')}">
                 <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="conflict-tab-resolve" id="tab-resolve" data-tab="resolve">${t("sync.conflict_resolve")}</button>
                 <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="conflict-tab-diff" id="tab-diff" data-tab="diff">${t("sync.conflict_diff")}</button>
             </div>
@@ -246,7 +246,7 @@ export function showOwnerConflictModal(changeId, projectId, path) {
                 Elige qué versión conservar. <em>Mantener la mía</em> no espera la ventana de revisión.
             </p>
 
-            <div class="conflict-tab-bar" role="tablist" aria-label="Resolución de conflicto">
+            <div class="conflict-tab-bar" role="tablist" aria-label="${t('sync.conflict_resolution_aria')}">
                 <button class="conflict-tab-btn active" role="tab" aria-selected="true" aria-controls="owner-conflict-tab-merged" id="owner-tab-merged" data-otab="merged">${t("sync.owner_merge_manual")}</button>
                 <button class="conflict-tab-btn" role="tab" aria-selected="false" aria-controls="owner-conflict-tab-diff" id="owner-tab-diff" data-otab="diff">Diff</button>
             </div>
@@ -335,7 +335,7 @@ export async function resolveOwnerConflict(changeId, projectId, resolution, btn)
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || 'Conflicto resuelto', 'success');
+            showToast(data.message || t('sync.conflict_resolved'), 'success');
             if (overlay) overlay.remove();
             // 22.11-05 (D-07): Pendientes ya no existe — el sentenciador es la
             // superficie de refresco. Solo se repinta si su modal esta abierto
@@ -375,7 +375,7 @@ export async function decideAllIncoming(id, decision) {
         });
         if (resp.ok) {
             const data = await resp.json();
-            showToast(data.message || (getLocale()==='en-US' ? `${verb}ed all` : `${verb}dos todos`), 'success');
+            showToast(data.message || t('sync.bulk_action_done'), 'success');
             // EXTRA2: la decisión retira filas del parking; repintar ya.
             await refreshPendingState();
         } else {
@@ -1034,7 +1034,7 @@ export function initConflictModalDelegation() {
 
             if (resp.ok) {
                 const data = await resp.json().catch(() => ({}));
-                showToast(data.message || 'Conflicto resuelto', 'success');
+                showToast(data.message || t('sync.conflict_resolved'), 'success');
                 releaseFocusTrap(overlay);
                 overlay.remove();
                 await loadRemoteProjects();

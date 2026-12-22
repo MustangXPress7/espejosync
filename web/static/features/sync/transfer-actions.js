@@ -36,9 +36,9 @@ export async function pushRemoteChanges(id) {
         let note = '';
         if (missingMedia.length > 0) {
             const proceed = await ConfirmationModal.show(buildMissingMediaWarningMessage(missingMedia), {
-                title: 'Faltan clips en la carpeta',
-                confirmText: 'Enviar de todos modos',
-                cancelText: 'Cancelar (añadir clips primero)',
+                title: t('sync.missing_clips_title'),
+                confirmText: t('sync.send_anyway'),
+                cancelText: t('sync.cancel_add_clips_first'),
                 variant: 'warning',
                 noteField,
             });

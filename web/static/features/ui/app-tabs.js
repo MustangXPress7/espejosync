@@ -190,7 +190,7 @@ export function createProjectTabContent(tabId) {
                         <span style="display:inline-flex;gap:4px;align-items:center;">
                             <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" data-action="projects-lock" data-project-id="${project ? project.id : ''}" role="switch" aria-checked="false" title="${escapeHtml(t('projects.lock_until_sync'))}" style="padding:2px 8px;">🔒 ${escapeHtml(t('projects.lock'))}</button>
                             <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="${escapeHtml(t('projects.send_changes'))}" style="padding:2px 8px;">${escapeHtml(t('common.send'))}</button>
-                            <div style="display:flex;align-items:center;gap:var(--space-2);" title="Enviar o quitar del servidor">
+                            <div style="display:flex;align-items:center;gap:var(--space-2);" title="${escapeHtml(t('projects.send_remove_server_title'))}">
                                 <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ''}" data-locked="false" title="${escapeHtml(t('projects.send_remove_server_title'))}" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
                                 <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">${escapeHtml(t('common.server'))}</span>
                             </div>
@@ -215,7 +215,7 @@ export function createProjectTabContent(tabId) {
                     </span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
-                    <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="Acciones en lote">
+                    <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="${escapeHtml(t('files.bulk_actions_aria'))}">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
                             <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="${escapeHtml(t('files.search_selection_placeholder'))}" aria-label="${escapeHtml(t('files.search_selection_aria'))}" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
                             <span class="bulk-search-count" id="pd-bulk-search-count-${tabId}" style="font-size:var(--fs-sm);color:var(--text-secondary);white-space:nowrap;"></span>

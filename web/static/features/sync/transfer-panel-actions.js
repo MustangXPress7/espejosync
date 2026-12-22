@@ -859,9 +859,9 @@ function updateTransferPanelRow(li, row) {
         dismiss.dataset.action = 'act_136';
         dismiss.dataset.op = 'dismiss';
         dismiss.dataset.id = idText;
-        dismiss.textContent = 'Ocultar aviso';
-        dismiss.setAttribute('aria-label', `Ocultar aviso de ${row.name}`);
-        dismiss.title = 'Ocultar este aviso; no borra datos.';
+        dismiss.textContent = t('transfer.dismiss_warning');
+        dismiss.setAttribute('aria-label', t('transfer.dismiss_warning_for', { name: row.name }));
+        dismiss.title = t('transfer.dismiss_warning_hint');
     }
 
     // Interrumpir: sólo para transferencias activas con bytes en vuelo y un
@@ -1543,7 +1543,7 @@ function syncTransferTopbarButton(rows) {
         btn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
         btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         btn.setAttribute('aria-controls', 'transfer-panel-detail');
-        btn.title = expanded ? 'Ocultar detalle de transferencias' : 'Mostrar detalle de transferencias';
+        btn.title = expanded ? t('transfer.hide_transfer_details') : t('transfer.show_transfer_details');
         btn.classList.toggle('has-active-transfer', activeCount > 0);
     }
 }
@@ -1737,7 +1737,7 @@ export async function loadBackupList(id) {
         const totalCopies = backups.length + workspaceCopies.length;
         if (countEl) countEl.textContent = totalCopies > 0 ? `(${totalCopies})` : '';
         if (!totalCopies) {
-            listEl.innerHTML = renderEmptyState({ message: 'Sin copias en el espacio de trabajo.' });
+            listEl.innerHTML = renderEmptyState({ message: t('transfer.no_workspace_copies') });
             return;
         }
         // Los rechazos conservados en el workspace usan el helper canónico;

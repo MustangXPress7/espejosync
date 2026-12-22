@@ -251,7 +251,7 @@ export function renderSharedProjects(data, contact) {
                         const action = actionFor ? actionFor(p) : '';
                         return `
                             <li class="shared-project-item" data-project-id="${p.id}">
-                                <span class="shared-project-name">${escapeHtml(p.name || ('Proyecto #' + p.id))}</span>
+                                <span class="shared-project-name">${escapeHtml(p.name || t('projects.project_number', { id: p.id }))}</span>
                                 ${role ? `<span class="shared-project-role">${escapeHtml(role)}</span>` : ''}
                                 <span class="shared-project-status${activity.active ? ' active' : ''}">${escapeHtml(activity.text)}</span>
                                 ${action}
