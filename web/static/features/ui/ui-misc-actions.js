@@ -365,7 +365,7 @@ export function mountAppExtensionRulesSetting() {
 function renderAppRulesList(rules) {
     const list = document.getElementById('app-rules-list');
     if (!list) return;
-    const labels = { persistent: t('server.rule_persistent'), project: t('server.rule_project') };
+    const labels = { persistent: t('server.rule_persistent'), project: t('server.rule_project'), include: t('server.rule_include'), exclude: t('server.rule_exclude') };
     const entries = Object.keys(rules || {}).sort();
     list.innerHTML = entries.length
         ? entries.map(ext => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t('settings.extension_rule_remove'))} ${escapeHtml(ext)}">${escapeHtml(t('settings.extension_rule_remove'))}</button></li>`).join('')

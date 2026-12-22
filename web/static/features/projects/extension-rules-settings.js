@@ -14,7 +14,7 @@ export const EXTENSION_RULES_ENDPOINT = '/api/settings/extension-rules';
 // 23.19-10 (owner): only two meaningful destinations for an extension — it is
 // either a persistent resource or a normal project file. "include"/"exclude"
 // belong to per-file exclusions, not to this menu.
-export const APP_RULES = ['persistent', 'project'];
+export const APP_RULES = ['persistent', 'project', 'include', 'exclude'];
 export const APP_RULE_LABELS = {
     persistent: t('server.rule_persistent'),
     project: t('server.rule_project'),

@@ -1129,9 +1129,7 @@ func (s *Server) handleExtensionRulesSettingsEndpoint(w http.ResponseWriter, r *
 		clean := make(map[string]string, len(req.Rules))
 		for ext, rule := range req.Rules {
 			normalized, err := db.NormalizeExtensionRuleExt(ext)
-			// 23.19-10 (owner): only "persistent" and "project" are meaningful
-			// destinations for a whole extension.
-			if err != nil || (rule != "persistent" && rule != "project") {
+			if err != nil || !db.ValidExtensionRule(rule) {
 				http.Error(w, `{"error":"extension o regla no valida"}`, http.StatusBadRequest)
 				return
 			}

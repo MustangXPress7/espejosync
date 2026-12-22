@@ -180,9 +180,6 @@ func loadExtensionRulesSettings(database *db.Database) (map[string]string, error
 	}
 	clean := make(map[string]string, len(rules))
 	for ext, rule := range rules {
-		// The menu only publishes "persistent" and "project". "project" is
-		// represented internally by the existing include/project_file rule so
-		// the push path needs no second policy vocabulary.
 		switch rule {
 		case "persistent":
 			clean[ext] = db.ExtensionRulePersistent
@@ -191,6 +188,10 @@ func loadExtensionRulesSettings(database *db.Database) (map[string]string, error
 			// no-op in extensionRuleDecision, so a global "Proyecto" rule
 			// never reached persistent_resources (23.19-10 bug).
 			clean[ext] = extensionRuleProject
+		case "include":
+			clean[ext] = db.ExtensionRuleInclude
+		case "exclude":
+			clean[ext] = db.ExtensionRuleExclude
 		}
 	}
 	return clean, nil
