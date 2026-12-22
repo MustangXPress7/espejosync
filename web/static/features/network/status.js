@@ -73,10 +73,12 @@ export function updateNetworkStatusIndicator(data) {
     const cssClass = ['lan', 'tailcat', 'relay'].includes(view.id) ? view.id : 'error';
     indicator.classList.add(cssClass);
 
-    // Escaped label at the render boundary; reason is a short backend sentence
-    // exposed as a tooltip/assistive hint, never parsed into state.
-    text.innerHTML = escapeHtml(view.label);
-    indicator.setAttribute('title', view.reason || view.label);
+    // Escaped label at the render boundary; prefer local i18n for known routes.
+    const idToMode = { lan: 'LAN', tailcat: 'Tailcat', relay: 'Relay' };
+    const mode = idToMode[view.id];
+    const displayLabel = mode ? networkStatusText(mode, view.healthy) : (view.label || t('network.status_unknown'));
+    text.innerHTML = escapeHtml(displayLabel);
+    indicator.setAttribute('title', view.reason || displayLabel);
 
     // Store the raw snapshot for the modal (the indicator is the click target).
     lastUnifiedStatus = data;

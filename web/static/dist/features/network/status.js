@@ -73,6 +73,12 @@ var ES = {
   "error.failed_to_save": "No se pudo guardar",
   // transfer panel / shell labels used in index.html
   "transfer.title": "Mostrar detalle de transferencias",
+  "transfer.show_transfer_details": "Mostrar detalle de transferencias",
+  "transfer.hide_transfer_details": "Ocultar detalle de transferencias",
+  "transfer.dismiss_warning": "Ocultar aviso",
+  "transfer.dismiss_warning_for": "Ocultar aviso de {{name}}",
+  "transfer.dismiss_warning_hint": "Ocultar este aviso; no borra datos.",
+  "transfer.no_workspace_copies": "Sin copias en el espacio de trabajo.",
   "transfer.close": "Cerrar panel de alertas",
   "transfer.pending_title": "Pendientes",
   "transfer.pending_close": "Cerrar panel de pendientes",
@@ -1566,6 +1572,12 @@ var EN = {
   "error.not_found": "Not found",
   "error.failed_to_save": "Could not save",
   "transfer.title": "Show transfer details",
+  "transfer.show_transfer_details": "Show transfer details",
+  "transfer.hide_transfer_details": "Hide transfer details",
+  "transfer.dismiss_warning": "Dismiss warning",
+  "transfer.dismiss_warning_for": "Dismiss warning for {{name}}",
+  "transfer.dismiss_warning_hint": "Dismiss this warning; it does not delete data.",
+  "transfer.no_workspace_copies": "No copies in the workspace.",
   "transfer.close": "Close alerts panel",
   "transfer.pending_title": "Pending",
   "transfer.pending_close": "Close pending panel",
@@ -3189,8 +3201,11 @@ function updateNetworkStatusIndicator(data) {
   const view = activeRouteView(data);
   const cssClass = ["lan", "tailcat", "relay"].includes(view.id) ? view.id : "error";
   indicator.classList.add(cssClass);
-  text.innerHTML = escapeHtml(view.label);
-  indicator.setAttribute("title", view.reason || view.label);
+  const idToMode = { lan: "LAN", tailcat: "Tailcat", relay: "Relay" };
+  const mode = idToMode[view.id];
+  const displayLabel = mode ? networkStatusText(mode, view.healthy) : view.label || t("network.status_unknown");
+  text.innerHTML = escapeHtml(displayLabel);
+  indicator.setAttribute("title", view.reason || displayLabel);
   lastUnifiedStatus = data;
 }
 var WARN_PLAIN_HTTP = t("network.warn_plain_http");

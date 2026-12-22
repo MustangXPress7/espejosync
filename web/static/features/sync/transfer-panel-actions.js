@@ -1535,7 +1535,7 @@ function syncTransferTopbarButton(rows) {
             label.textContent = `⇅ ${count}`;
         } else {
             // A dead-looking empty button is a bug: always name the control.
-            label.textContent = 'Transferencias';
+            label.textContent = t('transfer.transfers');
         }
     }
     if (btn) {
@@ -1656,7 +1656,7 @@ export function renderTransferPanelState(state) {
             empty.appendChild(hint);
             list.replaceChildren(empty);
         }
-        if (summary) summary.textContent = t('transfer.title');
+        if (summary) summary.textContent = t('transfer.transfers');
         if (liveRegion) liveRegion.textContent = '';   // sin filas: sin anuncio residuo
         if (detail) detail.hidden = !expanded;
         if (list) { list.scrollTop = listScrollTop; list.scrollLeft = listScrollLeft; }
