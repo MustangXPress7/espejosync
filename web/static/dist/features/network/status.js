@@ -787,6 +787,8 @@ var ES = {
   "network.status_relay_ok": "Conectado (Relay)",
   "network.status_relay_no_connection": "Relay: Sin conexi\xF3n",
   "network.status_unknown": "Desconocido",
+  "network.reason_checked_locally": "comprobado localmente",
+  "network.reason_local_route_available": "ruta local disponible",
   "network.warn_plain_http": "Est\xE1s en HTTP plano: cualquiera en tu red local puede leer el tr\xE1fico. Activa HTTPS en Configuraci\xF3n.",
   "network.warn_tunnel_cleartext": "T\xFAnel activo sin HTTPS: tus credenciales viajan en claro hasta el relay. Activa HTTPS.",
   "network.warn_derp_limited": "Conexi\xF3n Tailcat limitada (DERP con l\xEDmite): la velocidad puede ser baja. \xDAsalo para colaborar, no para video pesado.",
@@ -2286,6 +2288,8 @@ var EN = {
   "network.status_relay_ok": "Connected (Relay)",
   "network.status_relay_no_connection": "Relay: No connection",
   "network.status_unknown": "Unknown",
+  "network.reason_checked_locally": "checked locally",
+  "network.reason_local_route_available": "local route available",
   "network.warn_plain_http": "You are on plain HTTP: anyone on your local network can read the traffic. Enable HTTPS in Settings.",
   "network.warn_tunnel_cleartext": "Tunnel active without HTTPS: your credentials travel in cleartext to the relay. Enable HTTPS.",
   "network.warn_derp_limited": "Limited Tailcat connection (rate-limited DERP): speed may be low. Use it to collaborate, not for heavy video.",
@@ -3184,6 +3188,33 @@ function activeRouteView(data) {
     reason: route && route.reason ? String(route.reason) : ""
   };
 }
+var BACKEND_LABEL_ES_TO_KEY = {
+  "Conectado (LAN)": "network.status_lan_ok",
+  "Conectado (Tailcat)": "network.status_tailcat_ok",
+  "Conectado (Relay)": "network.status_relay_ok",
+  "Sin IP": "network.status_lan_no_ip",
+  "Reconectando...": "network.status_tailcat_reconnecting",
+  "Sin conexi?n": "network.status_relay_no_connection",
+  "Desconocido": "network.status_unknown"
+};
+var BACKEND_REASON_ES_TO_KEY = {
+  "comprobado localmente": "network.reason_checked_locally",
+  "ruta local disponible": "network.reason_local_route_available"
+};
+function translateNetworkLabel(label, routeId, routeHealthy, data) {
+  const key = BACKEND_LABEL_ES_TO_KEY[String(label || "").trim()];
+  if (key) return t(key);
+  if (label) return String(label);
+  const idToMode = { lan: "LAN", tailcat: "Tailcat", relay: "Relay" };
+  const mode = idToMode[routeId];
+  if (mode) return networkStatusText(mode, routeHealthy);
+  return t("network.status_unknown");
+}
+function translateNetworkReason(reason) {
+  const key = BACKEND_REASON_ES_TO_KEY[String(reason || "").trim()];
+  if (key) return t(key);
+  return reason || "";
+}
 function formatStatusLastCheck(iso) {
   const date = new Date(iso);
   return date.toLocaleString(getLocale());
@@ -3201,11 +3232,10 @@ function updateNetworkStatusIndicator(data) {
   const view = activeRouteView(data);
   const cssClass = ["lan", "tailcat", "relay"].includes(view.id) ? view.id : "error";
   indicator.classList.add(cssClass);
-  const idToMode = { lan: "LAN", tailcat: "Tailcat", relay: "Relay" };
-  const mode = idToMode[view.id];
-  const displayLabel = mode ? networkStatusText(mode, view.healthy) : view.label || t("network.status_unknown");
+  const displayLabel = translateNetworkLabel(view.label, view.id, view.healthy, data);
+  const displayReason = translateNetworkReason(view.reason);
   text.innerHTML = escapeHtml(displayLabel);
-  indicator.setAttribute("title", view.reason || displayLabel);
+  indicator.setAttribute("title", displayReason || displayLabel);
   lastUnifiedStatus = data;
 }
 var WARN_PLAIN_HTTP = t("network.warn_plain_http");
@@ -3261,6 +3291,8 @@ export {
   showDerpLimitedWarning,
   showPlainHttpWarning,
   showTunnelCleartextWarning,
+  translateNetworkLabel,
+  translateNetworkReason,
   updateNetworkStatusIndicator
 };
 //# sourceMappingURL=status.js.map

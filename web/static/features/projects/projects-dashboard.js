@@ -279,7 +279,7 @@ export async function loadProjectTabData(tabId) {
             const storageEl = document.getElementById(`pd-storage-${tabId}`);
             if (nameEl) nameEl.textContent = project.name;
             if (descEl) descEl.textContent = project.description || '';
-            const changeBtn = `<button class="btn btn-secondary btn-sm" data-action="act_134" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}" style="padding:1px 4px;font-size:var(--fs-xs);">??</button>`;
+            const changeBtn = `<button class="btn btn-secondary btn-sm" data-action="act_134" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}" style="padding:1px 4px;font-size:var(--fs-xs);">📁</button>`;
             let folderName = '';
             if (storageEl) {
                 // F-1/INV-16: solo el nombre final de la carpeta, escapado.
@@ -555,7 +555,7 @@ export async function loadDashboard() {
                         </div>
                         <div class="dash-card-actions">
                             <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t('projects.force_send'))}" aria-label="${escapeHtml(t('projects.force_send'))}">📤</button>
-                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">??</button>` : ''}
+                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">📁</button>` : ''}
                             <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}">🔒</button>
                             <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? (pendingCount === 1 ? t('projects.review_change_one') : t('projects.review_changes_count', { count: pendingCount })) : t('projects.no_pending_changes')}" aria-label="${pendingCount > 0 ? (pendingCount === 1 ? t('projects.pending_change_one') : t('projects.pending_changes_count', { count: pendingCount })) : t('projects.no_pending_changes')}">
                                 <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
@@ -605,7 +605,7 @@ export async function loadDashboard() {
                             ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes'))}" aria-label="${escapeHtml(t('projects.send_changes'))}">📤</button>` : ''}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes'))}" aria-label="${escapeHtml(t('projects.receive_changes'))}">📥</button>` : ''}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.backups'))}" aria-label="${escapeHtml(t('projects.backups'))}">💾</button>` : ''}
-                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}">??</button>
+                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}">📁</button>
                             <span class="dash-action-sep" aria-hidden="true"></span>
                             <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.remove_remote_project'))}" aria-label="${escapeHtml(t('projects.remove_remote_project'))}">✗</button>
                             <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.review_incoming_change_one') : t('projects.review_incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}" aria-label="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.incoming_change_one') : t('projects.incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}">
@@ -691,7 +691,7 @@ export async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t('projects.share_project_with_pc'))}" aria-label="${escapeHtml(t('projects.share_project'))}">??</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t('projects.share_project_with_pc'))}" aria-label="${escapeHtml(t('projects.share_project'))}">📁</button>
                             ${peerActionBtn}
                         </div>
                     </div>

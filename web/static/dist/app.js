@@ -2932,6 +2932,8 @@ var ES = {
   "network.status_relay_ok": "Conectado (Relay)",
   "network.status_relay_no_connection": "Relay: Sin conexi\xF3n",
   "network.status_unknown": "Desconocido",
+  "network.reason_checked_locally": "comprobado localmente",
+  "network.reason_local_route_available": "ruta local disponible",
   "network.warn_plain_http": "Est\xE1s en HTTP plano: cualquiera en tu red local puede leer el tr\xE1fico. Activa HTTPS en Configuraci\xF3n.",
   "network.warn_tunnel_cleartext": "T\xFAnel activo sin HTTPS: tus credenciales viajan en claro hasta el relay. Activa HTTPS.",
   "network.warn_derp_limited": "Conexi\xF3n Tailcat limitada (DERP con l\xEDmite): la velocidad puede ser baja. \xDAsalo para colaborar, no para video pesado.",
@@ -4431,6 +4433,8 @@ var EN = {
   "network.status_relay_ok": "Connected (Relay)",
   "network.status_relay_no_connection": "Relay: No connection",
   "network.status_unknown": "Unknown",
+  "network.reason_checked_locally": "checked locally",
+  "network.reason_local_route_available": "local route available",
   "network.warn_plain_http": "You are on plain HTTP: anyone on your local network can read the traffic. Enable HTTPS in Settings.",
   "network.warn_tunnel_cleartext": "Tunnel active without HTTPS: your credentials travel in cleartext to the relay. Enable HTTPS.",
   "network.warn_derp_limited": "Limited Tailcat connection (rate-limited DERP): speed may be low. Use it to collaborate, not for heavy video.",
@@ -15947,7 +15951,7 @@ async function loadProjectTabData(tabId) {
       const storageEl = document.getElementById(`pd-storage-${tabId}`);
       if (nameEl) nameEl.textContent = project.name;
       if (descEl) descEl.textContent = project.description || "";
-      const changeBtn = `<button class="btn btn-secondary btn-sm" data-action="act_134" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}" style="padding:1px 4px;font-size:var(--fs-xs);">??</button>`;
+      const changeBtn = `<button class="btn btn-secondary btn-sm" data-action="act_134" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}" style="padding:1px 4px;font-size:var(--fs-xs);">\u{1F4C1}</button>`;
       let folderName = "";
       if (storageEl) {
         const { storage_path: storagePath } = project || {};
@@ -16158,7 +16162,7 @@ async function loadDashboard() {
                         </div>
                         <div class="dash-card-actions">
                             <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}">\u{1F4E4}</button>
-                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}">??</button>` : ""}
+                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}">\u{1F4C1}</button>` : ""}
                             <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}">\u{1F512}</button>
                             <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? pendingCount === 1 ? t("projects.review_change_one") : t("projects.review_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}" aria-label="${pendingCount > 0 ? pendingCount === 1 ? t("projects.pending_change_one") : t("projects.pending_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}">
                                 <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
@@ -16197,7 +16201,7 @@ async function loadDashboard() {
                             ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.send_changes"))}" aria-label="${escapeHtml(t("projects.send_changes"))}">\u{1F4E4}</button>` : ""}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.receive_changes"))}" aria-label="${escapeHtml(t("projects.receive_changes"))}">\u{1F4E5}</button>` : ""}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.backups"))}" aria-label="${escapeHtml(t("projects.backups"))}">\u{1F4BE}</button>` : ""}
-                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}">??</button>
+                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}">\u{1F4C1}</button>
                             <span class="dash-action-sep" aria-hidden="true"></span>
                             <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.remove_remote_project"))}" aria-label="${escapeHtml(t("projects.remove_remote_project"))}">\u2717</button>
                             <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? incomingCount === 1 ? t("projects.review_incoming_change_one") : t("projects.review_incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}" aria-label="${incomingCount > 0 ? incomingCount === 1 ? t("projects.incoming_change_one") : t("projects.incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}">
@@ -16248,7 +16252,7 @@ async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t("projects.share_project_with_pc"))}" aria-label="${escapeHtml(t("projects.share_project"))}">??</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t("projects.share_project_with_pc"))}" aria-label="${escapeHtml(t("projects.share_project"))}">\u{1F4C1}</button>
                             ${peerActionBtn}
                         </div>
                     </div>
@@ -21582,6 +21586,33 @@ function activeRouteView(data) {
     reason: route && route.reason ? String(route.reason) : ""
   };
 }
+var BACKEND_LABEL_ES_TO_KEY = {
+  "Conectado (LAN)": "network.status_lan_ok",
+  "Conectado (Tailcat)": "network.status_tailcat_ok",
+  "Conectado (Relay)": "network.status_relay_ok",
+  "Sin IP": "network.status_lan_no_ip",
+  "Reconectando...": "network.status_tailcat_reconnecting",
+  "Sin conexi?n": "network.status_relay_no_connection",
+  "Desconocido": "network.status_unknown"
+};
+var BACKEND_REASON_ES_TO_KEY = {
+  "comprobado localmente": "network.reason_checked_locally",
+  "ruta local disponible": "network.reason_local_route_available"
+};
+function translateNetworkLabel2(label, routeId, routeHealthy, data) {
+  const key = BACKEND_LABEL_ES_TO_KEY[String(label || "").trim()];
+  if (key) return t(key);
+  if (label) return String(label);
+  const idToMode = { lan: "LAN", tailcat: "Tailcat", relay: "Relay" };
+  const mode = idToMode[routeId];
+  if (mode) return networkStatusText(mode, routeHealthy);
+  return t("network.status_unknown");
+}
+function translateNetworkReason2(reason) {
+  const key = BACKEND_REASON_ES_TO_KEY[String(reason || "").trim()];
+  if (key) return t(key);
+  return reason || "";
+}
 function formatStatusLastCheck(iso) {
   const date = new Date(iso);
   return date.toLocaleString(getLocale());
@@ -21599,11 +21630,10 @@ function updateNetworkStatusIndicator(data) {
   const view = activeRouteView(data);
   const cssClass = ["lan", "tailcat", "relay"].includes(view.id) ? view.id : "error";
   indicator.classList.add(cssClass);
-  const idToMode = { lan: "LAN", tailcat: "Tailcat", relay: "Relay" };
-  const mode = idToMode[view.id];
-  const displayLabel = mode ? networkStatusText(mode, view.healthy) : view.label || t("network.status_unknown");
+  const displayLabel = translateNetworkLabel2(view.label, view.id, view.healthy, data);
+  const displayReason = translateNetworkReason2(view.reason);
   text.innerHTML = escapeHtml(displayLabel);
-  indicator.setAttribute("title", view.reason || displayLabel);
+  indicator.setAttribute("title", displayReason || displayLabel);
   lastUnifiedStatus = data;
 }
 var WARN_PLAIN_HTTP = t("network.warn_plain_http");
@@ -21769,8 +21799,10 @@ function showNetworkStatusModal() {
   const fallbacksEl = document.getElementById("net-modal-fallbacks");
   const detailsEl = document.getElementById("net-modal-details");
   if (modeEl) {
-    modeEl.textContent = active_route.label || t("network.status_unknown");
-    if (active_route.reason) modeEl.title = String(active_route.reason);
+    const modeLabel = translateNetworkLabel(active_route.label, active_route.id, active_route.healthy, data);
+    modeEl.textContent = modeLabel;
+    const reason = translateNetworkReason(active_route.reason);
+    if (reason) modeEl.title = reason;
   }
   if (healthyEl) {
     healthyEl.textContent = data.healthy ? t("network.healthy") : t("network.unhealthy");

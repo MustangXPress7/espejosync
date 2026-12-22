@@ -39,6 +39,36 @@ export function activeRouteView(data) {
     };
 }
 
+// Translate known backend-provided route labels/reasons to the active locale.
+// Backend may send Spanish labels; keep the original as fallback.
+const BACKEND_LABEL_ES_TO_KEY = {
+    'Conectado (LAN)': 'network.status_lan_ok',
+    'Conectado (Tailcat)': 'network.status_tailcat_ok',
+    'Conectado (Relay)': 'network.status_relay_ok',
+    'Sin IP': 'network.status_lan_no_ip',
+    'Reconectando...': 'network.status_tailcat_reconnecting',
+    'Sin conexi?n': 'network.status_relay_no_connection',
+    'Desconocido': 'network.status_unknown',
+};
+const BACKEND_REASON_ES_TO_KEY = {
+    'comprobado localmente': 'network.reason_checked_locally',
+    'ruta local disponible': 'network.reason_local_route_available',
+};
+export function translateNetworkLabel(label, routeId, routeHealthy, data) {
+    const key = BACKEND_LABEL_ES_TO_KEY[String(label || '').trim()];
+    if (key) return t(key);
+    if (label) return String(label);
+    const idToMode = { lan: 'LAN', tailcat: 'Tailcat', relay: 'Relay' };
+    const mode = idToMode[routeId];
+    if (mode) return networkStatusText(mode, routeHealthy);
+    return t('network.status_unknown');
+}
+export function translateNetworkReason(reason) {
+    const key = BACKEND_REASON_ES_TO_KEY[String(reason || '').trim()];
+    if (key) return t(key);
+    return reason || '';
+}
+
 // Pure: RFC3339 -> localized string (same semantics as the app.js original).
 export function formatStatusLastCheck(iso) {
     const date = new Date(iso);
@@ -73,12 +103,12 @@ export function updateNetworkStatusIndicator(data) {
     const cssClass = ['lan', 'tailcat', 'relay'].includes(view.id) ? view.id : 'error';
     indicator.classList.add(cssClass);
 
-    // Escaped label at the render boundary; prefer local i18n for known routes.
-    const idToMode = { lan: 'LAN', tailcat: 'Tailcat', relay: 'Relay' };
-    const mode = idToMode[view.id];
-    const displayLabel = mode ? networkStatusText(mode, view.healthy) : (view.label || t('network.status_unknown'));
+    // Escaped label at the render boundary. Translate known backend labels;
+    // keep backend label as fallback to preserve the original semantics.
+    const displayLabel = translateNetworkLabel(view.label, view.id, view.healthy, data);
+    const displayReason = translateNetworkReason(view.reason);
     text.innerHTML = escapeHtml(displayLabel);
-    indicator.setAttribute('title', view.reason || displayLabel);
+    indicator.setAttribute('title', displayReason || displayLabel);
 
     // Store the raw snapshot for the modal (the indicator is the click target).
     lastUnifiedStatus = data;

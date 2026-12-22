@@ -176,8 +176,10 @@ export function showNetworkStatusModal() {
     const detailsEl = document.getElementById('net-modal-details');
 
     if (modeEl) {
-        modeEl.textContent = active_route.label || t('network.status_unknown');
-        if (active_route.reason) modeEl.title = String(active_route.reason);
+        const modeLabel = translateNetworkLabel(active_route.label, active_route.id, active_route.healthy, data);
+        modeEl.textContent = modeLabel;
+        const reason = translateNetworkReason(active_route.reason);
+        if (reason) modeEl.title = reason;
     }
     if (healthyEl) {
         healthyEl.textContent = data.healthy ? t('network.healthy') : t('network.unhealthy');
