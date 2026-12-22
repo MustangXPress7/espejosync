@@ -7,6 +7,7 @@ import { api, projectsApi } from '../../core/api.js';
 import { events, EventType } from '../../core/events.js';
 import { signal, computed } from '../../core/store.js';
 import { t, translateError, getLocale } from '../../lib/i18n.js';
+import { openExtensionRulesScanModal } from './extension-rules-settings.js';
 
 // State
 const projectDetail = signal<any | null>(null);
@@ -227,6 +228,22 @@ async function renderCollaboratorRestrictions(projectId, container) {
       await renderCollaboratorRestrictions(projectId, target);
     });
   });
+
+  // Acceso directo desde el proyecto a las reglas globales de extensión del nodo
+  // (24.21-rectificacion). Se coloca fuera de host para no sobreescribirse en cada renderizado.
+  let globalBtn = target.querySelector('[data-action="ext-rules-global"]');
+  if (!globalBtn) {
+    globalBtn = document.createElement('button');
+    globalBtn.type = 'button';
+    globalBtn.className = 'btn btn-primary btn-sm mt-3';
+    globalBtn.setAttribute('data-action', 'ext-rules-global');
+    globalBtn.textContent = t('settings.extension_rule_scan');
+    globalBtn.title = t('settings.extension_rule_scan_title');
+    target.appendChild(globalBtn);
+    globalBtn.addEventListener('click', async () => {
+      await openExtensionRulesScanModal({ api });
+    });
+  }
 }
 export async function initProjectDetailRules(projectId: number, container: HTMLElement | null) {
 	collabRulesError = '';

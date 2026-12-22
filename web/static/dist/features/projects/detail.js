@@ -242,6 +242,13 @@ var ES = {
   "settings.extension_rules_title": "Reglas por extensi\xF3n (aplicaci\xF3n)",
   "settings.extension_rule_remove": "Quitar",
   "settings.extension_rule_none": "Sin reglas globales",
+  "settings.extension_rule_scan_title": "Extensiones en todos los proyectos",
+  "settings.extension_rule_scan": "Escanear proyectos",
+  "settings.extension_rule_scan_hint": "Escanea todos los proyectos del nodo y agrupa las extensiones de archivo encontradas, con el n\xFAmero de proyectos en las que aparecen cada una.",
+  "settings.extension_rule_scan_rescan": "Escanear de nuevo",
+  "settings.extension_rule_scan_apply": "Aplicar regla a todos",
+  "settings.extension_rule_scan_none": "No se encontraron extensiones en ning\xFAn proyecto.",
+  "settings.extension_rule_scan_error": "No se pudo completar el escaneo.",
   "alerts.mark_read_error": "No se pudieron marcar las alertas como le\xEDdas",
   "alerts.marked_read": "Alertas marcadas como le\xEDdas",
   "alerts.mark_read": "Marcar como le\xEDdo",
@@ -1610,6 +1617,13 @@ var EN = {
   "settings.extension_rules_title": "Extension rules (application)",
   "settings.extension_rule_remove": "Remove",
   "settings.extension_rule_none": "No global rules",
+  "settings.extension_rule_scan_title": "Extensions across all projects",
+  "settings.extension_rule_scan": "Scan projects",
+  "settings.extension_rule_scan_hint": "Scans all projects on the node and groups the file extensions found, with the number of projects where each appears.",
+  "settings.extension_rule_scan_rescan": "Scan again",
+  "settings.extension_rule_scan_apply": "Apply rule to all",
+  "settings.extension_rule_scan_none": "No extensions found in any project.",
+  "settings.extension_rule_scan_error": "Could not complete the scan.",
   "alerts.mark_read_error": "Could not mark alerts as read",
   "alerts.marked_read": "Alerts marked as read",
   "alerts.mark_read": "Mark as read",
@@ -3927,6 +3941,266 @@ function createPersistedStore(key, initialState) {
   };
 }
 
+// web/static/lib/escape.js
+function escapeText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// web/static/features/projects/extension-rules-settings.js
+var EXTENSION_RULES_ENDPOINT = "/api/settings/extension-rules";
+var EXTENSION_RULES_SCAN_ENDPOINT = "/api/settings/extension-rules/scan";
+var APP_RULES = ["persistent", "project", "include", "exclude"];
+var APP_RULE_LABELS = {
+  persistent: t("server.rule_persistent"),
+  project: t("server.rule_project"),
+  include: t("server.rule_include"),
+  exclude: t("server.rule_exclude")
+};
+function ruleLabel(rule) {
+  if (rule === "persistent") return t("server.rule_persistent");
+  if (rule === "project") return t("server.rule_project");
+  return APP_RULE_LABELS[rule] || String(rule || "");
+}
+var VALID_EXT = /^\.[A-Za-z0-9_-]{1,15}$/;
+function normalizeExt(raw) {
+  const value = String(raw || "").trim().toLowerCase();
+  return VALID_EXT.test(value) ? value : null;
+}
+function normalizeAppRule(raw) {
+  return APP_RULES.includes(raw) ? raw : null;
+}
+function parseRulesResponse(data) {
+  const source = data && data.rules || data || {};
+  const rules = {};
+  Object.keys(source).forEach((rawExt) => {
+    const rule = normalizeAppRule(source[rawExt]);
+    const ext = normalizeExt(rawExt);
+    if (rule && ext) rules[ext] = rule;
+  });
+  return rules;
+}
+function buildRulesBody(rules) {
+  return { rules: parseRulesResponse(rules) };
+}
+function extensionRulesControlHtml(rules = {}) {
+  const entries = parseRulesResponse(rules);
+  const rows = Object.keys(entries).sort().map((ext) => `
+        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
+            <code>${escapeHtml(ext)}</code>
+            <span class="text-secondary">${escapeHtml(ruleLabel(entries[ext]))}</span>
+            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t("settings.extension_rule_remove_title", { ext }))}">${escapeHtml(t("settings.extension_rule_remove"))}</button>
+        </li>`).join("");
+  return `<div class="net-status-block" id="app-extension-rules-block">
+    <div class="net-status-row"><span class="net-status-label">${escapeHtml(t("settings.extension_rules_title"))}</span></div>
+    <div class="net-status-detail u-flex-wrap u-gap-2">
+        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="${escapeHtml(t("projects.extension_rule_ext_aria"))}" maxlength="16">
+        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="${escapeHtml(t("projects.extension_rule_aria"))}">
+            ${APP_RULES.map((rule) => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join("")}
+        </select>
+        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">${escapeHtml(t("projects.extension_rule_add"))}</button>
+        <button type="button" id="app-rule-scan" class="btn btn-secondary btn-sm" title="${escapeHtml(t("settings.extension_rule_scan_title"))}">${escapeHtml(t("settings.extension_rule_scan"))}</button>
+    </div>
+    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || `<li class="text-secondary">${escapeHtml(t("settings.extension_rule_none"))}</li>`}</ul>
+    <p class="text-secondary text-xs mt-1">${escapeHtml(t("projects.extension_rules_example_prefix"))} <code>.MP4</code> \u2192 ${escapeHtml(t("projects.extension_rules_example_body"))}</p>
+</div>`;
+}
+function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
+  let confirmed = parseRulesResponse(initial);
+  function paint(rules) {
+    confirmed = parseRulesResponse(rules);
+    const list = root && root.querySelector("#app-rules-list");
+    if (!list) return;
+    const entries = Object.keys(confirmed).sort();
+    list.innerHTML = entries.length ? entries.map((ext) => `
+                <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
+                    <code>${escapeHtml(ext)}</code>
+                    <span class="text-secondary">${escapeHtml(ruleLabel(confirmed[ext]))}</span>
+                    <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t("settings.extension_rule_remove_title", { ext }))}">${escapeHtml(t("settings.extension_rule_remove"))}</button>
+                </li>`).join("") : `<li class="text-secondary">${escapeHtml(t("settings.extension_rule_none"))}</li>`;
+  }
+  async function save(next) {
+    try {
+      const resp = await api2(EXTENSION_RULES_ENDPOINT, {
+        method: "POST",
+        body: JSON.stringify(buildRulesBody(next))
+      });
+      if (!resp || !resp.ok) {
+        paint(confirmed);
+        if (onError) onError("save");
+        return null;
+      }
+      paint(parseRulesResponse(await resp.json()));
+      if (onSaved) onSaved();
+      return confirmed;
+    } catch (e) {
+      paint(confirmed);
+      if (onError) onError("save");
+      return null;
+    }
+  }
+  return {
+    async load() {
+      try {
+        const resp = await api2(EXTENSION_RULES_ENDPOINT);
+        if (!resp || !resp.ok) return confirmed;
+        paint(parseRulesResponse(await resp.json()));
+        return confirmed;
+      } catch (e) {
+        if (onError) onError("load");
+        return confirmed;
+      }
+    },
+    add(rawExt, rawRule) {
+      const ext = normalizeExt(rawExt);
+      const rule = normalizeAppRule(rawRule);
+      if (!ext || !rule) {
+        if (onError) onError("invalid");
+        return Promise.resolve(null);
+      }
+      const next = { ...confirmed, [ext]: rule };
+      return save(next);
+    },
+    remove(ext) {
+      const next = { ...confirmed };
+      delete next[normalizeExt(ext) || ext];
+      return save(next);
+    },
+    get confirmed() {
+      return confirmed;
+    }
+  };
+}
+async function openExtensionRulesScanModal({ api: api2, onSaved, onError } = {}) {
+  const EXTENSION_RULES_SCAN_ENDPOINT2 = "/api/settings/extension-rules/scan";
+  const existing = document.getElementById("extension-rules-scan-modal");
+  if (existing) existing.remove();
+  const modalHtml = `
+    <dialog id="extension-rules-scan-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ext-scan-title">
+        <div class="modal-content u-max-w-640">
+            <div class="modal-header">
+                <h3 id="ext-scan-title" data-i18n="settings.extension_rule_scan_title">Escaneo de extensiones globales</h3>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-close" data-i18n="common.close">Cerrar</button>
+            </div>
+            <div class="modal-body u-p-3">
+                <p class="text-secondary text-xs" data-i18n="settings.extension_rule_scan_hint">Escanea todos los proyectos del nodo y agrupa las extensiones de archivo encontradas, con el n\xB7mero de proyectos en los que aparecen cada una.</p>
+                <div id="ext-scan-loading" style="display:none" class="text-secondary text-xs">Escaneando proyectos\u2026</div>
+                <div id="ext-scan-error" style="display:none" class="text-error text-xs"></div>
+                <div id="ext-scan-list" class="mt-2 u-max-h-300 u-overflow-y-auto u-border u-radius-sm u-p-2"></div>
+                <p id="ext-scan-empty" class="text-secondary text-xs mt-2" style="display:none" data-i18n="settings.extension_rule_scan_none">No se encontraron extensiones en ning\xB7n proyecto.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-scan" data-i18n="settings.extension_rule_scan_rescan">Escanear de nuevo</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="ext-scan-apply" data-i18n="settings.extension_rule_scan_apply">Aplicar a todos los proyectos</button>
+            </div>
+        </div>
+    </dialog>`;
+  document.body.insertAdjacentHTML("beforeend", modalHtml);
+  const modal = document.getElementById("extension-rules-scan-modal");
+  const listEl = document.getElementById("ext-scan-list");
+  const loadingEl = document.getElementById("ext-scan-loading");
+  const errorEl = document.getElementById("ext-scan-error");
+  const emptyEl = document.getElementById("ext-scan-empty");
+  let scanResults = [];
+  let scanPending = false;
+  function paintScan(results) {
+    scanResults = results;
+    if (!results.length) {
+      listEl.innerHTML = "";
+      emptyEl.style.display = "";
+      return;
+    }
+    emptyEl.style.display = "none";
+    listEl.innerHTML = results.map((r) => `
+            <li class="u-flex u-items-center u-gap-2 mt-1 u-border u-radius-sm u-p-2" data-scan-ext="${escapeHtml(r.ext)}">
+                <div class="u-flex-1 u-min-w-0">
+                    <code>${escapeHtml(r.ext)}</code>
+                    <div class="text-secondary text-xs">${escapeHtml(r.count)} archivo(s) \xB7 ${escapeHtml(r.projects.length)} proyecto(s): ${escapeHtml(r.projects.slice(0, 3).join(", "))}${r.projects.length > 3 ? " y " + (r.projects.length - 3) + " m\xB7s" : ""}</div>
+                </div>
+                <select class="rounded border bg-bg text-sm u-p-2" data-scan-rule="${escapeHtml(r.ext)}">
+                    ${APP_RULES.map((rule) => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join("")}
+                </select>
+            </li>`).join("");
+  }
+  async function runScan() {
+    if (scanPending) return;
+    scanPending = true;
+    loadingEl.style.display = "";
+    errorEl.style.display = "none";
+    emptyEl.style.display = "none";
+    listEl.innerHTML = "";
+    try {
+      const resp = await api2(EXTENSION_RULES_SCAN_ENDPOINT2, { method: "POST" });
+      if (!resp || !resp.ok) {
+        errorEl.textContent = t("settings.extension_rule_scan_error");
+        errorEl.style.display = "";
+        return;
+      }
+      const data = await resp.json();
+      paintScan(data && data.extensions || []);
+    } catch (e) {
+      errorEl.textContent = t("settings.extension_rule_scan_error");
+      errorEl.style.display = "";
+    } finally {
+      scanPending = false;
+      loadingEl.style.display = "none";
+    }
+  }
+  async function applyScan() {
+    const next = {};
+    const ruleEls = listEl.querySelectorAll("[data-scan-rule]");
+    ruleEls.forEach((el) => {
+      const ext = el.dataset.scanRule;
+      const rule = el.value;
+      if (ext && rule) next[ext] = rule;
+    });
+    if (!Object.keys(next).length) {
+      if (onError) onError("none");
+      return;
+    }
+    try {
+      const resp = await api2(EXTENSION_RULES_ENDPOINT, {
+        method: "POST",
+        body: JSON.stringify({ rules: next })
+      });
+      if (!resp || !resp.ok) {
+        errorEl.textContent = t("settings.extension_rule_save_error");
+        errorEl.style.display = "";
+        return;
+      }
+      await resp.json();
+      if (onSaved) onSaved();
+      modal.close();
+      setTimeout(() => modal.remove(), 150);
+    } catch (e) {
+      errorEl.textContent = t("settings.extension_rule_save_error");
+      errorEl.style.display = "";
+    }
+  }
+  modal.querySelector('[data-action="ext-scan-close"]').addEventListener("click", () => {
+    modal.close();
+    setTimeout(() => modal.remove(), 150);
+  });
+  modal.querySelector('[data-action="ext-scan-scan"]').addEventListener("click", runScan);
+  modal.querySelector('[data-action="ext-scan-apply"]').addEventListener("click", applyScan);
+  modal.addEventListener("click", (ev) => {
+    if (ev.target === modal) {
+      modal.close();
+      setTimeout(() => modal.remove(), 150);
+    }
+  });
+  modal.addEventListener("cancel", () => {
+    setTimeout(() => modal.remove(), 150);
+  });
+  modal.showModal();
+  await runScan();
+}
+
 // web/static/features/projects/detail.js
 var projectDetail = signal(null);
 var isLoading = signal(false);
@@ -4109,6 +4383,19 @@ async function renderCollaboratorRestrictions(projectId, container) {
       await renderCollaboratorRestrictions(projectId, target);
     });
   });
+  let globalBtn = target.querySelector('[data-action="ext-rules-global"]');
+  if (!globalBtn) {
+    globalBtn = document.createElement("button");
+    globalBtn.type = "button";
+    globalBtn.className = "btn btn-primary btn-sm mt-3";
+    globalBtn.setAttribute("data-action", "ext-rules-global");
+    globalBtn.textContent = t("settings.extension_rule_scan");
+    globalBtn.title = t("settings.extension_rule_scan_title");
+    target.appendChild(globalBtn);
+    globalBtn.addEventListener("click", async () => {
+      await openExtensionRulesScanModal({ api });
+    });
+  }
 }
 async function initProjectDetailRules(projectId, container) {
   collabRulesError = "";

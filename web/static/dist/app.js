@@ -9704,6 +9704,19 @@ async function renderCollaboratorRestrictions(projectId, container) {
       await renderCollaboratorRestrictions(projectId, target);
     });
   });
+  let globalBtn = target.querySelector('[data-action="ext-rules-global"]');
+  if (!globalBtn) {
+    globalBtn = document.createElement("button");
+    globalBtn.type = "button";
+    globalBtn.className = "btn btn-primary btn-sm mt-3";
+    globalBtn.setAttribute("data-action", "ext-rules-global");
+    globalBtn.textContent = t("settings.extension_rule_scan");
+    globalBtn.title = t("settings.extension_rule_scan_title");
+    target.appendChild(globalBtn);
+    globalBtn.addEventListener("click", async () => {
+      await openExtensionRulesScanModal({ api });
+    });
+  }
 }
 async function initProjectDetailRules(projectId, container) {
   collabRulesError = "";
