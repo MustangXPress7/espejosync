@@ -369,7 +369,6 @@ function makeLoaderDeps(state: ReturnType<typeof makeLoaderState>) {
 
 function mountLoaderDom() {
     document.getElementById('dashboard-server-mgmt')!.insertAdjacentHTML('beforeend', `
-        <div id="server-rules-list"></div>
         <div id="servidor-projects"></div>
         <div id="servidor-contacts"></div>
         <div><span id="servidor-integrity-text"></span></div>
@@ -548,7 +547,6 @@ describe('24.11-01 loadServerDashboard (gate -> fetch -> render)', () => {
         expect(document.getElementById('servidor-projects')!.textContent).toContain('Proyecto custodiado');
         expect(document.getElementById('stat-server-projects')!.textContent).toBe('1');
         expect((document.getElementById('servidor-integrity-text') as HTMLElement).textContent).toBe('Sin hallazgos');
-        expect((document.getElementById('server-rules-list') as HTMLElement).textContent).toContain('Sin reglas globales');
         // Connection blocks rendered for the hosted project (idle slot).
         expect(deps.renderConnectionPresence).toHaveBeenCalledWith(expect.objectContaining({ id: 7 }));
         expect((document.getElementById('conn-progress-remote-7') as HTMLElement).textContent).toBe('Sin actividad');

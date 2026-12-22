@@ -963,6 +963,7 @@ Plans:
 **Plans:** 11 plans (7 original + 4 gap closure)
 
 Plans:
+
 - [ ] 24.17-01-PLAN.md - Tracer: i18n module + persisted language selector (General settings) + gate/index shell localized
 - [ ] 24.17-02-PLAN.md - Shared UI sinks + static SPA views (dashboard/actividad/conexion) + server/ui-misc settings + backend error map
 - [ ] 24.17-03-PLAN.md - Projects/sync/transfer main-flow JS localization
@@ -990,6 +991,7 @@ Plans:
 **Plans:** 0 plans
 
 Plans:
+
 - [ ] TBD (run /gsd-plan-phase 24.18 to break down)
 
 **Context:** `.planning/phases/24.18-poda-frpc-cloudflare-bugs-docker/24.18-CONTEXT.md` (capturado 2026-12-16, owner)
@@ -1053,12 +1055,64 @@ Plans:
 
 ---
 
+### Phase 24.21: Cohesión de reglas de extensión: retirar versión por proyecto, madurar la global (INSERTED)
+
+**Goal:** Unificar las reglas de extensión (persistent / proyecto / exclude / include) en una única superficie de aplicación (nivel global, settings `extension_rules`), retirando la versión por proyecto (`project_extension_rules`) que duplica superficie y genera desajuste entre la UI de proyecto y la UI de nodo.
+
+**Requirements:** sin IDs canÃ³nicos en REQUIREMENTS.md; cobertura por decisiones D-24.21-01..D-24.21-NN de `24.21-CONTEXT.md`.
+
+**Depends on:** Phase 24.20
+
+**Plans:** 1/1 plans executed (24.21-01 a 24.21-10)
+
+- [x] 24.21-PLAN.md
+
+**Plans:**
+
+**Wave 1**
+
+- [x] 24.21-01-PLAN.md Ã¢â‚¬â€ Tracer: inventario completo de lecturas/escrituras de `project_extension_rules` y `persistent_resources` en backend y frontend
+
+**Wave 2** *(blocked on Wave 1)*
+
+- [ ] 24.21-02-PLAN.md Ã¢â‚¬â€ Backend: `loadExtensionRulesForScope` lee solo reglas globales (quita merge con `project_extension_rules` y `nodeProjects`)
+- [ ] 24.21-03-PLAN.md Ã¢â‚¬â€ Backend: retirar endpoint `view=rules` de `/api/projects/exclusions`
+- [ ] 24.21-04-PLAN.md Ã¢â‚¬â€ DB: DROP TABLE `project_extension_rules` en migración nueva; borrar CRUD `GetProjectExtensionRules`/`SetProjectExtensionRule`/`DeleteProjectExtensionRule`/`ReplaceProjectExtensionRules`
+
+**Wave 3** *(blocked on Wave 2)*
+
+- [ ] 24.21-05-PLAN.md Ã¢â‚¬â€ Backend: `client_sync.go` deja de replicar `project_extension_rules` en pull del custodio
+- [ ] 24.21-06-PLAN.md Ã¢â‚¬â€ UI: retirar panel "Reglas por extensión" de `detail.js` y CSS muerto de `.ext-rules`
+
+**Wave 4** *(blocked on Wave 3)*
+
+- [ ] 24.21-07-PLAN.md Ã¢â‚¬â€ UI: madurar bloque global en `settings-general` (aceptar `include`/`exclude` además de `persistent`/`project`, labels consistentes)
+- [ ] 24.21-08-PLAN.md Ã¢â‚¬â€ Tests: actualizar/borrar tests que usen `project_extension_rules`; añadir prueba de que push usa solo reglas globales
+
+**Wave 5** *(blocked on Wave 4)*
+
+- [ ] 24.21-09-PLAN.md Ã¢â‚¬â€ Documentación: actualizar PRODUCT.md, INVARIANTS.md, DELETE.md, API.md reflejando la retirada de reglas por proyecto
+- [ ] 24.21-10-PLAN.md Ã¢â‚¬â€ Gate: `go test ./...`, `npm test`, `npm run build`, `dist/` regenerado, suites verdes
+
+**Reglas aplicables:**
+
+- INV-18: cada superficie retirada se nombra; no se añade superficie sin borrar otra. Aquí se borra la tabla `project_extension_rules`, su endpoint y su UI de proyecto.
+- INV-16: aislamiento por proyecto. Las reglas de extensión dejan de ser per-proyecto; el custodio sirve bajo grant válido y las reglas globales aplican uniformemente.
+- INV-15: no settings por feature; las reglas globales viven en `settings-general` (ya es así).
+- INV-12: toasts solo tras ack real (ya aplica al endpoint global).
+- No renombrar estados de cambio (`draft/parked/applied/rejected/expired`).
+- Probar por mux y auth reales; no handler-only.
+- Rebuild `dist/` con `npm run build`, nunca editar `dist/` a mano.
+
+**Status:** planificado
+
+---
+
 **Items sujetos a decisiÃƒÂ³n del owner (documentados con matiz, no omitidos):**
 
 - **Proxies con ffmpeg:** El owner no quiere meterse con ffmpeg en esta fase. Queda como **seed** para aÃƒÂ±adir en cualquier momento que se pida (no hay plan concreto).
 - **Comentarios con cÃƒÂ³digo de tiempo:** Queda como **seed** para aÃƒÂ±adir en cualquier momento que se pida (no hay plan concreto).
 - **Webhooks y notificaciones push:** Confirmado como **post-beta** (`DELETE.md:75`). Aparecen en el backlog post-beta (fases 30+), no en la familia 24.
-
 
 **Reglas aplicables:**
 
@@ -1164,16 +1218,16 @@ Plans:
 
 ---
 
-### Phase 33: Reglas por extensiÃƒÆ’Ã‚Â³n y clasificaciÃƒÆ’Ã‚Â³n de contenido (post-beta)
+### Phase 33: Reglas por extensión y clasificación de contenido (post-beta)
 
-**Goal:** Permitir configurar reglas por extensiÃƒÆ’Ã‚Â³n/proyecto sin romper garantÃƒÆ’Ã‚Â­as del auto-sync.
-**Requirements**: TBD (ver PB-D en `.planning/POST-BETA-BACKLOG.md`)
+**Goal:** Revisar y ampliar las reglas de extensión ya unificadas en fase 24.21 (única fuente global en `settings.extension_rules`). La mayor parte del alcance original (configurar reglas de extensión sin romper auto-sync) queda cubierto por 24.21. Esta fase se reduce a semillas post-beta: import/export JSON de reglas globales, detección de tipos de archivo en wizard de creación, y verificación de que la extensión "proyecto" no se sobrescribe sin supervisión en auto-sync. Si no se pide, queda como backlog no comprometido.
+**Requirements**: TBD (ver PB-D en `.planning/POST-BETA-BACKLOG.md`; parcial ya cubierto por 24.21)
 **Depends on:** Phase 32
 **Plans:** 0 plans
 
 Plans:
 
-- [ ] TBD (run /gsd-plan-phase 33 to break down)
+- [ ] TBD (run /gsd-plan-phase 33 to break down; revisar contra 24.21 antes de ejecutar)
 
 ---
 

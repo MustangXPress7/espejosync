@@ -1,19 +1,19 @@
-﻿---
-gsd_state_version: "1.0"
+---
+gsd_state_version: 1.0
 milestone: 23.12-fix-permisos-propietario
-current_phase: "24.19"
-current_phase_name: Experiencia de trabajo con media (INSERTED)
-current_plan: 8
-status: phase-complete
-stopped_at: 24.19-08 complete (phase 24.19 done)
-last_updated: 2026-12-19T16:08:00Z
-state_head: c7b984696d72be9af301bfdf9880753a752acb09
-progress:
-  total_phases: 44
-  completed_phases: 22
-  total_plans: 244
-  completed_plans: 234
 milestone_name: milestone
+current_phase: 24.21
+current_phase_name: extension-rules-cohesion
+current_plan: 1
+status: verifying
+stopped_at: Completed 24.21-PLAN.md
+last_updated: "2026-12-22T18:17:11.586Z"
+progress:
+  total_phases: 45
+  completed_phases: 26
+  total_plans: 248
+  completed_plans: 236
+state_head: c7b984696d72be9af301bfdf9880753a752acb09
 created: 2026-11-05
 ---
 
@@ -26,14 +26,14 @@ Total Phases: 45
 See: .planning/PROJECT.md (updated 2026-12-12)
 
 **Core value:** Plataforma de colaboraciÃƒÆ’Ã‚Â³n para equipos audiovisuales
-**Current focus:** Phase 24.19 â€” Experiencia de trabajo con media (INSERTED)
+**Current focus:** Phase 24.21 — extension-rules-cohesion
 
 ## Current Position
 
-phase: 24.19 (Experiencia de trabajo con media (INSERTED)) â€” EXECUTING
-Current Plan: 8
-Total Plans in Phase: 8
-Status: Phase 24.19 complete (8/8 planes)
+phase: 24.21 (extension-rules-cohesion) — EXECUTING
+Current Plan: 1
+Total Plans in Phase: 1
+Status: Phase complete — ready for verification
 **Ejecución 24.19-07 (2026-12-19):** content store direccionable por hash SHA-256 (migración v66, `content_store` + `content_hash` en `local_backups`/`trash_items`) integrado en `createSafetyBackupIfNeeded` y `preserveStagedAsBackup` con dedup y fallback físico (nunca bloquea). GC best-effort de blobs con `ref_count=0` (loop periódico 24h + función on-demand). Commits `de272e9`, `c8d1f06`, `c3ab6db`, `f93cb0b`, `c7b9846`; SUMMARY `24.19-07-SUMMARY.md`. Verde: `go test ./internal/db -run ContentStore`, `go test ./internal/sync -run ContentStore|HashFile`, `go test ./internal/server -run TestCreateSafetyBackup|TestSafetyBackup|TestPreserveStagedAsBackupUsesContentStore`, `go build ./...`, `go vet ./...`. `go test ./...` completo: FAIL `internal/server` (600s, volcado goroutines tailscale/derp/magicsock, preexistente/ajeno al plan); resto de paquetes en verde. No se tocó `docs/internal/DELETE.md` ni `tmp_patch3.ps1`.
 **Ejecución 24.19-06 (2026-12-19):** vista previa de archivos en pestaña del owner (modal para imagen/texto/PDF; vídeo con metadatos+descarga sin reproducción) y miniaturas locales Go sin ffmpeg (imagen escalada, placeholder de vídeo) servidas por /api/files?action=thumbnail sobre endpoint existente (sin ruta/cola/estado nuevo). Commits `7f53bfa`, `5346431`, `a6fc3d0`; SUMMARY `24.19-06-SUMMARY.md`. Verde: `go test ./internal/sync/... -count=1`, `go build ./...`, vitest `files.test.ts` (10/10), `npm run build`. `npm test` completo: 1 fallo preexistente/ajeno (inbox-parking `collectLocalChanges` x2 desde 24.19-03). `go test ./internal/server/...` lanzado (suite larga; paquete compila). Cambios ajenos 24.19-07 intactos y sin stagear.
 **EjecuciÃ³n 24.19-05 (2026-12-19):** `internal/sync/diff.go` reescrito con algoritmo de Myers O((N+M)D) (traza + backtracking) manteniendo la firma `ComputeLineDiff` y la forma de salida `equal/insert/delete/replace`; las inserciones al principio ya no marcan el resto como `replace`. Regresiones aÃ±adidas en `internal/sync/diff_test.go` (inicio/fin, borrado inicio, mixto, idÃ©ntico, vacÃ­o, maxDiffLines). Commits `060b713`, `8b5b44f`; SUMMARY `24.19-05-SUMMARY.md`. Verde: `go test ./internal/sync/... -count=1`, `go vet ./internal/sync/...`, `go build ./...`. `TestSyncPushReviewDecidePullHTTP` y `TestProjectFileForcesReviewAndBackup` fallan tambiÃ©n en baseline limpio (preexistentes, ajenos al diff).
@@ -462,6 +462,7 @@ Phase 23.11 (organizacion-datos-almacenamiento) completed previously. Phase 23.1
 - [Phase 24.16]: [Phase 24.16-03]: single bundle-scan home inAppBundleMacOS shared by Wave 1 platformDefaultRoot and packagedGuidance; Caskroom/espejosync marker independent of the .app marker; AppImage signal is the $APPIMAGE env, never the ephemeral mount path
 - [Phase 24.16]: 24.16-04: autostartExecutable seam returns $APPIMAGE when set (never the ephemeral /tmp/.mount mount); autostart units written from an AppImage point at the real .AppImage file and survive logout/login; old dead-mount units repair by toggling autostart off/on (no migration)
 - [Phase 24.16]: 24.16-04: build-linux .AppImage (amd64) built by appimagetool 1.9.1 pinned by literal sha256 ed4ce84f...384eb0 verified before execution (moving 'continuous' tag rejected); arm64 AppImage deferred to Slice 5 despite the aarch64 asset existing in 1.9.1; host GTK3/AppIndicator v1 + FUSE fallback declared honestly in release notes (INV-12), tar.gz degraded to advanced/server on Linux too (D-24.16-07)
+- [Phase ?]: 24.21: Opción A confirmada - no migración de datos de reglas de proyecto a global; DROP TABLE directo; usuarios reconfiguran en settings-general (INV-18)
 
 ## Next Step
 
@@ -469,8 +470,8 @@ Plan 24-01 completado: el tracer de la bandeja estÃƒÆ’Ã‚Â¡ demostrado 
 
 ## Session Continuity
 
-Last session: 2026-12-15T23:50:21.721Z
-Stopped at: Completed 24.16-04-PLAN.md
+Last session: 2026-12-22T18:16:58.546Z
+Stopped at: Completed 24.21-PLAN.md
 Resume file: None
 
 ## Performance Metrics
@@ -605,6 +606,7 @@ Resume file: None
 | Phase 24.16 P02 | 4min | 3 tasks | 1 files |
 | Phase 24.16 P03 | 10 min | 2 tasks | 4 files |
 | Phase 24.16 P04 | 10min | 3 tasks | 3 files |
+| Phase 24.21 P24.21 | 54 | 12 tasks | 20 files |
 
 ### Quick Tasks Completed
 

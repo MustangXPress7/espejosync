@@ -437,26 +437,6 @@ export async function loadServerDashboard(deps) {
         // 23.19-fix (owner): show the effective rules on the custodian so a
         // failed offline pull can be diagnosed without opening the DB. Same
         // endpoint the project window uses; no new surface (INV-18).
-        const rulesEl = document.getElementById('server-rules-list');
-        if (rulesEl) {
-            const ruleLabels = { persistent: t('server.rule_persistent'), project: t('server.rule_project'), include: t('server.rule_project'), exclude: t('server.rule_exclude') };
-            const lines = [];
-            for (const rp of activeRemoteProjects) {
-                try {
-                    const projectID = rp.project_id || rp.id;
-                    const resp = await deps.api('/api/projects/exclusions?project_id=' + projectID + '&view=rules');
-                    if (!resp.ok) continue;
-                    for (const rule of (await resp.json()) || []) {
-                        const label = ruleLabels[rule.rule] || rule.rule;
-                        const origin = rule.source === 'global' ? 'general' : 'proyecto';
-                        lines.push(deps.escapeHtml(rule.ext) + ' → ' + deps.escapeHtml(label) + ' (' + origin + ')');
-                    }
-                } catch (e) { /* one unreadable project must not sink the panel */ }
-            }
-            rulesEl.innerHTML = lines.length
-                ? lines.map(line => '<span class="text-muted text-xs">' + line + '</span>').join('')
-                : `<span class="text-muted text-xs">${escapeHtml(t('settings.extension_rule_none'))}</span>`;
-        }
         const integrity = (integrityRes && integrityRes.ok) ? (await integrityRes.json().catch(() => null)) : null;
         if (projectsEl) {
             if (activeRemoteProjects.length === 0) {
