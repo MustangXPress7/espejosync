@@ -1018,19 +1018,13 @@ archivo existe.
 
 
 
-`GET .../exclusions?project_id=X&view=rules` devuelve las reglas por extensión
-
-vigentes en el proyecto, con las reglas generales del Nodo fusionadas. Cada
-
-fila incluye `source: "project" | "global"` para que la UI sepa qué reglas puede
-
-quitar y cuáles vienen de la configuración general.
+(view=rules retirado en 24.21 — reglas de extensión solo globales).
 
 
 
 `DELETE .../exclusions?project_id=X&ext=.mov` quita una regla propia;
 
-`DELETE .../exclusions?project_id=X&reset=1` borra **solo** las reglas propias
+`DELETE .../exclusions?project_id=X&reset=1` (retirado en 24.21 — sin reglas de extensión por proyecto).
 
 del proyecto y deja vigentes las generales (botón «Restablecer reglas»).
 

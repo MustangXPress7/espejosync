@@ -46,6 +46,7 @@ merge. Un PR que solo añade no se acepta.
 | Solicitud de contacto sin cierre | Estados pendientes para siempre y tarjetas duplicadas | Solicitud por DID + respuesta del peer (INV-09) |
 | `pending_inbox`, `incoming_changes` y `bridge_queues` como colas separadas | Tres implementaciones de una idea | Una cola de parking |
 | Token de invitación de solo lectura (decisión B+C, 2026-12-02) | El invitado necesitaba una segunda invitación para enviar cambios | Un único token firmado: grant de lectura y escritura, siempre con aprobación de la autoridad |
+| `project_extension_rules` (tabla, endpoint `?view=rules`, UI de proyecto) | Reglas de extensión duplicaban superficie global; violaban aislamiento por proyecto (INV-16) | Reglas globales en `settings.extension_rules` (única superficie) |
 | Atajo `HasActiveRemoteProject` en `handlePull` | Una fila `remote_projects` es una ruta, no un grant | Verificación del token firmado por el middleware |
 | Feature flags de rollout | Duplican caminos | Se retiran al cerrar la migración |
 
