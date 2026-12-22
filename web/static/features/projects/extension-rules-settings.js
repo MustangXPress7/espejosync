@@ -18,6 +18,8 @@ export const APP_RULES = ['persistent', 'project', 'include', 'exclude'];
 export const APP_RULE_LABELS = {
     persistent: t('server.rule_persistent'),
     project: t('server.rule_project'),
+    include: t('server.rule_include'),
+    exclude: t('server.rule_exclude'),
 };
 
 function ruleLabel(rule) {
