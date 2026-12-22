@@ -222,16 +222,18 @@ func TestPullHealsCachedManifestWithEmptyFolder(t *testing.T) {
 	// The repair belongs to the custodian's auto-sync loop; a direct manual
 	// PullChanges must keep its ETag contract untouched.
 	c.autoSyncOne(context.Background(), rpID)
-	rules, err := d.GetProjectExtensionRules(42)
+	// Las reglas de extensiÃ³n vienen ahora sÃ³lo de settings.global (no se
+	// espejan mÃ¡s en pull). Verificar que la clave global estÃ¡ presente.
+	raw, err := d.GetSetting(extensionRulesSettingKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	byExt := map[string]string{}
-	for _, rule := range rules {
-		byExt[rule.Ext] = rule.Rule
+	var globalRules map[string]string
+	if err := json.Unmarshal([]byte(raw), &globalRules); err != nil {
+		t.Fatal(err)
 	}
-	if byExt[".mp4"] != "persistent" || byExt[".prproj"] != db.ExtensionRuleInclude {
-		t.Fatalf("authority rules were not mirrored into the instance: %#v", byExt)
+	if globalRules[".mp4"] != "persistent" || globalRules[".prproj"] != db.ExtensionRuleInclude {
+		t.Fatalf("autoridad rules no configuradas en settings: %#v", globalRules)
 	}
 	got, err := os.ReadFile(filepath.Join(localDir, "clip.txt"))
 	if err != nil || !bytes.Equal(got, content) {

@@ -6,6 +6,7 @@ package server
 // signed invite token — the exact path that failed on a clean install.
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -60,10 +61,10 @@ func TestCleanStateOfflineJoinCanPushToCustodian(t *testing.T) {
 	}
 
 	// The custodio learned the authority's policy on its own pull from the
-	// owner (covered by TestPullAppliesExtensionRulesToExistingTree). Here we
+	// owner (covered by TestPushUsesGlobalExtensionRulesOnly). Here we
 	// verify the second hop — custodio → fresh collaborator — through the
 	// real mux; the collaborator's database starts with no rules at all.
-	if err := rig.custodian.database.SetProjectExtensionRule(rig.project.ID, ".mov", db.ExtensionRulePersistent); err != nil {
+	if err := rig.custodian.database.SetSetting(extensionRulesSettingKey, `{".mov":"persistent"}`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -99,18 +100,18 @@ func TestCleanStateOfflineJoinCanPushToCustodian(t *testing.T) {
 	if fresh.Username != hostedUser || fresh.Password != hostedPass {
 		t.Fatalf("hosted credentials were not delivered on the token-authenticated pull: %q / %q", fresh.Username, fresh.Password)
 	}
-	rules, err := collabDB.GetProjectExtensionRules(int64(rp.ID))
+	// Las reglas de extensiÃ³n estÃ¡n ahora sÃ³lo en settings.global (no se
+	// espejan mÃ¡s en pull). Verificar que el custodio las tiene configuradas.
+	raw, err := rig.custodian.database.GetSetting(extensionRulesSettingKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hasPersistentMov := false
-	for _, rule := range rules {
-		if rule.Ext == ".mov" && rule.Rule == db.ExtensionRulePersistent {
-			hasPersistentMov = true
-		}
+	var globalRules map[string]string
+	if err := json.Unmarshal([]byte(raw), &globalRules); err != nil {
+		t.Fatal(err)
 	}
-	if !hasPersistentMov {
-		t.Fatalf("authority extension rules were not mirrored into the fresh instance: %#v", rules)
+	if globalRules[".mov"] != db.ExtensionRulePersistent {
+		t.Fatalf("autoridad extension rules no configuradas en settings: %#v", globalRules)
 	}
 
 	// Now the collaborator edits a file and pushes it to the custodian. This
