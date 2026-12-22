@@ -331,6 +331,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	// extensión es global y el proyecto la sobreescribe archivo por archivo.
 	// 23.19-10 (Task 1): reglas por extensión de toda la aplicación, solo operador.
 	mux.Handle("/api/settings/extension-rules", gateMW(http.HandlerFunc(s.handleExtensionRulesSettingsEndpoint)))
+	// 24.21-rectificacion: escaneo global de extensiones en todos los proyectos
+	// para poblar la política global de extensión (recicla ScanProjectExtensions
+	// de la version por proyecto retirada en 24.21). Solo operador.
+	mux.Handle("/api/settings/extension-rules/scan", gateMW(http.HandlerFunc(s.handleExtensionRulesScanEndpoint)))
 	// 24-02 (Q24-03): arranque con el sistema vía HKCU Run, solo operador.
 	// Detrás de gateMW, nunca como ruta pública tipo /api/health.
 	mux.Handle("/api/settings/autostart", gateMW(http.HandlerFunc(s.handleAutostart)))

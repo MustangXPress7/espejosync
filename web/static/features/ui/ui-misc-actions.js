@@ -13,7 +13,7 @@ import { currentUser } from '../shell/app-state.js';
 import { updateUserDisplay } from '../auth/auth-session.js';
 import { parseSilencedResponse, buildSilencedBody, mergeSilencedState } from '../sync/sync-toast-setting.js';
 import { setSyncToastSilenced } from '../sync/sync-toast.js';
-import { extensionRulesControlHtml, createExtensionRulesController } from '../projects/extension-rules-settings.js';
+import { extensionRulesControlHtml, createExtensionRulesController, openExtensionRulesScanModal } from '../projects/extension-rules-settings.js';
 import { renderEmptyState, renderSkeletonList, formatLastChecked } from '../../ui/render-helpers.js';
 import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
@@ -359,6 +359,22 @@ export function mountAppExtensionRulesSetting() {
         const result = await appExtensionRulesController.remove(button.dataset.appRuleRemove);
         if (result) renderAppRulesList(result);
     });
+    const scanBtn = document.getElementById('app-rule-scan');
+    if (scanBtn) {
+        scanBtn.addEventListener('click', async () => {
+            await openExtensionRulesScanModal({
+                api: apiRaw,
+                onSaved: () => showToast(t('settings.extension_rules_saved'), 'success'),
+                onError: (phase) => showToast(
+                    phase === 'none'
+                        ? t('settings.extension_rule_scan_none')
+                        : t('settings.extension_rule_save_error'),
+                    'error'),
+            });
+            appExtensionRulesController.load();
+            renderAppRulesList(appExtensionRulesController.confirmed);
+        });
+    }
     appExtensionRulesController.load();
 }
 

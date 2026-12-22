@@ -14,6 +14,7 @@ import { escapeHtml } from '../../lib/escape.js';
 import { t } from '../../lib/i18n.js';
 
 export const EXTENSION_RULES_ENDPOINT = '/api/settings/extension-rules';
+export const EXTENSION_RULES_SCAN_ENDPOINT = '/api/settings/extension-rules/scan';
 // Las cuatro reglas canónicas son aceptadas por la parte global:
 // persistent (recurso protegido), project (archivo de proyecto), include y
 // exclude (exclusiones globales). Todas se aplican uniformemente a todos los
@@ -74,6 +75,7 @@ export function extensionRulesControlHtml(rules = {}) {
             ${APP_RULES.map(rule => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join('')}
         </select>
         <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">${escapeHtml(t('projects.extension_rule_add'))}</button>
+        <button type="button" id="app-rule-scan" class="btn btn-secondary btn-sm" title="${escapeHtml(t('settings.extension_rule_scan_title'))}">${escapeHtml(t('settings.extension_rule_scan'))}</button>
     </div>
     <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || `<li class="text-secondary">${escapeHtml(t('settings.extension_rule_none'))}</li>`}</ul>
     <p class="text-secondary text-xs mt-1">${escapeHtml(t('projects.extension_rules_example_prefix'))} <code>.MP4</code> → ${escapeHtml(t('projects.extension_rules_example_body'))}</p>
@@ -150,4 +152,153 @@ export function createExtensionRulesController({ root, api, onSaved, onError, in
             return confirmed;
         },
     };
+}
+
+/**
+ * Abre un modal (dialog) con el escaneo global de extensiones en todos los
+ * proyectos del nodo. Cada fila muestra la extensión, cuántos archivos hay y
+ * en cuántos proyectos aparece, con un select para elegir la regla global que
+ * se aplicará. Al confirmar, se escriben todas las reglas seleccionadas a la
+ * vez en /api/settings/extension-rules.
+ *
+ * Diseñado como un modal separable: se inyecta en el DOM al abrirse y se
+ * retira al cerrarse, así se puede reutilizar desde cualquier punto de la UI
+ * sin ocupar espacio permanente en settings-general.
+ *
+ * Recibe { api, onSaved, onError } igual que createExtensionRulesController.
+ */
+export async function openExtensionRulesScanModal({ api, onSaved, onError } = {}) {
+    const EXTENSION_RULES_SCAN_ENDPOINT = '/api/settings/extension-rules/scan';
+
+    // Cerrar si ya hay uno abierto
+    const existing = document.getElementById('extension-rules-scan-modal');
+    if (existing) existing.remove();
+
+    const modalHtml = `
+    <dialog id="extension-rules-scan-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ext-scan-title">
+        <div class="modal-content u-max-w-640">
+            <div class="modal-header">
+                <h3 id="ext-scan-title" data-i18n="settings.extension_rule_scan_title">Escaneo de extensiones globales</h3>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-close" data-i18n="common.close">Cerrar</button>
+            </div>
+            <div class="modal-body u-p-3">
+                <p class="text-secondary text-xs" data-i18n="settings.extension_rule_scan_hint">Escanea todos los proyectos del nodo y agrupa las extensiones de archivo encontradas, con el n·mero de proyectos en los que aparecen cada una.</p>
+                <div id="ext-scan-loading" style="display:none" class="text-secondary text-xs">Escaneando proyectos…</div>
+                <div id="ext-scan-error" style="display:none" class="text-error text-xs"></div>
+                <div id="ext-scan-list" class="mt-2 u-max-h-300 u-overflow-y-auto u-border u-radius-sm u-p-2"></div>
+                <p id="ext-scan-empty" class="text-secondary text-xs mt-2" style="display:none" data-i18n="settings.extension_rule_scan_none">No se encontraron extensiones en ning·n proyecto.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-scan" data-i18n="settings.extension_rule_scan_rescan">Escanear de nuevo</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="ext-scan-apply" data-i18n="settings.extension_rule_scan_apply">Aplicar a todos los proyectos</button>
+            </div>
+        </div>
+    </dialog>`;
+
+    document.body.insertAdjacentHTML('beforeend', modalHtml);
+    const modal = document.getElementById('extension-rules-scan-modal');
+    const listEl = document.getElementById('ext-scan-list');
+    const loadingEl = document.getElementById('ext-scan-loading');
+    const errorEl = document.getElementById('ext-scan-error');
+    const emptyEl = document.getElementById('ext-scan-empty');
+
+    let scanResults = [];
+    let scanPending = false;
+
+    function paintScan(results) {
+        scanResults = results;
+        if (!results.length) {
+            listEl.innerHTML = '';
+            emptyEl.style.display = '';
+            return;
+        }
+        emptyEl.style.display = 'none';
+        listEl.innerHTML = results.map(r => `
+            <li class="u-flex u-items-center u-gap-2 mt-1 u-border u-radius-sm u-p-2" data-scan-ext="${escapeHtml(r.ext)}">
+                <div class="u-flex-1 u-min-w-0">
+                    <code>${escapeHtml(r.ext)}</code>
+                    <div class="text-secondary text-xs">${escapeHtml(r.count)} archivo(s) · ${escapeHtml(r.projects.length)} proyecto(s): ${escapeHtml(r.projects.slice(0, 3).join(', '))}${r.projects.length > 3 ? ' y ' + (r.projects.length - 3) + ' m·s' : ''}</div>
+                </div>
+                <select class="rounded border bg-bg text-sm u-p-2" data-scan-rule="${escapeHtml(r.ext)}">
+                    ${APP_RULES.map(rule => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join('')}
+                </select>
+            </li>`).join('');
+    }
+
+    async function runScan() {
+        if (scanPending) return;
+        scanPending = true;
+        loadingEl.style.display = '';
+        errorEl.style.display = 'none';
+        emptyEl.style.display = 'none';
+        listEl.innerHTML = '';
+        try {
+            const resp = await api(EXTENSION_RULES_SCAN_ENDPOINT, { method: 'POST' });
+            if (!resp || !resp.ok) {
+                errorEl.textContent = t('settings.extension_rule_scan_error');
+                errorEl.style.display = '';
+                return;
+            }
+            const data = await resp.json();
+            paintScan((data && data.extensions) || []);
+        } catch (e) {
+            errorEl.textContent = t('settings.extension_rule_scan_error');
+            errorEl.style.display = '';
+        } finally {
+            scanPending = false;
+            loadingEl.style.display = 'none';
+        }
+    }
+
+    async function applyScan() {
+        const next = {};
+        const ruleEls = listEl.querySelectorAll('[data-scan-rule]');
+        ruleEls.forEach(el => {
+            const ext = el.dataset.scanRule;
+            const rule = el.value;
+            if (ext && rule) next[ext] = rule;
+        });
+        if (!Object.keys(next).length) {
+            if (onError) onError('none');
+            return;
+        }
+        try {
+            const resp = await api(EXTENSION_RULES_ENDPOINT, {
+                method: 'POST',
+                body: JSON.stringify({ rules: next }),
+            });
+            if (!resp || !resp.ok) {
+                errorEl.textContent = t('settings.extension_rule_save_error');
+                errorEl.style.display = '';
+                return;
+            }
+            await resp.json();
+            if (onSaved) onSaved();
+            modal.close();
+            setTimeout(() => modal.remove(), 150);
+        } catch (e) {
+            errorEl.textContent = t('settings.extension_rule_save_error');
+            errorEl.style.display = '';
+        }
+    }
+
+    // Listeners
+    modal.querySelector('[data-action="ext-scan-close"]').addEventListener('click', () => {
+        modal.close();
+        setTimeout(() => modal.remove(), 150);
+    });
+    modal.querySelector('[data-action="ext-scan-scan"]').addEventListener('click', runScan);
+    modal.querySelector('[data-action="ext-scan-apply"]').addEventListener('click', applyScan);
+    modal.addEventListener('click', (ev) => {
+        if (ev.target === modal) {
+            modal.close();
+            setTimeout(() => modal.remove(), 150);
+        }
+    });
+    modal.addEventListener('cancel', () => {
+        setTimeout(() => modal.remove(), 150);
+    });
+
+    modal.showModal();
+    await runScan();
 }

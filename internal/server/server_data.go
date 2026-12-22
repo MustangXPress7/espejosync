@@ -12,11 +12,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"espejosync/internal/db"
+	"espejosync/internal/sync"
 )
 
 // handleServerDataFolder returns the current data folder and disk usage for the
@@ -1149,6 +1151,68 @@ func (s *Server) handleExtensionRulesSettingsEndpoint(w http.ResponseWriter, r *
 	default:
 		http.Error(w, `{"error":"metodo no permitido"}`, http.StatusMethodNotAllowed)
 	}
+}
+
+// handleExtensionRulesScanEndpoint escanea todos los proyectos del nodo y
+// devuelve las extensiones encontradas con su conteo y los proyectos donde
+// aparecen. Solo operador. Recicla ScanProjectExtensions (infraestructura ya
+// existente de la version por proyecto retirada en 24.21) y ListAllProjects.
+func (s *Server) handleExtensionRulesScanEndpoint(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"metodo no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	userID := GetUserID(r)
+	opID, err := s.database.GetOperatorUserID()
+	if err != nil || opID == 0 || opID != userID {
+		http.Error(w, `{"error":"solo el operador"}`, http.StatusForbidden)
+		return
+	}
+
+	projects, err := s.database.ListAllProjects()
+	if err != nil {
+		http.Error(w, `{"error":"no se pudieron listar los proyectos"}`, http.StatusInternalServerError)
+		return
+	}
+
+	type scanResult struct {
+		Ext     string   `json:"ext"`
+		Count   int      `json:"count"`
+		Projects []string  `json:"projects"`
+	}
+	agg := map[string]*scanResult{}
+
+	for _, p := range projects {
+		if p.StoragePath == "" {
+			continue
+		}
+		counts, err := sync.ScanProjectExtensions(p.StoragePath)
+		if err != nil {
+			// Árbol no disponible: se salta ese proyecto, no falla todo el escaneo.
+			continue
+		}
+		for ext, cnt := range counts {
+			ext = strings.ToLower(ext)
+			if ext == "" {
+				continue
+			}
+			if agg[ext] == nil {
+				agg[ext] = &scanResult{Ext: ext}
+			}
+			agg[ext].Count += cnt
+			agg[ext].Projects = append(agg[ext].Projects, p.Name)
+		}
+	}
+
+	out := make([]scanResult, 0, len(agg))
+	for _, r := range agg {
+		sort.Strings(r.Projects)
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ext < out[j].Ext })
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"extensions": out})
 }
 
 // handleSyncToastSilenced reads/writes the sync_toast_silenced setting.
