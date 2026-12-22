@@ -2,13 +2,32 @@
 
 <img src="logo.png" alt="EspejoSync logo" width="120" align="right" />
 
-**EspejoSync es una red de custodia para equipos que trabajan con archivos grandes.** Un proyecto tiene una **autoridad** (quien decide) y un **custodio** (quien guarda y sirve los datos 24/7). Por defecto son el mismo nodo; en modo servidor se separan. Los colaboradores trabajan en su **espacio de trabajo** y envían **cambios** al custodio, que los **parka** hasta que la autoridad decide.
+**Red de custodia para equipos que trabajan con archivos grandes.**
 
-Pensado para flujos de vídeo y medios (archivos de decenas de GB), pero funciona con cualquier tipo de archivo.
+Un proyecto tiene una **autoridad** (quien decide) y un **custodio** (quien guarda y sirve los datos 24/7). Los colaboradores trabajan en su **espacio de trabajo** y envían **cambios** al custodio, que los **parka** hasta que la autoridad decide.
 
-**Lectura 24/7. Escritura con árbitro.**
+Pensado para vídeo y medios (archivos de decenas de GB), pero funciona con cualquier tipo de archivo. **Lectura 24/7. Escritura con árbitro.**
 
-> Estado: **beta 0.2.0**. La interfaz y los mensajes están en español.
+![Release](https://img.shields.io/github/v/release/MustangXPress7/espejosync?include_prereleases&label=release)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Plataformas](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
+
+## Descargar
+
+**[⬇ Descargar la última versión](https://github.com/MustangXPress7/espejosync/releases/latest)**
+
+| Plataforma | Archivo recomendado | Notas |
+|---|---|---|
+| Windows (64-bit) | `espejosync-...-windows-amd64.exe` | Doble clic. |
+| macOS (Apple Silicon) | `espejosync-...-darwin-arm64.dmg` | Abre el DMG y arrastra `EspejoSync.app` a Aplicaciones. |
+| macOS (Intel) | `espejosync-...-darwin-amd64.dmg` | Abre el DMG y arrastra `EspejoSync.app` a Aplicaciones. |
+| macOS (Homebrew) | `brew install --cask mustangxpress7/tap/espejosync` | Canal recomendado en macOS. |
+| Linux (64-bit) | `espejosync-...-linux-amd64.AppImage` | `chmod +x` y ejecútalo. |
+| Linux (ARM64) | Ver notas de la release | En `beta 0.2.4` no hay instalador gráfico ARM64; consulta la release. |
+
+> Los archivos sin extensión y los `.sha256` de la release son para el actualizador interno/verificación. Para instalar, usa los archivos de la tabla.
+
+**Enlaces rápidos:** [Inicio rápido](#inicio-rápido) · [Uso básico](#uso-básico) · [Red y acceso remoto](#red-y-acceso-remoto) · [Seguridad](#seguridad) · [Documentación](#documentación) · [Desarrollo](#desarrollo) · [Changelog](CHANGELOG.md)
 
 ## Modelo en 30 segundos
 
@@ -26,55 +45,41 @@ Pensado para flujos de vídeo y medios (archivos de decenas de GB), pero funcion
 
 Estados de un cambio: `draft → parked → applied`, con `rejected` y `expired` como salidas. `parked` no es "enviado"; `applied` no es "aprobado por el colaborador".
 
-## Plataformas
+## Inicio rápido
 
-| Plataforma | Estado en beta 0.2.0 |
-|---|---|
-| Windows (amd64) | Soportada (binario con bandeja del sistema) |
-| Linux (amd64/arm64) | Build disponible (bandeja) |
-| macOS (amd64/arm64) | Build disponible (bandeja) |
-| Docker (multi-arch) | Disponible (modo servidor/headless) |
+### Windows
 
-La documentación de arranque rápido de abajo usa ejemplos de Windows; en Linux/macOS cambia el nombre del binario y la ruta.
-
-### Descargas en Linux y macOS
-
-En las releases hay un `.tar.gz` por plataforma (`-linux-amd64`, `-linux-arm64`, `-darwin-amd64`, `-darwin-arm64`). Extrae el contenido en una carpeta de tu usuario y arranca `./espejosync`; el archivo `LEEME.txt` incluido repite estos pasos. Los datos se crean junto al ejecutable, así que conviene no extraerlo en una carpeta de solo lectura.
-
-Los binarios publicados **sin extensión** (`espejosync-...-linux-*`, `espejosync-...-darwin-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No hace falta descargarlos: si actualizas desde la interfaz, el programa ya los usa. En macOS, sin firma/notarizar, puede hacer falta `xattr -d com.apple.quarantine espejosync` la primera vez.
-
-## Requisitos
-
-- **Para ejecutar el binario publicado:** no requiere Go ni Node.
-- **Para compilar desde código:** Go `1.27` (ver `go.mod`).
-- **Para recompilar el frontend** (solo si tocas `web/static`): Node.js + npm (`npm run build`).
-- **Red:** LAN para uso local; para acceso remoto en beta el camino recomendado es Tailcat.
-
-## Inicio rápido (Windows)
-
-### Opción A: ejecutable
-
-1. Descarga/copia `espejosync.exe` en una carpeta.
+1. Descarga `espejosync-...-windows-amd64.exe` desde la [última release](https://github.com/MustangXPress7/espejosync/releases/latest).
 2. Ejecútalo (doble clic o terminal).
 3. Abre la interfaz (por defecto `http://localhost:9595/`, o el puerto que pases con `--port`).
 4. Completa el setup inicial: contraseña maestra, nombre y modo de red.
 
 Datos locales por defecto: `./data/` y `./espejosync.db` junto al ejecutable.
 
-### Opción B: compilar desde código
+### macOS
 
-```bash
-go build -o espejosync.exe .
-.\espejosync.exe --port 8080
-```
+1. Descarga el `.dmg` de tu arquitectura desde la [última release](https://github.com/MustangXPress7/espejosync/releases/latest), o instala con Homebrew:
+   ```bash
+   brew install --cask mustangxpress7/tap/espejosync
+   ```
+2. Abre `EspejoSync.app`.
+3. Abre `http://localhost:9595/` y completa el setup inicial.
 
-Frontend (solo si modificas `web/static`):
+> Nota macOS: la app no está notarizada (firma ad-hoc). Si Gatekeeper la bloquea, usa clic derecho → Abrir la primera vez.
 
-```bash
-npm run build
-```
+### Linux (amd64)
 
-### Opción C: prueba local aislada
+1. Descarga `espejosync-...-linux-amd64.AppImage` desde la [última release](https://github.com/MustangXPress7/espejosync/releases/latest).
+2. Dale permisos y ejecútalo:
+   ```bash
+   chmod +x espejosync-*-linux-amd64.AppImage
+   ./espejosync-*-linux-amd64.AppImage
+   ```
+3. Abre `http://localhost:9595/` y completa el setup inicial.
+
+> Notas Linux: el AppImage requiere GTK3/AppIndicator3 en el sistema. Si no hay FUSE/libfuse2, puedes arrancarlo con `--appimage-extract-and-run`. Consulta las notas de la release para requisitos de glibc y detalles por distribución.
+
+### Prueba local aislada (desde código)
 
 ```powershell
 .\iniciar.bat
@@ -97,7 +102,7 @@ Arranca en `http://localhost:9091/` con datos de prueba (`./data-test/`, `./espe
 
 - **LAN**: soportada en beta. El servidor escucha en `0.0.0.0`; revisa el firewall del sistema.
 - **Tailcat**: camino remoto recomendado en beta (WireGuard embebido, sin cuenta ni abrir puertos).
-- **T?neles alternativos (Cloudflare/FRP/relay/UPnP)**: retirados de la superficie beta y podados f?sicamente en fase 24.18 (c?digo/embeds removidos). En beta el camino remoto soportado es Tailcat y el local, LAN.
+- **Túneles alternativos (Cloudflare/FRP/relay/UPnP)**: retirados de la superficie beta. En beta el camino remoto soportado es Tailcat y el local, LAN.
 
 ## Seguridad
 
@@ -111,16 +116,36 @@ Arranca en `http://localhost:9091/` con datos de prueba (`./data-test/`, `./espe
 
 | Documento | Para qué |
 |---|---|
+| [Releases](https://github.com/MustangXPress7/espejosync/releases) | Descargas, notas de versión y checksums |
 | [PRODUCT.md](PRODUCT.md) | Modelo de producto y alcance |
 | [INVARIANTS.md](INVARIANTS.md) | Invariantes de ingeniería |
 | [docs/API.md](docs/API.md) | Referencia de endpoints (fuente de verdad: `internal/server/routes.go`) |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Visión de arquitectura |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Cómo contribuir/reportar |
+| [SECURITY.md](SECURITY.md) | Cómo reportar vulnerabilidades |
 | [CHANGELOG.md](CHANGELOG.md) | Cambios por versión |
 
 > Nota: el repositorio puede contener documentos internos de trabajo (planificación/diagnóstico). La entrada pública es este README.
 
 ## Desarrollo
+
+Requisitos para compilar desde código:
+
+- Go `1.27` (ver `go.mod`).
+- Node.js + npm solo si modificas `web/static` (`npm run build`).
+- No requiere Go ni Node para ejecutar los binarios publicados.
+
+```bash
+go build -o espejosync.exe .
+```
+
+Frontend (solo si modificas `web/static`):
+
+```bash
+npm run build
+```
+
+Tests:
 
 ```bash
 go test ./...
