@@ -171,23 +171,6 @@ type ProjectExclusion struct {
 	RevertedAt   *time.Time `json:"reverted_at,omitempty"`
 }
 
-type ProjectExtensionRule struct {
-	ProjectID int64  `json:"project_id"`
-	Ext       string `json:"ext"`
-	Rule      string `json:"rule"`
-	Source    string `json:"source,omitempty"`
-}
-
-const (
-	ExtensionRuleInclude    = "include"
-	ExtensionRuleExclude    = "exclude"
-	ExtensionRulePersistent = "persistent"
-)
-
-func ValidExtensionRule(r string) bool {
-	return r == ExtensionRuleInclude || r == ExtensionRuleExclude || r == ExtensionRulePersistent
-}
-
 func NormalizeExtensionRuleExt(ext string) (string, error) {
 	e := strings.ToLower(strings.TrimSpace(ext))
 	if e == "" || e[0] != '.' {

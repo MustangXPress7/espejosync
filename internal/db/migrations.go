@@ -833,6 +833,14 @@ var migrations = []func(db *Database) error{
 		)`,
 		`CREATE INDEX IF NOT EXISTS idx_project_collaborator_rules_project_user ON project_collaborator_rules(project_id, user_id)`,
 	),
+	// v68 — 24.21-04: retira la tabla project_extension_rules (reglas de
+	// extensiÃ³n por proyecto). Las reglas de extensiÃ³n son ahora solo
+	// globales (settings.extension_rules); no hay migraciÃ³n de datos
+	// (Opción A de 24.21-PLAN.md, aceptado por INV-18).
+	mig(
+		`DROP INDEX IF EXISTS idx_project_extension_rules_project`,
+		`DROP TABLE IF EXISTS project_extension_rules`,
+	),
 }
 
 // GenerateGlobalProjectID returns a UUID v4 string. It is the stable identity

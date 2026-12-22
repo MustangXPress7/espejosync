@@ -175,3 +175,18 @@ func (db *Database) ListPersistentPaths(projectID int64) ([]string, error) {
 	}
 	return paths, rows.Err()
 }
+
+// ExtensionRule* valores canonicos para reglas de extensiÃ³n globales
+// (settings.extension_rules). Se mueven aquÃ­ desde types.go tras retirar
+// project_extension_rules (fase 24.21). extensionRuleDecision en
+// internal/server/exclusions.go las usa para clasificar cada op de push.
+const (
+	ExtensionRuleInclude    = "include"
+	ExtensionRuleExclude    = "exclude"
+	ExtensionRulePersistent = "persistent"
+)
+
+// ValidExtensionRule acepta sÃ³lo los tres valores canÃ³nicos.
+func ValidExtensionRule(r string) bool {
+	return r == ExtensionRuleInclude || r == ExtensionRuleExclude || r == ExtensionRulePersistent
+}
