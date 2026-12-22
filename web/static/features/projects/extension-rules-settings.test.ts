@@ -32,7 +32,8 @@ describe('normalización de reglas por extensión', () => {
         expect(normalizeExt('.toolongeextension')).toBeNull();
         expect(normalizeAppRule('persistent')).toBe('persistent');
         expect(normalizeAppRule('project')).toBe('project');
-        expect(normalizeAppRule('exclude')).toBeNull();
+        expect(normalizeAppRule('include')).toBe('include');
+        expect(normalizeAppRule('exclude')).toBe('exclude');
         expect(normalizeAppRule('bogus')).toBeNull();
     });
 
@@ -48,13 +49,15 @@ describe('normalización de reglas por extensión', () => {
 });
 
 describe('menú de reglas por extensión en la configuración', () => {
-    it('existe en la sección General con las tres reglas en español', () => {
+    it('existe en la sección General con las cuatro reglas en español', () => {
         const root = mount();
         const select = root.querySelector('#app-rule-value') as HTMLSelectElement;
         expect(select).not.toBeNull();
         expect(Array.from(select.options).map(o => [o.value, o.textContent])).toEqual([
             ['persistent', 'Persistente'],
             ['project', 'Proyecto'],
+            ['include', 'Incluir'],
+            ['exclude', 'Excluir'],
         ]);
         expect(root.querySelector('#app-rule-add')).not.toBeNull();
         expect(root.textContent).toContain('Reglas por extensión (aplicación)');

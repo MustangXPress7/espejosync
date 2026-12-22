@@ -61,7 +61,7 @@ export function extensionRulesControlHtml(rules = {}) {
             <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t('settings.extension_rule_remove_title', { ext }))}">${escapeHtml(t('settings.extension_rule_remove'))}</button>
         </li>`).join('');
     return `<div class="net-status-block" id="app-extension-rules-block">
-    <div class="net-status-row"><span class="net-status-label">${escapeHtml(t('projects.extension_rules_title'))}</span></div>
+    <div class="net-status-row"><span class="net-status-label">${escapeHtml(t('settings.extension_rules_title'))}</span></div>
     <div class="net-status-detail u-flex-wrap u-gap-2">
         <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="${escapeHtml(t('projects.extension_rule_ext_aria'))}" maxlength="16">
         <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="${escapeHtml(t('projects.extension_rule_aria'))}">
