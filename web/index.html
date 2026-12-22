@@ -132,7 +132,7 @@
             <button type="button" class="topbar-user" data-action="act_14">
                 <span class="user-avatar" id="user-avatar">?</span>
                 <span id="user-name">---</span>
-                <span class="visually-hidden">Abrir mi perfil</span>
+                <span class="visually-hidden" data-i18n="nav.open_my_profile">Abrir mi perfil</span>
             </button>
         </header>
         <main class="content" id="main-content" tabindex="-1">
@@ -181,7 +181,7 @@
             <p id="accept-share-msg" class="text-secondary mb-3"></p>
             <div class="form-group">
                 <label for="accept-share-local" data-i18n="server.local_folder_required_label">Carpeta local (obligatorio)</label>
-                <input type="text" id="accept-share-local" name="accept_share_local" list="accept-share-local-list" placeholder="C:\Proyectos\MiProyectoLocal" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                <input type="text" id="accept-share-local" name="accept_share_local" list="accept-share-local-list" placeholder="C:\Proyectos\MiProyectoLocal" data-i18n-placeholder="placeholders.project_path_local" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
                 <datalist id="accept-share-local-list"></datalist>
                 <span id="accept-share-local-mark" class="text-xs" aria-live="polite"></span>
                 <small class="text-secondary text-xs" data-i18n="server.local_folder_required_hint">Donde se guardará la copia local del proyecto. La carpeta debe existir en este equipo.</small>
@@ -196,16 +196,16 @@
     <!-- Modals -->
     <div class="modal" id="profile-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="profile-title">
-            <h3 id="profile-title">Mi Perfil</h3>
+            <h3 id="profile-title" data-i18n="profile.title">Mi Perfil</h3>
             <div class="form-group"><label for="profile-name" data-i18n="users.display_name">Nombre visible</label><input type="text" id="profile-name" placeholder="Tu nombre visible" data-i18n-placeholder="users.your_display_name"></div>
             <div class="form-group">
-                <label>Token de identidad</label>
+                <label data-i18n="profile.identity_token_label">Token de identidad</label>
                 <div class="u-flex u-gap-2 u-items-center">
-                    <input type="password" id="profile-identity-token" name="profile_identity_token" readonly class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" placeholder="did:ed25519:..." aria-label="Token de identidad" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                    <input type="password" id="profile-identity-token" name="profile_identity_token" readonly class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" placeholder="did:ed25519:..." aria-label="Token de identidad" data-i18n-aria-label="connection.identity_token_label_aria" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
                     <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="profile-identity-token" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-action="act_23" data-i18n="common.copy">Copiar</button>
                 </div>
-                <small class="text-secondary">Este token identifica tu dispositivo (did:ed25519:...). <strong data-i18n="users.name_change_note_1">Cambiar el nombre no lo cambia</strong> ni rompe ninguna conexión.</small>
+                <small class="text-secondary"><span data-i18n="profile.identity_token_desc_before">Este token identifica tu dispositivo (did:ed25519:...).</span> <strong data-i18n="users.name_change_note_1">Cambiar el nombre no lo cambia</strong> <span data-i18n="profile.identity_token_desc_after">ni rompe ninguna conexi?n.</span></small>
             </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_74" data-i18n="common.cancel">Cancelar</button>
@@ -231,7 +231,7 @@
             <h3 id="create-project-title" data-i18n="projects.create_project">Crear Proyecto</h3>
             <div class="form-group"><label for="project-name" data-i18n="common.name">Nombre</label><input type="text" id="project-name" data-testid="project-name-input"></div>
             <div class="form-group"><label for="project-desc" data-i18n="common.description">Descripción</label><input type="text" id="project-desc"></div>
-            <div class="form-group"><label for="project-storage" data-i18n="projects.physical_location_required">Ubicación física (obligatorio)</label><input type="text" id="project-storage" name="project_storage" list="project-storage-list" placeholder="C:\Proyectos\MiProyecto" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"><datalist id="project-storage-list"></datalist><span id="project-storage-mark" class="text-xs" aria-live="polite"></span><small class="text-secondary text-xs" data-i18n="projects.folder_must_exist_hint">La carpeta debe existir en este equipo. Escríbela o elige una sugerencia de la lista.</small></div>
+            <div class="form-group"><label for="project-storage" data-i18n="projects.physical_location_required">Ubicación física (obligatorio)</label><input type="text" id="project-storage" name="project_storage" list="project-storage-list" placeholder="C:\Proyectos\MiProyecto" data-i18n-placeholder="placeholders.project_path" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"><datalist id="project-storage-list"></datalist><span id="project-storage-mark" class="text-xs" aria-live="polite"></span><small class="text-secondary text-xs" data-i18n="projects.folder_must_exist_hint">La carpeta debe existir en este equipo. Escríbela o elige una sugerencia de la lista.</small></div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_78" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-testid="create-project-btn" data-action="act_79" data-i18n="common.create">Crear</button>
@@ -247,7 +247,7 @@
             <div class="form-group"><label for="join-local" data-i18n="server.local_folder_required_label">Carpeta local (obligatorio)</label><input type="text" id="join-local" name="join_local" list="join-local-list" placeholder="C:\Proyectos\MiProyectoLocal" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"><datalist id="join-local-list"></datalist><span id="join-local-mark" class="text-xs" aria-live="polite"></span><small class="text-secondary text-xs" data-i18n="projects.join_local_folder_hint">Donde se guardará la copia local. La carpeta debe existir en este equipo. Solo se usa al unirte a un proyecto de otro servidor.</small></div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_80" data-i18n="common.cancel">Cancelar</button>
-                <button class="btn btn-primary" id="join-submit" data-action="act_81">Unirse</button>
+                <button class="btn btn-primary" id="join-submit" data-action="act_81" data-i18n="join.submit">Unirse</button>
             </div>
         </div>
     </div>
@@ -255,7 +255,7 @@
     <div class="modal" id="add-contact-did-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-contact-did-title">
             <h3 id="add-contact-did-title" data-i18n="users.new_contact">Nuevo contacto</h3>
-            <div class="form-group"><label for="add-contact-did">Token de identidad (DID)</label><input type="text" id="add-contact-did" name="add_contact_did" placeholder="did:ed25519:..." class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"><small class="text-secondary text-xs" data-i18n="users.new_contact_hint">Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le envía una solicitud de contacto; el contacto queda verificado cuando la acepta.</small></div>
+            <div class="form-group"><label for="add-contact-did" data-i18n="profile.identity_token_did_label">Token de identidad (DID)</label><input type="text" id="add-contact-did" name="add_contact_did" placeholder="did:ed25519:..." class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"><small class="text-secondary text-xs" data-i18n="users.new_contact_hint">Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le envía una solicitud de contacto; el contacto queda verificado cuando la acepta.</small></div>
             <p id="add-contact-did-error" class="text-danger text-xs hidden" role="alert"></p>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_82" data-i18n="common.cancel">Cancelar</button>
@@ -292,7 +292,7 @@
                 <span data-i18n="server.share_server_risk_ack">Entiendo los riesgos y quiero compartir mi servidor.</span>
             </label>
             <div class="form-group u-js-hidden" id="server-share-output">
-                <label for="server-share-link">Enlace para compartir</label>
+                <label for="server-share-link" data-i18n="share.link_label">Enlace para compartir</label>
                 <div class="u-flex u-gap-2 u-items-center">
                     <input type="password" id="server-share-link" readonly class="font-mono text-xs w-full">
                     <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="server-share-link" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button>
@@ -333,11 +333,11 @@
     <div class="modal" id="invite-pick-project-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-pick-title">
             <h3 id="invite-pick-title" data-i18n="projects.invite_to_project">Invitar a un proyecto</h3>
-            <p class="text-secondary text-sm mb-3">Vas a invitar a <strong id="invite-pick-person"></strong data-i18n="projects.invite_to_project_hint_suffix">. Elige ahora el proyecto: la invitación apunta al proyecto que elijas, nunca a uno no compartido.</p>
+            <p class="text-secondary text-sm mb-3"><span data-i18n="projects.invite_pick_prompt_before">Vas a invitar a</span> <strong id="invite-pick-person"></strong><span data-i18n="projects.invite_pick_prompt_after">. Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.</span></p>
             <div class="form-group"><label for="invite-pick-project" data-i18n="common.project">Proyecto</label><select id="invite-pick-project" class="w-full px-3 py-2 rounded border bg-bg"></select></div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_94" data-i18n="common.cancel">Cancelar</button>
-                <button class="btn btn-primary" data-action="act_95">Continuar</button>
+                <button class="btn btn-primary" data-action="act_95" data-i18n="common.continue">Continuar</button>
             </div>
         </div>
     </div>
@@ -382,7 +382,7 @@
     <!-- Revoke member modal with granular cleanup options (22-17) -->
     <div class="modal" id="revoke-member-modal">
         <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="revoke-member-title">
-            <h3 id="revoke-member-title">Revocar acceso a <span id="revoke-member-name"></span></h3>
+            <h3 id="revoke-member-title"><span data-i18n="projects.revoke_access_to">Revocar acceso a</span> <span id="revoke-member-name"></span></h3>
             <p class="text-secondary u-mb-4" data-i18n="projects.revoke_intro">Esta acción eliminará la membresía del proyecto. Selecciona que datos adicionales limpiar:</p>
             <div class="revoke-options u-flex u-flex-col u-gap-3">
                 <label class="revoke-option">
@@ -405,7 +405,7 @@
             <p class="text-warning u-fs-base u-mt-3 u-mb-0" data-i18n="projects.revoke_default_hint">Por defecto solo se revoca la membresía (todas las opciones desmarcadas). La cuenta del usuario y el historial de actividad se conservan.</p>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_100" data-i18n="common.cancel">Cancelar</button>
-                <button class="btn btn-danger" data-action="act_101">Revocar</button>
+                <button class="btn btn-danger" data-action="act_101" data-i18n="common.revoke">Revocar</button>
             </div>
         </div>
     </div>
@@ -447,13 +447,13 @@
                 <div id="rules-extension-content" class="pd-sidebar-extension-rules"></div>
             </section>
             <section class="rules-section" aria-labelledby="rules-persistent-title">
-                <h4 id="rules-persistent-title">Archivos persistentes</h4>
+                <h4 id="rules-persistent-title" data-i18n="files.persistent_files_title">Archivos persistentes</h4>
                 <div id="persistent-list"></div>
             </section>
             <!-- 22-14: persistent implies auto-sync, so the mark form no
                  longer offers the choice — the note states it is always on. -->
             <div id="persistent-mark" class="persistent-mark" hidden>
-                <h4>Marcar como persistente</h4>
+                <h4 data-i18n="files.mark_persistent_title">Marcar como persistente</h4>
                 <p class="persistent-mark-path" id="persistent-mark-path"></p>
                 <label class="persistent-mark-label" for="persistent-kind">Tipo</label>
                 <select id="persistent-kind" class="persistent-kind-select">
@@ -461,7 +461,7 @@
                     <option value="project_file" data-i18n="projects.project_file_label">Archivo de proyecto</option>
                 </select>
                 <p class="persistent-mark-label" data-i18n="projects.auto_sync_always_persistent">Auto-sincronización: siempre activada para recursos persistentes</p>
-                <button class="btn btn-primary" data-action="act_105">Marcar</button>
+                <button class="btn btn-primary" data-action="act_105" data-i18n="files.mark_action">Marcar</button>
             </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_106" data-i18n="common.close">Cerrar</button>
@@ -484,7 +484,7 @@
 
     <div class="modal" id="trash-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="trash-title">
-            <h3 id="trash-title">Papelera <span id="trash-count"></span></h3>
+            <h3 id="trash-title"><span data-i18n="files.trash_title">Papelera</span> <span id="trash-count"></span></h3>
             <p class="text-secondary text-xs" data-i18n="projects.trash_hint">Archivos que el propietario borró de tu carpeta. Se conservan 7 días y luego se eliminan definitivamente.</p>
             <div id="trash-list" aria-label="Papelera del proyecto" data-i18n-aria-label="projects.project_trash"></div>
             <div id="snapshots-section" hidden>
@@ -505,7 +505,7 @@
         <div class="modal-content" role="document">
             <h3 id="copies-title">Copias <span id="copies-count"></span></h3>
             <p class="text-secondary text-xs" data-i18n="projects.backups_hint">Copias conservadas en tu espacio de trabajo y copias de seguridad del proyecto. Restaurar devuelve el archivo a tu carpeta.</p>
-            <div id="copies-list" aria-label="Copias del espacio de trabajo"></div>
+            <div id="copies-list" aria-label="Copias del espacio de trabajo" data-i18n-aria-label="projects.workspace_copies_aria"></div>
             <div class="modal-actions">
                 <button type="button" class="btn btn-secondary" data-action="act_109" data-i18n="common.close">Cerrar</button>
             </div>
@@ -521,14 +521,14 @@
             <p class="text-secondary text-xs"><span data-i18n="projects.current_location"><span data-i18n="projects.current_location">Ubicación actual:</span></span> <code id="relocate-current" class="font-mono text-xs"></code></p>
             <div class="form-group">
                 <label for="relocate-path" data-i18n="projects.new_path_label">Nueva ruta (pégala)</label>
-                <input type="text" id="relocate-path" name="relocate_path" list="relocate-path-list" placeholder="D:\Proyectos\MiProyecto" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                <input type="text" id="relocate-path" name="relocate_path" list="relocate-path-list" placeholder="D:\Proyectos\MiProyecto" data-i18n-placeholder="placeholders.project_path_drive" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
                 <datalist id="relocate-path-list"></datalist>
                 <span id="relocate-path-mark" class="text-xs" aria-live="polite"></span>
                 <small class="text-secondary text-xs" data-i18n="projects.new_path_hint">Pega la ruta donde moverás la carpeta. No tiene que existir todavía: la crearás tú a mano con la app cerrada.</small>
             </div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_110" data-i18n="common.cancel">Cancelar</button>
-                <button class="btn btn-primary" data-action="act_111">Continuar</button>
+                <button class="btn btn-primary" data-action="act_111" data-i18n="common.continue">Continuar</button>
             </div>
         </div>
     </div>
@@ -536,14 +536,14 @@
     <!-- Network Status Modal (27c-gap) -->
     <div class="modal" id="network-status-modal">
         <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="network-status-title">
-            <h3 id="network-status-title">Estado de Red</h3>
+            <h3 id="network-status-title" data-i18n="network.status_title">Estado de Red</h3>
             <div class="net-status-modal-body">
                 <div class="net-status-modal-row">
-                    <span class="net-status-modal-label">Modo:</span>
+                    <span class="net-status-modal-label" data-i18n="network.mode_label">Modo:</span>
                     <span class="net-status-modal-value" id="net-modal-mode">---</span>
                 </div>
                 <div class="net-status-modal-row">
-                    <span class="net-status-modal-label">Estado:</span>
+                    <span class="net-status-modal-label" data-i18n="network.state_label">Estado:</span>
                     <span class="net-status-modal-value" id="net-modal-healthy">---</span>
                 </div>
                 <div class="net-status-modal-row">
@@ -557,7 +557,7 @@
                 <div class="net-status-modal-details u-mt-3 u-p-3 u-bg-surface u-border u-radius-md u-fs-base u-js-hidden" id="net-modal-details"></div>
             </div>
             <div class="modal-actions u-mt-4 u-flex u-gap-2 u-flex-wrap">
-                <button class="btn btn-primary btn-sm" id="net-modal-refresh" data-action="act_120">Actualizar</button>
+                <button class="btn btn-primary btn-sm" id="net-modal-refresh" data-action="act_120" data-i18n="common.refresh">Actualizar</button>
                 <button class="btn btn-secondary btn-sm" id="net-modal-force-reconnect" data-action="act_121" data-i18n="network.disconnect_tunnel_lan">Desconectar túnel (volver a LAN)</button>
             </div>
             <div class="modal-actions">
@@ -640,8 +640,8 @@
             <p class="text-secondary text-sm" id="conflict-modal-detail"></p>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_129" data-i18n="common.cancel">Cancelar</button>
-                <button class="btn btn-primary" data-action="act_130">Mantener ambos</button>
-                <button class="btn btn-danger" data-action="act_131">Sobrescribir</button>
+                <button class="btn btn-primary" data-action="act_130" data-i18n="sync.conflict_keep_both">Mantener ambos</button>
+                <button class="btn btn-danger" data-action="act_131" data-i18n="sync.conflict_overwrite">Sobrescribir</button>
             </div>
         </div>
     </div>
