@@ -3,7 +3,7 @@
  * Project detail view and settings
  */
 
-import { api, projectsApi } from '../../core/api.js';
+import { api, apiRaw, projectsApi } from '../../core/api.js';
 import { events, EventType } from '../../core/events.js';
 import { signal, computed } from '../../core/store.js';
 import { t, translateError, getLocale } from '../../lib/i18n.js';
@@ -133,6 +133,16 @@ async function loadCollaboratorRules(projectId) {
   }
 }
 
+async function loadPersistentResources(projectId) {
+  try {
+    const data = await projectsApi.persistent(projectId);
+    return Array.isArray(data) ? data : [];
+  } catch (error) {
+    console.error('Failed to load persistent resources:', error);
+    return [];
+  }
+}
+
 async function renderCollaboratorRestrictions(projectId, container) {
   const target = container;
   if (!target) return;
@@ -142,6 +152,7 @@ async function renderCollaboratorRestrictions(projectId, container) {
     host.setAttribute('data-collab-rules', '1');
     target.appendChild(host);
   }
+  const protectedResources = await loadPersistentResources(projectId);
   const memberList = (typeof getMembers === 'function' ? (getMembers()() || []) : [])
     .filter(m => m && !m.remote && Number(m.user_id) > 0);
   if (!collabSelectedUserId && memberList.length > 0) {
@@ -165,25 +176,54 @@ async function renderCollaboratorRestrictions(projectId, container) {
     '</div>'
   ).join('') : '<p class="ext-rule-empty">' + escapeChip(memberList.length ? t('projects.collaborator_rules_none') : t('projects.collaborator_rules_empty')) + '</p>';
   const err = collabRulesError ? '<p class="ext-rule-error" role="alert">' + escapeChip(collabRulesError) + '</p>' : '';
-  host.innerHTML = '<div class="pd-sidebar-section ext-rules mt-4" style="margin-top:16px">' +
-    '<h4>' + escapeChip(t('projects.collaborator_rules_title')) + '</h4>' +
-    '<p class="ext-rule-hint">' + escapeChip(t('projects.collaborator_rules_hint')) + '</p>' +
-    err +
-    '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap">' +
-      '<label class="text-secondary text-xs">' + escapeChip(t('projects.collaborator_rules_select')) + '</label>' +
-      '<select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList.length?'':'disabled') + '>' + (options || '<option value="0">' + escapeChip(t('projects.collaborator_rules_empty')) + '</option>') + '</select>' +
-    '</div>' +
-    '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px">' +
-      '<label class="text-secondary text-xs">' + escapeChip(t('projects.collaborator_rules_kind')) + '</label>' +
-      '<select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2">' +
-        '<option value="deny_ext">' + escapeChip(t('projects.collaborator_rule_deny_ext')) + '</option>' +
-        '<option value="max_size_bytes">' + escapeChip(t('projects.collaborator_rule_max_size')) + '</option>' +
-        '<option value="deny_folder">' + escapeChip(t('projects.collaborator_rule_deny_folder')) + '</option>' +
-      '</select>' +
-      '<input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t('projects.collaborator_rule_value_ext_placeholder')) + '" style="min-width:140px" />' +
-      '<button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId? '':'disabled') + '>' + escapeChip(t('projects.collaborator_rules_add')) + '</button>' +
-    '</div>' +
-    '<div class="ext-rule-list" style="margin-top:8px">' + rulesHtml + '</div>' +
+  const protectedHtml = protectedResources.length ? protectedResources.map(r => {
+    const kindLabel = r.kind === 'project_file' ? t('projects.project_file_kind') : t('server.rule_persistent');
+    const attrPath = escapeChip(String(r.resource_path || '')).replace(/'/g, '&#39;');
+    return '<div class="ext-rule-row" data-protected-path="' + escapeChip(r.resource_path) + '">' +
+      '<span class="ext-rule-ext"><code>' + escapeChip(r.resource_path) + '</code></span>' +
+      '<span class="ext-rule-count">' + escapeChip(kindLabel) + '</span>' +
+      '<span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-action="projects-unmark-persistent" data-attr-path="' + attrPath + '">' + escapeChip(t('common.remove')) + '</button></span>' +
+    '</div>';
+  }).join('') : '<p class="ext-rule-empty">' + escapeChip(t('settings.extension_rule_none_project_files')) + '</p>';
+
+  host.innerHTML = '<div class="project-rules-window">' +
+    '<section class="rules-section" aria-labelledby="rules-collab-title">' +
+      '<h4 id="rules-collab-title">' + escapeChip(t('projects.collaborator_rules_title')) + '</h4>' +
+      '<p class="ext-rule-hint">' + escapeChip(t('projects.collaborator_rules_hint')) + '</p>' +
+      err +
+      '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap">' +
+        '<label class="text-secondary text-xs">' + escapeChip(t('projects.collaborator_rules_select')) + '</label>' +
+        '<select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList.length?'':'disabled') + '>' + (options || '<option value="0">' + escapeChip(t('projects.collaborator_rules_empty')) + '</option>') + '</select>' +
+      '</div>' +
+      '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px">' +
+        '<label class="text-secondary text-xs">' + escapeChip(t('projects.collaborator_rules_kind')) + '</label>' +
+        '<select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2">' +
+          '<option value="deny_ext">' + escapeChip(t('projects.collaborator_rule_deny_ext')) + '</option>' +
+          '<option value="max_size_bytes">' + escapeChip(t('projects.collaborator_rule_max_size')) + '</option>' +
+          '<option value="deny_folder">' + escapeChip(t('projects.collaborator_rule_deny_folder')) + '</option>' +
+        '</select>' +
+        '<input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t('projects.collaborator_rule_value_ext_placeholder')) + '" style="min-width:140px" />' +
+        '<button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId? '':'disabled') + '>' + escapeChip(t('projects.collaborator_rules_add')) + '</button>' +
+      '</div>' +
+      '<div class="ext-rule-list" style="margin-top:8px">' + rulesHtml + '</div>' +
+    '</section>' +
+    '<hr class="u-my-3" style="opacity:.25" />' +
+    '<section class="rules-section" aria-labelledby="rules-per-file-title">' +
+      '<h4 id="rules-per-file-title">' + escapeChip(t('projects.rules_per_file_title')) + '</h4>' +
+      '<p class="ext-rule-hint">' + escapeChip(t('projects.rules_per_file_hint')) + '</p>' +
+      '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap">' +
+        '<button type="button" class="btn btn-secondary btn-sm" data-action="projects-persistent" data-show-mark="1">' + escapeChip(t('projects.rules_manage_protected_files')) + '</button>' +
+      '</div>' +
+      '<div class="ext-rule-list" style="margin-top:8px" id="project-protected-files-list">' + protectedHtml + '</div>' +
+    '</section>' +
+    '<hr class="u-my-3" style="opacity:.25" />' +
+    '<section class="rules-section" aria-labelledby="rules-global-title">' +
+      '<h4 id="rules-global-title">' + escapeChip(t('projects.rules_global_title')) + '</h4>' +
+      '<p class="ext-rule-hint">' + escapeChip(t('projects.rules_global_hint')) + '</p>' +
+      '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap">' +
+        '<button type="button" class="btn btn-primary btn-sm" data-action="ext-rules-global">' + escapeChip(t('settings.extension_rule_scan')) + '</button>' +
+      '</div>' +
+    '</section>' +
   '</div>';
 
   const sel = host.querySelector('#collab-rules-user');
@@ -229,19 +269,10 @@ async function renderCollaboratorRestrictions(projectId, container) {
     });
   });
 
-  // Acceso directo desde el proyecto a las reglas globales de extensión del nodo
-  // (24.21-rectificacion). Se coloca fuera de host para no sobreescribirse en cada renderizado.
-  let globalBtn = target.querySelector('[data-action="ext-rules-global"]');
-  if (!globalBtn) {
-    globalBtn = document.createElement('button');
-    globalBtn.type = 'button';
-    globalBtn.className = 'btn btn-primary btn-sm mt-3';
-    globalBtn.setAttribute('data-action', 'ext-rules-global');
-    globalBtn.textContent = t('settings.extension_rule_scan');
-    globalBtn.title = t('settings.extension_rule_scan_title');
-    target.appendChild(globalBtn);
+  const globalBtn = host.querySelector('[data-action="ext-rules-global"]');
+  if (globalBtn) {
     globalBtn.addEventListener('click', async () => {
-      await openExtensionRulesScanModal({ api });
+      await openExtensionRulesScanModal({ api: apiRaw });
     });
   }
 }

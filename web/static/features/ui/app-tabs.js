@@ -142,28 +142,41 @@ export function loadTabData(tabId) {
     }
 }
 
-// 23.19-06 (D-07): las restricciones de colaborador viven en el contenedor
-// «Reglas» de la pestaña del proyecto. Se reini­cializa para cada proyecto al
-// abrir la pestaña. 24.14-03: llamada directa al módulo propietario.
-// 24.21-rectificacion: se restaura el contenedor de reglas de colaborador
-// que se elimino junto con el panel de reglas por extension (INV-18: se
-// retira project_extension_rules, no las restricciones de colaborador).
+// 23.19-06 (D-07): las restricciones de colaborador viven en la ventana
+// "Reglas" del proyecto. Se reini­cializa para cada proyecto al abrir la pestaña.
+// 24.21-rectificacion: se restaura como ventana/modal (no inline bajo el explorador).
 export function loadProjectExtensionRules(tabId) {
-    let container = document.getElementById('rules-extension-content');
-    if (!container) {
-        const tabContent = document.getElementById(`tab-content-${tabId}`);
-        container = document.createElement('div');
-        container.id = 'rules-extension-content';
-        container.className = 'pd-sidebar-section ext-rules mt-4';
-        if (tabContent) {
-            tabContent.appendChild(container);
-        } else {
-            document.body.appendChild(container);
-        }
+    let modal = document.getElementById('project-rules-modal');
+    if (!modal) {
+        modal = document.createElement('dialog');
+        modal.id = 'project-rules-modal';
+        modal.className = 'modal';
+        modal.setAttribute('aria-labelledby', 'project-rules-title');
+        modal.innerHTML = `
+          <div class="modal-content u-max-w-640">
+            <div class="modal-header">
+              <h3 id="project-rules-title">${escapeHtml(t('projects.rules_window_title'))}</h3>
+              <button type="button" class="btn btn-secondary btn-sm" data-action="project-rules-close">${escapeHtml(t('common.close'))}</button>
+            </div>
+            <div class="modal-body u-p-3">
+              <div id="rules-extension-content"></div>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+        modal.querySelector('[data-action="project-rules-close"]')?.addEventListener('click', () => modal.close());
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.close(); });
     }
+    const container = modal.querySelector('#rules-extension-content');
     const projectId = parseInt(String(tabId).replace('project-', ''), 10);
-    if (!Number.isFinite(projectId)) return;
+    if (!Number.isFinite(projectId) || !container) return;
     initProjectDetailRules(projectId, container);
+}
+
+export function openProjectRulesModal() {
+    const modal = document.getElementById('project-rules-modal');
+    if (modal && typeof modal.showModal === 'function') {
+        modal.showModal();
+    }
 }
 
 export function createProjectTabContent(tabId) {
@@ -223,7 +236,7 @@ export function createProjectTabContent(tabId) {
                         <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(t('common.options'))}</span>
                         <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" style="padding:2px 8px;">${escapeHtml(t('projects.exclusions'))}</button>
                         <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" data-action="projects-trash" style="padding:2px 8px;">${escapeHtml(t('projects.trash'))}</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-persistent-${tabId}" data-action="projects-persistent" data-show-mark="1" style="padding:2px 8px;">${escapeHtml(t('projects.rules'))}</button>
+                        <button class="btn btn-secondary btn-sm" id="pd-btn-rules-${tabId}" data-action="projects-open-rules" style="padding:2px 8px;">${escapeHtml(t('projects.rules'))}</button>
                     </span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">

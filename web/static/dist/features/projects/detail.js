@@ -242,12 +242,14 @@ var ES = {
   "settings.extension_rules_title": "Reglas por extensi\xF3n (aplicaci\xF3n)",
   "settings.extension_rule_remove": "Quitar",
   "settings.extension_rule_none": "Sin reglas globales",
-  "settings.extension_rule_scan_title": "Extensiones en todos los proyectos",
-  "settings.extension_rule_scan": "Escanear proyectos",
+  "settings.extension_rule_scan_title": "Reglas de archivos",
+  "settings.extension_rule_scan": "Reglas de archivos",
   "settings.extension_rule_scan_hint": "Escanea todos los proyectos del nodo y agrupa las extensiones de archivo encontradas, con el n\xFAmero de proyectos en las que aparecen cada una.",
-  "settings.extension_rule_scan_rescan": "Escanear de nuevo",
+  "settings.extension_rule_scan_loading": "Analizando archivos\u2026",
+  "settings.extension_rule_scan_rescan": "Actualizar listado",
   "settings.extension_rule_scan_apply": "Aplicar regla a todos",
   "settings.extension_rule_scan_none": "No se encontraron extensiones en ning\xFAn proyecto.",
+  "settings.extension_rule_none_project_files": "No hay archivos protegidos en este proyecto.",
   "settings.extension_rule_scan_error": "No se pudo completar el escaneo.",
   "alerts.mark_read_error": "No se pudieron marcar las alertas como le\xEDdas",
   "alerts.marked_read": "Alertas marcadas como le\xEDdas",
@@ -1343,6 +1345,13 @@ var ES = {
   "projects.exclusions": "Exclusiones",
   "projects.trash": "Papelera",
   "projects.rules": "Reglas",
+  "projects.rules_window_title": "Reglas del proyecto",
+  "projects.rules_window_hint": "Restricciones y sobrescrituras de este proyecto.",
+  "projects.rules_per_file_title": "Sobrescritura por archivo",
+  "projects.rules_per_file_hint": "Archivos o carpetas con regla propia dentro de este proyecto (prioridad sobre la regla global).",
+  "projects.rules_manage_protected_files": "Gestionar archivos protegidos",
+  "projects.rules_global_title": "Reglas globales por extensi\xF3n",
+  "projects.rules_global_hint": "Define la regla por defecto por extensi\xF3n para todos los proyectos.",
   "files.search_selection_placeholder": "Buscar en la selecci\xF3n",
   "files.search_selection_aria": "Buscar entre los archivos seleccionados",
   "common.edit": "Editar",
@@ -1617,12 +1626,14 @@ var EN = {
   "settings.extension_rules_title": "Extension rules (application)",
   "settings.extension_rule_remove": "Remove",
   "settings.extension_rule_none": "No global rules",
-  "settings.extension_rule_scan_title": "Extensions across all projects",
-  "settings.extension_rule_scan": "Scan projects",
+  "settings.extension_rule_scan_title": "File rules",
+  "settings.extension_rule_scan": "File rules",
   "settings.extension_rule_scan_hint": "Scans all projects on the node and groups the file extensions found, with the number of projects where each appears.",
-  "settings.extension_rule_scan_rescan": "Scan again",
+  "settings.extension_rule_scan_loading": "Analyzing files\u2026",
+  "settings.extension_rule_scan_rescan": "Refresh list",
   "settings.extension_rule_scan_apply": "Apply rule to all",
   "settings.extension_rule_scan_none": "No extensions found in any project.",
+  "settings.extension_rule_none_project_files": "No protected files in this project.",
   "settings.extension_rule_scan_error": "Could not complete the scan.",
   "alerts.mark_read_error": "Could not mark alerts as read",
   "alerts.marked_read": "Alerts marked as read",
@@ -2791,6 +2802,13 @@ var EN = {
   "projects.revoke_send_non_persistent": "Send non-persistent files before revoking (for member review)",
   "projects.revoked": "Revoked",
   "projects.rules": "Rules",
+  "projects.rules_window_title": "Project rules",
+  "projects.rules_window_hint": "Restrictions and overrides for this project.",
+  "projects.rules_per_file_title": "Per-file override",
+  "projects.rules_per_file_hint": "Files or folders with their own rule in this project (overrides global rule).",
+  "projects.rules_manage_protected_files": "Manage protected files",
+  "projects.rules_global_title": "Global extension rules",
+  "projects.rules_global_hint": "Set the default rule per extension for all projects.",
   "projects.scan_qr_hint": "Scan this code to open the link on another device",
   "projects.send_changes": "Send changes",
   "projects.send_remove_server_title": "Send/Remove from server",
@@ -3955,14 +3973,17 @@ function escapeHtml(value) {
 // web/static/features/projects/extension-rules-settings.js
 var EXTENSION_RULES_ENDPOINT = "/api/settings/extension-rules";
 var EXTENSION_RULES_SCAN_ENDPOINT = "/api/settings/extension-rules/scan";
-var APP_RULES = ["persistent", "project", "include", "exclude"];
+var APP_RULES = ["none", "persistent", "project"];
+var ALL_APP_RULES = ["persistent", "project", "include", "exclude"];
 var APP_RULE_LABELS = {
+  none: t("settings.extension_rule_none"),
   persistent: t("server.rule_persistent"),
   project: t("server.rule_project"),
   include: t("server.rule_include"),
   exclude: t("server.rule_exclude")
 };
 function ruleLabel(rule) {
+  if (rule === "none" || !rule) return t("settings.extension_rule_none");
   if (rule === "persistent") return t("server.rule_persistent");
   if (rule === "project") return t("server.rule_project");
   return APP_RULE_LABELS[rule] || String(rule || "");
@@ -3973,7 +3994,7 @@ function normalizeExt(raw) {
   return VALID_EXT.test(value) ? value : null;
 }
 function normalizeAppRule(raw) {
-  return APP_RULES.includes(raw) ? raw : null;
+  return ALL_APP_RULES.includes(raw) ? raw : null;
 }
 function parseRulesResponse(data) {
   const source = data && data.rules || data || {};
@@ -3988,26 +4009,13 @@ function parseRulesResponse(data) {
 function buildRulesBody(rules) {
   return { rules: parseRulesResponse(rules) };
 }
-function extensionRulesControlHtml(rules = {}) {
-  const entries = parseRulesResponse(rules);
-  const rows = Object.keys(entries).sort().map((ext) => `
-        <li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}">
-            <code>${escapeHtml(ext)}</code>
-            <span class="text-secondary">${escapeHtml(ruleLabel(entries[ext]))}</span>
-            <button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t("settings.extension_rule_remove_title", { ext }))}">${escapeHtml(t("settings.extension_rule_remove"))}</button>
-        </li>`).join("");
+function extensionRulesControlHtml(_rules = {}) {
   return `<div class="net-status-block" id="app-extension-rules-block">
     <div class="net-status-row"><span class="net-status-label">${escapeHtml(t("settings.extension_rules_title"))}</span></div>
     <div class="net-status-detail u-flex-wrap u-gap-2">
-        <input id="app-rule-ext" class="rounded border bg-bg text-sm u-p-2 u-min-w-120" placeholder=".MP4" aria-label="${escapeHtml(t("projects.extension_rule_ext_aria"))}" maxlength="16">
-        <select id="app-rule-value" class="rounded border bg-bg text-sm u-p-2" aria-label="${escapeHtml(t("projects.extension_rule_aria"))}">
-            ${APP_RULES.map((rule) => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join("")}
-        </select>
-        <button type="button" id="app-rule-add" class="btn btn-primary btn-sm">${escapeHtml(t("projects.extension_rule_add"))}</button>
         <button type="button" id="app-rule-scan" class="btn btn-secondary btn-sm" title="${escapeHtml(t("settings.extension_rule_scan_title"))}">${escapeHtml(t("settings.extension_rule_scan"))}</button>
     </div>
-    <ul class="u-list-none u-p-0 mt-2" id="app-rules-list">${rows || `<li class="text-secondary">${escapeHtml(t("settings.extension_rule_none"))}</li>`}</ul>
-    <p class="text-secondary text-xs mt-1">${escapeHtml(t("projects.extension_rules_example_prefix"))} <code>.MP4</code> \u2192 ${escapeHtml(t("projects.extension_rules_example_body"))}</p>
+    <p class="text-secondary text-xs mt-1">${escapeHtml(t("settings.extension_rule_scan_hint"))}</p>
 </div>`;
 }
 function createExtensionRulesController({ root, api: api2, onSaved, onError, initial = {} }) {
@@ -4084,19 +4092,19 @@ async function openExtensionRulesScanModal({ api: api2, onSaved, onError } = {})
     <dialog id="extension-rules-scan-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="ext-scan-title">
         <div class="modal-content u-max-w-640">
             <div class="modal-header">
-                <h3 id="ext-scan-title" data-i18n="settings.extension_rule_scan_title">Escaneo de extensiones globales</h3>
-                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-close" data-i18n="common.close">Cerrar</button>
+                <h3 id="ext-scan-title" data-i18n="settings.extension_rule_scan_title">${escapeHtml(t("settings.extension_rule_scan_title"))}</h3>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-close" data-i18n="common.close">${escapeHtml(t("common.close"))}</button>
             </div>
             <div class="modal-body u-p-3">
-                <p class="text-secondary text-xs" data-i18n="settings.extension_rule_scan_hint">Escanea todos los proyectos del nodo y agrupa las extensiones de archivo encontradas, con el n\xB7mero de proyectos en los que aparecen cada una.</p>
-                <div id="ext-scan-loading" style="display:none" class="text-secondary text-xs">Escaneando proyectos\u2026</div>
+                <p class="text-secondary text-xs" data-i18n="settings.extension_rule_scan_hint">${escapeHtml(t("settings.extension_rule_scan_hint"))}</p>
+                <div id="ext-scan-loading" style="display:none" class="text-secondary text-xs" data-i18n="settings.extension_rule_scan_loading">${escapeHtml(t("settings.extension_rule_scan_loading"))}</div>
                 <div id="ext-scan-error" style="display:none" class="text-error text-xs"></div>
                 <div id="ext-scan-list" class="mt-2 u-max-h-300 u-overflow-y-auto u-border u-radius-sm u-p-2"></div>
-                <p id="ext-scan-empty" class="text-secondary text-xs mt-2" style="display:none" data-i18n="settings.extension_rule_scan_none">No se encontraron extensiones en ning\xB7n proyecto.</p>
+                <p id="ext-scan-empty" class="text-secondary text-xs mt-2" style="display:none" data-i18n="settings.extension_rule_scan_none">${escapeHtml(t("settings.extension_rule_scan_none"))}</p>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-scan" data-i18n="settings.extension_rule_scan_rescan">Escanear de nuevo</button>
-                <button type="button" class="btn btn-primary btn-sm" data-action="ext-scan-apply" data-i18n="settings.extension_rule_scan_apply">Aplicar a todos los proyectos</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-action="ext-scan-scan" data-i18n="settings.extension_rule_scan_rescan">${escapeHtml(t("settings.extension_rule_scan_rescan"))}</button>
+                <button type="button" class="btn btn-primary btn-sm" data-action="ext-scan-apply" data-i18n="settings.extension_rule_scan_apply">${escapeHtml(t("settings.extension_rule_scan_apply"))}</button>
             </div>
         </div>
     </dialog>`;
@@ -4108,7 +4116,7 @@ async function openExtensionRulesScanModal({ api: api2, onSaved, onError } = {})
   const emptyEl = document.getElementById("ext-scan-empty");
   let scanResults = [];
   let scanPending = false;
-  function paintScan(results) {
+  function paintScan(results, existingRules = {}) {
     scanResults = results;
     if (!results.length) {
       listEl.innerHTML = "";
@@ -4116,16 +4124,20 @@ async function openExtensionRulesScanModal({ api: api2, onSaved, onError } = {})
       return;
     }
     emptyEl.style.display = "none";
-    listEl.innerHTML = results.map((r) => `
+    listEl.innerHTML = results.map((r) => {
+      const ext = normalizeExt(r.ext);
+      const current = ext && existingRules[ext] ? existingRules[ext] : "none";
+      return `
             <li class="u-flex u-items-center u-gap-2 mt-1 u-border u-radius-sm u-p-2" data-scan-ext="${escapeHtml(r.ext)}">
                 <div class="u-flex-1 u-min-w-0">
                     <code>${escapeHtml(r.ext)}</code>
-                    <div class="text-secondary text-xs">${escapeHtml(r.count)} archivo(s) \xB7 ${escapeHtml(r.projects.length)} proyecto(s): ${escapeHtml(r.projects.slice(0, 3).join(", "))}${r.projects.length > 3 ? " y " + (r.projects.length - 3) + " m\xB7s" : ""}</div>
+                    <div class="text-secondary text-xs">${escapeHtml(String(r.count ?? ""))} archivo(s) - ${escapeHtml(String((r.projects || []).length))} proyecto(s): ${escapeHtml((r.projects || []).slice(0, 3).join(", "))}${(r.projects || []).length > 3 ? " y " + ((r.projects || []).length - 3) + " m\xE1s" : ""}</div>
                 </div>
                 <select class="rounded border bg-bg text-sm u-p-2" data-scan-rule="${escapeHtml(r.ext)}">
-                    ${APP_RULES.map((rule) => `<option value="${rule}">${escapeHtml(ruleLabel(rule))}</option>`).join("")}
+                    ${APP_RULES.map((rule) => `<option value="${rule}"${rule === current ? " selected" : ""}>${escapeHtml(ruleLabel(rule))}</option>`).join("")}
                 </select>
-            </li>`).join("");
+            </li>`;
+    }).join("");
   }
   async function runScan() {
     if (scanPending) return;
@@ -4135,14 +4147,21 @@ async function openExtensionRulesScanModal({ api: api2, onSaved, onError } = {})
     emptyEl.style.display = "none";
     listEl.innerHTML = "";
     try {
-      const resp = await api2(EXTENSION_RULES_SCAN_ENDPOINT2, { method: "POST" });
-      if (!resp || !resp.ok) {
+      const [scanResp, rulesResp] = await Promise.all([
+        api2(EXTENSION_RULES_SCAN_ENDPOINT2, { method: "POST" }),
+        api2(EXTENSION_RULES_ENDPOINT)
+      ]);
+      if (!scanResp || !scanResp.ok) {
         errorEl.textContent = t("settings.extension_rule_scan_error");
         errorEl.style.display = "";
         return;
       }
-      const data = await resp.json();
-      paintScan(data && data.extensions || []);
+      const data = await scanResp.json();
+      let existing2 = {};
+      if (rulesResp && rulesResp.ok) {
+        existing2 = parseRulesResponse(await rulesResp.json());
+      }
+      paintScan(data && data.extensions || [], existing2);
     } catch (e) {
       errorEl.textContent = t("settings.extension_rule_scan_error");
       errorEl.style.display = "";
@@ -4152,21 +4171,37 @@ async function openExtensionRulesScanModal({ api: api2, onSaved, onError } = {})
     }
   }
   async function applyScan() {
-    const next = {};
+    const selected = {};
+    const removals = /* @__PURE__ */ new Set();
     const ruleEls = listEl.querySelectorAll("[data-scan-rule]");
     ruleEls.forEach((el) => {
-      const ext = el.dataset.scanRule;
-      const rule = el.value;
-      if (ext && rule) next[ext] = rule;
+      const ext = normalizeExt(el.dataset.scanRule);
+      const raw = String(el.value || "");
+      if (!ext) return;
+      if (raw === "none" || raw === "") {
+        removals.add(ext);
+        return;
+      }
+      const rule = normalizeAppRule(raw);
+      if (rule) selected[ext] = rule;
     });
-    if (!Object.keys(next).length) {
+    if (!Object.keys(selected).length && removals.size === 0) {
       if (onError) onError("none");
       return;
     }
     try {
+      let existing2 = {};
+      const getResp = await api2(EXTENSION_RULES_ENDPOINT);
+      if (getResp && getResp.ok) {
+        existing2 = parseRulesResponse(await getResp.json());
+      }
+      const next = { ...existing2, ...selected };
+      removals.forEach((ext) => {
+        delete next[ext];
+      });
       const resp = await api2(EXTENSION_RULES_ENDPOINT, {
         method: "POST",
-        body: JSON.stringify({ rules: next })
+        body: JSON.stringify(buildRulesBody(next))
       });
       if (!resp || !resp.ok) {
         errorEl.textContent = t("settings.extension_rule_save_error");
@@ -4306,6 +4341,15 @@ async function loadCollaboratorRules(projectId) {
     collabRules = [];
   }
 }
+async function loadPersistentResources(projectId) {
+  try {
+    const data = await projectsApi.persistent(projectId);
+    return Array.isArray(data) ? data : [];
+  } catch (error) {
+    console.error("Failed to load persistent resources:", error);
+    return [];
+  }
+}
 async function renderCollaboratorRestrictions(projectId, container) {
   const target = container;
   if (!target) return;
@@ -4315,6 +4359,7 @@ async function renderCollaboratorRestrictions(projectId, container) {
     host.setAttribute("data-collab-rules", "1");
     target.appendChild(host);
   }
+  const protectedResources = await loadPersistentResources(projectId);
   const memberList = (typeof getMembers === "function" ? getMembers()() || [] : []).filter((m) => m && !m.remote && Number(m.user_id) > 0);
   if (!collabSelectedUserId && memberList.length > 0) {
     collabSelectedUserId = Number(memberList[0].user_id);
@@ -4333,7 +4378,12 @@ async function renderCollaboratorRestrictions(projectId, container) {
     (r) => '<div class="ext-rule-row" data-collab-rule-id="' + escapeChip(r.id) + '"><span class="ext-rule-ext">' + escapeChip(collabRulesKindLabel(r.kind)) + '</span><span class="ext-rule-count">' + escapeChip(formatCollabRuleValue(r)) + '</span><span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-collab-rule-delete="' + escapeChip(r.id) + '">' + escapeChip(t("projects.rule_remove")) + "</button></span></div>"
   ).join("") : '<p class="ext-rule-empty">' + escapeChip(memberList.length ? t("projects.collaborator_rules_none") : t("projects.collaborator_rules_empty")) + "</p>";
   const err = collabRulesError ? '<p class="ext-rule-error" role="alert">' + escapeChip(collabRulesError) + "</p>" : "";
-  host.innerHTML = '<div class="pd-sidebar-section ext-rules mt-4" style="margin-top:16px"><h4>' + escapeChip(t("projects.collaborator_rules_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.collaborator_rules_hint")) + "</p>" + err + '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_select")) + '</label><select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList.length ? "" : "disabled") + ">" + (options || '<option value="0">' + escapeChip(t("projects.collaborator_rules_empty")) + "</option>") + '</select></div><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_kind")) + '</label><select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2"><option value="deny_ext">' + escapeChip(t("projects.collaborator_rule_deny_ext")) + '</option><option value="max_size_bytes">' + escapeChip(t("projects.collaborator_rule_max_size")) + '</option><option value="deny_folder">' + escapeChip(t("projects.collaborator_rule_deny_folder")) + '</option></select><input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t("projects.collaborator_rule_value_ext_placeholder")) + '" style="min-width:140px" /><button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId ? "" : "disabled") + ">" + escapeChip(t("projects.collaborator_rules_add")) + '</button></div><div class="ext-rule-list" style="margin-top:8px">' + rulesHtml + "</div></div>";
+  const protectedHtml = protectedResources.length ? protectedResources.map((r) => {
+    const kindLabel = r.kind === "project_file" ? t("projects.project_file_kind") : t("server.rule_persistent");
+    const attrPath = escapeChip(String(r.resource_path || "")).replace(/'/g, "&#39;");
+    return '<div class="ext-rule-row" data-protected-path="' + escapeChip(r.resource_path) + '"><span class="ext-rule-ext"><code>' + escapeChip(r.resource_path) + '</code></span><span class="ext-rule-count">' + escapeChip(kindLabel) + '</span><span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-action="projects-unmark-persistent" data-attr-path="' + attrPath + '">' + escapeChip(t("common.remove")) + "</button></span></div>";
+  }).join("") : '<p class="ext-rule-empty">' + escapeChip(t("settings.extension_rule_none_project_files")) + "</p>";
+  host.innerHTML = '<div class="project-rules-window"><section class="rules-section" aria-labelledby="rules-collab-title"><h4 id="rules-collab-title">' + escapeChip(t("projects.collaborator_rules_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.collaborator_rules_hint")) + "</p>" + err + '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_select")) + '</label><select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList.length ? "" : "disabled") + ">" + (options || '<option value="0">' + escapeChip(t("projects.collaborator_rules_empty")) + "</option>") + '</select></div><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_kind")) + '</label><select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2"><option value="deny_ext">' + escapeChip(t("projects.collaborator_rule_deny_ext")) + '</option><option value="max_size_bytes">' + escapeChip(t("projects.collaborator_rule_max_size")) + '</option><option value="deny_folder">' + escapeChip(t("projects.collaborator_rule_deny_folder")) + '</option></select><input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t("projects.collaborator_rule_value_ext_placeholder")) + '" style="min-width:140px" /><button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId ? "" : "disabled") + ">" + escapeChip(t("projects.collaborator_rules_add")) + '</button></div><div class="ext-rule-list" style="margin-top:8px">' + rulesHtml + '</div></section><hr class="u-my-3" style="opacity:.25" /><section class="rules-section" aria-labelledby="rules-per-file-title"><h4 id="rules-per-file-title">' + escapeChip(t("projects.rules_per_file_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.rules_per_file_hint")) + '</p><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-secondary btn-sm" data-action="projects-persistent" data-show-mark="1">' + escapeChip(t("projects.rules_manage_protected_files")) + '</button></div><div class="ext-rule-list" style="margin-top:8px" id="project-protected-files-list">' + protectedHtml + '</div></section><hr class="u-my-3" style="opacity:.25" /><section class="rules-section" aria-labelledby="rules-global-title"><h4 id="rules-global-title">' + escapeChip(t("projects.rules_global_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.rules_global_hint")) + '</p><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" data-action="ext-rules-global">' + escapeChip(t("settings.extension_rule_scan")) + "</button></div></section></div>";
   const sel = host.querySelector("#collab-rules-user");
   if (sel) sel.addEventListener("change", () => {
     collabSelectedUserId = Number(sel.value || 0);
@@ -4383,17 +4433,10 @@ async function renderCollaboratorRestrictions(projectId, container) {
       await renderCollaboratorRestrictions(projectId, target);
     });
   });
-  let globalBtn = target.querySelector('[data-action="ext-rules-global"]');
-  if (!globalBtn) {
-    globalBtn = document.createElement("button");
-    globalBtn.type = "button";
-    globalBtn.className = "btn btn-primary btn-sm mt-3";
-    globalBtn.setAttribute("data-action", "ext-rules-global");
-    globalBtn.textContent = t("settings.extension_rule_scan");
-    globalBtn.title = t("settings.extension_rule_scan_title");
-    target.appendChild(globalBtn);
+  const globalBtn = host.querySelector('[data-action="ext-rules-global"]');
+  if (globalBtn) {
     globalBtn.addEventListener("click", async () => {
-      await openExtensionRulesScanModal({ api });
+      await openExtensionRulesScanModal({ api: apiRaw });
     });
   }
 }

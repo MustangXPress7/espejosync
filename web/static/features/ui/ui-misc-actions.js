@@ -13,7 +13,7 @@ import { currentUser } from '../shell/app-state.js';
 import { updateUserDisplay } from '../auth/auth-session.js';
 import { parseSilencedResponse, buildSilencedBody, mergeSilencedState } from '../sync/sync-toast-setting.js';
 import { setSyncToastSilenced } from '../sync/sync-toast.js';
-import { extensionRulesControlHtml, createExtensionRulesController, openExtensionRulesScanModal } from '../projects/extension-rules-settings.js';
+import { extensionRulesControlHtml, openExtensionRulesScanModal } from '../projects/extension-rules-settings.js';
 import { renderEmptyState, renderSkeletonList, formatLastChecked } from '../../ui/render-helpers.js';
 import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
@@ -322,43 +322,12 @@ export async function setLanguageSetting(language) {
 
 // 23.19-10 (Task 1): menú de reglas por extensión para toda la aplicación,
 // integrado en la misma sección General del Nodo. Sin pestaña ni modal nuevo.
-let appExtensionRulesController = null;
-
 export function mountAppExtensionRulesSetting() {
     const section = document.getElementById('settings-general');
     if (!section || document.getElementById('app-extension-rules-block')) return;
+    // GAP-1 (24.21): solo botón "Reglas de archivos" (scan/global). Se retira la entrada
+    // manual legacy (input/select/Añadir/listado) — INV-18 superficie retirada nombrada.
     section.insertAdjacentHTML('beforeend', extensionRulesControlHtml());
-    const root = document.getElementById('app-extension-rules-block');
-    appExtensionRulesController = createExtensionRulesController({
-        root,
-        api: apiRaw,
-        onSaved: () => showToast(t('settings.extension_rules_saved'), 'success'),
-        onError: (phase) => showToast(
-            phase === 'invalid'
-                ? t('settings.extension_rules_invalid')
-                : phase === 'load'
-                    ? t('settings.extension_rules_load_error')
-                    : t('settings.extension_rules_save_error'),
-            'error'),
-    });
-    const add = document.getElementById('app-rule-add');
-    const extInput = document.getElementById('app-rule-ext');
-    const ruleSelect = document.getElementById('app-rule-value');
-    if (add) {
-        add.addEventListener('click', async () => {
-            const result = await appExtensionRulesController.add(extInput?.value, ruleSelect?.value);
-            if (result) {
-                if (extInput) extInput.value = '';
-                renderAppRulesList(result);
-            }
-        });
-    }
-    root?.addEventListener('click', async (event) => {
-        const button = event.target.closest('[data-app-rule-remove]');
-        if (!button) return;
-        const result = await appExtensionRulesController.remove(button.dataset.appRuleRemove);
-        if (result) renderAppRulesList(result);
-    });
     const scanBtn = document.getElementById('app-rule-scan');
     if (scanBtn) {
         scanBtn.addEventListener('click', async () => {
@@ -371,21 +340,8 @@ export function mountAppExtensionRulesSetting() {
                         : t('settings.extension_rule_save_error'),
                     'error'),
             });
-            appExtensionRulesController.load();
-            renderAppRulesList(appExtensionRulesController.confirmed);
         });
     }
-    appExtensionRulesController.load();
-}
-
-function renderAppRulesList(rules) {
-    const list = document.getElementById('app-rules-list');
-    if (!list) return;
-    const labels = { persistent: t('server.rule_persistent'), project: t('server.rule_project'), include: t('server.rule_include'), exclude: t('server.rule_exclude') };
-    const entries = Object.keys(rules || {}).sort();
-    list.innerHTML = entries.length
-        ? entries.map(ext => `<li class="u-flex u-items-center u-gap-2" data-app-ext="${escapeHtml(ext)}"><code>${escapeHtml(ext)}</code><span class="text-secondary">${escapeHtml(labels[rules[ext]] || rules[ext])}</span><button type="button" class="btn btn-secondary btn-sm" data-app-rule-remove="${escapeHtml(ext)}" title="${escapeHtml(t('settings.extension_rule_remove'))} ${escapeHtml(ext)}">${escapeHtml(t('settings.extension_rule_remove'))}</button></li>`).join('')
-        : `<li class="text-secondary">${t('settings.extension_rule_none')}</li>`;
 }
 
 // 23.2: reset de instancia (reemplaza toggle reversible)

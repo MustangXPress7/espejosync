@@ -128,6 +128,15 @@ export function initProjectsActions() {
 			const el = actionEl(ev);
 			if (el) showPersistentPanel(el.dataset.showMark === '1');
 		}],
+		['projects-open-rules', () => {
+			const modal = document.getElementById('project-rules-modal');
+			if (modal && typeof modal.showModal === 'function') {
+				modal.showModal();
+			} else {
+				const el = document.getElementById('rules-extension-content');
+				if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+			}
+		}],
 		['projects-unmark-persistent', (ev) => {
 			const el = actionEl(ev);
 			if (el) unmarkPersistent(el.dataset.attrPath || '');

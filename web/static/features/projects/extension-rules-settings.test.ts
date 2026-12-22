@@ -49,18 +49,16 @@ describe('normalización de reglas por extensión', () => {
 });
 
 describe('menú de reglas por extensión en la configuración', () => {
-    it('existe en la sección General con las cuatro reglas en español', () => {
+    it('GAP-1: en General solo queda el botón "Reglas de archivos" (sin entrada manual legacy)', () => {
         const root = mount();
-        const select = root.querySelector('#app-rule-value') as HTMLSelectElement;
-        expect(select).not.toBeNull();
-        expect(Array.from(select.options).map(o => [o.value, o.textContent])).toEqual([
-            ['persistent', 'Persistente'],
-            ['project', 'Proyecto'],
-            ['include', 'Incluir'],
-            ['exclude', 'Excluir'],
-        ]);
-        expect(root.querySelector('#app-rule-add')).not.toBeNull();
-        expect(root.textContent).toContain('Reglas por extensión (aplicación)');
+        expect(root.querySelector('#app-rule-ext')).toBeNull();
+        expect(root.querySelector('#app-rule-value')).toBeNull();
+        expect(root.querySelector('#app-rule-add')).toBeNull();
+        expect(root.querySelector('#app-rules-list')).toBeNull();
+        const scan = root.querySelector('#app-rule-scan') as HTMLButtonElement;
+        expect(scan).not.toBeNull();
+        expect(scan.textContent).toContain('Reglas de archivos');
+        expect(root.textContent).toContain('Reglas por extensi');
     });
 
     it('carga las reglas del backend y las pinta', async () => {
@@ -75,8 +73,8 @@ describe('menú de reglas por extensión en la configuración', () => {
         });
         expect(await controller.load()).toEqual({ '.prproj': 'persistent' });
         expect(calls).toEqual([EXTENSION_RULES_ENDPOINT]);
-        expect(root.querySelector('#app-rules-list')?.textContent).toContain('.prproj');
-        expect(root.querySelector('#app-rules-list')?.textContent).toContain('Persistente');
+        // GAP-1: la lista manual se retiró de settings-general; el estado confirmado sigue siendo la fuente.
+        expect(controller.confirmed).toEqual({ '.prproj': 'persistent' });
     });
 
     it('añadir hace POST y no afirma guardado antes del 2xx (INV-12)', async () => {
@@ -100,7 +98,7 @@ describe('menú de reglas por extensión en la configuración', () => {
         ack(response({ '.prproj': 'persistent' }));
         expect(await pending).toEqual({ '.prproj': 'persistent' });
         expect(saved).toEqual(['ok']);
-        expect(root.querySelector('#app-rules-list')?.textContent).toContain('.prproj');
+        expect(controller.confirmed).toEqual({ '.prproj': 'persistent' });
     });
 
     it('un fallo revierte a las reglas durables y no muestra éxito', async () => {
@@ -119,8 +117,6 @@ describe('menú de reglas por extensión en la configuración', () => {
         expect(saved).toEqual([]);
         expect(errors).toEqual(['save']);
         expect(controller.confirmed).toEqual({ '.mov': 'project' });
-        expect(root.querySelector('#app-rules-list')?.textContent).toContain('.mov');
-        expect(root.querySelector('#app-rules-list')?.textContent).not.toContain('.prproj');
     });
 
     it('quitar regla usa el mismo endpoint y persiste tras el ack', async () => {
@@ -136,6 +132,6 @@ describe('menú de reglas por extensión en la configuración', () => {
         await controller.load();
         expect(await controller.remove('.mov')).toEqual({});
         expect(posted).toEqual(['{"rules":{}}']);
-        expect(root.querySelector('#app-rules-list')?.textContent).toContain('Sin reglas globales');
+        expect(controller.confirmed).toEqual({});
     });
 });

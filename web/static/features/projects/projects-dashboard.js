@@ -2474,7 +2474,14 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
     if (authorityPersistent) {
         markSection.hidden = !showMarkForm;
         if (showMarkForm) {
-            document.getElementById('persistent-mark-path').textContent = escapeHtml(pathToUse);
+            const pathEl = document.getElementById('persistent-mark-path');
+            if (pathEl) {
+                if (pathEl.tagName === 'INPUT' || pathEl.tagName === 'TEXTAREA') {
+                    pathEl.value = pathToUse || '';
+                } else {
+                    pathEl.textContent = pathToUse || '';
+                }
+            }
             selectedPersistentKind = 'persistent';
             const markSection = document.getElementById('persistent-mark');
             markSection.querySelectorAll('.persistent-kind-chip').forEach(chip => {
@@ -2534,7 +2541,8 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
 
 export async function confirmMarkPersistent() {
     if (!currentProject) return;
-    const resourcePath = document.getElementById('persistent-mark-path').textContent;
+    const pathEl = document.getElementById('persistent-mark-path');
+    const resourcePath = (pathEl?.value ?? pathEl?.textContent ?? '').trim();
     const kind = selectedPersistentKind;
     const kindLabel = kind === 'project_file' ? t('projects.project_file_kind') : t('server.rule_persistent');
     const message = t('projects.mark_persistent_confirm', { path: resourcePath, kind: kindLabel });

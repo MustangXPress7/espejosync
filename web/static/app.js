@@ -40,7 +40,6 @@ import {
 import { parseSilencedResponse, buildSilencedBody, mergeSilencedState } from './features/sync/sync-toast-setting.js';
 // 23.19-08 (D-07/D-08): el ámbito del filtro se ajusta en la configuración del
 // Nodo ya existente; módulo puro testado, esbuild lo inlinea en este bundle.
-import { extensionRulesControlHtml, createExtensionRulesController } from './features/projects/extension-rules-settings.js';
 import { isCancellableParkingEntry, renderCancelButton, getParkingSourceLabel, getParkingSourceBadge, getParkingStateLabel, renderCapacityWarning, CAPACITY_WARNING_TEXT, getWorkspaceCopyLabel, renderWorkspaceCopiaRow, membershipPendingSummary, membershipPendingLinkHtml } from './features/sync/parking-view.js';
 import { decideJoinMode } from './features/server/join-mode-check.js';
 // 22.12-review (BL-02/BL-03): pure DOM-free escapers for sinks covered by
