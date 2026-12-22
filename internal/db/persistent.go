@@ -184,9 +184,11 @@ const (
 	ExtensionRuleInclude    = "include"
 	ExtensionRuleExclude    = "exclude"
 	ExtensionRulePersistent = "persistent"
+	ExtensionRuleProject    = "project"
 )
 
-// ValidExtensionRule acepta sÃ³lo los tres valores canÃ³nicos.
+// ValidExtensionRule acepta los cuatro valores canÃ³nicos de reglas de
+// extensiÃ³n global: include, exclude, persistent y project (fase 24.21).
 func ValidExtensionRule(r string) bool {
-	return r == ExtensionRuleInclude || r == ExtensionRuleExclude || r == ExtensionRulePersistent
+	return r == ExtensionRuleInclude || r == ExtensionRuleExclude || r == ExtensionRulePersistent || r == ExtensionRuleProject
 }

@@ -13511,25 +13511,6 @@ async function loadServerDashboard(deps) {
     ]);
     const remoteProjects = rpRes && rpRes.ok ? await rpRes.json().catch(() => []) || [] : [];
     const activeRemoteProjects = (remoteProjects || []).filter((rp) => !rp.revoked_at);
-    const rulesEl = document.getElementById("server-rules-list");
-    if (rulesEl) {
-      const ruleLabels = { persistent: t("server.rule_persistent"), project: t("server.rule_project"), include: t("server.rule_project"), exclude: t("server.rule_exclude") };
-      const lines = [];
-      for (const rp of activeRemoteProjects) {
-        try {
-          const projectID = rp.project_id || rp.id;
-          const resp = await deps.api("/api/projects/exclusions?project_id=" + projectID + "&view=rules");
-          if (!resp.ok) continue;
-          for (const rule of await resp.json() || []) {
-            const label = ruleLabels[rule.rule] || rule.rule;
-            const origin = rule.source === "global" ? "general" : "proyecto";
-            lines.push(deps.escapeHtml(rule.ext) + " \u2192 " + deps.escapeHtml(label) + " (" + origin + ")");
-          }
-        } catch (e) {
-        }
-      }
-      rulesEl.innerHTML = lines.length ? lines.map((line) => '<span class="text-muted text-xs">' + line + "</span>").join("") : `<span class="text-muted text-xs">${escapeHtml(t("settings.extension_rule_none"))}</span>`;
-    }
     const integrity = integrityRes && integrityRes.ok ? await integrityRes.json().catch(() => null) : null;
     if (projectsEl) {
       if (activeRemoteProjects.length === 0) {
