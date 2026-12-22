@@ -1100,31 +1100,6 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	if err := c.Database.SyncProjectFilePaths(out.ProjectFilePaths, int64(rp.ID), rp.ProjectID); err != nil {
 		slog.Warn("sync/pull: failed to sync project_file marks", "remote_project_id", rp.ID, "error", err)
 	}
-	// 23.19-fix: mirror the authority's extension rules themselves into this
-	// instance. Without this the custodian/collaborator only saw the resulting
-	// marks, so "Reglas efectivas" was empty and a new push could not be
-	// classified while the authority was offline.
-	if len(out.ExtensionRules) > 0 {
-		stored := make(map[string]string, len(out.ExtensionRules))
-		for ext, rule := range out.ExtensionRules {
-			if rule == extensionRuleProject {
-				rule = db.ExtensionRuleInclude
-			}
-			stored[ext] = rule
-		}
-		if err := c.Database.ReplaceProjectExtensionRules(rp.ProjectID, stored); err != nil {
-			slog.Warn("sync/pull: failed to mirror extension rules", "project_id", rp.ProjectID, "error", err)
-		} else if int64(rp.ID) != rp.ProjectID {
-			// Best effort in the local remote-id space used by the decision
-			// matrix; never clear it here (a local project may share the id).
-			for ext, rule := range stored {
-				if err := c.Database.SetProjectExtensionRule(int64(rp.ID), ext, rule); err != nil {
-					slog.Warn("sync/pull: failed to mirror rule under remote id", "rp_id", rp.ID, "error", err)
-					break
-				}
-			}
-		}
-	}
 	ownerManifest, err := sync.LoadManifest(out.Manifest)
 	if err != nil {
 		return 0, err
