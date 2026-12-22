@@ -6,7 +6,6 @@
 // `api` (core/api.js:110) solo exporta verbos HTTP; los espacios de nombres son objetos
 // aparte. `api.contacts` era `undefined` y las tres llamadas de escritura lanzaban.
 import { contactsApi } from '../../core/api.js';
-import { t } from '../../lib/i18n.js';
 import { events, EventType, emitToast } from '../../core/events.js';
 import { signal, computed, reactiveArray } from '../../core/store.js';
 import { 

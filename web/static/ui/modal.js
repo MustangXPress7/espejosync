@@ -17,25 +17,27 @@
 import { escapeHtml } from '../lib/escape.js';
 import { t } from '../lib/i18n.js';
 
-interface ModalOptions {
-	title: string;
-	content: string | HTMLElement;
-	actions?: Array<{ label: string; variant: 'primary' | 'secondary' | 'danger'; onClick: () => void }>;
-	onClose?: () => void;
-	size?: 'sm' | 'md' | 'lg' | 'xl';
-}
+/**
+ * @typedef {Object} ModalOptions
+ * @property {string} title
+ * @property {string | HTMLElement} content
+ * @property {Array<{ label: string; variant: 'primary' | 'secondary' | 'danger'; onClick: () => void }>} [actions]
+ * @property {() => void} [onClose]
+ * @property {'sm' | 'md' | 'lg' | 'xl'} [size]
+ */
 
-interface ModalHandle {
-	userOnClose?: () => void;
-	notifyClose: boolean;
-	cleaned: boolean;
-	cancel: () => void;
-	closeEvent: () => void;
-}
+/**
+ * @typedef {Object} ModalHandle
+ * @property {() => void} [userOnClose]
+ * @property {boolean} notifyClose
+ * @property {boolean} cleaned
+ * @property {() => void} cancel
+ * @property {() => void} closeEvent
+ */
 
-const openModals: Array<{ id: string; close: () => void; modal: HTMLDialogElement }> = [];
+const openModals = [];
 
-function createModalElement(options: ModalOptions): HTMLDialogElement {
+function createModalElement(options) {
 	const modal = document.createElement("dialog");
 	// Per-instance ids: a shared "modal-title" id broke aria-labelledby and
 	// getElementById whenever two modals were open at the same time.
@@ -57,14 +59,14 @@ function createModalElement(options: ModalOptions): HTMLDialogElement {
 		</div>
 	`;
 
-	const body = modal.querySelector('.modal-body') as HTMLElement;
+	const body = modal.querySelector('.modal-body');
 	if (typeof options.content === 'string') {
 		body.innerHTML = options.content;
 	} else {
 		body.appendChild(options.content);
 	}
 
-	const footer = modal.querySelector('.modal-footer') as HTMLElement;
+	const footer = modal.querySelector('.modal-footer');
 	if (options.actions && options.actions.length > 0) {
 		for (const action of options.actions) {
 			const btn = document.createElement('button');
@@ -88,7 +90,7 @@ function createModalElement(options: ModalOptions): HTMLDialogElement {
 	});
 	modal.querySelector('.modal-close')?.addEventListener('click', () => removeModal(modal, true));
 
-	const handle: ModalHandle = {
+	const handle = {
 		userOnClose: options.onClose,
 		notifyClose: true,
 		cleaned: false,
@@ -97,7 +99,7 @@ function createModalElement(options: ModalOptions): HTMLDialogElement {
 		cancel: () => { handle.notifyClose = true; },
 		closeEvent: () => finalizeModal(modal),
 	};
-	(modal as any).__handle = handle;
+	(modal).__handle = handle;
 	modal.addEventListener("cancel", handle.cancel);
 	modal.addEventListener("close", handle.closeEvent);
 
@@ -110,8 +112,8 @@ function createModalElement(options: ModalOptions): HTMLDialogElement {
  * Run the close cleanup exactly once: detach listeners, drop the element,
  * clear the registry entry and notify only for user-initiated closes.
  */
-function finalizeModal(modal: HTMLDialogElement) {
-	const handle = (modal as any).__handle as ModalHandle | undefined;
+function finalizeModal(modal) {
+	const handle = (modal).__handle;
 	if (!handle || handle.cleaned) return;
 	handle.cleaned = true;
 	modal.removeEventListener("cancel", handle.cancel);
@@ -127,8 +129,8 @@ function finalizeModal(modal: HTMLDialogElement) {
  * which performs the actual cleanup; notifyClose is recorded on the handle
  * beforehand so the event handler can decide whether to call onClose.
  */
-function removeModal(modal: HTMLDialogElement, notifyClose: boolean) {
-	const handle = (modal as any).__handle as ModalHandle | undefined;
+function removeModal(modal, notifyClose) {
+	const handle = (modal).__handle;
 	if (handle) handle.notifyClose = notifyClose;
 	if (modal.open) {
 		modal.close();
@@ -144,14 +146,14 @@ function removeModal(modal: HTMLDialogElement, notifyClose: boolean) {
  * No modal argument means "close whatever is on top".
  */
 export const closeModal = (modal?: HTMLElement) => {
-	const target = (modal || openModals[openModals.length - 1]?.modal) as HTMLDialogElement | undefined;
+	const target = (modal || openModals[openModals.length - 1]?.modal);
 	if (target) removeModal(target, false);
 };
 
 /**
  * Open a modal dialog
  */
-export function openModal(options: ModalOptions): { close: () => void } {
+export function openModal(options) {
 	const modal = createModalElement(options);
 	document.body.appendChild(modal);
 	modal.showModal();
@@ -159,7 +161,7 @@ export function openModal(options: ModalOptions): { close: () => void } {
 	// Deterministic initial focus inside the dialog. showModal() already
 	// confines Tab to the dialog; focusing the first control keeps the
 	// behaviour of the previous helper without a manual trap.
-	const firstFocusable = modal.querySelector<HTMLElement>(
+	const firstFocusable = modal.querySelector(
 		'.modal-content button, .modal-content [href], .modal-content input, .modal-content select, .modal-content textarea, .modal-content [tabindex]:not([tabindex="-1"])'
 	);
 	(firstFocusable || modal).focus();

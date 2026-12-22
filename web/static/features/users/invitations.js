@@ -18,14 +18,14 @@ import {
 } from '../../lib/crypto.js';
 
 // State
-const pendingInvites = signal<any[]>([]);
-const sentInvites = signal<any[]>([]);
+const pendingInvites = signal([]);
+const sentInvites = signal([]);
 const isLoading = signal(false);
 const isCreating = signal(false);
 const createForm = signal({
 	projectId: 0,
 	folderPath: '/',
-	access: 'rw' as 'rw' | 'ro',
+	access: 'rw',
 	targetUserId: '', // optional - for direct invite
 });
 
