@@ -21599,7 +21599,7 @@ var BACKEND_REASON_ES_TO_KEY = {
   "comprobado localmente": "network.reason_checked_locally",
   "ruta local disponible": "network.reason_local_route_available"
 };
-function translateNetworkLabel2(label, routeId, routeHealthy, data) {
+function translateNetworkLabel(label, routeId, routeHealthy, data) {
   const key = BACKEND_LABEL_ES_TO_KEY[String(label || "").trim()];
   if (key) return t(key);
   if (label) return String(label);
@@ -21608,7 +21608,7 @@ function translateNetworkLabel2(label, routeId, routeHealthy, data) {
   if (mode) return networkStatusText(mode, routeHealthy);
   return t("network.status_unknown");
 }
-function translateNetworkReason2(reason) {
+function translateNetworkReason(reason) {
   const key = BACKEND_REASON_ES_TO_KEY[String(reason || "").trim()];
   if (key) return t(key);
   return reason || "";
@@ -21630,8 +21630,8 @@ function updateNetworkStatusIndicator(data) {
   const view = activeRouteView(data);
   const cssClass = ["lan", "tailcat", "relay"].includes(view.id) ? view.id : "error";
   indicator.classList.add(cssClass);
-  const displayLabel = translateNetworkLabel2(view.label, view.id, view.healthy, data);
-  const displayReason = translateNetworkReason2(view.reason);
+  const displayLabel = translateNetworkLabel(view.label, view.id, view.healthy, data);
+  const displayReason = translateNetworkReason(view.reason);
   text.innerHTML = escapeHtml(displayLabel);
   indicator.setAttribute("title", displayReason || displayLabel);
   lastUnifiedStatus = data;
@@ -21799,9 +21799,9 @@ function showNetworkStatusModal() {
   const fallbacksEl = document.getElementById("net-modal-fallbacks");
   const detailsEl = document.getElementById("net-modal-details");
   if (modeEl) {
-    const modeLabel = translateNetworkLabel(active_route.label, active_route.id, active_route.healthy, data);
+    const modeLabel = trRouteLabel(active_route.label);
     modeEl.textContent = modeLabel;
-    const reason = translateNetworkReason(active_route.reason);
+    const reason = trRouteReason(active_route.reason);
     if (reason) modeEl.title = reason;
   }
   if (healthyEl) {

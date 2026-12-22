@@ -176,9 +176,9 @@ export function showNetworkStatusModal() {
     const detailsEl = document.getElementById('net-modal-details');
 
     if (modeEl) {
-        const modeLabel = translateNetworkLabel(active_route.label, active_route.id, active_route.healthy, data);
+        const modeLabel = trRouteLabel(active_route.label);
         modeEl.textContent = modeLabel;
-        const reason = translateNetworkReason(active_route.reason);
+        const reason = trRouteReason(active_route.reason);
         if (reason) modeEl.title = reason;
     }
     if (healthyEl) {
