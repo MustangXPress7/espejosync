@@ -2892,14 +2892,32 @@ dialog.alerts-panel::backdrop {
     color: var(--text-secondary);
 }
 
-.persistent-kind-select {
-    padding: 8px;
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm, 6px);
+.persistent-kind-chips {
+    display: flex;
+    gap: 6px;
+    margin-top: 4px;
+}
+
+.persistent-kind-chip {
+    padding: 6px 12px;
     font-size: var(--fs-sm);
-    width: 100%;
+    border-radius: var(--radius-sm, 6px);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+}
+
+.persistent-kind-chip[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--text);
+    border-color: var(--accent);
+}
+
+.persistent-kind-chip.btn-primary {
+    background: var(--accent);
+    color: var(--text);
+    border-color: var(--accent);
 }
 
 .persistent-auto-label {

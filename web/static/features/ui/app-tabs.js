@@ -224,8 +224,8 @@ export function createProjectTabContent(tabId) {
                         <div class="bulk-actions">
                             <button class="btn btn-secondary btn-sm" data-action="files-bulk-edit" data-tab-id="${tabId}">${escapeHtml(t('common.edit'))}</button>
                             <button class="btn btn-danger btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="delete">Eliminar</button>
-                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">${escapeHtml(t('projects.rule_persistent'))}</button>
-                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">${escapeHtml(t('projects.rule_project'))}</button>
+                            <button class="btn btn-primary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="persistent">${escapeHtml(t('server.rule_persistent'))}</button>
+                            <button class="btn btn-secondary btn-sm" data-action="files-bulk-action" data-tab-id="${tabId}" data-bulk-action="project_file">${escapeHtml(t('server.rule_project'))}</button>
                         </div>
                     </div>
                 </div>

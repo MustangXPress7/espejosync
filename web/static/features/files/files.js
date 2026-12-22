@@ -69,7 +69,7 @@ export function filesLoadDir() {
                 const dblclick = f.is_dir ? ' data-file-dir="1"' : '';
                 const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
                 const isSelected = selectedFiles.has(f.path);
-                const typeLabel = (() => { const kind = f.persistent_kind === 'project_file' ? t('projects.rule_project') : f.persistent_kind ? t('projects.rule_persistent') : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })();
+                const typeLabel = (() => { const kind = f.persistent_kind === 'project_file' ? t('server.rule_project') : f.persistent_kind ? t('server.rule_persistent') : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })();
                 const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : (f.size || 0)}" data-type-label="${escapeHtml(typeLabel)}"`;
                 const canThumb = !f.is_dir && filesCanThumbnail(f.name);
                 const thumbHtml = canThumb

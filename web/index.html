@@ -438,16 +438,13 @@
 
     <div class="modal" id="persistent-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="persistent-title">
-            <h3 id="persistent-title">Reglas</h3>
-            <!-- 23.19-fix (owner 2026-11-29): las reglas por extensión se
-                 fusionan en esta ventana, que antes solo mostraba los archivos
-                 persistentes. El botón del toolbar y esta ventana se llaman
-                 «Reglas»; no hay segunda superficie (INV-18). -->
-            <section class="rules-section" aria-label="Reglas por extensión" data-i18n-aria-label="projects.extension_rules_modal_title">
-                <div id="rules-extension-content" class="pd-sidebar-extension-rules"></div>
-            </section>
+            <h3 id="persistent-title">Archivos protegidos</h3>
+            <!-- 24.21-11: las reglas por extensión se gestionan solo desde
+                 settings-general (extension_rules). Esta ventana muestra el
+                 marcado individual de archivos (persistente / proyecto) y las
+                 restricciones de colaborador. No hay segunda superficie (INV-18). -->
             <section class="rules-section" aria-labelledby="rules-persistent-title">
-                <h4 id="rules-persistent-title" data-i18n="files.persistent_files_title">Archivos persistentes</h4>
+                <h4 id="rules-persistent-title" data-i18n="files.persistent_files_title">Archivos protegidos</h4>
                 <div id="persistent-list"></div>
             </section>
             <!-- 22-14: persistent implies auto-sync, so the mark form no
@@ -456,10 +453,10 @@
                 <h4 data-i18n="files.mark_persistent_title">Marcar como persistente</h4>
                 <p class="persistent-mark-path" id="persistent-mark-path"></p>
                 <label class="persistent-mark-label" for="persistent-kind">Tipo</label>
-                <select id="persistent-kind" class="persistent-kind-select">
-                    <option value="persistent" selected data-i18n="projects.persistent_rule_label">Persistente (protección contra borrado + auto-sincronización)</option>
-                    <option value="project_file" data-i18n="projects.project_file_label">Archivo de proyecto</option>
-                </select>
+                <div class="persistent-kind-chips">
+                    <button type="button" class="btn btn-secondary btn-sm persistent-kind-chip" data-kind="persistent" aria-pressed="true">Persistente</button>
+                    <button type="button" class="btn btn-secondary btn-sm persistent-kind-chip" data-kind="project_file" aria-pressed="false">Proyecto</button>
+                </div>
                 <p class="persistent-mark-label" data-i18n="projects.auto_sync_always_persistent">Auto-sincronización: siempre activada para recursos persistentes</p>
                 <button class="btn btn-primary" data-action="act_105" data-i18n="files.mark_action">Marcar</button>
             </div>

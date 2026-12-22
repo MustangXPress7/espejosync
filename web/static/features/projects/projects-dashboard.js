@@ -40,6 +40,10 @@ import { cancelParkingEntry as _cancelParkingEntry } from '../sync/transfer-acti
 import { transferStore, renderTransferPanelState, setTransferProjectsCache } from '../sync/transfer-panel-actions.js';
 
 
+// 24.21-11: tipo seleccionado en los chips del marcador persistente
+// (reemplaza el select eliminado). Default: persistent.
+let selectedPersistentKind = 'persistent';
+
 // 24.14-03: local seams formerly injected by app.js wrappers/bags. The
 // server-share and inbox-parking modules keep their deps signatures until
 // P6; these builders supply them from real imports. loadContacts is now a
@@ -2471,7 +2475,23 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
         markSection.hidden = !showMarkForm;
         if (showMarkForm) {
             document.getElementById('persistent-mark-path').textContent = escapeHtml(pathToUse);
-            document.getElementById('persistent-kind').value = 'persistent';
+            selectedPersistentKind = 'persistent';
+            const markSection = document.getElementById('persistent-mark');
+            markSection.querySelectorAll('.persistent-kind-chip').forEach(chip => {
+                chip.setAttribute('aria-pressed', chip.dataset.kind === 'persistent' ? 'true' : 'false');
+                chip.classList.toggle('btn-primary', chip.dataset.kind === 'persistent');
+                chip.classList.toggle('btn-secondary', chip.dataset.kind !== 'persistent');
+            });
+            markSection.onclick = (e) => {
+                const chip = e.target.closest('.persistent-kind-chip');
+                if (!chip) return;
+                selectedPersistentKind = chip.dataset.kind;
+                markSection.querySelectorAll('.persistent-kind-chip').forEach(c => {
+                    c.setAttribute('aria-pressed', c.dataset.kind === selectedPersistentKind ? 'true' : 'false');
+                    c.classList.toggle('btn-primary', c.dataset.kind === selectedPersistentKind);
+                    c.classList.toggle('btn-secondary', c.dataset.kind !== selectedPersistentKind);
+                });
+            };
         }
     } else {
         markSection.hidden = true;
@@ -2487,7 +2507,7 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
             container.innerHTML = renderEmptyState({ message: t('projects.no_protected_resources') });
         } else {
             container.innerHTML = list.map(r => {
-                const kindLabel = r.kind === 'project_file' ? t('projects.project_file_kind') : t('projects.rule_persistent');
+                const kindLabel = r.kind === 'project_file' ? t('projects.project_file_kind') : t('server.rule_persistent');
                 const kindClass = r.kind === 'project_file' ? ' persistent-kind--project' : '';
                 // 22-14: every persistent resource is auto-synced, so the
                 // badge is unconditional (no per-row flag to consult).
@@ -2515,8 +2535,8 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
 export async function confirmMarkPersistent() {
     if (!currentProject) return;
     const resourcePath = document.getElementById('persistent-mark-path').textContent;
-    const kind = document.getElementById('persistent-kind').value;
-    const kindLabel = kind === 'project_file' ? t('projects.project_file_kind') : t('projects.rule_persistent');
+    const kind = selectedPersistentKind;
+    const kindLabel = kind === 'project_file' ? t('projects.project_file_kind') : t('server.rule_persistent');
     const message = t('projects.mark_persistent_confirm', { path: resourcePath, kind: kindLabel });
     if (!await ConfirmationModal.show(message, { variant: 'primary' })) return;
     try {
