@@ -16,13 +16,13 @@ export const EXTENSION_RULES_ENDPOINT = '/api/settings/extension-rules';
 // belong to per-file exclusions, not to this menu.
 export const APP_RULES = ['persistent', 'project'];
 export const APP_RULE_LABELS = {
-    persistent: t('projects.rule_persistent'),
-    project: t('projects.rule_project'),
+    persistent: t('server.rule_persistent'),
+    project: t('server.rule_project'),
 };
 
 function ruleLabel(rule) {
-    if (rule === 'persistent') return t('projects.rule_persistent');
-    if (rule === 'project') return t('projects.rule_project');
+    if (rule === 'persistent') return t('server.rule_persistent');
+    if (rule === 'project') return t('server.rule_project');
     return APP_RULE_LABELS[rule] || String(rule || '');
 }
 
