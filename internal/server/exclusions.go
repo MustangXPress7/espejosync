@@ -233,43 +233,6 @@ func (h *ExclusionsHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The same endpoint serves the project's per-extension rules (D-07/D-08):
-	// no new route and no feature-settings surface (INV-15/18). Scope stays
-	// member-or-owner, identical to the exclusion list.
-	if r.URL.Query().Get("view") == "rules" {
-		rules, err := h.Database.GetProjectExtensionRules(project.ID)
-		if err != nil {
-			http.Error(w, `{"error":"error de base de datos"}`, http.StatusInternalServerError)
-			return
-		}
-		// 23.19-10: project tabs must also show the application-wide rules.
-		// Project rules win; a click on a global chip creates a project override
-		// through the same endpoint, which is the documented D-07 behaviour.
-		global, gerr := loadExtensionRulesSettings(h.Database)
-		if gerr != nil {
-			http.Error(w, `{"error":"error de base de datos"}`, http.StatusInternalServerError)
-			return
-		}
-		byExt := make(map[string]db.ProjectExtensionRule, len(rules)+len(global))
-		for _, rule := range rules {
-			rule.Source = "project"
-			byExt[rule.Ext] = rule
-		}
-		for ext, rule := range global {
-			if _, exists := byExt[ext]; !exists {
-				byExt[ext] = db.ProjectExtensionRule{ProjectID: project.ID, Ext: ext, Rule: rule, Source: "global"}
-			}
-		}
-		merged := make([]db.ProjectExtensionRule, 0, len(byExt))
-		for _, rule := range byExt {
-			merged = append(merged, rule)
-		}
-		sort.Slice(merged, func(i, j int) bool { return merged[i].Ext < merged[j].Ext })
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(merged)
-		return
-	}
-
 	// view=scan: lista las extensiones presentes en el Ã¡rbol del proyecto para
 	// que la UI pueda configurarlas de golpe. Misma ruta, sin endpoint nuevo.
 	if r.URL.Query().Get("view") == "scan" {
@@ -391,22 +354,6 @@ func (h *ExclusionsHandler) handleCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// Per-extension rule writes share this endpoint and the owner-only scope;
-	// the rule set is validated at the boundary (T-23.19-08).
-	if req.Ext != "" {
-		if !db.ValidExtensionRule(req.Rule) {
-			http.Error(w, `{"error":"regla no valida"}`, http.StatusBadRequest)
-			return
-		}
-		if err := h.Database.SetProjectExtensionRule(project.ID, req.Ext, req.Rule); err != nil {
-			http.Error(w, `{"error":"extension no valida"}`, http.StatusBadRequest)
-			return
-		}
-		w.WriteHeader(http.StatusCreated)
-		json.NewEncoder(w).Encode(map[string]string{"message": "regla guardada"})
-		return
-	}
-
 	if !validContentHash(req.ContentHash) {
 		http.Error(w, `{"error":"content_hash no valido"}`, http.StatusBadRequest)
 		return
@@ -447,11 +394,9 @@ func (h *ExclusionsHandler) handleRevert(w http.ResponseWriter, r *http.Request)
 
 	projectIDStr := r.URL.Query().Get("project_id")
 	idStr := r.URL.Query().Get("id")
-	extStr := r.URL.Query().Get("ext")
-	resetStr := r.URL.Query().Get("reset")
 	collabRuleIDStr := r.URL.Query().Get("collaborator_rule_id")
-	if projectIDStr == "" || (idStr == "" && extStr == "" && resetStr != "1" && collabRuleIDStr == "") {
-		http.Error(w, `{"error":"project_id e id o ext requeridos"}`, http.StatusBadRequest)
+	if projectIDStr == "" || (idStr == "" && collabRuleIDStr == "") {
+		http.Error(w, `{"error":"project_id e id requeridos"}`, http.StatusBadRequest)
 		return
 	}
 	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
@@ -491,36 +436,6 @@ func (h *ExclusionsHandler) handleRevert(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		json.NewEncoder(w).Encode(map[string]string{"message": "restricción eliminada"})
-		return
-	}
-
-	// Â«RestablecerÂ» drops every override of this project through the same
-	// DELETE endpoint (?reset=1) so the application-wide rules take over again.
-	// No second route, table or settings surface (INV-18).
-	if resetStr == "1" {
-		rules, err := h.Database.GetProjectExtensionRules(project.ID)
-		if err != nil {
-			http.Error(w, `{"error":"error de base de datos"}`, http.StatusInternalServerError)
-			return
-		}
-		for _, rule := range rules {
-			if err := h.Database.DeleteProjectExtensionRule(project.ID, rule.Ext); err != nil {
-				http.Error(w, `{"error":"no se pudieron restablecer las reglas"}`, http.StatusInternalServerError)
-				return
-			}
-		}
-		json.NewEncoder(w).Encode(map[string]string{"message": "reglas restablecidas"})
-		return
-	}
-
-	// Deleting a per-extension rule uses this same DELETE endpoint with
-	// ?ext=... instead of ?id=...: no second route (INV-18).
-	if extStr != "" {
-		if err := h.Database.DeleteProjectExtensionRule(project.ID, extStr); err != nil {
-			http.Error(w, `{"error":"extension no valida"}`, http.StatusBadRequest)
-			return
-		}
-		json.NewEncoder(w).Encode(map[string]string{"message": "regla eliminada"})
 		return
 	}
 
