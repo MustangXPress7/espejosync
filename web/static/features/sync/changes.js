@@ -85,7 +85,7 @@ export function rejectionReasonLabel(change) {
 	if (typeof change.status !== 'string' || change.status !== 'rejected') return '';
 	const reason = typeof change.rejection_reason === 'string' ? change.rejection_reason.trim() : '';
 	if (!reason) return '';
-	return `Motivo de rechazo: ${escapeHtml(reason)}`;
+	return `${escapeHtml(t('changes.rejection_reason_label'))}: ${escapeHtml(reason)}`;
 }
 
 // 24.19-03: nota opcional que el colaborador escribió al enviar el cambio.
@@ -96,7 +96,7 @@ export function sendNoteLabel(change) {
 	const details = typeof change.details === 'string' ? change.details.trim() : '';
 	if (!details) return '';
 	if (/^(Subir |Mover |Eliminar )/.test(details)) return '';
-	return `Nota de envío: ${escapeHtml(details)}`;
+	return `${escapeHtml(t('changes.send_note_label'))}: ${escapeHtml(details)}`;
 }
 
 export function allowedRowActions(change) {
@@ -111,8 +111,8 @@ export function allowedRowActions(change) {
 
 function bulkActionLabel(action) {
 	if (action === 'save_copy') return t('changes.save_copy_all');
-	if (action === 'accept' || action === 'apply') return `${getActionLabel(action)} todos`;
-	return `${getActionLabel(action)} todo`;
+	if (action === 'accept' || action === 'apply') return `${getActionLabel(action)} ${t('common.all_masc')}`;
+	return `${getActionLabel(action)} ${t('common.all_neutral')}`;
 }
 
 // D-05: the review panel opens the change with the OS default app instead of
@@ -588,7 +588,7 @@ function panelContainer() {
 function createChangeRowHtml(change, isOwner) {
 	const statusClass = getRowStatusClass(change.status);
 	const typeIcon = getTypeIcon(change.type);
-	const conflictBadge = change.conflict ? '<span class="change-conflict-badge">⚠ Conflicto</span>' : '';
+	const conflictBadge = change.conflict ? `<span class="change-conflict-badge">? ${escapeHtml(t('changes.conflict'))}</span>` : '';
 	const crownBadge = change.type === 'transfer_ownership' ? `<span class="change-corona-badge">👑 ${escapeHtml(t('changes.filter_crown'))}</span>` : '';
 	const sizeStr = formatFileSize(change.size);
 	const rowClass = change.conflict ? 'conflict' : (change.type === 'transfer_ownership' ? 'corona' : '');
@@ -603,9 +603,9 @@ function createChangeRowHtml(change, isOwner) {
 	}).join(' ');
 
 	let ownerCol = `<td class="col-owner">${escapeHtml(change.owner_display_name || t('changes.role_owner'))}</td>`;
-	let youCol = `<td class="col-you">Tú</td>`;
+	let youCol = `<td class="col-you">${escapeHtml(t('common.you'))}</td>`;
 	if (isOwner) {
-		ownerCol = `<td class="col-owner">${change.owner_display_name || 'Tú'}</td>`;
+		ownerCol = `<td class="col-owner">${escapeHtml(change.owner_display_name || t('common.you'))}</td>`;
 		youCol = `<td class="col-you">${escapeHtml(resolveAuthorLabel(change))}</td>`;
 	}
 	
@@ -1052,15 +1052,15 @@ function getSelectedChangeForRender() {
 function renderChangeDetailsHtml(change) {
 	const isOwner = currentRole === 'owner';
 	const typeNames = {
-		upload: 'Subida',
+		upload: t('changes.kind_upload'),
 		delete: t('changes.kind_deletion'),
 		modify: t('changes.kind_modification'),
-		transfer_ownership: 'Transferencia de propiedad',
+		transfer_ownership: t('changes.ownership_transfer'),
 	};
 	const consequenceText = {
 		accept: t('changes.desc_default'),
-		reject: 'El cambio se descarta: no se aplica y sale de la cola.',
-		keep_both: 'Se conservan las dos versiones sin sobrescribir ninguna.',
+		reject: t('changes.reject_consequence'),
+		keep_both: t('changes.keep_both_versions_note'),
 		overwrite: t('changes.desc_modification'),
 		restore: t('changes.desc_revert'),
 		forced: t('changes.desc_force_accept'),
@@ -1070,13 +1070,13 @@ function renderChangeDetailsHtml(change) {
 		? allowedActions.map(action =>
 			`<li><strong>${getActionLabel(action)}:</strong> ${consequenceText[action] || `Ejecuta "${getActionLabel(action)}" sobre este cambio.`}</li>`
 		).join('')
-		: '<li>Este cambio no tiene acciones disponibles desde tu lado.</li>';
+		: `<li>${escapeHtml(t('changes.no_actions_available'))}</li>`;
 	const actionButtons = allowedActions.map(action =>
 		`<button class="action-btn ${getActionVariant(action)} sm" data-action="${action}" data-change-key="${changeKey(change)}">${getActionLabel(action)}</button>`
 	).join(' ');
 	const sizeStr = formatFileSize(change.size);
 	const badges = [
-		change.conflict ? '<span class="change-conflict-badge">⚠ Conflicto</span>' : '',
+		change.conflict ? `<span class="change-conflict-badge">? ${escapeHtml(t('changes.conflict'))}</span>` : '',
 		change.type === 'transfer_ownership' ? '<span class="change-corona-badge">👑 Corona</span>' : '',
 		sizeStr ? `<span class="change-size">${sizeStr}</span>` : '',
 	].join('');
@@ -1093,12 +1093,12 @@ function renderChangeDetailsHtml(change) {
 					<div class="scd-path">${escapeHtml(change.path)} ${openExternalButtonHtml(change)}</div>
 					<div class="scd-meta">${badges}</div>
 				</div>
-				<button class="btn btn-secondary btn-sm" data-close-details="true" title="Cerrar detalle">✕</button>
+				<button class="btn btn-secondary btn-sm" data-close-details="true" title="${escapeHtml(t('changes.close_detail'))}">✕</button>
 			</div>
 			<div class="scd-body">
 				<p class="scd-note">${decisionNote}</p>
-				${sendNoteLabel(change) ? `<p class="scd-send-note"><strong>Nota de envío:</strong> ${escapeHtml((change.details || '').trim())}</p>` : ''}
-				${change.status === 'rejected' && change.rejection_reason ? `<p class="scd-rejection-reason"><strong>Motivo de rechazo:</strong> ${escapeHtml(String(change.rejection_reason).trim())}</p>` : ''}
+				${sendNoteLabel(change) ? `<p class="scd-send-note"><strong>${escapeHtml(t('changes.send_note_label'))}:</strong> ${escapeHtml((change.details || '').trim())}</p>` : ''}
+				${change.status === 'rejected' && change.rejection_reason ? `<p class="scd-rejection-reason"><strong>${escapeHtml(t('changes.rejection_reason_label'))}:</strong> ${escapeHtml(String(change.rejection_reason).trim())}</p>` : ''}
 				${isOwner ? videoInclusionNoteHtml(change) : ''}
 				<ul class="scd-consequences">${consequences}</ul>
 				<div class="scd-actions">${actionButtons}</div>

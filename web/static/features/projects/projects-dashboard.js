@@ -279,7 +279,7 @@ export async function loadProjectTabData(tabId) {
             const storageEl = document.getElementById(`pd-storage-${tabId}`);
             if (nameEl) nameEl.textContent = project.name;
             if (descEl) descEl.textContent = project.description || '';
-            const changeBtn = '<button class="btn btn-secondary btn-sm" data-action="act_134" title="Cambiar ubicación" style="padding:1px 4px;font-size:var(--fs-xs);">📁</button>';
+            const changeBtn = `<button class="btn btn-secondary btn-sm" data-action="act_134" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}" style="padding:1px 4px;font-size:var(--fs-xs);">??</button>`;
             let folderName = '';
             if (storageEl) {
                 // F-1/INV-16: solo el nombre final de la carpeta, escapado.
@@ -409,7 +409,7 @@ export function markBrowsePath(markId, state, allowMissing) {
         return;
     }
     // UI-SPEC copywriting contract, verbatim.
-    mark.textContent = 'Esa ruta no existe en este equipo. Elige una sugerencia de la lista.';
+    mark.textContent = t('projects.path_not_on_device_pick_suggestion');
     mark.style.color = 'var(--error,#ef4444)';
 }
 
@@ -536,8 +536,8 @@ export async function loadDashboard() {
                         ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t('projects.on_server_title')}" aria-label="${t('projects.on_server')}">${t('projects.on_server')}</button>`
                         : isLocked
                             // EXTRA3/INV-13: bloqueado = botón deshabilitado con motivo visible.
-                            ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="Proyecto bloqueado: desbloquéalo para enviarlo al servidor" aria-label="Envío a servidor bloqueado">☁</button>`
-                            : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="Servidor disponible: clic para alojar este proyecto" aria-label="Enviar a servidor">☁</button>`)
+                            ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t('projects.server_blocked_unlock_to_send'))}" aria-label="${escapeHtml(t('projects.server_send_blocked'))}">?</button>`
+                            : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t('projects.server_available_click_to_host'))}" aria-label="${escapeHtml(t('projects.send_to_server'))}">?</button>`)
                     : '';
                 return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? 'true' : 'false'}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head">
@@ -555,9 +555,9 @@ export async function loadDashboard() {
                         </div>
                         <div class="dash-card-actions">
                             <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t('projects.force_send'))}" aria-label="${escapeHtml(t('projects.force_send'))}">📤</button>
-                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="Abrir carpeta" aria-label="Abrir carpeta">📁</button>` : ''}
+                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">??</button>` : ''}
                             <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}">🔒</button>
-                            <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? `Revisar ${pendingCount} cambio${pendingCount === 1 ? '' : 's'}` : 'Sin cambios pendientes'}" aria-label="${pendingCount > 0 ? `Cambios pendientes: ${pendingCount}` : 'Sin cambios pendientes'}">
+                            <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? (pendingCount === 1 ? t('projects.review_change_one') : t('projects.review_changes_count', { count: pendingCount })) : t('projects.no_pending_changes')}" aria-label="${pendingCount > 0 ? (pendingCount === 1 ? t('projects.pending_change_one') : t('projects.pending_changes_count', { count: pendingCount })) : t('projects.no_pending_changes')}">
                                 <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${pendingCount > 0 ? pendingCount : ''}</span>
                             </button>
@@ -605,10 +605,10 @@ export async function loadDashboard() {
                             ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes'))}" aria-label="${escapeHtml(t('projects.send_changes'))}">📤</button>` : ''}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes'))}" aria-label="${escapeHtml(t('projects.receive_changes'))}">📥</button>` : ''}
                             ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.backups'))}" aria-label="${escapeHtml(t('projects.backups'))}">💾</button>` : ''}
-                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="Cambiar ubicación" aria-label="Cambiar ubicación">📁</button>
+                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}">??</button>
                             <span class="dash-action-sep" aria-hidden="true"></span>
                             <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.remove_remote_project'))}" aria-label="${escapeHtml(t('projects.remove_remote_project'))}">✗</button>
-                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? `Revisar ${incomingCount} cambio${incomingCount === 1 ? '' : 's'} entrante${incomingCount === 1 ? '' : 's'}` : 'Sin cambios entrantes'}" aria-label="${incomingCount > 0 ? `Cambios entrantes: ${incomingCount}` : 'Sin cambios entrantes'}">
+                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.review_incoming_change_one') : t('projects.review_incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}" aria-label="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.incoming_change_one') : t('projects.incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}">
                                 <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ''}</span>
                             </button>
@@ -674,10 +674,10 @@ export async function loadDashboard() {
                 const knownContact = (peerContacts || []).find(c => lanPeerFusesIntoContact(p, c)) || null;
                 const peerAction = !peerDid ? '' : knownContact
                     ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t('projects.in_contacts'))}</span>`
-                    : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Agregar este PC a tus contactos">Añadir contacto</button>`;
+                    : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="${escapeHtml(t('projects.add_pc_to_contacts'))}">${escapeHtml(t('projects.add_contact'))}</button>`;
                 const peerActionBtn = !peerDid ? '' : knownContact
                     ? `<span class="text-secondary" style="font-size:var(--fs-xs);white-space:nowrap;">${escapeHtml(t('projects.in_contacts'))}</span>`
-                    : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="Añadir este PC a tus contactos">Añadir contacto</button>`;
+                    : `<button class="btn btn-secondary btn-sm" data-peer-did="${escapeHtml(peerDid)}" data-peer-name="${escapeHtml(p.hostname || p.ip)}" data-action="projects-add-peer" title="${escapeHtml(t('projects.add_pc_to_contacts'))}">${escapeHtml(t('projects.add_contact'))}</button>`;
                 return `<div class="dash-card dash-peer-lean">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
@@ -691,7 +691,7 @@ export async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="Compartir proyecto con este PC" aria-label="Compartir proyecto">✉</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t('projects.share_project_with_pc'))}" aria-label="${escapeHtml(t('projects.share_project'))}">??</button>
                             ${peerActionBtn}
                         </div>
                     </div>
@@ -832,7 +832,7 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
         // gets the "Invitar" affordance; the badge says what it is.
         const isServerContactCard = (c.kind || '') === 'server';
         const serverBadge = isServerContactCard
-            ? '<span class="badge badge-info dash-role-badge">Servidor</span>'
+            ?  `<span class="badge badge-info dash-role-badge">${escapeHtml(t('common.server'))}</span>`
             : '';
         const primaryAction = isServerContactCard
             ? ''
@@ -941,7 +941,7 @@ export async function addPeerAsContact(btn) {
             return;
         }
         showToast(
-            result.outcome === 'duplicate-merged' ? result.message : `Contacto agregado: ${hostname || 'nuevo contacto'}`,
+            result.outcome === 'duplicate-merged' ? result.message : t('projects.contact_added_named', { name: hostname || t('projects.new_contact') }),
             result.outcome === 'duplicate-merged' ? 'warning' : (result.tone || 'success'),
         );
         await loadDashboard();
@@ -972,10 +972,10 @@ export async function openProjectFolder(id) {
         if (data && data.path) {
             try {
                 await copyToClipboard(data.path);
-                showToast('Ruta copiada al portapapeles: ' + data.path, 'info');
+                showToast(t('projects.path_copied_to_clipboard', { path: data.path }), 'info');
                 return;
             } catch (_) {}
-            const copyBox = prompt('Copia esta ruta manualmente:', data.path);
+            const copyBox = prompt(t('projects.copy_path_manually'), data.path);
             if (copyBox !== null) showToast(t('projects.path_ready'), 'info');
             return;
         }
@@ -1086,7 +1086,7 @@ export async function createProject() {
         // local error: timeout/abort/network/malformed -> reconcile with server
         await reconcileCreatedProject(name, storage, createdId);
     } finally {
-        if (btn) { btn.disabled = false; btn.textContent = 'Crear'; }
+        if (btn) { btn.disabled = false; btn.textContent = t('common.create'); }
     }
 }
 
@@ -1203,7 +1203,7 @@ export function syncLockedUi(projectId, locked, explicitBtn) {
 
     document.querySelectorAll(`[data-lock-badge="${pid}"]`).forEach(slot => {
         slot.innerHTML = locked
-            ? '<span class="badge badge-warning dash-lock-badge" title="Los colaboradores no pueden enviar cambios hasta que sincronices">Bloqueado</span>'
+            ? `<span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t('projects.locked_until_sync'))}">${escapeHtml(t('projects.locked'))}</span>`
             : '';
     });
 
@@ -1416,7 +1416,7 @@ export async function loadMembersSidebar(tabId) {
                 // El claim `access` del JWT sigue intacto para el backend y la
                 // criptografia — esto es solo la etiqueta de la interfaz.
                 const isOwnerRow = m.user_id === project.owner_id;
-                const accessLabel = escapeHtml(isOwnerRow ? 'Propietario' : 'Colaborador');
+                const accessLabel = escapeHtml(isOwnerRow ? t('roles.owner') : t('roles.collaborator'));
                 const avatarInitial = escapeHtml(rawName ? rawName.charAt(0).toUpperCase() : '');
                 const isCurrentUser = m.user_id === currentUser.id;
 
@@ -1447,17 +1447,17 @@ export async function loadMembersSidebar(tabId) {
                     // non-persistent, section-filtered) is enforced
                     // server-side by /api/sync/force-push.
                     actionHtml = `
-                        <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="Enviar los cambios no persistentes de este proyecto a ${displayName} para su revisión">Enviar</button>
+                        <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="${escapeHtml(t('projects.send_non_persistent_for_review', { name: displayName }))}">${escapeHtml(t('common.send'))}</button>
                         <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="${m.user_id}" data-user-name="${displayName}">Revocar</button>`;
                 } else if (!authorityMembers && isCurrentUser) {
-                    actionHtml = `<button class="btn btn-secondary btn-sm" data-action="leave-project" data-user-id="${m.user_id}">Abandonar proyecto</button>`;
+                    actionHtml = `<button class="btn btn-secondary btn-sm" data-action="leave-project" data-user-id="${m.user_id}">${escapeHtml(t('projects.leave_project'))}</button>`;
                 }
 
                 return `
                 <div class="member-row">
                     <div class="member-avatar">${avatarInitial}</div>
                     <div class="member-info">
-                        <div class="member-name">${displayName} ${isOwnerRow ? '<span style="color:var(--accent);font-size:var(--fs-xs);font-weight:600;">Propietario</span>' : ''}</div>
+                        <div class="member-name">${displayName} ${isOwnerRow ? `<span style="color:var(--accent);font-size:var(--fs-xs);font-weight:600;">${escapeHtml(t('roles.owner'))}</span>` : ''}</div>
                         <div class="member-folder">${folderPath} (${accessLabel})</div>
                         ${originChip}
                     </div>
@@ -1487,7 +1487,7 @@ export async function loadMembersSidebar(tabId) {
                 // selects de creacion; la etiqueta de la interfaz ya no la
                 // repite aqui (residual capitalizado fuera del contenedor:
                 // WINDOWS.md).
-                const accessLabel = 'Colaborador';
+                const accessLabel = t('roles.collaborator');
                 const expires = escapeHtml(formatLastChecked(inv.expires_at));
                 const pending = !inv.used && new Date(inv.expires_at) > new Date();
                 let stateChip = '<span class="text-muted">Usada</span>';
@@ -1497,13 +1497,13 @@ export async function loadMembersSidebar(tabId) {
                     stateChip = '<span class="badge-pending">Vencida</span>';
                 }
                 const copyBtn = pending
-                    ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="Copiar enlace de invitación">Copiar enlace</button>`
+                    ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="${escapeHtml(t('projects.copy_invite_link'))}">${escapeHtml(t('projects.copy_link'))}</button>`
                     : '';
                 // 22-20: borrar una invitación pendiente es acción del owner y
                 // solo aplica a las vivas — las usadas responden 409 en el
                 // servidor, así que ni se les ofrece el botón.
                 const deleteBtn = pending
-                    ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="Borrar esta invitación pendiente">Borrar</button>`
+                    ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="${escapeHtml(t('projects.delete_pending_invitation'))}">${escapeHtml(t('common.delete'))}</button>`
                     : '';
                 // Rastro de auditoría de una invitación ya usada (22-20):
                 // quién la consumió y cuándo, para que el owner sepa que ya
@@ -1515,7 +1515,7 @@ export async function loadMembersSidebar(tabId) {
                     const consumer = inv.used_by ? (members || []).find(m => m.user_id === inv.used_by) : null;
                     const who = consumer
                         ? escapeHtml(consumer.display_name || consumer.username)
-                        : (inv.used_by ? `usuario ${escapeHtml(String(inv.used_by))}` : '');
+                        : (inv.used_by ? `${escapeHtml(t('projects.user_generic'))} ${escapeHtml(String(inv.used_by))}` : '');
                     const when = inv.used_at ? escapeHtml(formatLastChecked(inv.used_at)) : '';
                     const parts = [];
                     if (who) parts.push(`usada por ${who}`);
@@ -1554,7 +1554,7 @@ export async function loadMembersSidebar(tabId) {
 
         const pendingSummaries = membershipPendingSummary(pendingMemberships, null);
         if (authorityMembers && pendingSummaries.length > 0) {
-            html += '<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">Pendientes de inclusión</h4>';
+            html += `<div class="member-section-divider"></div><h4 style="margin:var(--space-3) 0 var(--space-2);">${escapeHtml(t('projects.pending_inclusion'))}</h4>`;
             for (const s of pendingSummaries) {
                 const firstChangeId = (s.changeIds && s.changeIds[0]) || 0;
                 const numericChangeId = Number(firstChangeId);
@@ -1568,8 +1568,8 @@ export async function loadMembersSidebar(tabId) {
                         <div class="member-folder">${label}</div>
                     </div>
                     <div class="invite-actions">
-                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="Incluir este miembro">Incluir</button>
-                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="No incluir; rechaza este cambio con motivo">No incluir</button>
+                        <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="${escapeHtml(t('projects.include_member'))}">${escapeHtml(t('projects.include'))}</button>
+                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="${escapeHtml(t('projects.exclude_member_reason'))}">${escapeHtml(t('projects.exclude'))}</button>
                     </div>
                 </div>
                 `;
@@ -1587,7 +1587,7 @@ export async function loadMembersSidebar(tabId) {
                     <div class="member-avatar">${avatarInitial}</div>
                     <div class="member-info">
                         <div class="member-name">${displayName}</div>
-                        <div class="member-folder">${origin ? `Colabora en: ${origin}` : 'Usuario de tus proyectos'}</div>
+                        <div class="member-folder">${origin ? `Colabora en: ${origin}` : t('projects.user_from_your_projects')}</div>
                     </div>
                     <button class="btn btn-primary btn-sm" data-action="invite-known" data-user-id="${m.user_id}" data-user-name="${displayName}">Invitar a este proyecto</button>
                 </div>
@@ -1804,7 +1804,7 @@ export async function loadProjectExclusions() {
             const reason = ex.reason ? `<span class="pd-exclusion-reason">${escapeHtml(ex.reason)}</span> · ` : '';
             const when = escapeHtml(formatLastChecked(ex.created_at));
             const undo = authorityExclusions && matrixActionAllowed(capsExclusions, 'exclude')
-                ? `<button class="btn btn-secondary btn-sm" data-action="projects-revert-exclusion" data-exclusion-id="${ex.id}">Re-incluir</button>`
+                ? `<button class="btn btn-secondary btn-sm" data-action="projects-revert-exclusion" data-exclusion-id="${ex.id}">${escapeHtml(t('projects.reinclude'))}</button>`
                 : '';
             return `
                 <div class="pd-exclusion-row">
@@ -2028,7 +2028,7 @@ export function openInviteKnownMember(userId, userName, did, peer, serverUrl, ta
     document.getElementById('invite-folder').value = '/';
     // 22.8-GAPS G7: no hay selector de acceso en la UI; el cliente envía 'rw'
     // por defecto (el campo sigue viajando bajo el capó en DB + JWT).
-    document.getElementById('invite-project-title').textContent = 'Invitar a ' + userName;
+    document.getElementById('invite-project-title').textContent = t('projects.invite_to_name', { name: userName });
     const modal = document.getElementById('invite-project-modal');
     const trigger = document.activeElement;
     const content = modal.querySelector('.modal-content');
@@ -2310,7 +2310,7 @@ export async function inviteToProject() {
                 showToast(fb.text, fb.kind);
             }
         } catch (e) { showToast(t('error.connection_detail', { message: e.message }), 'error'); }
-        if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
+        if (btn) { btn.disabled = false; btn.textContent = t('share.create_token'); }
         return;
     }
 
@@ -2328,7 +2328,7 @@ export async function inviteToProject() {
             showToast(t('projects.invite_create_error', { message: body.error || response.status }), 'error');
         }
     } catch (e) { showToast(t('error.connection_detail', { message: e.message }), 'error'); }
-    if (btn) { btn.disabled = false; btn.textContent = 'Crear token'; }
+    if (btn) { btn.disabled = false; btn.textContent = t('share.create_token'); }
 }
 
 export function copyInviteLink() {
@@ -2420,7 +2420,7 @@ export function showPingToast(incoming, lastPing) {
             <div class="toast-message">${message}</div>
         </div>
         <button class="btn btn-primary btn-sm" data-action="projects-refresh">Actualizar</button>
-        <button class="toast-close" aria-label="Cerrar" data-action="act_135">×</button>
+        <button class="toast-close" aria-label="${escapeHtml(t('common.close'))}" data-action="act_135">?</button>
     `;
     const container = document.getElementById('toast-container');
     if (container) container.appendChild(toast);
@@ -2429,7 +2429,7 @@ export function showPingToast(incoming, lastPing) {
 export async function refreshProject() {
     if (!currentProject || !activeTabId) return;
     try {
-        showToast('Sincronizando con el propietario…', 'info');
+        showToast(t('projects.syncing_with_owner'), 'info');
         // Pull remote changes if this is a remote project
         const tabId = activeTabId;
         if (tabId.startsWith('project-')) {
@@ -2491,12 +2491,12 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
                 const kindClass = r.kind === 'project_file' ? ' persistent-kind--project' : '';
                 // 22-14: every persistent resource is auto-synced, so the
                 // badge is unconditional (no per-row flag to consult).
-                const autoLabel = ' · <span class="persistent-autosync-on">Auto-sincronización activada</span>';
+                const autoLabel = ` ? <span class="persistent-autosync-on">${escapeHtml(t('projects.auto_sync_enabled'))}</span>`;
                 const attrPath = escapeHtml(r.resource_path);
                 // 261215-u5o (INV-11/13): unmark is owner-only backend-side, so
                 // Quitar renders only for the authority (list stays readable).
                 const quitarBtn = authorityPersistent
-                    ? `<button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">Quitar</button>`
+                    ? `<button class="btn btn-danger btn-sm" data-action="projects-unmark-persistent" data-attr-path="${attrPath}">${escapeHtml(t('common.remove'))}</button>`
                     : '';
                 return `
                 <div class="member-row" style="border-bottom:1px solid var(--border); padding:var(--space-4) 0;">

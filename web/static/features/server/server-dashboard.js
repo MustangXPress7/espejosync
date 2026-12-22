@@ -255,9 +255,9 @@ export async function loadServerDataFolder(deps) {
             capacityEl.classList.toggle('u-js-hidden', !warningHtml);
         }
         const msgs = [];
-        if (d.writable === false) msgs.push('La ruta no es escribible');
+        if (d.writable === false) msgs.push(t('server.path_not_writable'));
         const threshold = 1 * 1024 * 1024 * 1024;
-        if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push('Espacio libre bajo (menos de 1 GB)');
+        if (d.free_bytes > 0 && d.free_bytes < threshold) msgs.push(t('server.low_free_space'));
         if (d.is_unc) msgs.push(t('server.unc_warning'));
         // Only a real backend warning marks the field invalid; the ARIA state is
         // cleared again when the folder reports no problems.
@@ -473,13 +473,13 @@ export async function loadServerDashboard(deps) {
                         <details style="margin-top:6px;">
                             <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Información del proyecto</summary>
                             <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
-                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">ID proyecto:</span> ${deps.escapeHtml(String(p.project_id))}</div>` : ''}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Miembros:</span> ${deps.escapeHtml(String(memberCount))}</div>
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Última señal:</span> ${deps.escapeHtml(lastSeenText)}</div>
-                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor/URL:</span> <code title="${deps.escapeHtml(String(p.server_url))}">${deps.escapeHtml(deps.shortContactURL(String(p.server_url)))}</code></div>` : ''}
+                                    ${p.project_id != null ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('server.project_id_label'))}:</span> ${deps.escapeHtml(String(p.project_id))}</div>` : ''}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('server.members_label'))}:</span> ${deps.escapeHtml(String(memberCount))}</div>
+                                <div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('server.last_signal_label'))}:</span> ${deps.escapeHtml(lastSeenText)}</div>
+                                ${p.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('server.server_url_label'))}:</span> <code title="${deps.escapeHtml(String(p.server_url))}">${deps.escapeHtml(deps.shortContactURL(String(p.server_url)))}</code></div>` : ''}
                                 ${p.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(String(p.tailcat_addr))}">${deps.escapeHtml(deps.shortContactURL(String(p.tailcat_addr)))}</code></div>` : ''}
-                                <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${pReachable ? 'Alcanzable' : 'Sin señal reciente'}</div>
-                                ${p.has_files === false ? `<div class="text-warning text-xs">Sin copia de archivos en el custodio. El propietario debe estar disponible para entregarlos.</div>` : ''}
+                                <div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('common.status'))}:</span> ${pReachable ? deps.escapeHtml(t('server.reachable')) : deps.escapeHtml(t('server.no_recent_signal'))}</div>
+                                ${p.has_files === false ? `<div class="text-warning text-xs">${deps.escapeHtml(t('server.no_custodian_copy_owner_must_deliver'))}</div>` : ''}
                             </div>
                         </details>`;
                     return `<div class="dash-card project-card" data-role="remote" data-project-id="${p.id}" data-remote-id="${p.id}">
@@ -497,9 +497,9 @@ export async function loadServerDashboard(deps) {
                                 </div>
                             </div>
                             <div class="dash-card-actions">
-                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? '' : 'disabled'} title="Forzar sincronización" aria-label="Forzar sincronización">↻</button>
+                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? '' : 'disabled'} title="${t('server.force_sync')}" aria-label="${t('server.force_sync')}">↻</button>
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ''}" title="Dejar de alojar" aria-label="Dejar de alojar">🗑</button>
+                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ''}" title="${t('server.stop_hosting')}" aria-label="${t('server.stop_hosting')}">🗑</button>
                             </div>
                         </div>
                         ${detailsHtml}
@@ -584,7 +584,7 @@ export async function loadServerDashboard(deps) {
                 // so Invitar/Compartir is disabled for them (symptom 7).
                 const isServerPeer = true;
                 const deleteBtn = contactId
-                    ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="Eliminar colaborador" aria-label="Eliminar colaborador">🗑</button>`
+                    ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="${deps.escapeHtml(t('server.remove_collaborator'))}" aria-label="${deps.escapeHtml(t('server.remove_collaborator'))}">🗑</button>`
                     : '';
                 // 261215-u5o (INV-13): the logs drawer queries activity by local
                 // user_id only, so the button exists only with a remote_user_id.
@@ -599,13 +599,13 @@ export async function loadServerDashboard(deps) {
                         <summary style="cursor:pointer;font-weight:600;font-size:var(--fs-xs);color:var(--text);">Información del contacto</summary>
                         <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
                             <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(displayName)}</div>
-                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(collabContact.did)}">${deps.escapeHtml(deps.shortContactDID(collabContact.did))}</code></div>` : ''}
-                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(collabContact.server_url)}">${deps.escapeHtml(deps.shortContactURL(collabContact.server_url))}</code></div>` : ''}
+                            ${collabContact && collabContact.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('server.identity_label'))}:</span> <code title="${deps.escapeHtml(collabContact.did)}">${deps.escapeHtml(deps.shortContactDID(collabContact.did))}</code></div>` : ''}
+                            ${collabContact && collabContact.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('common.server'))}:</span> <code title="${deps.escapeHtml(collabContact.server_url)}">${deps.escapeHtml(deps.shortContactURL(collabContact.server_url))}</code></div>` : ''}
                             ${collabContact && collabContact.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(collabContact.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(collabContact.tailcat_addr))}</code></div>` : ''}
                             <div><span class="label" style="color:var(--text);font-weight:600;">Proyectos alojados:</span> ${col.hostedCount}</div>
                             <div><span class="label" style="color:var(--text);font-weight:600;">Presencia:</span> ${deps.escapeHtml(presenceLabel)}</div>
                             <div><span class="label" style="color:var(--text);font-weight:600;">Última sincronización:</span> ${deps.escapeHtml(lastSync)}</div>
-                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${collabContact.verified_at ? 'Verificado' : 'Sin verificar'}</div>` : ''}
+                            ${collabContact ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('common.status'))}:</span> ${collabContact.verified_at ? deps.escapeHtml(t('server.verified')) : deps.escapeHtml(t('server.unverified'))}</div>` : ''}
                         </div>
                         ${deps.renderSharedProjects(serverSharedByContact.get(contactId) || {}, collabContact || { kind: 'server' })}
                     </details>`;
@@ -615,7 +615,7 @@ export async function loadServerDashboard(deps) {
                             <div class="dash-card-head-main">
                                 <div class="dash-card-identity">
                                     <span class="collab-name dash-card-name" style="font-weight:600;" title="${deps.escapeHtml(displayName)}">${deps.escapeHtml(displayName)}</span>
-                                    <span class="badge badge-secondary dash-role-badge" title="Autoridad de los proyectos alojados">Propietario</span>
+                                    <span class="badge badge-secondary dash-role-badge" title="${t('server.hosted_projects_authority')}">Propietario</span>
                                 </div>
                                 <div class="dash-card-status">
                                     <span class="collab-count">${col.hostedCount} proyectos</span>
@@ -642,10 +642,10 @@ export async function loadServerDashboard(deps) {
                         <div style="margin-top:4px;font-size:var(--fs-xs);color:var(--text-secondary);display:grid;gap:2px;">
                             <div><span class="label" style="color:var(--text);font-weight:600;">Nombre:</span> ${deps.escapeHtml(name)}</div>
                             <div><span class="label" style="color:var(--text);font-weight:600;">Tipo:</span> ${deps.contactTypeLabel(c)}</div>
-                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">Identidad:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ''}
-                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">Servidor:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ''}
+                            ${c.did ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('server.identity_label'))}:</span> <code title="${deps.escapeHtml(c.did)}">${deps.escapeHtml(deps.shortContactDID(c.did))}</code></div>` : ''}
+                            ${c.server_url ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('common.server'))}:</span> <code title="${deps.escapeHtml(c.server_url)}">${deps.escapeHtml(deps.shortContactURL(c.server_url))}</code></div>` : ''}
                             ${c.tailcat_addr ? `<div><span class="label" style="color:var(--text);font-weight:600;">Tailcat:</span> <code title="${deps.escapeHtml(c.tailcat_addr)}">${deps.escapeHtml(deps.shortContactURL(c.tailcat_addr))}</code></div>` : ''}
-                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">Última actividad:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString(getLocale()))}</div>` : ''}
+                            ${c.last_seen ? `<div><span class="label" style="color:var(--text);font-weight:600;">${deps.escapeHtml(t('server.last_activity_label'))}:</span> ${deps.escapeHtml(new Date(c.last_seen).toLocaleString(getLocale()))}</div>` : ''}
                             <div><span class="label" style="color:var(--text);font-weight:600;">Estado:</span> ${deps.contactDetailStateLabel(c)}</div>
                         </div>
                     </details>`;
@@ -664,7 +664,7 @@ export async function loadServerDashboard(deps) {
                             </div>
                             <div class="dash-card-actions">
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="Eliminar este usuario del servidor" aria-label="Eliminar usuario">🗑</button>
+                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="${t('server.delete_user_from_server')}" aria-label="${t('server.delete_user')}">🗑</button>
                             </div>
                         </div>
                         ${details}

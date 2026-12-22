@@ -82,10 +82,9 @@ export function filesLoadDir() {
                         : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t('files.open'))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
                     <td>${typeLabel}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
-                         media type — the kind reads as a suffix ("Vídeo ·
-                         Persistente") instead of eating it; unmarked files
-                         keep the extension label (never blank — getFileType
-                         falls back to "Archivo"). -->
+                         media type; the kind reads as a suffix (e.g. "Video - Persistent")
+                         instead of eating it; unmarked files keep the extension label
+                         (never blank - getFileType falls back to files.type_file). -->
                     <td>${f.is_dir ? '-' : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
                     <td>
