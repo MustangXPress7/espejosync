@@ -83,21 +83,6 @@ type ExtensionRuleDecision struct {
 	PersistentKind string
 }
 
-// loadExtensionRules collapses the project's stored rules into an ext â†’ rule
-// map for the push hot path. A read error propagates so the caller can fail
-// closed, exactly as the exclusion-hash lookup does.
-func loadExtensionRules(database *db.Database, projectID int64) (map[string]string, error) {
-	rules, err := database.GetProjectExtensionRules(projectID)
-	if err != nil {
-		return nil, err
-	}
-	byExt := make(map[string]string, len(rules))
-	for _, r := range rules {
-		byExt[r.Ext] = r.Rule
-	}
-	return byExt, nil
-}
-
 // extensionRuleDecision resolves the rule for an op's extension. The stored
 // per-project rule is the override; when no rule exists the current behaviour
 // is kept (seed fallback). CategorizeExtension is reused so the persistent
@@ -212,45 +197,13 @@ func loadExtensionRulesSettings(database *db.Database) (map[string]string, error
 }
 
 // loadExtensionRulesForScope resolves the per-extension policy for a push.
-// "project" keeps the active project's rules; "application" unions the same
-// project_extension_rules rows across the node, overlays the application-wide
-// rules configured in settings, then overlays the active project's own rules
-// so a project override still wins (D-07).
-func loadExtensionRulesForScope(database *db.Database, projectID int64) (map[string]string, error) {
-	projects, err := nodeProjects(database)
-	if err != nil {
-		return nil, err
-	}
-	byExt := make(map[string]string)
-	global, err := loadExtensionRulesSettings(database)
-	if err != nil {
-		return nil, err
-	}
-	for ext, rule := range global {
-		byExt[ext] = rule
-	}
-	for _, project := range projects {
-		if project.ID == projectID {
-			continue
-		}
-		rules, err := database.GetProjectExtensionRules(project.ID)
-		if err != nil {
-			return nil, err
-		}
-		for _, rule := range rules {
-			if _, exists := byExt[rule.Ext]; !exists {
-				byExt[rule.Ext] = rule.Rule
-			}
-		}
-	}
-	own, err := loadExtensionRules(database, projectID)
-	if err != nil {
-		return nil, err
-	}
-	for ext, rule := range own {
-		byExt[ext] = rule
-	}
-	return byExt, nil
+// Las reglas de extensiÃ³n son globales (nivel nodo, settings
+// extension_rules) y aplican a todos los proyectos por igual. No hay merge
+// con reglas por proyecto: project_extension_rules se retira en esta fase
+// (INV-16: aislamiento por proyecto, las reglas de extensiÃ³n dejan de ser
+// per-proyecto).
+func loadExtensionRulesForScope(database *db.Database, _ int64) (map[string]string, error) {
+	return loadExtensionRulesSettings(database)
 }
 
 func (h *ExclusionsHandler) handleList(w http.ResponseWriter, r *http.Request) {
