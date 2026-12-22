@@ -1,19 +1,23 @@
 /**
- * extension-rules-settings — menú nuevo en la configuración del Nodo para
- * decidir, por extensión, qué cae en persistente / include / exclude a nivel de
- * aplicación (23.19-10, tarea 1). esbuild lo inlinea en dist/app.js.
+ * extension-rules-settings — menú de reglas por extensión para toda la
+ * aplicación, integrado en la sección General del Nodo (23.19-10, tarea 1).
+ * esbuild lo inlinea en dist/app.js.
  *
- * El valor confirmado sólo cambia tras un 2xx (INV-12). Un fallo revierte la
- * lista al último estado durable y muestra el error en español.
+ * Las cuatro reglas canónicas son aceptadas: persistent (marca como recurso
+ * protegido), project (clasifica como archivo de proyecto), include y exclude
+ * (exclusiones globales). El valor confirmado solo cambia tras un 2xx (INV-12).
+ * Un fallo revierte la lista al último estado durable y muestra el error en
+ * español.
  */
 
 import { escapeHtml } from '../../lib/escape.js';
 import { t } from '../../lib/i18n.js';
 
 export const EXTENSION_RULES_ENDPOINT = '/api/settings/extension-rules';
-// 23.19-10 (owner): only two meaningful destinations for an extension — it is
-// either a persistent resource or a normal project file. "include"/"exclude"
-// belong to per-file exclusions, not to this menu.
+// Las cuatro reglas canónicas son aceptadas por la parte global:
+// persistent (recurso protegido), project (archivo de proyecto), include y
+// exclude (exclusiones globales). Todas se aplican uniformemente a todos los
+// proyectos del nodo (INV-16: aislamiento por proyecto, reglas globales).
 export const APP_RULES = ['persistent', 'project', 'include', 'exclude'];
 export const APP_RULE_LABELS = {
     persistent: t('server.rule_persistent'),

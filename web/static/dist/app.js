@@ -9736,8 +9736,18 @@ function loadTabData(tabId) {
   }
 }
 function loadProjectExtensionRules(tabId) {
-  const container = document.getElementById("rules-extension-content");
-  if (!container) return;
+  let container = document.getElementById("rules-extension-content");
+  if (!container) {
+    const tabContent = document.getElementById(`tab-content-${tabId}`);
+    container = document.createElement("div");
+    container.id = "rules-extension-content";
+    container.className = "pd-sidebar-section ext-rules mt-4";
+    if (tabContent) {
+      tabContent.appendChild(container);
+    } else {
+      document.body.appendChild(container);
+    }
+  }
   const projectId = parseInt(String(tabId).replace("project-", ""), 10);
   if (!Number.isFinite(projectId)) return;
   initProjectDetailRules(projectId, container);

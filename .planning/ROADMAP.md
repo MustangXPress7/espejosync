@@ -1063,7 +1063,7 @@ Plans:
 
 **Depends on:** Phase 24.20
 
-**Plans:** 1/1 plans executed (24.21-01 a 24.21-10)
+**Plans:** 1/1 plans complete
 
 - [x] 24.21-PLAN.md
 
@@ -1075,7 +1075,7 @@ Plans:
 
 **Wave 2** *(blocked on Wave 1)*
 
-- [ ] 24.21-02-PLAN.md Ã¢â‚¬â€ Backend: `loadExtensionRulesForScope` lee solo reglas globales (quita merge con `project_extension_rules` y `nodeProjects`)
+- [x] 24.21-02-PLAN.md Ã¢â‚¬â€ Backend: `loadExtensionRulesForScope` lee solo reglas globales (quita merge con `project_extension_rules` y `nodeProjects`)
 - [ ] 24.21-03-PLAN.md Ã¢â‚¬â€ Backend: retirar endpoint `view=rules` de `/api/projects/exclusions`
 - [ ] 24.21-04-PLAN.md Ã¢â‚¬â€ DB: DROP TABLE `project_extension_rules` en migración nueva; borrar CRUD `GetProjectExtensionRules`/`SetProjectExtensionRule`/`DeleteProjectExtensionRule`/`ReplaceProjectExtensionRules`
 

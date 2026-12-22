@@ -400,10 +400,14 @@ describe('loadProjectExtensionRules (direct import, 24.14-03)', () => {
         expect(detail.initProjectDetailRules).not.toHaveBeenCalled();
     });
 
-    it('is a no-op without the shared container in the DOM', () => {
+    it('creates the shared container and invokes the owning module when absent (24.21-rectificacion)', () => {
         document.getElementById('rules-extension-content')!.remove();
         expect(() => tabs.loadProjectExtensionRules('project-12')).not.toThrow();
-        expect(detail.initProjectDetailRules).not.toHaveBeenCalled();
+        expect(detail.initProjectDetailRules).toHaveBeenCalledTimes(1);
+        const calls = (detail.initProjectDetailRules as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+        expect(calls[0][0]).toBe(12);
+        expect(calls[0][1]).toBe(document.getElementById('rules-extension-content'));
+        expect(document.getElementById('rules-extension-content')).not.toBeNull();
     });
 });
 

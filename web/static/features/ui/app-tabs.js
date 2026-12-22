@@ -142,13 +142,25 @@ export function loadTabData(tabId) {
     }
 }
 
-// 23.19-06 (D-07): the rule chips live in the merged «Reglas» window. The
-// container is shared by every tab and is reinitialised for the active
-// project each time the window opens. 24.14-03: direct import from the
-// owning module (same app bundle) instead of the former window bridge read.
+// 23.19-06 (D-07): las restricciones de colaborador viven en el contenedor
+// «Reglas» de la pestaña del proyecto. Se reini­cializa para cada proyecto al
+// abrir la pestaña. 24.14-03: llamada directa al módulo propietario.
+// 24.21-rectificacion: se restaura el contenedor de reglas de colaborador
+// que se elimino junto con el panel de reglas por extension (INV-18: se
+// retira project_extension_rules, no las restricciones de colaborador).
 export function loadProjectExtensionRules(tabId) {
-    const container = document.getElementById('rules-extension-content');
-    if (!container) return;
+    let container = document.getElementById('rules-extension-content');
+    if (!container) {
+        const tabContent = document.getElementById(`tab-content-${tabId}`);
+        container = document.createElement('div');
+        container.id = 'rules-extension-content';
+        container.className = 'pd-sidebar-section ext-rules mt-4';
+        if (tabContent) {
+            tabContent.appendChild(container);
+        } else {
+            document.body.appendChild(container);
+        }
+    }
     const projectId = parseInt(String(tabId).replace('project-', ''), 10);
     if (!Number.isFinite(projectId)) return;
     initProjectDetailRules(projectId, container);
