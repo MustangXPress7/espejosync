@@ -1006,19 +1006,41 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	// WR-09-03 (D-02): this is the second Conexiones entry for a card invite.
-	// It feeds the SAME parked queue as /api/projects/members instead of
-	// POSTing to the peer's share-incoming. The custodian admission guard
-	// above stays scoped to hosting; a card invite is outside it (CR-01).
+	// WR-09-03 (D-02): card invite feeds the SAME parked queue as
+	// /api/projects/members. The custodian admission guard above stays scoped
+	// to hosting; a card invite is outside it (CR-01).
+	// When the custodian is this local node (non-hosted project) we also do a
+	// best-effort direct push to the peer's share-incoming so a LAN-connected
+	// collaborator gets the request immediately (the parking queue remains the
+	// source of truth for later pull/wake-up).
 	if req.CardInvite {
 		members := &ProjectMembersHandler{Database: h.database, Port: h.port, Network: h}
 		if strings.TrimSpace(req.JoinerDID) != "" && parkCardInviteInCustodian(members, project,
 			req.JoinerDID, token, req.FolderPath, req.Access, expiresAt, shareData,
 			req.PeerIP, req.PeerPort, req.PeerServerURL, req.PeerTailcatAddr, tcAddr, tcPort) {
 			slog.Info("network/share: card invite parked in custodian", "project", project.Name, "recipient", req.JoinerDID)
-			invitePayload["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
 			invitePayload["parked"] = true
 			invitePayload["delivered"] = true
+			// Local-custodian (LAN direct) case: notify the connected peer now.
+			// Only when there is no remote custodian sync credential (i.e. the
+			// invite was parked locally, not pushed to a remote custodio server).
+			if !members.projectHostedElsewhere(project.ID, serverURL) {
+				_, _, verifiedURL, _, credOK := custodianSyncCredentials(h.database, req.PeerServerURL, req.PeerTailcatAddr, project.ID)
+				if !credOK || strings.TrimSpace(verifiedURL) == "" {
+					targets := peerPostTargets(h.port, req.PeerIP, req.PeerPort, req.PeerServerURL, req.PeerTailcatAddr, 0)
+					if resp, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err == nil && resp != nil {
+						_, _ = io.Copy(io.Discard, resp.Body)
+						resp.Body.Close()
+						peerLabel := firstNonEmpty(req.PeerIP, req.PeerServerURL, req.PeerTailcatAddr)
+						invitePayload["message"] = fmt.Sprintf("Invitación enviada a %s", peerLabel)
+						invitePayload["directDelivered"] = true
+						writeNetworkJSON(w, http.StatusOK, invitePayload)
+						return
+					}
+					slog.Warn("network/share: parked locally but peer push failed; collaborator will see it on pull", "project", project.Name, "recipient", req.JoinerDID)
+				}
+			}
+			invitePayload["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
 			writeNetworkJSON(w, http.StatusOK, invitePayload)
 			return
 		}

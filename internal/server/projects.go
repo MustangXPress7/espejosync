@@ -745,10 +745,32 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	if parkCardInviteInCustodian(h, project, joinerDID, token, folderPath, access, expiresAt,
 		shareData, peerIP, peerPort, peerServerURL, peerTailcatAddr, tcAddr, tcPort) {
 		slog.Info("projects/members: card invite parked in custodian", "project", project.Name, "recipient", joinerDID)
-		base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
-		base["delivered"] = true
 		base["parked"] = true
+		base["delivered"] = true
 		base["directDelivered"] = false
+		// Local-custodian (LAN direct) case: notify connected peer now.
+		if !h.projectHostedElsewhere(project.ID, serverURL) {
+			_, _, verifiedURL, _, credOK := custodianSyncCredentials(h.Database, peerServerURL, peerTailcatAddr, project.ID)
+			if !credOK || strings.TrimSpace(verifiedURL) == "" {
+				shareBody, _ := json.Marshal(shareData)
+				targets := peerPostTargets(h.Port, peerIP, peerPort, peerServerURL, peerTailcatAddr, 0)
+				if resp, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err == nil && resp != nil {
+					_, _ = io.Copy(io.Discard, resp.Body)
+					resp.Body.Close()
+					base["message"] = fmt.Sprintf("Invitación enviada a %s", peerLabel)
+					base["directDelivered"] = true
+					base["token"] = token
+					base["server_url"] = serverURL
+					base["tc_addr"] = tcAddr
+					base["tc_port"] = tcPort
+					w.WriteHeader(http.StatusCreated)
+					json.NewEncoder(w).Encode(base)
+					return
+				}
+				slog.Warn("projects/members: parked locally but peer push failed; collaborator will see it on pull", "project_id", project.ID, "recipient", joinerDID)
+			}
+		}
+		base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
 		base["token"] = token
 		base["server_url"] = serverURL
 		base["tc_addr"] = tcAddr

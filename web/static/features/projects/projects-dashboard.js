@@ -2215,7 +2215,10 @@ export async function inviteContact(contactId) {
         // contact row to "Solicitud enviada".
         const delivered = response.ok && data && data.delivered === true;
         const parked = response.ok && data && data.parked === true;
-        if (parked) {
+        const directDelivered = response.ok && data && data.directDelivered === true;
+        if (directDelivered) {
+            showToast(t('projects.invite_delivered'), 'success');
+        } else if (parked) {
             if (data.token) renderInviteLinkModal(data);
             showToast(t('projects.invite_prepared'), 'success');
         } else {

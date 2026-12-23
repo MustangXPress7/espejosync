@@ -17519,7 +17519,10 @@ async function inviteContact(contactId) {
     const fb = cardInviteFeedback({ sentPeer, ok: response.ok, data, status: response.status });
     const delivered = response.ok && data && data.delivered === true;
     const parked = response.ok && data && data.parked === true;
-    if (parked) {
+    const directDelivered = response.ok && data && data.directDelivered === true;
+    if (directDelivered) {
+      showToast(t("projects.invite_delivered"), "success");
+    } else if (parked) {
       if (data.token) renderInviteLinkModal2(data);
       showToast(t("projects.invite_prepared"), "success");
     } else {
