@@ -16,7 +16,6 @@ Correcciones de uso diario y descarga Linux ARM64.
 
 - **Linux ARM64:** ya disponible como AppImage.
 - **Docker:** imagen multi-arch (`amd64`/`arm64`) con la versión correcta embebida.
-- Windows ARM y Android siguen fuera de esta release.
 
 ## beta 0.2.1 - 2026-12-11
 
