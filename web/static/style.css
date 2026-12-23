@@ -5079,6 +5079,14 @@ body[data-server-mode="pending"] .dash-columns {
     font-weight: 600;
 }
 .lang-toggle-sep { opacity: 0.6; }
+.lang-toggle.lang-toggle-inline {
+    position: static;
+    top: auto;
+    right: auto;
+    margin: 0 0 12px auto;
+    box-shadow: none;
+    width: fit-content;
+}
 
 /* 24.19-06: vista previa de archivos en pestaña de proyecto */
 .file-open-trigger { background: none; border: none; padding: 0; margin: 0; color: var(--text-primary); cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
