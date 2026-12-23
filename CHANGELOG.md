@@ -2,27 +2,21 @@
 
 ## beta 0.2.5 - 2026-12-23
 
-**Resumen:** Release de correcciones (invitación LAN, i18n/UI) y empaquetado Linux ARM64.
+Correcciones de uso diario y descarga Linux ARM64.
 
-### Cambios destacados
+### Cambios
 
-- **Invitación directa LAN (custodio local):** cuando la invitación de proyecto se aparca en la cola local del custodio (proyecto no alojado en servidor remoto), se envía además un push firmado a `/api/network/share-incoming` del peer para entrega inmediata. Evita el caso en que ambos nodos estaban conectados pero el colaborador no recibía la solicitud y la UI mostraba el token manual.
-- **UI de invitación:** el flujo “Invitar a un proyecto” (tarjeta de contacto) trata `directDelivered` como entrega real (toast, sin modal de token manual).
-- **i18n:** añadidas claves faltantes en ES/EN (`sync.accept_shared_msg`, `sync.other_instance`, `common.apply/accept/reject/keep_both/overwrite/restore/forced`).
-- **UI gate:** selector de idioma movido a la pantalla de configuración inicial (contraseña maestra + usuario), fuera del splash/login; colocado en esquina superior derecha y con estilo acorde al tema.
-- **UI proyectos/contactos:** restaurados iconos corruptos (mojibake) en tarjetas de proyecto/contacto.
-- **Reglas de extensión (24.21):** cohesión de ventana/modal de reglas, guardado real de reglas globales, preselección al reabrir y limpieza de opciones redundantes.
+- **Invitaciones en LAN:** al invitar a un contacto conectado en la red local, la solicitud llega de inmediato al otro equipo (antes podía quedarse pendiente y mostrar el enlace manual).
+- **Idioma:** se corrigen textos que aparecían sin traducir o con claves internas visibles.
+- **Selector de idioma:** ahora aparece solo en la configuración inicial (al crear la contraseña maestra y el usuario), en la esquina superior derecha.
+- **Interfaz:** corregidos iconos dañados en tarjetas de proyectos/contactos.
+- **Reglas de extensiones:** la ventana de reglas guarda y vuelve a mostrar correctamente las reglas globales.
 
-### Empaquetado / release
+### Descargas y plataforma
 
-- **Linux ARM64:** se publica AppImage `linux-arm64` además del binario raw (appimagetool aarch64 pinneado en CI).
-- **Docker:** imagen multi-arch `linux/amd64,linux/arm64`; Dockerfile recibe `BUILD_VERSION` (corrige versión embebida desfasada).
-- **Notas:** Windows ARM y Android siguen fuera de esta release.
-
-### Verificación
-
-- `go test ./internal/server/ -run TestCardInvite -count=1` verde.
-- `go build` y `npm run build` verdes.
+- **Linux ARM64:** ya disponible como AppImage.
+- **Docker:** imagen multi-arch (`amd64`/`arm64`) con la versión correcta embebida.
+- Windows ARM y Android siguen fuera de esta release.
 
 ## beta 0.2.1 - 2026-12-11
 
