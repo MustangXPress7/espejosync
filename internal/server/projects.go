@@ -752,22 +752,39 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 		if !h.projectHostedElsewhere(project.ID, serverURL) {
 			_, _, verifiedURL, _, credOK := custodianSyncCredentials(h.Database, peerServerURL, peerTailcatAddr, project.ID)
 			if !credOK || strings.TrimSpace(verifiedURL) == "" {
-				shareBody, _ := json.Marshal(shareData)
-				targets := peerPostTargets(h.Port, peerIP, peerPort, peerServerURL, peerTailcatAddr, 0)
-				if resp, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err == nil && resp != nil {
-					_, _ = io.Copy(io.Discard, resp.Body)
-					resp.Body.Close()
-					base["message"] = fmt.Sprintf("Invitación enviada a %s", peerLabel)
-					base["directDelivered"] = true
-					base["token"] = token
-					base["server_url"] = serverURL
-					base["tc_addr"] = tcAddr
-					base["tc_port"] = tcPort
-					w.WriteHeader(http.StatusCreated)
-					json.NewEncoder(w).Encode(base)
-					return
+				shareBody, signErr := signShareIncoming(h.Database, crypto.SignedPayload{
+					ToDID:         strings.TrimSpace(joinerDID),
+					Token:         token,
+					ServerURL:     serverURL,
+					FromServerURL: serverURL,
+					ProjectID:     project.ID,
+					ProjectName:   project.Name,
+					FolderPath:    folderPath,
+					Access:        access,
+					ExpiresAt:     expiresAt.Format(time.RFC3339),
+					TcAddr:        tcAddr,
+					TcPort:        tcPort,
+					FromName:      shareFromName(h.Database),
+				})
+				if signErr != nil {
+					slog.Warn("projects/members: could not sign direct share-incoming", "error", signErr)
+				} else {
+					targets := peerPostTargets(h.Port, peerIP, peerPort, peerServerURL, peerTailcatAddr, 0)
+					if resp, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err == nil && resp != nil {
+						_, _ = io.Copy(io.Discard, resp.Body)
+						resp.Body.Close()
+						base["message"] = fmt.Sprintf("Invitación enviada a %s", peerLabel)
+						base["directDelivered"] = true
+						base["token"] = token
+						base["server_url"] = serverURL
+						base["tc_addr"] = tcAddr
+						base["tc_port"] = tcPort
+						w.WriteHeader(http.StatusCreated)
+						json.NewEncoder(w).Encode(base)
+						return
+					}
+					slog.Warn("projects/members: parked locally but peer push failed; collaborator will see it on pull", "project_id", project.ID, "recipient", joinerDID)
 				}
-				slog.Warn("projects/members: parked locally but peer push failed; collaborator will see it on pull", "project_id", project.ID, "recipient", joinerDID)
 			}
 		}
 		base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
