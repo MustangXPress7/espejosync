@@ -166,12 +166,136 @@ describe('tokens gate (25-UI-SPEC contrato de base de interfaz, fase 25.0)', () 
   });
 
   it('la regla .mobile-user-trigger consume var(--touch-min) (trazador end-to-end)', () => {
-    const m = css.match(/\.mobile-user-trigger\s*\{([^}]*)\}/);
-    expect(m, 'falta la regla .mobile-user-trigger').not.toBeNull();
-    const body = m![1];
-    expect(body).toContain('width: var(--touch-min)');
-    expect(body).toContain('height: var(--touch-min)');
-    expect(body).not.toMatch(/\bwidth:\s*44px\b/);
-    expect(body).not.toMatch(/\bheight:\s*44px\b/);
+    const bodies = [...css.matchAll(/\.mobile-user-trigger\s*\{([^}]*)\}/g)].map((m) => m[1]);
+    const base = bodies.find((b) => b.includes('var(--touch-min)'));
+    expect(base, 'falta la regla .mobile-user-trigger base con --touch-min').toBeTruthy();
+    expect(base).toContain('width: var(--touch-min)');
+    expect(base).toContain('height: var(--touch-min)');
+    expect(base).not.toMatch(/\bwidth:\s*44px\b/);
+    expect(base).not.toMatch(/\bheight:\s*44px\b/);
+  });
+});
+
+describe('tokens gate (25-02 shell portrait-first, reglas tocadas)', () => {
+  const SHELL_SELECTORS = ['.topbar', '.topbar-brand', '.tab-bar', '.tab', '.tab-actions', '.tab-action-btn', '.topbar-user', '.content'];
+
+  function mediaBlocks(source: string, condition: string): string[] {
+    const marker = `@media (${condition})`;
+    const blocks: string[] = [];
+    let from = 0;
+    while (true) {
+      const markerAt = source.indexOf(marker, from);
+      if (markerAt < 0) break;
+      const open = source.indexOf('{', markerAt);
+      if (open < 0) break;
+      let depth = 0;
+      let end = open;
+      for (let i = open; i < source.length; i += 1) {
+        if (source[i] === '{') depth += 1;
+        if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i; break; } }
+      }
+      blocks.push(source.slice(open + 1, end));
+      from = end + 1;
+    }
+    return blocks;
+  }
+
+  function unconditionalBodies(source: string, selector: string): string[] {
+    const re = new RegExp('(^|\\n)[ \\t]*' + selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[ \\t]*\\{([^}]*)\\}', 'g');
+    // Collect all matches then filter to those outside @media ranges.
+    const ranges: Array<[number, number]> = [];
+    const mediaRe = /@media[^{]+\{/g;
+    let m: RegExpExecArray | null;
+    while ((m = mediaRe.exec(source)) !== null) {
+      const open = source.indexOf('{', m.index);
+      let depth = 0;
+      let end = open;
+      for (let i = open; i < source.length; i += 1) {
+        if (source[i] === '{') depth += 1;
+        if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i; break; } }
+      }
+      ranges.push([m.index, end + 1]);
+    }
+    const insideMedia = (idx: number) => ranges.some(([a, b]) => idx >= a && idx < b);
+    const bodies: string[] = [];
+    let mm: RegExpExecArray | null;
+    while ((mm = re.exec(source)) !== null) {
+      if (!insideMedia(mm.index)) bodies.push(mm[2]);
+    }
+    return bodies;
+  }
+
+  function touchedShellBodies(): string[] {
+    const out: string[] = [];
+    for (const sel of SHELL_SELECTORS) out.push(...unconditionalBodies(css, sel));
+    // the min-width 769px enhancement block is fully touched by Task 3
+    out.push(...mediaBlocks(css, 'min-width: 769px'));
+    // html, body base rule touched
+    const htmlBody = /(^|\n)\s*html,\s*body\s*\{([^}]*)\}/g;
+    let m: RegExpExecArray | null;
+    // take the first one (base) - it's outside media
+    while ((m = htmlBody.exec(css)) !== null) {
+      // only include if outside media (the base one at top)
+      const idx = m.index;
+      const mediaRe = /@media[^{]+\{/g;
+      const ranges: Array<[number, number]> = [];
+      let mm2: RegExpExecArray | null;
+      while ((mm2 = mediaRe.exec(css)) !== null) {
+        const open = sourceIndex(css, '{', mm2.index);
+        let depth = 0; let end = open;
+        for (let i = open; i < css.length; i += 1) { if (css[i] === '{') depth++; if (css[i] === '}') { depth--; if (depth === 0) { end = i; break; } } }
+        ranges.push([mm2.index, end + 1]);
+      }
+      if (!ranges.some(([a, b]) => idx >= a && idx < b)) { out.push(m[2]); break; }
+    }
+    return out;
+  }
+
+  function sourceIndex(s: string, ch: string, from: number): number { return s.indexOf(ch, from); }
+
+  it('reglas shell tocadas no contienen literales hex de color fuera de :root', () => {
+    const bodies = touchedShellBodies();
+    expect(bodies.length, 'no se encontraron cuerpos shell tocados').toBeGreaterThan(0);
+    const hexes: string[] = [];
+    for (const b of bodies) {
+      const found = b.match(/#[0-9a-fA-F]{3,8}\b/g);
+      if (found) hexes.push(...found);
+    }
+    expect(hexes, `literales hex en reglas shell tocadas (usar var()): ${hexes.join(', ')}`).toEqual([]);
+  });
+
+  it('reglas shell tocadas no usan font-size fuera del contrato (13/14/18/24px o rem equivalentes)', () => {
+    const allowed = new Set(['13px', '14px', '18px', '24px', '0.8125rem', '0.875rem', '1.125rem', '1.5rem']);
+    // also allow inherit/0 in edge cases? not expected
+    const bodies = touchedShellBodies();
+    const bad: string[] = [];
+    for (const b of bodies) {
+      const ms = [...b.matchAll(/font-size:\s*([^;]+);/g)];
+      for (const m of ms) {
+        const v = m[1].trim();
+        if (v.startsWith('var(')) continue;
+        if (!allowed.has(v)) bad.push(v);
+      }
+    }
+    expect(bad, `font-size fuera de contrato en shell tocado: ${bad.join(', ')}`).toEqual([]);
+  });
+
+  it('reglas shell tocadas no usan spacing px fuera del contrato {0,4,8,16,24,32,48,64}', () => {
+    const allowed = new Set([0, 4, 8, 16, 24, 32, 48, 64]);
+    const bodies = touchedShellBodies();
+    const bad: string[] = [];
+    for (const b of bodies) {
+      // Inspect spacing-related properties only.
+      const propRe = /(?:padding(?:-[a-z]+)?|margin(?:-[a-z]+)?|gap|row-gap|column-gap)\s*:\s*([^;]+);/g;
+      let m: RegExpExecArray | null;
+      while ((m = propRe.exec(b)) !== null) {
+        const val = m[1];
+        const pxs = [...val.matchAll(/(-?\d+(?:\.\d+)?)px/g)].map((x) => Number(x[1]));
+        for (const n of pxs) {
+          if (!allowed.has(n)) bad.push(`${m[0].trim()} -> ${n}px`);
+        }
+      }
+    }
+    expect(bad, `spacing px fuera de contrato en shell tocado: ${bad.join(' | ')}`).toEqual([]);
   });
 });
