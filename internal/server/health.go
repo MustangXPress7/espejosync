@@ -10,7 +10,7 @@ import (
 //
 //	go build -ldflags "-X espejosync/internal/server.Version=v2.1.0 -X espejosync/internal/server.Commit=abc123"
 var (
-	Version   = "beta 0.2.4"
+	Version   = "beta 0.2.5"
 	Commit    = "none"
 	BuildDate = "unknown"
 )

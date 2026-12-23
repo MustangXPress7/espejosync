@@ -24,7 +24,7 @@ permissions:
 env:
   GO_VERSION: '1.27.4'
   # workflow_dispatch runs without a tag; manual runs use this fallback.
-  DEFAULT_VERSION_TAG: beta-0.2.4
+  DEFAULT_VERSION_TAG: beta-0.2.5
 
 jobs:
   meta:
@@ -293,9 +293,15 @@ jobs:
           - target: linux/amd64
             goarch: amd64
             runner: ubuntu-latest
+            appimage_arch: x86_64
+            appimagetool_asset: appimagetool-x86_64.AppImage
+            appimagetool_sha256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
           - target: linux/arm64
             goarch: arm64
             runner: ubuntu-24.04-arm
+            appimage_arch: aarch64
+            appimagetool_asset: appimagetool-aarch64.AppImage
+            appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -340,11 +346,9 @@ jobs:
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
 
 
-      # Linux human channel (24.16-04, D-24.16-05): amd64 only in this phase.
-      # The arm64 leg deliberately skips this step (honest guard over
-      # half-wired aarch64 plumbing); its .AppImage is Slice 5 backlog.
+      # Linux human channel (24.16-04, D-24.16-05): amd64 + arm64.
+      # appimagetool is pinned per-arch (version + sha256) before execution.
       - name: Package .AppImage
-        if: matrix.goarch == 'amd64'
         shell: bash
         run: |
           set -euo pipefail
@@ -353,8 +357,8 @@ jobs:
           # the moving 'continuous' tag is deliberately NOT used because its
           # asset changes and a pinned hash would rot.
           APPIMAGETOOL_VERSION="1.9.1"
-          APPIMAGETOOL_ASSET="appimagetool-x86_64.AppImage"
-          APPIMAGETOOL_SHA256="ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0"
+          APPIMAGETOOL_ASSET="${{ matrix.appimagetool_asset }}"
+          APPIMAGETOOL_SHA256="${{ matrix.appimagetool_sha256 }}"
           tool_url="https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/${APPIMAGETOOL_ASSET}"
           curl -fsSL -o "${APPIMAGETOOL_ASSET}" "${tool_url}"
           echo "${APPIMAGETOOL_SHA256}  ${APPIMAGETOOL_ASSET}" | sha256sum -c -
@@ -391,7 +395,7 @@ jobs:
           Categories=Network;
           DESKTOP
           appimage="espejosync-${{ needs.meta.outputs.version_tag }}-linux-${{ matrix.goarch }}.AppImage"
-          ARCH=x86_64 squashfs-root/AppRun "${appdir}" "${appimage}"
+          ARCH=${{ matrix.appimage_arch }} squashfs-root/AppRun "${appdir}" "${appimage}"
           # Smoke: extract what we just built and assert the payload is inside.
           # (Real double-click on a desktop stays DEFERRED-POST-RELEASE.)
           smoke_dir="${RUNNER_TEMP}/appimage-smoke"
@@ -428,9 +432,8 @@ jobs:
 
       # Separate upload step (own artifact name: upload-artifact v4 artifacts
       # are immutable per name, and the release job's binary-* glob with
-      # merge-multiple still collects it). amd64 only, like the step above.
+      # merge-multiple still collects it).
       - name: Upload AppImage artifact
-        if: matrix.goarch == 'amd64'
         uses: actions/upload-artifact@v4
         with:
           name: binary-linux-${{ matrix.goarch }}-appimage
@@ -626,27 +629,27 @@ jobs:
             --notes "$(cat <<'EOF'
           EspejoSync ${{ needs.meta.outputs.version }} (red de custodia para equipos audiovisuales).
 
-          ## Cambios respecto a beta-0.2.3
-          - **Interfaz en ingl?s/espa?ol (24.17):** selector de idioma en Ajustes > General, idioma persistido, gate y p?ginas principales localizadas, y errores de backend traducidos sin fugas en ingl?s.
-          - **Limpieza de red heredada (24.18):** se retira la superficie de t?neles/relevo/frp retirada de la beta (c?digo, pruebas y restos de empaquetado), dejando Tailcat/LAN como caminos soportados.
-          - **Correcciones de sync/contactos:** reconexi?n hosted reutiliza la fila remota sin etiqueta por GID, la matriz de decisi?n ya no atribuye acciones al nombre de transporte, y se elimina la entrega legacy `card-invite` por share-incoming.
+          ## Cambios respecto a beta-0.2.4
+          - **Invitación directa LAN:** la invitación de proyecto a un contacto conectado por LAN se entrega al peer (share-incoming firmado) cuando el custodio es el propio nodo local, evitando que quedara aparcada sin notificación inmediata.
+          - **UI/i18n:** claves faltantes en ES/EN (aceptar proyecto compartido, acciones comunes), restauración de iconos corruptos en tarjetas, y selector de idioma solo en configuración inicial del gate (sin aparecer en splash/login).
+          - **Reglas de extensión (24.21):** cohesión de la ventana de reglas, guardado real de reglas globales, preselección al reabrir y limpieza de opciones redundantes.
 
           ## Descargas
           - **Windows (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe`, doble clic.
           - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.dmg`, arrastra `EspejoSync.app` a Aplicaciones y haz doble clic.
           - **macOS (Homebrew, canal principal):** `brew install --cask mustangxpress7/tap/espejosync`
-          - **Linux (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y ejec?talo (en GNOME puede pedir ?permitir ejecuci?n? desde Propiedades la primera vez).
+          - **Linux (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y ejecútalo.
+          - **Linux (arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-arm64.AppImage`, `chmod +x` y ejecútalo.
 
-          Los binarios sin extensi?n (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
+          Los binarios sin extensión (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
 
           ## Notas
           - Beta privada: el repositorio permanece privado.
-          - Esta release no publica paquetes `.tar.gz` de macOS/Linux; usa el `.dmg`/cask en macOS y el AppImage en Linux amd64.
-          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho ? Abrir la primera vez; es la limitaci?n conocida, no un fallo.
-          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa gu?a en vez de tocar el binario empaquetado.
-          - Linux: el `.AppImage` (v1) requiere GTK3/AppIndicator3 del sistema anfitri?n; el empaquetado/bundling de GTK es un slice posterior y no se promete en esta release. Sin `/dev/fuse` o sin libfuse2, arranca el `.AppImage` con `--appimage-extract-and-run` o instala `libfuse2t64`. El `.AppImage` amd64 se construye en un runner Ubuntu reciente sin fijar una base antigua: requiere glibc >= 2.39 (Ubuntu 24.04+ o equivalente).
-          - Linux arm64 no publica AppImage en esta release; el binario raw queda como payload t?cnico del actualizador, no como canal de instalaci?n humana.
-          - Android queda fuera de esta release (ver `24-ANDROID-GATE.md`).
+          - Esta release no publica paquetes `.tar.gz` de macOS/Linux; usa el `.dmg`/cask en macOS y AppImage en Linux.
+          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho > Abrir la primera vez; es la limitación conocida, no un fallo.
+          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa guía en vez de tocar el binario empaquetado.
+          - Linux: el `.AppImage` requiere GTK3/AppIndicator3 del sistema anfitrión. Sin `/dev/fuse` o sin libfuse2, arranca con `--appimage-extract-and-run` o instala `libfuse2t64`. El AppImage amd64 se construye en Ubuntu reciente (glibc >= 2.39); el AppImage arm64 se construye en runner arm64 y requiere entorno arm64 compatible.
+          - Android y Windows ARM quedan fuera de esta release.
           - Verifica las descargas con `SHA256SUMS` o con el campo `sha256` de `manifest.json`.
           EOF
           )" \
@@ -699,5 +702,6 @@ jobs:
             ${{ env.IMAGE_NAME }}:${{ needs.meta.outputs.version_tag }}
             ${{ env.IMAGE_NAME }}:latest
           build-args: |
+            BUILD_VERSION=${{ needs.meta.outputs.version }}
             BUILD_COMMIT=${{ github.sha }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}
