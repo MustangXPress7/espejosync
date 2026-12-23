@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
-    <div class="lang-toggle" aria-label="Language / Idioma">
+    <div class="lang-toggle" id="gate-lang-toggle" aria-label="Language / Idioma" style="display:none">
         <button type="button" class="lang-toggle-btn" data-gate-lang="es">ES</button>
         <span class="lang-toggle-sep" aria-hidden="true">/</span>
         <button type="button" class="lang-toggle-btn" data-gate-lang="en">EN</button>
@@ -163,6 +163,8 @@
             if (!status.configured) {
                 gateMode = 'setup';
                 applyGateDynamicText();
+                const langToggle = document.getElementById('gate-lang-toggle');
+                if (langToggle) langToggle.style.display = '';
                 setupForm.classList.remove('u-js-hidden'); setupForm.style.display = '';
                 setupForm.addEventListener('submit', async (e) => {
                     e.preventDefault();

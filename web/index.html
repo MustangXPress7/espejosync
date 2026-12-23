@@ -16,11 +16,6 @@
     <!-- Splash screen: shown immediately, hidden by waitForBackendReady() once /api/health returns 200.
          Must be inline (no external JS dependency) so it renders before app.js bootstraps. -->
     <div id="splash-screen" class="splash-screen" role="status" aria-live="polite">
-        <div class="lang-toggle" aria-label="Language / Idioma">
-            <button type="button" class="lang-toggle-btn" data-lang-toggle="es">ES</button>
-            <span class="lang-toggle-sep" aria-hidden="true">/</span>
-            <button type="button" class="lang-toggle-btn" data-lang-toggle="en">EN</button>
-        </div>
         <div class="splash-content">
             <div class="splash-spinner" aria-hidden="true"></div>
             <h1 class="splash-title">EspejoSync</h1>
@@ -55,27 +50,12 @@
         </div>
     </div>
     <script type="module">
-        import { initI18n, applyI18n, getLang, setLang, onLangChange } from '/static/lib/i18n.js';
-        const sync = () => {
-            const lang = getLang();
-            document.querySelectorAll('[data-lang-toggle]').forEach((btn) => {
-                const active = btn.dataset.langToggle === lang;
-                btn.classList.toggle('is-active', active);
-                btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-            });
-            try { document.documentElement.lang = lang; } catch (_) { /* no-op */ }
-        };
-        document.querySelectorAll('[data-lang-toggle]').forEach((btn) => {
-            btn.addEventListener('click', () => {
-                const next = btn.dataset.langToggle;
-                if (!next || next === getLang()) return;
-                setLang(next, { persistLocal: true });
-                applyI18n(document);
-                sync();
-            });
-        });
-        onLangChange(() => { sync(); });
-        try { await initI18n(); applyI18n(document); sync(); } catch (_) { /* splash still renders */ }
+        import { initI18n, applyI18n, getLang } from '/static/lib/i18n.js';
+        try {
+            await initI18n();
+            applyI18n(document);
+            try { document.documentElement.lang = getLang(); } catch (_) { /* no-op */ }
+        } catch (_) { /* splash still renders */ }
     </script>
 
     <a href="#main-content" class="skip-link visually-hidden" data-i18n="app.skip_to_content">Saltar al contenido principal</a>
