@@ -91,20 +91,37 @@ describe('tokens gate (25-UI-SPEC contrato de base de interfaz, fase 25.0)', () 
   it('define los tokens de color del contrato oscuro en :root (25-UI-SPEC Color)', () => {
     expect(hasToken(root, '--bg', '#0f172a')).toBe(true);
     expect(hasToken(root, '--surface', '#1e293b')).toBe(true);
+    expect(hasToken(root, '--surface-hover', '#253349')).toBe(true);
+    expect(hasToken(root, '--surface-elevated', 'var(--surface-hover)')).toBe(true);
     expect(hasToken(root, '--border', '#334155')).toBe(true);
+    expect(hasToken(root, '--border-soft', '#1f2d44')).toBe(true);
     expect(hasToken(root, '--text', '#f8fafc')).toBe(true);
     expect(hasToken(root, '--text-secondary', '#b6c2d1')).toBe(true);
+    expect(hasToken(root, '--text-muted', 'var(--text-secondary)')).toBe(true);
     expect(hasToken(root, '--accent', '#6366f1')).toBe(true);
+    expect(hasToken(root, '--accent-hover', '#4f46e5')).toBe(true);
+    expect(hasToken(root, '--accent-soft', 'rgba(99, 102, 241, 0.08)')).toBe(true);
+    expect(hasToken(root, '--accent-glow', 'rgba(99, 102, 241, 0.18)')).toBe(true);
+    expect(hasToken(root, '--error', '#ef4444')).toBe(true);
+    expect(hasToken(root, '--error-soft', 'rgba(239, 68, 68, 0.12)')).toBe(true);
+    expect(hasToken(root, '--success', '#059669')).toBe(true);
+    expect(hasToken(root, '--warning', '#fbbf24')).toBe(true);
+    expect(hasToken(root, '--warning-ink', '#000')).toBe(true);
+    expect(hasTokenAnyValue(root, '--status-success-bg')).toBe(true);
+    expect(hasTokenAnyValue(root, '--status-warning-bg')).toBe(true);
+    expect(hasTokenAnyValue(root, '--status-error-bg')).toBe(true);
+    expect(hasTokenAnyValue(root, '--status-info-bg')).toBe(true);
   });
 
-  it('re-resuelve los tokens de color del contrato claro en el bloque light (MED-02)', () => {
+  it('re-resuelve las filas del contrato claro en el bloque light (MED-02, sin pin de oscuro)', () => {
     expect(hasToken(light, '--bg', '#f8fafc')).toBe(true);
     expect(hasToken(light, '--surface', '#ffffff')).toBe(true);
+    expect(hasToken(light, '--surface-hover', '#f1f5f9')).toBe(true);
+    expect(hasToken(light, '--surface-elevated', '#f1f5f9')).toBe(true);
     expect(hasToken(light, '--border', '#e2e8f0')).toBe(true);
     expect(hasToken(light, '--text', '#0f172a')).toBe(true);
     expect(hasToken(light, '--text-secondary', '#475569')).toBe(true);
     // Aliases re-resueltos (precedente MED-02 ya presente)
-    expect(hasTokenAnyValue(light, '--surface-elevated')).toBe(true);
     expect(hasTokenAnyValue(light, '--text-muted')).toBe(true);
   });
 
