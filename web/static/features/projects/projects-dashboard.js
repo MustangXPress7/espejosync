@@ -695,7 +695,7 @@ export async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t('projects.share_project_with_pc'))}" aria-label="${escapeHtml(t('projects.share_project'))}">📁</button>
+                            <button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-share-peer" data-peer-ip="${escapeHtml(p.ip)}" data-peer-port="${escapeHtml(String(p.port || 0))}" data-peer-host="${escapeHtml(p.hostname || p.ip)}" title="${escapeHtml(t('projects.share_project_with_pc'))}" aria-label="${escapeHtml(t('projects.share_project'))}">📤</button>
                             ${peerActionBtn}
                         </div>
                     </div>
@@ -864,8 +864,8 @@ export async function buildConnectionsCards(contacts, peersByDid, peerByContactI
                     <div class="dash-card-actions">
                         ${primaryAction}
                         <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ''))}" title="${escapeHtml(t('projects.view_contact_activity'))}" aria-label="${escapeHtml(t('projects.view_contact_activity'))}">🔔</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t('projects.edit_name'))}" aria-label="${escapeHtml(t('projects.edit_name'))}">✏</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="${escapeHtml(t('projects.more_info'))}" aria-label="${escapeHtml(t('projects.more_info'))}" aria-expanded="false">▸</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t('projects.edit_name'))}" aria-label="${escapeHtml(t('projects.edit_name'))}">✏️</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="${escapeHtml(t('projects.more_info'))}" aria-label="${escapeHtml(t('projects.more_info'))}" aria-expanded="false">⋯</button>
                     </div>
                 </div>
                 <div id="contact-extra-${c.id}" hidden class="dash-card-submeta" style="margin-top:4px;">
