@@ -127,6 +127,14 @@ describe('layout portrait gate (25-UI-SPEC shell portrait-first, fase 25.2 Task 
     expect(Number(z![1]), 'el tab-bar debe quedar por debajo del menu de usuario (z-index 201)').toBeLessThan(201);
   });
 
+  it('base portrait: .topbar reserva espacio derecho para el trigger movil fijo (config act_13 no queda oculto cerca de tablet)', () => {
+    const body = unconditionalBodies(css, '.topbar').join('\n');
+    expect(body, 'falta regla .topbar incondicional').not.toBe('');
+    // The fixed .mobile-user-trigger (touch-min, top-right) overlaps the
+    // topbar's right edge on narrow viewports; padding-right must clear it.
+    expect(body).toMatch(/padding:\s*var\(--space-2\)\s+calc\([^;]*var\(--touch-min\)[^;]*\)\s+var\(--space-2\)\s+var\(--space-4\)/);
+  });
+
   it('base portrait: items de tab con hit area >= touch-min y gap >= 8px en la barra', () => {
     const tabBody = unconditionalBodies(css, '.tab').join('\n');
     expect(tabBody).toContain('min-height: var(--touch-min)');
