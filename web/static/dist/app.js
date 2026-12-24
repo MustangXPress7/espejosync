@@ -21771,9 +21771,9 @@ function showNetworkStatusModal() {
   const fallbacksEl = document.getElementById("net-modal-fallbacks");
   const detailsEl = document.getElementById("net-modal-details");
   if (modeEl) {
-    const modeLabel = trRouteLabel(active_route.label);
+    const modeLabel = translateNetworkLabel(active_route.label, active_route.id, active_route.healthy, data);
     modeEl.textContent = modeLabel;
-    const reason = trRouteReason(active_route.reason);
+    const reason = translateNetworkReason(active_route.reason);
     if (reason) modeEl.title = reason;
   }
   if (healthyEl) {

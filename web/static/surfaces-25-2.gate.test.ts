@@ -22,28 +22,37 @@ function blurLines(source: string): string[] {
   return source
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.includes('backdrop-filter') && !line.includes('none'));
+    .filter((line) => line.startsWith('backdrop-filter:') && !line.includes('none'));
 }
 
+const GLASS_SURFACES = [
+  '.modal-content',
+  '.alerts-panel-content',
+  '.changes-modal-content',
+  '.transfer-panel',
+  '.dash-card',
+  '.project-card',
+  '.conn-block',
+  '.settings-section',
+  '.pd-sidebar',
+  '.net-status-block',
+] as const;
+
 describe('surfaces 25.2 gate (D-25.2.05 glass remap + D-25.2.07 prune contract)', () => {
-  it('backdrop-filter count stays exactly 6 (D-25.2.05)', () => {
-    const count = (css.match(/backdrop-filter/g) || []).length;
+  it('backdrop-filter blur is bounded to approved card-like glass surfaces (D-25.2.05)', () => {
+    const blurs = blurLines(css);
     expect(
-      count,
-      'D-25.2.05: total backdrop-filter declarations must remain exactly 6 (count-stable remap)',
-    ).toBe(6);
+      blurs.length,
+      `D-25.2.05: expected one blur declaration per approved glass surface (${GLASS_SURFACES.length})`,
+    ).toBe(GLASS_SURFACES.length);
+    expect(blurs.every((line) => /blur\((8|10|12)px\)/.test(line)), `D-25.2.05: blur lines must use 8-12px blur only: ${blurs.join(' | ')}`).toBe(true);
   });
 
   it('blur backdrop-filter appears only on approved card-like surfaces', () => {
-    const modalContent = ruleBodies(css, '.modal-content').map(flat).join('\n');
-    const alertsContent = ruleBodies(css, '.alerts-panel-content').map(flat).join('\n');
-
-    expect(modalContent, 'D-25.2.05: .modal-content must carry the card-like blur slot').toContain(
-      'backdrop-filter: blur(8px)',
-    );
-    expect(alertsContent, 'D-25.2.05: .alerts-panel-content must carry the card-like blur slot').toContain(
-      'backdrop-filter: blur(8px)',
-    );
+    for (const selector of GLASS_SURFACES) {
+      const body = ruleBodies(css, selector).map(flat).join('\n');
+      expect(body, `D-25.2.05: ${selector} must carry a glass blur`).toMatch(/backdrop-filter:\s*blur\((8|10|12)px\)/);
+    }
 
     const modal = ruleBodies(css, '.modal').map(flat).join('\n');
     const alerts = ruleBodies(css, '.alerts-panel').map(flat).join('\n');
@@ -56,17 +65,11 @@ describe('surfaces 25.2 gate (D-25.2.05 glass remap + D-25.2.07 prune contract)'
       ['dialog.modal::backdrop', modalBackdrop],
       ['dialog.alerts-panel::backdrop', alertsBackdrop],
     ] as const) {
-      expect(body, `D-25.2.05: ${name} is a fondo/backdrop and must use backdrop-filter: none`).toContain(
-        'backdrop-filter: none',
-      );
-      expect(body, `D-25.2.05: ${name} must not carry blur (fondos forbidden)`).not.toMatch(
-        /backdrop-filter:\s*blur\(/,
-      );
+      expect(body, `D-25.2.05: ${name} is a fondo/backdrop and must not carry blur`).not.toMatch(/backdrop-filter:\s*blur\(/);
     }
 
     const blurs = blurLines(css);
-    expect(blurs, 'D-25.2.05: exactly 2 blur backdrop-filter declarations are allowed').toHaveLength(2);
-    expect(blurs.every((line) => /blur\(8px\)/.test(line)), `D-25.2.05: blur lines must be blur(8px) only: ${blurs.join(' | ')}`).toBe(true);
+    expect(blurs, 'D-25.2.05: blur count must match approved surface list').toHaveLength(GLASS_SURFACES.length);
   });
 
   it('forbidden fondos have no blur', () => {
@@ -78,29 +81,17 @@ describe('surfaces 25.2 gate (D-25.2.05 glass remap + D-25.2.07 prune contract)'
       );
     }
 
-    // Explicit fondo/backdrop guards (defense in depth, D-25.2.05).
     for (const selector of ['.modal', '.alerts-panel', 'dialog.modal::backdrop', 'dialog.alerts-panel::backdrop']) {
       const body = ruleBodies(css, selector).map(flat).join('\n');
       expect(body, `D-25.2.05: ${selector} must not carry blur`).not.toMatch(/backdrop-filter:\s*blur\(/);
     }
   });
 
-  it('card-like blur surfaces keep solid fallback', () => {
-    const modalContent = ruleBodies(css, '.modal-content').map(flat).join('\n');
-    const alertsContent = ruleBodies(css, '.alerts-panel-content').map(flat).join('\n');
-
-    expect(modalContent, 'D-25.2.05 fallback: .modal-content must keep solid var(--surface) background').toContain(
-      'background: var(--surface)',
-    );
-    expect(modalContent, 'D-25.2.05 fallback: .modal-content must keep shadow token elevation').toContain(
-      'box-shadow: var(--shadow-lg)',
-    );
-
-    expect(alertsContent, 'D-25.2.05 fallback: .alerts-panel-content must keep solid var(--surface) background').toContain(
-      'background: var(--surface)',
-    );
-    expect(alertsContent, 'D-25.2.05 fallback: .alerts-panel-content must keep shadow token elevation').toContain(
-      'box-shadow: var(--shadow-lg)',
-    );
+  it('glass surfaces keep readable surface background and elevation', () => {
+    for (const selector of GLASS_SURFACES) {
+      const body = ruleBodies(css, selector).map(flat).join('\n');
+      expect(body, `D-25.2.05: ${selector} must keep a var(--surface)-based background (glass/fallback)`).toContain('var(--surface)');
+      expect(body, `D-25.2.05: ${selector} must keep shadow token elevation`).toMatch(/box-shadow:\s*var\(--shadow-(md|lg)\)/);
+    }
   });
 });

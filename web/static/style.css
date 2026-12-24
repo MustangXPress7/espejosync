@@ -146,7 +146,7 @@ html, body {
 
 body {
     font-family: 'Fira Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background: var(--bg);
+    background-color: var(--bg);
     color: var(--text);
     line-height: 1.5;
     font-size: var(--fs-base);
@@ -155,7 +155,45 @@ body {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
+    position: relative;
+    isolation: isolate;
 }
+
+/* D-25.2.05 glass support: dynamic background so backdrop-filter blur is visible. */
+body {
+    background-image:
+        radial-gradient(1200px 700px at 10% -10%, rgba(99, 102, 241, 0.28), transparent 60%),
+        radial-gradient(900px 600px at 90% 10%, rgba(14, 165, 233, 0.18), transparent 60%),
+        radial-gradient(800px 500px at 50% 110%, rgba(16, 185, 129, 0.12), transparent 60%),
+        linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, #1a1f4a) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+}
+body::before,
+body::after {
+    content: "";
+    position: fixed;
+    width: 42vw;
+    height: 42vw;
+    border-radius: 50%;
+    filter: blur(40px);
+    opacity: 0.55;
+    pointer-events: none;
+    z-index: -1;
+}
+body::before {
+    top: -8vw;
+    left: -6vw;
+    background: radial-gradient(circle at 30% 30%, rgba(99, 102, 241, 0.55), rgba(99, 102, 241, 0));
+    animation: glassFloatA 18s ease-in-out infinite alternate;
+}
+body::after {
+    right: -8vw;
+    bottom: 10vh;
+    background: radial-gradient(circle at 70% 40%, rgba(56, 189, 248, 0.35), rgba(16, 185, 129, 0));
+    animation: glassFloatB 22s ease-in-out infinite alternate;
+}
+@keyframes glassFloatA { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vw, 4vw, 0) scale(1.08); } }
+@keyframes glassFloatB { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-5vw, -3vw, 0) scale(1.06); } }
 
 a {
     color: var(--accent);
@@ -252,8 +290,8 @@ pre code {
        25.1 (D-08): side padding tightened to --space-2 so brand + actions +
        account trigger share ONE row at 360px. >=769px restores 0 --space-4. */
     padding: var(--space-2);
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 50%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
     position: sticky;
     top: 0;
     z-index: 50;
@@ -852,11 +890,13 @@ h3 {
 /* D-25.2.01 settings-section: panel surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .settings-section {
     margin-top: 12px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 12px;
     padding: var(--space-6);
     box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .settings-section-title {
@@ -871,11 +911,13 @@ h3 {
 /* D-25.2.01 net-status-block: panel/status surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .net-status-block {
     padding: 12px 16px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 8px;
     margin-bottom: 6px;
     box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .net-status-row {
@@ -1592,13 +1634,15 @@ li[data-check].highlight {
 
 /* D-25.2.01 project-card: card-like surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .project-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 12px;
     padding: 20px;
     cursor: pointer;
     transition: all 0.15s ease;
     box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .project-card:hover {
@@ -1708,7 +1752,7 @@ li[data-check].highlight {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(8, 12, 24, 0.38);
     backdrop-filter: none;
     z-index: 100;
     align-items: center;
@@ -1741,15 +1785,15 @@ dialog.modal[open] {
     display: flex;
 }
 dialog.modal::backdrop {
-    background: rgba(0, 0, 0, 0.6);
+    background: rgba(8, 12, 24, 0.38);
     backdrop-filter: none;
     overscroll-behavior: contain;
 }
 
-/* D-25.2.01 modal-content: card-like modal surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), blur allowed on this card-like content only (D-25.2.05). */
+/* D-25.2.01 modal-content: glass card surface; var(--surface)-based translucent bg + blur (D-25.2.05). */
 .modal-content {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     border-radius: 12px;
     padding: 24px;
     width: 100%;
@@ -1757,7 +1801,8 @@ dialog.modal::backdrop {
     max-height: 90vh;
     overflow-y: auto;
     box-shadow: var(--shadow-lg);
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
     animation: slideUp 0.2s ease;
     font-size: var(--fs-base);
     line-height: 1.6;
@@ -1848,7 +1893,7 @@ dialog.modal::backdrop {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
+    background: rgba(8, 12, 24, 0.32);
     backdrop-filter: none;
     z-index: 150;
     align-items: flex-end;
@@ -1861,16 +1906,17 @@ dialog.modal::backdrop {
     display: flex;
 }
 
-/* D-25.2.01 alerts-panel-content: card-like alerts surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), blur allowed on this card-like content only (D-25.2.05). */
+/* D-25.2.01 alerts-panel-content: glass alerts surface; var(--surface)-based translucent bg + blur (D-25.2.05). */
 .alerts-panel-content {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     border-radius: 12px 12px 0 0;
     width: 100%;
     max-width: 600px;
     max-height: 80vh;
     box-shadow: var(--shadow-lg);
-    backdrop-filter: blur(8px);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
     animation: slideUp 0.2s ease;
     font-size: var(--fs-sm);
     line-height: 1.5;
@@ -1899,7 +1945,7 @@ dialog.alerts-panel[open] {
     display: flex;
 }
 dialog.alerts-panel::backdrop {
-    background: rgba(0, 0, 0, 0.4);
+    background: rgba(8, 12, 24, 0.32);
     backdrop-filter: none;
     overscroll-behavior: contain;
 }
@@ -2089,15 +2135,17 @@ dialog.alerts-panel::backdrop {
     gap: 8px;
 }
 
-/* D-25.2.01 dash-card: card-like dashboard surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
+/* D-25.2.01 dash-card: glass dashboard card; var(--surface)-based translucent bg + blur (D-25.2.05), no blur on fondos. */
 .dash-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 12px;
     padding: 8px 10px;
     cursor: pointer;
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
     box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
     /* G-22.12-3-13: no fixed cap here — the grid (repeat auto-fill,
        minmax(220px, 1fr)) keeps cards reactive. Long URLs/Tailcat addresses
        are wrapped inside .dash-card-meta instead of overflowing. */
@@ -2554,10 +2602,10 @@ dialog.alerts-panel::backdrop {
     .dash-columns { grid-template-columns: 1fr; }
 }
 
-/* D-25.2.01 dash-column: dashboard fondo/container; solid surface tokens, no blur, no shadow-card treatment. */
+/* D-25.2.01 dash-column: dashboard fondo/container; translucent surface, no blur, no shadow-card treatment. */
 .dash-column {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 50%, transparent) 0%, color-mix(in srgb, var(--surface) 30%, transparent) 100%);
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     border-radius: 12px;
     display: flex;
     flex-direction: column;
@@ -2583,6 +2631,7 @@ dialog.alerts-panel::backdrop {
     justify-content: space-between;
     padding: 14px 16px;
     border-bottom: 1px solid var(--border-soft);
+    background: transparent;
 }
 
 .dash-column-header h3 {
@@ -3879,11 +3928,13 @@ dialog.mobile-user-menu::backdrop {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 12px;
     padding: var(--space-4);
     box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .pd-sidebar > h3 {
@@ -3932,7 +3983,7 @@ dialog.mobile-user-menu::backdrop {
    cabecera. Debajo de ~900px el cuerpo permite scroll vertical. El ancho
    del modal se dimensiona para que la tabla del Sentenciador quepa como en
    el overlay de 22.8-03 (~900px de modulo). */
-/* D-25.2.01 changes-modal-content: card-like modal surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), no blur on fondos. */
+/* D-25.2.01 changes-modal-content: glass modal surface; var(--surface)-based translucent bg + blur (D-25.2.05). */
 .changes-modal-content {
     width: min(1200px, 100%);
     max-width: 1200px;
@@ -3940,10 +3991,12 @@ dialog.mobile-user-menu::backdrop {
     flex-direction: column;
     padding: 0;
     overflow: hidden;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     border-radius: 12px;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
 }
 
 /* D-25.2.01 changes-modal-header: modal header surface; solid var(--surface-elevated)+var(--border), no blur on fondos. */
@@ -4149,11 +4202,13 @@ dialog.mobile-user-menu::backdrop {
 
 /* D-25.2.01 conn-block: card/panel hybrid surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .conn-block {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 10px;
     padding: 12px 16px;
     box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .conn-block-head {
@@ -5048,8 +5103,8 @@ body[data-server-mode="pending"] .dash-columns {
     bottom: auto;
     left: auto;
     z-index: 3000;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 8px;
     padding: 6px;
     width: min(300px, calc(100vw - 24px));
@@ -5057,6 +5112,8 @@ body[data-server-mode="pending"] .dash-columns {
     max-height: min(50vh, 320px);
     overflow-y: auto;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
     color: var(--text);
 }
 .transfer-panel.hidden { display: none; }

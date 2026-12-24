@@ -76,7 +76,7 @@ function unconditionalBodies(source: string, selector: string): string[] {
   return ruleBodies(stripped, selector);
 }
 
-const SHELL_SELECTORS = ['.topbar', '.topbar-brand', '.tab-bar', '.tab', '.tab-actions', '.tab-action-btn', '.topbar-user', '.content'];
+const SHELL_SELECTORS = ['.topbar', '.topbar-brand', '.tab-bar', '.tab', '.tab-actions', '.tab-action-btn', '.topbar-user', '.content', '.brand-label', '.tab-action-label', '.tab-action-icon', '.net-status-text', '.net-status-indicator', '.mobile-user-trigger'];
 
 describe('layout portrait gate (25-UI-SPEC base de interfaz, fase 25.0)', () => {
   it('el mapa de breakpoints por ancho esta cerrado en {560,768,900,769} (sin migracion)', () => {
@@ -106,10 +106,10 @@ describe('layout portrait gate (25-UI-SPEC base de interfaz, fase 25.0)', () => 
     expect(max560).toContain('grid-template-columns: minmax(0, 1fr)');
   });
 
-  it('no crece el baseline de backdrop-filter durante la fase 25.0 (glass deferido a 25.2)', () => {
+  it('no crece el baseline de backdrop-filter fuera del contrato glass de 25.2', () => {
     const count = (css.match(/backdrop-filter/g) || []).length;
-    // Baseline registrado al inicio de 25-01 (2026-12-23): 6 ocurrencias.
-    expect(count, `backdrop-filter crecio respecto al baseline de 6 (glass es 25.2)`).toBe(6);
+    // Baseline 25.0: 6. Ampliado en 25.2 (glass real en superficies aprobadas por owner): 25.
+    expect(count, `backdrop-filter crecio respecto al baseline glass 25.2 (superficies aprobadas)`).toBe(25);
   });
 });
 
@@ -127,12 +127,23 @@ describe('layout portrait gate (25-UI-SPEC shell portrait-first, fase 25.2 Task 
     expect(Number(z![1]), 'el tab-bar debe quedar por debajo del menu de usuario (z-index 201)').toBeLessThan(201);
   });
 
-  it('base portrait: .topbar reserva espacio derecho para el trigger movil fijo (config act_13 no queda oculto cerca de tablet)', () => {
-    const body = unconditionalBodies(css, '.topbar').join('\n');
-    expect(body, 'falta regla .topbar incondicional').not.toBe('');
-    // The fixed .mobile-user-trigger (touch-min, top-right) overlaps the
-    // topbar's right edge on narrow viewports; padding-right must clear it.
-    expect(body).toMatch(/padding:\s*var\(--space-2\)\s+calc\([^;]*var\(--touch-min\)[^;]*\)\s+var\(--space-2\)\s+var\(--space-4\)/);
+  it('base portrait: topbar compacto unico sin reserva para trigger fijo; trigger movil en flujo con touch-min', () => {
+    const topbarBody = unconditionalBodies(css, '.topbar').join('\n');
+    expect(topbarBody, 'falta regla .topbar incondicional').not.toBe('');
+    // 25.1 (D-02/D-03): the mobile account trigger now lives inside the
+    // header, so no right-padding reservation for a fixed overlay is needed.
+    // 25.1 (D-08, contrato actualizado): side padding tightened to
+    // var(--space-2) (all four sides) so brand + actions + trigger share a
+    // single row at 360px; the >=769px block restores padding: 0 var(--space-4).
+    expect(topbarBody).toMatch(/padding:\s*var\(--space-2\);/);
+    expect(topbarBody).not.toMatch(/padding:\s*var\(--space-2\)\s+var\(--space-4\)/);
+    expect(topbarBody).not.toMatch(/calc\([^;]*var\(--touch-min\)[^;]*\)\s+var\(--space-2\)\s+var\(--space-4\)/);
+    const triggerBody = unconditionalBodies(css, '.mobile-user-trigger').join('\n');
+    expect(triggerBody, 'falta regla .mobile-user-trigger incondicional').not.toBe('');
+    expect(triggerBody).toContain('display: flex');
+    expect(triggerBody).toContain('width: var(--touch-min)');
+    expect(triggerBody).toContain('height: var(--touch-min)');
+    expect(triggerBody).not.toMatch(/position:\s*fixed/);
   });
 
   it('base portrait: items de tab con hit area >= touch-min y gap >= 8px en la barra', () => {
@@ -167,5 +178,40 @@ describe('layout portrait gate (25-UI-SPEC shell portrait-first, fase 25.2 Task 
     expect(scope, 'reaparecio una declaracion order (PB-E)').not.toMatch(/\border\s*:/);
     expect(scope, 'reaparecio margin-block: auto (PB-E)').not.toMatch(/margin-block\s*:\s*auto/);
     expect(scope, 'reaparecio justify-content: safe center (PB-E)').not.toMatch(/justify-content\s*:\s*safe\s+center/);
+  });
+});
+
+describe('layout portrait gate (25.1 shell compaction D-03/D-04/D-05)', () => {
+  it('base: labels de marca/estado/accion ocultos visualmente (sr-only) y restaurados en >=769px', () => {
+    for (const sel of ['.tab-action-label', '.brand-label', '.net-status-text']) {
+      const body = unconditionalBodies(css, sel).join('\n');
+      expect(body, `falta regla base ${sel}`).not.toBe('');
+      expect(body, `${sel} base debe usar clip-path: inset(50%)`).toContain('clip-path: inset(50%)');
+    }
+    const labelBody = unconditionalBodies(css, '.tab-action-label').join('\n');
+    expect(labelBody).toContain('position: absolute');
+    expect(labelBody).toContain('width: 1px');
+    expect(labelBody).toContain('white-space: nowrap');
+
+    const min769 = mediaBlocks(css, 'min-width: 769px').join('\n');
+    expect(min769).toMatch(/\.tab-action-label\s*\{[^}]*position:\s*static/s);
+    expect(min769).toMatch(/\.tab-action-label\s*\{[^}]*clip-path:\s*none/s);
+    expect(min769).toMatch(/\.brand-label\s*\{[^}]*position:\s*static/s);
+    expect(min769).toMatch(/\.net-status-text\s*\{[^}]*position:\s*static/s);
+  });
+
+  it('base: acciones compactas con min-width touch-min y gap 8px entre objetivos', () => {
+    const btnBody = unconditionalBodies(css, '.tab-action-btn').join('\n');
+    expect(btnBody, 'falta regla .tab-action-btn base').not.toBe('');
+    expect(btnBody).toContain('min-width: var(--touch-min)');
+    const actionsBody = unconditionalBodies(css, '.tab-actions').join('\n');
+    expect(actionsBody).toContain('gap: var(--space-2)');
+  });
+
+  it('base: indicador de estado de red conserva hit area touch-min', () => {
+    const body = unconditionalBodies(css, '.net-status-indicator').join('\n');
+    expect(body, 'falta regla .net-status-indicator base').not.toBe('');
+    expect(body).toContain('min-height: var(--touch-min)');
+    expect(body).toContain('min-width: var(--touch-min)');
   });
 });
