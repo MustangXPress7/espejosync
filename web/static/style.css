@@ -5,6 +5,7 @@
    here delayed CSSOM construction and made the whole stylesheet render-blocking. */
 
 /* Parking: una sola cola y un solo lenguaje de estados. */
+/* D-25.2.01 parking-row: list row/fondo; solid var(--surface)+var(--border), no shadow, no blur on fondos. */
 .parking-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .parking-row {
   display: grid;
@@ -848,8 +849,14 @@ h3 {
 
 /* 22.8-05: section grouping for the Conexion tab (General, Alertas, Red,
    Conexion, Avanzado, Almacenamiento, Seguridad, Acerca de) */
+/* D-25.2.01 settings-section: panel surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .settings-section {
     margin-top: 12px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: var(--space-6);
+    box-shadow: var(--shadow-md);
 }
 
 .settings-section-title {
@@ -861,12 +868,14 @@ h3 {
     border-bottom: 1px solid var(--border);
 }
 
+/* D-25.2.01 net-status-block: panel/status surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .net-status-block {
-    padding: 8px 10px;
+    padding: 12px 16px;
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 8px;
     margin-bottom: 6px;
+    box-shadow: var(--shadow-md);
 }
 
 .net-status-row {
@@ -1502,6 +1511,7 @@ li[data-check].highlight {
 
 /* ============ Tables ============ */
 
+/* D-25.2.01 table: list/table fondo surface; solid var(--surface)+var(--border), no blur, no per-row shadow. */
 .table-wrap { overflow-x: auto; } .table { width: 100%;
     border-collapse: collapse;
     background: var(--surface);
@@ -1518,8 +1528,9 @@ li[data-check].highlight {
     border-bottom: 1px solid var(--border-soft);
 }
 
+/* D-25.2.01 table th: table header/fondo; tokenized bg var(--surface-elevated)+var(--text-secondary), no blur on fondos. */
 .table th {
-    background: rgba(0, 0, 0, 0.2);
+    background: var(--surface-elevated);
     color: var(--text-secondary);
     font-weight: 500;
     font-size: var(--fs-xs);
@@ -1579,6 +1590,7 @@ li[data-check].highlight {
     gap: 16px;
 }
 
+/* D-25.2.01 project-card: card-like surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .project-card {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -1586,12 +1598,14 @@ li[data-check].highlight {
     padding: 20px;
     cursor: pointer;
     transition: all 0.15s ease;
+    box-shadow: var(--shadow-md);
 }
 
 .project-card:hover {
-    border-color: var(--accent);
     transform: translateY(-2px);
+    border-color: var(--accent);
     box-shadow: var(--shadow-md);
+    cursor: pointer;
 }
 
 .project-card h4 {
@@ -1732,6 +1746,7 @@ dialog.modal::backdrop {
     overscroll-behavior: contain;
 }
 
+/* D-25.2.01 modal-content: card-like modal surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), blur allowed on this card-like content only (D-25.2.05). */
 .modal-content {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -1846,6 +1861,7 @@ dialog.modal::backdrop {
     display: flex;
 }
 
+/* D-25.2.01 alerts-panel-content: card-like alerts surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), blur allowed on this card-like content only (D-25.2.05). */
 .alerts-panel-content {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -2073,13 +2089,15 @@ dialog.alerts-panel::backdrop {
     gap: 8px;
 }
 
+/* D-25.2.01 dash-card: card-like dashboard surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .dash-card {
     background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 8px 10px;
     cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    box-shadow: var(--shadow-md);
     /* G-22.12-3-13: no fixed cap here — the grid (repeat auto-fill,
        minmax(220px, 1fr)) keeps cards reactive. Long URLs/Tailcat addresses
        are wrapped inside .dash-card-meta instead of overflowing. */
@@ -2263,7 +2281,7 @@ dialog.alerts-panel::backdrop {
 
 .dash-card:hover {
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    box-shadow: var(--shadow-md), 0 0 0 1px var(--accent);
 }
 
 .dash-card-title {
@@ -2536,6 +2554,7 @@ dialog.alerts-panel::backdrop {
     .dash-columns { grid-template-columns: 1fr; }
 }
 
+/* D-25.2.01 dash-column: dashboard fondo/container; solid surface tokens, no blur, no shadow-card treatment. */
 .dash-column {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -2584,6 +2603,7 @@ dialog.alerts-panel::backdrop {
     text-align: center;
 }
 
+/* D-25.2.01 dash-column-body: dashboard fondo/scroll area; no blur, no shadow-card treatment. */
 .dash-column-body {
     flex: 1;
     overflow-y: auto;
@@ -2716,6 +2736,7 @@ dialog.alerts-panel::backdrop {
 
 /* ============ Pending ============ */
 
+/* D-25.2.01 pending-item: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
 .pending-item {
     display: flex;
     justify-content: space-between;
@@ -2745,6 +2766,7 @@ dialog.alerts-panel::backdrop {
     color: var(--text-secondary);
 }
 
+/* D-25.2.01 pd-exclusion-row: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
 .pd-exclusion-row {
     display: flex;
     justify-content: space-between;
@@ -3336,6 +3358,7 @@ dialog.mobile-user-menu::backdrop {
 .mobile-user-menu .btn { margin-top: 8px; }
 
 /* Transfer progress toast (RP-01) */
+/* D-25.2.01 transfer-toast: floating card surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), no blur on fondos. */
 .transfer-toast {
     position: fixed;
     bottom: 20px;
@@ -3347,7 +3370,7 @@ dialog.mobile-user-menu::backdrop {
     padding: 14px 18px;
     min-width: 260px;
     max-width: 360px;
-    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    box-shadow: var(--shadow-lg);
 }
 .transfer-toast.hidden { display: none; }
 .transfer-toast-text {
@@ -3377,6 +3400,7 @@ dialog.mobile-user-menu::backdrop {
 
 /* ============ Toast Notifications ============ */
 
+/* D-25.2.01 toast: floating card surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), no blur on fondos. */
 .toast {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -3772,6 +3796,7 @@ dialog.mobile-user-menu::backdrop {
 
 /* ============ Incoming Change Items ============ */
 
+/* D-25.2.01 incoming-item: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
 .incoming-item {
     display: flex;
     justify-content: space-between;
@@ -3849,12 +3874,16 @@ dialog.mobile-user-menu::backdrop {
     min-width: 0;
 }
 
+/* D-25.2.01 pd-sidebar: panel surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .pd-sidebar {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    border-left: 1px solid var(--border);
-    padding: 4px 0 4px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: var(--space-4);
+    box-shadow: var(--shadow-md);
 }
 
 .pd-sidebar > h3 {
@@ -3903,6 +3932,7 @@ dialog.mobile-user-menu::backdrop {
    cabecera. Debajo de ~900px el cuerpo permite scroll vertical. El ancho
    del modal se dimensiona para que la tabla del Sentenciador quepa como en
    el overlay de 22.8-03 (~900px de modulo). */
+/* D-25.2.01 changes-modal-content: card-like modal surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), no blur on fondos. */
 .changes-modal-content {
     width: min(1200px, 100%);
     max-width: 1200px;
@@ -3910,8 +3940,13 @@ dialog.mobile-user-menu::backdrop {
     flex-direction: column;
     padding: 0;
     overflow: hidden;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow-lg);
 }
 
+/* D-25.2.01 changes-modal-header: modal header surface; solid var(--surface-elevated)+var(--border), no blur on fondos. */
 .changes-modal-header {
     display: flex;
     align-items: center;
@@ -4112,11 +4147,13 @@ dialog.mobile-user-menu::backdrop {
     gap: 10px;
 }
 
+/* D-25.2.01 conn-block: card/panel hybrid surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .conn-block {
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: 10px;
     padding: 12px 16px;
+    box-shadow: var(--shadow-md);
 }
 
 .conn-block-head {
@@ -4203,6 +4240,7 @@ dialog.mobile-user-menu::backdrop {
 .conn-presence--none { color: var(--text-secondary); }
 
 /* Members section (22-06, D-15/D-22/D-23) */
+/* D-25.2.01 member-row: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
 .member-row {
     display: flex;
     align-items: center;
@@ -5077,6 +5115,7 @@ body[data-server-mode="pending"] .dash-columns {
     overflow-y: auto;
     overflow-x: hidden;
 }
+/* D-25.2.01 transfer-panel-row: list row/fondo; border divider, no shadow, no blur on fondos. */
 .transfer-panel-row {
     border-top: 1px solid var(--border);
     padding: 6px 4px;
