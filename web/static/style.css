@@ -246,10 +246,11 @@ pre code {
     flex-wrap: wrap;
     gap: var(--space-2);
     height: auto;
-    /* Right padding reserves space for the fixed .mobile-user-trigger
-       (touch-min target at right: --space-2+4px, <769px only) so the
-       rightmost action (Config, act_13) stays reachable near tablet widths. */
-    padding: var(--space-2) calc(var(--touch-min) + var(--space-4)) var(--space-2) var(--space-4);
+    /* 25.1 (D-03): single compact header — the account trigger lives in-flow
+       inside the header, so no right-padding reservation is needed.
+       25.1 (D-08): side padding tightened to --space-2 so brand + actions +
+       account trigger share ONE row at 360px. >=769px restores 0 --space-4. */
+    padding: var(--space-2);
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     position: sticky;
@@ -260,9 +261,9 @@ pre code {
 .topbar-brand {
     font-weight: 600;
     font-size: var(--fs-sm);
-    padding-right: var(--space-2);
-    border-right: 1px solid var(--border);
-    margin-right: var(--space-1);
+    /* 25.1 (D-08): no separator/padding on the icon-only mobile brand —
+       every pixel counts for the single header row at 360px. Restored at
+       >=769px in the enhancement block. */
     white-space: nowrap;
     color: var(--text);
 }
@@ -271,7 +272,23 @@ pre code {
     width: 16px;
     height: 16px;
     vertical-align: middle;
-    margin-right: var(--space-1);
+    /* 25.1 (D-08): icon-only mobile brand — no trailing gap after the icon
+       (the sr-only label renders it dead space). Restored at >=769px. */
+    margin-right: 0;
+}
+
+/* 25.1 (D-05): brand text is sr-only on mobile (icon-only brand); restored
+   to visible inside the >=769px enhancement block. */
+.brand-label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
 }
 
 .dash-greeting-logo {
@@ -305,7 +322,12 @@ pre code {
     z-index: 100;
     background: var(--surface);
     border-top: 1px solid var(--border);
-    padding: var(--space-2) var(--space-4) calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
+    /* 25.1 (D-07, revision 2026-12-24): right padding reserves the dial slot
+       (touch-min + space-2 + space-4 = 44+8+16 = 68px) so tabs stop before the
+       in-bar dial at the right end and never scroll underneath it. Four-value
+       shorthand (top right bottom left) keeps the left padding at var(--space-4);
+       the three-value form would have applied 68px to BOTH sides. */
+    padding: var(--space-2) calc(var(--touch-min) + var(--space-2) + var(--space-4)) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)) var(--space-4);
 }
 
 .tab-bar::-webkit-scrollbar { display: none; }
@@ -378,7 +400,7 @@ pre code {
 
 .tab-actions {
     display: flex;
-    gap: var(--space-1);
+    gap: var(--space-2);
     margin-left: auto;
     padding-left: 0;
     border-left: none;
@@ -387,6 +409,11 @@ pre code {
 
 .tab-action-btn {
     min-height: var(--touch-min);
+    min-width: var(--touch-min);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
     padding: var(--space-1) var(--space-2);
     border-radius: var(--radius-md);
     font-size: var(--fs-sm);
@@ -397,6 +424,26 @@ pre code {
     cursor: pointer;
     transition: all 0.15s;
     white-space: nowrap;
+}
+
+/* 25.1 (D-04): decorative glyph for compact icon+badge mobile actions. */
+.tab-action-icon {
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+/* 25.1 (D-04): action labels are sr-only on mobile (icon+badge visible);
+   restored to visible inside the >=769px enhancement block. */
+.tab-action-label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
 }
 
 .tab-action-btn:hover {
@@ -472,9 +519,8 @@ pre code {
 
 /* ============ Topbar user ============ */
 
-/* Portrait base: the fixed .mobile-user-trigger occupies the same corner as
-   .topbar-user; the trigger is the only user menu entry on narrow viewports.
-   Desktop enhancement restores .topbar-user. */
+/* Portrait base: the account entry on narrow viewports is the in-header
+   .mobile-user-trigger (25.1); the desktop enhancement restores .topbar-user. */
 .topbar-user {
     display: none;
 }
@@ -487,9 +533,25 @@ pre code {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-left: 12px;
-    padding: 2px 8px;
+    /* 25.1 (D-05): dot-only on mobile but a touch-min hit area; text is
+       sr-only and restored at >=769px. */
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+    margin-left: 0;
+    padding: var(--space-1);
     border-radius: 999px;
+    /* 25.1 (D-07, revision 2026-12-24): the dial sits INSIDE the fixed tab
+       bar's right end (owner rejected the floating-above variant). z-index 101
+       renders it over the bar surface (100) but below menus (200/201). Bottom
+       offset = safe-area + bar top padding, so the dial centers in the bar's
+       content box (8px pad + 44px content + 8px pad). Transparent background
+       and no border: only the dot shows against the opaque bar. The tab-bar
+       reserves the slot via right padding so tabs never scroll under it.
+       Restored in-flow at >=769px. */
+    position: fixed;
+    right: var(--space-4);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-2));
+    z-index: 101;
     background: transparent;
     border: none;
     font: inherit;
@@ -535,6 +597,20 @@ pre code {
     color: var(--text-secondary);
     white-space: nowrap;
     transition: color 0.2s;
+}
+
+/* 25.1 (D-05): status text is sr-only on mobile (dot-only); restored to
+   visible inside the >=769px enhancement block. */
+.net-status-text {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
 }
 
 .net-status-indicator.lan .net-status-text { color: var(--success); }
@@ -752,30 +828,6 @@ h3 {
     margin-bottom: 32px;
 }
 
-.stat-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px;
-    position: relative;
-    overflow: hidden;
-    transition: border-color 0.15s ease;
-}
-
-.stat-card:hover {
-    border-color: var(--accent);
-}
-
-.stat-card::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 80px;
-    height: 80px;
-    background: radial-gradient(circle, var(--accent-glow), transparent 70%);
-    pointer-events: none;
-}
 
 .stat-label {
     font-size: var(--fs-xs);
@@ -1637,12 +1689,13 @@ li[data-check].highlight {
 
 /* ============ Modals ============ */
 
+/* Phase 25.2 D-25.2.05: blur lives on card-like content (.modal-content/.alerts-panel-content); fondos/backdrops use none; total count stays 6. D-25.2.01 component spec: modal card-like content = var(--surface) + var(--border) + var(--shadow-lg) + blur(8px), overlay/backdrop = solid dim no blur. */
 .modal {
     display: none;
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
+    backdrop-filter: none;
     z-index: 100;
     align-items: center;
     justify-content: center;
@@ -1654,13 +1707,7 @@ li[data-check].highlight {
     animation: fadeIn 0.15s ease;
 }
 
-/* Kept for legacy callers that still add .open to a .modal wrapper; native
-   dialogs opened by ui/modal.js use the [open] attribute instead. Without this
-   rule those wrappers stay display:none and their actions appear to hang. */
-.modal.open {
-    display: flex;
-    animation: fadeIn 0.15s ease;
-}
+
 
 /* Native <dialog> (23.17-02): showModal() sets [open]. The dialog keeps the
    legacy full-viewport layout so the existing .modal-content box stays
@@ -1668,7 +1715,6 @@ li[data-check].highlight {
    of locking html/body with overflow:hidden. */
 dialog.modal {
     background: transparent;
-    backdrop-filter: none;
     border: 0;
     margin: 0;
     width: 100%;
@@ -1682,7 +1728,7 @@ dialog.modal[open] {
 }
 dialog.modal::backdrop {
     background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
+    backdrop-filter: none;
     overscroll-behavior: contain;
 }
 
@@ -1696,6 +1742,7 @@ dialog.modal::backdrop {
     max-height: 90vh;
     overflow-y: auto;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(8px);
     animation: slideUp 0.2s ease;
     font-size: var(--fs-base);
     line-height: 1.6;
@@ -1787,7 +1834,7 @@ dialog.modal::backdrop {
     position: fixed;
     inset: 0;
     background: rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(2px);
+    backdrop-filter: none;
     z-index: 150;
     align-items: flex-end;
     justify-content: center;
@@ -1807,6 +1854,7 @@ dialog.modal::backdrop {
     max-width: 600px;
     max-height: 80vh;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(8px);
     animation: slideUp 0.2s ease;
     font-size: var(--fs-sm);
     line-height: 1.5;
@@ -1823,7 +1871,6 @@ dialog.modal::backdrop {
    ::backdrop owns the dimming and contains overscroll. */
 dialog.alerts-panel {
     background: transparent;
-    backdrop-filter: none;
     border: 0;
     margin: 0;
     width: 100%;
@@ -1837,7 +1884,7 @@ dialog.alerts-panel[open] {
 }
 dialog.alerts-panel::backdrop {
     background: rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(2px);
+    backdrop-filter: none;
     overscroll-behavior: contain;
 }
 
@@ -2667,10 +2714,9 @@ dialog.alerts-panel::backdrop {
     border-radius: 4px;
 }
 
-/* ============ Pending / Persistent ============ */
+/* ============ Pending ============ */
 
-.pending-item,
-.persistent-item {
+.pending-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -2678,13 +2724,11 @@ dialog.alerts-panel::backdrop {
     border-bottom: 1px solid var(--border-soft);
 }
 
-.pending-item:last-child,
-.persistent-item:last-child {
+.pending-item:last-child {
     border-bottom: none;
 }
 
-.pending-actions,
-.persistent-actions {
+.pending-actions {
     display: flex;
     gap: 6px;
 }
@@ -3069,6 +3113,13 @@ body:has(.login-container) > *:not(.login-container) {
         font-size: var(--fs-sm);
         padding-right: var(--space-4);
         margin-right: var(--space-2);
+        /* 25.1 (D-08): separator lives on desktop only (base strips it). */
+        border-right: 1px solid var(--border);
+    }
+
+    .topbar-brand .brand-icon {
+        /* 25.1 (D-08): restore the icon/label gap when the label is visible. */
+        margin-right: var(--space-1);
     }
 
     .tab-bar {
@@ -3108,8 +3159,60 @@ body:has(.login-container) > *:not(.login-container) {
 
     .tab-action-btn {
         min-height: auto;
+        min-width: auto;
         padding: var(--space-1) var(--space-2);
         font-size: var(--fs-sm);
+    }
+
+    /* 25.1 (D-04/D-05): restore compacted labels on desktop. */
+    .tab-action-label {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        clip-path: none !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    .brand-label {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        clip-path: none !important;
+        white-space: normal !important;
+        border: 0 !important;
+    }
+
+    .net-status-text {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        clip-path: none !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    /* 25.1 (D-07): undo the mobile floating dial — back in the topbar flow. */
+    .net-status-indicator {
+        position: static;
+        right: auto;
+        bottom: auto;
+        z-index: auto;
+        background: transparent;
+        border: none;
+        margin-left: var(--space-2);
+        padding: var(--space-1) var(--space-2);
+        min-width: 0;
+        min-height: auto;
     }
 
     .topbar-user {
@@ -3138,11 +3241,14 @@ body:has(.login-container) > *:not(.login-container) {
 }
 
 /* Mobile user menu */
+/* Mobile user menu — 25.1 (D-02/D-03): relocated inside <header class="topbar">
+   as an in-flow circular avatar trigger (no fixed overlay, no padding hack).
+   Hidden at >=769px where .topbar-user takes over. */
 .mobile-user-trigger {
-    position: fixed;
-    top: 12px;
-    right: 12px;
-    z-index: 150;
+    position: static;
+    top: auto;
+    right: auto;
+    z-index: auto;
     width: var(--touch-min);
     height: var(--touch-min);
     border-radius: 50%;
@@ -3151,8 +3257,13 @@ body:has(.login-container) > *:not(.login-container) {
     justify-content: center;
     background: var(--surface);
     border: 1px solid var(--border);
-    box-shadow: var(--shadow-md);
+    box-shadow: none;
     cursor: pointer;
+    /* 25.1 (D-08): the topbar flex gap already separates the trigger from the
+       actions — no extra margin on the tight 360px row. */
+    margin-left: 0;
+    flex-shrink: 0;
+    padding: 0;
 }
 
 
@@ -3273,7 +3384,7 @@ dialog.mobile-user-menu::backdrop {
     padding: 14px 18px;
     min-width: 280px;
     max-width: 360px;
-    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    box-shadow: var(--shadow-lg);
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -4907,7 +5018,7 @@ body[data-server-mode="pending"] .dash-columns {
     max-width: calc(100vw - 24px);
     max-height: min(50vh, 320px);
     overflow-y: auto;
-    box-shadow: 0 6px 18px rgba(0,0,0,.4);
+    box-shadow: var(--shadow-lg);
     color: var(--text);
 }
 .transfer-panel.hidden { display: none; }
