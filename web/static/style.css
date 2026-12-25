@@ -1533,6 +1533,81 @@ li[data-check].highlight {
     font-size: var(--fs-xs);
 }
 
+.btn:disabled,
+.btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    pointer-events: none;
+    box-shadow: none;
+}
+
+.btn:disabled:hover,
+.btn[aria-disabled="true"]:hover {
+    filter: none;
+}
+
+.btn-primary:disabled,
+.btn-primary[aria-disabled="true"],
+.btn-primary:disabled:hover,
+.btn-primary[aria-disabled="true"]:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0a0e1a;
+}
+
+.btn-secondary:disabled,
+.btn-secondary[aria-disabled="true"],
+.btn-secondary:disabled:hover,
+.btn-secondary[aria-disabled="true"]:hover {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.btn-danger:disabled,
+.btn-danger[aria-disabled="true"],
+.btn-danger:disabled:hover,
+.btn-danger[aria-disabled="true"]:hover {
+    background: var(--error);
+    border-color: var(--error);
+    color: #fff;
+}
+
+.btn-warning:disabled,
+.btn-warning[aria-disabled="true"],
+.btn-warning:disabled:hover,
+.btn-warning[aria-disabled="true"]:hover {
+    background: var(--warning);
+    border-color: var(--warning);
+    color: #0a0e1a;
+}
+
+.btn.is-loading {
+    opacity: 0.7;
+    pointer-events: none;
+    cursor: progress;
+}
+
+.btn.btn-icon,
+.btn-icon {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    width: auto;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.btn.btn-icon > svg,
+.btn-icon > svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    pointer-events: none;
+}
+
 /* ============ Tables ============ */
 
 /* D-25.2.01 table: list/table fondo surface; solid var(--surface)+var(--border), no blur, no per-row shadow. */
@@ -2541,9 +2616,11 @@ dialog.alerts-panel::backdrop {
 }
 .btn.dash-icon-btn,
 .dash-icon-btn {
-    min-width: 28px;
-    height: 28px;
-    padding: 0 6px;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    width: auto;
+    height: auto;
+    padding: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -2552,9 +2629,9 @@ dialog.alerts-panel::backdrop {
 }
 .btn.dash-icon-btn.btn-sm,
 .dash-icon-btn.btn-sm {
-    min-width: 28px;
-    height: 28px;
-    padding: 0 6px;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
 }
 
 /* EXTRA3: the locked lock icon wears the warning accent; the lilac accent is

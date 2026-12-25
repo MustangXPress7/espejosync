@@ -104,4 +104,18 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     // no reliance on inline width:100% style block for the textarea
     expect(syncActions).not.toMatch(/owner-merge-\$\{changeId\}[\s\S]*?style="width:100%/);
   });
+
+  it('D-09/D-10/D-12/D-13: canonical button contract, disabled/loading/icon-hit-area, no back/logout ghosts', () => {
+    expect(css).toMatch(/\.btn:disabled\s*,\s*\.btn\[aria-disabled="true"\]/);
+    expect(css).toMatch(/\.btn\.is-loading\s*\{/);
+    expect(css).toMatch(/\.btn\.btn-icon\s*,\s*\.btn-icon\s*\{/);
+    // icon-only hit area >= touch-min token
+    expect(css).toMatch(/\.btn\.btn-icon[\s\S]*?min-width:\s*var\(--touch-min\)/);
+    expect(css).toMatch(/\.btn\.dash-icon-btn\s*,\s*\n?\.dash-icon-btn\s*\{[\s\S]*?min-height:\s*var\(--touch-min\)/);
+    // no legacy named variants
+    expect(css).not.toContain('.btn-back {');
+    expect(css).not.toContain('.btn-logout {');
+    // focus-visible remains declared for .btn
+    expect(css).toMatch(/\.btn:focus-visible/);
+  });
 });
