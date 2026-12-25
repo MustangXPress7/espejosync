@@ -4450,6 +4450,16 @@ dialog.mobile-user-menu::backdrop {
 .ball-chip--reenviado { color: var(--status-info-text); border-color: var(--status-info-border); background: var(--status-info-bg); }
 .ball-chip--decision { color: var(--success); border-color: var(--success); background: var(--success-soft); }
 
+/* 25.4-02 (D-02/D-03): canonical project sync-state chip variants.
+   Text + dot stay visible; colour is never the sole signal. Existing tokens only. */
+.ball-chip--sync-ok { color: var(--success); border-color: var(--success); background: var(--success-soft); }
+.ball-chip--sync-active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.ball-chip--sync-pending { color: var(--warning); border-color: var(--warning); background: var(--warning-soft); }
+.ball-chip--sync-error { color: var(--error); border-color: var(--error); background: var(--error-soft); }
+.ball-chip--sync-muted { color: var(--text-secondary); border-color: var(--border); background: var(--surface); }
+.ball-chip-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; display: inline-block; margin-right: 6px; flex: 0 0 auto; }
+.ball-chip-label { line-height: 1; }
+
 .copy-rows {
     margin-top: 4px;
     display: grid;

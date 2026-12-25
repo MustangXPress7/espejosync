@@ -16,6 +16,9 @@ import { setSyncToastSilenced } from '../sync/sync-toast.js';
 import { extensionRulesControlHtml, openExtensionRulesScanModal } from '../projects/extension-rules-settings.js';
 import { renderEmptyState, renderSkeletonList, formatLastChecked } from '../../ui/render-helpers.js';
 import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
+// 25.4-02: single presence threshold, re-exported for consumers that need the
+// same real evidence window without duplicating the constant.
+export { PRESENCE_WINDOW_MS };
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
 import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml, expiredParkingAlertHtml } from '../sync/alerts-view.js';
 import { bindDialogClose, showProfileModal, closeMobileUserMenu } from './app-modals.js';
@@ -391,34 +394,27 @@ export function setFieldErrorState(inputId, errorId, message) {
 // only — there is no heartbeat, and no control may write, override, or
 // refresh this value on demand.
 
-// Fills the presence slot of one connection block from the last-seen value
-// the remote-project payload already carries (22-03). Three different
-// answers: reachable (inside the window), gone quiet (outside it) and never
-// contacted (no exchange recorded) — collapsing the last two would tell the
-// user something false. Glyphs and colours both differ per state, so the
-// status is never colour-only.
+// 25.4-02 (D-01/D-12, INV-18 named fusion): the D-01 sync chip is the single
+// user-facing sync-status indicator. The former reachable/no_signal/never
+// status vocabulary is retired here (not merely recoloured): this slot now
+// carries only factual last-contact metadata, or stays empty when no real
+// last_seen_at was recorded. Presence evidence still feeds D-01 in
+// projects-dashboard.js (Sin conexion only for concrete stale dates).
 export function renderConnectionPresence(rp) {
     const el = document.getElementById(`conn-presence-remote-${rp.id}`);
     if (!el) return;
-    if (!rp.last_seen_at) {
-        el.className = 'conn-presence conn-presence--none';
-        el.textContent = t('server.never');
-        el.title = t('server.presence_never_title');
-        el.setAttribute('aria-label', t('server.never_contacted'));
+    el.className = 'conn-presence conn-presence--meta';
+    el.removeAttribute('title');
+    el.removeAttribute('aria-label');
+    const hasLastSeen = typeof rp.last_seen_at === 'string'
+        && rp.last_seen_at !== ''
+        && !Number.isNaN(Date.parse(rp.last_seen_at));
+    if (!hasLastSeen) {
+        el.textContent = '';
         return;
     }
     const rel = formatLastChecked(rp.last_seen_at);
-    if (rel && (Date.now() - Date.parse(rp.last_seen_at)) <= PRESENCE_WINDOW_MS) {
-        el.className = 'conn-presence conn-presence--ok';
-        el.textContent = t('server.reachable');
-        el.title = t('server.presence_reachable_title', { rel });
-        el.setAttribute('aria-label', t('server.reachable_last_exchange', { rel }));
-    } else {
-        el.className = 'conn-presence conn-presence--quiet';
-        el.textContent = t('server.no_signal');
-        el.title = t('server.presence_no_signal_title', { rel: rel || t('server.unknown_date') });
-        el.setAttribute('aria-label', t('server.no_signal_last_exchange', { rel: rel || t('server.unknown') }));
-    }
+    el.textContent = rel ? `${t('server.last_check')} ${rel}` : '';
 }
 
 function formatActivityTime(iso) {

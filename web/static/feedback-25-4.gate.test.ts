@@ -9,6 +9,7 @@ const read = (name: string) => readFileSync(resolve(here, name), 'utf8');
 const css = read('style.css');
 const renderHelpers = read('ui/render-helpers.js');
 const alertsView = read('features/sync/alerts-view.js');
+const projectsDashboard = read('features/projects/projects-dashboard.js');
 const uiMiscActions = read('features/ui/ui-misc-actions.js');
 const transferPanel = read('features/sync/transfer-panel.js');
 const transferPanelActions = read('features/sync/transfer-panel-actions.js');
@@ -154,5 +155,83 @@ describe('feedback 25.4 gate (D-05..D-12 transfer/empty contract tracer)', () =>
     for (const name of ['neutral', 'idle', 'dismissed']) {
       expect(selector(name), `muted rule for ${name}`).toContain('var(--text-secondary)');
     }
+  });
+});
+
+describe('feedback 25.4 plan 02 gate (D-01..D-04 project sync chip + INV-12/13/18)', () => {
+  function resolverBody(): string {
+    const start = projectsDashboard.indexOf('export function resolveProjectSyncState(');
+    expect(start, 'D-01: projects-dashboard.js must export resolveProjectSyncState').toBeGreaterThan(-1);
+    const end = projectsDashboard.indexOf('\n}', start);
+    return projectsDashboard.slice(start, end + 2);
+  }
+
+  it('D-01/D-04: canonical checking default and dot+text ball-chip markup', () => {
+    expect(projectsDashboard).toContain('projects.sync.checking');
+    expect(projectsDashboard).toContain('projects.sync.state_aria');
+    expect(projectsDashboard).toContain('ball-chip--sync-');
+    expect(projectsDashboard).toContain('ball-chip-dot');
+    expect(projectsDashboard).toContain('ball-chip-label');
+    expect(projectsDashboard).toContain('escapeHtml(label)');
+    expect(projectsDashboard).toContain('resolveOwnerSyncState(');
+    expect(projectsDashboard).toContain('resolveRemoteSyncState(');
+    expect(resolverBody()).toContain("if (!known) return { key: 'checking', tone: 'muted' }");
+  });
+
+  it('D-02/D-03: sync chip CSS variants map to existing tokens only', () => {
+    const variants: Record<string, string> = {
+      ok: 'var(--success)',
+      active: 'var(--accent)',
+      pending: 'var(--warning)',
+      error: 'var(--error)',
+      muted: 'var(--text-secondary)',
+    };
+    for (const [name, token] of Object.entries(variants)) {
+      const body = ruleBodies(css, `.ball-chip--sync-${name}`).map(flat).join('\n');
+      expect(body, `D-03: .ball-chip--sync-${name} must map to ${token}`).toContain(token);
+      expect(body, 'D-03: no new literal colors').not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    }
+    expect(ruleBodies(css, '.ball-chip-dot').map(flat).join('\n')).toContain('background: currentColor');
+    expect(ruleBodies(css, '.ball-chip-label').length).toBeGreaterThan(0);
+  });
+
+  it('D-04/INV-12: unknown and revoked never resolve to up_to_date', () => {
+    const body = resolverBody();
+    const knownGuard = body.indexOf('if (!known)');
+    const revokedGuard = body.indexOf('revoked');
+    const upToDate = body.indexOf("'up_to_date'");
+    expect(knownGuard, 'D-04: unknown guard must precede up_to_date').toBeGreaterThan(-1);
+    expect(revokedGuard, 'D-04: revoked guard must precede up_to_date').toBeGreaterThan(-1);
+    expect(knownGuard).toBeLessThan(upToDate);
+    expect(revokedGuard).toBeLessThan(upToDate);
+    expect(projectsDashboard).toContain('const revoked = !!rp.revoked_at');
+  });
+
+  it('D-04 evidence honesty: missing last_seen_at is unknown, stale concrete date is offline', () => {
+    expect(projectsDashboard).toContain('const hasLastSeen =');
+    expect(projectsDashboard).toContain('!Number.isNaN(Date.parse(rp.last_seen_at))');
+    expect(projectsDashboard).toContain('const presenceAgeMs =');
+    expect(projectsDashboard).toContain('PRESENCE_WINDOW_MS');
+    expect(projectsDashboard).toContain('const offlineByPresence = hasLastSeen && presenceAgeMs > PRESENCE_WINDOW_MS');
+    expect(projectsDashboard).toContain('const hasPresenceEvidence = hasLastSeen || revoked');
+    expect(projectsDashboard).toContain('const known = knownLoaded && (hasPresenceEvidence || hasTransferEvidence || hasPending)');
+    expect(projectsDashboard).toContain('resolveProjectTransferEvidence(');
+    expect(projectsDashboard).toContain('hasUnmappedTransferActivity');
+  });
+
+  it('INV-18: conn-presence competing status vocabulary is fused/demoted to factual metadata', () => {
+    const fnStart = uiMiscActions.indexOf('export function renderConnectionPresence(rp)');
+    expect(fnStart).toBeGreaterThan(-1);
+    const fnEnd = uiMiscActions.indexOf('\n}', fnStart);
+    const body = uiMiscActions.slice(fnStart, fnEnd + 2);
+    expect(body).toContain('conn-presence--meta');
+    expect(body).toContain("t('server.last_check')");
+    for (const competing of ["t('server.reachable')", "t('server.no_signal')", "t('server.never')"]) {
+      expect(body, `INV-18: ${competing} must not render as a competing sync status`).not.toContain(competing);
+    }
+    expect(body).not.toContain('conn-presence--ok');
+    expect(body).not.toContain('conn-presence--quiet');
+    expect(body).not.toContain('conn-presence--none');
+    expect(uiMiscActions).toContain('export { PRESENCE_WINDOW_MS }');
   });
 });

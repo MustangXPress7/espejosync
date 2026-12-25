@@ -38,6 +38,9 @@ import { refreshPendingState as _refreshPendingState, renderPendingProjectShares
 import { loadIncomingShares } from '../sync/sync-actions.js';
 import { cancelParkingEntry as _cancelParkingEntry } from '../sync/transfer-actions.js';
 import { transferStore, renderTransferPanelState, setTransferProjectsCache } from '../sync/transfer-panel-actions.js';
+// 25.4-02 (D-04): single presence window source (same threshold as
+// renderConnectionPresence); no duplicated constant (INV-18).
+import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 
 
 // 24.21-11: tipo seleccionado en los chips del marcador persistente
@@ -439,6 +442,106 @@ export async function refreshBrowseSuggestions(inputId, listId, markId) {
     }
 }
 
+// 25.4-02 (D-01..D-04, INV-12/INV-18): one canonical project sync-state
+// resolver. Unknown/unevaluated evidence always yields `Comprobando…`, never
+// a fabricated `Al día`, `Error` or `Sin conexión`. Revoked records are never
+// sync-positive. The D-01 chip replaces the competing conn-presence status
+// vocabulary as the single user-facing sync-status indicator.
+const SYNC_LABEL_KEY = {
+    checking: 'projects.sync.checking',
+    up_to_date: 'projects.sync.up_to_date',
+    syncing: 'projects.sync.syncing',
+    pending: 'projects.sync.pending',
+    error: 'projects.sync.error',
+    offline: 'projects.sync.offline',
+};
+const SYNC_TONE_CLASS = {
+    success: 'ball-chip--sync-ok',
+    accent: 'ball-chip--sync-active',
+    warning: 'ball-chip--sync-pending',
+    danger: 'ball-chip--sync-error',
+    muted: 'ball-chip--sync-muted',
+};
+const TRANSFER_ACTIVE_STATUSES = new Set(['subiendo', 'bajando', 'reintentando', 'iniciando']);
+const TRANSFER_ERROR_STATUSES = new Set(['fallido']);
+
+export function resolveProjectSyncState({ known, hasActiveTransfer = false, hasTransferError = false, hasPending = false, offline = false, revoked = false }) {
+    if (!known) return { key: 'checking', tone: 'muted' };
+    if (hasActiveTransfer) return { key: 'syncing', tone: 'accent' };
+    if (hasTransferError) return { key: 'error', tone: 'danger' };
+    if (revoked || offline) return { key: 'offline', tone: 'muted' }; // revoked is not sync-positive; never up_to_date
+    if (hasPending) return { key: 'pending', tone: 'warning' };
+    return { key: 'up_to_date', tone: 'success' };
+}
+
+function projectSyncChipHtml(state) {
+    const label = t(SYNC_LABEL_KEY[state.key] || 'projects.sync.checking');
+    const cls = SYNC_TONE_CLASS[state.tone] || SYNC_TONE_CLASS.muted;
+    return `<span class="ball-chip ${cls}" aria-label="${escapeHtml(t('projects.sync.state_aria', { state: label }))}"><span class="ball-chip-dot" aria-hidden="true"></span><span class="ball-chip-label">${escapeHtml(label)}</span></span>`;
+}
+
+// Read transferStore.state honestly: only map a row to a project when an
+// explicit id field (or, for remote scope, the canonical rpId store key)
+// confidently identifies it. Rows with no mappable project are counted so an
+// owner card with no proof never claims `Al día` (INV-12).
+function resolveProjectTransferEvidence(projectId, scope) {
+    const state = transferStore && transferStore.state;
+    const entries = state && typeof state === 'object' ? Object.entries(state) : [];
+    let hasActiveTransfer = false;
+    let hasTransferError = false;
+    let hasUnmappedTransferActivity = false;
+    for (const [key, row] of entries) {
+        if (!row || typeof row !== 'object') continue;
+        const status = String(row.status || '');
+        const isActive = row.active === true || TRANSFER_ACTIVE_STATUSES.has(status);
+        const isFailed = TRANSFER_ERROR_STATUSES.has(status);
+        if (!isActive && !isFailed) continue;
+        let mappedId = '';
+        if (scope === 'remote') {
+            const explicit = row.rpId ?? row.sourceId ?? row.remoteProjectId ?? row.rp_id ?? row.remote_project_id;
+            mappedId = explicit !== undefined && explicit !== null && explicit !== ''
+                ? String(explicit)
+                : (/^\d+(\|.*)?$/.test(String(key)) ? String(key).split('|')[0] : '');
+        } else {
+            // Owner/local ids can numerically collide with remote rpIds:
+            // only an explicit project id field is a confident mapping.
+            const explicit = row.projectId ?? row.project_id ?? row.pid;
+            mappedId = explicit !== undefined && explicit !== null && explicit !== '' ? String(explicit) : '';
+        }
+        if (mappedId === '') {
+            hasUnmappedTransferActivity = true;
+            continue;
+        }
+        if (mappedId === String(projectId)) {
+            if (isActive) hasActiveTransfer = true;
+            if (isFailed) hasTransferError = true;
+        }
+    }
+    return { hasActiveTransfer, hasTransferError, hasUnmappedTransferActivity };
+}
+
+function resolveOwnerSyncState(p, pendingCount, knownLoaded) {
+    const { hasActiveTransfer, hasTransferError, hasUnmappedTransferActivity } = resolveProjectTransferEvidence(p.id, 'owner');
+    const hasPending = (Number(pendingCount) || 0) > 0;
+    const hasProof = hasPending || hasActiveTransfer || hasTransferError;
+    const known = knownLoaded && (hasProof || !hasUnmappedTransferActivity);
+    return resolveProjectSyncState({ known, hasActiveTransfer, hasTransferError, hasPending, offline: false, revoked: false });
+}
+
+function resolveRemoteSyncState(rp, knownLoaded) {
+    const revoked = !!rp.revoked_at;
+    const hasLastSeen = typeof rp.last_seen_at === 'string' && rp.last_seen_at !== '' && !Number.isNaN(Date.parse(rp.last_seen_at));
+    const presenceAgeMs = hasLastSeen ? (Date.now() - Date.parse(rp.last_seen_at)) : NaN;
+    const offlineByPresence = hasLastSeen && presenceAgeMs > PRESENCE_WINDOW_MS;
+    const offline = revoked || offlineByPresence;
+    const { hasActiveTransfer, hasTransferError } = resolveProjectTransferEvidence(rp.id, 'remote');
+    const hasTransferEvidence = hasActiveTransfer || hasTransferError;
+    const hasPending = (Number(rp.incoming_count) || 0) > 0 || !!rp.locked_until_synced;
+    const hasPresenceEvidence = hasLastSeen || revoked;
+    const known = knownLoaded && (hasPresenceEvidence || hasTransferEvidence || hasPending);
+    return resolveProjectSyncState({ known, hasActiveTransfer, hasTransferError, hasPending, offline, revoked });
+}
+
 export async function loadDashboard() {
     // 23.1-02 (D-04): vista adaptativa — en modo servidor el panel de gestión
     // se carga junto al dashboard normal (que queda oculto) con sus estados.
@@ -452,6 +555,7 @@ export async function loadDashboard() {
             // 22.11-05 (D-16): contacts for the LAN peer DID auto-cross below.
             apiRaw('/api/contacts'),
         ]);
+        const dashboardDataLoaded = !!(projectsRes.ok && remoteProjectsRes.ok);
         const projects = await projectsRes.json().catch(() => []) || [];
         // EXTRA3: espejo del estado de lock para hidratar badges e iconos
         // justo después de una decisión, sin esperar al próximo poll.
@@ -519,6 +623,7 @@ export async function loadDashboard() {
                 const lockClass = isLocked ? 'btn-secondary dash-lock-locked is-locked' : 'btn-secondary';
                 // Etiqueta de rol: propio (badge en cada pastilla, D-01)
                 const roleBadge = `<span class="badge badge-info dash-role-badge">${escapeHtml(t('projects.role_own_badge'))}</span>`;
+                const ownerSyncChip = projectSyncChipHtml(resolveOwnerSyncState(p, pendingCount, dashboardDataLoaded));
                 // El bloqueo del propietario debe verse en el dashboard, no solo
                 // cambiar el color del candado (los pushes llegan como 423).
                 const lockBadge = isLocked
@@ -553,6 +658,7 @@ export async function loadDashboard() {
                                 ${serverToggleBtn}
                             </div>
                             <div class="dash-card-status">
+                                ${ownerSyncChip}
                                 <span class="conn-presence" id="conn-presence-owner-${p.id}"></span>
                                 <span id="conn-progress-owner-${p.id}">${escapeHtml(t('projects.no_activity'))}</span>
                             </div>
@@ -590,6 +696,7 @@ export async function loadDashboard() {
                 // same surface the owner gets for pending_count (payload now
                 // carries incoming_count from ListRemoteProjects).
                 const incomingCount = rp.incoming_count || 0;
+                const remoteSyncChip = projectSyncChipHtml(resolveRemoteSyncState(rp, dashboardDataLoaded));
                 const canSync = rp.local_path && !rp.revoked_at;
                 const metaParts = [rp.server_url || '', rp.revoked_at ? t('projects.revoked_label') : '', rpName ? '' : t('projects.no_name_label')].filter(Boolean);
                 return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" data-action="projects-open-remote-folder">
@@ -601,8 +708,9 @@ export async function loadDashboard() {
                                 ${roleBadge}
                             </div>
                             <div class="dash-card-status">
+                                ${remoteSyncChip}
                                 <span class="conn-presence" id="conn-presence-remote-${rp.id}"></span>
-                                <span id="conn-progress-remote-${rp.id}">Sin actividad</span>
+                                <span id="conn-progress-remote-${rp.id}">${escapeHtml(t('projects.no_activity'))}</span>
                             </div>
                         </div>
                         <div class="dash-card-actions">
