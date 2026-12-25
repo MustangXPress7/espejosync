@@ -234,4 +234,27 @@ describe('feedback 25.4 plan 02 gate (D-01..D-04 project sync chip + INV-12/13/1
     expect(body).not.toContain('conn-presence--none');
     expect(uiMiscActions).toContain('export { PRESENCE_WINDOW_MS }');
   });
+
+  it('D-13/D-14/INV-12: scoped success toasts stay ack-gated; intermediate states use info', () => {
+    const toastSink = read('ui/toast.js');
+    // D-15: single sink with unchanged defaults (no queue/dedupe framework).
+    expect(toastSink).toContain('duration = 4000');
+    expect(toastSink).not.toMatch(/\b(dedupe|toastQueue|enqueueToast)\b/);
+    // Scoped files never call a bare showSuccess helper.
+    for (const src of [uiMiscActions, projectsDashboard, alertsView, transferPanelActions]) {
+      expect(src, 'D-15: no showSuccess shortcut in scoped surfaces').not.toContain('showSuccess(');
+    }
+    // Copy feedback only claims success after the clipboard copier resolves.
+    expect(uiMiscActions).toContain('copyToClipboard(token)');
+    expect(uiMiscActions).toContain(".then(() => showToast(t('settings.profile_identity_token_copied'), 'success'))");
+    // Settings success calls stay behind a real ack callback / resp.ok.
+    expect(uiMiscActions).toContain("onSaved: () => showToast(t('settings.extension_rules_saved'), 'success')");
+    expect(uiMiscActions).toContain("if (resp.ok) {\n            showToast(t('settings.reset_instance_done'), 'success')");
+    // Force-sync is an intermediate "send started" state, never a success claim.
+    expect(projectsDashboard).toContain("showToast(t('projects.force_sync_started'), 'info')");
+    expect(projectsDashboard).not.toContain("showToast(t('projects.force_sync_started'), 'success')");
+    // INV-13: alerts load-error keeps its real retry action and no inert new button.
+    expect(uiMiscActions).toContain("['alerts-retry',()=>loadAlertsPanelPage(0)]");
+    expect(uiMiscActions).toContain("dataAction: 'alerts-retry'");
+  });
 });

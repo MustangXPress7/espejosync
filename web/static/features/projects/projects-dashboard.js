@@ -1414,7 +1414,9 @@ export async function forceSyncProject(projectId) {
             body: JSON.stringify({ project_id: pid }),
         });
         if (resp.ok) {
-            showToast(t('projects.force_sync_started'), 'success');
+            // 25.4-02 (D-14/INV-12): the server acknowledged the *start* of the
+            // send, not delivery/application; intermediate states are info.
+            showToast(t('projects.force_sync_started'), 'info');
             // 23.14-10: the backend now creates an owner_push marker for every
             // collaborator, so refresh the Pendientes window/badge immediately.
             // EXTRA2: también se repinta la tarjeta (chip has-changes) sin
