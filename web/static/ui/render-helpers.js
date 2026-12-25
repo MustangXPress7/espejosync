@@ -24,7 +24,7 @@ export function renderEmptyState(options = {}) {
     html += `<span>${escapeHtml(message)}</span>`;
     if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${escapeHtml(hint)}</span>`;
     if (action) {
-        const cls = action.variant === 'primary' ? 'btn btn-primary' : 'btn btn-outline';
+        const cls = action.variant === 'primary' ? 'btn btn-primary' : 'btn btn-secondary';
         const actionAttr = action.dataAction ? ` data-action="${escapeHtml(action.dataAction)}"` : '';
         html += `<span class="empty-state-action"><button class="${cls}"${actionAttr}>${escapeHtml(action.text)}</button></span>`;
     }

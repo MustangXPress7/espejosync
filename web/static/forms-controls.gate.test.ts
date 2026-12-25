@@ -13,6 +13,7 @@ const projectsDashboard = readFileSync(resolve(here, 'features/projects/projects
 const serverDashboard = readFileSync(resolve(here, 'features/server/server-dashboard.js'), 'utf8');
 const cardInvite = readFileSync(resolve(here, 'features/users/card-invite.js'), 'utf8');
 const shareCard = readFileSync(resolve(here, 'features/network/share-card.js'), 'utf8');
+const renderHelpers = readFileSync(resolve(here, 'ui/render-helpers.js'), 'utf8');
 
 function ruleBodies(source: string, selector: string): string[] {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -129,6 +130,8 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     expect(projectsDashboard).not.toContain('btn-outline');
     expect(projectsDashboard).not.toContain('btn-success');
     expect(serverDashboard).not.toContain('btn-outline');
+    expect(renderHelpers).not.toContain('btn-outline');
+    expect(renderHelpers).toContain("'btn btn-secondary'");
     expect(css).not.toContain('.btn-ghost');
     expect(css).not.toContain('.btn-outline');
     expect(css).not.toContain('.btn-success');
