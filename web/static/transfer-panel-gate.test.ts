@@ -386,12 +386,13 @@ describe('transfer-panel direction is explicit, not colour-only (GAP UI-SPEC)', 
 		expect(ruleBodies(css, '.transfer-panel-row--push').map(flat).join('\n')).toBe('');
 	});
 
-	it('direction is carried by an arrow glyph plus the Spanish label', () => {
-		expect(panelActions).toContain("return '↑ ' + t('transfer.status.subiendo');");
-		expect(panelActions).toContain("return '↓ ' + t('transfer.status.bajando');");
+	it('direction is carried by an arrow glyph plus the shared i18n label', () => {
+		// 25.4-01 (D-12): panel rows, aria, live region and pill all resolve
+		// direction/status through transferStatusLabel (one i18n vocabulary).
+		expect(panelActions).toContain("return '↑ ' + transferStatusLabel('subiendo');");
+		expect(panelActions).toContain("return '↓ ' + transferStatusLabel('bajando');");
 		expect(dashboardMod).toContain("const dirIcon = isPush ? '↑ ' : (isPull ? '↓ ' : '');");
-		expect(panelActions).toContain("relevant.direction === 'subiendo' ? '↑ Subiendo'");
-		expect(panelActions).toContain("relevant.direction === 'bajando' ? '↓ Bajando'");
+		expect(panelActions).toContain('? panelDirectionText(relevant.direction)');
 	});
 
 	it('soft directional hints reuse existing tokens; no new colour tokens', () => {
