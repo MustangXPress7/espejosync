@@ -9,6 +9,10 @@ const conexion = readFileSync(resolve(here, 'views/conexion.html'), 'utf8');
 const dashboard = readFileSync(resolve(here, 'views/dashboard.html'), 'utf8');
 const serverShare = readFileSync(resolve(here, 'features/server/server-share.js'), 'utf8');
 const syncActions = readFileSync(resolve(here, 'features/sync/sync-actions.js'), 'utf8');
+const projectsDashboard = readFileSync(resolve(here, 'features/projects/projects-dashboard.js'), 'utf8');
+const serverDashboard = readFileSync(resolve(here, 'features/server/server-dashboard.js'), 'utf8');
+const cardInvite = readFileSync(resolve(here, 'features/users/card-invite.js'), 'utf8');
+const shareCard = readFileSync(resolve(here, 'features/network/share-card.js'), 'utf8');
 
 function ruleBodies(source: string, selector: string): string[] {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -117,5 +121,56 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     expect(css).not.toContain('.btn-logout {');
     // focus-visible remains declared for .btn
     expect(css).toMatch(/\.btn:focus-visible/);
+  });
+
+  it('D-09/D-10/D-11: legacy btn variants fused out; icon-only controls migrated to btn-icon + SVG', () => {
+    expect(index).not.toContain('btn-ghost');
+    expect(syncActions).not.toContain('btn-ghost');
+    expect(projectsDashboard).not.toContain('btn-outline');
+    expect(projectsDashboard).not.toContain('btn-success');
+    expect(serverDashboard).not.toContain('btn-outline');
+    expect(css).not.toContain('.btn-ghost');
+    expect(css).not.toContain('.btn-outline');
+    expect(css).not.toContain('.btn-success');
+
+    // alerts/pending close buttons are icon-only with btn-icon
+    expect(index).toMatch(/class="btn btn-secondary btn-icon"[^>]*data-action="act_124"/);
+    expect(index).toMatch(/class="btn btn-secondary btn-icon"[^>]*data-action="act_127"/);
+
+    // all four reveal buttons migrated, keep a11y attrs
+    for (const target of ['profile-identity-token', 'server-share-link', 'contact-share-link', 'invite-link-url']) {
+      const block = index.match(new RegExp(`<button[^>]*data-reveal-target="${target}"[^>]*>[\\s\\S]*?<\\/button>`));
+      expect(block, `reveal ${target}`).toBeTruthy();
+      const btn = block![0];
+      expect(btn).toContain('btn-icon');
+      expect(btn).toContain('aria-label="Ver"');
+      expect(btn).toContain('title="Ver"');
+      expect(btn).toContain('data-i18n-aria-label="common.view"');
+      expect(btn).toContain('data-i18n-title="common.view"');
+      expect(btn).toContain('aria-pressed="false"');
+      expect(btn).toContain('aria-hidden="true"');
+      expect(btn).toContain('<svg');
+    }
+
+    // icon-only migrated templates carry SVG + aria-hidden
+    expect(projectsDashboard).toContain('btn-icon dash-icon-btn');
+    expect(projectsDashboard).toContain('data-action="projects-force-sync"');
+    expect(projectsDashboard).toContain('data-action="projects-lock"');
+    expect(projectsDashboard).toContain('role="switch"');
+    expect(projectsDashboard).toContain('dash-host-server');
+    expect(projectsDashboard).toMatch(/dash-icon-btn[\s\S]*?<svg[^>]*aria-hidden="true"/);
+
+    // preserved data-action/testids/roles
+    expect(shareCard).toContain('data-testid="accept-share-btn"');
+    expect(shareCard).toContain('data-testid="reject-share-btn"');
+    expect(syncActions).toContain('data-action="sync-conflict-close"');
+    expect(syncActions).toContain('data-action="cancel"');
+    expect(serverDashboard).toContain('contact-logs-btn');
+    expect(cardInvite).toContain('data-action="invite-general"');
+
+    // migrated icon-only templates use SVG icons (no legacy emoji glyph icons)
+    expect(serverDashboard).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[🗑📋↻]/u);
+    expect(cardInvite).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[✉]/u);
+    expect(shareCard).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[✓✗]/u);
   });
 });

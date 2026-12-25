@@ -10721,7 +10721,7 @@ function showConflictModal(changeId, projectId, path, size, hash2) {
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
                 <h3 id="conflict-modal-title">\u26A0 ${t("sync.conflict_title")}</h3>
-                <button class="btn btn-ghost btn-sm" data-action="sync-conflict-close">\xD7</button>
+                <button class="btn btn-secondary btn-icon" data-action="sync-conflict-close"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
             <p class="conflict-modal-description">El archivo local <strong>${path}</strong> (${humanSize(size)}) ha sido modificado y difiere de la versi\xF3n entrante.</p>
             <p class="conflict-modal-hash">Hash local \u2260 Hash entrante (${hash2.substring(0, 16)}...)</p>
@@ -10879,7 +10879,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
                 <h3 id="owner-conflict-title">\u26A0 ${t("sync.owner_conflict_title")}</h3>
-                <button class="btn btn-ghost btn-sm" data-action="sync-conflict-close">\xD7</button>
+                <button class="btn btn-secondary btn-icon" data-action="sync-conflict-close"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
             <p class="conflict-modal-description">
                 Editaste <strong>${safePath}</strong> sin marcar el proyecto, y otra persona subi\xF3 otra versi\xF3n del mismo archivo.
@@ -10902,7 +10902,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
                     ${t("sync.owner_merge_hint")}
                 </p>
                 <div class="conflict-actions" style="margin-top:var(--space-3);">
-                    <button class="btn btn-ghost btn-sm" data-action="cancel">Cancelar</button>
+                    <button class="btn btn-secondary btn-sm" data-action="cancel">Cancelar</button>
                     <button class="btn btn-secondary btn-sm" data-testid="owner-resolve-mine-btn" data-action="mine" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_keep_mine")}</button>
                     <button class="btn btn-warning btn-sm" data-testid="owner-resolve-theirs-btn" data-action="theirs" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_accept_theirs")}</button>
                     <button class="btn btn-primary btn-sm" data-testid="owner-resolve-merged-btn" data-action="merged" data-change-id="${changeId}" data-project-id="${projectId}">${t("sync.owner_save_merge")}</button>
@@ -11556,9 +11556,9 @@ function pendingShareCardHtml(s, _legacyUnknownSender) {
     const rejectLabel = escapeText(t("network.reject_request"));
     const actions = showActions ? `
                 <div class="dash-card-actions">
-                    <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr(s && s.from_name || "")}" title="${acceptLabel}" aria-label="${acceptLabel}">\u2713</button>
+                    <button class="btn btn-primary btn-icon dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr(s && s.from_name || "")}" title="${acceptLabel}" aria-label="${acceptLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>
                     <span class="dash-action-sep" aria-hidden="true"></span>
-                    <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectLabel}" aria-label="${rejectLabel}">\u2717</button>
+                    <button class="btn btn-danger btn-icon dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectLabel}" aria-label="${rejectLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                 </div>` : "";
     return `
             <div class="contact-pending-share contact-request dash-card-head" data-share-id="${id}" style="padding:4px 0;">
@@ -11590,9 +11590,9 @@ function pendingShareCardHtml(s, _legacyUnknownSender) {
                 </div>
             </div>
             <div class="dash-card-actions">
-                <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr(s && s.project_name || "")}" data-from-name="${escapeAttr(s && s.from_name || "")}" title="${acceptInviteLabel}" aria-label="${acceptInviteLabel}">\u2713</button>
+                <button class="btn btn-primary btn-icon dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr(s && s.project_name || "")}" data-from-name="${escapeAttr(s && s.from_name || "")}" title="${acceptInviteLabel}" aria-label="${acceptInviteLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>
                 <span class="dash-action-sep" aria-hidden="true"></span>
-                <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectInviteLabel}" aria-label="${rejectInviteLabel}">\u2717</button>
+                <button class="btn btn-danger btn-icon dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectInviteLabel}" aria-label="${rejectInviteLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
         </div>`;
 }
@@ -13791,9 +13791,9 @@ async function loadServerDashboard(deps) {
                                 </div>
                             </div>
                             <div class="dash-card-actions">
-                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="${t("server.force_sync")}" aria-label="${t("server.force_sync")}">\u21BB</button>
+                                <button class="btn btn-primary btn-icon dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? "" : "disabled"} title="${t("server.force_sync")}" aria-label="${t("server.force_sync")}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ""}" title="${t("server.stop_hosting")}" aria-label="${t("server.stop_hosting")}">\u{1F5D1}</button>
+                                <button class="btn btn-danger btn-icon dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ""}" title="${t("server.stop_hosting")}" aria-label="${t("server.stop_hosting")}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>
                             </div>
                         </div>
                         ${detailsHtml}
@@ -13847,8 +13847,8 @@ async function loadServerDashboard(deps) {
         const collabContact = (deps.getLastContactsCache() || []).find((c) => c.id === contactId);
         const collabUserId = collabContact ? collabContact.remote_user_id : 0;
         const isServerPeer = true;
-        const deleteBtn = contactId ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="${deps.escapeHtml(t("server.remove_collaborator"))}" aria-label="${deps.escapeHtml(t("server.remove_collaborator"))}">\u{1F5D1}</button>` : "";
-        const logsBtn = collabUserId ? `<button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId}" title="Ver registros" aria-label="Ver registros">\u{1F4CB}</button>` : "";
+        const deleteBtn = contactId ? `<button class="btn btn-danger btn-icon dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="${deps.escapeHtml(t("server.remove_collaborator"))}" aria-label="${deps.escapeHtml(t("server.remove_collaborator"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>` : "";
+        const logsBtn = collabUserId ? `<button class="btn btn-secondary btn-icon dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId}" title="Ver registros" aria-label="Ver registros"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></button>` : "";
         const actionsSep = logsBtn && deleteBtn ? `<span class="dash-action-sep" aria-hidden="true"></span>` : "";
         const details = `
                     <details style="margin-top:6px;">
@@ -13918,7 +13918,7 @@ async function loadServerDashboard(deps) {
                             </div>
                             <div class="dash-card-actions">
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="${t("server.delete_user_from_server")}" aria-label="${t("server.delete_user")}">\u{1F5D1}</button>
+                                <button class="btn btn-danger btn-icon dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="${t("server.delete_user_from_server")}" aria-label="${t("server.delete_user")}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>
                             </div>
                         </div>
                         ${details}
@@ -15755,7 +15755,7 @@ function cardInviteFeedback(args) {
 function buildLanCardAction(contact, lanPeer) {
   const hasLan = !!lanPeer;
   const title = hasLan ? t("users.invite_general_lan_title") : t("users.invite_general_title");
-  return `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}">\u2709</button>`;
+  return `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><polyline points="22 6 12 13 2 6"/></svg></button>`;
 }
 
 // web/static/features/projects/projects-dashboard.js
@@ -16108,7 +16108,7 @@ async function loadDashboard() {
         const isLocked = p.locked_until_synced || p.LockedUntilSynced;
         const lockAria = isLocked ? "true" : "false";
         const lockTitle = isLocked ? t("projects.unlock_title") : t("projects.lock_title");
-        const lockClass = isLocked ? "btn-secondary dash-lock-locked is-locked" : "btn-outline";
+        const lockClass = isLocked ? "btn-secondary dash-lock-locked is-locked" : "btn-secondary";
         const roleBadge = `<span class="badge badge-info dash-role-badge">${escapeHtml(t("projects.role_own_badge"))}</span>`;
         const lockBadge = isLocked ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t("projects.locked_collab_tooltip"))}">${escapeHtml(t("projects.locked_badge_text"))}</span></span>` : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
         const hasServerContactsDash = (lastContactsCache || []).some((c) => {
@@ -16116,7 +16116,7 @@ async function loadDashboard() {
           return su !== "" && /:\/\//.test(su);
         });
         const isSentToServerDash = (remoteProjects || []).some((rp) => rp.project_id === p.id && isConfirmedHostedRemoteProject(rp));
-        const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t("projects.on_server_title")}" aria-label="${t("projects.on_server")}">${t("projects.on_server")}</button>` : isLocked ? `<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t("projects.server_blocked_unlock_to_send"))}" aria-label="${escapeHtml(t("projects.server_send_blocked"))}">?</button>` : `<button class="btn btn-outline btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t("projects.server_available_click_to_host"))}" aria-label="${escapeHtml(t("projects.send_to_server"))}">?</button>` : "";
+        const serverToggleBtn = hasServerContactsDash ? isSentToServerDash ? `<button class="btn btn-primary btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t("projects.on_server_title")}" aria-label="${t("projects.on_server")}">${t("projects.on_server")}</button>` : isLocked ? `<button class="btn btn-secondary btn-icon dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t("projects.server_blocked_unlock_to_send"))}" aria-label="${escapeHtml(t("projects.server_send_blocked"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>` : `<button class="btn btn-secondary btn-icon dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t("projects.server_available_click_to_host"))}" aria-label="${escapeHtml(t("projects.send_to_server"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>` : "";
         return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? "true" : "false"}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
@@ -16132,9 +16132,9 @@ async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            <button class="btn btn-primary btn-sm dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}">\u{1F4E4}</button>
-                            ${p.storage_path ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}">\u{1F4C1}</button>` : ""}
-                            <button class="btn ${lockClass} btn-sm dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}">\u{1F512}</button>
+                            <button class="btn btn-primary btn-icon dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
+                            ${p.storage_path ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>` : ""}
+                            <button class="btn ${lockClass} btn-icon dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
                             <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? pendingCount === 1 ? t("projects.review_change_one") : t("projects.review_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}" aria-label="${pendingCount > 0 ? pendingCount === 1 ? t("projects.pending_change_one") : t("projects.pending_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}">
                                 <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${pendingCount > 0 ? pendingCount : ""}</span>
@@ -16169,12 +16169,12 @@ async function loadDashboard() {
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            ${canSync ? `<button class="btn btn-primary btn-sm dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.send_changes"))}" aria-label="${escapeHtml(t("projects.send_changes"))}">\u{1F4E4}</button>` : ""}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.receive_changes"))}" aria-label="${escapeHtml(t("projects.receive_changes"))}">\u{1F4E5}</button>` : ""}
-                            ${canSync ? `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.backups"))}" aria-label="${escapeHtml(t("projects.backups"))}">\u{1F4BE}</button>` : ""}
-                            <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}">\u{1F4C1}</button>
+                            ${canSync ? `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.send_changes"))}" aria-label="${escapeHtml(t("projects.send_changes"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>` : ""}
+                            ${canSync ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.receive_changes"))}" aria-label="${escapeHtml(t("projects.receive_changes"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M7 16l5 5 5-5"/><path d="M5 3h14"/></svg></button>` : ""}
+                            ${canSync ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.backups"))}" aria-label="${escapeHtml(t("projects.backups"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>` : ""}
+                            <button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
                             <span class="dash-action-sep" aria-hidden="true"></span>
-                            <button class="btn btn-danger btn-sm dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.remove_remote_project"))}" aria-label="${escapeHtml(t("projects.remove_remote_project"))}">\u2717</button>
+                            <button class="btn btn-danger btn-icon dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.remove_remote_project"))}" aria-label="${escapeHtml(t("projects.remove_remote_project"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>
                             <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? incomingCount === 1 ? t("projects.review_incoming_change_one") : t("projects.review_incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}" aria-label="${incomingCount > 0 ? incomingCount === 1 ? t("projects.incoming_change_one") : t("projects.incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}">
                                 <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ""}</span>

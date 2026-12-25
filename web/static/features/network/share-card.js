@@ -44,9 +44,9 @@ export function pendingShareCardHtml(s, _legacyUnknownSender) {
         const rejectLabel = escapeText(t('network.reject_request'));
         const actions = showActions ? `
                 <div class="dash-card-actions">
-                    <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr((s && s.from_name) || '')}" title="${acceptLabel}" aria-label="${acceptLabel}">✓</button>
+                    <button class="btn btn-primary btn-icon dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="Contacto" data-from-name="${escapeAttr((s && s.from_name) || '')}" title="${acceptLabel}" aria-label="${acceptLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>
                     <span class="dash-action-sep" aria-hidden="true"></span>
-                    <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectLabel}" aria-label="${rejectLabel}">✗</button>
+                    <button class="btn btn-danger btn-icon dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectLabel}" aria-label="${rejectLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
                 </div>` : '';
         return `
             <div class="contact-pending-share contact-request dash-card-head" data-share-id="${id}" style="padding:4px 0;">
@@ -79,9 +79,9 @@ export function pendingShareCardHtml(s, _legacyUnknownSender) {
                 </div>
             </div>
             <div class="dash-card-actions">
-                <button class="btn btn-primary btn-sm dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr((s && s.project_name) || '')}" data-from-name="${escapeAttr((s && s.from_name) || '')}" title="${acceptInviteLabel}" aria-label="${acceptInviteLabel}">✓</button>
+                <button class="btn btn-primary btn-icon dash-icon-btn" data-testid="accept-share-btn" data-accept-share="${id}" data-project-name="${escapeAttr((s && s.project_name) || '')}" data-from-name="${escapeAttr((s && s.from_name) || '')}" title="${acceptInviteLabel}" aria-label="${acceptInviteLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></button>
                 <span class="dash-action-sep" aria-hidden="true"></span>
-                <button class="btn btn-danger btn-sm dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectInviteLabel}" aria-label="${rejectInviteLabel}">✗</button>
+                <button class="btn btn-danger btn-icon dash-icon-btn" data-testid="reject-share-btn" data-reject-share="${id}" title="${rejectInviteLabel}" aria-label="${rejectInviteLabel}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
         </div>`;
 }

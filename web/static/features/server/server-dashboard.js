@@ -477,9 +477,9 @@ export async function loadServerDashboard(deps) {
                                 </div>
                             </div>
                             <div class="dash-card-actions">
-                                <button class="btn btn-primary btn-sm dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? '' : 'disabled'} title="${t('server.force_sync')}" aria-label="${t('server.force_sync')}">↻</button>
+                                <button class="btn btn-primary btn-icon dash-icon-btn project-forzar-btn" data-remote-id="${p.id}" ${pReachable ? '' : 'disabled'} title="${t('server.force_sync')}" aria-label="${t('server.force_sync')}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ''}" title="${t('server.stop_hosting')}" aria-label="${t('server.stop_hosting')}">🗑</button>
+                                <button class="btn btn-danger btn-icon dash-icon-btn project-dejar-btn" data-remote-id="${p.id}" data-global-id="${p.global_project_id ? deps.escapeHtml(String(p.global_project_id)) : ''}" title="${t('server.stop_hosting')}" aria-label="${t('server.stop_hosting')}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>
                             </div>
                         </div>
                         ${detailsHtml}
@@ -564,12 +564,12 @@ export async function loadServerDashboard(deps) {
                 // so Invitar/Compartir is disabled for them (symptom 7).
                 const isServerPeer = true;
                 const deleteBtn = contactId
-                    ? `<button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="${deps.escapeHtml(t('server.remove_collaborator'))}" aria-label="${deps.escapeHtml(t('server.remove_collaborator'))}">🗑</button>`
+                    ? `<button class="btn btn-danger btn-icon dash-icon-btn contact-delete-btn" data-contact-id="${contactId}" title="${deps.escapeHtml(t('server.remove_collaborator'))}" aria-label="${deps.escapeHtml(t('server.remove_collaborator'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>`
                     : '';
                 // 261215-u5o (INV-13): the logs drawer queries activity by local
                 // user_id only, so the button exists only with a remote_user_id.
                 const logsBtn = collabUserId
-                    ? `<button class="btn btn-outline btn-sm dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId}" title="Ver registros" aria-label="Ver registros">📋</button>`
+                    ? `<button class="btn btn-secondary btn-icon dash-icon-btn contact-logs-btn" data-contact-id="${contactId}" data-user-id="${collabUserId}" title="Ver registros" aria-label="Ver registros"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></button>`
                     : '';
                 const actionsSep = (logsBtn && deleteBtn)
                     ? `<span class="dash-action-sep" aria-hidden="true"></span>`
@@ -644,7 +644,7 @@ export async function loadServerDashboard(deps) {
                             </div>
                             <div class="dash-card-actions">
                                 <span class="dash-action-sep" aria-hidden="true"></span>
-                                <button class="btn btn-danger btn-sm dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="${t('server.delete_user_from_server')}" aria-label="${t('server.delete_user')}">🗑</button>
+                                <button class="btn btn-danger btn-icon dash-icon-btn contact-delete-btn" data-contact-id="${c.id}" title="${t('server.delete_user_from_server')}" aria-label="${t('server.delete_user')}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>
                             </div>
                         </div>
                         ${details}
