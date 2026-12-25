@@ -125,6 +125,21 @@ describe('feedback 25.4 gate (D-05..D-12 transfer/empty contract tracer)', () =>
     expect(transferPanelActions).toContain("transferStatusLabel('bajando')");
   });
 
+  it('D-05/D-09/D-12: transfer empty row keeps its panel-specific list item with canonical i18n copy', () => {
+    // INV-18 named decision: the empty row is an <li> inside #transfer-panel-list,
+    // so it stays panel-specific (not forced into renderEmptyState's <div>/<tr>
+    // shape) and reuses the canonical copy keys — no parallel empty system.
+    expect(transferPanelActions).toContain("className = 'transfer-panel-empty'");
+    expect(transferPanelActions).toContain("t('transfer.empty')");
+    expect(transferPanelActions).toContain("t('transfer.empty_hint')");
+    expect(transferPanelActions).toContain("summary.textContent = t('transfer.transfers')");
+    const emptyBlock = transferPanelActions.slice(
+      transferPanelActions.indexOf("empty.className = 'transfer-panel-empty'"),
+      transferPanelActions.indexOf("summary.textContent = t('transfer.transfers')"),
+    );
+    expect(emptyBlock).not.toMatch(/textContent\s*=\s*'[^']*[ÁÉÍÓÚÑáéíóúñ]/);
+  });
+
   it('D-11: transfer row status classes map to the 25.4 semantic token palette', () => {
     const selector = (name: string) =>
       ruleBodies(css, `.transfer-panel-row--${name} .transfer-panel-row-status`).map(flat).join('\n');
