@@ -109,9 +109,8 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
         expect(lockDash.title).toBe('Desbloquear proyecto');
 
         const badgeSlot = document.querySelector('[data-lock-badge="7"]') as HTMLElement;
-        expect(badgeSlot.textContent).toContain('Bloqueado');
-        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent)
-            .toBe('🔒 Bloqueado');
+        expect(badgeSlot.textContent?.toLowerCase()).toContain('bloqueado');
+        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent?.toLowerCase()).toContain('bloqueado');
 
         const sendDash = document.getElementById('send-dash') as HTMLButtonElement;
         const sendTab = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
@@ -137,8 +136,7 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
         expect(lockDash.classList.contains('btn-warning')).toBe(false);
         expect(lockDash.title).toBe('Bloquear proyecto');
         expect((document.querySelector('[data-lock-badge="7"]') as HTMLElement).textContent).toBe('');
-        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent)
-            .toBe('🔒 Bloquear');
+        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent?.toLowerCase()).toContain('bloquear');
 
         const sendDash = document.getElementById('send-dash') as HTMLButtonElement;
         const sendTab = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;

@@ -672,17 +672,19 @@ describe('transfer-panel dismiss... hide only, never delete', () => {
 		expect(JSON.stringify(state)).toBe(snapshot);
 	});
 
-	it('el botón de descarte en español dice ocultar, no borrar; aria-label distingue no borra datos', () => {
+	it('el botón de descarte dice ocultar, no borrar; aria-label distingue no borra datos', () => {
 		const panel = readFileSync(resolve(root, 'web/static/features/sync/transfer-panel-actions.js'), 'utf8');
 		const rowStart = panel.indexOf('function renderTransferPanelRow(');
 		const rowEnd = panel.indexOf('function retryReasonForStatus', rowStart);
 		const rowBlock = panel.slice(rowStart, rowEnd);
-		expect(rowBlock).toContain("dismiss.textContent = 'Ocultar aviso'");
-		expect(rowBlock).toContain('Ocultar aviso de ${row.name}');
-		expect(rowBlock).toContain('no borra datos');
-		expect(rowBlock).not.toMatch(/dismiss\.textContent\s*=\s*['"].*[Bb]orrar/);
+		// i18n keys preserve the "ocultar / no borra datos" meaning (see transfer.dismiss_warning*).
+		expect(rowBlock).toContain("dismiss.textContent = t('transfer.dismiss_warning');");
+		expect(rowBlock).toContain("t('transfer.dismiss_warning_for', { name: row.name })");
+		expect(rowBlock).toContain("t('transfer.dismiss_warning_hint')");
+		expect(rowBlock).not.toMatch(/dismiss\.textContent\s*=\s*['\"][^'\"]*[Bb]orrar/);
 		expect(rowBlock).not.toMatch(/aria-label.*[Bb]orrar/);
 	});
+
 });
 
 describe('transfer-panel single-source structure', () => {

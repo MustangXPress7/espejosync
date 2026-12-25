@@ -93,9 +93,13 @@ describe('tab creation', () => {
         expect(panel, 'falta el panel del proyecto').not.toBeNull();
         expect(panel!.classList.contains('active')).toBe(true);
         expect(panel!.hidden).toBe(false);
-        // Owner-only toolbar lives in the local project view.
-        expect(panel!.querySelector('#pd-btn-persistent-project-7')?.textContent).toContain('Reglas');
+        // Owner-only actions in the local project view.
         expect(panel!.querySelector('#pd-btn-delete-project-7')).not.toBeNull();
+        expect(panel!.querySelector('#pd-btn-invite-project-7')).not.toBeNull();
+        expect(panel!.querySelector('#pd-btn-cambios-project-7')).not.toBeNull();
+        expect(panel!.querySelector('#pd-btn-corona-project-7')).not.toBeNull();
+        // Fused away (INV-18, 23.19-fix): reglas/persistentes live in the Rules window now.
+        expect(panel!.querySelector('#pd-btn-persistent-project-7')).toBeNull();
 
         expect(dash.loadProjectTabData).toHaveBeenCalledWith('project-7');
         expect(dash.loadRemoteProjectTabData).not.toHaveBeenCalled();
@@ -376,9 +380,6 @@ describe('renderRemoteProjectTab (direct coverage, WR-02)', () => {
 });
 
 describe('loadProjectExtensionRules (direct import, 24.14-03)', () => {
-    beforeEach(() => {
-        document.body.insertAdjacentHTML('beforeend', '<div id="rules-extension-content"></div>');
-    });
 
     afterEach(() => {
         vi.clearAllMocks();
@@ -390,7 +391,10 @@ describe('loadProjectExtensionRules (direct import, 24.14-03)', () => {
         expect(detail.initProjectDetailRules).toHaveBeenCalledTimes(1);
         const calls = (detail.initProjectDetailRules as unknown as { mock: { calls: unknown[][] } }).mock.calls;
         expect(calls[0][0]).toBe(12);
-        expect(calls[0][1]).toBe(document.getElementById('rules-extension-content'));
+        const modal = document.getElementById('project-rules-modal');
+        const container = modal?.querySelector('#rules-extension-content');
+        expect(container).not.toBeNull();
+        expect(calls[0][1]).toBe(container);
     });
 
     it('never calls the module for a non-finite project id', () => {
@@ -401,7 +405,7 @@ describe('loadProjectExtensionRules (direct import, 24.14-03)', () => {
     });
 
     it('creates the shared container and invokes the owning module when absent (24.21-rectificacion)', () => {
-        document.getElementById('rules-extension-content')!.remove();
+        document.getElementById('rules-extension-content')?.remove();
         expect(() => tabs.loadProjectExtensionRules('project-12')).not.toThrow();
         expect(detail.initProjectDetailRules).toHaveBeenCalledTimes(1);
         const calls = (detail.initProjectDetailRules as unknown as { mock: { calls: unknown[][] } }).mock.calls;

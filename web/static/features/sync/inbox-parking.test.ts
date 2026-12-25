@@ -449,7 +449,7 @@ describe('D-24.9-01 migration gate', () => {
 
 describe('D-24.12 migration gate (blocks 1-2)', () => {
     const countDecl = (source: string, name: string) =>
-        (source.match(new RegExp('function ' + name, 'g')) || []).length;
+        (source.match(new RegExp('function ' + name + '(?![A-Za-z0-9_])', 'g')) || []).length;
 
     it('moved helpers are single-home: 0 declarations in app.js, exactly 1 in their module', () => {
         const app = readFileSync(resolve(root, 'web/static/app.js'), 'utf8');

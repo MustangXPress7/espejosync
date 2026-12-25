@@ -317,7 +317,7 @@ describe('24.5-GAP: the pill opens even with no transfers', () => {
 		const start = panelActions.indexOf('function syncTransferTopbarButton(');
 		const end = panelActions.indexOf('function renderTransferPanelState(', start);
 		const block = panelActions.slice(start, end);
-		expect(block).toContain("label.textContent = 'Transferencias';");
+		expect(block).toContain("label.textContent = t('transfer.transfers');");
 	});
 });
 
