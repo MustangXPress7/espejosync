@@ -169,9 +169,9 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     expect(cardInvite).toContain('data-action="invite-general"');
 
     // migrated icon-only templates use SVG icons (no legacy emoji glyph icons)
-    expect(serverDashboard).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[🗑📋↻]/u);
-    expect(cardInvite).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[✉]/u);
-    expect(shareCard).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[✓✗]/u);
+    expect(serverDashboard).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[\u{1F4E4}\u{1F4C1}\u{1F512}\u{1F4CB}\u{1F5D1}\u21BB]/u);
+    expect(cardInvite).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[\u2709\u{1F4E9}]/u);
+    expect(shareCard).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[\u2713\u2717\u2715]/u);
   });
 
   it('D-14/D-15: chip base unified, persistent coupling preserved, transfer/ball semantics preserved', () => {
