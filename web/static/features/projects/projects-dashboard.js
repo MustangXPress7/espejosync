@@ -464,6 +464,7 @@ const SYNC_TONE_CLASS = {
 };
 const TRANSFER_ACTIVE_STATUSES = new Set(['subiendo', 'bajando', 'reintentando', 'iniciando']);
 const TRANSFER_ERROR_STATUSES = new Set(['fallido']);
+const TRANSFER_SETTLED_STATUSES = new Set(['completado', 'fallido', 'parked', 'applied', 'rejected', 'expired', 'dismissed', 'neutral']);
 
 export function resolveProjectSyncState({ known, hasActiveTransfer = false, hasTransferError = false, hasPending = false, offline = false, revoked = false }) {
     if (!known) return { key: 'checking', tone: 'muted' };
@@ -492,9 +493,22 @@ function resolveProjectTransferEvidence(projectId, scope) {
     let hasUnmappedTransferActivity = false;
     for (const [key, row] of entries) {
         if (!row || typeof row !== 'object') continue;
-        const status = String(row.status || '');
-        const isActive = row.active === true || TRANSFER_ACTIVE_STATUSES.has(status);
+        // 25.4 review CR-02: seedTransferPollingFromRemoteProjects and
+        // reseedTransferIdsFromRemoteProjects call startPolling(id, null),
+        // which writes active:true, initial:true, sawActive:false probes.
+        // A probe is a status check, never a transfer in flight.
+        const isProbe = row.initial === true && row.sawActive !== true &&
+            row.phase !== 'push' && row.phase !== 'pull' &&
+            !(Number(row.bytes) > 0) && !row.resolvedStatus;
+        if (isProbe) continue;
+        // 25.4 review CR-03: tick() persists settled conclusions in
+        // resolvedStatus; buildTransferRows computes row.status transiently
+        // without writing it back to transferStore.state.
+        const status = String(row.resolvedStatus || row.status || '');
         const isFailed = TRANSFER_ERROR_STATUSES.has(status);
+        const isActive = row.active === true && !isFailed &&
+            !TRANSFER_SETTLED_STATUSES.has(status) &&
+            (row.phase === 'push' || row.phase === 'pull' || TRANSFER_ACTIVE_STATUSES.has(status) || row.sawActive === true);
         if (!isActive && !isFailed) continue;
         let mappedId = '';
         if (scope === 'remote') {

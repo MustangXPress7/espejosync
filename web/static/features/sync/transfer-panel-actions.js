@@ -27,7 +27,6 @@ import {
 } from './transfer-panel.js';
 import { showSyncCompletedToast } from './sync-toast.js';
 import { getWorkspaceCopyLabel, renderWorkspaceCopiaRow } from './parking-view.js';
-import { t, translateError, getLocale } from '../../lib/i18n.js';
 import {
     cancelParkingEntry,
     pushRemoteChanges,

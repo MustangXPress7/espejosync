@@ -282,4 +282,17 @@ describe('feedback 25.4 plan 02 gate (D-01..D-04 project sync chip + INV-12/13/1
     expect(transferPanelActions).toContain('transferStatusLabel(');
     expect(ruleBodies(css, '.transfer-panel').map(flat).join('\n')).toMatch(/backdrop-filter:\s*blur\(10px\)/);
   });
+
+  it('25.4 review CR-01/02/03: native ESM imports unique, probes ignored, resolvedStatus read', () => {
+    const i18nImports = transferPanelActions.match(/^import\s*\{[^}]*\}\s*from\s*'\.\.\/\.\.\/lib\/i18n\.js';/gm) || [];
+    expect(i18nImports.length, 'CR-01: duplicate ESM import of i18n bindings breaks native module load').toBe(1);
+    const fnStart = projectsDashboard.indexOf('function resolveProjectTransferEvidence(');
+    expect(fnStart).toBeGreaterThan(-1);
+    const fnEnd = projectsDashboard.indexOf('\n}', fnStart);
+    const body = projectsDashboard.slice(fnStart, fnEnd + 2);
+    expect(body, 'CR-02: boot/reseed status probes must not paint Sincronizando').toContain('const isProbe =');
+    expect(body).toContain('if (isProbe) continue;');
+    expect(body, 'CR-03: settled conclusions live in resolvedStatus').toContain('row.resolvedStatus || row.status');
+    expect(body).toContain('const isFailed = TRANSFER_ERROR_STATUSES.has(status)');
+  });
 });
