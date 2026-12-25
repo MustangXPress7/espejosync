@@ -7,6 +7,8 @@ const css = readFileSync(resolve(here, 'style.css'), 'utf8');
 const index = readFileSync(resolve(here, '../index.html'), 'utf8');
 const conexion = readFileSync(resolve(here, 'views/conexion.html'), 'utf8');
 const dashboard = readFileSync(resolve(here, 'views/dashboard.html'), 'utf8');
+const serverShare = readFileSync(resolve(here, 'features/server/server-share.js'), 'utf8');
+const syncActions = readFileSync(resolve(here, 'features/sync/sync-actions.js'), 'utf8');
 
 function ruleBodies(source: string, selector: string): string[] {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -74,5 +76,32 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     expect(conexion).toContain('id="server-mode-toggle"');
     expect(dashboard).toContain('id="sync-toast-silenced-toggle"');
     expect(dashboard).toContain('data-action="act_22"');
+  });
+
+  it('D-02/D-17 migrated view/js cases: utility form patterns removed and system classes wired', () => {
+    // conexion.html: net-tailcat-addr utility form pattern removed
+    expect(conexion).not.toContain('px-2 py-1 rounded border bg-bg font-mono text-xs');
+    expect(conexion).toContain('id="net-tailcat-addr"');
+    expect(conexion).toContain('data-action="act_27"');
+    expect(conexion).toContain('data-action="act_28"');
+    // server-mode-toggle label uses setup-option
+    expect(conexion).toMatch(/<label[^>]*class="setup-option"[^>]*>[\s\S]*?id="server-mode-toggle"/);
+    // autostart keeps structure/wiring
+    expect(conexion).toContain('aria-describedby="autostart-hint"');
+
+    // dashboard toggle uses setup-option
+    expect(dashboard).toMatch(/<label[^>]*class="setup-option"[^>]*>[\s\S]*?id="sync-toast-silenced-toggle"/);
+
+    // server-share.js: select no longer uses w-full utility class
+    expect(serverShare).not.toContain('class="w-full"');
+    expect(serverShare).toContain('id="send-to-server-select"');
+    expect(serverShare).toContain('data-action="server-share-confirm"');
+
+    // sync-actions.js: owner merge textarea uses system class and keeps ids/aria
+    expect(syncActions).toContain('owner-merge-${changeId}');
+    expect(syncActions).toContain('aria-label="Contenido fusionado"');
+    expect(syncActions).toMatch(/owner-merge-\$\{changeId\}[\s\S]*?class="[^"]*\bform-control\b[^"]*"/);
+    // no reliance on inline width:100% style block for the textarea
+    expect(syncActions).not.toMatch(/owner-merge-\$\{changeId\}[\s\S]*?style="width:100%/);
   });
 });

@@ -2122,6 +2122,12 @@ dialog.alerts-panel::backdrop {
     accent-color: var(--accent);
 }
 
+.setup-check {
+    width: auto;
+    accent-color: var(--accent);
+    cursor: pointer;
+}
+
 /* ============ Activity Log ============ */
 
 .activity-list {

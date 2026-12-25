@@ -1,4 +1,4 @@
-﻿<!-- 23.17-05: conexion view fragment served from /static/views/conexion.html -->
+<!-- 23.17-05: conexion view fragment served from /static/views/conexion.html -->
 <div class="tab-content" data-tab-content="conexion" id="panel-conexion" role="tabpanel" aria-label="Conexión" data-i18n-aria-label="connection.title" tabindex="0" hidden>
     <div class="settings-column">
         <h2 data-i18n="connection.title">Conexión</h2>
@@ -94,7 +94,7 @@
                                 <span class="net-status-label" data-i18n="connection.invite_host_optional">Host de invitación (opcional, Tailscale)</span>
                             </div>
                             <div class="net-status-detail u-flex-wrap u-gap-2">
-                                <input type="text" id="lan-invite-host" name="lan_invite_host" class="px-2 py-1 rounded border bg-bg font-mono text-xs u-flex-1 u-min-w-220" placeholder="maquina.tailnet.ts.net  o  100.64.x.x" data-i18n-placeholder="connection.invite_host_placeholder" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" />
+                                <input type="text" id="lan-invite-host" name="lan_invite_host" class="form-control-mono u-flex-1 u-min-w-220" placeholder="maquina.tailnet.ts.net  o  100.64.x.x" data-i18n-placeholder="connection.invite_host_placeholder" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" />
                                 <button class="btn btn-secondary btn-sm" data-action="act_52" data-i18n="common.save">Guardar</button>
                             </div>
                             <p class="text-secondary text-xs mt-1" id="invite-host-hint"></p>
@@ -131,7 +131,7 @@
                         <div class="net-status-block" id="autostart-block">
                             <div class="net-status-row">
                                 <label class="net-status-label" for="autostart-toggle" data-i18n="connection.autostart">Arrancar con el sistema</label>
-                                <input type="checkbox" id="autostart-toggle" data-action="act_autostart_toggle" aria-describedby="autostart-hint">
+                                <input type="checkbox" class="setup-check" id="autostart-toggle" data-action="act_autostart_toggle" aria-describedby="autostart-hint">
                             </div>
                             <p class="text-secondary text-xs mt-1" id="autostart-hint" data-i18n="connection.autostart_hint">Actívalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.</p>
                         </div>
@@ -164,7 +164,7 @@
                                 <span class="text-muted text-xs" id="net-tailcat-status-text" data-i18n="connection.inactive">Inactivo</span>
                             </div>
                             <div class="net-status-detail u-flex-wrap u-gap-2">
-                                <input type="text" id="net-tailcat-addr" name="tailcat_address" readonly class="px-2 py-1 rounded border bg-bg font-mono text-xs u-flex-1 u-min-w-220" placeholder="Dirección tailcat" data-i18n-placeholder="connection.tailcat_address_placeholder" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" />
+                                <input type="text" id="net-tailcat-addr" name="tailcat_address" readonly class="form-control-mono u-flex-1 u-min-w-220" placeholder="Dirección tailcat" data-i18n-placeholder="connection.tailcat_address_placeholder" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text" />
                                 <button class="btn btn-secondary btn-sm" data-action="act_27" data-i18n="common.copy">Copiar</button>
                                 <button class="btn btn-sm net-internet-btn" id="btn-toggle-tailcat" data-action="act_28" data-i18n="connection.start">Iniciar</button>
                             </div>
@@ -190,7 +190,7 @@
         <section class="settings-section" id="settings-rol" aria-labelledby="settings-rol-title">
                             <h3 class="settings-section-title" id="settings-rol-title" data-i18n="connection.role">Rol</h3>
                             <div class="form-group u-mb-2">
-                                <label class="u-flex u-items-center u-gap-2 u-cursor-pointer">
+                                <label class="setup-option">
                                     <input class="u-w-auto" type="checkbox" id="server-mode-toggle" data-action="act_50">
                                     <span data-i18n="connection.enable_server_mode">Activar modo servidor</span>
                                 </label>

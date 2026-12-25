@@ -10896,7 +10896,7 @@ function showOwnerConflictModal(changeId, projectId, path) {
                     ${t("sync.owner_merge_label")}
                 </label>
                 <textarea id="owner-merge-${changeId}" rows="12" spellcheck="false"
-                    style="width:100%;font-family:var(--font-mono,monospace);font-size:var(--fs-sm);padding:var(--space-2);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;"
+                    class="form-control form-textarea form-control-mono"
                     aria-label="Contenido fusionado"></textarea>
                 <p class="conflict-diff-placeholder" style="margin-top:var(--space-2);">
                     ${t("sync.owner_merge_hint")}
@@ -12555,7 +12555,7 @@ async function sendToServer(projectId, deps) {
                 <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${t("server.send_pick")}</p>
                 ${capacityWarningHtml}
                 <div class="form-group">
-                    <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
+                    <select id="send-to-server-select" class="form-select" ${disabledAttr}>
                         <option value="">${t("server.send_select_placeholder")}</option>
                         ${serverOptions}
                     </select>
@@ -14146,7 +14146,10 @@ function showAddServerModal(deps) {
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
   const input = document.getElementById("add-server-link");
-  if (input) input.value = "";
+  if (input) {
+    input.value = "";
+    input.removeAttribute("aria-invalid");
+  }
   const err = document.getElementById("add-server-error");
   if (err) {
     err.textContent = "";
@@ -14167,10 +14170,16 @@ async function addServerFromLink(deps) {
     throw new TypeError("[server-connections] missing required dep: ConfirmationModal");
   }
   const errEl = document.getElementById("add-server-error");
+  const inputEl = document.getElementById("add-server-link");
   const setError = (message) => {
-    if (!errEl) return;
-    errEl.textContent = message || "";
-    errEl.classList.toggle("hidden", !message);
+    if (errEl) {
+      errEl.textContent = message || "";
+      errEl.classList.toggle("hidden", !message);
+    }
+    if (inputEl) {
+      if (message) inputEl.setAttribute("aria-invalid", "true");
+      else inputEl.removeAttribute("aria-invalid");
+    }
   };
   setError("");
   const input = document.getElementById("add-server-link");
@@ -14708,7 +14717,10 @@ function showAddContactDidModal() {
   if (!modal) return;
   const didEl = document.getElementById("add-contact-did");
   const errEl = document.getElementById("add-contact-did-error");
-  if (didEl) didEl.value = "";
+  if (didEl) {
+    didEl.value = "";
+    didEl.removeAttribute("aria-invalid");
+  }
   if (errEl) {
     errEl.textContent = "";
     errEl.classList.add("hidden");
@@ -14727,6 +14739,7 @@ async function submitAddContactDid() {
       errEl.textContent = msg;
       errEl.classList.remove("hidden");
     }
+    if (didEl) didEl.setAttribute("aria-invalid", "true");
     showToast(msg, "error");
   };
   let contacts = typeof lastContactsCache !== "undefined" && lastContactsCache || [];

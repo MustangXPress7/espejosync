@@ -256,7 +256,7 @@ export function showOwnerConflictModal(changeId, projectId, path) {
                     ${t("sync.owner_merge_label")}
                 </label>
                 <textarea id="owner-merge-${changeId}" rows="12" spellcheck="false"
-                    style="width:100%;font-family:var(--font-mono,monospace);font-size:var(--fs-sm);padding:var(--space-2);border:1px solid var(--border);border-radius:var(--radius-md);background:var(--surface);color:var(--text);resize:vertical;"
+                    class="form-control form-textarea form-control-mono"
                     aria-label="Contenido fusionado"></textarea>
                 <p class="conflict-diff-placeholder" style="margin-top:var(--space-2);">
                     ${t("sync.owner_merge_hint")}

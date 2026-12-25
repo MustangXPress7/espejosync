@@ -483,7 +483,7 @@ export async function sendToServer(projectId, deps) {
                 <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${t('server.send_pick')}</p>
                 ${capacityWarningHtml}
                 <div class="form-group">
-                    <select id="send-to-server-select" class="w-full" style="margin-bottom:var(--space-3);" ${disabledAttr}>
+                    <select id="send-to-server-select" class="form-select" ${disabledAttr}>
                         <option value="">${t('server.send_select_placeholder')}</option>
                         ${serverOptions}
                     </select>
