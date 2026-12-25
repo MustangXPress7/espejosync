@@ -47,7 +47,7 @@ export function showConflictModal(changeId, projectId, path, size, hash) {
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
                 <h3 id="conflict-modal-title">⚠ ${t('sync.conflict_title')}</h3>
-                <button class="btn btn-secondary btn-icon" data-action="sync-conflict-close"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+                <button class="btn btn-secondary btn-icon" data-action="sync-conflict-close" aria-label="${t('common.close')}" title="${t('common.close')}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
             <p class="conflict-modal-description">El archivo local <strong>${path}</strong> (${humanSize(size)}) ha sido modificado y difiere de la versión entrante.</p>
             <p class="conflict-modal-hash">Hash local ≠ Hash entrante (${hash.substring(0, 16)}...)</p>
@@ -239,7 +239,7 @@ export function showOwnerConflictModal(changeId, projectId, path) {
         <div class="conflict-modal-box">
             <div class="conflict-modal-header">
                 <h3 id="owner-conflict-title">⚠ ${t("sync.owner_conflict_title")}</h3>
-                <button class="btn btn-secondary btn-icon" data-action="sync-conflict-close"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+                <button class="btn btn-secondary btn-icon" data-action="sync-conflict-close" aria-label="${t('common.close')}" title="${t('common.close')}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
             <p class="conflict-modal-description">
                 Editaste <strong>${safePath}</strong> sin marcar el proyecto, y otra persona subió otra versión del mismo archivo.
