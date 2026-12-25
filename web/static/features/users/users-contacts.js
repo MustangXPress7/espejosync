@@ -576,7 +576,10 @@ export function showAddContactDidModal() {
     if (!modal) return;
     const didEl = document.getElementById('add-contact-did');
     const errEl = document.getElementById('add-contact-did-error');
-    if (didEl) didEl.value = '';
+    if (didEl) {
+        didEl.value = '';
+        didEl.removeAttribute('aria-invalid');
+    }
     if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
     const trigger = document.activeElement;
     if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
@@ -590,6 +593,7 @@ export async function submitAddContactDid() {
     const errEl = document.getElementById('add-contact-did-error');
     const fail = (msg) => {
         if (errEl) { errEl.textContent = msg; errEl.classList.remove('hidden'); }
+        if (didEl) didEl.setAttribute('aria-invalid', 'true');
         showToast(msg, 'error');
     };
     // 22.12-14: refresh the pre-check cache before merging — a stale list used

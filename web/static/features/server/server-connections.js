@@ -230,7 +230,10 @@ export function showAddServerModal(deps) {
     const trigger = document.activeElement;
     if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
     const input = document.getElementById('add-server-link');
-    if (input) input.value = '';
+    if (input) {
+        input.value = '';
+        input.removeAttribute('aria-invalid');
+    }
     const err = document.getElementById('add-server-error');
     if (err) { err.textContent = ''; err.classList.add('hidden'); }
     modal.classList.add('active');
@@ -252,10 +255,16 @@ export async function addServerFromLink(deps) {
         throw new TypeError('[server-connections] missing required dep: ConfirmationModal');
     }
     const errEl = document.getElementById('add-server-error');
+    const inputEl = document.getElementById('add-server-link');
     const setError = (message) => {
-        if (!errEl) return;
-        errEl.textContent = message || '';
-        errEl.classList.toggle('hidden', !message);
+        if (errEl) {
+            errEl.textContent = message || '';
+            errEl.classList.toggle('hidden', !message);
+        }
+        if (inputEl) {
+            if (message) inputEl.setAttribute('aria-invalid', 'true');
+            else inputEl.removeAttribute('aria-invalid');
+        }
     };
     setError('');
 

@@ -275,7 +275,7 @@
             <div class="form-group u-js-hidden" id="server-share-output">
                 <label for="server-share-link" data-i18n="share.link_label">Enlace para compartir</label>
                 <div class="u-flex u-gap-2 u-items-center">
-                    <input type="password" id="server-share-link" readonly class="font-mono text-xs w-full">
+                    <input type="password" id="server-share-link" readonly class="form-control form-control-mono">
                     <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="server-share-link" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button>
                 </div>
             </div>
@@ -299,7 +299,7 @@
             <div class="form-group u-js-hidden" id="contact-share-output">
                 <label for="contact-share-link" data-i18n="connection.contact_link_label">Enlace de contacto</label>
                 <div class="u-flex u-gap-2 u-items-center">
-                    <input type="password" id="contact-share-link" readonly class="font-mono text-xs w-full">
+                    <input type="password" id="contact-share-link" readonly class="form-control form-control-mono">
                     <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="contact-share-link" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button>
                 </div>
             </div>
@@ -315,7 +315,7 @@
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-pick-title">
             <h3 id="invite-pick-title" data-i18n="projects.invite_to_project">Invitar a un proyecto</h3>
             <p class="text-secondary text-sm mb-3"><span data-i18n="projects.invite_pick_prompt_before">Vas a invitar a</span> <strong id="invite-pick-person"></strong><span data-i18n="projects.invite_pick_prompt_after">. Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.</span></p>
-            <div class="form-group"><label for="invite-pick-project" data-i18n="common.project">Proyecto</label><select id="invite-pick-project" class="w-full px-3 py-2 rounded border bg-bg"></select></div>
+            <div class="form-group"><label for="invite-pick-project" data-i18n="common.project">Proyecto</label><select id="invite-pick-project"></select></div>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_94" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_95" data-i18n="common.continue">Continuar</button>
@@ -345,7 +345,7 @@
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-link-title">
             <h3 id="invite-link-title" data-i18n="projects.invitation_created">Invitación Creada</h3>
 <p id="invite-link-msg" class="text-secondary mb-3"></p>
-<div class="form-group"><label for="invite-link-url" data-i18n="projects.invitation_link">Enlace de invitación</label><div class="u-flex u-gap-2 u-items-center"><input type="password" id="invite-link-url" readonly class="font-mono text-sm w-full"><button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="invite-link-url" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button></div></div>
+<div class="form-group"><label for="invite-link-url" data-i18n="projects.invitation_link">Enlace de invitación</label><div class="u-flex u-gap-2 u-items-center"><input type="password" id="invite-link-url" readonly class="form-control form-control-mono"><button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="invite-link-url" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button></div></div>
             <div id="invite-qr-wrap" hidden>
                 <div id="invite-qr" style="width:144px;height:144px"></div>
                 <p class="text-secondary text-xs" data-i18n="projects.scan_qr_hint">Escanea este código para abrir el enlace en otro dispositivo</p>
@@ -366,19 +366,19 @@
             <h3 id="revoke-member-title"><span data-i18n="projects.revoke_access_to">Revocar acceso a</span> <span id="revoke-member-name"></span></h3>
             <p class="text-secondary u-mb-4" data-i18n="projects.revoke_intro">Esta acción eliminará la membresía del proyecto. Selecciona que datos adicionales limpiar:</p>
             <div class="revoke-options u-flex u-flex-col u-gap-3">
-                <label class="revoke-option">
+                <label class="setup-option revoke-option">
                     <input type="checkbox" id="revoke-cleanup-pending" value="pending_changes">
                     <span data-i18n="projects.revoke_clean_outgoing">Limpiar cambios en parking enviados por el miembro (pendientes de revisión)</span>
                 </label>
-                <label class="revoke-option">
+                <label class="setup-option revoke-option">
                     <input type="checkbox" id="revoke-cleanup-incoming" value="incoming_changes">
                     <span data-i18n="projects.revoke_clean_incoming">Limpiar cambios recibidos del miembro en parking (pendientes de decisión)</span>
                 </label>
-                <label class="revoke-option">
+                <label class="setup-option revoke-option">
                     <input type="checkbox" id="revoke-cleanup-exclusions" value="exclusions">
                     <span data-i18n="projects.revoke_revoke_exclusions">Revocar exclusiones creadas por este miembro (re-incluir contenido excluido)</span>
                 </label>
-                <label class="revoke-option">
+                <label class="setup-option revoke-option">
                     <input type="checkbox" id="revoke-force-sync" value="force_sync_non_persistent">
                     <span data-i18n="projects.revoke_send_non_persistent">Enviar archivos no persistentes antes de revocar (para revisión del miembro)</span>
                 </label>
@@ -432,8 +432,10 @@
                  longer offers the choice — the note states it is always on. -->
             <div id="persistent-mark" class="persistent-mark" hidden>
                 <h4 data-i18n="files.mark_persistent_title">Marcar como persistente</h4>
-                <label class="persistent-mark-label" for="persistent-mark-path">Ruta del archivo/carpeta</label>
-                <input id="persistent-mark-path" class="rounded border bg-bg text-sm u-p-2 w-full" placeholder="ej. carpeta/archivo.ext" />
+                <div class="form-group">
+                    <label for="persistent-mark-path">Ruta del archivo/carpeta</label>
+                    <input id="persistent-mark-path" class="form-control form-control-mono" placeholder="ej. carpeta/archivo.ext" />
+                </div>
                 <label class="persistent-mark-label" for="persistent-kind">Tipo</label>
                 <div class="persistent-kind-chips">
                     <button type="button" class="btn btn-secondary btn-sm persistent-kind-chip" data-kind="persistent" aria-pressed="true">Persistente</button>
@@ -554,7 +556,7 @@
             </div>
             <div class="alerts-panel-toolbar u-flex u-gap-2 u-p-3-5 u-border-b u-flex-wrap u-shrink-0">
                 <label for="alerts-type-filter" class="text-secondary text-sm u-self-center" data-i18n="alerts.filter_by_type">Filtrar por tipo:</label>
-                <select id="alerts-type-filter" class="px-3 py-2 rounded border bg-bg text-sm u-min-w-180" data-action="act_25">
+                <select id="alerts-type-filter" class="form-select u-min-w-180" data-action="act_25">
                     <option value="" data-i18n="alerts.type_all">Todos</option>
                     <option value="invitation" data-i18n="alerts.type_invitation">Invitaciones</option>
                     <option value="sync" data-i18n="alerts.type_sync">Cambios de sync</option>
