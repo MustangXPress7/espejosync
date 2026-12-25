@@ -22,7 +22,9 @@ export function renderEmptyState(options = {}) {
     let html = '<div class="empty-state">';
     if (icon) html += `<span class="empty-state-icon">${escapeHtml(icon)}</span>`;
     html += `<span>${escapeHtml(message)}</span>`;
-    if (hint) html += `<span class="empty-state-hint" style="font-size:var(--fs-sm);font-style:normal;opacity:0.85;max-width:420px;">${escapeHtml(hint)}</span>`;
+    // 25.4-01 (D-05 micro-fusion): hint styling lives in `.empty-state-hint`
+    // in style.css instead of an inline style attribute on every call site.
+    if (hint) html += `<span class="empty-state-hint">${escapeHtml(hint)}</span>`;
     if (action) {
         const cls = action.variant === 'primary' ? 'btn btn-primary' : 'btn btn-secondary';
         const actionAttr = action.dataAction ? ` data-action="${escapeHtml(action.dataAction)}"` : '';

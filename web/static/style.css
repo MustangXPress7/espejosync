@@ -1656,6 +1656,7 @@ li[data-check].highlight {
     gap: 12px;
 }
 .empty-state-icon { font-size: var(--fs-xxl); }
+.empty-state-hint { display: block; font-size: var(--fs-sm); opacity: 0.85; max-width: 420px; font-style: normal; }
 .empty-state-action { margin-top: 8px; }
 
 .text-muted {

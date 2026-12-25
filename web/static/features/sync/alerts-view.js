@@ -8,6 +8,7 @@
  * y en español; el código y las rutas se conservan tal cual.
  */
 import { escapeText, escapeAttr } from '../../lib/escape.js';
+import { renderEmptyState } from '../../ui/render-helpers.js';
 import { getParkingStateLabel } from './parking-view.js';
 import { t, getLocale } from '../../lib/i18n.js';
 
@@ -148,15 +149,24 @@ export function videoInclusionNoteHtml(change) {
         + '</p>';
 }
 
-/** Estados tranquilos, en español llano (INV-12/13: nunca un panel roto). */
+/**
+ * 25.4-01 (D-05 / INV-18): estados tranquilos delegados al helper canónico.
+ * Se elimina el markup ad hoc `<div class="empty-state">` de este módulo;
+ * la firma se conserva porque `ui-misc-actions.js` importa esta función.
+ * INV-12/13: nunca un panel roto ni un botón de reintento muerto.
+ */
 export function alertsEmptyHtml(scoped, firstPage) {
     if (scoped) {
-        return `<div class="empty-state"><span>${escapeText(t('sync.no_contact_activity'))}</span>`
-            + `<span class="text-secondary text-xs">${escapeText(t('sync.contact_activity_hint'))}</span></div>`;
+        return renderEmptyState({
+            message: t('sync.no_contact_activity'),
+            hint: t('sync.contact_activity_hint'),
+        });
     }
     if (!firstPage) {
-        return `<div class="empty-state"><span>${escapeText(t('sync.no_more_alerts'))}</span></div>`;
+        return renderEmptyState({ message: t('sync.no_more_alerts') });
     }
-    return `<div class="empty-state"><span>${escapeText(t('sync.no_alerts'))}</span>`
-        + `<span class="text-secondary text-xs">${escapeText(t('sync.alerts_hint'))}</span></div>`;
+    return renderEmptyState({
+        message: t('sync.no_alerts'),
+        hint: t('sync.alerts_hint'),
+    });
 }
