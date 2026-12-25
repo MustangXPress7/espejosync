@@ -90,7 +90,7 @@ describe('estado de bloqueo en el dashboard del propietario', () => {
 		expect(sentAt).toBeGreaterThan(-1);
 		expect(lockedAt, 'el bloqueo debe evaluarse después del alojamiento').toBeGreaterThan(sentAt);
 
-		const hosted = app.match(/<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server"[^`]*`/)?.[0] || '';
+		const hosted = app.match(/<button class="btn btn-primary btn-sm dash-host-toggle dash-host-available dash-host-server"[^`]*`/)?.[0] || '';
 		expect(hosted, 'falta la plantilla de proyecto alojado').not.toBe('');
 		expect(hosted).toContain("t('projects.on_server')");
 		// 24.14-03: the revoke click travels as data-action + dataset context

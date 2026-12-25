@@ -24,7 +24,7 @@ describe('EXTRA3 / WR-03 / WR-04 — acento del envío en el primer render', () 
         expect(app, 'la tarjeta desbloqueada no emite el acento lila')
             .toContain('dash-host-local dash-icon-btn dash-send-accent');
 
-        const lockedTemplate = app.match(/<button class="btn btn-outline btn-sm dash-host-toggle dash-icon-btn is-lock-blocked"[^`]*`/)?.[0] || '';
+        const lockedTemplate = app.match(/<button class="btn btn-secondary btn-icon dash-host-toggle dash-icon-btn is-lock-blocked"[^`]*`/)?.[0] || '';
         expect(lockedTemplate, 'falta la plantilla bloqueada del envío').not.toBe('');
         expect(lockedTemplate, 'la plantilla bloqueada no debe llevar el acento lila')
             .not.toContain('dash-send-accent');
