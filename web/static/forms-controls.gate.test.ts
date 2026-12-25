@@ -173,4 +173,19 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     expect(cardInvite).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[✉]/u);
     expect(shareCard).not.toMatch(/dash-icon-btn"[^>]*>[^<]*[✓✗]/u);
   });
+
+  it('D-14/D-15: chip base unified, persistent coupling preserved, transfer/ball semantics preserved', () => {
+    expect(css).toMatch(/\.persistent-kind-chip:focus-visible\s*\{/);
+    expect(css).toContain('.ball-chip');
+    expect(css).toContain('.ball-chip--envio');
+    expect(css).toContain('.ball-chip--proceso');
+    expect(css).toContain('.ball-chip--reenviado');
+    expect(css).toContain('.ball-chip--decision');
+    expect(css).toContain('.transfer-pill');
+    expect(index).toContain('persistent-kind-chip');
+    expect(index).toContain('aria-pressed="true"');
+    expect(index).toContain('data-kind="persistent"');
+    expect(projectsDashboard).toContain("querySelectorAll('.persistent-kind-chip')");
+    expect(projectsDashboard).toContain("closest('.persistent-kind-chip')");
+  });
 });
