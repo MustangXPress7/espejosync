@@ -1,0 +1,78 @@
+﻿import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const css = readFileSync(resolve(here, 'style.css'), 'utf8');
+const index = readFileSync(resolve(here, '../index.html'), 'utf8');
+const conexion = readFileSync(resolve(here, 'views/conexion.html'), 'utf8');
+const dashboard = readFileSync(resolve(here, 'views/dashboard.html'), 'utf8');
+
+function ruleBodies(source: string, selector: string): string[] {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp('(^|\\n)[ \\t]*' + escaped + '[ \\t]*\\{([^}]*)\\}', 'gm');
+  const bodies: string[] = [];
+  let match: RegExpExecArray | null;
+  while ((match = re.exec(source)) !== null) bodies.push(match[2]);
+  return bodies;
+}
+
+function flat(body: string): string {
+  return body.replace(/\s+/g, ' ').trim();
+}
+
+describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
+  it('D-01/D-03: form-group base covers textarea and defines hint/error slots', () => {
+    expect(css).toMatch(/\.form-group\s+input\s*,[\s\S]*?\.form-group\s+textarea\s*\{/);
+    expect(css).toMatch(/\.form-group\s+\.form-hint\s*\{/);
+    expect(css).toMatch(/\.form-group\s+\.form-error\s*\{/);
+  });
+
+  it('D-05: plain :focus does not suppress keyboard ring and focus-visible covers input/select/textarea', () => {
+    // Must not have the old suppression block as the active pattern.
+    expect(css).not.toMatch(/\.form-group\s+input:focus\s*,\s*\n?\s*\.form-group\s+select:focus\s*\{[^}]*outline:\s*none\s*;?/);
+    expect(css).toMatch(/\.form-group\s+input:focus-visible[\s\S]*?\.form-group\s+textarea:focus-visible/);
+    // focus-visible must declare an accent outline (visible ring)
+    const fv = flat(css.match(/\.form-group\s+input:focus-visible[\s\S]*?\{([^}]*)\}/)?.[1] ?? '');
+    expect(fv).toContain('outline');
+    expect(fv).toContain('var(--accent)');
+  });
+
+  it('D-03/D-07: disabled and readonly states are styled for form-group controls', () => {
+    expect(css).toMatch(/\.form-group\s+input:disabled\s*,/);
+    expect(css).toMatch(/\.form-group\s+textarea:disabled/);
+    expect(css).toMatch(/\.form-group\s+input\[readonly\]/);
+    expect(css).toMatch(/\.form-group\s+textarea\[readonly\]/);
+  });
+
+  it('D-02 tracer: named DID/server-link controls keep ids and drop ad-hoc utility class pattern', () => {
+    expect(index).toContain('id="profile-identity-token"');
+    expect(index).toContain('id="add-contact-did"');
+    expect(index).toContain('id="add-server-link"');
+    // Global absence of the exact utility pattern (migrated in Task 1 tracer).
+    expect(index).not.toContain('class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs"');
+  });
+
+  it('D-16 tracer: opt-in share labels use canonical setup-option check-row class', () => {
+    // server-share-optin label
+    expect(index).toMatch(/<label[^>]*class="setup-option"[^>]*>[\s\S]*?id="server-share-optin"/);
+    // contact-share-optin label
+    expect(index).toMatch(/<label[^>]*class="setup-option"[^>]*>[\s\S]*?id="contact-share-optin"/);
+  });
+
+  it('D-08/D-05 wiring: real validation fields keep aria-describedby to their error slots', () => {
+    expect(index).toMatch(/id="add-contact-did"[^>]*aria-describedby="add-contact-did-error"/);
+    // Real existing error slot id is add-server-error (not add-server-link-error).
+    expect(index).toMatch(/id="add-server-link"[^>]*aria-describedby="add-server-error"/);
+    expect(index).toContain('id="add-contact-did-error"');
+    expect(index).toContain('id="add-server-error"');
+  });
+
+  it('D-17 presence smoke: toggle/checkbox controls keep ids and data-action wiring', () => {
+    expect(conexion).toContain('id="autostart-toggle"');
+    expect(conexion).toContain('data-action="act_autostart_toggle"');
+    expect(conexion).toContain('id="server-mode-toggle"');
+    expect(dashboard).toContain('id="sync-toast-silenced-toggle"');
+    expect(dashboard).toContain('data-action="act_22"');
+  });
+});

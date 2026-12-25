@@ -264,7 +264,8 @@ pre code {
 .nav-item:focus-visible,
 .btn:focus-visible,
 .form-group input:focus-visible,
-.form-group select:focus-visible {
+.form-group select:focus-visible,
+.form-group textarea:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
@@ -1452,10 +1453,6 @@ li[data-check].highlight {
     align-items: center;
 }
 
-.btn-back {
-    margin-bottom: 16px;
-}
-
 /* ============ Buttons ============ */
 
 .btn {
@@ -1529,21 +1526,6 @@ li[data-check].highlight {
 .btn-warning:hover {
     background: #f59e0b;
     border-color: #f59e0b;
-}
-
-.btn-logout {
-    width: 100%;
-    padding: 8px;
-    background: transparent;
-    color: var(--text-secondary);
-    border-color: var(--border);
-    font-size: var(--fs-xs);
-}
-
-.btn-logout:hover {
-    background: var(--error-soft);
-    color: var(--error);
-    border-color: var(--error);
 }
 
 .btn-sm {
@@ -1974,7 +1956,8 @@ dialog.alerts-panel::backdrop {
 }
 
 .form-group input,
-.form-group select {
+.form-group select,
+.form-group textarea {
     width: 100%;
     padding: 10px 12px;
     background: var(--bg);
@@ -1987,9 +1970,121 @@ dialog.alerts-panel::backdrop {
 }
 
 .form-group input:focus,
-.form-group select:focus {
-    outline: none;
+.form-group select:focus,
+.form-group textarea:focus {
+    outline: 2px solid transparent;
     border-color: var(--accent);
+}
+
+.form-group input:focus-visible,
+.form-group select:focus-visible,
+.form-group textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-color: var(--accent);
+}
+
+.form-group input:disabled,
+.form-group select:disabled,
+.form-group textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background: var(--surface);
+    color: var(--text-secondary);
+}
+
+.form-group input[readonly],
+.form-group select[readonly],
+.form-group textarea[readonly] {
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-color: var(--border-soft);
+    cursor: text;
+}
+
+.form-group .form-hint {
+    display: block;
+    margin-top: var(--space-1, 6px);
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+.form-group .form-error {
+    display: block;
+    margin-top: var(--space-1, 6px);
+    font-size: var(--fs-xs);
+    color: var(--error);
+}
+
+.form-group .form-error[hidden],
+.form-group .form-hint[hidden] {
+    display: none !important;
+}
+
+.form-group .form-error:not([hidden]):not(:empty) + .form-hint,
+.form-group.has-error .form-hint {
+    display: none;
+}
+
+/* D-02: system control classes for controls outside/inside .form-group (same visual contract). */
+.form-control,
+.form-select,
+.form-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--fs-base);
+    transition: border-color 0.15s ease;
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-textarea:focus {
+    outline: 2px solid transparent;
+    border-color: var(--accent);
+}
+
+.form-control:focus-visible,
+.form-select:focus-visible,
+.form-textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-color: var(--accent);
+}
+
+.form-control:disabled,
+.form-select:disabled,
+.form-textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background: var(--surface);
+    color: var(--text-secondary);
+}
+
+.form-control[readonly],
+.form-select[readonly],
+.form-textarea[readonly] {
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-color: var(--border-soft);
+    cursor: text;
+}
+
+.form-textarea {
+    resize: vertical;
+}
+
+.form-control-mono,
+.form-group .form-control-mono,
+.form-group input.form-control-mono,
+.form-group textarea.form-control-mono,
+.form-group select.form-control-mono {
+    font-family: var(--font-mono, monospace);
+    font-size: var(--fs-xs);
 }
 
 .setup-option {
@@ -2009,6 +2104,21 @@ dialog.alerts-panel::backdrop {
 
 .setup-option input[type="checkbox"] {
     width: auto;
+    accent-color: var(--accent);
+}
+
+.revoke-option {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2, 8px);
+    cursor: pointer;
+    color: var(--text);
+    font-size: var(--fs-base);
+}
+
+.revoke-option input[type="checkbox"] {
+    width: auto;
+    margin-top: 2px;
     accent-color: var(--accent);
 }
 
@@ -3048,19 +3158,6 @@ dialog.alerts-panel::backdrop {
     background: var(--accent);
     color: var(--text);
     border-color: var(--accent);
-}
-
-.persistent-auto-label {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    font-size: var(--fs-sm);
-    cursor: pointer;
-}
-
-.persistent-auto-label input {
-    margin-top: 3px;
-    accent-color: var(--accent);
 }
 
 .persistent-kind {

@@ -59,10 +59,6 @@
     </script>
 
     <a href="#main-content" class="skip-link visually-hidden" data-i18n="app.skip_to_content">Saltar al contenido principal</a>
-    <!-- Mobile user menu trigger — only visible on ≤768px -->
-    <button class="mobile-user-trigger" id="mobile-user-trigger" data-action="act_0" aria-label="Menú de cuenta" data-i18n-aria-label="nav.account_menu">
-        <div class="user-avatar" id="mobile-user-avatar">?</div>
-    </button>
     <!-- Mobile user menu bottom sheet -->
     <dialog class="mobile-user-menu hidden" id="mobile-user-menu" aria-labelledby="mobile-user-menu-title">
         <div class="mobile-user-menu-content">
@@ -78,14 +74,14 @@
     <div class="mobile-user-menu-overlay hidden" id="mobile-user-menu-overlay" data-action="act_3"></div>
     <div class="layout" id="app-layout">
         <header class="topbar">
-            <div class="topbar-brand"><img src="/static/icon.png" alt="" class="brand-icon">EspejoSync</div>
+            <div class="topbar-brand"><img src="/static/icon.png" alt="" class="brand-icon"><span class="brand-label">EspejoSync</span></div>
             <!-- 23.17-05: in-place view switch (no route change) -> ARIA tabs pattern.
                  The bar is a tablist; action buttons below stay outside it. -->
             <nav class="tab-bar" id="tab-bar" role="tablist" aria-label="Vistas" data-i18n-aria-label="nav.main">
                 <button class="tab active" data-tab="dashboard" role="tab" id="tab-dashboard" aria-controls="panel-dashboard" aria-selected="true" data-action="act_4" data-i18n="nav.dashboard">Dashboard</button>
             </nav>
             <!-- Network status indicator (27c-gap) - positioned after tabs, before +Nuevo -->
-            <button type="button" class="net-status-indicator" id="net-status-indicator" data-action="act_5" title="Estado de red — ver detalles" data-i18n-title="network.status_details">
+            <button type="button" class="net-status-indicator" id="net-status-indicator" data-action="act_5" title="Estado de red — ver detalles" data-i18n-title="network.status_details" aria-label="Estado de red" data-i18n-aria-label="network.status_details">
                 <span class="net-status-dot" id="topbar-net-status-dot" aria-hidden="true"></span>
                 <span class="net-status-text" id="topbar-net-status-text" data-i18n="network.status_connecting">Conectando...</span>
             </button>
@@ -94,7 +90,7 @@
                 <!-- En modo servidor el botón "+ Nuevo" completo se oculta
                      (D-S7): su utilidad es nula en el servidor. -->
                 <div class="dropdown" id="new-project-dropdown" data-client-surface="new-project">
-                    <button class="tab-action-btn primary" aria-expanded="false" aria-controls="new-project-menu" data-action="act_6"><span aria-hidden="true">+</span> <span data-i18n="common.new">Nuevo</span></button>
+                    <button class="tab-action-btn primary" aria-expanded="false" aria-controls="new-project-menu" data-action="act_6"><span class="tab-action-icon" aria-hidden="true">+</span> <span class="tab-action-label" data-i18n="common.new">Nuevo</span></button>
                     <div class="dropdown-menu" id="new-project-menu" popover>
                         <div class="dropdown-menu-status u-p-2-3 u-border-b u-fs-sm u-text-secondary" id="menu-connection-state" role="status" title="Estado de conexión actual" data-i18n-title="network.status_current"><span data-i18n="network.status_connecting">Conectando...</span></div>
                         <button class="dropdown-item" data-action="act_7" data-i18n="projects.create_local_action" data-i18n-title="projects.create_local_action_title" title="Crear un proyecto local en este equipo" data-client-surface="create-project">Crear proyecto</button>
@@ -104,15 +100,20 @@
                         <div class="dropdown-menu-help u-p-2-3 u-border-t u-fs-xs u-text-secondary u-max-w-240 u-whitespace-normal" data-i18n="projects.new_menu_help">Crea un proyecto local en este equipo o únete a uno remoto con un token de invitación.</div>
                     </div>
                 </div>
-                <button class="tab-action-btn" id="btn-alertas" data-action="act_11" title="Alertas" data-i18n-title="nav.alerts"><span data-i18n="nav.alerts">Alertas</span> <span class="tab-badge" id="activity-badge">0</span></button>
-                <button class="tab-action-btn transfer-pill" id="btn-transferencias" data-action="act_137" title="Mostrar detalle de transferencias" data-i18n-title="transfer.show_details" aria-pressed="true" aria-expanded="false" aria-controls="transfer-panel-detail"><span class="transfer-pill-label" id="transfer-topbar-label"></span><span class="tab-badge hidden" id="transfer-topbar-badge">0</span></button>
-                <button class="tab-action-btn" id="btn-pendientes" data-action="act_12" title="Pendientes" data-i18n-title="nav.pending"><span data-i18n="nav.pending">Pendientes</span> <span class="tab-badge" id="parking-badge">0</span></button>
-                <button class="tab-action-btn" data-action="act_13" title="Configuración" aria-label="Configuración" data-i18n-title="nav.settings" data-i18n-aria-label="nav.settings"><span aria-hidden="true">⚙</span></button>
+                <button class="tab-action-btn" id="btn-alertas" data-action="act_11" title="Alertas" data-i18n-title="nav.alerts"><span class="tab-action-icon" aria-hidden="true">🔔</span><span class="tab-action-label" data-i18n="nav.alerts">Alertas</span> <span class="tab-badge" id="activity-badge">0</span></button>
+                <button class="tab-action-btn transfer-pill" id="btn-transferencias" data-action="act_137" title="Mostrar detalle de transferencias" data-i18n-title="transfer.show_details" aria-label="Transferencias" aria-pressed="true" aria-expanded="false" aria-controls="transfer-panel-detail"><span class="tab-action-icon" aria-hidden="true">↕</span><span class="transfer-pill-label tab-action-label" id="transfer-topbar-label"></span><span class="tab-badge hidden" id="transfer-topbar-badge">0</span></button>
+                <button class="tab-action-btn" id="btn-pendientes" data-action="act_12" title="Pendientes" data-i18n-title="nav.pending"><span class="tab-action-icon" aria-hidden="true">📥</span><span class="tab-action-label" data-i18n="nav.pending">Pendientes</span> <span class="tab-badge" id="parking-badge">0</span></button>
+                <button class="tab-action-btn" data-action="act_13" title="Configuración" aria-label="Configuración" data-i18n-title="nav.settings" data-i18n-aria-label="nav.settings"><span class="tab-action-icon" aria-hidden="true">⚙</span></button>
             </div>
             <button type="button" class="topbar-user" data-action="act_14">
                 <span class="user-avatar" id="user-avatar">?</span>
                 <span id="user-name">---</span>
                 <span class="visually-hidden" data-i18n="nav.open_my_profile">Abrir mi perfil</span>
+            </button>
+            <!-- 25.1 (D-02/D-03): account trigger relocated inside the compact
+                 header (was a fixed overlay outside it). Same IDs/behavior. -->
+            <button class="mobile-user-trigger" id="mobile-user-trigger" data-action="act_0" aria-label="Menú de cuenta" data-i18n-aria-label="nav.account_menu">
+                <div class="user-avatar" id="mobile-user-avatar">?</div>
             </button>
         </header>
         <main class="content" id="main-content" tabindex="-1">
@@ -181,7 +182,7 @@
             <div class="form-group">
                 <label data-i18n="profile.identity_token_label">Token de identidad</label>
                 <div class="u-flex u-gap-2 u-items-center">
-                    <input type="password" id="profile-identity-token" name="profile_identity_token" readonly class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" placeholder="did:ed25519:..." aria-label="Token de identidad" data-i18n-aria-label="connection.identity_token_label_aria" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                    <input type="password" id="profile-identity-token" name="profile_identity_token" readonly class="form-control form-control-mono" placeholder="did:ed25519:..." aria-label="Token de identidad" data-i18n-aria-label="connection.identity_token_label_aria" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
                     <button type="button" class="btn btn-secondary btn-sm credential-reveal" data-action="act_133" data-reveal-target="profile-identity-token" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false">👁</button>
                     <button type="button" class="btn btn-secondary btn-sm" data-action="act_23" data-i18n="common.copy">Copiar</button>
                 </div>
@@ -235,7 +236,7 @@
     <div class="modal" id="add-contact-did-modal">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-contact-did-title">
             <h3 id="add-contact-did-title" data-i18n="users.new_contact">Nuevo contacto</h3>
-            <div class="form-group"><label for="add-contact-did" data-i18n="profile.identity_token_did_label">Token de identidad (DID)</label><input type="text" id="add-contact-did" name="add_contact_did" placeholder="did:ed25519:..." class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"><small class="text-secondary text-xs" data-i18n="users.new_contact_hint">Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le envía una solicitud de contacto; el contacto queda verificado cuando la acepta.</small></div>
+            <div class="form-group"><label for="add-contact-did" data-i18n="profile.identity_token_did_label">Token de identidad (DID)</label><input type="text" id="add-contact-did" name="add_contact_did" placeholder="did:ed25519:..." class="form-control-mono" aria-describedby="add-contact-did-error" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"><small class="text-secondary text-xs" data-i18n="users.new_contact_hint">Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le envía una solicitud de contacto; el contacto queda verificado cuando la acepta.</small></div>
             <p id="add-contact-did-error" class="text-danger text-xs hidden" role="alert"></p>
             <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_82" data-i18n="common.cancel">Cancelar</button>
@@ -251,7 +252,7 @@
             <p class="text-secondary text-sm mb-3" data-i18n="server.add_server_hint">Pega el enlace que te compartió el operador del servidor. Se comprobará que el destino es un servidor EspejoSync y se añadirá a tus Conexiones.</p>
             <div class="form-group">
                 <label for="add-server-link" data-i18n="server.server_link">Enlace del servidor</label>
-                <input type="text" id="add-server-link" name="add_server_link" placeholder="espejosync://server/... o https://host:puerto" class="w-full px-3 py-2 rounded border bg-bg font-mono text-xs" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="url">
+                <input type="text" id="add-server-link" name="add_server_link" placeholder="espejosync://server/... o https://host:puerto" class="form-control-mono" aria-describedby="add-server-error" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="url">
             </div>
             <p id="add-server-error" class="text-danger text-xs hidden" role="alert"></p>
             <div class="modal-actions">
@@ -267,7 +268,7 @@
             <h3 id="server-share-title" data-i18n="server.share_server">Compartir servidor</h3>
             <p class="text-warning u-fs-base u-fw-600 u-mb-3" data-i18n="server.share_server_danger">Compartir tu servidor con desconocidos es peligroso.</p>
             <p class="text-secondary text-sm mb-3" data-i18n="server.share_server_link_hint">El enlace incluye la URL de este servidor y su token de identidad. Quien lo reciba podrá añadir este servidor a sus Conexiones. <strong data-i18n="server.share_server_role_hint">Rol en el enlace: Servidor.</strong></p>
-            <label class="u-flex u-items-start u-gap-2 u-cursor-pointer u-mb-3">
+            <label class="setup-option">
                 <input class="u-w-auto u-mt-half" type="checkbox" id="server-share-optin" data-action="act_86">
                 <span data-i18n="server.share_server_risk_ack">Entiendo los riesgos y quiero compartir mi servidor.</span>
             </label>
@@ -291,7 +292,7 @@
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="contact-share-title">
             <h3 id="contact-share-title" data-i18n="connection.contact_link_title">Mi enlace de contacto</h3>
             <p class="text-secondary text-sm mb-3" data-i18n="users.share_contact_hint">El enlace lleva tu DID, nombre visible, URL y dirección tailcat. Quien lo reciba podrá añadirte como contacto desde «+ Nuevo contacto» sin servidor común. <strong>Rol en el enlace: Contacto.</strong></p>
-            <label class="u-flex u-items-start u-gap-2 u-cursor-pointer u-mb-3">
+            <label class="setup-option">
                 <input class="u-w-auto u-mt-half" type="checkbox" id="contact-share-optin" data-action="act_90">
                 <span data-i18n="connection.contact_link_optin">Quiero generar y compartir mi enlace de contacto personal.</span>
             </label>
