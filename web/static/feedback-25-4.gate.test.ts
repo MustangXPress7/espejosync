@@ -257,4 +257,29 @@ describe('feedback 25.4 plan 02 gate (D-01..D-04 project sync chip + INV-12/13/1
     expect(uiMiscActions).toContain("['alerts-retry',()=>loadAlertsPanelPage(0)]");
     expect(uiMiscActions).toContain("dataAction: 'alerts-retry'");
   });
+
+  it('D-01..D-15 contract sweep: one sync-status chip, no competing conn-presence status, no raw transfer codes', () => {
+    // D-01/D-04: the D-01 ball-chip is the single user-facing sync-status
+    // indicator (one per owner card and one per remote card); conn-presence
+    // status vocabulary is retired module-wide, not just in one branch.
+    const chipCalls = projectsDashboard.match(/projectSyncChipHtml\(/g) || [];
+    expect(chipCalls.length, 'D-01: chip markup must be wired to both owner and remote cards').toBe(3);
+    expect(uiMiscActions).not.toContain("t('server.reachable')");
+    expect(uiMiscActions).not.toContain("t('server.no_signal')");
+    expect(uiMiscActions).not.toContain("t('server.never')");
+    expect(uiMiscActions).not.toContain('conn-presence--ok');
+    expect(uiMiscActions).not.toContain('conn-presence--quiet');
+    expect(uiMiscActions).not.toContain('conn-presence--none');
+    // D-04: revoked and stale concrete presence resolve to muted offline,
+    // never up_to_date; missing last_seen_at cannot flip offline.
+    expect(resolverBody()).toContain("if (revoked || offline) return { key: 'offline', tone: 'muted' }");
+    expect(projectsDashboard).toContain('const offline = revoked || offlineByPresence');
+    expect(projectsDashboard).not.toContain('offline = !hasLastSeen');
+    // D-05/D-07/D-10/D-11/D-12 inherited from Plan 01 remain intact.
+    expect(alertsView).toContain('renderEmptyState(');
+    expect(transferPanel).toContain('export function transferStatusLabel(');
+    expect(transferPanel).not.toContain("neutral: 'sin estado'");
+    expect(transferPanelActions).toContain('transferStatusLabel(');
+    expect(ruleBodies(css, '.transfer-panel').map(flat).join('\n')).toMatch(/backdrop-filter:\s*blur\(10px\)/);
+  });
 });
