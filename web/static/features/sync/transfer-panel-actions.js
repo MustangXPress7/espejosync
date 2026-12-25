@@ -18,7 +18,7 @@ import { renderConnectionBlocksState as _renderConnectionBlocksState } from '../
 import {
     buildTransferRows,
     resolveRowStatus,
-    STATUS_LABELS,
+    transferStatusLabel,
     NEUTRAL_SPEED,
     dismissed as transferDismissed,
     transferFailureCause,
@@ -626,7 +626,9 @@ let transferActivityLoaded = new Set();   // one /api/activity query per rpID pe
 let transferAnnouncedStatuses = new Map();
 
 function panelStatusLabel(status) {
-    return STATUS_LABELS[status] || STATUS_LABELS.neutral;
+    // 25.4-01 (D-12): shared i18n resolver — panel rows, aria, live region and
+    // topbar pill all speak the same status language (no raw internal codes).
+    return transferStatusLabel(status);
 }
 
 function panelDirectionLabel(direction) {
@@ -637,8 +639,8 @@ function panelDirectionLabel(direction) {
 
 function panelDirectionText(direction) {
     // Direction is carried by the arrow glyph + localized label, never by colour alone (GAP UI-SPEC).
-    if (direction === 'subiendo') return '↑ ' + t('transfer.status.subiendo');
-    if (direction === 'bajando') return '↓ ' + t('transfer.status.bajando');
+    if (direction === 'subiendo') return '↑ ' + transferStatusLabel('subiendo');
+    if (direction === 'bajando') return '↓ ' + transferStatusLabel('bajando');
     return t('transfer.no_direction');
 }
 
@@ -1675,7 +1677,9 @@ export function renderTransferPanelState(state) {
         const speedText = relevant.speed || NEUTRAL_SPEED;
         // Compact pill keeps name, honest progress, state, and honest speed;
         // speed is `formatSpeed` output (`—`, real `0 B/s`, `< 1 B/s`, or measured rate).
-        const dirLabel = relevant.direction === 'subiendo' ? '↑ Subiendo' : (relevant.direction === 'bajando' ? '↓ Bajando' : '');
+        const dirLabel = relevant.direction === 'subiendo' || relevant.direction === 'bajando'
+            ? panelDirectionText(relevant.direction)
+            : '';
         summary.textContent = [relevant.name, dirLabel, pctText, panelStatusLabel(relevant.status), speedText].filter(Boolean).join(' · ');
     }
 

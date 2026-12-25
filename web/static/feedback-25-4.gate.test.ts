@@ -10,6 +10,8 @@ const css = read('style.css');
 const renderHelpers = read('ui/render-helpers.js');
 const alertsView = read('features/sync/alerts-view.js');
 const uiMiscActions = read('features/ui/ui-misc-actions.js');
+const transferPanel = read('features/sync/transfer-panel.js');
+const transferPanelActions = read('features/sync/transfer-panel-actions.js');
 const i18nSource = read('lib/i18n.js');
 
 function ruleBodies(source: string, selector: string): string[] {
@@ -94,5 +96,48 @@ describe('feedback 25.4 gate (D-05..D-12 transfer/empty contract tracer)', () =>
   it('D-10: transfer-panel keeps its approved backdrop-filter blur overlay', () => {
     const body = ruleBodies(css, '.transfer-panel').map(flat).join('\n');
     expect(body).toMatch(/backdrop-filter:\s*blur\(10px\)/);
+    expect(css, 'D-10 blur exception must be documented next to .transfer-panel').toMatch(
+      /D-10[\s\S]{0,260}\.transfer-panel\s*\{/,
+    );
+  });
+
+  it('D-12: transfer-panel exports one i18n-backed status label resolver (no raw ES leaks)', () => {
+    expect(transferPanel).toContain('export function transferStatusLabel(');
+    expect(transferPanel).toContain("import { t, translateError, getLocale } from '../../lib/i18n.js'");
+    expect(transferPanel).toContain('return t(STATUS_LABELS[status] || STATUS_LABELS.neutral)');
+    expect(transferPanel).not.toContain("neutral: 'sin estado'");
+    expect(transferPanel).toContain('neutral: \'transfer.status.neutral\'');
+    for (const code of ['parked', 'applied', 'rejected', 'expired', 'dismissed', 'idle', 'iniciando']) {
+      expect(transferPanel, `STATUS_LABELS must map ${code} to an i18n key`).toContain(`${code}: 'transfer.status.${code}'`);
+    }
+    // Honest evidence-based resolution contract stays intact (INV-12).
+    expect(transferPanel).toContain('export function resolveRowStatus(status, activity, actionResult)');
+  });
+
+  it('D-09/D-11/D-12: pill, panel rows and aria share the resolver; no hardcoded ES direction literals', () => {
+    expect(transferPanelActions).toContain('transferStatusLabel(');
+    expect(transferPanelActions).not.toContain('↑ Subiendo');
+    expect(transferPanelActions).not.toContain('↓ Bajando');
+    expect(transferPanelActions).not.toContain('STATUS_LABELS[status]');
+    // The pill direction reuses the exact same localized direction text as panel rows.
+    expect(transferPanelActions).toContain('panelDirectionText(relevant.direction)');
+    expect(transferPanelActions).toContain("transferStatusLabel('subiendo')");
+    expect(transferPanelActions).toContain("transferStatusLabel('bajando')");
+  });
+
+  it('D-11: transfer row status classes map to the 25.4 semantic token palette', () => {
+    const selector = (name: string) =>
+      ruleBodies(css, `.transfer-panel-row--${name} .transfer-panel-row-status`).map(flat).join('\n');
+    expect(selector('completado')).toContain('var(--success)');
+    expect(selector('fallido')).toContain('var(--error)');
+    expect(selector('reintentando')).toContain('var(--warning)');
+    expect(selector('applied')).toContain('var(--success)');
+    expect(selector('rejected')).toContain('var(--error)');
+    expect(selector('expired')).toContain('var(--text-secondary)');
+    expect(selector('parked')).toContain('var(--warning)');
+    expect(selector('iniciando')).toContain('var(--warning)');
+    for (const name of ['neutral', 'idle', 'dismissed']) {
+      expect(selector(name), `muted rule for ${name}`).toContain('var(--text-secondary)');
+    }
   });
 });

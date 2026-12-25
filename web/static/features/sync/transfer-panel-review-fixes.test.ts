@@ -18,6 +18,7 @@ import {
 	sampleTransferSpeed,
 	NEUTRAL_SPEED,
 	STATUS_LABELS,
+	transferStatusLabel,
 	sourceDisplayLabel,
 	_resetTransferPanelForTests,
 } from './transfer-panel.js';
@@ -1416,6 +1417,7 @@ function setupRenderTransferPanelState(initialRows: PanelRow[]) {
 		'transferAnnouncedStatuses',
 		'NEUTRAL_SPEED',
 		'STATUS_LABELS',
+		'transferStatusLabel',
 		'formatBytes',
 		'transferAborts',
 	];
@@ -1430,6 +1432,7 @@ function setupRenderTransferPanelState(initialRows: PanelRow[]) {
 		new Map(),
 		NEUTRAL_SPEED,
 		{ subiendo: 'subiendo', bajando: 'bajando', reintentando: 'reintentando', completado: 'completado', fallido: 'fallido', neutral: 'sin estado' },
+		transferStatusLabel,
 		(value: number) => `${value} B`,
 		new Map(),
 	) as (state: Record<string, unknown>) => void;
@@ -2435,6 +2438,7 @@ function createRealRenderTransferPanelRows() {
 	const factory = new Function(
 		'document',
 		'STATUS_LABELS',
+		'transferStatusLabel',
 		'NEUTRAL_SPEED',
 		'formatBytes',
 		'sourceDisplayLabel',
@@ -2444,6 +2448,7 @@ function createRealRenderTransferPanelRows() {
 	return factory(
 		document,
 		STATUS_LABELS,
+		transferStatusLabel,
 		NEUTRAL_SPEED,
 		(value: number) => `${value} B`,
 		sourceDisplayLabel,

@@ -5283,7 +5283,10 @@ body[data-server-mode="pending"] .dash-columns {
 
 /* ============ 24.5-01: panel global de progreso de transferencias ============ */
 /* 24.5-GAP: compact dropdown anchored under the topbar pill. The old
-   bottom-left 380px floating box is gone; the only pill is #btn-transferencias. */
+   bottom-left 380px floating box is gone; the only pill is #btn-transferencias.
+   25.4-01 (D-10): the glass blur is kept as the approved floating-overlay
+   exception (D-25.2-01) — this is an overlay, not a card/list content surface;
+   background, border and elevation remain tokenized. */
 .transfer-panel {
     position: fixed;
     top: 52px;
@@ -5415,9 +5418,19 @@ body[data-server-mode="pending"] .dash-columns {
     margin-left: auto;
     white-space: nowrap;
 }
+/* 25.4-01 (D-11): semantic 25.4 state palette using existing tokens only;
+   text label is always visible alongside colour (never colour-only). */
 .transfer-panel-row--fallido .transfer-panel-row-status { color: var(--error); }
 .transfer-panel-row--reintentando .transfer-panel-row-status { color: var(--warning); }
 .transfer-panel-row--completado .transfer-panel-row-status { color: var(--success); }
+.transfer-panel-row--applied .transfer-panel-row-status { color: var(--success); }
+.transfer-panel-row--rejected .transfer-panel-row-status { color: var(--error); }
+.transfer-panel-row--parked .transfer-panel-row-status { color: var(--warning); }
+.transfer-panel-row--iniciando .transfer-panel-row-status { color: var(--warning); }
+.transfer-panel-row--expired .transfer-panel-row-status { color: var(--text-secondary); }
+.transfer-panel-row--neutral .transfer-panel-row-status { color: var(--text-secondary); }
+.transfer-panel-row--idle .transfer-panel-row-status { color: var(--text-secondary); }
+.transfer-panel-row--dismissed .transfer-panel-row-status { color: var(--text-secondary); }
 /* Secondary directional hint only: existing soft tokens, never colour-only
    signalling (lilac/yellow keep their dashboard meaning in EXTRA3). */
 .transfer-panel-row[data-direction="push"] { background: var(--accent-soft); }

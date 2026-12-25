@@ -9,24 +9,32 @@ import { t, translateError, getLocale } from '../../lib/i18n.js';
  * `/api/remote-projects`, never from absolute filesystem paths.
  */
 
+// 25.4-01 (D-12, INV-18): internal status codes map to canonical i18n keys,
+// never to hardcoded Spanish labels. One resolver feeds panel rows, aria
+// labels, live announcements and the topbar pill.
 export const STATUS_LABELS = {
-    subiendo: 'subiendo',
-    bajando: 'bajando',
-    reintentando: 'reintentando',
-    iniciando: 'iniciando',
-    completado: 'completado',
-    fallido: 'fallido',
+    subiendo: 'transfer.status.subiendo',
+    bajando: 'transfer.status.bajando',
+    reintentando: 'transfer.status.reintentando',
+    iniciando: 'transfer.status.iniciando',
+    completado: 'transfer.status.completado',
+    fallido: 'transfer.status.fallido',
     // Estados terminales o sin bytes en vuelo: nunca se renderizan como
     // transferencia activa (subiendo/bajando). `parked`/`applied` no son
     // `completado`/`fallido` y no se confunden con ellos (INV-12).
-    parked: 'parked',
-    applied: 'applied',
-    rejected: 'rejected',
-    expired: 'expired',
-    dismissed: 'dismissed',
-    idle: 'idle',
-    neutral: 'sin estado',
+    parked: 'transfer.status.parked',
+    applied: 'transfer.status.applied',
+    rejected: 'transfer.status.rejected',
+    expired: 'transfer.status.expired',
+    dismissed: 'transfer.status.dismissed',
+    idle: 'transfer.status.idle',
+    neutral: 'transfer.status.neutral',
 };
+
+/** Single i18n-backed visible label for any internal transfer status code. */
+export function transferStatusLabel(status) {
+    return t(STATUS_LABELS[status] || STATUS_LABELS.neutral);
+}
 
 export const NEUTRAL_SPEED = '—';
 

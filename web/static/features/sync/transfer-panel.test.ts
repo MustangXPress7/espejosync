@@ -6,10 +6,12 @@ import {
 	resolveRowStatus,
 	formatSpeed,
 	STATUS_LABELS,
+	transferStatusLabel,
 	NEUTRAL_SPEED,
 	_resetTransferPanelForTests,
 	dismissed,
 } from './transfer-panel.js';
+import { t, setLang } from '../../lib/i18n.js';
 
 const root = process.cwd();
 
@@ -149,10 +151,17 @@ describe('transfer-panel buildTransferRows', () => {
 		expect(rows.find(r => String(r.rpId) === '1')?.status).toBe('fallido');
 	});
 
-	it('STATUS_LABELS covers subiendo/bajando/reintentando/completado/fallido in Spanish', () => {
+	it('STATUS_LABELS maps canonical status codes to i18n keys resolved by transferStatusLabel', () => {
+		setLang('es', { persistLocal: false });
 		for (const key of ['subiendo', 'bajando', 'reintentando', 'completado', 'fallido']) {
-			expect(STATUS_LABELS[key as keyof typeof STATUS_LABELS]).toBe(key);
+			expect(STATUS_LABELS[key as keyof typeof STATUS_LABELS]).toBe(`transfer.status.${key}`);
+			expect(transferStatusLabel(key)).toBe(t(`transfer.status.${key}`, {}, 'es'));
 		}
+		expect(transferStatusLabel('parked')).toBe('En espera');
+		expect(transferStatusLabel('unknown')).toBe('Sin estado');
+		setLang('en', { persistLocal: false });
+		expect(transferStatusLabel('parked')).toBe('Waiting');
+		setLang('es', { persistLocal: false });
 	});
 });
 
