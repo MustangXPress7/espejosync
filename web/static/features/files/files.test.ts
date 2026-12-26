@@ -49,8 +49,10 @@ describe('files domain gate (24.14-02)', () => {
 		expect(onStar(files), 'files.js templates must have zero on*= attributes').toBe(0);
 		expect(onStar(filesActions)).toBe(0);
 		expect(files).toContain('data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"');
-		expect(files).toContain('data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}"');
-		expect(files).toContain('data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}"');
+		// D-25.6-14: row click/preview is the file action surface; download/delete actions live in preview (files-actions), not row markup.
+		expect(files).toContain('data-action="files-open"');
+		expect(files).not.toContain('data-action="files-download"');
+		expect(files).not.toContain('data-action="files-delete"');
 		expect(files).toContain('data-action="files-nav" data-path="${escapeHtml(p)}"');
 		expect(files).toContain('data-file-dir="1"');
 		// The load-error retry resolves through the registered action, not a handler string.

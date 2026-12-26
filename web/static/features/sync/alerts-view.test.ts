@@ -20,7 +20,10 @@ describe('alerts-view (bug 3: contador y panel coinciden)', () => {
         expect(activityActionLabel('sync_push_started')).toBe('empezó a enviar cambios en');
         expect(activityActionLabel('changes_published')).toBe('publicó nuevos cambios en');
         expect(activityActionLabel('upload')).toBe('subió archivos en');
-        expect(activityActionLabel('accion_nueva')).toBe('accion_nueva');
+        // D-25.6-15: unknown types render as humanized "Notificación: <tipo legible>", never raw snake_case.
+        const unknown = activityActionLabel('accion_nueva');
+        expect(unknown).not.toBe('accion_nueva');
+        expect(unknown.toLowerCase()).toContain('accion nueva');
     });
 
     it('muestra el nombre del actor que envía el backend', () => {

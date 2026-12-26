@@ -164,7 +164,8 @@ describe('layout portrait gate (25-UI-SPEC shell portrait-first, fase 25.2 Task 
     expect(min769).toContain('.topbar');
     expect(min769).toMatch(/\.tab-bar\s*\{[^}]*position:\s*static/s);
     expect(min769).toMatch(/\.tab-bar\s*\{[^}]*flex:\s*1/s);
-    expect(min769).toMatch(/\.mobile-user-trigger\s*\{[^}]*display:\s*none\s*!important/s);
+    // D-25.6-06: #mobile-user-trigger is the unified account entry across desktop+mobile, so it must NOT be hidden at >=769px.
+    expect(min769).not.toMatch(/\.mobile-user-trigger\s*\{[^}]*display:\s*none\s*!important/s);
     expect(min769).toMatch(/\.content\s*\{[^}]*padding:\s*var\(--space-4\)\s+var\(--space-6\)/s);
   });
 

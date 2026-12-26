@@ -230,7 +230,9 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
         expect(modal).not.toContain('invite-link-server');
         expect(modal).not.toContain('invite-link-tc');
         expect(modal).toMatch(/data-action="act_99"[^>]*>Copiar enlace<\/button>/);
-        expect(modal).toMatch(/data-action="act_98"[^>]*>Cerrar<\/button>/);
+        // D-25.6-17: close affordance is icon-only X with aria-label/title="Cerrar" (no visible text node).
+        expect(modal).toMatch(/data-action="act_98"[^>]*aria-label="Cerrar"/);
+        expect(modal).toMatch(/class="modal-close"[^>]*data-action="act_98"|data-action="act_98"[^>]*class="modal-close"/);
 
         // 24.10-05: renderInviteLinkModal lives in app-modals.js now
         // (exported); app.js only keeps its delegating wrapper.
