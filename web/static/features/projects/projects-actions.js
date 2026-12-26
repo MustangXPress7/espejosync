@@ -158,6 +158,10 @@ export function initProjectsActions() {
 				remoteId: intDataset(el, 'remoteId'),
 			});
 		}],
+		['projects-overflow', (ev) => {
+			if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+			// native <details> toggle handles the open/close; no default prevention
+		}],
 		['projects-open-changes', (ev) => {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'projectId');

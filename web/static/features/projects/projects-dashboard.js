@@ -712,7 +712,6 @@ export async function loadDashboard() {
             projContainer.innerHTML = renderEmptyState({ message: t('projects.empty_title'), hint: t('projects.empty_hint'), action: { variant: 'primary', dataAction: 'projects-new-project', text: t('projects.new_project') } });
         } else {
             const ownProjectsHtml = projects.map(p => {
-                const date = new Date(p.created_at).toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' });
                 const pendingCount = p.pending_count || 0;
                 // Hydrate the persisted lock state (D-14/BL-01): projects.locked_until_synced
                 // is now selected by ListProjects and scanned into p.LockedUntilSynced.
@@ -720,60 +719,72 @@ export async function loadDashboard() {
                 const lockAria = isLocked ? 'true' : 'false';
                 const lockTitle = isLocked ? t('projects.unlock_title') : t('projects.lock_title');
                 // EXTRA3: el icono de bloqueo lleva la clase que el tema pinta
-                // en lila; el botón de envío pierde su realce mientras bloqueado.
+                // en lila; el boton de envio pierde su realce mientras bloqueado.
                 const lockClass = isLocked ? 'btn-secondary dash-lock-locked is-locked' : 'btn-secondary';
-                // Etiqueta de rol: propio (badge en cada pastilla, D-01)
-                const roleBadge = `<span class="badge badge-info dash-role-badge">${escapeHtml(t('projects.role_own_badge'))}</span>`;
                 const ownerSyncChip = projectSyncChipHtml(resolveOwnerSyncState(p, pendingCount, dashboardDataLoaded), `data-role="owner" data-project-id="${p.id}"`);
                 // El bloqueo del propietario debe verse en el dashboard, no solo
                 // cambiar el color del candado (los pushes llegan como 423).
                 const lockBadge = isLocked
                     ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t('projects.locked_collab_tooltip'))}">${escapeHtml(t('projects.locked_badge_text'))}</span></span>`
                     : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
-                // 23.4: "Enviar a servidor" pill — unify with project tab toggle
+                // 23.4: "Enviar a servidor" pill - unify with project tab toggle
                 // D-08 metadata strings (e.g. "share_id:99|origen:...") are not real
                 // hosting relationships; base the decision on real server URLs only.
                 const hasServerContactsDash = (lastContactsCache || []).some(c => {
                     const su = String(c && c.server_url ? c.server_url : '').trim();
-                    return su !== '' && /:\/\//.test(su);
+                    return su !== '' && /:///.test(su);
                 });
                 const isSentToServerDash = (remoteProjects || []).some(rp => rp.project_id === p.id && isConfirmedHostedRemoteProject(rp));
                 // E19-UI/EXTRA3: "En servidor" es un hecho del custodio, no un
-                // envío local: se decide ANTES del bloqueo para que un proyecto
-                // alojado siga ofreciendo "En servidor" y su revocación.
+                // envio local: se decide ANTES del bloqueo para que un proyecto
+                // alojado siga ofreciendo "En servidor" y su revocacion.
                 const serverToggleBtn = hasServerContactsDash
                     ? (isSentToServerDash
                         ? `<button class="btn btn-primary btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t('projects.on_server_title')}" aria-label="${t('projects.on_server')}">${t('projects.on_server')}</button>`
                         : isLocked
-                            // EXTRA3/INV-13: bloqueado = botón deshabilitado con motivo visible.
+                            // EXTRA3/INV-13: bloqueado = boton deshabilitado con motivo visible.
                             ? `<button class="btn btn-secondary btn-icon dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t('projects.server_blocked_unlock_to_send'))}" aria-label="${escapeHtml(t('projects.server_send_blocked'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>`
                             : `<button class="btn btn-secondary btn-icon dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t('projects.server_available_click_to_host'))}" aria-label="${escapeHtml(t('projects.send_to_server'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>`)
                     : '';
+
+                const ownerRoleIcon = `<span class="dash-role-icon" aria-label="${escapeHtml(t('projects.role_own_badge'))}" title="${escapeHtml(t('projects.role_own_badge'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></span>`;
+                const path = p.storage_path || p.path || '';
+                const metaParts = [];
+                if (path) metaParts.push(`<span class="dash-meta-path" title="${escapeHtml(path)}">${escapeHtml(path)}</span>`);
+                if (pendingCount > 0) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.pending_changes_count', { count: pendingCount }))}</span>`);
+                const lastSyncRaw = p.last_sync_at || p.last_seen_at || '';
+                if (lastSyncRaw) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.status_last_sync'))}: ${escapeHtml(formatSyncDetailValue(lastSyncRaw))}</span>`);
+                const metaHtml = metaParts.length > 0 ? `<div class="dash-card-meta-line">${metaParts.join('<span class="dash-meta-sep" aria-hidden="true">·</span>')}</div>` : '';
+
+                const overflowItems = [];
+                if (serverToggleBtn) overflowItems.push(serverToggleBtn);
+                const overflowHtml = overflowItems.length > 0
+                    ? `<details class="dash-card-overflow"><summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">⋯</summary><div class="dash-overflow-menu">${overflowItems.join('')}</div></details>`
+                    : '';
+
                 return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? 'true' : 'false'}" data-action="projects-open" data-project-id="${p.id}" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
                                 <span class="dash-card-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
-                                ${roleBadge}
-                                ${lockBadge}
-                                ${serverToggleBtn}
-                            </div>
-                            <div class="dash-card-status">
                                 ${ownerSyncChip}
+                                ${ownerRoleIcon}
+                                ${lockBadge}
                                 <span class="conn-presence" id="conn-presence-owner-${p.id}"></span>
-                                <span id="conn-progress-owner-${p.id}">${escapeHtml(t('projects.no_activity'))}</span>
                             </div>
                         </div>
                         <div class="dash-card-actions">
                             <button class="btn btn-primary btn-icon dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t('projects.force_send'))}" aria-label="${escapeHtml(t('projects.force_send'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
                             ${p.storage_path ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>` : ''}
-                            <button class="btn ${lockClass} btn-icon dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
                             <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? (pendingCount === 1 ? t('projects.review_change_one') : t('projects.review_changes_count', { count: pendingCount })) : t('projects.no_pending_changes')}" aria-label="${pendingCount > 0 ? (pendingCount === 1 ? t('projects.pending_change_one') : t('projects.pending_changes_count', { count: pendingCount })) : t('projects.no_pending_changes')}">
                                 <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${pendingCount > 0 ? pendingCount : ''}</span>
                             </button>
+                            <button class="btn ${lockClass} btn-icon dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
+                            ${overflowHtml}
                         </div>
                     </div>
+                    ${metaHtml}
                 </div>`;
             }).join('');
 
@@ -786,48 +797,55 @@ export async function loadDashboard() {
                       </div>`
                     : '';
                 // 22.6-B3: a card with an empty title was the "mystery project"
-                // complaint — only the IP was visible, so the row could not be told
+                // complaint - only the IP was visible, so the row could not be told
                 // apart from a leftover. Name it by its own id while the owner has
                 // not told us the real name; the next sync fills it in.
                 const rpName = (rp.project_name || '').trim();
                 const rpTitle = rpName || t('projects.remote_project_fallback', { id: rp.project_id });
-                // Etiqueta de rol: remoto (badge en cada pastilla, D-01)
-                const roleBadge = `<span class="badge badge-secondary dash-role-badge">${escapeHtml(t('projects.role_remote_badge'))}</span>`;
                 // 22.12-11 (task 3): incoming-changes badge on remote cards,
                 // same surface the owner gets for pending_count (payload now
                 // carries incoming_count from ListRemoteProjects).
                 const incomingCount = rp.incoming_count || 0;
                 const remoteSyncChip = projectSyncChipHtml(resolveRemoteSyncState(rp, dashboardDataLoaded), `data-role="remote" data-remote-id="${rp.id}"`);
                 const canSync = rp.local_path && !rp.revoked_at;
-                const metaParts = [rp.server_url || '', rp.revoked_at ? t('projects.revoked_label') : '', rpName ? '' : t('projects.no_name_label')].filter(Boolean);
+                const remoteRoleIcon = `<span class="dash-role-icon" aria-label="${escapeHtml(t('projects.role_remote_badge'))}" title="${escapeHtml(t('projects.role_remote_badge'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"/></svg></span>`;
+                const metaParts = [];
+                if (rp.server_url) metaParts.push(`<span class="dash-meta-path" title="${escapeHtml(rp.server_url)}">${escapeHtml(rp.server_url)}</span>`);
+                if (rp.revoked_at) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.revoked_label'))}</span>`);
+                const lastSeenRaw = rp.last_seen_at || '';
+                if (lastSeenRaw) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.status_last_sync'))}: ${escapeHtml(formatSyncDetailValue(lastSeenRaw))}</span>`);
+                const metaHtml = metaParts.length > 0 ? `<div class="dash-card-meta-line">${metaParts.join('<span class="dash-meta-sep" aria-hidden="true">·</span>')}</div>` : '';
+
+                const overflowItems = [];
+                if (canSync) overflowItems.push(`<button class="btn btn-secondary btn-sm" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.backups'))}" aria-label="${escapeHtml(t('projects.backups'))}">${escapeHtml(t('projects.backups'))}</button>`);
+                overflowItems.push(`<button class="btn btn-secondary btn-sm" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}">${escapeHtml(t('projects.change_location'))}</button>`);
+                overflowItems.push(`<button class="btn btn-danger btn-sm" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.remove_remote_project'))}" aria-label="${escapeHtml(t('projects.remove_remote_project'))}">${escapeHtml(t('projects.remove_remote_project'))}</button>`);
+                const overflowHtml = overflowItems.length > 0
+                    ? `<details class="dash-card-overflow"><summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">⋯</summary><div class="dash-overflow-menu">${overflowItems.join('')}</div></details>`
+                    : '';
+
                 return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" data-action="projects-open-remote-folder">
                     ${lockBanner}
                     <div class="dash-card-head">
                         <div class="dash-card-head-main">
                             <div class="dash-card-identity">
                                 <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
-                                ${roleBadge}
-                            </div>
-                            <div class="dash-card-status">
                                 ${remoteSyncChip}
+                                ${remoteRoleIcon}
                                 <span class="conn-presence" id="conn-presence-remote-${rp.id}"></span>
-                                <span id="conn-progress-remote-${rp.id}">${escapeHtml(t('projects.no_activity'))}</span>
                             </div>
                         </div>
                         <div class="dash-card-actions">
-                            ${canSync ? `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes'))}" aria-label="${escapeHtml(t('projects.send_changes'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>` : ''}
-                            ${canSync ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes'))}" aria-label="${escapeHtml(t('projects.receive_changes'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M7 16l5 5 5-5"/><path d="M5 3h14"/></svg></button>` : ''}
-                            ${canSync ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.backups'))}" aria-label="${escapeHtml(t('projects.backups'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>` : ''}
-                            <button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
-                            <span class="dash-action-sep" aria-hidden="true"></span>
-                            <button class="btn btn-danger btn-icon dash-icon-btn" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.remove_remote_project'))}" aria-label="${escapeHtml(t('projects.remove_remote_project'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 13h10l1-13"/></svg></button>
+                            ${canSync ? `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes'))}" aria-label="${escapeHtml(t('projects.receive_changes'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M7 16l5 5 5-5"/><path d="M5 3h14"/></svg></button>` : ''}
+                            ${canSync ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes'))}" aria-label="${escapeHtml(t('projects.send_changes'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>` : ''}
                             <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.review_incoming_change_one') : t('projects.review_incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}" aria-label="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.incoming_change_one') : t('projects.incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}">
                                 <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ''}</span>
                             </button>
+                            ${overflowHtml}
                         </div>
                     </div>
-                    <div class="dash-card-submeta">${escapeHtml(metaParts.join(' · '))}</div>
+                    ${metaHtml}
                 </div>`;
             }).join('');
 
@@ -1662,8 +1680,15 @@ export async function loadMembersSidebar(tabId) {
                     // non-persistent, section-filtered) is enforced
                     // server-side by /api/sync/force-push.
                     actionHtml = `
-                        <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="${escapeHtml(t('projects.send_non_persistent_for_review', { name: displayName }))}">${escapeHtml(t('common.send'))}</button>
-                        <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="${m.user_id}" data-user-name="${displayName}">Revocar</button>`;
+                        <div class="member-row-actions">
+                            <button class="btn btn-secondary btn-sm" data-action="force-sync" data-user-id="${m.user_id}" title="${escapeHtml(t('projects.send_non_persistent_for_review', { name: displayName }))}">${escapeHtml(t('common.send'))}</button>
+                            <details class="dash-card-overflow member-row-overflow">
+                                <summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">⋯</summary>
+                                <div class="dash-overflow-menu">
+                                    <button class="btn btn-danger btn-sm" data-action="revoke-member" data-user-id="${m.user_id}" data-user-name="${displayName}">Revocar</button>
+                                </div>
+                            </details>
+                        </div>`;
                 } else if (!authorityMembers && isCurrentUser) {
                     actionHtml = `<button class="btn btn-secondary btn-sm" data-action="leave-project" data-user-id="${m.user_id}">${escapeHtml(t('projects.leave_project'))}</button>`;
                 }
@@ -1714,11 +1739,13 @@ export async function loadMembersSidebar(tabId) {
                 const copyBtn = pending
                     ? `<button class="btn btn-secondary btn-sm" data-action="copy-invite" data-link="${escapeHtml(shareLink)}" title="${escapeHtml(t('projects.copy_invite_link'))}">${escapeHtml(t('projects.copy_link'))}</button>`
                     : '';
-                // 22-20: borrar una invitación pendiente es acción del owner y
-                // solo aplica a las vivas — las usadas responden 409 en el
-                // servidor, así que ni se les ofrece el botón.
                 const deleteBtn = pending
-                    ? `<button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="${escapeHtml(t('projects.delete_pending_invitation'))}">${escapeHtml(t('common.delete'))}</button>`
+                    ? `<details class="dash-card-overflow member-row-overflow">
+                        <summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">⋯</summary>
+                        <div class="dash-overflow-menu">
+                            <button class="btn btn-danger btn-sm" data-action="delete-invite" data-invite-id="${inv.id}" title="${escapeHtml(t('projects.delete_pending_invitation'))}">${escapeHtml(t('common.delete'))}</button>
+                        </div>
+                    </details>`
                     : '';
                 // Rastro de auditoría de una invitación ya usada (22-20):
                 // quién la consumió y cuándo, para que el owner sepa que ya
@@ -1782,9 +1809,14 @@ export async function loadMembersSidebar(tabId) {
                         <div class="member-name">${displayName}</div>
                         <div class="member-folder">${label}</div>
                     </div>
-                    <div class="invite-actions">
+                    <div class="invite-actions member-row-actions">
                         <button class="btn btn-primary btn-sm" data-action="act_138" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="${escapeHtml(t('projects.include_member'))}">${escapeHtml(t('projects.include'))}</button>
-                        <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="${escapeHtml(t('projects.exclude_member_reason'))}">${escapeHtml(t('projects.exclude'))}</button>
+                        <details class="dash-card-overflow member-row-overflow">
+                            <summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">⋯</summary>
+                            <div class="dash-overflow-menu">
+                                <button class="btn btn-danger btn-sm" data-action="act_139" data-did="${escapeHtml(s.did)}" data-change-id="${validChangeId}" data-project-id="${project.id}" title="${escapeHtml(t('projects.exclude_member_reason'))}">${escapeHtml(t('projects.exclude'))}</button>
+                            </div>
+                        </details>
                     </div>
                 </div>
                 `;
