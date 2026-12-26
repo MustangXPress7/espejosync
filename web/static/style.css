@@ -2167,8 +2167,14 @@ dialog.alerts-panel::backdrop {
 }
 
 .alerts-panel-header .btn-icon:hover {
-    border-color: var(--accent);
-    color: var(--accent);
+    color: var(--text);
+    background: var(--surface-hover);
+    border-color: var(--border);
+}
+
+.alerts-panel-header .btn-icon:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .alerts-panel-header .btn-icon > svg {
