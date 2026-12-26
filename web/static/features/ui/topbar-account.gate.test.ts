@@ -87,7 +87,7 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
 
 describe('25.6 i18n/accessibility parity', () => {
   it('defines nav.account_menu for ES and EN', () => {
-    const esIdx = i18n.indexOf("'nav.account_menu': 'Men? de cuenta'");
+    const esIdx = i18n.indexOf("'nav.account_menu': 'Menú de cuenta'");
     const enIdx = i18n.indexOf("'nav.account_menu': 'Account menu'");
     expect(esIdx).toBeGreaterThan(-1);
     expect(enIdx).toBeGreaterThan(-1);
