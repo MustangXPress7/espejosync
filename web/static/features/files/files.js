@@ -78,7 +78,7 @@ export function filesLoadDir() {
                 return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
                     <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
                     <td>${f.is_dir
-                        ? `<span class="file-name"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</span>`
+                        ? `<button type="button" class="file-name file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t('files.open'))}"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</button><button type="button" class="btn btn-secondary btn-sm file-row-action" data-action="files-dir-actions" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>`
                         : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t('files.open'))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
                     <td>${typeLabel}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
@@ -675,6 +675,28 @@ export async function filesDelete(path, name) {
     if (!await ConfirmationModal.show(t('files.delete_confirm', { name }))) return;
     apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: 'DELETE' })
         .then(r => r.json()).then(() => filesLoadDir()).catch((e) => showToast(translateError(e) || t('files.delete_error'), 'error'));
+}
+
+export function filesDirActions(path, name) {
+    if (!currentProject) return;
+    const safeName = name || path.split('/').pop() || path;
+    openModal({
+        title: safeName,
+        content: `
+            <div class="file-preview-meta">
+                <dl class="file-preview-meta-list">
+                    <dt>${escapeHtml(t('common.name'))}</dt><dd><code>${escapeHtml(path)}</code></dd>
+                    <dt>${escapeHtml(t('common.type'))}</dt><dd>${escapeHtml(t('files.type_folder'))}</dd>
+                </dl>
+            </div>`,
+        actions: [
+            {
+                label: t('common.delete'),
+                variant: 'danger',
+                onClick: () => { filesDelete(path, safeName); },
+            },
+        ],
+    });
 }
 
 export function filesDownload(path, name) {

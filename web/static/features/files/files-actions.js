@@ -25,6 +25,7 @@ import {
 	filesBulkAction,
 	filesBulkEditKindChanged,
 	filesDelete,
+	filesDirActions,
 	filesDownload,
 	filesLoadDir,
 	filesNavigateTo,
@@ -66,6 +67,10 @@ export function initFilesActions() {
 			const el = actionEl(ev);
 			if (el) filesDelete(el.dataset.path || '', el.dataset.name || '');
 		}],
+		['files-dir-actions', (ev) => {
+			const el = actionEl(ev);
+			if (el) filesDirActions(el.dataset.path || '', el.dataset.name || '');
+		}],
 		['files-toggle-row', (ev) => {
 			const el = actionEl(ev);
 			const checkbox = ev && ev.target;
@@ -98,6 +103,7 @@ export function initFilesActions() {
 	// single click keeps doing nothing.
 	document.addEventListener('dblclick', (ev) => {
 		const t = ev && ev.target;
+		if (t && t.closest && t.closest('[data-action], button, input, a, label, summary, details')) return;
 		const row = t && t.closest ? t.closest('tr[data-file-dir]') : null;
 		if (row) filesNavigateTo(row.dataset.filePath || '/');
 	});

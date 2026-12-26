@@ -5,8 +5,10 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const files = readFileSync(resolve(here, './files.js'), 'utf8');
+const filesActions = readFileSync(resolve(here, './files-actions.js'), 'utf8');
 const appTabs = readFileSync(resolve(here, '../ui/app-tabs.js'), 'utf8');
 const i18n = readFileSync(resolve(here, '../../lib/i18n.js'), 'utf8');
+const style = readFileSync(resolve(here, '../../style.css'), 'utf8');
 
 describe('25.6 files type column and preview actions (P-12)', () => {
   it('replaces Acciones header with Tipo (app)', () => {
@@ -33,5 +35,38 @@ describe('25.6 files type column and preview actions (P-12)', () => {
     const last = i18n.lastIndexOf("'files.type_app'");
     expect(first).toBeGreaterThan(-1);
     expect(last).toBeGreaterThan(first);
+  });
+
+  it('exposes a direct directory row action (P-12/WR-03) without Acciones column', () => {
+    expect(files).toContain('data-action="files-dir-actions"');
+    expect(files).toContain('data-action="files-nav"');
+    expect(files).toContain('data-name=');
+    expect(files).toContain("t('common.more_actions')");
+    // inline SVG icon, no text glyph control label
+    expect(files).toContain('<svg');
+    expect(files).toContain('aria-hidden="true"');
+    expect(files).not.toContain('>…<');
+    expect(files).not.toContain('>?<');
+  });
+
+  it('wires filesDirActions modal with direct delete and content API', () => {
+    expect(files).toContain('export function filesDirActions(path, name)');
+    expect(files).toMatch(/export function filesDirActions[\s\S]*?openModal\(\{[\s\S]*?content:/);
+    expect(files).not.toMatch(/export function filesDirActions[\s\S]*?openModal\(\{[\s\S]*?body:/);
+    expect(files).toMatch(/export function filesDirActions[\s\S]*?t\('common\.delete'\)/);
+    expect(files).toMatch(/export function filesDirActions[\s\S]*?filesDelete\(path,\s*safeName\)/);
+  });
+
+  it('registers files-dir-actions and ignores control dblclicks', () => {
+    expect(filesActions).toContain('filesDirActions');
+    expect(filesActions).toContain("'files-dir-actions'");
+    expect(filesActions).toMatch(/files-dir-actions[\s\S]*?filesDirActions\(/);
+    expect(filesActions).toContain('[data-action], button, input, a, label, summary, details');
+  });
+
+  it('defines a 44px touch target for file row action button', () => {
+    expect(style).toContain('.file-row-action');
+    expect(style).toContain('min-width: var(--touch-min)');
+    expect(style).toContain('min-height: var(--touch-min)');
   });
 });
