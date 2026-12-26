@@ -764,6 +764,11 @@ pre code {
     width: auto;
     padding: 0;
 }
+.tab-content.active[data-tab-content="conexion"] .btn,
+.tab-content.active[data-tab-content="conexion"] select,
+.tab-content.active[data-tab-content="conexion"] input:not([type="checkbox"]):not([type="range"]) {
+    min-height: var(--touch-min);
+}
 
 .tab-content.active {
     display: block;
@@ -897,10 +902,10 @@ h3 {
    Conexion, Avanzado, Almacenamiento, Seguridad, Acerca de) */
 /* D-25.2.01 settings-section: panel surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .settings-section {
-    margin-top: 12px;
+    margin-top: var(--space-3);
     background: color-mix(in srgb, var(--surface) 62%, transparent);
     border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     padding: var(--space-6);
     box-shadow: var(--shadow-md);
     backdrop-filter: blur(10px) saturate(120%);
@@ -908,11 +913,11 @@ h3 {
 }
 
 .settings-section-title {
-    font-size: 1.05rem;
+    font-size: var(--fs-md);
     font-weight: 600;
-    color: var(--text, inherit);
-    margin: 0 0 6px;
-    padding-bottom: 4px;
+    color: var(--text);
+    margin: 0 0 var(--space-2);
+    padding-bottom: var(--space-1);
     border-bottom: 1px solid var(--border);
 }
 
