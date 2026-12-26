@@ -241,6 +241,17 @@ export function matrixActionAllowed(caps, action) {
     return !needed || caps[needed] === true;
 }
 
+// 25.6-08 (INV-18): the expanded project-tab card bar owns the single explicit
+// «Cambiar ubicación» (act_134) control, fused from the former inline 📁 button
+// in #pd-storage. Same owner-authority gate as before; «Abrir carpeta» only
+// shows when the project really has a storage_path.
+function syncProjectTabBarAffordances(tabId, authority, storagePath) {
+    const btnRelocate = document.getElementById(`pd-btn-relocate-${tabId}`);
+    if (btnRelocate) btnRelocate.style.display = authority ? '' : 'none';
+    const btnOpenFolder = document.getElementById(`pd-btn-open-folder-${tabId}`);
+    if (btnOpenFolder) btnOpenFolder.style.display = storagePath ? '' : 'none';
+}
+
 export async function loadProjectTabData(tabId) {
     const state = tabStates[tabId];
     if (!state) return;
@@ -264,6 +275,7 @@ export async function loadProjectTabData(tabId) {
         }
         const btnForceSyncCached = document.getElementById(`pd-btn-force-sync-${tabId}`);
         if (btnForceSyncCached) btnForceSyncCached.style.display = authorityCached ? '' : 'none';
+        syncProjectTabBarAffordances(tabId, authorityCached, currentProject.storage_path || currentProject.path || '');
         const btnSendServerCached = document.getElementById(`pd-btn-send-server-${tabId}`);
         if (btnSendServerCached) {
             btnSendServerCached.style.display = (authorityCached && matrixActionAllowed(capsCached, 'host')) ? '' : 'none';
@@ -287,14 +299,12 @@ export async function loadProjectTabData(tabId) {
             const storageEl = document.getElementById(`pd-storage-${tabId}`);
             if (nameEl) nameEl.textContent = project.name;
             if (descEl) descEl.textContent = project.description || '';
-            const changeBtn = `<button class="btn btn-secondary btn-sm" data-action="act_134" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}" style="padding:1px 4px;font-size:var(--fs-xs);">📁</button>`;
             let folderName = '';
             if (storageEl) {
                 // F-1/INV-16: solo el nombre final de la carpeta, escapado.
                 // La ruta absoluta nunca se interpola en innerHTML.
-                // 261215-u5o: like openProjectTab, the folder-change button is
-                // owner-only, so the initial paint carries no button; it is
-                // appended below only once authority is known (INV-11/13).
+                // 25.6-08 (INV-18): el botón de cambio de ubicación ya no se
+                // inyecta aquí; vive en la barra ampliada del proyecto.
                 const { storage_path: storagePath } = project || {};
                 folderName = storagePath ? String(storagePath).split(/[\\/]/).filter(Boolean).pop() : '';
                 storageEl.innerHTML = folderName
@@ -302,6 +312,7 @@ export async function loadProjectTabData(tabId) {
                     : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t('projects.no_location_assigned'))}</span>`;
                 storageEl.classList.remove('u-js-hidden'); storageEl.style.display = '';
             }
+
 
 
             const capsLoaded = await projectActionCapabilities(projectId);
@@ -321,11 +332,7 @@ export async function loadProjectTabData(tabId) {
             // folder-change are owner affordances, hidden without authority.
             const btnLockLoaded = document.getElementById(`pd-btn-lock-${tabId}`);
             if (btnLockLoaded) btnLockLoaded.style.display = authorityLoaded && matrixActionAllowed(capsLoaded, 'lock') ? '' : 'none';
-            if (storageEl && authorityLoaded) {
-                storageEl.innerHTML = folderName
-                    ? `<span>${escapeHtml(folderName)}</span> ${changeBtn}`
-                    : `<span style="color:var(--warning,#ff9800)">${escapeHtml(t('projects.no_location_assigned'))}</span> ${changeBtn}`;
-            }
+            syncProjectTabBarAffordances(tabId, authorityLoaded, project.storage_path || project.path || '');
 
             filesLoadDir();
             // 22.11-05 (D-06/D-07): Exclusiones/Papelera cargan bajo demanda en
@@ -481,6 +488,17 @@ function projectSyncChipHtml(state, attrs = '') {
     const cls = SYNC_TONE_CLASS[state.tone] || SYNC_TONE_CLASS.muted;
     const actionAttrs = attrs ? ` ${attrs}` : '';
     return `<button type="button" class="ball-chip ball-chip-btn ${cls}" data-action="projects-sync-detail"${actionAttrs} aria-label="${escapeHtml(t('projects.sync.state_aria', { state: label }))}" title="${escapeHtml(t('projects.status_detail_title'))}"><span class="ball-chip-dot" aria-hidden="true"></span><span class="ball-chip-label">${escapeHtml(label)}</span></button>`;
+}
+
+// 25.6-08: single sync-chip source for the expanded owner card in the project
+// tab. Uses the same resolver/cache as the dashboard card; without loaded
+// evidence it renders the honest `Comprobando…` state (INV-12), never Al día.
+export function ownerProjectSyncChipHtml(projectId, attrs = '') {
+    const record = getDashboardProjectById(projectId);
+    const state = record
+        ? resolveOwnerSyncState(record, Number(record.pending_count) || 0, dashboardDataLoadedCache)
+        : resolveProjectSyncState({ known: false });
+    return projectSyncChipHtml(state, attrs);
 }
 
 // Read transferStore.state honestly: only map a row to a project when an
@@ -1384,6 +1402,7 @@ export async function openProject(id, name) {
         }
         const btnForceSync = document.getElementById(`pd-btn-force-sync-${tabId}`);
         if (btnForceSync) btnForceSync.style.display = authorityOpen ? '' : 'none';
+        syncProjectTabBarAffordances(tabId, authorityOpen, project.storage_path || project.path || '');
         const btnSendServer = document.getElementById(`pd-btn-send-server-${tabId}`);
         if (btnSendServer) btnSendServer.style.display = (authorityOpen && matrixActionAllowed(capsOpen, 'host')) ? '' : 'none';
         // 23.4 gap: server send toggle in project tab.

@@ -21,10 +21,14 @@
 // the real ev.target/value (former inline pair). Idempotent start.
 
 import { delegateActions } from '../../core/actions.js';
+import { apiRaw } from '../../core/api.js';
+import { t } from '../../lib/i18n.js';
+import { showToast } from '../../ui/toast.js';
 import { trapFocus } from '../../ui/modal-dropdown.js';
 import { showInviteToProjectModal as _showInviteToProjectModal, showCreateProjectModal } from '../ui/app-modals.js';
+import { openExtensionRulesScanModal } from '../projects/extension-rules-settings.js';
 import { currentProject } from '../shell/app-state.js';
-import { activeTabId, switchTab, openProjectTab } from '../ui/app-tabs.js';
+import { activeTabId, switchTab, openProjectTab, loadProjectExtensionRules, openProjectRulesModal } from '../ui/app-tabs.js';
 import { filesBulkSearch, filesBulkSearchKey } from '../files/files.js';
 import { pushRemoteChanges, pullRemoteChanges } from '../sync/transfer-actions.js';
 import { changeRemoteLocation, removeRemoteProject } from '../sync/sync-actions.js';
@@ -85,6 +89,19 @@ function remoteIdOf(el) {
 	return card ? intDataset(card, 'remoteId') : undefined;
 }
 
+// 25.6-08: opens the existing #project-rules-modal (real /projects/exclusions
+// and persistent resources surfaces) focused on the requested section. No new
+// endpoint, state or modal: the modal is populated by loadProjectExtensionRules
+// and shown by openProjectRulesModal.
+async function openProjectRulesSection(sectionId) {
+	const tabId = activeTabId;
+	if (!tabId || !tabId.startsWith('project-')) return;
+	await loadProjectExtensionRules(tabId);
+	openProjectRulesModal();
+	const section = document.getElementById(sectionId);
+	if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 export function initProjectsActions() {
 	delegateActions(new Map([
 		['act_4', () => switchTab('dashboard')],
@@ -138,6 +155,23 @@ export function initProjectsActions() {
 				if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 			}
 		}],
+		// 25.6-08: reglas de extensión general = existing global scan modal
+		// (/api/settings/extension-rules/scan + /api/settings/extension-rules).
+		['projects-rules-global', async () => {
+			await openExtensionRulesScanModal({
+				api: apiRaw,
+				onSaved: () => showToast(t('settings.extension_rules_saved'), 'success'),
+				onError: (phase) => showToast(
+					phase === 'none'
+						? t('settings.extension_rule_scan_none')
+						: t('settings.extension_rule_save_error'),
+					'error'),
+			});
+		}],
+		// 25.6-08: reglas selectivas y restricciones por colaborador comparten
+		// la ventana «Reglas del proyecto» real, cada una enfocada en su sección.
+		['projects-rules-selective', () => openProjectRulesSection('rules-per-file-title')],
+		['projects-rules-collaborator', () => openProjectRulesSection('rules-collab-title')],
 		['projects-unmark-persistent', (ev) => {
 			const el = actionEl(ev);
 			if (el) unmarkPersistent(el.dataset.attrPath || '');

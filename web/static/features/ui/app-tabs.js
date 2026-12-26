@@ -15,7 +15,7 @@
 // openTabs/activeTabId are only reassigned by this module, tabStates is only
 // mutated in place, so importers always see current values.
 import { currentProject, filesCurrentPath, setCurrentProject, setFilesCurrentPath, serverMode, lastContactsCache } from '../shell/app-state.js';
-import { loadDashboard, loadProjectTabData, loadRemoteProjectTabData, stopPingStatusPolling, cancelParkingEntry } from '../projects/projects-dashboard.js';
+import { loadDashboard, loadProjectTabData, loadRemoteProjectTabData, stopPingStatusPolling, cancelParkingEntry, ownerProjectSyncChipHtml } from '../projects/projects-dashboard.js';
 import { shortContactDID } from '../../ui/render-helpers.js';
 import {
     loadPendingInboxPanel as _loadPendingInboxPanel,
@@ -145,7 +145,7 @@ export function loadTabData(tabId) {
 // 23.19-06 (D-07): las restricciones de colaborador viven en la ventana
 // "Reglas" del proyecto. Se reini­cializa para cada proyecto al abrir la pestaña.
 // 24.21-rectificacion: se restaura como ventana/modal (no inline bajo el explorador).
-export function loadProjectExtensionRules(tabId) {
+export async function loadProjectExtensionRules(tabId) {
     let modal = document.getElementById('project-rules-modal');
     if (!modal) {
         modal = document.createElement('dialog');
@@ -169,7 +169,7 @@ export function loadProjectExtensionRules(tabId) {
     const container = modal.querySelector('#rules-extension-content');
     const projectId = parseInt(String(tabId).replace('project-', ''), 10);
     if (!Number.isFinite(projectId) || !container) return;
-    initProjectDetailRules(projectId, container);
+    return initProjectDetailRules(projectId, container);
 }
 
 export function openProjectRulesModal() {
@@ -206,38 +206,58 @@ export function createProjectTabContent(tabId) {
     // context (project id / tab id) travels in escaped data-* attributes
     // and is read from the dataset by the projects-actions handlers — no
     // id is interpolated into executable handler code.
+    const ownerSyncChip = ownerProjectSyncChipHtml(
+        projectId,
+        `data-role="owner" data-project-id="${projectId}"`,
+    );
+    const ownerRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_own_badge'))}" title="${escapeHtml(t('projects.role_own_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></span>`;
+
+    // 25.6-08 (owner 2026-12-26): réplica ampliada de la tarjeta de propietario
+    // (25.6-07) en lo alto de la pestaña. Misma identidad (nombre + círculo
+    // morado + chip sync + custodio condicional) y una barra de acciones
+    // condensada con las opciones específicas a la vista. INV-18: se funden
+    // aquí los antiguos controles duplicados del toolbar «Opciones» y de la
+    // sidebar (Invitar/Cambios/Corona) y el 📁 inline de #pd-storage.
     div.innerHTML = `
+        <div class="dash-card project-card pd-project-card-bar" data-role="owner" data-project-id="${projectId}" data-tab-id="${tabId}">
+            <div class="dash-card-head dash-owner-row">
+                <div class="dash-card-identity">
+                    <span class="dash-card-name" id="pd-name-${tabId}"></span>
+                    ${ownerRoleIcon}
+                    ${ownerSyncChip}
+                    <span class="pd-server-switch-wrap" title="${escapeHtml(t('projects.send_remove_server_title'))}">
+                        <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ''}" data-locked="false" title="${escapeHtml(t('projects.send_remove_server_title'))}" style="display:none;"><span class="pd-server-switch-knob"></span></button>
+                        <span class="pd-server-switch-label" id="pd-send-server-label-${tabId}" style="display:none;">${escapeHtml(t('common.server'))}</span>
+                    </span>
+                </div>
+                <div class="dash-card-actions pd-bar-primary">
+                    <button class="btn btn-primary btn-sm pd-bar-btn" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('projects.send_changes'))}">${escapeHtml(t('common.send'))}</button>
+                    <button class="btn btn-secondary btn-icon dash-icon-btn" id="pd-btn-open-folder-${tabId}" data-action="projects-open-folder" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
+                    <button class="btn btn-secondary btn-icon dash-icon-btn" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" data-action="projects-lock" data-project-id="${project ? project.id : ''}" role="switch" aria-checked="false" title="${escapeHtml(t('projects.lock_until_sync'))}" aria-label="${escapeHtml(t('projects.lock_until_sync'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
+                    <button class="btn btn-primary btn-sm pd-bar-btn" id="pd-btn-cambios-${tabId}" data-action="projects-open-changes" data-project-id="${projectId}">${escapeHtml(t('projects.changes'))}</button>
+                    <button class="btn btn-secondary btn-sm pd-bar-btn" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" title="${escapeHtml(t('projects.transfer_ownership_title'))}">${escapeHtml(t('projects.crown'))}</button>
+                    <button class="btn btn-danger btn-sm pd-bar-btn" id="pd-btn-delete-${tabId}" data-action="projects-delete" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('common.delete'))}">${escapeHtml(t('common.delete'))}</button>
+                </div>
+            </div>
+            <div class="pd-bar-expanded" role="group" aria-label="${escapeHtml(t('common.options'))}">
+                <button class="btn btn-primary btn-sm pd-bar-btn" id="pd-btn-invite-${tabId}" data-action="projects-invite" data-project-id="${projectId}">${escapeHtml(t('projects.invite_member'))}</button>
+                <button class="btn btn-secondary btn-sm pd-bar-btn" id="pd-btn-relocate-${tabId}" data-action="act_134" data-project-id="${projectId}" title="${escapeHtml(t('projects.change_location'))}">${escapeHtml(t('projects.change_location'))}</button>
+                <button class="btn btn-secondary btn-sm pd-bar-btn" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" data-project-id="${projectId}">${escapeHtml(t('projects.exclusions'))}</button>
+                <button class="btn btn-secondary btn-sm pd-bar-btn" id="pd-btn-trash-${tabId}" data-action="projects-trash" data-project-id="${projectId}">${escapeHtml(t('projects.trash'))}</button>
+                <button class="btn btn-secondary btn-sm pd-bar-btn" id="pd-btn-rules-global-${tabId}" data-action="projects-rules-global" data-project-id="${projectId}" title="${escapeHtml(t('projects.rules_global_hint'))}">${escapeHtml(t('projects.rules_extension_general'))}</button>
+                <button class="btn btn-secondary btn-sm pd-bar-btn" id="pd-btn-rules-selective-${tabId}" data-action="projects-rules-selective" data-project-id="${projectId}" title="${escapeHtml(t('projects.rules_per_file_hint'))}">${escapeHtml(t('projects.rules_extension_selective'))}</button>
+                <button class="btn btn-secondary btn-sm pd-bar-btn" id="pd-btn-rules-collab-${tabId}" data-action="projects-rules-collaborator" data-project-id="${projectId}" title="${escapeHtml(t('projects.collaborator_rules_hint'))}">${escapeHtml(t('projects.collaborator_rules_title'))}</button>
+            </div>
+            <div class="pd-bar-meta" id="pd-meta-${tabId}">
+                <span id="pd-desc-${tabId}"></span>
+                <span id="pd-storage-${tabId}" class="flex items-center gap-2"></span>
+            </div>
+        </div>
         <div class="project-detail-layout">
             <div class="pd-explorer">
-                <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:8px;">
-                    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
-                        <h2 id="pd-name-${tabId}" style="margin:0;font-size:var(--fs-lg);"></h2>
-                        <span style="display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-warning btn-sm" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" data-action="projects-lock" data-project-id="${project ? project.id : ''}" role="switch" aria-checked="false" title="${escapeHtml(t('projects.lock_until_sync'))}" style="padding:2px 8px;">🔒 ${escapeHtml(t('projects.lock'))}</button>
-                            <button class="btn btn-warning btn-sm" id="pd-btn-force-sync-${tabId}" data-action="projects-force-sync" data-tab-id="${tabId}" title="${escapeHtml(t('projects.send_changes'))}" style="padding:2px 8px;">${escapeHtml(t('common.send'))}</button>
-                            <div style="display:flex;align-items:center;gap:var(--space-2);" title="${escapeHtml(t('projects.send_remove_server_title'))}">
-                                <button role="switch" aria-checked="false" class="dash-host-toggle dash-send-accent" id="pd-btn-send-server-${tabId}" data-send-server-project="${project ? project.id : ''}" data-locked="false" title="${escapeHtml(t('projects.send_remove_server_title'))}" style="display:none;width:44px;height:24px;border-radius:12px;border:none;cursor:pointer;position:relative;padding:0;transition:background .2s;flex-shrink:0;"><span class="pd-server-switch-knob" style="position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .2s;box-shadow:0 1px 2px rgba(0,0,0,.3);"></span></button>
-                                <span id="pd-send-server-label-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);white-space:nowrap;display:none;">${escapeHtml(t('common.server'))}</span>
-                            </div>
-                        </span>
-                        <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;">
-                            <button class="btn btn-danger btn-sm" id="pd-btn-delete-${tabId}" data-action="projects-delete" title="${escapeHtml(t('common.delete'))}" style="padding:2px 8px;">${escapeHtml(t('common.delete'))}</button>
-                        </span>
-                    </div>
-                    <div id="pd-meta-${tabId}" style="font-size:var(--fs-xs);color:var(--text-secondary);display:flex;flex-wrap:wrap;gap:var(--space-2);align-items:center;">
-                        <span id="pd-desc-${tabId}"></span>
-                    </div>
-                    <div id="pd-storage-${tabId}" class="flex items-center gap-2" style="font-size:var(--fs-xs);color:var(--text-secondary);margin-top:2px;"></div>
-                </div>
                 <h3>${escapeHtml(t('files.title'))}</h3>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
                     <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
-                    <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:4px 6px;">
-                        <span style="font-size:var(--fs-xs);color:var(--text-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;">${escapeHtml(t('common.options'))}</span>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" style="padding:2px 8px;">${escapeHtml(t('projects.exclusions'))}</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-trash-${tabId}" data-action="projects-trash" style="padding:2px 8px;">${escapeHtml(t('projects.trash'))}</button>
-                        <button class="btn btn-secondary btn-sm" id="pd-btn-rules-${tabId}" data-action="projects-open-rules" style="padding:2px 8px;">${escapeHtml(t('projects.rules'))}</button>
-                    </span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
                     <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="${escapeHtml(t('files.bulk_actions_aria'))}">
@@ -258,20 +278,12 @@ export function createProjectTabContent(tabId) {
                 <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">${escapeHtml(t('files.drop_files_here'))}</div>
                 <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="${escapeHtml(t('files.select_all'))}"></th><th>${escapeHtml(t('common.name'))}</th><th>${escapeHtml(t('files.type_app') || t('common.type'))}</th><th>${escapeHtml(t('common.size'))}</th><th>${escapeHtml(t('common.date'))}</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
-                     propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
-                     #trash-modal), nunca como secciones inline. -->
+                     propias (barra ampliada -> #exclusions-modal / #trash-modal),
+                     nunca como secciones inline. -->
             </div>
             <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
                 <h3>${escapeHtml(t('projects.members'))}</h3>
-                <button class="btn btn-primary btn-sm" id="pd-btn-invite-${tabId}" data-action="projects-invite" style="padding:2px 8px;margin-bottom:6px;">${escapeHtml(t('projects.invite_member'))}</button>
                 <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="${escapeHtml(t('projects.project_members_aria'))}"></div>
-                <!-- 23.19-fix (owner 2026-11-29): las reglas por extensión se
-                     funden en la ventana «Reglas» junto a los archivos
-                     persistentes. La sidebar conserva solo miembros y cambios. -->
-                <div class="pd-sidebar-cambios">
-                    <button class="btn btn-primary w-full" id="pd-btn-cambios-${tabId}" data-action="projects-open-changes" data-project-id="${projectId}">⚖️ ${escapeHtml(t('projects.changes'))}</button>
-                    <button class="btn btn-secondary w-full" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" title="${escapeHtml(t('projects.transfer_ownership_title'))}">👑 ${escapeHtml(t('projects.crown'))}</button>
-                </div>
             </aside>
         </div>
     `;
