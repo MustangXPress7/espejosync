@@ -8,6 +8,7 @@ const html = readFileSync(resolve(here, '../../index.html'), 'utf8');
 const css = readFileSync(resolve(here, '../style.css'), 'utf8');
 const modalJs = readFileSync(resolve(here, './modal.js'), 'utf8');
 const i18n = readFileSync(resolve(here, '../lib/i18n.js'), 'utf8');
+const appTabsJs = readFileSync(resolve(here, '../features/ui/app-tabs.js'), 'utf8');
 
 function blockById(source, id, window = 2500) {
   const idx = source.indexOf(`id="${id}"`);
@@ -89,6 +90,17 @@ describe('25.6 modal close normalization (P-09)', () => {
     expect(alerts).toMatch(/data-i18n-title="common.close"|title="Cerrar"/);
     expect(pending).toContain('data-action="act_127"');
     expect(pending).toMatch(/data-i18n-title="common.close"|title="Cerrar"/);
+  });
+
+  it('project-rules-modal dynamic close uses icon-only X with preserved data-action', () => {
+    const idx = appTabsJs.indexOf("id = 'project-rules-modal'");
+    expect(idx).toBeGreaterThan(-1);
+    const block = appTabsJs.slice(idx, idx + 1200);
+    expect(block).toContain('data-action="project-rules-close"');
+    expect(block).toMatch(/class="[^"]*modal-close[^"]*"/);
+    expect(block).toContain("t('common.close')");
+    expect(block).toContain('<svg');
+    expect(block).not.toMatch(/>\s*Cerrar\s*<\/button>/);
   });
 
   it('defines modal-close style with tokenized hit area and no backdrop-filter', () => {
