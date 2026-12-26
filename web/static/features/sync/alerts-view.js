@@ -13,6 +13,17 @@ import { getParkingStateLabel } from './parking-view.js';
 import { t, getLocale } from '../../lib/i18n.js';
 
 /** Etiqueta legible de una acciÃ³n del log de actividad. */
+function humanizeActivityAction(action) {
+    const words = String(action)
+        .split(/[_\-.]+/)
+        .filter(Boolean)
+        .map((part) => part.toLowerCase());
+    if (words.length === 0) return '';
+    const text = words.join(' ');
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Etiqueta legible de una acción del log de actividad. */
 export function activityActionLabel(action) {
     const key = {
         upload: 'sync.action_upload',
@@ -35,11 +46,18 @@ export function activityActionLabel(action) {
         permanent_refusal: 'sync.action_permanent_refusal',
         accepted: 'sync.action_accepted',
         rejected: 'sync.action_rejected',
+        contact_request_accepted: 'sync.contact_request_accepted',
+        member_revoked: 'projects.member_revoked',
         // 24.6-02 membership resolution trace
         membership_included: 'sync.action_membership_included',
         membership_excluded: 'sync.action_membership_excluded',
     }[action];
-    return key ? t(key) : String(action || t('sync.activity_fallback'));
+    if (key) return t(key);
+    const raw = String(action || '').trim();
+    if (!raw) return t('sync.activity_fallback');
+    const readable = humanizeActivityAction(raw);
+    if (!readable) return t('sync.activity_fallback');
+    return t('sync.unknown_activity', { type: readable });
 }
 
 /** Nombre visible del actor: el backend ya resuelve display_name. */
