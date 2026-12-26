@@ -269,7 +269,7 @@ describe('25.6-14/17 project tab row 1 replica + row 2 secondary icon-only actio
     // each icon button has aria-label+title and 24x24 1.5-stroke svgs
     expect(row2Block.match(/width="24" height="24" viewBox="0 0 24 24"/g)?.length).toBe(expected.length);
     expect(row2Block.match(/stroke-width="1.5"/g)?.length).toBe(expected.length);
-    expect(row2Block.match(/aria-hidden="true"/g)?.length).toBe(expected.length);
+    expect(row2Block.match(/<svg[^>]*aria-hidden="true"/g)?.length).toBe(expected.length);
 
     // real backing handlers still exist
     expect(syncActions).toContain("['act_134', () => changeProjectLocation()]");

@@ -186,7 +186,7 @@ export function filesUpdateBreadcrumb() {
     const container = getTabEl('file-breadcrumb');
     if (!container) return;
     const parts = filesCurrentPath.split('/').filter(Boolean);
-    let html = `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t('files.root'))}">🏠</button>`;
+    let html = `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t('files.root'))}" aria-label="${escapeHtml(t('files.root'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg></button>`;
     let cumulative = '';
     for (const part of parts) {
         cumulative += '/' + part;
