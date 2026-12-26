@@ -76,7 +76,7 @@ export function toggleMobileUserMenu() {
     const menu = document.getElementById('mobile-user-menu');
     if (!menu) return;
 
-    // Sync display name; avatar icon is static SVG (D-25.6-06).
+    // Sync display name; the account emblem is static inline SVG (25.6-10, D-25.6-16).
     const name = document.getElementById('user-name');
     const menuName = document.getElementById('mobile-user-menu-name');
     if (menuName) menuName.textContent = name ? (name.textContent || '') : '';

@@ -640,8 +640,6 @@ pre code {
 .dropdown-item:last-child { border-bottom: none; }
 .dropdown-item:hover { background: var(--surface-hover); }
 
-/* ============ Topbar user (25.6: unified into #mobile-user-trigger) ============ */
-
 /* ============ Network Status Indicator (27c-gap) ============ */
 
 .net-status-indicator {
@@ -3965,6 +3963,8 @@ body:has(.login-container) > *:not(.login-container) {
     }
 
 
+    /* 25.6-10: spacing only at wide widths — the account trigger and its
+       options never disappear (no width-gated hiding). */
     .mobile-user-trigger {
         margin-left: var(--space-4);
     }
@@ -3975,10 +3975,10 @@ body:has(.login-container) > *:not(.login-container) {
     }
 }
 
-/* Mobile user menu */
-/* Mobile user menu — 25.1 (D-02/D-03): relocated inside <header class="topbar">
-   as an in-flow circular avatar trigger (no fixed overlay, no padding hack).
-   Hidden at >=769px where .topbar-user takes over. */
+/* Account trigger + unified menu (25.6-10, P-08/D-25.6-16):
+   one trigger and one <dialog> shared by all widths, with the same options
+   (Perfil + Cerrar sesión). The circular avatar/photo slot is retired:
+   the trigger now carries the linear EspejoSync twin-mirror emblem. */
 .mobile-user-trigger {
     position: static;
     top: auto;
@@ -3986,21 +3986,37 @@ body:has(.login-container) > *:not(.login-container) {
     z-index: auto;
     width: var(--touch-min);
     height: var(--touch-min);
-    border-radius: 50%;
+    border-radius: var(--radius-md);
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: none;
+    background: transparent;
+    border: 0;
+    color: var(--text-secondary);
     cursor: pointer;
     /* 25.1 (D-08): the topbar flex gap already separates the trigger from the
        actions — no extra margin on the tight 360px row. */
     margin-left: 0;
     flex-shrink: 0;
     padding: 0;
+    transition: background 0.15s, color 0.15s;
 }
 
+.mobile-user-trigger:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+
+.mobile-user-trigger:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.account-brand-icon {
+    display: block;
+    width: 24px;
+    height: 24px;
+}
 
 .mobile-user-menu-overlay {
     position: fixed;
