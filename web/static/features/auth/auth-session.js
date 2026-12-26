@@ -77,19 +77,13 @@ export function getAuthHeader() {
 }
 
 /**
- * Paint the current user on the topbar avatar/name and the mobile menu
- * avatar, reading the imported live binding.
+ * Paint the current user name on the topbar. Avatars are static generic SVG
+ * icons (D-25.6-06), so only the name is updated.
  * (Relocated verbatim from features/ui/app-modals.js — 24.10-04.)
  */
 export function updateUserDisplay() {
-    const avatar = document.getElementById('user-avatar');
     const name = document.getElementById('user-name');
-    if (currentUser) {
-        // Avatar uses username first char (fallback), name uses display_name (fallback to username)
-        avatar.textContent = (currentUser.username || '?').charAt(0).toUpperCase();
+    if (currentUser && name) {
         name.textContent = currentUser.display_name || currentUser.username;
     }
-    // Also update mobile user menu avatar
-    const mobileAvatar = document.getElementById('mobile-user-avatar');
-    if (mobileAvatar) mobileAvatar.textContent = avatar.textContent;
 }

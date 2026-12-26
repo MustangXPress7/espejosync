@@ -76,11 +76,10 @@ export function toggleMobileUserMenu() {
     const menu = document.getElementById('mobile-user-menu');
     if (!menu) return;
 
-    // Sync avatar/name
-    const avatar = document.getElementById('user-avatar');
+    // Sync display name; avatar icon is static SVG (D-25.6-06).
     const name = document.getElementById('user-name');
-    document.getElementById('mobile-user-menu-avatar').textContent = avatar.textContent;
-    document.getElementById('mobile-user-menu-name').textContent = name.textContent;
+    const menuName = document.getElementById('mobile-user-menu-name');
+    if (menuName) menuName.textContent = name ? (name.textContent || '') : '';
 
     if (menu.open) {
         closeMobileUserMenu();

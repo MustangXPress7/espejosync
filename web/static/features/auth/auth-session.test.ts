@@ -204,8 +204,9 @@ describe('checkAuth', () => {
         expect(state.setCurrentUser).toHaveBeenCalledWith({ id: 1, username: 'Operador' });
         expect(state.getCurrentUser()).toEqual({ id: 1, username: 'Operador' });
         // The synchronous paint OBSERVED the optimistic seed (setter ran
-        // before the repaint inside the same call).
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('O');
+        // before the repaint inside the same call). Avatar is a static SVG icon
+        // (D-25.6-06) so only the name is painted.
+        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Operador');
         expect(fetchMock).toHaveBeenCalledWith('/api/user/profile', { credentials: 'same-origin' });
 
@@ -214,9 +215,9 @@ describe('checkAuth', () => {
         // The fetched profile replaces the optimistic user and repaints.
         expect(state.setCurrentUser).toHaveBeenCalledTimes(2);
         expect(state.setCurrentUser).toHaveBeenLastCalledWith({ id: 7, username: 'ada', display_name: 'Ada L.' });
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('A');
+        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Ada L.');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('A');
+        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('?');
     });
 
     it('falls back display_name -> visible_name -> username when adopting the profile', async () => {
@@ -279,33 +280,34 @@ describe('checkAuth', () => {
 });
 
 describe('updateUserDisplay', () => {
-    it('paints avatar initial, visible name and the mobile avatar from the current user', () => {
+    it('paints the visible name and keeps avatar icons static (D-25.6-06)', () => {
         state.setCurrentUser({ id: 1, username: 'ada', display_name: 'Ada L.' } as FakeUser);
 
         updateUserDisplay();
 
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('A');
+        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Ada L.');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('A');
+        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('?');
     });
 
-    it('falls back to username (uppercased initial) without a display name', () => {
+    it('falls back to username without a display name and keeps avatar icons static', () => {
         state.setCurrentUser({ username: 'beto' } as FakeUser);
 
         updateUserDisplay();
 
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('B');
+        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('beto');
     });
 
-    it('leaves the topbar text untouched without a current user, still syncing the mobile avatar', () => {
+    it('leaves name and avatar untouched without a current user', () => {
         (document.getElementById('user-avatar') as HTMLElement).textContent = 'Z';
         state.setCurrentUser(null);
 
         updateUserDisplay();
 
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('---');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('Z');
+        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('Z');
+        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('?');
     });
 });
 

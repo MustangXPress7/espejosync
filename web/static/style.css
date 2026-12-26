@@ -486,6 +486,21 @@ pre code {
     border: 0 !important;
 }
 
+/* 25.6 (D-25.6-04): alertas/transferencias/pendientes are icon+badge-only at all widths. */
+#btn-alertas .tab-action-label,
+#btn-transferencias .tab-action-label,
+#btn-pendientes .tab-action-label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
 .tab-action-btn:hover {
     border-color: var(--accent);
     color: var(--accent);
@@ -557,15 +572,7 @@ pre code {
 .dropdown-item:last-child { border-bottom: none; }
 .dropdown-item:hover { background: var(--surface-hover); }
 
-/* ============ Topbar user ============ */
-
-/* Portrait base: the account entry on narrow viewports is the in-header
-   .mobile-user-trigger (25.1); the desktop enhancement restores .topbar-user. */
-.topbar-user {
-    display: none;
-}
-
-.topbar-user:hover { background: var(--surface-hover); }
+/* ============ Topbar user (25.6: unified into #mobile-user-trigger) ============ */
 
 /* ============ Network Status Indicator (27c-gap) ============ */
 
@@ -3474,28 +3481,14 @@ body:has(.login-container) > *:not(.login-container) {
         min-height: auto;
     }
 
-    .topbar-user {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
+
+    .mobile-user-trigger {
         margin-left: var(--space-4);
-        cursor: pointer;
-        padding: var(--space-1) var(--space-2);
-        border-radius: var(--radius-md);
-        flex-shrink: 0;
-        background: transparent;
-        border: 0;
-        color: inherit;
-        font: inherit;
     }
 
     .content {
         padding: var(--space-4) var(--space-6);
         padding-bottom: var(--space-4);
-    }
-
-    .mobile-user-trigger {
-        display: none !important;
     }
 }
 
@@ -3575,6 +3568,14 @@ dialog.mobile-user-menu::backdrop {
     display: flex;
     flex-direction: column;
     gap: 12px;
+}
+.mobile-user-menu-identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-soft);
+    color: inherit;
 }
 .mobile-user-menu-item {
     display: flex;

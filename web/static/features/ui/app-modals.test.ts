@@ -218,15 +218,16 @@ describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
         (document.getElementById('user-name') as HTMLElement).textContent = 'Ada L.';
     }
 
-    it('toggle opens the menu synced with the topbar avatar/name and focuses the first button', () => {
+    it('toggle opens the menu synced with the topbar name, keeps avatar icon static, and focuses the first button', () => {
         seedTopbar();
         const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
+        const avatarBefore = (document.getElementById('mobile-user-menu-avatar') as HTMLElement).innerHTML;
 
         modals.toggleMobileUserMenu();
 
         expect(menu.open).toBe(true);
         expect(menu.classList.contains('hidden')).toBe(false);
-        expect((document.getElementById('mobile-user-menu-avatar') as HTMLElement).textContent).toBe('A');
+        expect((document.getElementById('mobile-user-menu-avatar') as HTMLElement).innerHTML).toBe(avatarBefore);
         expect((document.getElementById('mobile-user-menu-name') as HTMLElement).textContent).toBe('Ada L.');
         expect(document.activeElement).toBe(document.getElementById('mobile-menu-profile'));
     });

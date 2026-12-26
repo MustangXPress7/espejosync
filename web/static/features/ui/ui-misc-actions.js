@@ -30,7 +30,7 @@ export function initUiMiscActions(){
   delegateActions(new Map([
     ['act_1',(ev)=>{showProfileModal();closeMobileUserMenu();}],
     ['act_11',()=>openAlertsPanel()],
-    ['act_14',()=>showProfileModal()],
+    ['act_14',()=>toggleMobileUserMenu()], // compat alias (D-25.6-06): unified account menu
     ['act_22',(ev)=>{const el=actionEl(ev);setSyncToastSilencedToggle(el?el.checked:false);}],
     ['act_23',(ev)=>copyIdentityToken(ev)],
     ['act_25',(ev)=>{const el=actionEl(ev);changeAlertsFilter(el?el.value:'');}],

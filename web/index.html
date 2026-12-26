@@ -63,12 +63,14 @@
     <dialog class="mobile-user-menu hidden" id="mobile-user-menu" aria-labelledby="mobile-user-menu-title">
         <div class="mobile-user-menu-content">
             <h3 id="mobile-user-menu-title" data-i18n="nav.account">Cuenta</h3>
-            <button type="button" class="mobile-user-menu-item" data-action="act_1">
-                <span class="user-avatar" id="mobile-user-menu-avatar"></span>
+            <div class="mobile-user-menu-identity">
+                <span class="user-avatar" id="mobile-user-menu-avatar"><svg class="account-user-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg></span>
                 <span id="mobile-user-menu-name">---</span>
-                <span class="visually-hidden" data-i18n="nav.view_my_profile">Ver mi perfil</span>
+            </div>
+            <button type="button" class="mobile-user-menu-item" data-action="act_1">
+                <span data-i18n="nav.profile">Perfil</span>
             </button>
-            <button class="btn btn-danger w-full" data-action="act_2" data-i18n="nav.logout">Cerrar sesión</button>
+            <button class="btn btn-danger w-full" data-action="act_2" data-i18n="nav.logout">Cerrar sesi?n</button>
         </div>
     </dialog>
     <div class="mobile-user-menu-overlay hidden" id="mobile-user-menu-overlay" data-action="act_3"></div>
@@ -100,20 +102,16 @@
                         <div class="dropdown-menu-help u-p-2-3 u-border-t u-fs-xs u-text-secondary u-max-w-240 u-whitespace-normal" data-i18n="projects.new_menu_help">Crea un proyecto local en este equipo o únete a uno remoto con un token de invitación.</div>
                     </div>
                 </div>
-                <button class="tab-action-btn" id="btn-alertas" data-action="act_11" title="Alertas" data-i18n-title="nav.alerts"><span class="tab-action-icon" aria-hidden="true">🔔</span><span class="tab-action-label" data-i18n="nav.alerts">Alertas</span> <span class="tab-badge" id="activity-badge">0</span></button>
-                <button class="tab-action-btn transfer-pill" id="btn-transferencias" data-action="act_137" title="Mostrar detalle de transferencias" data-i18n-title="transfer.show_details" aria-label="Transferencias" aria-pressed="true" aria-expanded="false" aria-controls="transfer-panel-detail"><span class="tab-action-icon" aria-hidden="true">↕</span><span class="transfer-pill-label tab-action-label" id="transfer-topbar-label"></span><span class="tab-badge hidden" id="transfer-topbar-badge">0</span></button>
-                <button class="tab-action-btn" id="btn-pendientes" data-action="act_12" title="Pendientes" data-i18n-title="nav.pending"><span class="tab-action-icon" aria-hidden="true">📥</span><span class="tab-action-label" data-i18n="nav.pending">Pendientes</span> <span class="tab-badge" id="parking-badge">0</span></button>
+                <button class="tab-action-btn" id="btn-alertas" data-action="act_11" title="Alertas" data-i18n-title="nav.alerts" aria-label="Alertas" data-i18n-aria-label="nav.alerts"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"/><path d="M9 17a3 3 0 0 0 6 0"/></svg><span class="tab-action-label" data-i18n="nav.alerts">Alertas</span> <span class="tab-badge" id="activity-badge">0</span></button>
+                <button class="tab-action-btn transfer-pill" id="btn-transferencias" data-action="act_137" title="Mostrar detalle de transferencias" data-i18n-title="transfer.show_details" aria-label="Transferencias" data-i18n-aria-label="nav.transfers" aria-pressed="true" aria-expanded="false" aria-controls="transfer-panel-detail"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0 4 4M7 4 3 8"/><path d="M17 8v12m0 0 4-4m-4 4-4-4"/></svg><span class="transfer-pill-label tab-action-label" id="transfer-topbar-label"></span><span class="tab-badge hidden" id="transfer-topbar-badge">0</span></button>
+                <button class="tab-action-btn" id="btn-pendientes" data-action="act_12" title="Pendientes" data-i18n-title="nav.pending" aria-label="Pendientes" data-i18n-aria-label="nav.pending"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h4l2 3h6l2-3h4"/><path d="M5 14V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/></svg><span class="tab-action-label" data-i18n="nav.pending">Pendientes</span> <span class="tab-badge" id="parking-badge">0</span></button>
                 <button class="tab-action-btn" data-action="act_13" title="Configuración" aria-label="Configuración" data-i18n-title="nav.settings" data-i18n-aria-label="nav.settings"><span class="tab-action-icon" aria-hidden="true">⚙</span></button>
             </div>
-            <button type="button" class="topbar-user" data-action="act_14">
-                <span class="user-avatar" id="user-avatar">?</span>
-                <span id="user-name">---</span>
-                <span class="visually-hidden" data-i18n="nav.open_my_profile">Abrir mi perfil</span>
-            </button>
+            <span id="user-name" class="visually-hidden">---</span>
             <!-- 25.1 (D-02/D-03): account trigger relocated inside the compact
                  header (was a fixed overlay outside it). Same IDs/behavior. -->
-            <button class="mobile-user-trigger" id="mobile-user-trigger" data-action="act_0" aria-label="Menú de cuenta" data-i18n-aria-label="nav.account_menu">
-                <div class="user-avatar" id="mobile-user-avatar">?</div>
+            <button class="mobile-user-trigger" id="mobile-user-trigger" data-action="act_0" aria-label="Men? de cuenta" data-i18n-aria-label="nav.account_menu" title="Men? de cuenta" data-i18n-title="nav.account_menu">
+                <span class="user-avatar" id="mobile-user-avatar"><svg class="account-user-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21a8 8 0 0 0-16 0"/><circle cx="12" cy="7" r="4"/></svg></span>
             </button>
         </header>
         <main class="content" id="main-content" tabindex="-1">

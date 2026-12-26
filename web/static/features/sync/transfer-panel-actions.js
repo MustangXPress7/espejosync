@@ -1530,10 +1530,10 @@ function syncTransferTopbarButton(rows) {
         const relevant = pickRelevantTransfer(rows || []);
         if (relevant && count === 1) {
             const pct = relevant.pct === null || relevant.pct === undefined ? NEUTRAL_SPEED : `${relevant.pct}%`;
-            const arrow = relevant.direction === 'subiendo' ? '↑' : (relevant.direction === 'bajando' ? '↓' : '⇅');
+            const arrow = relevant.direction === 'subiendo' ? '?' : (relevant.direction === 'bajando' ? '?' : '?');
             label.textContent = `${arrow} ${pct}`;
         } else if (count > 1) {
-            label.textContent = `⇅ ${count}`;
+            label.textContent = `? ${count}`;
         } else {
             // A dead-looking empty button is a bug: always name the control.
             label.textContent = t('transfer.transfers');
@@ -1544,6 +1544,19 @@ function syncTransferTopbarButton(rows) {
         btn.setAttribute('aria-pressed', expanded ? 'true' : 'false');
         btn.setAttribute('aria-expanded', expanded ? 'true' : 'false');
         btn.setAttribute('aria-controls', 'transfer-panel-detail');
+        const base = t('transfer.transfers') || 'Transferencias';
+        let status = '';
+        if (activeCount > 0) {
+            const relevant = pickRelevantTransfer(rows || []);
+            if (relevant && activeCount === 1 && relevant.pct !== null && relevant.pct !== undefined) {
+                status = `: ${relevant.pct}%`;
+            } else {
+                status = `: ${activeCount}`;
+            }
+        } else if (count > 0) {
+            status = `: ${count}`;
+        }
+        btn.setAttribute('aria-label', `${base}${status}`);
         btn.title = expanded ? t('transfer.hide_transfer_details') : t('transfer.show_transfer_details');
         btn.classList.toggle('has-active-transfer', activeCount > 0);
     }
