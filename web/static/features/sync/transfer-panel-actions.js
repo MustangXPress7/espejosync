@@ -1530,10 +1530,10 @@ function syncTransferTopbarButton(rows) {
         const relevant = pickRelevantTransfer(rows || []);
         if (relevant && count === 1) {
             const pct = relevant.pct === null || relevant.pct === undefined ? NEUTRAL_SPEED : `${relevant.pct}%`;
-            const arrow = relevant.direction === 'subiendo' ? '?' : (relevant.direction === 'bajando' ? '?' : '?');
+            const arrow = relevant.direction === 'subiendo' ? '↑' : (relevant.direction === 'bajando' ? '↓' : '↕');
             label.textContent = `${arrow} ${pct}`;
         } else if (count > 1) {
-            label.textContent = `? ${count}`;
+            label.textContent = `↕ ${count}`;
         } else {
             // A dead-looking empty button is a bug: always name the control.
             label.textContent = t('transfer.transfers');
