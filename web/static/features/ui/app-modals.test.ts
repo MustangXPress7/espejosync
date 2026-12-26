@@ -75,16 +75,20 @@ function stubDialog(el: HTMLElement) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+// 25.6-10 (P-08/D-25.6-16): static twin-mirror emblem, no circular avatar/initials.
+function emblemHtml(id: string) {
+    return `<svg class="account-brand-icon" id="${id}" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3 4 6v12l6.5 3V3Z"/></svg>`;
+}
+
 beforeEach(async () => {
     vi.resetModules();
     document.body.innerHTML = `
         <button id="btn-perfil" type="button">Mi Perfil</button>
-        <div class="user-avatar" id="user-avatar">?</div>
+        ${emblemHtml('user-avatar')}
         <span id="user-name">---</span>
-        <div class="user-avatar" id="mobile-user-avatar">?</div>
+        ${emblemHtml('mobile-user-avatar')}
         <dialog class="mobile-user-menu hidden" id="mobile-user-menu">
             <div class="modal-content">
-                <span class="user-avatar" id="mobile-user-menu-avatar"></span>
                 <span id="mobile-user-menu-name">---</span>
                 <button id="mobile-menu-profile" type="button">Mi Perfil</button>
             </div>
@@ -214,20 +218,21 @@ describe('bindDialogClose / handleDialogBackdropClick', () => {
 
 describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
     function seedTopbar() {
-        (document.getElementById('user-avatar') as HTMLElement).textContent = 'A';
         (document.getElementById('user-name') as HTMLElement).textContent = 'Ada L.';
     }
 
-    it('toggle opens the menu synced with the topbar name, keeps avatar icon static, and focuses the first button', () => {
+    it('toggle opens the menu synced with the topbar name, keeps the emblem static, and focuses the first button', () => {
         seedTopbar();
         const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
-        const avatarBefore = (document.getElementById('mobile-user-menu-avatar') as HTMLElement).innerHTML;
+        const emblemBefore = (document.getElementById('user-avatar') as HTMLElement).innerHTML;
 
         modals.toggleMobileUserMenu();
 
         expect(menu.open).toBe(true);
         expect(menu.classList.contains('hidden')).toBe(false);
-        expect((document.getElementById('mobile-user-menu-avatar') as HTMLElement).innerHTML).toBe(avatarBefore);
+        expect(document.querySelectorAll('.user-avatar')).toHaveLength(0);
+        expect(document.getElementById('mobile-user-menu-avatar')).toBeNull();
+        expect((document.getElementById('user-avatar') as HTMLElement).innerHTML).toBe(emblemBefore);
         expect((document.getElementById('mobile-user-menu-name') as HTMLElement).textContent).toBe('Ada L.');
         expect(document.activeElement).toBe(document.getElementById('mobile-menu-profile'));
     });

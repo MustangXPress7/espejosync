@@ -16,6 +16,30 @@ function extractTagById(source, id) {
   return source.match(re)?.[0] ?? '';
 }
 
+function extractDialogById(source, id) {
+  const re = new RegExp('<dialog[^>]*id="' + id + '"[\\s\\S]*?<\\/dialog>', 'i');
+  return source.match(re)?.[0] ?? '';
+}
+
+/** Bodies of all width-based @media blocks (560/768/769/900), for width-gating checks. */
+function widthMediaBlocks(source: string): string[] {
+  const blocks: string[] = [];
+  const re = /@media\s*\([^)]*(?:min|max)-width\s*:[^)]*\)\s*\{/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(source)) !== null) {
+    let depth = 1;
+    let i = re.lastIndex;
+    while (i < source.length && depth > 0) {
+      if (source[i] === '{') depth += 1;
+      else if (source[i] === '}') depth -= 1;
+      i += 1;
+    }
+    blocks.push(source.slice(re.lastIndex, i - 1));
+    re.lastIndex = i;
+  }
+  return blocks;
+}
+
 describe('25.6 topbar icon+badge actions (P-03: btn-alertas, btn-transferencias, btn-pendientes)', () => {
   it('keeps the 3 action buttons with stable ids/data-actions and accessible names', () => {
     const alertas = extractTagById(html, 'btn-alertas');
@@ -101,27 +125,68 @@ describe('25.6 topbar icon+badge actions (P-03: btn-alertas, btn-transferencias,
 });
 
 describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
-  it('uses a unified account trigger with act_0 and generic SVG icon (no initials)', () => {
+  it('uses a single unified act_0 trigger with the EspejoSync emblem (no .user-avatar circle or initials)', () => {
     const trigger = extractTagById(html, 'mobile-user-trigger');
     expect(trigger).toContain('data-action="act_0"');
     expect(trigger).toMatch(/data-i18n-aria-label="nav.account_menu"|aria-label="[^"]+"/);
-    expect(trigger).toMatch(/<svg[\s\S]*stroke="currentColor"[\s\S]*>/);
 
-    // no avatar-initial "?" text nodes on account trigger/menu avatars
-    expect(html).not.toMatch(/id="user-avatar"[^>]*>\s*\?\s*</);
-    expect(html).not.toMatch(/id="mobile-user-avatar"[^>]*>\s*\?\s*</);
-    expect(html).not.toMatch(/id="mobile-user-menu-avatar"[^>]*>\s*\?\s*</);
+    const emblem = trigger.match(/<svg[\s\S]*?<\/svg>/)?.[0] ?? '';
+    expect(emblem).not.toBe('');
+    for (const attr of [
+      'width="24"', 'height="24"', 'viewBox="0 0 24 24"', 'fill="none"',
+      'stroke="currentColor"', 'stroke-width="1.5"', 'stroke-linecap="round"',
+      'stroke-linejoin="round"', 'aria-hidden="true"', 'focusable="false"',
+    ]) {
+      expect(emblem, `emblem ${attr}`).toContain(attr);
+    }
+    // D-25.6-16 linear outline: no person icon, no circle/photo-placeholder slot.
+    expect(emblem).not.toContain('<circle');
+    expect(emblem).not.toContain('M20 21a8 8 0 0 0-16 0');
+    expect(html).not.toMatch(/class="[^"]*\buser-avatar\b/);
+    expect(html).not.toContain('account-user-icon');
+    expect(html).not.toMatch(/id="(?:user-avatar|mobile-user-menu-avatar)"/);
+    expect((html.match(/id="mobile-user-trigger"/g) || []).length).toBe(1);
+    expect(html).not.toContain('class="topbar-user"');
+
+    const triggerCss = [...css.matchAll(/\.mobile-user-trigger\s*\{([^}]*)\}/g)]
+        .map((m) => m[1])
+        .find((b) => b.includes('width: var(--touch-min)')) ?? '';
+    expect(triggerCss, 'no circular border-radius').not.toMatch(/border-radius:\s*50%/);
+    expect(triggerCss, 'no filled avatar background').not.toMatch(/background:\s*var\(--surface\)/);
+    expect(triggerCss).toContain('border-radius: var(--radius-md)');
+    expect(triggerCss).toContain('background: transparent');
   });
 
-  it('exposes Perfil (act_1) and Cerrar sesi?n (act_2) in the same menu', () => {
-    expect(html).toContain('data-action="act_1"');
-    expect(html).toContain('data-action="act_2"');
-    expect(html).toContain('data-i18n="nav.profile"');
-    expect(html).toContain('data-i18n="nav.logout"');
-    expect(html).toContain('id="mobile-user-menu"');
+  it('exposes the same Perfil (act_1) and Cerrar sesión (act_2) options in one menu at every width', () => {
+    const menu = extractDialogById(html, 'mobile-user-menu');
+    expect(menu).not.toBe('');
+    expect(menu).toContain('data-action="act_1"');
+    expect(menu).toContain('data-i18n="nav.profile"');
+    expect(menu).toContain('data-action="act_2"');
+    expect(menu).toContain('data-i18n="nav.logout"');
+    expect(menu).toContain('id="mobile-user-menu-name"');
+    expect((html.match(/id="mobile-user-menu"/g) || []).length).toBe(1);
+    expect((html.match(/data-action="act_1"/g) || []).length).toBe(1);
+    expect((html.match(/data-action="act_2"/g) || []).length).toBe(1);
+
+    // No width-based rule may hide the menu, its options or the trigger.
+    const widthCss = widthMediaBlocks(css).join('\n');
+    expect(widthCss, 'no media query touches the account menu').not.toContain('mobile-user-menu');
+    expect(widthCss, 'no media query hides act_1/act_2 options').not.toMatch(/data-action="act_[12]"/);
+    expect(widthCss, 'no media query hides the account trigger').not.toMatch(/\.mobile-user-trigger\s*\{[^}]*display:\s*none/s);
   });
 
-  it('does not keep a separate desktop topbar-user act_14 primary trigger', () => {
+  it('keeps act_0/1/2/3 and the act_14 compatibility alias resolvable (INV-13)', () => {
+    const domActions = readFileSync(resolve(here, '../shell/dom-actions.js'), 'utf8');
+    const usersActions = readFileSync(resolve(here, '../users/users-actions.js'), 'utf8');
+
+    expect(extractTagById(html, 'mobile-user-trigger')).toContain('data-action="act_0"');
+    expect(html).toContain('id="mobile-user-menu-overlay"');
+    expect(html).toContain('data-action="act_3"');
+    expect(domActions).toMatch(/\["act_0"[\s\S]*?toggleMobileUserMenu\(\)/);
+    expect(domActions).toMatch(/\["act_3"[\s\S]*?closeMobileUserMenu\(\)/);
+    expect(uiMisc).toMatch(/\['act_1'[\s\S]*?showProfileModal\(\)/);
+    expect(usersActions).toMatch(/\['act_2'\s*,\s*\(\)\s*=>\s*\{\s*lock\(\);\s*closeMobileUserMenu\(\);\s*\}\]/);
     expect(html).not.toMatch(/class="topbar-user"[^>]*data-action="act_14"|data-action="act_14"[^>]*class="topbar-user"/);
   });
 
@@ -129,7 +194,7 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(uiMisc).toMatch(/\['act_14'\s*,\s*\(\)\s*=>\s*toggleMobileUserMenu\(\)\s*\]/);
   });
 
-  it('does not copy initials into avatar in toggleMobileUserMenu', () => {
+  it('does not copy initials into an avatar in toggleMobileUserMenu', () => {
     expect(appModals).not.toMatch(/mobile-user-menu-avatar'\)\.textContent\s*=\s*avatar\.textContent/);
     expect(appModals).toContain('toggleMobileUserMenu');
   });

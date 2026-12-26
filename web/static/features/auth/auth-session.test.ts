@@ -58,6 +58,22 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+// 25.6-10: account triggers carry the static EspejoSync emblem (no circular
+// avatar / initials), so auth paint must only touch #user-name.
+function emblemHtml(id: string) {
+    return `<svg class="account-brand-icon" id="${id}" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3 4 6v12l6.5 3V3Z"/></svg>`;
+}
+
+function expectStaticEmblems() {
+    expect(document.querySelectorAll('.user-avatar')).toHaveLength(0);
+    for (const id of ['user-avatar', 'mobile-user-avatar']) {
+        const el = document.getElementById(id);
+        expect(el?.tagName.toLowerCase(), `${id} is an SVG emblem`).toBe('svg');
+        expect(el?.innerHTML, `${id} keeps its paths`).toContain('<path');
+        expect(el?.textContent, `${id} has no initials`).toBe('');
+    }
+}
+
 // Drain the fetch -> json -> adopt microtask chain (two macrotask turns
 // for margin; callbacks are microtasks, so one turn already suffices).
 async function flushChain() {
@@ -67,9 +83,9 @@ async function flushChain() {
 
 beforeEach(() => {
     document.body.innerHTML = `
-        <div class="user-avatar" id="user-avatar">?</div>
+        ${emblemHtml('user-avatar')}
         <span id="user-name">---</span>
-        <div class="user-avatar" id="mobile-user-avatar">?</div>`;
+        ${emblemHtml('mobile-user-avatar')}`;
     state.reset();
     state.setCurrentUser.mockClear();
     localStorage.clear();
@@ -204,9 +220,9 @@ describe('checkAuth', () => {
         expect(state.setCurrentUser).toHaveBeenCalledWith({ id: 1, username: 'Operador' });
         expect(state.getCurrentUser()).toEqual({ id: 1, username: 'Operador' });
         // The synchronous paint OBSERVED the optimistic seed (setter ran
-        // before the repaint inside the same call). Avatar is a static SVG icon
-        // (D-25.6-06) so only the name is painted.
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
+        // before the repaint inside the same call). The emblem is static SVG
+        // (25.6-10, D-25.6-16) so only the name is painted.
+        expectStaticEmblems();
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Operador');
         expect(fetchMock).toHaveBeenCalledWith('/api/user/profile', { credentials: 'same-origin' });
 
@@ -215,9 +231,8 @@ describe('checkAuth', () => {
         // The fetched profile replaces the optimistic user and repaints.
         expect(state.setCurrentUser).toHaveBeenCalledTimes(2);
         expect(state.setCurrentUser).toHaveBeenLastCalledWith({ id: 7, username: 'ada', display_name: 'Ada L.' });
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
+        expectStaticEmblems();
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Ada L.');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('?');
     });
 
     it('falls back display_name -> visible_name -> username when adopting the profile', async () => {
@@ -280,34 +295,31 @@ describe('checkAuth', () => {
 });
 
 describe('updateUserDisplay', () => {
-    it('paints the visible name and keeps avatar icons static (D-25.6-06)', () => {
+    it('paints the visible name and keeps the emblem SVGs static (25.6-10, D-25.6-16)', () => {
         state.setCurrentUser({ id: 1, username: 'ada', display_name: 'Ada L.' } as FakeUser);
 
         updateUserDisplay();
 
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
+        expectStaticEmblems();
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('Ada L.');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('?');
     });
 
-    it('falls back to username without a display name and keeps avatar icons static', () => {
+    it('falls back to username without a display name and keeps the emblems static', () => {
         state.setCurrentUser({ username: 'beto' } as FakeUser);
 
         updateUserDisplay();
 
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('?');
+        expectStaticEmblems();
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('beto');
     });
 
-    it('leaves name and avatar untouched without a current user', () => {
-        (document.getElementById('user-avatar') as HTMLElement).textContent = 'Z';
+    it('leaves name and emblem untouched without a current user', () => {
         state.setCurrentUser(null);
 
         updateUserDisplay();
 
         expect((document.getElementById('user-name') as HTMLElement).textContent).toBe('---');
-        expect((document.getElementById('user-avatar') as HTMLElement).textContent).toBe('Z');
-        expect((document.getElementById('mobile-user-avatar') as HTMLElement).textContent).toBe('?');
+        expectStaticEmblems();
     });
 });
 
