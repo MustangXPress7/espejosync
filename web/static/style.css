@@ -501,6 +501,74 @@ pre code {
     border: 0 !important;
 }
 
+/* 25.6-09 (D-25.6-04 / UI-SPEC): discreet icon+badge topbar actions at all
+   widths. The interactive hit area stays 44px (--touch-min) while the visual
+   affordance is a compact 28px chip with a small corner count badge. ID
+   specificity keeps this intact over the >=769px .tab-action-btn block. */
+#btn-alertas,
+#btn-transferencias,
+#btn-pendientes {
+    position: relative;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
+    gap: 0;
+    border-color: transparent;
+    background: transparent;
+}
+
+#btn-alertas::before,
+#btn-transferencias::before,
+#btn-pendientes::before {
+    content: '';
+    position: absolute;
+    inset: var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    pointer-events: none;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+#btn-alertas .tab-action-icon,
+#btn-transferencias .tab-action-icon,
+#btn-pendientes .tab-action-icon {
+    position: relative;
+    z-index: 1;
+    width: var(--space-4);
+    height: var(--space-4);
+}
+
+#btn-alertas .tab-badge,
+#btn-transferencias .tab-badge,
+#btn-pendientes .tab-badge {
+    position: absolute;
+    top: var(--space-half);
+    right: var(--space-half);
+    z-index: 2;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+#btn-alertas:hover,
+#btn-transferencias:hover,
+#btn-pendientes:hover {
+    border-color: transparent;
+}
+
+#btn-alertas:hover::before,
+#btn-transferencias:hover::before,
+#btn-pendientes:hover::before {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+}
+
+#btn-transferencias.has-active-transfer::before {
+    border-color: var(--accent);
+}
+
 .tab-action-btn:hover {
     border-color: var(--accent);
     color: var(--accent);
@@ -2077,6 +2145,37 @@ dialog.alerts-panel::backdrop {
         border-radius: 12px;
         max-height: 70vh;
     }
+}
+
+/* 25.6-09: dialog headers aligned with .modal-header tokens — discreet
+   14px/600 secondary label, compact padding, no blurred backdrop. */
+.alerts-panel-header.modal-header {
+    margin: 0;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+.alerts-panel-header h3 {
+    margin: 0;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.alerts-panel-header .btn-icon {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-secondary);
+}
+
+.alerts-panel-header .btn-icon:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+}
+
+.alerts-panel-header .btn-icon > svg {
+    width: var(--space-6);
+    height: var(--space-6);
 }
 
 .form-group {
@@ -5783,6 +5882,21 @@ body[data-server-mode="pending"] .dash-columns {
 }
 .transfer-panel-detail { margin-top: 8px; }
 .transfer-panel-detail[hidden] { display: none; }
+/* 25.6-09: compact header for the transfer detail panel, matching the
+   alerts/pending dialog headers without adding a close control or new surface. */
+.transfer-panel-header {
+    display: flex;
+    align-items: center;
+    padding: var(--space-1) var(--space-2) var(--space-2);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: var(--space-2);
+}
+.transfer-panel-title {
+    font-size: var(--fs-base);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
 .transfer-panel-list {
     list-style: none;
     margin: 0;
