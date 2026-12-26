@@ -103,6 +103,16 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
     const pid3 = projectId || pid;
     btn.classList.remove('u-js-hidden'); btn.style.display = '';
     if (label) { label.classList.remove('u-js-hidden'); label.style.display = ''; label.textContent = t('server.server_role'); }
+    // 25.6-17 (owner 2026-12-26): "real server" = accepted custodian contact
+    // (kind=server + verified_at + server_url + not revoked). A plain
+    // collaborator/contact with a URL is NOT a real server and must not show the
+    // custodian action (owner-reported false positive). Same gate as sendToServer.
+    const isRealServerContact = (c) => {
+        if (!c || c.kind !== 'server' || c.revoked_at) return false;
+        if (!c.verified_at || String(c.verified_at).trim() === '') return false;
+        const su = String(c.server_url || '').trim();
+        return su !== '' && /:\/\//.test(su);
+    };
     // E19-UI/EXTRA3: resolve la relación de alojamiento ANTES de la compuerta
     // de bloqueo. "En servidor" es un hecho del custodio: ni se deshabilita ni
     // pierde su revocación aunque el proyecto esté bloqueado. Solo el envío
@@ -159,14 +169,15 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
             btn.innerHTML = svg;
             btn.style.display = '';
         };
-        const svgServer = '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>';
-        const svgUpload = '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>';
+        // 24x24 / 1.5 stroke to match project-tab row2 icon style (25.6-17, INV-18 discrete).
+        const svgServer = '<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>';
+        const svgUpload = '<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>';
         if (sent) {
-            setIconCustodian({ action: 'projects-revoke-server', disabled: false, title: t('projects.on_server_title'), ariaLabel: t('projects.on_server'), cls: 'btn btn-primary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-server', svg: svgServer });
+            setIconCustodian({ action: 'projects-revoke-server', disabled: false, title: t('projects.on_server_title'), ariaLabel: t('projects.on_server'), cls: 'btn btn-primary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle dash-host-available dash-host-server', svg: svgServer });
             return;
         }
         if (blockedSend) {
-            setIconCustodian({ action: null, disabled: true, title: t('projects.server_blocked_unlock_to_send'), ariaLabel: t('projects.server_send_blocked'), cls: 'btn btn-secondary btn-icon dash-icon-btn dash-host-toggle is-lock-blocked', svg: svgUpload });
+            setIconCustodian({ action: null, disabled: true, title: t('projects.server_blocked_unlock_to_send'), ariaLabel: t('projects.server_send_blocked'), cls: 'btn btn-secondary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle is-lock-blocked', svg: svgUpload });
             return;
         }
         let hasServerIcon = false;
@@ -182,10 +193,8 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
                     if (c2.length) { lastContactsCache = c2; deps.setLastContactsCache(c2); }
                 }
             } catch (e) {}
-            hasServerIcon = (lastContactsCache || []).some(c => {
-                const su = String(c && c.server_url ? c.server_url : '').trim();
-                return su !== '' && /:\/\//.test(su) && !c.revoked_at;
-            });
+            // Real server only (accepted custodian contact), not any collaborator with a URL.
+            hasServerIcon = (lastContactsCache || []).some(isRealServerContact);
         } catch (e) { /* best effort */ }
         if (!hasServerIcon) {
             btn.style.display = 'none';
@@ -193,7 +202,7 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
             delete btn.dataset.action;
             return;
         }
-        setIconCustodian({ action: 'projects-send-server', disabled: false, title: t('projects.server_available_click_to_host'), ariaLabel: t('projects.upload_to_custodian'), cls: 'btn btn-secondary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian', svg: svgUpload });
+        setIconCustodian({ action: 'projects-send-server', disabled: false, title: t('projects.server_available_click_to_host'), ariaLabel: t('projects.upload_to_custodian'), cls: 'btn btn-secondary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian', svg: svgUpload });
         return;
     }
 
@@ -240,7 +249,8 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
                 if (c2.length) { lastContactsCache = c2; deps.setLastContactsCache(c2); }
             }
         } catch (e) {}
-        serverContacts = (lastContactsCache || []).filter(c => c.server_url && String(c.server_url).trim() !== '');
+        // Real server only (accepted custodian contact), not any collaborator with a URL.
+        serverContacts = (lastContactsCache || []).filter(isRealServerContact);
         hasServer = serverContacts.length > 0;
     } catch (e) { /* best effort */ }
     if (!hasServer) {

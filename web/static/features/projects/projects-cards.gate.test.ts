@@ -9,6 +9,7 @@ const actions = readFileSync(resolve(here, './projects-actions.js'), 'utf8');
 const appTabs = readFileSync(resolve(here, '../ui/app-tabs.js'), 'utf8');
 const syncActions = readFileSync(resolve(here, '../sync/sync-actions.js'), 'utf8');
 const i18n = readFileSync(resolve(here, '../../lib/i18n.js'), 'utf8');
+const serverShare = readFileSync(resolve(here, '../server/server-share.js'), 'utf8');
 const css = readFileSync(resolve(here, '../../style.css'), 'utf8');
 
 function sliceBetween(source, startMarker, endMarker) {
@@ -54,6 +55,9 @@ describe('25.6 dense project cards and role icons (P-04/P-05/P-06, D-25.6-08/09/
     expect(dashboard).not.toContain('conn-progress-owner-${p.id}');
     expect(dashboard).not.toContain('conn-progress-remote-${rp.id}');
     expect(dashboard).toContain('common.more_actions');
+    // Dashboard owner card keeps these actions; custodian send/revoke lives in
+    // project tab row 2 (secondary) + server-share.js (25.6-17 owner correction),
+    // not in dashboard.
     for (const action of [
       'projects-force-sync',
       'projects-open-folder',
@@ -62,11 +66,14 @@ describe('25.6 dense project cards and role icons (P-04/P-05/P-06, D-25.6-08/09/
       'projects-remote-push',
       'projects-remote-pull',
       'projects-remote-remove',
-      'projects-send-server',
-      'projects-revoke-server',
     ]) {
       expect(dashboard).toContain(`data-action="${action}"`);
     }
+    expect(dashboard).not.toContain('data-action="projects-send-server"');
+    expect(dashboard).not.toContain('data-action="projects-revoke-server"');
+    expect(appTabs).toContain('data-action="projects-send-server"');
+    expect(serverShare).toContain('projects-send-server');
+    expect(serverShare).toContain('projects-revoke-server');
   });
 
   it('defines dense card CSS hooks', () => {
@@ -81,7 +88,7 @@ describe('25.6-13 owner card two groups (owner corrections 2026-12-26)', () => {
   const ownerEnd = 'const remoteProjectsHtml = remoteJoinedProjects.map(rp => {';
   const ownerBlock = sliceBetween(dashboard, ownerStart, ownerEnd);
 
-  it('renders left group (name, role circle, sync chip, custodian icon-only) then right group (force, folder, lock, changes)', () => {
+  it('renders left group (name, role circle, sync chip) then right group (force, folder, lock, changes); no custodian in dashboard (25.6-17)', () => {
     const ownerCard = sliceBetween(
       ownerBlock,
       'return `<div class="dash-card project-card" data-role="owner"',
@@ -119,23 +126,34 @@ describe('25.6-13 owner card two groups (owner corrections 2026-12-26)', () => {
     expect(dashboard).not.toContain('>Acciones<');
   });
 
-  it('shows custodio icon-only only with active server; preserves real handlers (no visible letters)', () => {
-    expect(ownerBlock).toContain('const serverToggleBtn = hasServerContactsDash');
-    expect(ownerBlock).toContain('!c.revoked_at');
-    // Real actions preserved (INV-13).
-    expect(ownerBlock).toContain('data-action="projects-send-server"');
-    expect(ownerBlock).toContain('data-action="projects-revoke-server"');
-    // Icon-only: aria-label/title remain, but no visible text nodes.
-    expect(ownerBlock).toContain("t('projects.upload_to_custodian')");
-    expect(ownerBlock).toContain("t('projects.on_server')");
-    expect(ownerBlock).not.toContain("><span>${escapeHtml(t('projects.upload_to_custodian'))}</span>");
-    expect(ownerBlock).not.toContain(")}>${t('projects.on_server')}</button>");
+  it('dashboard owner card has NO custodio button (25.6-17 owner: secondary in project tab only); no Local badge; sync detail reachable', () => {
+    // 25.6-17 owner correction: "Subir a custodio" must NOT be in dashboard.
+    // It is accepted only in the project tab (secondary row 2), shown only when
+    // there is a REAL server (see 25.6-14/17 project-tab test + server-share gate).
+    expect(ownerBlock).toContain("const serverToggleBtn = '';");
+    expect(ownerBlock).not.toContain('hasServerContactsDash');
+    expect(ownerBlock).not.toContain('data-action="projects-send-server"');
+    expect(ownerBlock).not.toContain('data-action="projects-revoke-server"');
+    expect(ownerBlock).not.toContain("t('projects.upload_to_custodian')");
     // No "Local" indicator.
     expect(ownerBlock).not.toContain("t('server.local_label')");
-    expect(i18n).toContain("'projects.upload_to_custodian': 'Subir a custodio'");
-    expect(i18n).toContain("'projects.upload_to_custodian': 'Upload to custodian'");
+    expect(ownerBlock).not.toMatch(/>Local</);
     // Sync detail still reachable via chip (existing action, D-25.6-07).
     expect(ownerBlock).toContain('data-action="projects-sync-detail"');
+  });
+
+  it('custodio action is real-server gated (accepted custodian, not plain collaborator) and handlers preserved (INV-13)', () => {
+    // Real server = kind==='server' + verified_at + server_url + not revoked (same gate as sendToServer).
+    expect(serverShare).toContain("kind !== 'server'");
+    expect(serverShare).toContain('verified_at');
+    expect(serverShare).toContain('isRealServerContact');
+    expect(serverShare).toContain('projects-send-server');
+    expect(serverShare).toContain('projects-revoke-server');
+    // Must not show based on "any contact with server_url".
+    expect(serverShare).not.toContain("some(c => {\n                const su = String(c && c.server_url ? c.server_url : '').trim();\n                return su !== '' && /:\/\\//.test(su) && !c.revoked_at;\n            })");
+    // i18n labels exist (icon-only uses them as aria-label/title).
+    expect(i18n).toContain("'projects.upload_to_custodian': 'Subir a custodio'");
+    expect(i18n).toContain("'projects.upload_to_custodian': 'Upload to custodian'");
   });
 
   it('horizontal: one row with left/right groups separated; vertical (<=768px): exactly 2 rows (top left group, bottom right group), no ruta/meta/overflow', () => {
@@ -168,7 +186,7 @@ describe('25.6 sentenciador softening (P-11, D-25.6-10)', () => {
   });
 });
 
-describe('25.6-14 project tab row 1 exact card replica + row 2 icon-only actions (owner spec 2026-12-26)', () => {
+describe('25.6-14/17 project tab row 1 replica + row 2 secondary icon-only actions (owner spec 2026-12-26)', () => {
   const tabBlock = sliceBetween(
     appTabs,
     'export function createProjectTabContent(tabId)',
@@ -182,15 +200,13 @@ describe('25.6-14 project tab row 1 exact card replica + row 2 icon-only actions
   const row1Block = sliceBetween(barBlock, '<div class="dash-card-head dash-owner-row">', '<div class="pd-row2-icons"');
   const row2Block = sliceBetween(barBlock, '<div class="pd-row2-icons"', '<div class="pd-bar-meta"');
 
-  it('row 1 is exact replica of owner card: left (name+purple role+sync chip+custodian icon-only conditional) right (force,folder,lock,cambios)', () => {
+  it('row 1 is exact replica of owner card: left (name+purple role+sync chip) right (force,folder,lock,cambios); NO custodio in row 1', () => {
     expect(row1Block).toContain('dash-card-identity dash-owner-left');
     expect(row1Block).toContain('dash-card-actions dash-owner-right');
     const sequence = [
       'class="dash-card-name"',
       '${ownerRoleIcon}',
       '${ownerSyncChip}',
-      'id="pd-btn-send-server-${tabId}"',
-      'data-custodian-icon="1"',
       'class="dash-card-actions dash-owner-right"',
       'data-action="projects-force-sync"',
       'data-action="projects-open-folder"',
@@ -202,9 +218,9 @@ describe('25.6-14 project tab row 1 exact card replica + row 2 icon-only actions
       expect(positions[i], `missing/out row1: ${sequence[i]}`).toBeGreaterThan(-1);
       if (i > 0) expect(positions[i], `order row1: ${sequence[i]}`).toBeGreaterThan(positions[i - 1]);
     }
-    // custodio icon-only conditional (no text, hidden by default, real action)
-    expect(row1Block).toContain('data-action="projects-send-server"');
-    expect(row1Block).toContain("t('projects.upload_to_custodian')");
+    // 25.6-17 owner: custodio accepted in tab but SECONDARY (row 2), not row 1.
+    expect(row1Block).not.toContain('pd-btn-send-server-');
+    expect(row1Block).not.toContain('data-action="projects-send-server"');
     expect(row1Block).not.toContain('pd-server-switch-label');
     expect(row1Block).not.toContain('pd-server-switch-knob');
     // no extra text buttons mixed into row 1
@@ -214,8 +230,9 @@ describe('25.6-14 project tab row 1 exact card replica + row 2 icon-only actions
     expect(row1Block).not.toContain('pd-bar-btn');
   });
 
-  it('row 2 is ONLY discrete icon buttons (no visible text) for the 8 owner actions with aria-label/title and real handlers (INV-13)', () => {
+  it('row 2 is ONLY discrete icon buttons (no visible text) for secondary owner actions with aria-label/title and real handlers (INV-13)', () => {
     const expected = [
+      ['projects-send-server', "t('projects.upload_to_custodian')"], // 25.6-17: custodio in secondary row 2 (not dashboard, not row 1)
       ['projects-invite', "t('projects.invite_member')"],
       ['act_134', "t('projects.change_location')"],
       ['projects-exclusions', "t('projects.exclusions')"],
@@ -234,7 +251,12 @@ describe('25.6-14 project tab row 1 exact card replica + row 2 icon-only actions
       expect(row2Block).toContain(label);
       cursor = pos;
     }
+    // custodio: icon-only, hidden by default, real-server gated by server-share.js (not shown for plain collaborator)
+    expect(row2Block).toContain('id="pd-btn-send-server-');
+    expect(row2Block).toContain('data-custodian-icon="1"');
+    expect(row2Block).toContain('style="display:none;"');
     // icon-only: no visible text nodes inside row2 buttons (only <svg>...</svg>)
+    expect(row2Block).not.toContain('>Subir a custodio<');
     expect(row2Block).not.toContain('>Invitar miembro<');
     expect(row2Block).not.toContain('>Cambiar ubicaci?n<');
     expect(row2Block).not.toContain('>Exclusiones<');

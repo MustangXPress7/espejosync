@@ -2975,24 +2975,28 @@ button.ball-chip.ball-chip-btn:focus-visible {
 }
 
 /* 25.6-08 (owner 2026-12-26): expanded replica (superseded by 25.6-14 row2 icon-only) */
-/* 25.6-14 (owner 2026-12-26): project tab = row 1 exact replica of owner card
-   (25.6-13: name + purple role circle + sync chip + custodio icon-only conditional
-   | force-send + open-folder + lock + cambios) + row 2 ONLY discrete icon buttons
-   (no visible text). INV-18: removes bloated 25.6-08 expanded text action bars
-   (text action bars + switch label/knob removed). */
+/* 25.6-14/17 (owner 2026-12-26): project tab = row 1 exact replica of owner card
+   (25.6-13: name + purple role circle + sync chip | force-send + open-folder +
+   lock + cambios) + row 2 ONLY discrete icon buttons (no visible text).
+   25.6-17 owner: custodio ("Subir a custodio") is secondary in row 2, icon-only,
+   shown only when a REAL server exists. NOT in dashboard, NOT in row 1.
+   INV-18: removes bloated 25.6-08 expanded text action bars (text action bars +
+   switch label/knob removed). */
 .pd-project-card-bar {
     padding: var(--space-2) var(--space-3);
     margin-bottom: var(--space-4);
     border-radius: var(--radius-lg);
 }
 .pd-row2-icons {
-    display: flex;
+    display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1);
     margin-top: var(--space-2);
     padding-top: var(--space-2);
     border-top: 1px solid var(--border);
+    width: fit-content;
+    max-width: 100%;
 }
 .pd-row2-icon {
     width: 36px;

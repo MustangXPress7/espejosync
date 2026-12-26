@@ -745,28 +745,11 @@ export async function loadDashboard() {
                 const lockBadge = isLocked
                     ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t('projects.locked_collab_tooltip'))}">${escapeHtml(t('projects.locked_badge_text'))}</span></span>`
                     : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
-                // 23.4 / 25.6-13: custodio icon-only, visible solo con servidor activo.
-                // D-08 metadata strings (e.g. "share_id:99|origen:...") are not real
-                // hosting relationships; base the decision on real server URLs only.
-                const hasServerContactsDash = (lastContactsCache || []).some(c => {
-                    const su = String(c && c.server_url ? c.server_url : '').trim();
-                    return su !== '' && /:///.test(su) && !c.revoked_at;
-                });
-                const isSentToServerDash = (remoteProjects || []).some(rp => rp.project_id === p.id && isConfirmedHostedRemoteProject(rp));
-                // E19-UI/EXTRA3: "En servidor" es un hecho del custodio, no un
-                // envio local: se decide ANTES del bloqueo para que un proyecto
-                // alojado siga ofreciendo "En servidor" y su revocacion.
-                // 25.6-13: icon-only in both states (no visible text/letters). Hosted
-                // acts as "En servidor" indicator but preserves real revoke-server
-                // handler/data-action (INV-13). Upload keeps send-server action.
-                const serverToggleBtn = hasServerContactsDash
-                    ? (isSentToServerDash
-                        ? `<button class="btn btn-primary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${escapeHtml(t('projects.on_server_title'))}" aria-label="${escapeHtml(t('projects.on_server'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></button>`
-                        : isLocked
-                            // EXTRA3/INV-13: bloqueado = boton deshabilitado con motivo visible.
-                            ? `<button class="btn btn-secondary btn-icon dash-icon-btn dash-host-toggle is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t('projects.server_blocked_unlock_to_send'))}" aria-label="${escapeHtml(t('projects.server_send_blocked'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>`
-                            : `<button class="btn btn-secondary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t('projects.server_available_click_to_host'))}" aria-label="${escapeHtml(t('projects.upload_to_custodian'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>`)
-                    : '';
+                // 25.6-17 (owner 2026-12-26): "Subir a custodio" removed from dashboard
+                // owner card. It remains ONLY in the project tab as a secondary (row 2)
+                // icon-only action, shown only when there is a REAL server (accepted
+                // custodian contact). No dashboard button, no "Local" badge. (INV-18)
+                const serverToggleBtn = '';
 
                 const ownerRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_own_badge'))}" title="${escapeHtml(t('projects.role_own_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></span>`;
                 // 25.6-13 (INV-18): owner card second row / meta line (ruta fisica,
@@ -775,8 +758,9 @@ export async function loadDashboard() {
                 // "Local" badge/text rendered on owner card.
                 // 25.6-13: one row in horizontal (left group | right group separated).
                 // Vertical (<=768px): exactly 2 rows — top=left group, bottom=right group.
-                // Left group: name + role circle + sync chip (Al dia) + custodian icon-only.
+                // Left group: name + role circle + sync chip (Al dia).
                 // Right group: force send + open folder + lock + changes/sentenciador.
+                // Custodio action lives only in project tab row 2 (secondary, real server only).
                 return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? 'true' : 'false'}" data-action="projects-open" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head dash-owner-row">
                         <div class="dash-card-identity dash-owner-left">

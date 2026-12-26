@@ -212,15 +212,19 @@ export function createProjectTabContent(tabId) {
     );
     const ownerRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_own_badge'))}" title="${escapeHtml(t('projects.role_own_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></span>`;
 
-    // 25.6-14 (owner 2026-12-26): Row 1 = exact replica of owner card structure
-    // (25.6-13). Left/top: name + purple role circle + Al dia chip + custodio
-    // icon-only conditional. Right/bottom: force-send + open-folder + lock + cambios.
+    // 25.6-14/17 (owner 2026-12-26): Row 1 = exact replica of owner card structure
+    // (25.6-13). Left/top: name + purple role circle + Al dia chip.
+    // Right/bottom: force-send + open-folder + lock + cambios.
     // Same data-actions/handlers/ids. Row 2 = ONLY discrete icon buttons (no visible
-    // text), aria-label/title i18n, for 8 owner actions. INV-18: removes the bloated
-    // expanded text action bars from 25.6-08 (named text buttons "Invitar miembro",
-    // "Cambiar ubicaci?n", "Exclusiones", "Papelera", "Reglas extensi?n general",
-    // "Reglas extensi?n selectiva", "Restricciones por colaborador", "Corona", "Eliminar"
-    // as text bars) and fuses them into row 2 icon-only actions; keeps real handlers.
+    // text), aria-label/title i18n, for secondary owner actions. Custodio ("Subir a
+    // custodio") lives here in row 2 (secondary), icon-only, hidden by default and
+    // shown only when a REAL server exists (accepted custodian contact; see
+    // server-share.js updateProjectServerToggle). 25.6-17 owner: NOT in dashboard,
+    // NOT in row 1. INV-18: removes the bloated expanded text action bars from 25.6-08
+    // (named text buttons "Invitar miembro", "Cambiar ubicaci?n", "Exclusiones",
+    // "Papelera", "Reglas extensi?n general", "Reglas extensi?n selectiva",
+    // "Restricciones por colaborador", "Corona", "Eliminar" as text bars) and fuses
+    // them into row 2 icon-only actions; keeps real handlers.
     div.innerHTML = `
         <div class="dash-card project-card pd-project-card-bar" data-role="owner" data-project-id="${projectId}" data-tab-id="${tabId}">
             <div class="dash-card-head dash-owner-row">
@@ -228,7 +232,6 @@ export function createProjectTabContent(tabId) {
                     <span class="dash-card-name" id="pd-name-${tabId}" title="${escapeHtml(project ? project.name : '')}">${escapeHtml(project ? project.name : '')}</span>
                     ${ownerRoleIcon}
                     ${ownerSyncChip}
-                    <button class="btn btn-secondary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" id="pd-btn-send-server-${tabId}" data-custodian-icon="1" data-send-server-project="${project ? project.id : ''}" data-action="projects-send-server" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('projects.server_available_click_to_host'))}" aria-label="${escapeHtml(t('projects.upload_to_custodian'))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
                     <span class="pd-lock-badge-slot" id="pd-lock-badge-${tabId}"></span>
                 </div>
                 <div class="dash-card-actions dash-owner-right">
@@ -239,6 +242,7 @@ export function createProjectTabContent(tabId) {
                 </div>
             </div>
             <div class="pd-row2-icons" role="group" aria-label="${escapeHtml(t('common.options'))}">
+                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" id="pd-btn-send-server-${tabId}" data-custodian-icon="1" data-send-server-project="${project ? project.id : ''}" data-action="projects-send-server" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('projects.upload_to_custodian'))}" aria-label="${escapeHtml(t('projects.upload_to_custodian'))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
                 <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-invite-${tabId}" data-action="projects-invite" data-project-id="${projectId}" aria-label="${escapeHtml(t('projects.invite_member'))}" title="${escapeHtml(t('projects.invite_member'))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></button>
                 <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-relocate-${tabId}" data-action="act_134" data-project-id="${projectId}" aria-label="${escapeHtml(t('projects.change_location'))}" title="${escapeHtml(t('projects.change_location'))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M12 4v10"/><path d="m8 8 4-4 4 4"/><path d="M6 14h12v6H6z"/></svg></button>
                 <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" data-project-id="${projectId}" aria-label="${escapeHtml(t('projects.exclusions'))}" title="${escapeHtml(t('projects.exclusions'))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/><line x1="4" y1="4" x2="20" y2="20"/></svg></button>

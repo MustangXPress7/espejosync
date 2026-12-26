@@ -322,9 +322,10 @@ export function renderConnectionBlocks(remoteProjects, deps) {
 function paintOwnerPillSlot(id) {
     const el = document.getElementById(`conn-presence-owner-${id}`);
     if (!el) return;
-    el.textContent = t('server.local_label');
-    el.title = t('server.local_project_title');
-    el.setAttribute('aria-label', t('server.local_project_aria'));
+    // 25.6-gap: "Local" badge removed (redundant, owner request). Keep slot neutral.
+    el.textContent = '';
+    el.title = '';
+    el.removeAttribute('aria-label');
 }
 
 // Block subscriber: re-renders every pill's progress line from the shared
