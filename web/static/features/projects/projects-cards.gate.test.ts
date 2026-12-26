@@ -76,28 +76,30 @@ describe('25.6 dense project cards and role icons (P-04/P-05/P-06, D-25.6-08/09/
   });
 });
 
-describe('25.6-07 owner card single horizontal row (owner spec 2026-12-26)', () => {
+describe('25.6-13 owner card two groups (owner corrections 2026-12-26)', () => {
   const ownerStart = 'const ownProjectsHtml = projects.map(p => {';
   const ownerEnd = 'const remoteProjectsHtml = remoteJoinedProjects.map(rp => {';
   const ownerBlock = sliceBetween(dashboard, ownerStart, ownerEnd);
 
-  it('renders the 8 elements left-to-right in one row before the vertical-only second row', () => {
-    const ownerRow = sliceBetween(
+  it('renders left group (name, role circle, sync chip, custodian icon-only) then right group (force, folder, lock, changes)', () => {
+    const ownerCard = sliceBetween(
       ownerBlock,
       'return `<div class="dash-card project-card" data-role="owner"',
-      '${secondRowHtml}',
+      "}).join('');",
     );
     const sequence = [
+      'class="dash-card-identity dash-owner-left"',
       'class="dash-card-name"',
       '${ownerRoleIcon}',
       '${ownerSyncChip}',
       '${serverToggleBtn}',
+      'class="dash-card-actions dash-owner-right"',
       'data-action="projects-force-sync"',
       'data-action="projects-open-folder"',
       'data-action="projects-lock"',
       'data-action="projects-open-changes"',
     ];
-    const positions = sequence.map(marker => ownerRow.indexOf(marker));
+    const positions = sequence.map(marker => ownerCard.indexOf(marker));
     for (let i = 0; i < sequence.length; i += 1) {
       expect(positions[i], `missing owner row element: ${sequence[i]}`).toBeGreaterThan(-1);
       if (i > 0) {
@@ -107,34 +109,55 @@ describe('25.6-07 owner card single horizontal row (owner spec 2026-12-26)', () 
     expect(ownerBlock).toContain('dash-role-icon dash-role-circle');
     expect(ownerBlock).toContain('class="dash-card-head dash-owner-row"');
     expect(ownerBlock).not.toContain('class="dash-card-head-main"');
+    // INV-18: no owner second row / meta line (ruta/ubicacion) / overflow.
+    expect(ownerBlock).not.toContain('dash-card-second-row');
+    expect(ownerBlock).not.toContain('dash-card-meta-line');
+    expect(ownerBlock).not.toContain('dash-card-overflow');
+    expect(ownerBlock).not.toContain('projects-overflow');
+    // No "Local" badge/text rendered on owner card.
+    expect(ownerBlock).not.toMatch(/>Local</);
     expect(dashboard).not.toContain('>Acciones<');
   });
 
-  it('shows the custodian upload control only with an active server and uses existing handlers', () => {
+  it('shows custodio icon-only only with active server; preserves real handlers (no visible letters)', () => {
     expect(ownerBlock).toContain('const serverToggleBtn = hasServerContactsDash');
     expect(ownerBlock).toContain('!c.revoked_at');
+    // Real actions preserved (INV-13).
     expect(ownerBlock).toContain('data-action="projects-send-server"');
     expect(ownerBlock).toContain('data-action="projects-revoke-server"');
+    // Icon-only: aria-label/title remain, but no visible text nodes.
     expect(ownerBlock).toContain("t('projects.upload_to_custodian')");
+    expect(ownerBlock).toContain("t('projects.on_server')");
+    expect(ownerBlock).not.toContain("><span>${escapeHtml(t('projects.upload_to_custodian'))}</span>");
+    expect(ownerBlock).not.toContain(")}>${t('projects.on_server')}</button>");
+    // No "Local" indicator.
+    expect(ownerBlock).not.toContain("t('server.local_label')");
     expect(i18n).toContain("'projects.upload_to_custodian': 'Subir a custodio'");
     expect(i18n).toContain("'projects.upload_to_custodian': 'Upload to custodian'");
+    // Sync detail still reachable via chip (existing action, D-25.6-07).
     expect(ownerBlock).toContain('data-action="projects-sync-detail"');
   });
 
-  it('hides the meta line and overflow details on owner cards at >=769px and shows them as a second row at <=768px', () => {
-    const ownerCss = sliceBetween(css, '/* 25.6-07: purple circle role symbol', '.dash-card-meta-line {');
-    const min769 = sliceBetween(ownerCss, '@media (min-width: 769px) {', '@media (max-width: 768px) {');
+  it('horizontal: one row with left/right groups separated; vertical (<=768px): exactly 2 rows (top left group, bottom right group), no ruta/meta/overflow', () => {
+    const ownerCss = sliceBetween(css, '/* 25.6-13 (owner spec 2026-12-26): owner card is ONE horizontal row', '/* 25.6-08 (owner 2026-12-26): expanded replica');
+    // Horizontal row: separated groups.
+    expect(ownerCss).toMatch(/\.dash-card\[data-role="owner"\]\s*\.dash-card-head\.dash-owner-row\s*\{[\s\S]*flex-wrap:\s*nowrap/);
+    expect(ownerCss).toMatch(/\.dash-card\[data-role="owner"\]\s*\.dash-card-head\.dash-owner-row\s*\{[\s\S]*justify-content:\s*space-between/);
+    expect(ownerCss).toContain('.dash-card-identity.dash-owner-left');
+    expect(ownerCss).toContain('.dash-card-actions.dash-owner-right');
+    // Vertical: exactly 2 rows by stacking the two groups.
     const max768At = ownerCss.indexOf('@media (max-width: 768px) {');
     expect(max768At).toBeGreaterThan(-1);
     const max768 = ownerCss.slice(max768At);
-    expect(min769).toContain('.dash-card[data-role="owner"] .dash-card-meta-line');
-    expect(min769).toContain('.dash-card[data-role="owner"] .dash-card-overflow');
-    expect(min769).toMatch(/display:\s*none/);
-    expect(max768).toContain('.dash-card[data-role="owner"] .dash-card-second-row');
-    expect(max768).toContain('.dash-card[data-role="owner"] .dash-card-meta-line');
-    expect(max768).toContain('.dash-card[data-role="owner"] .dash-card-overflow');
+    expect(max768).toMatch(/\.dash-card-head\.dash-owner-row\s*\{[\s\S]*flex-direction:\s*column/);
+    expect(max768).toContain('.dash-card-identity.dash-owner-left');
+    expect(max768).toContain('.dash-card-actions.dash-owner-right');
+    // No 3rd row / no ruta/ubicacion / no overflow in vertical owner card.
+    expect(max768).not.toContain('dash-card-second-row');
+    expect(max768).not.toContain('dash-card-meta-line');
+    expect(max768).not.toContain('dash-card-overflow');
+    expect(ownerCss).not.toContain('dash-card-second-row');
     expect(css).toMatch(/\.dash-role-icon\.dash-role-circle\s*\{[\s\S]*background:\s*var\(--accent\)/);
-    expect(css).toMatch(/\.dash-card\[data-role="owner"\]\s*\.dash-card-head\.dash-owner-row\s*\{[\s\S]*flex-wrap:\s*nowrap/);
   });
 });
 

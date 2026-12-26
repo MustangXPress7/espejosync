@@ -745,7 +745,7 @@ export async function loadDashboard() {
                 const lockBadge = isLocked
                     ? `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"><span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t('projects.locked_collab_tooltip'))}">${escapeHtml(t('projects.locked_badge_text'))}</span></span>`
                     : `<span class="dash-lock-badge-slot" data-lock-badge="${p.id}"></span>`;
-                // 23.4: "Enviar a servidor" pill - unify with project tab toggle
+                // 23.4 / 25.6-13: custodio icon-only, visible solo con servidor activo.
                 // D-08 metadata strings (e.g. "share_id:99|origen:...") are not real
                 // hosting relationships; base the decision on real server URLs only.
                 const hasServerContactsDash = (lastContactsCache || []).some(c => {
@@ -756,50 +756,38 @@ export async function loadDashboard() {
                 // E19-UI/EXTRA3: "En servidor" es un hecho del custodio, no un
                 // envio local: se decide ANTES del bloqueo para que un proyecto
                 // alojado siga ofreciendo "En servidor" y su revocacion.
+                // 25.6-13: icon-only in both states (no visible text/letters). Hosted
+                // acts as "En servidor" indicator but preserves real revoke-server
+                // handler/data-action (INV-13). Upload keeps send-server action.
                 const serverToggleBtn = hasServerContactsDash
                     ? (isSentToServerDash
-                        ? `<button class="btn btn-primary btn-sm dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${t('projects.on_server_title')}" aria-label="${t('projects.on_server')}">${t('projects.on_server')}</button>`
+                        ? `<button class="btn btn-primary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-server" data-send-server-project="${p.id}" data-action="projects-revoke-server" data-project-id="${p.id}" title="${escapeHtml(t('projects.on_server_title'))}" aria-label="${escapeHtml(t('projects.on_server'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></button>`
                         : isLocked
                             // EXTRA3/INV-13: bloqueado = boton deshabilitado con motivo visible.
-                            ? `<button class="btn btn-secondary btn-icon dash-host-toggle dash-icon-btn is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t('projects.server_blocked_unlock_to_send'))}" aria-label="${escapeHtml(t('projects.server_send_blocked'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>`
-                            : `<button class="btn btn-secondary btn-sm dash-host-toggle dash-host-available dash-host-local dash-icon-btn dash-send-accent dash-upload-custodian" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t('projects.server_available_click_to_host'))}" aria-label="${escapeHtml(t('projects.upload_to_custodian'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg><span>${escapeHtml(t('projects.upload_to_custodian'))}</span></button>`)
+                            ? `<button class="btn btn-secondary btn-icon dash-icon-btn dash-host-toggle is-lock-blocked" data-send-server-project="${p.id}" data-locked="true" disabled aria-disabled="true" title="${escapeHtml(t('projects.server_blocked_unlock_to_send'))}" aria-label="${escapeHtml(t('projects.server_send_blocked'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>`
+                            : `<button class="btn btn-secondary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" data-send-server-project="${p.id}" data-action="projects-send-server" data-project-id="${p.id}" title="${escapeHtml(t('projects.server_available_click_to_host'))}" aria-label="${escapeHtml(t('projects.upload_to_custodian'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>`)
                     : '';
 
                 const ownerRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_own_badge'))}" title="${escapeHtml(t('projects.role_own_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></span>`;
-                const path = p.storage_path || p.path || '';
-                const metaParts = [];
-                if (path) metaParts.push(`<span class="dash-meta-path" title="${escapeHtml(path)}">${escapeHtml(path)}</span>`);
-                if (pendingCount > 0) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.pending_changes_count', { count: pendingCount }))}</span>`);
-                const lastSyncRaw = p.last_sync_at || p.last_seen_at || '';
-                if (lastSyncRaw) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.status_last_sync'))}: ${escapeHtml(formatSyncDetailValue(lastSyncRaw))}</span>`);
-                const metaHtml = metaParts.length > 0 ? `<div class="dash-card-meta-line">${metaParts.join('<span class="dash-meta-sep" aria-hidden="true">·</span>')}</div>` : '';
-
-                // 25.6-07 (INV-18): the server toggle previously held in this
-                // overflow is fused into the single horizontal row as element 4.
-                // On vertical (<=768px) the details menu keeps a real status
-                // detail entry via the existing projects-sync-detail handler;
-                // on horizontal the whole second row is hidden by CSS.
-                const overflowItems = [
-                    `<button class="btn btn-secondary btn-sm" data-action="projects-sync-detail" data-role="owner" data-project-id="${p.id}" title="${escapeHtml(t('projects.status_detail_title'))}" aria-label="${escapeHtml(t('projects.status_detail_title'))}">${escapeHtml(t('projects.status_detail_title'))}</button>`,
-                ];
-                const overflowHtml = `<details class="dash-card-overflow"><summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">⋯</summary><div class="dash-overflow-menu">${overflowItems.join('')}</div></details>`;
-                const secondRowHtml = (metaHtml || overflowHtml)
-                    ? `<div class="dash-card-second-row">${metaHtml}${overflowHtml}</div>`
-                    : '';
-
-                // 25.6-07: one left-to-right row in horizontal:
-                // name | role circle | sync chip | upload to custodian | force send | open folder | lock | sentenciador
+                // 25.6-13 (INV-18): owner card second row / meta line (ruta fisica,
+                // ultima sync) / overflow details menu removed. Sync detail remains
+                // reachable via the chip (data-action="projects-sync-detail"). No
+                // "Local" badge/text rendered on owner card.
+                // 25.6-13: one row in horizontal (left group | right group separated).
+                // Vertical (<=768px): exactly 2 rows — top=left group, bottom=right group.
+                // Left group: name + role circle + sync chip (Al dia) + custodian icon-only.
+                // Right group: force send + open folder + lock + changes/sentenciador.
                 return `<div class="dash-card project-card" data-role="owner" data-project-id="${p.id}" data-locked="${isLocked ? 'true' : 'false'}" data-action="projects-open" data-project-name="${escapeHtml(p.name)}">
                     <div class="dash-card-head dash-owner-row">
-                        <div class="dash-card-identity">
+                        <div class="dash-card-identity dash-owner-left">
                             <span class="dash-card-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
                             ${ownerRoleIcon}
                             ${ownerSyncChip}
+                            ${serverToggleBtn}
                             ${lockBadge}
                             <span class="conn-presence" id="conn-presence-owner-${p.id}"></span>
                         </div>
-                        <div class="dash-card-actions">
-                            ${serverToggleBtn}
+                        <div class="dash-card-actions dash-owner-right">
                             <button class="btn btn-primary btn-icon dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t('projects.force_send'))}" aria-label="${escapeHtml(t('projects.force_send'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
                             ${p.storage_path ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>` : ''}
                             <button class="btn ${lockClass} btn-icon dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
@@ -809,7 +797,6 @@ export async function loadDashboard() {
                             </button>
                         </div>
                     </div>
-                    ${secondRowHtml}
                 </div>`;
             }).join('');
 
