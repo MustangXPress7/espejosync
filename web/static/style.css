@@ -2150,6 +2150,7 @@ dialog.alerts-panel::backdrop {
    14px/600 secondary label, compact padding, no blurred backdrop. */
 .alerts-panel-header.modal-header {
     margin: 0;
+    padding: var(--space-3) var(--space-5);
     background: color-mix(in srgb, var(--surface) 92%, transparent);
 }
 
