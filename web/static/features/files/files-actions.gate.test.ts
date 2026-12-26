@@ -69,4 +69,24 @@ describe('25.6 files type column and preview actions (P-12)', () => {
     expect(style).toContain('min-width: var(--touch-min)');
     expect(style).toContain('min-height: var(--touch-min)');
   });
+
+  it('gives Tipo (app) preferred visual badge treatment using existing tokens', () => {
+    expect(files).toContain('file-type-badge');
+    expect(files).toContain('renderFileTypeBadge(');
+    expect(files).toContain('getFileTypeCategory(');
+    expect(style).toContain('.file-type-badge');
+    expect(style).toContain('.file-type-badge--video');
+    expect(style).toContain('.file-type-badge--pdf');
+    // uses existing tokens, no new color token names
+    expect(style).toContain('background: var(--accent-soft)');
+    expect(style).toContain('background: var(--status-info-bg)');
+  });
+
+  it('does not render fake Sobreescrito without real evidence source (INV-12)', () => {
+    // The list payload has no overwritten field (internal/server FileEntry); guard must be real.
+    expect(files).toContain('f.overwritten === true || f.has_backup === true');
+    expect(files).toContain('no honest mark can be rendered here');
+    // Must not render an unconditional Sobreescrito badge.
+    expect(files).not.toContain('Sobreescrito</span>');
+  });
 });

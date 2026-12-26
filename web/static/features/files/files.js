@@ -69,7 +69,15 @@ export function filesLoadDir() {
                 const dblclick = f.is_dir ? ' data-file-dir="1"' : '';
                 const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
                 const isSelected = selectedFiles.has(f.path);
-                const typeLabel = (() => { const kind = f.persistent_kind === 'project_file' ? t('server.rule_project') : f.persistent_kind ? t('server.rule_persistent') : ''; return kind ? `${getFileType(f)} · ${kind}` : getFileType(f); })();
+                const kindLabel = f.persistent_kind === 'project_file' ? t('server.rule_project') : f.persistent_kind ? t('server.rule_persistent') : '';
+                const typeLabel = kindLabel ? `${getFileType(f)} · ${kindLabel}` : getFileType(f);
+                const typeCategory = getFileTypeCategory(f);
+                // D-25.6-13/INV-12: "Sobreescrito" only with real per-path evidence.
+                // /api/files?action=list payload (FileEntry in internal/server/files.go)
+                // exposes no overwritten/backup flag and this view loads no backup
+                // records, so no honest mark can be rendered here.
+                const overwritten = f.overwritten === true || f.has_backup === true;
+                const typeHtml = `<span class="file-type-wrap">${renderFileTypeBadge(typeLabel, typeCategory, kindLabel)}${overwritten ? `<span class="file-type-badge file-type-badge--overwritten">${escapeHtml(t('files.overwritten'))}</span>` : ''}</span>`;
                 const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : (f.size || 0)}" data-type-label="${escapeHtml(typeLabel)}"`;
                 const canThumb = !f.is_dir && filesCanThumbnail(f.name);
                 const thumbHtml = canThumb
@@ -80,7 +88,7 @@ export function filesLoadDir() {
                     <td>${f.is_dir
                         ? `<button type="button" class="file-name file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t('files.open'))}"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</button><button type="button" class="btn btn-secondary btn-sm file-row-action" data-action="files-dir-actions" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>`
                         : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t('files.open'))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
-                    <td>${typeLabel}</td>
+                    <td>${typeHtml}</td>
                     <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
                          media type; the kind reads as a suffix (e.g. "Video - Persistent")
                          instead of eating it; unmarked files keep the extension label
@@ -149,6 +157,29 @@ export function getFileType(file) {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
     const key = FILE_TYPE_MAP[ext];
     return key ? t(key) : t('files.type_file');
+}
+
+// D-25.6-13: category for visual badge treatment. Uses extension rules only
+// (same source as getFileType / 24.21 classification). No new backend state.
+export function getFileTypeCategory(file) {
+    if (file.is_dir) return 'folder';
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (['jpg', 'jpeg', 'png', 'gif', 'svg', 'webp', 'bmp', 'tiff', 'ico', 'avif'].includes(ext)) return 'image';
+    if (['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'wmv'].includes(ext)) return 'video';
+    if (['mp3', 'wav', 'flac', 'ogg', 'm4a', 'aac'].includes(ext)) return 'audio';
+    if (['pdf'].includes(ext)) return 'pdf';
+    if (['txt', 'md', 'rtf', 'tex', 'doc', 'docx', 'odt'].includes(ext)) return 'document';
+    if (['xls', 'xlsx', 'ods', 'csv'].includes(ext)) return 'spreadsheet';
+    if (['js', 'ts', 'jsx', 'tsx', 'py', 'rb', 'php', 'java', 'cpp', 'c', 'h', 'hpp', 'cs', 'go', 'rs', 'swift', 'kt', 'html', 'htm', 'css', 'scss', 'sass', 'less', 'json', 'xml', 'yaml', 'yml', 'toml', 'sql', 'sh', 'bat', 'ps1'].includes(ext)) return 'code';
+    if (['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'].includes(ext)) return 'archive';
+    if (['psd', 'ai', 'fig', 'sketch', 'xd', 'prproj', 'aep', 'fcp'].includes(ext)) return 'design';
+    return 'file';
+}
+
+export function renderFileTypeBadge(label, category, kindLabel = '') {
+    const cat = category || 'file';
+    const kindClass = kindLabel ? ' file-type-badge--marked' : '';
+    return `<span class="file-type-badge file-type-badge--${escapeHtml(cat)}${kindClass}">${escapeHtml(label)}</span>`;
 }
 
 export function filesUpdateBreadcrumb() {
