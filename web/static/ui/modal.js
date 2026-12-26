@@ -52,7 +52,9 @@ function createModalElement(options) {
 		<div class="modal-content ${sizeClass}" role="document">
 			<div class="modal-header">
 				<h3 id="${titleId}" class="modal-title">${escapeHtml(options.title)}</h3>
-				<button type="button" class="modal-close" aria-label="${escapeHtml(t('common.close'))}">?</button>
+				<button type="button" class="modal-close" aria-label="${escapeHtml(t('common.close'))}" title="${escapeHtml(t('common.close'))}">
+					<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+				</button>
 			</div>
 			<div class="modal-body"></div>
 			<div class="modal-footer"></div>
