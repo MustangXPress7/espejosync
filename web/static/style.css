@@ -2973,45 +2973,18 @@ button.ball-chip.ball-chip-btn:focus-visible {
     }
 }
 
-/* 25.6-08 (owner 2026-12-26): expanded replica of the owner project card at
-   the top of the project tab. Same identity row (name | purple crown circle |
-   sync chip | conditional custodian) plus a condensed expanded action bar with
-   the specific owner options. Existing tokens only; wraps in vertical. */
+/* 25.6-08 (owner 2026-12-26): expanded replica (superseded by 25.6-14 row2 icon-only) */
+/* 25.6-14 (owner 2026-12-26): project tab = row 1 exact replica of owner card
+   (25.6-13: name + purple role circle + sync chip + custodio icon-only conditional
+   | force-send + open-folder + lock + cambios) + row 2 ONLY discrete icon buttons
+   (no visible text). INV-18: removes bloated 25.6-08 expanded text action bars
+   (text action bars + switch label/knob removed). */
 .pd-project-card-bar {
     padding: var(--space-2) var(--space-3);
     margin-bottom: var(--space-4);
     border-radius: var(--radius-lg);
 }
-.pd-project-card-bar .dash-card-head.dash-owner-row {
-    flex-wrap: nowrap;
-    gap: var(--space-1);
-    min-height: var(--touch-min);
-}
-.pd-project-card-bar .dash-card-identity {
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: var(--space-1);
-    overflow: hidden;
-}
-.pd-project-card-bar .dash-card-name {
-    flex: 1 1 0;
-    min-width: 0;
-    font-size: var(--fs-lg);
-    font-weight: 600;
-}
-.dash-card.pd-project-card-bar[data-role="owner"] .dash-card-actions {
-    flex: 0 0 auto;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    margin-left: 0;
-}
-.pd-bar-btn {
-    min-height: var(--touch-min);
-    padding: var(--space-1) var(--space-2);
-    font-size: var(--fs-xs);
-    white-space: nowrap;
-}
-.pd-bar-expanded {
+.pd-row2-icons {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -3020,58 +2993,41 @@ button.ball-chip.ball-chip-btn:focus-visible {
     padding-top: var(--space-2);
     border-top: 1px solid var(--border);
 }
-.pd-bar-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-    margin-top: var(--space-2);
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-}
-.pd-server-switch-wrap {
+.pd-row2-icon {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
     display: inline-flex;
     align-items: center;
-    gap: var(--space-1);
-    flex: 0 0 auto;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
 }
-.pd-project-card-bar .dash-host-toggle {
-    width: 44px;
-    height: 24px;
-    border-radius: 12px;
-    border: none;
-    cursor: pointer;
-    position: relative;
-    padding: 0;
-    transition: background .2s;
-    flex-shrink: 0;
+.pd-row2-icon:hover {
+    color: var(--text);
+    background: var(--surface-hover);
 }
-.pd-server-switch-knob {
-    position: absolute;
-    top: 2px;
-    left: 2px;
+.pd-row2-icon:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.pd-row2-icon-danger {
+    color: var(--error);
+}
+.pd-row2-icon-danger:hover {
+    color: var(--error);
+    background: var(--error-soft);
+}
+.pd-row2-icon svg {
     width: 20px;
     height: 20px;
-    border-radius: 50%;
-    background: var(--surface);
-    transition: left .2s;
-    box-shadow: var(--shadow-sm);
-}
-.pd-server-switch-label {
-    font-size: var(--fs-xs);
-    color: var(--text-secondary);
-    white-space: nowrap;
+    flex: 0 0 auto;
 }
 @media (max-width: 768px) {
-    .pd-project-card-bar .dash-card-head.dash-owner-row {
-        flex-wrap: wrap;
-        gap: var(--space-2);
-    }
-    .pd-project-card-bar .dash-card-actions {
-        margin-left: auto;
-    }
-    .pd-bar-expanded .pd-bar-btn {
-        flex: 1 1 auto;
+    .pd-row2-icons {
+        gap: var(--space-1);
     }
 }
 .dash-card-meta-line {

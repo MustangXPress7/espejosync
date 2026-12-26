@@ -168,7 +168,7 @@ describe('25.6 sentenciador softening (P-11, D-25.6-10)', () => {
   });
 });
 
-describe('25.6-08 expanded project tab card bar (owner spec 2026-12-26)', () => {
+describe('25.6-14 project tab row 1 exact card replica + row 2 icon-only actions (owner spec 2026-12-26)', () => {
   const tabBlock = sliceBetween(
     appTabs,
     'export function createProjectTabContent(tabId)',
@@ -179,46 +179,79 @@ describe('25.6-08 expanded project tab card bar (owner spec 2026-12-26)', () => 
     '<div class="dash-card project-card pd-project-card-bar"',
     '<div class="project-detail-layout">',
   );
+  const row1Block = sliceBetween(barBlock, '<div class="dash-card-head dash-owner-row">', '<div class="pd-row2-icons"');
+  const row2Block = sliceBetween(barBlock, '<div class="pd-row2-icons"', '<div class="pd-bar-meta"');
 
-  it('renders a replica of the 25.6-07 owner card with purple role circle, sync chip and conditional custodian', () => {
-    expect(barBlock).toContain('class="dash-card project-card pd-project-card-bar"');
-    expect(barBlock).toContain('class="dash-card-head dash-owner-row"');
-    expect(barBlock).toContain('${ownerRoleIcon}');
-    expect(tabBlock).toContain('dash-role-icon dash-role-circle');
-    expect(barBlock).toContain('${ownerSyncChip}');
-    expect(tabBlock).toContain('ownerProjectSyncChipHtml(');
-    expect(dashboard).toContain('export function ownerProjectSyncChipHtml');
-    expect(barBlock).toContain('id="pd-btn-send-server-${tabId}"');
-    expect(dashboard).toContain('updateProjectServerToggle');
-    // Explorer table keeps Tipo (app) column and sidebar keeps the member list.
-    expect(tabBlock).toContain("t('files.type_app')");
-    expect(tabBlock).toContain('id="pd-members-${tabId}"');
+  it('row 1 is exact replica of owner card: left (name+purple role+sync chip+custodian icon-only conditional) right (force,folder,lock,cambios)', () => {
+    expect(row1Block).toContain('dash-card-identity dash-owner-left');
+    expect(row1Block).toContain('dash-card-actions dash-owner-right');
+    const sequence = [
+      'class="dash-card-name"',
+      '${ownerRoleIcon}',
+      '${ownerSyncChip}',
+      'id="pd-btn-send-server-${tabId}"',
+      'data-custodian-icon="1"',
+      'class="dash-card-actions dash-owner-right"',
+      'data-action="projects-force-sync"',
+      'data-action="projects-open-folder"',
+      'data-action="projects-lock"',
+      'data-action="projects-open-changes"',
+    ];
+    const positions = sequence.map(m => row1Block.indexOf(m));
+    for (let i = 0; i < sequence.length; i += 1) {
+      expect(positions[i], `missing/out row1: ${sequence[i]}`).toBeGreaterThan(-1);
+      if (i > 0) expect(positions[i], `order row1: ${sequence[i]}`).toBeGreaterThan(positions[i - 1]);
+    }
+    // custodio icon-only conditional (no text, hidden by default, real action)
+    expect(row1Block).toContain('data-action="projects-send-server"');
+    expect(row1Block).toContain("t('projects.upload_to_custodian')");
+    expect(row1Block).not.toContain('pd-server-switch-label');
+    expect(row1Block).not.toContain('pd-server-switch-knob');
+    // no extra text buttons mixed into row 1
+    expect(row1Block).not.toContain('>Corona<');
+    expect(row1Block).not.toContain('>Eliminar<');
+    expect(row1Block).not.toContain('>Cambios<');
+    expect(row1Block).not.toContain('pd-bar-btn');
   });
 
-  it('exposes every requested owner option through real backing data-actions (INV-13)', () => {
-    const required = [
-      'projects-invite',           // Invitar miembro
-      'act_134',                   // Cambiar ubicación -> changeProjectLocation()
-      'projects-exclusions',       // Exclusiones
-      'projects-trash',            // Papelera
-      'projects-rules-global',     // Reglas de extensión general -> global scan modal
-      'projects-rules-selective',  // Reglas de extensión selectiva -> #project-rules-modal section
-      'projects-rules-collaborator', // Restricciones por colaborador -> #project-rules-modal section
-      'projects-crown',            // Corona
-      'projects-force-sync',
-      'projects-open-folder',
-      'projects-lock',
-      'projects-open-changes',
-      'projects-delete',
+  it('row 2 is ONLY discrete icon buttons (no visible text) for the 8 owner actions with aria-label/title and real handlers (INV-13)', () => {
+    const expected = [
+      ['projects-invite', "t('projects.invite_member')"],
+      ['act_134', "t('projects.change_location')"],
+      ['projects-exclusions', "t('projects.exclusions')"],
+      ['projects-trash', "t('projects.trash')"],
+      ['projects-rules-global', "t('projects.rules_extension_general')"],
+      ['projects-rules-selective', "t('projects.rules_extension_selective')"],
+      ['projects-rules-collaborator', "t('projects.collaborator_rules_title')"],
+      ['projects-crown', "t('projects.crown')"],
+      ['projects-delete', "t('common.delete')"], // real existing action kept (no text, icon-only)
     ];
-    const renderedActions = [...barBlock.matchAll(/data-action="([^"]+)"/g)].map(m => m[1]);
-    for (const action of required) {
-      expect(renderedActions, `missing expanded bar action: ${action}`).toContain(action);
+    // actions present in order (row2Icon helper renders data-action from arg)
+    let cursor = -1;
+    for (const [action, label] of expected) {
+      const pos = row2Block.indexOf(`data-action="${action}"`);
+      expect(pos, `missing row2 action ${action}`).toBeGreaterThan(cursor);
+      expect(row2Block).toContain(label);
+      cursor = pos;
     }
-    expect(barBlock).toContain('${ownerSyncChip}');
-    expect(dashboard).toContain('data-action="projects-sync-detail"');
+    // icon-only: no visible text nodes inside row2 buttons (only <svg>...</svg>)
+    expect(row2Block).not.toContain('>Invitar miembro<');
+    expect(row2Block).not.toContain('>Cambiar ubicaci?n<');
+    expect(row2Block).not.toContain('>Exclusiones<');
+    expect(row2Block).not.toContain('>Papelera<');
+    expect(row2Block).not.toContain('>Reglas de extensi?n general<');
+    expect(row2Block).not.toContain('>Reglas de extensi?n selectiva<');
+    expect(row2Block).not.toContain('>Restricciones por colaborador<');
+    expect(row2Block).not.toContain('>Corona<');
+    expect(row2Block).not.toContain('>Eliminar<');
+    // each icon button has aria-label+title and 24x24 1.5-stroke svgs
+    expect(row2Block.match(/width="24" height="24" viewBox="0 0 24 24"/g)?.length).toBe(expected.length);
+    expect(row2Block.match(/stroke-width="1.5"/g)?.length).toBe(expected.length);
+    expect(row2Block.match(/aria-hidden="true"/g)?.length).toBe(expected.length);
+
+    // real backing handlers still exist
     expect(syncActions).toContain("['act_134', () => changeProjectLocation()]");
-    for (const action of required.filter(a => a !== 'act_134')) {
+    for (const [action] of expected.filter(([a]) => a !== 'act_134')) {
       expect(actions, `no delegated handler for ${action}`).toContain(`['${action}'`);
     }
     expect(actions).toContain('openExtensionRulesScanModal');
@@ -226,23 +259,41 @@ describe('25.6-08 expanded project tab card bar (owner spec 2026-12-26)', () => 
     expect(actions).toContain("openProjectRulesSection('rules-collab-title')");
     expect(actions).toContain('loadProjectExtensionRules');
     expect(actions).toContain('openProjectRulesModal');
-    // No fabricated / dead actions or duplicate toggles in the rendered bar.
-    expect(renderedActions).not.toContain('projects-relocate');
-    expect(renderedActions).not.toContain('projects-change-location');
-    expect(renderedActions).not.toContain('projects-collaborator-restrictions');
-    expect(new Set(renderedActions).size, 'duplicate data-action in expanded bar').toBe(renderedActions.length);
+    // no fabricated actions
+    expect(row2Block).not.toContain("'projects-relocate'");
+    expect(row2Block).not.toContain("'projects-change-location'");
+    expect(row2Block).not.toContain("'projects-collaborator-restrictions'");
   });
 
-  it('fuses duplicated explorer/sidebar controls and the inline folder button (INV-18)', () => {
+  it('INV-18: removes bloated 25.6-08 text action bars and keeps single ids / no duplicates', () => {
+    expect(tabBlock).not.toContain('pd-bar-expanded');
+    expect(tabBlock).not.toContain('pd-bar-btn');
     expect(tabBlock).not.toContain('pd-sidebar-cambios');
     expect(tabBlock).not.toContain('id="pd-btn-rules-${tabId}"');
     expect(tabBlock).not.toContain('margin-left:auto;display:flex;gap:6px');
     expect(tabBlock.match(/id="pd-btn-invite-\$\{tabId\}"/g)?.length).toBe(1);
     expect(dashboard).not.toContain('const changeBtn =');
     expect(dashboard).toContain('syncProjectTabBarAffordances');
+    const renderedActions = [...barBlock.matchAll(/data-action="([^"]+)"/g)].map(m => m[1]);
+    expect(new Set(renderedActions).size, 'duplicate data-action in project tab bar').toBe(renderedActions.length);
   });
 
-  it('uses existing i18n keys and tokenized responsive CSS', () => {
+  it('uses existing i18n keys and compact icon-only CSS (row2)', () => {
+    for (const key of [
+      'projects.invite_member',
+      'projects.change_location',
+      'projects.exclusions',
+      'projects.trash',
+      'projects.rules_extension_general',
+      'projects.rules_extension_selective',
+      'projects.collaborator_rules_title',
+      'projects.crown',
+      'projects.force_send',
+      'projects.open_folder',
+      'projects.lock_until_sync',
+    ]) {
+      expect(tabBlock).toContain(`t('${key}')`);
+    }
     for (const key of [
       'projects.invite_member',
       'projects.change_location',
@@ -253,14 +304,16 @@ describe('25.6-08 expanded project tab card bar (owner spec 2026-12-26)', () => 
       'projects.collaborator_rules_title',
       'projects.crown',
     ]) {
-      expect(tabBlock).toContain(`t('${key}')`);
       expect(i18n.match(new RegExp(`["']${key}["']\\s*:`, 'g'))?.length ?? 0,
         `ES/EN i18n entries for ${key}`).toBeGreaterThanOrEqual(2);
     }
     expect(css).toContain('.pd-project-card-bar');
-    expect(css).toContain('.pd-bar-expanded');
-    expect(css).toContain('.pd-bar-btn');
-    expect(css).toMatch(/\.pd-bar-btn\s*\{[\s\S]*min-height:\s*var\(--touch-min\)/);
-    expect(css).toMatch(/\.pd-project-card-bar\s*\{[\s\S]*border-radius:\s*var\(--radius-lg\)/);
+    expect(css).toContain('.pd-row2-icons');
+    expect(css).toContain('.pd-row2-icon');
+    expect(css).not.toContain('.pd-bar-expanded');
+    // Explorer table keeps Tipo (app) column and sidebar keeps the member list.
+    expect(tabBlock).toContain("t('files.type_app')");
+    expect(tabBlock).toContain('id="pd-members-${tabId}"');
+    expect(dashboard).toContain('data-action="projects-sync-detail"');
   });
 });

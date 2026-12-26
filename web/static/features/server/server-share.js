@@ -136,6 +136,66 @@ export async function updateProjectServerToggle(tabId, projectId, deps) {
     btn.dataset.locked = blockedSend ? 'true' : 'false';
     btn.setAttribute('aria-disabled', blockedSend ? 'true' : 'false');
     const knob = btn.querySelector('.pd-server-switch-knob');
+    const iconMode = btn.dataset.custodianIcon === '1';
+
+    // 25.6-14: icon-only custodian mode (exact replica of owner card 25.6-13).
+    // Same states/handlers as the card: hosted => revoke-server, blocked => disabled,
+    // available => send-server. Hidden when no server contacts. Preserves dynamic refresh.
+    if (iconMode) {
+        const setIconCustodian = ({ action, disabled, title, ariaLabel, cls, svg }) => {
+            btn.className = cls;
+            btn.disabled = !!disabled;
+            btn.style.opacity = disabled ? '0.4' : '1';
+            btn.style.cursor = disabled ? 'not-allowed' : 'pointer';
+            btn.style.background = '';
+            btn.removeAttribute('aria-checked');
+            btn.removeAttribute('role');
+            btn.dataset.custodianIcon = '1';
+            btn.dataset.projectId = String(pid3);
+            if (action) btn.dataset.action = action; else delete btn.dataset.action;
+            btn.onclick = null;
+            btn.title = title;
+            btn.setAttribute('aria-label', ariaLabel);
+            btn.innerHTML = svg;
+            btn.style.display = '';
+        };
+        const svgServer = '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg>';
+        const svgUpload = '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>';
+        if (sent) {
+            setIconCustodian({ action: 'projects-revoke-server', disabled: false, title: t('projects.on_server_title'), ariaLabel: t('projects.on_server'), cls: 'btn btn-primary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-server', svg: svgServer });
+            return;
+        }
+        if (blockedSend) {
+            setIconCustodian({ action: null, disabled: true, title: t('projects.server_blocked_unlock_to_send'), ariaLabel: t('projects.server_send_blocked'), cls: 'btn btn-secondary btn-icon dash-icon-btn dash-host-toggle is-lock-blocked', svg: svgUpload });
+            return;
+        }
+        let hasServerIcon = false;
+        try {
+            if (!lastContactsCache || !lastContactsCache.length) {
+                const r = await deps.api('/api/contacts/');
+                if (r.ok) { lastContactsCache = await r.json().catch(() => []) || []; deps.setLastContactsCache(lastContactsCache); }
+            }
+            try {
+                const r2 = await deps.api('/api/contacts/');
+                if (r2.ok) {
+                    const c2 = await r2.json().catch(() => []) || [];
+                    if (c2.length) { lastContactsCache = c2; deps.setLastContactsCache(c2); }
+                }
+            } catch (e) {}
+            hasServerIcon = (lastContactsCache || []).some(c => {
+                const su = String(c && c.server_url ? c.server_url : '').trim();
+                return su !== '' && /:\/\//.test(su) && !c.revoked_at;
+            });
+        } catch (e) { /* best effort */ }
+        if (!hasServerIcon) {
+            btn.style.display = 'none';
+            btn.onclick = null;
+            delete btn.dataset.action;
+            return;
+        }
+        setIconCustodian({ action: 'projects-send-server', disabled: false, title: t('projects.server_available_click_to_host'), ariaLabel: t('projects.upload_to_custodian'), cls: 'btn btn-secondary btn-icon dash-icon-btn dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian', svg: svgUpload });
+        return;
+    }
 
     if (sent) {
         btn.disabled = false;
