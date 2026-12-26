@@ -11,6 +11,7 @@ import { t, translateError, getLocale } from '../../lib/i18n.js';
 import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus, releaseFocusTrap, restoreFocus } from '../../ui/modal-dropdown.js';
+import { openModal } from '../../ui/modal.js';
 import { renderEmptyState, renderSkeletonList, formatBytes, formatLastChecked, formatContactActivity, shortContactDID, shortContactURL } from '../../ui/render-helpers.js';
 import { captureDashboardDetails, restoreDashboardDetails, hasActiveInlineEdit } from '../../ui/dashboard-state.js';
 import { currentUser, currentProject, filesCurrentPath, serverMode, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentProject, setFilesCurrentPath, setDashboardProjectsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
@@ -475,10 +476,11 @@ export function resolveProjectSyncState({ known, hasActiveTransfer = false, hasT
     return { key: 'up_to_date', tone: 'success' };
 }
 
-function projectSyncChipHtml(state) {
+function projectSyncChipHtml(state, attrs = '') {
     const label = t(SYNC_LABEL_KEY[state.key] || 'projects.sync.checking');
     const cls = SYNC_TONE_CLASS[state.tone] || SYNC_TONE_CLASS.muted;
-    return `<span class="ball-chip ${cls}" aria-label="${escapeHtml(t('projects.sync.state_aria', { state: label }))}"><span class="ball-chip-dot" aria-hidden="true"></span><span class="ball-chip-label">${escapeHtml(label)}</span></span>`;
+    const actionAttrs = attrs ? ` ${attrs}` : '';
+    return `<button type="button" class="ball-chip ball-chip-btn ${cls}" data-action="projects-sync-detail"${actionAttrs} aria-label="${escapeHtml(t('projects.sync.state_aria', { state: label }))}" title="${escapeHtml(t('projects.status_detail_title'))}"><span class="ball-chip-dot" aria-hidden="true"></span><span class="ball-chip-label">${escapeHtml(label)}</span></button>`;
 }
 
 // Read transferStore.state honestly: only map a row to a project when an
@@ -556,6 +558,89 @@ function resolveRemoteSyncState(rp, knownLoaded) {
     return resolveProjectSyncState({ known, hasActiveTransfer, hasTransferError, hasPending, offline, revoked });
 }
 
+let dashboardRemoteJoinedCache = [];
+let dashboardDataLoadedCache = false;
+
+export function getDashboardProjectById(id) {
+    return (dashboardProjectsCache || []).find(p => p && Number(p.id) === Number(id)) || null;
+}
+export function getDashboardRemoteProjectById(id) {
+    return (dashboardRemoteJoinedCache || []).find(p => p && Number(p.id) === Number(id)) || null;
+}
+
+function formatSyncDetailValue(value) {
+    if (value === undefined || value === null || value === '') return t('projects.status_not_available');
+    if (typeof value === 'number') return String(value);
+    const str = String(value);
+    const parsed = Date.parse(str);
+    if (!Number.isNaN(parsed) && /\d{4}-\d{2}-\d{2}/.test(str)) {
+        return new Date(parsed).toLocaleString();
+    }
+    return str;
+}
+
+function syncDetailRow(label, value) {
+    const safeValue = (value === undefined || value === null || value === '') ? t('projects.status_not_available') : String(value);
+    return `<div class="sync-detail-row"><dt>${escapeHtml(label)}</dt><dd>${escapeHtml(safeValue)}</dd></div>`;
+}
+
+export function openProjectSyncDetail({ role, projectId, remoteId }) {
+    const id = role === 'remote' ? Number(remoteId) : Number(projectId);
+    const record = role === 'remote' ? getDashboardRemoteProjectById(id) : getDashboardProjectById(id);
+    if (!record) {
+        openModal({
+            title: t('projects.status_detail_title'),
+            content: `<p class="text-secondary">${escapeHtml(t('projects.status_not_available'))}</p>`,
+            size: 'sm',
+        });
+        return;
+    }
+
+    let state;
+    let lastSync = '';
+    let pendingText = '';
+    let connectionText = '';
+    let explanation = '';
+
+    if (role === 'remote') {
+        state = resolveRemoteSyncState(record, dashboardDataLoadedCache);
+        lastSync = record.last_seen_at ? formatSyncDetailValue(record.last_seen_at) : '';
+        const pendingParts = [];
+        if ((Number(record.incoming_count) || 0) > 0) pendingParts.push(t('projects.pending_changes_count', { count: Number(record.incoming_count) }));
+        if (record.locked_until_synced) pendingParts.push(t('projects.locked_badge_text'));
+        pendingText = pendingParts.join(' · ');
+        const connParts = [record.server_url || '', record.revoked_at ? t('projects.revoked_label') : ''].filter(Boolean);
+        connectionText = connParts.join(' · ');
+        explanation = record.revoked_at ? t('projects.revoked_label') : '';
+    } else {
+        const pendingCount = Number(record.pending_count) || 0;
+        state = resolveOwnerSyncState(record, pendingCount, dashboardDataLoadedCache);
+        lastSync = record.last_sync_at ? formatSyncDetailValue(record.last_sync_at) : (record.last_seen_at ? formatSyncDetailValue(record.last_seen_at) : '');
+        if (pendingCount > 0) pendingText = t('projects.pending_changes_count', { count: pendingCount });
+        connectionText = record.storage_path || record.server_url || '';
+        explanation = record.locked_until_synced || record.LockedUntilSynced ? t('projects.locked_badge_text') : '';
+    }
+
+    const stateLabel = t(SYNC_LABEL_KEY[state.key] || 'projects.sync.checking');
+    const toneClass = SYNC_TONE_CLASS[state.tone] || SYNC_TONE_CLASS.muted;
+    const explanationRow = explanation ? syncDetailRow(t('projects.status_explanation'), explanation) : '';
+    const content = `
+        <div class="sync-detail">
+            <div class="sync-detail-state ${escapeHtml(toneClass)}">
+                <span class="ball-chip-dot" aria-hidden="true"></span>
+                <strong>${escapeHtml(stateLabel)}</strong>
+            </div>
+            <dl class="sync-detail-list">
+                ${syncDetailRow(t('projects.status_state'), stateLabel)}
+                ${explanationRow}
+                ${syncDetailRow(t('projects.status_last_sync'), lastSync)}
+                ${syncDetailRow(t('projects.status_pending'), pendingText)}
+                ${syncDetailRow(t('projects.status_connection_custodian'), connectionText)}
+            </dl>
+        </div>`;
+    openModal({ title: t('projects.status_detail_title'), content, size: 'md' });
+}
+
 export async function loadDashboard() {
     // 23.1-02 (D-04): vista adaptativa — en modo servidor el panel de gestión
     // se carga junto al dashboard normal (que queda oculto) con sus estados.
@@ -570,6 +655,7 @@ export async function loadDashboard() {
             apiRaw('/api/contacts'),
         ]);
         const dashboardDataLoaded = !!(projectsRes.ok && remoteProjectsRes.ok);
+        dashboardDataLoadedCache = dashboardDataLoaded;
         const projects = await projectsRes.json().catch(() => []) || [];
         // EXTRA3: espejo del estado de lock para hidratar badges e iconos
         // justo después de una decisión, sin esperar al próximo poll.
@@ -607,6 +693,7 @@ export async function loadDashboard() {
         // integer — that id is polymorphic and collides across nodes (a joined
         // project with project_id=1 must coexist with my own project id=1).
         const remoteJoinedProjects = (remoteProjects || []).filter(rp => !isOwnRegisterRemoteProject(rp));
+        dashboardRemoteJoinedCache = remoteJoinedProjects;
 
         const totalProjects = projects.length + remoteJoinedProjects.length;
         document.getElementById('stat-projects').textContent = totalProjects;
@@ -637,7 +724,7 @@ export async function loadDashboard() {
                 const lockClass = isLocked ? 'btn-secondary dash-lock-locked is-locked' : 'btn-secondary';
                 // Etiqueta de rol: propio (badge en cada pastilla, D-01)
                 const roleBadge = `<span class="badge badge-info dash-role-badge">${escapeHtml(t('projects.role_own_badge'))}</span>`;
-                const ownerSyncChip = projectSyncChipHtml(resolveOwnerSyncState(p, pendingCount, dashboardDataLoaded));
+                const ownerSyncChip = projectSyncChipHtml(resolveOwnerSyncState(p, pendingCount, dashboardDataLoaded), `data-role="owner" data-project-id="${p.id}"`);
                 // El bloqueo del propietario debe verse en el dashboard, no solo
                 // cambiar el color del candado (los pushes llegan como 423).
                 const lockBadge = isLocked
@@ -710,7 +797,7 @@ export async function loadDashboard() {
                 // same surface the owner gets for pending_count (payload now
                 // carries incoming_count from ListRemoteProjects).
                 const incomingCount = rp.incoming_count || 0;
-                const remoteSyncChip = projectSyncChipHtml(resolveRemoteSyncState(rp, dashboardDataLoaded));
+                const remoteSyncChip = projectSyncChipHtml(resolveRemoteSyncState(rp, dashboardDataLoaded), `data-role="remote" data-remote-id="${rp.id}"`);
                 const canSync = rp.local_path && !rp.revoked_at;
                 const metaParts = [rp.server_url || '', rp.revoked_at ? t('projects.revoked_label') : '', rpName ? '' : t('projects.no_name_label')].filter(Boolean);
                 return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" data-action="projects-open-remote-folder">

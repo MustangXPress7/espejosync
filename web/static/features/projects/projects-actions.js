@@ -62,6 +62,7 @@ import {
 	sendToServer,
 	revokeFromServer,
 	loadDashboard,
+	openProjectSyncDetail,
 } from './projects-dashboard.js';
 
 let bulkSearchStarted = false;
@@ -147,6 +148,16 @@ export function initProjectsActions() {
 			resetInviteKnownMember,
 			trapFocus,
 		})],
+		['projects-sync-detail', (ev) => {
+			if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
+			const el = actionEl(ev);
+			if (!el) return;
+			openProjectSyncDetail({
+				role: el.dataset.role || '',
+				projectId: intDataset(el, 'projectId'),
+				remoteId: intDataset(el, 'remoteId'),
+			});
+		}],
 		['projects-open-changes', (ev) => {
 			const el = actionEl(ev);
 			const id = intDataset(el, 'projectId');
