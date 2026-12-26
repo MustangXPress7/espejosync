@@ -4318,7 +4318,7 @@ dialog.mobile-user-menu::backdrop {
     overflow: hidden;
     background: color-mix(in srgb, var(--surface) 68%, transparent);
     border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
     backdrop-filter: blur(12px) saturate(120%);
     -webkit-backdrop-filter: blur(12px) saturate(120%);
@@ -4376,16 +4376,21 @@ dialog.mobile-user-menu::backdrop {
     flex-direction: column;
     min-height: 0;
     min-width: 0;
-    padding: 16px 20px 20px;
+    padding: var(--space-4) var(--space-5);
+    gap: var(--space-2);
+    background: var(--surface);
+    border-radius: var(--radius-md);
 }
 
 .changes-panel h4 {
-    margin: 0 0 4px;
-    font-size: var(--fs-base);
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    line-height: 1.2;
 }
 
 .changes-panel-subtitle {
-    margin: 0 0 12px;
+    margin: 0 0 var(--space-2);
     font-size: var(--fs-sm);
     color: var(--text-muted);
 }

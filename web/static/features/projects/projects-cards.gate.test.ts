@@ -73,3 +73,10 @@ describe('25.6 dense project cards and role icons (P-04/P-05/P-06, D-25.6-08/09/
     expect(css).toContain('.dash-card-meta-line');
   });
 });
+
+describe('25.6 sentenciador softening (P-11, D-25.6-10)', () => {
+  it('uses tokenized radii for sentenciador/modal surfaces', () => {
+    expect(css).toMatch(/\.changes-modal-content\s*\{[\s\S]*border-radius:\s*var\(--radius-lg\)/);
+    expect(css).toMatch(/\.changes-panel\s*\{[\s\S]*border-radius:\s*var\(--radius-md\)/);
+  });
+});
