@@ -98,6 +98,13 @@ describe('25.6 modal close normalization (P-09)', () => {
     expect(closeRule).not.toContain('backdrop-filter');
   });
 
+  it('keeps modal header sticky/tokenized so close control stays reachable (E8)', () => {
+    expect(css).toMatch(/\.modal-header\s*\{[\s\S]*position:\s*sticky/);
+    expect(css).toMatch(/\.modal-header\s*\{[\s\S]*background:\s*color-mix\(in srgb,\s*var\(--surface\)/);
+    const headerRule = css.match(/\.modal-header\s*\{[^}]+\}/)?.[0] ?? '';
+    expect(headerRule).not.toContain('backdrop-filter');
+  });
+
   it('keeps common.close i18n key present', () => {
     expect(i18n).toContain('"common.close"');
   });
