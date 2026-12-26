@@ -256,7 +256,7 @@ export function createProjectTabContent(tabId) {
                 </div>
                 <!-- Drop zone retirado: la gestión de archivos se hace desde la carpeta de sync -->
                 <div class="file-drop-overlay hidden" id="pd-drop-overlay-${tabId}">${escapeHtml(t('files.drop_files_here'))}</div>
-                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="${escapeHtml(t('files.select_all'))}"></th><th>${escapeHtml(t('common.name'))}</th><th>${escapeHtml(t('common.type'))}</th><th>${escapeHtml(t('common.size'))}</th><th>${escapeHtml(t('common.date'))}</th><th>${escapeHtml(t('common.actions'))}</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
+                <table class="table"><thead><tr><th><input type="checkbox" id="pd-check-all-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="${escapeHtml(t('files.select_all'))}"></th><th>${escapeHtml(t('common.name'))}</th><th>${escapeHtml(t('files.type_app') || t('common.type'))}</th><th>${escapeHtml(t('common.size'))}</th><th>${escapeHtml(t('common.date'))}</th></tr></thead><tbody id="pd-file-list-${tabId}"></tbody></table>
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
                      propias (toolbar Exclusiones/Papelera -> #exclusions-modal /
                      #trash-modal), nunca como secciones inline. -->

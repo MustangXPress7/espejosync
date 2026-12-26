@@ -58,7 +58,7 @@ export function filesLoadDir() {
     apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`)
         .then(r => r.json())
         .then(files => {
-            if (!files || files.length === 0) { tbody.innerHTML = renderEmptyState({ message: t('files.empty_folder'), colspan: 6 }); return; }
+            if (!files || files.length === 0) { tbody.innerHTML = renderEmptyState({ message: t('files.empty_folder'), colspan: 5 }); return; }
             files.sort((a, b) => { if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1; return a.name.localeCompare(b.name); });
             // Ensure selectedFiles exists for this tab
             if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: '/' };
@@ -87,17 +87,12 @@ export function filesLoadDir() {
                          (never blank - getFileType falls back to files.type_file). -->
                     <td>${f.is_dir ? '-' : formatBytes(f.size)}</td>
                     <td class="file-date">${date}</td>
-                    <td>
-                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" ${openAttrs}>${escapeHtml(t('files.open'))}</button>` : ''}
-                        ${!f.is_dir ? `<button class="btn btn-secondary btn-sm" data-action="files-download" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t('files.download'))}</button>` : ''}
-                        <button class="btn btn-danger btn-sm" data-action="files-delete" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}">${escapeHtml(t('files.delete_short'))}</button>
-                    </td>
                 </tr>`;
             }).join('');
             filesBindThumbFallbacks(tbody);
             filesUpdateBulkBar();
         })
-        .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: t('files.load_error', { message: (e.message || e) }), action: { variant: 'outline', dataAction: 'files-retry', text: t('common.retry') }, colspan: 6 }); });
+        .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: t('files.load_error', { message: (e.message || e) }), action: { variant: 'outline', dataAction: 'files-retry', text: t('common.retry') }, colspan: 5 }); });
     filesUpdateBreadcrumb();
 }
 
@@ -756,11 +751,18 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
             title: `${t('files.preview_title')}: ${safeName}`,
             content: body,
             size: 'lg',
-            actions: [{
-                label: t('files.download'),
-                variant: 'primary',
-                onClick: () => { filesDownload(path, safeName); },
-            }],
+            actions: [
+                {
+                    label: t('files.download'),
+                    variant: 'primary',
+                    onClick: () => { filesDownload(path, safeName); },
+                },
+                {
+                    label: t('files.delete_short'),
+                    variant: 'danger',
+                    onClick: () => { filesDelete(path, safeName); },
+                },
+            ],
         });
         return;
     }
@@ -781,11 +783,18 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
         openModal({
             title: `${t('files.preview_title')}: ${safeName}`,
             content: body,
-            actions: [{
-                label: t('files.download'),
-                variant: 'primary',
-                onClick: () => { filesDownload(path, safeName); },
-            }],
+            actions: [
+                {
+                    label: t('files.download'),
+                    variant: 'primary',
+                    onClick: () => { filesDownload(path, safeName); },
+                },
+                {
+                    label: t('files.delete_short'),
+                    variant: 'danger',
+                    onClick: () => { filesDelete(path, safeName); },
+                },
+            ],
         });
         return;
     }
@@ -835,6 +844,18 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
         title: `${t('files.preview_title')}: ${safeName}`,
         content: body,
         size: 'lg',
+        actions: [
+            {
+                label: t('files.download'),
+                variant: 'primary',
+                onClick: () => { filesDownload(path, safeName); },
+            },
+            {
+                label: t('files.delete_short'),
+                variant: 'danger',
+                onClick: () => { filesDelete(path, safeName); },
+            },
+        ],
         onClose: objectUrl && typeof URL.revokeObjectURL === 'function'
             ? () => URL.revokeObjectURL(objectUrl)
             : undefined,
