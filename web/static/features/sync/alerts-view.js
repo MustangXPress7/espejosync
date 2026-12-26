@@ -23,7 +23,7 @@ function humanizeActivityAction(action) {
     return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Etiqueta legible de una acción del log de actividad. */
+/** Etiqueta legible de una acciÃ³n del log de actividad. */
 export function activityActionLabel(action) {
     const key = {
         upload: 'sync.action_upload',
