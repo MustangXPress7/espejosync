@@ -22,6 +22,8 @@ vi.mock('../projects/projects-dashboard.js', () => ({
     loadRemoteProjectTabData: vi.fn(),
     stopPingStatusPolling: vi.fn(),
     cancelParkingEntry: vi.fn(),
+    ownerProjectSyncChipHtml: vi.fn((_id, attrs = '') =>
+        `<button type="button" class="ball-chip ball-chip-btn ball-chip--sync-muted" data-action="projects-sync-detail"${attrs ? ' ' + attrs : ''}><span class="ball-chip-dot" aria-hidden="true"></span><span class="ball-chip-label">Comprobando…</span></button>`),
 }));
 
 vi.mock('../sync/inbox-parking.js', () => ({

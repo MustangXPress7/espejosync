@@ -199,10 +199,11 @@ describe('honest controls contract (261215-u5o Task 2)', () => {
 		const fresh = sliceFrom(dest, 'export async function loadProjectTabData', 16000);
 		const firstPaint = fresh.indexOf('storageEl.innerHTML');
 		expect(firstPaint).toBeGreaterThan(-1);
-		// El primer pintado NO lleva el botón de cambio de ubicación...
+		// 25.6-08 (INV-18): el botón inline 📁 se fusionó en la barra ampliada
+		// de la pestaña; el primer pintado no inyecta ningún control duplicado.
 		expect(fresh.slice(firstPaint, firstPaint + 500)).not.toContain('changeBtn');
-		// ...se añade solo con autoridad conocida, igual que en openProjectTab.
-		expect(fresh).toContain('if (storageEl && authorityLoaded)');
+		expect(fresh).not.toContain('if (storageEl && authorityLoaded)');
+		expect(fresh).toContain('syncProjectTabBarAffordances(tabId, authorityLoaded');
 		expect(fresh).toContain('btnLockLoaded');
 		expect(fresh).toContain("matrixActionAllowed(capsLoaded, 'lock')");
 	});

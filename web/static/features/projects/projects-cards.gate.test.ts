@@ -6,6 +6,8 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const dashboard = readFileSync(resolve(here, './projects-dashboard.js'), 'utf8');
 const actions = readFileSync(resolve(here, './projects-actions.js'), 'utf8');
+const appTabs = readFileSync(resolve(here, '../ui/app-tabs.js'), 'utf8');
+const syncActions = readFileSync(resolve(here, '../sync/sync-actions.js'), 'utf8');
 const i18n = readFileSync(resolve(here, '../../lib/i18n.js'), 'utf8');
 const css = readFileSync(resolve(here, '../../style.css'), 'utf8');
 
@@ -140,5 +142,102 @@ describe('25.6 sentenciador softening (P-11, D-25.6-10)', () => {
   it('uses tokenized radii for sentenciador/modal surfaces', () => {
     expect(css).toMatch(/\.changes-modal-content\s*\{[\s\S]*border-radius:\s*var\(--radius-lg\)/);
     expect(css).toMatch(/\.changes-panel\s*\{[\s\S]*border-radius:\s*var\(--radius-md\)/);
+  });
+});
+
+describe('25.6-08 expanded project tab card bar (owner spec 2026-12-26)', () => {
+  const tabBlock = sliceBetween(
+    appTabs,
+    'export function createProjectTabContent(tabId)',
+    'export function createRemoteProjectTabContent(tabId)',
+  );
+  const barBlock = sliceBetween(
+    tabBlock,
+    '<div class="dash-card project-card pd-project-card-bar"',
+    '<div class="project-detail-layout">',
+  );
+
+  it('renders a replica of the 25.6-07 owner card with purple role circle, sync chip and conditional custodian', () => {
+    expect(barBlock).toContain('class="dash-card project-card pd-project-card-bar"');
+    expect(barBlock).toContain('class="dash-card-head dash-owner-row"');
+    expect(barBlock).toContain('${ownerRoleIcon}');
+    expect(tabBlock).toContain('dash-role-icon dash-role-circle');
+    expect(barBlock).toContain('${ownerSyncChip}');
+    expect(tabBlock).toContain('ownerProjectSyncChipHtml(');
+    expect(dashboard).toContain('export function ownerProjectSyncChipHtml');
+    expect(barBlock).toContain('id="pd-btn-send-server-${tabId}"');
+    expect(dashboard).toContain('updateProjectServerToggle');
+    // Explorer table keeps Tipo (app) column and sidebar keeps the member list.
+    expect(tabBlock).toContain("t('files.type_app')");
+    expect(tabBlock).toContain('id="pd-members-${tabId}"');
+  });
+
+  it('exposes every requested owner option through real backing data-actions (INV-13)', () => {
+    const required = [
+      'projects-invite',           // Invitar miembro
+      'act_134',                   // Cambiar ubicación -> changeProjectLocation()
+      'projects-exclusions',       // Exclusiones
+      'projects-trash',            // Papelera
+      'projects-rules-global',     // Reglas de extensión general -> global scan modal
+      'projects-rules-selective',  // Reglas de extensión selectiva -> #project-rules-modal section
+      'projects-rules-collaborator', // Restricciones por colaborador -> #project-rules-modal section
+      'projects-crown',            // Corona
+      'projects-force-sync',
+      'projects-open-folder',
+      'projects-lock',
+      'projects-open-changes',
+      'projects-delete',
+    ];
+    const renderedActions = [...barBlock.matchAll(/data-action="([^"]+)"/g)].map(m => m[1]);
+    for (const action of required) {
+      expect(renderedActions, `missing expanded bar action: ${action}`).toContain(action);
+    }
+    expect(barBlock).toContain('${ownerSyncChip}');
+    expect(dashboard).toContain('data-action="projects-sync-detail"');
+    expect(syncActions).toContain("['act_134', () => changeProjectLocation()]");
+    for (const action of required.filter(a => a !== 'act_134')) {
+      expect(actions, `no delegated handler for ${action}`).toContain(`['${action}'`);
+    }
+    expect(actions).toContain('openExtensionRulesScanModal');
+    expect(actions).toContain("openProjectRulesSection('rules-per-file-title')");
+    expect(actions).toContain("openProjectRulesSection('rules-collab-title')");
+    expect(actions).toContain('loadProjectExtensionRules');
+    expect(actions).toContain('openProjectRulesModal');
+    // No fabricated / dead actions or duplicate toggles in the rendered bar.
+    expect(renderedActions).not.toContain('projects-relocate');
+    expect(renderedActions).not.toContain('projects-change-location');
+    expect(renderedActions).not.toContain('projects-collaborator-restrictions');
+    expect(new Set(renderedActions).size, 'duplicate data-action in expanded bar').toBe(renderedActions.length);
+  });
+
+  it('fuses duplicated explorer/sidebar controls and the inline folder button (INV-18)', () => {
+    expect(tabBlock).not.toContain('pd-sidebar-cambios');
+    expect(tabBlock).not.toContain('id="pd-btn-rules-${tabId}"');
+    expect(tabBlock).not.toContain('margin-left:auto;display:flex;gap:6px');
+    expect(tabBlock.match(/id="pd-btn-invite-\$\{tabId\}"/g)?.length).toBe(1);
+    expect(dashboard).not.toContain('const changeBtn =');
+    expect(dashboard).toContain('syncProjectTabBarAffordances');
+  });
+
+  it('uses existing i18n keys and tokenized responsive CSS', () => {
+    for (const key of [
+      'projects.invite_member',
+      'projects.change_location',
+      'projects.exclusions',
+      'projects.trash',
+      'projects.rules_extension_general',
+      'projects.rules_extension_selective',
+      'projects.collaborator_rules_title',
+      'projects.crown',
+    ]) {
+      expect(tabBlock).toContain(`t('${key}')`);
+      expect(i18n.match(new RegExp(`["']${key}["']\\s*:`, 'g'))?.length ?? 0,
+        `ES/EN i18n entries for ${key}`).toBeGreaterThanOrEqual(2);
+    }
+    expect(css).toContain('.pd-project-card-bar');
+    expect(css).toContain('.pd-bar-expanded');
+    expect(css).toContain('.pd-bar-btn');
+    expect(css).toMatch(/\.pd-bar-btn\s*\{[\s\S]*min-height:\s*var\(--touch-min\)/);
+    expect(css).toMatch(/\.pd-project-card-bar\s*\{[\s\S]*border-radius:\s*var\(--radius-lg\)/);
   });
 });

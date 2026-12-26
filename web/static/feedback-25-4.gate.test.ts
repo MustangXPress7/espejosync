@@ -263,7 +263,9 @@ describe('feedback 25.4 plan 02 gate (D-01..D-04 project sync chip + INV-12/13/1
     // indicator (one per owner card and one per remote card); conn-presence
     // status vocabulary is retired module-wide, not just in one branch.
     const chipCalls = projectsDashboard.match(/projectSyncChipHtml\(/g) || [];
-    expect(chipCalls.length, 'D-01: chip markup must be wired to both owner and remote cards').toBe(3);
+    // 25.6-08: the 4th call is ownerProjectSyncChipHtml — the expanded tab card
+    // reuses the same canonical chip builder (D-01 single chip source).
+    expect(chipCalls.length, 'D-01: chip markup must be wired to both owner and remote cards').toBe(4);
     expect(uiMiscActions).not.toContain("t('server.reachable')");
     expect(uiMiscActions).not.toContain("t('server.no_signal')");
     expect(uiMiscActions).not.toContain("t('server.never')");
