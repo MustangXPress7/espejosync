@@ -125,7 +125,7 @@ describe('25.6 topbar icon+badge actions (P-03: btn-alertas, btn-transferencias,
 });
 
 describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
-  it('uses a single unified act_0 trigger with the EspejoSync emblem (no .user-avatar circle or initials)', () => {
+  it('uses a single unified act_0 trigger with a clean generic user icon (no photo/circle/avatar/initials)', () => {
     const trigger = extractTagById(html, 'mobile-user-trigger');
     expect(trigger).toContain('data-action="act_0"');
     expect(trigger).toMatch(/data-i18n-aria-label="nav.account_menu"|aria-label="[^"]+"/);
@@ -137,11 +137,10 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
       'stroke="currentColor"', 'stroke-width="1.5"', 'stroke-linecap="round"',
       'stroke-linejoin="round"', 'aria-hidden="true"', 'focusable="false"',
     ]) {
-      expect(emblem, `emblem ${attr}`).toContain(attr);
+      expect(emblem, `icon ${attr}`).toContain(attr);
     }
-    // D-25.6-16 linear outline: no person icon, no circle/photo-placeholder slot.
+    // D-25.6-06/16: clean generic user icon, no photo/circle/avatar slot.
     expect(emblem).not.toContain('<circle');
-    expect(emblem).not.toContain('M20 21a8 8 0 0 0-16 0');
     expect(html).not.toMatch(/class="[^"]*\buser-avatar\b/);
     expect(html).not.toContain('account-user-icon');
     expect(html).not.toMatch(/id="(?:user-avatar|mobile-user-menu-avatar)"/);
@@ -179,15 +178,38 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
   it('keeps act_0/1/2/3 and the act_14 compatibility alias resolvable (INV-13)', () => {
     const domActions = readFileSync(resolve(here, '../shell/dom-actions.js'), 'utf8');
     const usersActions = readFileSync(resolve(here, '../users/users-actions.js'), 'utf8');
+    const menu = extractDialogById(html, 'mobile-user-menu');
 
     expect(extractTagById(html, 'mobile-user-trigger')).toContain('data-action="act_0"');
-    expect(html).toContain('id="mobile-user-menu-overlay"');
-    expect(html).toContain('data-action="act_3"');
+    // 25.6-15: act_3 is the close (X) control inside the centered menu window (overlay div removed, INV-18).
+    expect(menu).toContain('data-action="act_3"');
+    expect(menu).toMatch(/class="mobile-user-menu-close"[\s\S]*data-action="act_3"|data-action="act_3"[\s\S]*class="mobile-user-menu-close"/);
     expect(domActions).toMatch(/\["act_0"[\s\S]*?toggleMobileUserMenu\(\)/);
     expect(domActions).toMatch(/\["act_3"[\s\S]*?closeMobileUserMenu\(\)/);
     expect(uiMisc).toMatch(/\['act_1'[\s\S]*?showProfileModal\(\)/);
     expect(usersActions).toMatch(/\['act_2'\s*,\s*\(\)\s*=>\s*\{\s*lock\(\);\s*closeMobileUserMenu\(\);\s*\}\]/);
     expect(html).not.toMatch(/class="topbar-user"[^>]*data-action="act_14"|data-action="act_14"[^>]*class="topbar-user"/);
+    // Redundant bottom-sheet overlay removed (INV-18); native <dialog> backdrop handles dimming.
+    expect(html).not.toContain('id="mobile-user-menu-overlay"');
+  });
+
+  it('opens as a centered modal window (not a giant bottom-sheet) with a visible close X (D-25.6-17)', () => {
+    const menu = extractDialogById(html, 'mobile-user-menu');
+    expect(menu).toContain('mobile-user-menu-header');
+    // Close X: icon-only, aria-label Cerrar, act_3 wired.
+    expect(menu).toMatch(/<button[^>]*class="mobile-user-menu-close"[^>]*>/);
+    expect(menu).toContain('data-i18n-aria-label="common.close"');
+    expect(menu).toMatch(/<svg[^>]*width="24"[^>]*stroke-width="1\.5"/);
+
+    // Centered window (small modal), not a bottom-sheet giant panel.
+    const menuBlocks = [...css.matchAll(/\.mobile-user-menu\s*\{([^}]*)\}/g)].map(m => m[1]).join('\n');
+    expect(menuBlocks).toContain('margin: auto');
+    expect(menuBlocks).toMatch(/width:\s*min\(360px/);
+    expect(menuBlocks).not.toMatch(/bottom:\s*0/);
+    expect(menuBlocks).not.toMatch(/transform:\s*translateY/);
+    const dialogBlocks = [...css.matchAll(/dialog\.mobile-user-menu\s*\{([^}]*)\}/g)].map(m => m[1]).join('\n');
+    expect(dialogBlocks).toContain('margin: auto');
+    expect(dialogBlocks).not.toMatch(/max-width:\s*none/);
   });
 
   it('maps act_14 as compatibility alias to toggleMobileUserMenu (no direct profile-only path)', () => {

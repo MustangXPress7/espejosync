@@ -75,9 +75,9 @@ function stubDialog(el: HTMLElement) {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-// 25.6-10 (P-08/D-25.6-16): static twin-mirror emblem, no circular avatar/initials.
+// 25.6-15 (P-08/D-25.6-16): static clean generic user icon, no photo/circle/avatar/initials.
 function emblemHtml(id: string) {
-    return `<svg class="account-brand-icon" id="${id}" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3 4 6v12l6.5 3V3Z"/></svg>`;
+    return `<svg class="account-brand-icon" id="${id}" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z"/><path d="M6.5 19.25c0-3.1 2.46-5 5.5-5s5.5 1.9 5.5 5"/></svg>`;
 }
 
 beforeEach(async () => {
@@ -93,7 +93,6 @@ beforeEach(async () => {
                 <button id="mobile-menu-profile" type="button">Mi Perfil</button>
             </div>
         </dialog>
-        <div id="mobile-user-menu-overlay" class="hidden"></div>
         <div class="modal" id="profile-modal">
             <div class="modal-content">
                 <input type="text" id="profile-name">
@@ -237,26 +236,21 @@ describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
         expect(document.activeElement).toBe(document.getElementById('mobile-menu-profile'));
     });
 
-    it('toggle on an open menu closes it and the close cleanup hides menu and overlay', () => {
+    it('toggle on an open menu closes it and the close cleanup hides the menu', () => {
         seedTopbar();
         const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
-        const overlay = document.getElementById('mobile-user-menu-overlay') as HTMLElement;
         modals.toggleMobileUserMenu();
-        overlay.classList.remove('hidden');
 
         modals.toggleMobileUserMenu();
 
         expect(menu.open).toBe(false);
         expect(menu.classList.contains('hidden')).toBe(true);
-        expect(overlay.classList.contains('hidden')).toBe(true);
     });
 
-    it('closeMobileUserMenu closes an open menu; handleMobileUserMenuClose hides menu and overlay', () => {
+    it('closeMobileUserMenu closes an open menu; handleMobileUserMenuClose hides the menu (overlay removed, INV-18)', () => {
         const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
-        const overlay = document.getElementById('mobile-user-menu-overlay') as HTMLElement;
         menu.open = true;
         menu.classList.remove('hidden');
-        overlay.classList.remove('hidden');
 
         modals.closeMobileUserMenu();
         expect(menu.open).toBe(false);
@@ -264,7 +258,6 @@ describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
         menu.classList.remove('hidden');
         modals.handleMobileUserMenuClose();
         expect(menu.classList.contains('hidden')).toBe(true);
-        expect(overlay.classList.contains('hidden')).toBe(true);
     });
 
     it('toggle/close are no-ops when the menu element is missing', () => {

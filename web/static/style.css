@@ -3962,46 +3962,36 @@ body:has(.login-container) > *:not(.login-container) {
     height: 24px;
 }
 
-.mobile-user-menu-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.5);
-    z-index: 200;
-    display: none;
-}
-.mobile-user-menu-overlay:not(.hidden) { display: block; }
-
+/* 25.6-15 (P-08): unified account menu as a small centered modal window
+   (not a bottom sheet). Same options at every width: identity + Perfil + Cerrar sesión. */
 .mobile-user-menu {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    inset: 0;
+    margin: auto;
     z-index: 201;
     background: var(--surface);
-    border-top: 1px solid var(--border);
-    border-radius: 16px 16px 0 0;
-    padding: 20px 16px 28px;
-    transform: translateY(100%);
-    transition: transform 0.25s ease;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: 0;
+    width: min(360px, calc(100vw - 2 * var(--space-6)));
+    max-width: 360px;
     box-shadow: var(--shadow-lg);
+    color: var(--text);
     display: none;
 }
 .mobile-user-menu:not(.hidden) {
     display: block;
-    transform: translateY(0);
 }
-/* Native <dialog> bottom sheet (23.17-02): [open] replaces the .hidden toggle
-   as the visibility source; ::backdrop dims the page and contains overscroll. */
 dialog.mobile-user-menu {
-    border: 0;
-    border-top: 1px solid var(--border);
-    margin: 0;
-    width: 100%;
-    max-width: none;
+    border: 1px solid var(--border);
+    margin: auto;
+    width: min(360px, calc(100vw - 2 * var(--space-6)));
+    max-width: 360px;
+    padding: 0;
+    overflow: visible;
 }
 dialog.mobile-user-menu[open] {
     display: block;
-    transform: translateY(0);
 }
 dialog.mobile-user-menu::backdrop {
     background: rgba(0, 0, 0, 0.5);
@@ -4011,6 +4001,44 @@ dialog.mobile-user-menu::backdrop {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    padding: 20px 16px;
+}
+.mobile-user-menu-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+.mobile-user-menu-header h3 {
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text);
+}
+.mobile-user-menu-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.mobile-user-menu-close:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+.mobile-user-menu-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 .mobile-user-menu-identity {
     display: flex;

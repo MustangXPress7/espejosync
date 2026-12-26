@@ -76,7 +76,7 @@ export function toggleMobileUserMenu() {
     const menu = document.getElementById('mobile-user-menu');
     if (!menu) return;
 
-    // Sync display name; the account emblem is static inline SVG (25.6-10, D-25.6-16).
+    // Sync display name; the account icon is static inline SVG (25.6-15, D-25.6-16).
     const name = document.getElementById('user-name');
     const menuName = document.getElementById('mobile-user-menu-name');
     if (menuName) menuName.textContent = name ? (name.textContent || '') : '';
@@ -88,7 +88,9 @@ export function toggleMobileUserMenu() {
     menu.classList.remove('hidden');
     bindDialogClose('mobile-user-menu', handleMobileUserMenuClose);
     menu.showModal();
-    menu.querySelector('button')?.focus();
+    // Focus the close button (X) first for predictable modal keyboard affordance.
+    const closeBtn = menu.querySelector('.mobile-user-menu-close') || menu.querySelector('button');
+    if (closeBtn) closeBtn.focus();
 }
 
 export function closeMobileUserMenu() {
@@ -98,9 +100,8 @@ export function closeMobileUserMenu() {
 
 export function handleMobileUserMenuClose() {
     const menu = document.getElementById('mobile-user-menu');
-    const overlay = document.getElementById('mobile-user-menu-overlay');
+    // 25.6-15: overlay div removed (INV-18) �?" native <dialog> backdrop handles dimming.
     if (menu) menu.classList.add('hidden');
-    if (overlay) overlay.classList.add('hidden');
 }
 
 /**

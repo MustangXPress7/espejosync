@@ -59,10 +59,16 @@
     </script>
 
     <a href="#main-content" class="skip-link visually-hidden" data-i18n="app.skip_to_content">Saltar al contenido principal</a>
-    <!-- Mobile user menu bottom sheet -->
+    <!-- 25.6-15 (P-08): unified account menu as a small centered window/modal (all widths).
+         Same options as before (Perfil + Cerrar sesión) + identity/name. -->
     <dialog class="mobile-user-menu hidden" id="mobile-user-menu" aria-labelledby="mobile-user-menu-title">
         <div class="mobile-user-menu-content">
-            <h3 id="mobile-user-menu-title" data-i18n="nav.account">Cuenta</h3>
+            <div class="mobile-user-menu-header">
+                <h3 id="mobile-user-menu-title" data-i18n="nav.account">Cuenta</h3>
+                <button type="button" class="mobile-user-menu-close" data-action="act_3" aria-label="Cerrar" data-i18n-aria-label="common.close" title="Cerrar" data-i18n-title="common.close">
+                    <svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
             <div class="mobile-user-menu-identity">
                 <span id="mobile-user-menu-name">---</span>
             </div>
@@ -72,7 +78,6 @@
             <button class="btn btn-danger w-full" data-action="act_2" data-i18n="nav.logout">Cerrar sesión</button>
         </div>
     </dialog>
-    <div class="mobile-user-menu-overlay hidden" id="mobile-user-menu-overlay" data-action="act_3"></div>
     <div class="layout" id="app-layout">
         <header class="topbar">
             <div class="topbar-brand"><img src="/static/icon.png" alt="" class="brand-icon"><span class="brand-label">EspejoSync</span></div>
@@ -107,11 +112,10 @@
                 <button class="tab-action-btn" data-action="act_13" title="Configuración" aria-label="Configuración" data-i18n-title="nav.settings" data-i18n-aria-label="nav.settings"><span class="tab-action-icon" aria-hidden="true">⚙</span></button>
             </div>
             <span id="user-name" class="visually-hidden">---</span>
-            <!-- 25.6-10 (P-08): unique account trigger for every width. Twin
-                 mirror panes echo the EspejoSync app emblem (D-25.6-16),
-                 replacing the circular photo-placeholder avatar. -->
+            <!-- 25.6-15 (P-08/D-25.6-16): unique account trigger for every width.
+                 Clean generic user icon (path-only, no photo/circle/avatar). -->
             <button class="mobile-user-trigger" id="mobile-user-trigger" data-action="act_0" aria-label="Menú de cuenta" data-i18n-aria-label="nav.account_menu" title="Menú de cuenta" data-i18n-title="nav.account_menu">
-                <svg class="account-brand-icon" id="mobile-user-avatar" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M10.5 3 4 6v12l6.5 3V3Z"/><path d="M13.5 3 20 6v12l-6.5 3V3Z"/><path d="M7.5 10v4"/><path d="M16.5 10v4"/></svg>
+                <svg class="account-brand-icon" id="mobile-user-avatar" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 12a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z"/><path d="M6.5 19.25c0-3.1 2.46-5 5.5-5s5.5 1.9 5.5 5"/></svg>
             </button>
         </header>
         <main class="content" id="main-content" tabindex="-1">
