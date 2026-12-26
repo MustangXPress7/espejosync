@@ -4834,6 +4834,29 @@ dialog.mobile-user-menu::backdrop {
     color: var(--text);
 }
 
+.contact-tailcat-row {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.contact-tailcat-state {
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+}
+
+.contact-tailcat-actions {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: center;
+}
+
+.contact-tailcat-value {
+    width: 100%;
+    font-family: monospace;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
 .contact-invite-row {
     display: flex;
     flex-wrap: wrap;

@@ -147,6 +147,45 @@ export function copyContactLink() {
         .catch(() => { input.select(); showToast(t('server.link_copy_error'), 'error'); });
 }
 
+export function bindTailcatRowActions(root) {
+    if (!root) return;
+    root.querySelectorAll('[data-action="contacts-copy-tailcat"]').forEach((btn) => {
+        btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const fullAddr = e.currentTarget.dataset.tailcatAddr || '';
+            if (!fullAddr) {
+                showToast(t('users.tailcat_copy_failed'), 'error');
+                return;
+            }
+            try {
+                await copyToClipboard(fullAddr);
+                showToast(t('users.tailcat_copied'), 'success');
+            } catch {
+                showToast(t('users.tailcat_copy_failed'), 'error');
+            }
+        });
+    });
+    root.querySelectorAll('[data-action="contacts-toggle-tailcat"]').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const row = e.currentTarget.closest('.contact-tailcat-row');
+            if (!row) return;
+            const valueEl = row.querySelector('.contact-tailcat-value');
+            if (!valueEl) return;
+            const willShow = valueEl.hasAttribute('hidden');
+            if (willShow) {
+                valueEl.removeAttribute('hidden');
+                e.currentTarget.setAttribute('aria-pressed', 'true');
+                e.currentTarget.textContent = t('users.tailcat_hide');
+            } else {
+                valueEl.setAttribute('hidden', '');
+                e.currentTarget.setAttribute('aria-pressed', 'false');
+                e.currentTarget.textContent = t('users.tailcat_reveal');
+            }
+        });
+    });
+}
+
 // Users (unified: my contacts + all users)
 export async function loadUsers() {
     try {
@@ -312,8 +351,9 @@ export function renderContactHub(contact, shared) {
     const serverRow = contact.server_url
         ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.server_label'))}</span> <code title="${escapeHtml(contact.server_url)}">${escapeHtml(shortContactURL(contact.server_url))}</code></div>`
         : '';
-    const tailcatRow = contact.tailcat_addr
-        ? `<div class="contact-hub-row"><span class="label">${escapeHtml(t('users.tailcat_label'))}</span> <code title="${escapeHtml(contact.tailcat_addr)}">${escapeHtml(shortContactURL(contact.tailcat_addr))}</code></div>`
+    const tailcatAddr = typeof contact.tailcat_addr === 'string' ? contact.tailcat_addr.trim() : '';
+    const tailcatRow = tailcatAddr
+        ? `<div class="contact-hub-row contact-tailcat-row"><span class="label">${escapeHtml(t('users.tailcat_label'))}</span> <span class="contact-tailcat-state">${escapeHtml(t('users.tailcat_configured'))}</span><span class="contact-tailcat-actions"><button type="button" class="btn btn-secondary btn-sm" data-action="contacts-copy-tailcat" data-tailcat-addr="${escapeHtml(tailcatAddr)}">${escapeHtml(t('common.copy'))}</button><button type="button" class="btn btn-secondary btn-sm" data-action="contacts-toggle-tailcat" aria-pressed="false">${escapeHtml(t('users.tailcat_reveal'))}</button></span><code class="contact-tailcat-value" hidden>${escapeHtml(tailcatAddr)}</code></div>`
         : '';
     // presence is rendered inline in the card title row (compact single-line base)
     // Connections endpoint match is by real user id. Negative placeholder

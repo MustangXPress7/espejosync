@@ -17,7 +17,7 @@ import { captureDashboardDetails, restoreDashboardDetails, hasActiveInlineEdit }
 import { currentUser, currentProject, filesCurrentPath, serverMode, dashboardProjectsCache, lastContactsCache, lastConnectionsCache, setCurrentProject, setFilesCurrentPath, setDashboardProjectsCache, setLastContactsCache, setLastConnectionsCache } from '../shell/app-state.js';
 // 24.14-04: the contacts hub/binder bodies live in the users domain;
 // imported directly (no cycle: users-contacts.js imports no dashboard code).
-import { renderContactHub, bindLeaveSharedProjectButtons, loadContacts } from '../users/users-contacts.js';
+import { renderContactHub, bindLeaveSharedProjectButtons, bindTailcatRowActions, loadContacts } from '../users/users-contacts.js';
 import { openTabs, activeTabId, tabStates, closeTab, openProjectTab, renderRemoteProjectTab, loadProjectExtensionRules } from '../ui/app-tabs.js';
 import { filesLoadDir } from '../files/files.js';
 import { buildCardInviteBody, buildLanCardAction, cardInviteFeedback, resolveCardInvitePeer } from '../users/card-invite.js';
@@ -1116,6 +1116,7 @@ export function bindConnectionsCards(container) {
     container.querySelectorAll('.connection-card').forEach(card => {
         const id = parseInt(card.dataset.contactId, 10);
         if (id) bindLeaveSharedProjectButtons(card, id);
+        bindTailcatRowActions(card);
     });
     // 22.12-02 (D-08): one general person-invite per card — the picker
     // (no default selection) precedes the member/invite modal.
