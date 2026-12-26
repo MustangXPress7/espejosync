@@ -156,22 +156,25 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(triggerCss).toContain('background: transparent');
   });
 
-  it('exposes the same Perfil (act_1) and Cerrar sesión (act_2) options in one menu at every width', () => {
+  it('exposes Cambiar nombre (act_140), Perfil (act_1) and Cerrar sesi?n (act_2) in one menu at every width', () => {
     const menu = extractDialogById(html, 'mobile-user-menu');
     expect(menu).not.toBe('');
+    expect(menu).toContain('data-action="act_140"');
+    expect(menu).toContain('data-i18n="nav.change_name"');
     expect(menu).toContain('data-action="act_1"');
     expect(menu).toContain('data-i18n="nav.profile"');
     expect(menu).toContain('data-action="act_2"');
     expect(menu).toContain('data-i18n="nav.logout"');
     expect(menu).toContain('id="mobile-user-menu-name"');
     expect((html.match(/id="mobile-user-menu"/g) || []).length).toBe(1);
+    expect((html.match(/data-action="act_140"/g) || []).length).toBe(1);
     expect((html.match(/data-action="act_1"/g) || []).length).toBe(1);
     expect((html.match(/data-action="act_2"/g) || []).length).toBe(1);
 
     // No width-based rule may hide the menu, its options or the trigger.
     const widthCss = widthMediaBlocks(css).join('\n');
     expect(widthCss, 'no media query touches the account menu').not.toContain('mobile-user-menu');
-    expect(widthCss, 'no media query hides act_1/act_2 options').not.toMatch(/data-action="act_[12]"/);
+    expect(widthCss, 'no media query hides account menu options').not.toMatch(/data-action="act_(1|2|140)"/);
     expect(widthCss, 'no media query hides the account trigger').not.toMatch(/\.mobile-user-trigger\s*\{[^}]*display:\s*none/s);
   });
 
@@ -212,8 +215,16 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(dialogBlocks).not.toMatch(/max-width:\s*none/);
   });
 
-  it('maps act_14 as compatibility alias to toggleMobileUserMenu (no direct profile-only path)', () => {
-    expect(uiMisc).toMatch(/\['act_14'\s*,\s*\(\)\s*=>\s*toggleMobileUserMenu\(\)\s*\]/);
+  it('maps act_14 (settings "Cambiar nombre") to the profile/name-change flow (no toggleMobileUserMenu ReferenceError)', () => {
+    // toggleMobileUserMenu is imported so legacy callers can never throw ReferenceError.
+    expect(uiMisc).toMatch(/import\s*\{[^}]*toggleMobileUserMenu[^}]*\}\s*from\s*['\"]\.\/app-modals\.js['\"]/);
+    expect(uiMisc).toMatch(/\['act_14'[\s\S]*?showProfileModal\(\);/);
+    expect(uiMisc).toMatch(/\['act_14'[\s\S]*?closeMobileUserMenu\(\);/);
+  });
+
+  it('maps act_140 (menu "Cambiar nombre") to the profile/name-change flow', () => {
+    expect(uiMisc).toMatch(/\['act_140'[\s\S]*?showProfileModal\(\);/);
+    expect(uiMisc).toMatch(/\['act_140'[\s\S]*?closeMobileUserMenu\(\);/);
   });
 
   it('does not copy initials into an avatar in toggleMobileUserMenu', () => {
@@ -229,6 +240,11 @@ describe('25.6 i18n/accessibility parity', () => {
     expect(esIdx).toBeGreaterThan(-1);
     expect(enIdx).toBeGreaterThan(-1);
     expect(esIdx).toBeLessThan(enIdx);
+  });
+
+  it('defines nav.change_name for ES and EN', () => {
+    expect(i18n).toContain('"nav.change_name": "Cambiar nombre"');
+    expect(i18n).toContain('"nav.change_name": "Change name"');
   });
 
   it('keeps required nav/transfer labels', () => {

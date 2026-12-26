@@ -21,7 +21,7 @@ import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 export { PRESENCE_WINDOW_MS };
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
 import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml, expiredParkingAlertHtml } from '../sync/alerts-view.js';
-import { bindDialogClose, showProfileModal, closeMobileUserMenu } from './app-modals.js';
+import { bindDialogClose, showProfileModal, closeMobileUserMenu, toggleMobileUserMenu } from './app-modals.js';
 import { t, setLang, applyI18n, getLang, translateError, getLocale } from '../../lib/i18n.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
@@ -30,7 +30,8 @@ export function initUiMiscActions(){
   delegateActions(new Map([
     ['act_1',(ev)=>{showProfileModal();closeMobileUserMenu();}],
     ['act_11',()=>openAlertsPanel()],
-    ['act_14',()=>toggleMobileUserMenu()], // compat alias (D-25.6-06): unified account menu
+    ['act_14',()=>{ showProfileModal(); closeMobileUserMenu(); }], // compat alias: open profile (name change)
+    ['act_140',(ev)=>{showProfileModal();closeMobileUserMenu();}],
     ['act_22',(ev)=>{const el=actionEl(ev);setSyncToastSilencedToggle(el?el.checked:false);}],
     ['act_23',(ev)=>copyIdentityToken(ev)],
     ['act_25',(ev)=>{const el=actionEl(ev);changeAlertsFilter(el?el.value:'');}],

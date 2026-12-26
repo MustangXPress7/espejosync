@@ -3975,13 +3975,15 @@ body:has(.login-container) > *:not(.login-container) {
     inset: 0;
     margin: auto;
     z-index: 201;
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     border-radius: var(--radius-xl);
     padding: 0;
     width: min(360px, calc(100vw - 2 * var(--space-6)));
     max-width: 360px;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
     color: var(--text);
     display: none;
 }
@@ -3989,7 +3991,7 @@ body:has(.login-container) > *:not(.login-container) {
     display: block;
 }
 dialog.mobile-user-menu {
-    border: 1px solid var(--border);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     margin: auto;
     width: min(360px, calc(100vw - 2 * var(--space-6)));
     max-width: 360px;
@@ -4665,14 +4667,17 @@ dialog.mobile-user-menu::backdrop {
     -webkit-backdrop-filter: blur(12px) saturate(120%);
 }
 
-/* D-25.2.01 changes-modal-header: modal header surface; solid var(--surface-elevated)+var(--border), no blur on fondos. */
+/* 25.6-19: sentenciador header keeps tonal separation but restores glassmorphism
+   (owner correction 2026-12-26) so the window reads as one glass surface. */
 .changes-modal-header {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 16px 20px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-elevated);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
+    background: color-mix(in srgb, var(--surface-elevated) 55%, transparent);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
     flex: 0 0 auto;
 }
 
