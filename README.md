@@ -12,6 +12,8 @@ Pensado para vídeo y medios (archivos de decenas de GB), pero funciona con cual
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Plataformas](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 
+![Dashboard de EspejoSync](docs/screenshots/dashboard.png)
+
 ## Descargar
 
 **[⬇ Descargar la última versión](https://github.com/MustangXPress7/espejosync/releases/latest)**
