@@ -408,8 +408,8 @@ describe('24.11-01 renderConnectionBlocks / renderConnectionBlocksState', () => 
         const line = document.getElementById('conn-progress-remote-7') as HTMLElement;
         expect(line.textContent).toBe('Sin actividad');
         expect(line.dataset.direction).toBe('');
-        // Owner pill: neutral local slot, no invented presence.
-        expect((document.getElementById('conn-presence-owner-3') as HTMLElement).textContent).toBe('Local');
+        // Owner pill: neutral slot, no invented presence. 25.6-17: "Local" badge removed (redundant).
+        expect((document.getElementById('conn-presence-owner-3') as HTMLElement).textContent).toBe('');
     });
 
     it('without a matching remote project (no connections): no presence paint, slot still registered idle', () => {

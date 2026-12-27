@@ -36,6 +36,9 @@ const GLASS_SURFACES = [
   '.settings-section',
   '.pd-sidebar',
   '.net-status-block',
+  // 25.6-19: restored glassmorphism on account menu + sentenciador header (owner request)
+  '.mobile-user-menu',
+  '.changes-modal-header',
 ] as const;
 
 describe('surfaces 25.2 gate (D-25.2.05 glass remap + D-25.2.07 prune contract)', () => {

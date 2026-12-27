@@ -21,6 +21,7 @@ const changes = read('web/static/features/sync/changes.js');
 // pinned on app.js, now read where the bodies live.
 const app = read('web/static/app.js');
 const dest = read('web/static/features/projects/projects-dashboard.js');
+const serverShare = read('web/static/features/server/server-share.js');
 const appState = read('web/static/features/shell/app-state.js');
 const apiTs = read('web/static/core/api.ts');
 const indexHtml = read('web/index.html');
@@ -131,7 +132,9 @@ describe('projects domain gate — Task 3 extension (24.14-03)', () => {
 
 	it('template context travels in dataset, never interpolated handler code', () => {
 		expect(dest).toContain('data-action="projects-force-sync" data-project-id="${p.id}"');
-		expect(dest).toContain('data-action="projects-revoke-server"');
+		// 25.6-17: custodian revoke/send moved out of dashboard card into project tab secondary row;
+		// server-share.js toggles the real data-action dynamically (INV-13).
+		expect(serverShare).toContain("action: 'projects-revoke-server'");
 		expect(appTabs).toContain('data-action="projects-lock"');
 		expect(appTabs).not.toMatch(/\son(click|input|change|keydown|keyup|submit|focus|blur)\s*=\s*["'][^"']*\$\{/);
 	});

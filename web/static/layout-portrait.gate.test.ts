@@ -109,7 +109,8 @@ describe('layout portrait gate (25-UI-SPEC base de interfaz, fase 25.0)', () => 
   it('no crece el baseline de backdrop-filter fuera del contrato glass de 25.2', () => {
     const count = (css.match(/backdrop-filter/g) || []).length;
     // Baseline 25.0: 6. Ampliado en 25.2 (glass real en superficies aprobadas por owner): 25.
-    expect(count, `backdrop-filter crecio respecto al baseline glass 25.2 (superficies aprobadas)`).toBe(25);
+    // 25.6-19: +4 (account menu + changes-modal-header, owner-requested glassmorphism) => 29.
+    expect(count, `backdrop-filter crecio respecto al baseline glass 25.2 (superficies aprobadas)`).toBe(29);
   });
 });
 
