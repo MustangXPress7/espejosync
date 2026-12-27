@@ -851,17 +851,17 @@ export async function loadDashboard() {
                             <span class="status-indicator" id="conn-presence-owner-${rp.id}" data-owner-pill-for="${rp.id}" aria-hidden="true" style="display:none;"></span>
                         </div>
                         <div class="dash-card-actions dash-owner-right">
-                            <button class="btn btn-primary btn-sm dash-icon-btn dash-action-receive" style="display:none;" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes_from_owner'))}" aria-label="${escapeHtml(t('projects.receive'))}">
+                            <button class="btn btn-primary btn-icon dash-icon-btn dash-action-receive" style="display:none;" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes_from_owner'))}" aria-label="${escapeHtml(t('projects.receive'))}">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14"/><path d="m7 12 5 5 5-5"/><path d="M5 19h14"/></svg>
                             </button>
-                            <button class="btn btn-primary btn-sm dash-icon-btn dash-action-send dash-send-accent" ${canSync ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes_to_owner'))}" aria-label="${escapeHtml(t('projects.send'))}">
+                            <button class="btn btn-primary btn-icon dash-icon-btn dash-action-send dash-send-accent" ${canSync ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes_to_owner'))}" aria-label="${escapeHtml(t('projects.send'))}">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V7"/><path d="m7 12 5-5 5 5"/><path d="M5 19h14"/></svg>
                             </button>
-                            <button class="btn btn-secondary btn-sm btn-icon dash-icon-btn" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">
+                            <button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">
                                 <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>
                             </button>
                             <details class="dash-card-overflow" data-action="projects-overflow">
-                                <summary class="btn btn-secondary btn-sm btn-icon dash-overflow-toggle" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">
+                                <summary class="btn btn-secondary btn-icon dash-overflow-toggle" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">
                                     <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
                                 </summary>
                                 <div class="dash-overflow-menu">

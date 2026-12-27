@@ -194,7 +194,37 @@ export function initProjectsActions() {
 		}],
 		['projects-overflow', (ev) => {
 			if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
-			// native <details> toggle handles the open/close; no default prevention
+			// native <details> toggle handles open/close; position menu as fixed so it is not clipped by overflow containers.
+			const details = ev && ev.target && ev.target.closest ? ev.target.closest('details.dash-card-overflow') : null;
+			if (!details) return;
+			requestAnimationFrame(() => {
+				const menu = details.querySelector('.dash-overflow-menu');
+				const summary = details.querySelector('summary');
+				if (!menu || !summary) return;
+				if (details.open) {
+					const r = summary.getBoundingClientRect();
+					menu.style.position = 'fixed';
+					menu.style.zIndex = '9999';
+					menu.style.right = 'auto';
+					menu.style.bottom = 'auto';
+					menu.style.top = (r.bottom + 4) + 'px';
+					menu.style.left = Math.max(8, Math.min(r.right - 200, window.innerWidth - 228)) + 'px';
+					menu.style.minWidth = '200px';
+					const mh = menu.offsetHeight || 140;
+					if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) {
+						menu.style.top = 'auto';
+						menu.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+					}
+				} else {
+					menu.style.position = '';
+					menu.style.top = '';
+					menu.style.left = '';
+					menu.style.right = '';
+					menu.style.bottom = '';
+					menu.style.zIndex = '';
+					menu.style.minWidth = '';
+				}
+			});
 		}],
 		['projects-open-changes', (ev) => {
 			const el = actionEl(ev);
