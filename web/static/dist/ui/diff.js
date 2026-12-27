@@ -1,3 +1,14 @@
+// web/static/lib/escape.js
+function escapeText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
 // web/static/ui/diff.ts
 function computeDiff(oldText, newText, contextLines = 3) {
   const oldLines = oldText.split("\n");
@@ -135,11 +146,6 @@ function highlightInlineChanges(oldLine, newLine) {
   let oldHtml = escapeHtml(oldLine);
   let newHtml = escapeHtml(newLine);
   return { oldHtml, newHtml };
-}
-function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
 }
 export {
   computeDiff,

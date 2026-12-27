@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"strings"
 )
 
 // autostartCommand builds the platform-neutral autostart invocation: the
@@ -14,10 +15,35 @@ func autostartCommand(exe string) string {
 	return exe + " --minimized"
 }
 
+// autostartCommandIsDeadMount reports whether a persisted autostart command
+// points at an ephemeral AppImage mount (`/tmp/.mount…/…`) written by a
+// pre-24.16 autostart unit. Such a path dies when the AppImage exits and
+// can never fire again after logout/login, so the platform readers report
+// autostart as disabled (with the stored command surfaced for diagnostics)
+// instead of the historical false "enabled" (INV-12; WR-04, 24.16 review).
+// Toggling autostart off/on rewrites the unit from autostartExecutable and
+// heals it.
+func autostartCommandIsDeadMount(command string) bool {
+	return strings.Contains(command, "/.mount")
+}
+
 // autostartExecutable is the single seam for resolving the running binary's
-// path. Production defaults to os.Executable; tests override it to keep the
-// written unit/plist under a temporary directory.
-var autostartExecutable = os.Executable
+// path. Tests override it to keep the written unit/plist under a temporary
+// directory.
+//
+// Under an AppImage, os.Executable() is the ephemeral FUSE mount
+// (/tmp/.mount…) which dies when the app closes: an autostart unit written
+// with it would point at a dead path after logout/login (24.16-04). The
+// $APPIMAGE env var names the real .AppImage file the runtime mounted, so it
+// wins whenever present; otherwise behavior is os.Executable() as before
+// (flat tar.gz, Windows beside-exe). This seam is the only home for that
+// detection — linux systemd unit and darwin LaunchAgent both consume it.
+var autostartExecutable = func() (string, error) {
+	if appImage := os.Getenv("APPIMAGE"); appImage != "" {
+		return appImage, nil
+	}
+	return os.Executable()
+}
 
 // Registry operations sit behind variables so tests can substitute an isolated
 // stand-in and never mutate the host HKCU hive. The production defaults are the

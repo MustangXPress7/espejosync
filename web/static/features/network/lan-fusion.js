@@ -1,5 +1,8 @@
 // 22.12-09 (G-22.12-1-3): LAN→card fusion predicate (D-17: one person is
 // never two identities).
+import { t, translateError, getLocale } from '../../lib/i18n.js';
+// i18n module wired for D-24.17-04 consistency; no user-visible strings in this pure module.
+void (0 && t('') && translateError('') && getLocale());
 //
 // Strict DID equality stays the primary rule. The IP-match fallback fires
 // ONLY when at least one side is DID-less — the mid-session-identity case

@@ -52,7 +52,7 @@ func newRulesPullFixture(t *testing.T, extRule string) rulesPullFixture {
 	// An extension rule makes handlePull derive project_file_paths from the
 	// manifest while handleManifestGet reads persistent marks — the real
 	// topology that exposed mismatched headers.
-	if err := d.SetProjectExtensionRule(project.ID, "txt", extRule); err != nil {
+	if err := d.SetSetting(extensionRulesSettingKey, `{".txt":"`+extRule+`"}`); err != nil {
 		t.Fatal(err)
 	}
 
@@ -137,7 +137,7 @@ func TestRealRuleChangeStillForcesFullPull(t *testing.T) {
 	f.pull(t, c)
 
 	before := f.pullCalls.Load()
-	if err := f.d.SetProjectExtensionRule(f.projectID, "txt", db.ExtensionRuleInclude); err != nil {
+	if err := f.d.SetSetting(extensionRulesSettingKey, `{".txt":"include"}`); err != nil {
 		t.Fatal(err)
 	}
 	f.pull(t, c)

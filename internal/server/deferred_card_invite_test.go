@@ -408,6 +408,12 @@ func TestDeferredCardInviteParkedForOfflineCollaborator(t *testing.T) {
 // response never claims the invitation was delivered.
 func TestDeferredCardInviteManualLinkFallback(t *testing.T) {
 	r := bootCardInviteRig(t)
+	// Make the real custodian unreachable while keeping the remote_project row
+	// (so mintInviteForProject resolves a hosted custodian and credentials exist,
+	// but the push-to-server hop fails).
+	if _, err := r.owner.database.Exec(`UPDATE remote_projects SET server_url=? WHERE project_id=?`, "http://127.0.0.1:1", r.project.ID); err != nil {
+		t.Fatal(err)
+	}
 	invite := r.invite(t, "http://127.0.0.1:1")
 	if invite["delivered"] != false || invite["parked"] != false {
 		t.Fatalf("fallback response = %+v, want delivered=false parked=false", invite)

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -34,32 +35,129 @@ func ReadTokenAuth(database *db.Database, fallback func(http.Handler) http.Handl
 				fallbackHandler.ServeHTTP(w, r)
 				return
 			}
-			payload, err := ValidateJoinTokenByDID(token)
 			reject := func() {
 				http.Error(w, `{"error":"token de invitación inválido o caducado"}`, http.StatusUnauthorized)
 			}
-			if err != nil || payload == nil || payload.ProjectID <= 0 || strings.TrimSpace(payload.Audience) == "" {
+			// Single central grant validation (C-03/D-24.3-05): `iss`, `aud`,
+			// expiración y alcance vía ValidateGrant, con el DID del llamador
+			// cuando lo presenta. `aud` debe igualar la identidad esperada, no
+			// sólo no estar vacío; `aud` ajeno -> 403.
+			payload, err := validateReadTokenGrant(database, token, readCallerDID(r))
+			if err != nil {
+				if errors.Is(err, ErrGrantAudienceMismatch) {
+					// Denial logging (24.15-15/G-24.15-5B): principal type,
+					// failed check and path — never the token itself.
+					slog.Warn("sync/token-auth: denial", "principal", "token", "check", "audience_mismatch", "path", r.URL.Path)
+					http.Error(w, `{"error":"la invitación está dirigida a otro destinatario"}`, http.StatusForbidden)
+					return
+				}
+				slog.Warn("sync/token-auth: denial", "principal", "token", "check", "grant_validation_failed", "path", r.URL.Path, "error", err.Error())
 				reject()
 				return
 			}
-			ownerDID := ""
-			if database != nil {
-				ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
-			} else {
-				err = errors.New("sin base de datos para verificar la autoridad")
-			}
-			if err != nil || strings.TrimSpace(ownerDID) == "" ||
-				!strings.EqualFold(strings.TrimSpace(payload.Issuer), strings.TrimSpace(ownerDID)) {
+			if payload == nil || payload.ProjectID <= 0 {
+				projectID := int64(0)
+				if payload != nil {
+					projectID = payload.ProjectID
+				}
+				slog.Warn("sync/token-auth: denial", "principal", "token", "check", "missing_project", "path", r.URL.Path, "project_id", projectID)
 				reject()
+				return
+			}
+			// qt5 Task 3b: a DID the owner revoked (custodian membership row
+			// revoked, incl. tombstones drained from the hub revoke_member
+			// order) is fenced here, before any handler can register or
+			// auto-approve it. An unknown DID with no custodian row keeps
+			// the existing flow: the aud-bound token is the authority
+			// grant and the first push registers the member.
+			if tokenMemberRevoked(database, payload.ProjectID, payload.Audience) {
+				slog.Warn("sync/token-auth: denial", "principal", "token", "check", "member_revoked", "path", r.URL.Path, "project_id", payload.ProjectID)
+				http.Error(w, `{"error":"acceso denegado: la membresía fue revocada"}`, http.StatusForbidden)
 				return
 			}
 			ctx := context.WithValue(r.Context(), TokenProjectKey, payload.ProjectID)
 			ctx = context.WithValue(ctx, TokenUserKey, payload.Audience)
 			ctx = context.WithValue(ctx, TokenAccessKey, payload.Access)
 			ctx = context.WithValue(ctx, TokenFolderKey, payload.FolderPath)
+			ctx = context.WithValue(ctx, TokenGlobalProjectKey, strings.TrimSpace(payload.GlobalProjectID))
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
+}
+
+// validateReadTokenGrant runs the single central grant validation
+// (ValidateGrant) for a sync token, then corroborates `iss` against the owner
+// DID bound at join/accept time (GetHostedProjectOwnerDID), failing closed
+// when the binding is missing, unreadable or different (INV-10/16). No join
+// secret and no second credential are involved.
+func validateReadTokenGrant(database *db.Database, token, callerDID string) (*JoinTokenPayload, error) {
+	payload, err := ValidateJoinTokenGrant(token, callerDID, 0)
+	if err != nil {
+		return nil, err
+	}
+	if payload.ProjectID <= 0 {
+		return nil, errors.New("la invitación no tiene proyecto")
+	}
+	ownerDID := ""
+	if database != nil {
+		// SC3: a token carrying a global project identity binds its owner
+		// by that identity first. Rows bound before the global key existed
+		// (owner-node direct mode, pre-v65 accept rows) keep only the int
+		// binding, so on a global miss the signed (projectID, gid) pair is
+		// corroborated against this DB — the local project at that int
+		// carrying the gid, or the remote row named by the gid — and only
+		// then may the int binding be read. An uncorroborated pair still
+		// fails closed and can never name a same-int homonym. Legacy
+		// tokens without gid keep the exact int binding.
+		if gid := strings.TrimSpace(payload.GlobalProjectID); gid != "" {
+			ownerDID, err = database.GetHostedProjectOwnerDIDGlobal(gid)
+			if err != nil && tokenProjectPairMatches(database, payload.ProjectID, gid) {
+				ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
+			}
+		} else {
+			ownerDID, err = database.GetHostedProjectOwnerDID(payload.ProjectID)
+		}
+	} else {
+		err = errors.New("sin base de datos para verificar la autoridad")
+	}
+	if err != nil || strings.TrimSpace(ownerDID) == "" ||
+		!strings.EqualFold(strings.TrimSpace(payload.Issuer), strings.TrimSpace(ownerDID)) {
+		return nil, errors.New("la autoridad no corresponde al proyecto")
+	}
+	return payload, nil
+}
+
+// tokenProjectPairMatches reports whether this DB corroborates a token's
+// signed (projectID, gid) pair: the local project at projectID carries
+// exactly that global identity, or the remote row named by the gid points
+// at projectID. Either way the pair cannot name a same-int homonym.
+func tokenProjectPairMatches(database *db.Database, projectID int64, gid string) bool {
+	if database == nil || projectID <= 0 {
+		return false
+	}
+	gid = strings.TrimSpace(gid)
+	if gid == "" {
+		return false
+	}
+	if localGID, err := database.GlobalIDForProject(projectID); err == nil &&
+		strings.EqualFold(strings.TrimSpace(localGID), gid) {
+		return true
+	}
+	if rp, err := database.GetRemoteProjectByGlobalID(gid); err == nil && rp != nil &&
+		rp.ProjectID == projectID {
+		return true
+	}
+	return false
+}
+
+// readCallerDID extracts the calling identity when the request carries Basic
+// Auth in addition to the token (e.g. a query token plus sync credentials);
+// it is correlation for `aud` matching, never access proof. Empty otherwise.
+func readCallerDID(r *http.Request) string {
+	if username, _, ok := r.BasicAuth(); ok {
+		return normalizeInviteDID(strings.TrimSpace(username))
+	}
+	return ""
 }
 
 // readTokenFromRequest prefers the Authorization header. The query parameter
@@ -73,6 +171,25 @@ func readTokenFromRequest(r *http.Request) string {
 		}
 	}
 	return strings.TrimSpace(r.URL.Query().Get("invite_token"))
+}
+
+// tokenMemberRevoked reports whether the custodian membership row for
+// (projectID, did) is revoked — including a revoked tombstone persisted by
+// drainRevokeMember for a DID that never registered here. The DID is the
+// verified token audience (payload.Audience) or, in handlers, the context
+// equivalent (GetTokenUser). Unknown DIDs (no row) return false: the
+// aud-bound token remains the authority grant and first-push registration
+// keeps working (qt5 Task 3b).
+func tokenMemberRevoked(database *db.Database, projectID int64, did string) bool {
+	if database == nil || projectID <= 0 {
+		return false
+	}
+	did = normalizeInviteDID(strings.TrimSpace(did))
+	if did == "" || !db.IsDIDShape(did) {
+		return false
+	}
+	m, err := database.GetRemoteProjectMember(projectID, did)
+	return err == nil && m != nil && strings.EqualFold(strings.TrimSpace(m.Status), "revoked")
 }
 
 // GetTokenProject returns the project id granted by a verified read token,
@@ -98,6 +215,16 @@ func GetTokenUser(r *http.Request) string {
 func GetTokenAccess(r *http.Request) string {
 	if access, ok := r.Context().Value(TokenAccessKey).(string); ok {
 		return access
+	}
+	return ""
+}
+
+// GetTokenGlobalProject returns the stable global project identity signed
+// inside a verified token, or "" when the token carries none (pre-gid
+// tokens) or the request used Basic Auth.
+func GetTokenGlobalProject(r *http.Request) string {
+	if gid, ok := r.Context().Value(TokenGlobalProjectKey).(string); ok {
+		return strings.TrimSpace(gid)
 	}
 	return ""
 }

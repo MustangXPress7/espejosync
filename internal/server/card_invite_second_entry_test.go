@@ -236,6 +236,12 @@ func TestCardInviteSecondEntryParks(t *testing.T) {
 // response never claims delivery and nothing is parked (INV-12).
 func TestCardInviteSecondEntryManualFallback(t *testing.T) {
 	r := bootSecondEntryRig(t)
+	// WR-09-02: the peer address is irrelevant once the custodian is known.
+	// Point the verified remote_projects row at an unreachable address to
+	// exercise the honest backstop when the REAL custodian hop fails.
+	if _, err := r.owner.database.Exec(`UPDATE remote_projects SET server_url=? WHERE project_id=?`, "http://127.0.0.1:1", r.project.ID); err != nil {
+		t.Fatal(err)
+	}
 
 	invite := r.share(t, map[string]interface{}{
 		"project_id":      r.project.ID,

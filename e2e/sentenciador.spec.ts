@@ -61,14 +61,15 @@ test('sentenciador: el owner ve la matriz de decision con filtros, acciones masi
   const panel = page.locator('#changes-modal');
   await expect(panel).toBeVisible();
   const container = panel.locator('#changes-container');
-  // Llamada directa a initSentenciador con la excepcion capturada. El flujo de la
-  // UI la invoca dentro de openChangesModal sin await (la promesa se ata con
-  // .catch y cae al toast "no disponible"), asi que si algo lanza dentro la
-  // promesa el contenedor se queda vacio sin que nada lo diga. Llamandola aqui y
-  // atrapando el error sale a la superficie.
+  // Apertura por el puente DOM espejo:open-changes (24.14-06 Task 2: ya no hay
+  // global de init en window). El receptor inicializa fire-and-forget con
+  // .catch -> toast "no disponible", asi que se espera un instante a que la
+  // matriz pinte antes de leer el contenedor; si el bundle de cambios no
+  // escuchara el evento, el contenedor quedaria vacio y lo veriamos aqui.
   const probeInit = await page.evaluate(async (pid) => {
     try {
-      await (window as unknown as { initSentenciador: (p: number, r: string) => Promise<void> }).initSentenciador(pid, 'owner');
+      document.dispatchEvent(new CustomEvent('espejo:open-changes', { detail: { projectId: pid, role: 'owner' } }));
+      await new Promise((r) => setTimeout(r, 1500));
       const c = document.querySelector('#changes-modal #changes-container') as HTMLElement | null;
       return { ok: true, longitudHtml: c?.innerHTML.length ?? -1, inicio: (c?.innerHTML ?? '(sin contenedor)').slice(0, 200) };
     } catch (e) {
@@ -82,14 +83,11 @@ test('sentenciador: el owner ve la matriz de decision con filtros, acciones masi
   ).toBeVisible();
 
   // Y el panel tiene que haberse inicializado de verdad, no quedarse en el "Error:
-  // Panel de Cambios no disponible" que pinta openChangesModal si el modulo no
-  // publico initSentenciador en window. No hay atributo inline detras de esto (se
-  // llama como window.initSentenciador desde app.js), asi que el test de handlers
-  // inline no lo cubre: se comprueba aqui.
-  expect(
-    await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).initSentenciador),
-    'sentenciador.js deberia publicar initSentenciador en window',
-  ).toBe('function');
+  // Panel de Cambios no disponible" de respaldo del receptor si el bundle de
+  // cambios no escucha espejo:open-changes. El probe de arriba ya despacho el
+  // evento de puente: el puerto pintado y la ausencia del toast lo prueban.
+  expect(probeInit.ok, 'el puente espejo:open-changes deberia inicializar el panel').toBe(true);
+  expect(probeInit.longitudHtml, 'el contenedor deberia quedar pintado tras el evento').toBeGreaterThan(0);
   await expect(page.locator('.toast:has-text("no disponible")')).toHaveCount(0);
 
   // Diagnostico: el mismo endpoint que pide la app, desde la pagina. La UI no puede

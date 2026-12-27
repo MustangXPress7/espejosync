@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -16,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"espejosync/internal/db"
 	"espejosync/internal/sync"
@@ -219,6 +219,37 @@ func TestSyncPushReviewDecidePullHTTP(t *testing.T) {
 	h.ServeHTTP(rec, fileReq)
 	if rec.Code != http.StatusOK || rec.Body.String() != "hola" {
 		t.Fatalf("file download failed: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+// 24.7-08: la fila virtual transfer_ownership (ChangeID: -1) no es un cambio
+// real de pending_changes. Un POST a /api/sync/decide con change_id=-1 y
+// decision=reject nunca debe devolver 404 ("change not found"); debe devolver
+// un error honesto en español (400 o 403).
+func TestDecideTransferOwnershipRejectVirtualRow(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	owner, _ := d.CreateUser("owner", "pass", "admin", 0)
+	projDir := filepath.Join(t.TempDir(), "proj")
+	os.MkdirAll(projDir, 0o755)
+	project, _ := d.CreateProject("test", "", projDir, owner.ID)
+
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+
+	body, _ := json.Marshal(map[string]interface{}{
+		"project_id": project.ID,
+		"change_id":  int64(-1),
+		"decision":   "reject",
+	})
+	req := reqWithUser("POST", "/api/sync/decide", string(body), owner.ID, "application/json")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for reject on virtual transfer_ownership row, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "No se puede rechazar esta acción") {
+		t.Fatalf("expected honest Spanish message, got: %s", rec.Body.String())
 	}
 }
 
@@ -538,7 +569,7 @@ func TestReviewApplyRevertApproveCycle(t *testing.T) {
 	snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", "1")
 
 	// Apply via the review path.
-	if err := d.SetPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "1")), time.Now().Add(24*time.Hour)); err != nil {
+	if err := d.MarkPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "1"))); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.applyChange(projDir, &db.PendingChange{Action: "upload", UserID: collabID, TargetPath: "nuevo.txt"}, snapshotDir, projectID, ownerID); err != nil {
@@ -592,7 +623,7 @@ func TestRejectRestoresSnapshot(t *testing.T) {
 	os.MkdirAll(userPendingDir, 0o755)
 	os.WriteFile(filepath.Join(userPendingDir, "doc.txt"), []byte("nuevo"), 0o644)
 	snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", "3")
-	d.SetPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3")), time.Now().Add(time.Hour))
+	d.MarkPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3")))
 	change, _ := d.GetPendingChange(changeID)
 	change.SnapshotPath = filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3"))
 	if err := h.applyChange(projDir, change, snapshotDir, projectID, ownerID); err != nil {
@@ -1107,6 +1138,110 @@ func TestProjectFileForcesReviewAndBackup(t *testing.T) {
 	restoredContent, _ := os.ReadFile(filepath.Join(projDir, "doc.txt"))
 	if string(restoredContent) != "owner local changes" {
 		t.Fatalf("restored content mismatch: %q", string(restoredContent))
+	}
+}
+
+// abortWriter fails writes once `remaining` bytes have been delivered,
+// simulating an early client disconnect mid-stream. It is wrapped around an
+// httptest.ResponseRecorder so handleFile's countingResponseWriter can be
+// observed under a partial write.
+type abortWriter struct {
+	http.ResponseWriter
+	remaining int
+}
+
+func (w *abortWriter) Write(p []byte) (int, error) {
+	if w.remaining <= 0 {
+		return 0, errors.New("client aborted")
+	}
+	n := len(p)
+	if n > w.remaining {
+		n = w.remaining
+		w.remaining = 0
+	} else {
+		w.remaining -= n
+	}
+	written, err := w.ResponseWriter.Write(p[:n])
+	if w.remaining == 0 {
+		return written, errors.New("client aborted")
+	}
+	return written, err
+}
+
+// TestHandleFileReportsActualBytesWritten covers WR-01: handleFile must report
+// the bytes actually streamed after http.ServeContent completes, not the
+// pre-declared file size. A full download reports info.Size().
+func TestHandleFileReportsActualBytesWritten(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	owner, _ := d.CreateUser("owner", "pass", "admin", 0)
+	collab, _ := d.CreateUser("collab", "pass", "user", 0)
+	projDir := filepath.Join(t.TempDir(), "proj")
+	os.MkdirAll(projDir, 0o755)
+	content := []byte("this is a test file for download byte counting")
+	os.WriteFile(filepath.Join(projDir, "download.txt"), content, 0o644)
+	project, _ := d.CreateProject("test", "", projDir, owner.ID)
+	d.AddProjectMember(project.ID, collab.ID, "/", "rw")
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+
+	var reported TransferState
+	testHookReportTransferDetailed = func(st TransferState) { reported = st }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	fileReq := reqWithUser("GET", "/api/sync/file?project_id="+strconv.FormatInt(project.ID, 10)+"&path=download.txt", "", collab.ID, "")
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, fileReq)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("file download failed: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec.Body.String() != string(content) {
+		t.Fatalf("downloaded content mismatch: %q", rec.Body.String())
+	}
+	if reported.Phase != "upload" || reported.Direction != "upload" {
+		t.Fatalf("expected upload phase/direction (serving node's side), got %+v", reported)
+	}
+	if reported.Bytes != int64(len(content)) {
+		t.Fatalf("expected reported bytes %d (full file), got %d", len(content), reported.Bytes)
+	}
+	if reported.Total != int64(len(content)) {
+		t.Fatalf("expected total %d, got %d", len(content), reported.Total)
+	}
+}
+
+// TestHandleFileReportsBytesOnEarlyAbort covers WR-01's abort case: when the
+// client disconnects mid-download, handleFile must report only the bytes
+// actually written before the abort, not info.Size().
+func TestHandleFileReportsBytesOnEarlyAbort(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	owner, _ := d.CreateUser("owner", "pass", "admin", 0)
+	collab, _ := d.CreateUser("collab", "pass", "user", 0)
+	projDir := filepath.Join(t.TempDir(), "proj")
+	os.MkdirAll(projDir, 0o755)
+	content := bytes.Repeat([]byte("x"), 1000)
+	os.WriteFile(filepath.Join(projDir, "download.txt"), content, 0o644)
+	project, _ := d.CreateProject("test", "", projDir, owner.ID)
+	d.AddProjectMember(project.ID, collab.ID, "/", "rw")
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+
+	var reported TransferState
+	testHookReportTransferDetailed = func(st TransferState) { reported = st }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	// Allow only 100 bytes to reach the wire before forcing a disconnect.
+	rec := httptest.NewRecorder()
+	aw := &abortWriter{ResponseWriter: rec, remaining: 100}
+	fileReq := reqWithUser("GET", "/api/sync/file?project_id="+strconv.FormatInt(project.ID, 10)+"&path=download.txt", "", collab.ID, "")
+	h.ServeHTTP(aw, fileReq)
+
+	if reported.Bytes != 100 {
+		t.Fatalf("expected reported bytes 100 (aborted early), got %d", reported.Bytes)
+	}
+	if reported.Total != int64(len(content)) {
+		t.Fatalf("expected total %d even on abort, got %d", len(content), reported.Total)
+	}
+	if rec.Body.Len() != 100 {
+		t.Fatalf("expected 100 bytes actually written to recorder, got %d", rec.Body.Len())
 	}
 }
 

@@ -1,6 +1,6 @@
-﻿{
+{
   "name": "espejosync",
-  "version": "0.1.0",
+  "version": "0.2.6",
   "description": "Plataforma de colaboraciÃ³n para equipos audiovisuales",
   "private": true,
   "scripts": {
@@ -18,7 +18,7 @@
   "type": "module",
   "dependencies": {
     "@noble/ed25519": "^3.2.0",
-    "@noble/hashes": "^2.4.0"
+    "@noble/hashes": "^2.4.0",
+    "qrcode": "^1.5.4"
   }
 }
-

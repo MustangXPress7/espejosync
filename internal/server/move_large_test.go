@@ -223,20 +223,31 @@ func TestLargeMoveChunked(t *testing.T) {
 		t.Fatalf("large move went through the multipart push (%d call(s)), the very path whose 512 MB ceiling rejects real 35 GB renames", push)
 	}
 
-	// Bytes staged at .pending/<collab>/<new path>.
-	staged := filepath.Join(o.projDir, ".pending", strconv.FormatInt(o.collabID, 10), "renamed.mp4")
+	// Bytes staged under keyed staging (24.3-05), not .pending/<user>/<path>.
+	changes, err := o.database.GetPendingChanges(o.project.ID)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
+	}
+	stagedKey := ""
+	for _, change := range changes {
+		if change.TargetPath == "renamed.mp4" {
+			stagedKey = change.StagedKey
+			break
+		}
+	}
+	if stagedKey == "" {
+		t.Fatal("pending change has no staged_key")
+	}
+	staged, err := stagedFile(o.project.ID, o.projDir, o.handler.StorageRoot, o.handler.TempDir, o.collabID, "renamed.mp4", stagedKey)
+	if err != nil {
+		t.Fatalf("staged key lookup failed: %v", err)
+	}
 	got, err := os.ReadFile(staged)
 	if err != nil {
 		t.Fatalf("staged file missing: %v", err)
 	}
 	if !bytes.Equal(got, content) {
 		t.Fatalf("staged content mismatch (%d bytes vs %d)", len(got), len(content))
-	}
-
-	// The pending change is a move carrying the old path as its source.
-	changes, err := o.database.GetPendingChanges(o.project.ID)
-	if err != nil || len(changes) != 1 {
-		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
 	}
 	if changes[0].Action != "move" {
 		t.Fatalf("pending action = %q, want move", changes[0].Action)
@@ -351,19 +362,31 @@ func TestLargeMoveResume(t *testing.T) {
 		t.Fatalf("remaining bytes never transferred: chunk requests at offsets %v", offsets)
 	}
 
-	// The assembled blob must be byte-perfect before it is staged.
-	staged := filepath.Join(o.projDir, ".pending", strconv.FormatInt(o.collabID, 10), "renamed.mp4")
+	// The assembled blob must be byte-perfect before it is staged under keyed staging.
+	changes, err := o.database.GetPendingChanges(o.project.ID)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
+	}
+	stagedKey := ""
+	for _, change := range changes {
+		if change.TargetPath == "renamed.mp4" {
+			stagedKey = change.StagedKey
+			break
+		}
+	}
+	if stagedKey == "" {
+		t.Fatal("pending change has no staged_key")
+	}
+	staged, err := stagedFile(o.project.ID, o.projDir, o.handler.StorageRoot, o.handler.TempDir, o.collabID, "renamed.mp4", stagedKey)
+	if err != nil {
+		t.Fatalf("staged key lookup failed: %v", err)
+	}
 	got, err := os.ReadFile(staged)
 	if err != nil {
 		t.Fatalf("staged file missing: %v", err)
 	}
 	if !bytes.Equal(got, content) {
 		t.Fatalf("staged content mismatch after resume (%d bytes vs %d)", len(got), len(content))
-	}
-
-	changes, err := o.database.GetPendingChanges(o.project.ID)
-	if err != nil || len(changes) != 1 {
-		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
 	}
 	if changes[0].Action != "move" || changes[0].SourcePath != "oldname.mp4" {
 		t.Fatalf("pending change is not the move: %+v", changes[0])
@@ -413,13 +436,30 @@ func TestLargeMoveChunkedViaBridge(t *testing.T) {
 	if init == 0 || complete == 0 || push != 0 {
 		t.Fatalf("bridge move must use chunks only: init=%d complete=%d push=%d", init, complete, push)
 	}
-	staged := filepath.Join(o.projDir, ".pending", strconv.FormatInt(o.collabID, 10), "renamed.mp4")
+	// Staged under keyed staging (24.3-05), resolved via staged_key.
+	changes, err := o.database.GetPendingChanges(o.project.ID)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
+	}
+	stagedKey := ""
+	for _, change := range changes {
+		if change.TargetPath == "renamed.mp4" {
+			stagedKey = change.StagedKey
+			break
+		}
+	}
+	if stagedKey == "" {
+		t.Fatal("pending change has no staged_key")
+	}
+	staged, err := stagedFile(o.project.ID, o.projDir, o.handler.StorageRoot, o.handler.TempDir, o.collabID, "renamed.mp4", stagedKey)
+	if err != nil {
+		t.Fatalf("staged key lookup failed: %v", err)
+	}
 	got, err := os.ReadFile(staged)
 	if err != nil || !bytes.Equal(got, content) {
 		t.Fatalf("staged bridge move missing or wrong: %v (%d bytes)", err, len(got))
 	}
-	changes, _ := o.database.GetPendingChanges(o.project.ID)
-	if len(changes) != 1 || changes[0].Action != "move" || changes[0].SourcePath != "oldname.mp4" {
+	if changes[0].Action != "move" || changes[0].SourcePath != "oldname.mp4" {
 		t.Fatalf("expected one move change with source oldname.mp4, got %+v", changes)
 	}
 }
@@ -633,5 +673,3 @@ func TestAutoSyncDownloadSpecialChars(t *testing.T) {
 
 	t.Logf("SUCCESS: auto-sync download with special chars '%s' works", specialName)
 }
-
-

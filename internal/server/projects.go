@@ -75,7 +75,18 @@ func (h *ProjectsHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	projects, err := h.Database.ListProjects(userID)
+	// 24.15-08 (G-24.15-3d rerun test 3, S2): the server_admin operator
+	// sees every hosted project so the custodian transfer panel seeds
+	// (and polls) hosted ids; any other caller keeps the owner/member
+	// filter untouched. Same gateMW, same bare []db.Project response,
+	// no new endpoint (INV-18, T-24.15-15).
+	var projects []db.Project
+	var err error
+	if h.Database.IsServerAdmin(userID) {
+		projects, err = h.Database.ListAllProjects()
+	} else {
+		projects, err = h.Database.ListProjects(userID)
+	}
 	if err != nil {
 		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
 		return
@@ -162,6 +173,12 @@ func (h *ProjectsHandler) handleCreate(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(project)
 }
 
+// computeManifestFn is the single seam for the project-tree hash pass. Tests
+// swap it to simulate a slow or failing scan; production always calls the real
+// ComputeManifestCached. handleCreate is deliberately left byte-identical: it
+// keeps calling scanProjectTree, which fails soft (D-24.9-26/27).
+var computeManifestFn = sync.ComputeManifestCached
+
 // scanProjectTree walks the project tree once and records its hashes in the
 // manifest cache, using the same hashing function a later delta would compute
 // so the stored hashes are byte-identical. A pre-existing cache entry is
@@ -178,7 +195,7 @@ func scanProjectTree(database *db.Database, projectID int64, projectDir string) 
 		baseStr = ""
 	}
 	baseline, _ := sync.LoadManifest(baseStr)
-	manifest, err := sync.ComputeManifestCached(projectDir, baseline)
+	manifest, err := computeManifestFn(projectDir, baseline)
 	if err != nil {
 		return err
 	}
@@ -242,10 +259,19 @@ func (h *ProjectsHandler) handleDeleteHostedCopy(w http.ResponseWriter, r *http.
 	if ident, ierr := NewIdentityHandler(h.Database).GetOrCreateIdentity(); ierr == nil && ident != nil {
 		ownerDID = ident.UserID
 	}
+	// SC3: the hub command carries the project's stable global identity so
+	// the custodian purges exactly the remote row that gid names, never a
+	// same-int homonym. Empty only when this node cannot resolve it
+	// (pre-gid projects), in which case the hub keeps the legacy path.
+	globalProjectID := ""
+	if gid, gerr := h.Database.GlobalIDForProject(projectID); gerr == nil {
+		globalProjectID = strings.TrimSpace(gid)
+	}
 	payload, jerr := json.Marshal(map[string]interface{}{
-		"project_id": projectID,
-		"owner_id":   userID,
-		"owner_did":  ownerDID,
+		"project_id":        projectID,
+		"owner_id":          userID,
+		"owner_did":         ownerDID,
+		"global_project_id": globalProjectID,
 	})
 	if jerr != nil {
 		http.Error(w, `{"error":"failed to build command"}`, http.StatusInternalServerError)
@@ -316,12 +342,74 @@ func (h *ProjectMembersHandler) handleList(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Hosted/remote memberships live in remote_project_members (written by
+	// the custodian grant flow and materialized from member_added notices),
+	// not in project_members — projecting only local rows made a joined
+	// collaborator invisible in the owner's list. Merge approved remote
+	// rows as synthesized entries (Remote=true, UserID=0).
+	members = appendRemoteMembersForDisplay(h.Database, members, projectID, userID)
+
 	if members == nil {
 		members = []db.ProjectMember{}
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(members)
+}
+
+// appendRemoteMembersForDisplay merges approved remote_project_members into
+// the local member list as synthesized rows (UserID=0, Remote=true, DID set).
+// Rows already represented by a local member (same contact) are skipped, and
+// the owner's own remote row is skipped: the projects UNION in
+// GetProjectMembers already synthesizes the owner.
+func appendRemoteMembersForDisplay(d *db.Database, members []db.ProjectMember, projectID, viewerID int64) []db.ProjectMember {
+	if d == nil {
+		return members
+	}
+	remote, err := d.GetRemoteProjectMembers(projectID)
+	if err != nil || len(remote) == 0 {
+		return members
+	}
+	localUserIDs := make(map[int64]bool, len(members))
+	for _, m := range members {
+		if m.UserID > 0 {
+			localUserIDs[m.UserID] = true
+		}
+	}
+	for _, rm := range remote {
+		if rm.Status != "approved" {
+			continue
+		}
+		role := strings.TrimSpace(rm.Role)
+		if strings.EqualFold(role, "owner") {
+			continue
+		}
+		displayName := ""
+		if contact, cerr := d.GetContactByDID(viewerID, rm.DID); cerr == nil && contact != nil {
+			if contact.RemoteUserID > 0 && localUserIDs[contact.RemoteUserID] {
+				continue // already shown as a local member row
+			}
+			displayName = strings.TrimSpace(contact.DisplayName)
+		}
+		if displayName == "" {
+			displayName = rm.DID
+		}
+		access := "rw"
+		if strings.EqualFold(role, "ro") {
+			access = "ro"
+		}
+		members = append(members, db.ProjectMember{
+			ProjectID:   projectID,
+			UserID:      0,
+			Username:    rm.DID,
+			DisplayName: displayName,
+			FolderPath:  "/",
+			Access:      access,
+			Remote:      true,
+			DID:         rm.DID,
+		})
+	}
+	return members
 }
 
 func (h *ProjectMembersHandler) handleAdd(w http.ResponseWriter, r *http.Request) {
@@ -354,6 +442,12 @@ func (h *ProjectMembersHandler) handleAdd(w http.ResponseWriter, r *http.Request
 		// direct-add may carry joiner_did for DID-first contact correlation
 		// but must never be treated as the degraded card-invite shape.
 		CardInvite bool `json:"card_invite"`
+		// 24.6 membership resolution (additive on this existing endpoint):
+		// `action:"resolve_membership"` with did + change_id + include/exclude.
+		Action   string `json:"action"`
+		DID      string `json:"did"`
+		ChangeID int64  `json:"change_id"`
+		Decision string `json:"decision"`
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -363,6 +457,17 @@ func (h *ProjectMembersHandler) handleAdd(w http.ResponseWriter, r *http.Request
 
 	if !h.Database.IsProjectOwner(req.ProjectID, userID) {
 		http.Error(w, `{"error":"only the owner can add members"}`, http.StatusForbidden)
+		return
+	}
+
+	// 24.6-02 (D-24.6-04/09/10/11): resolve a parked change whose real author
+	// has no `approved` membership. Connection, membership and change are three
+	// separate decisions; this only touches membership + change state, never
+	// the contact row. Authority-gated (owner check above); no new route, no
+	// new change state, no `approved` change; `include` leaves `parked`;
+	// `exclude` rejects canonically with a logged reason. No cascade.
+	if strings.TrimSpace(req.Action) == "resolve_membership" {
+		h.handleResolveMembership(w, userID, req.ProjectID, req.DID, req.ChangeID, req.Decision)
 		return
 	}
 
@@ -559,9 +664,15 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	// The verified custodian URL comes from the same remote_projects row that
 	// mintInviteForProject reads for the Tailcat identity and exact port: one
 	// verified triple, no parallel credential decision and no fifth mint.
+	localCertFP := ""
+	if h.Network != nil && h.Network.tlsCertPath != "" {
+		if fp, fpErr := caThumbprint(h.Network.tlsCertPath); fpErr == nil {
+			localCertFP = fp
+		}
+	}
 	token, _, _, _, _, mintErr := mintInviteForProject(
 		h.Database, h.JoinSecret, identity, serverURL, project.Name, projectID,
-		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort)
+		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort, localCertFP)
 	if mintErr != nil {
 		http.Error(w, `{"error":"`+mintErr.Error()+`"}`, http.StatusBadRequest)
 		return
@@ -620,12 +731,63 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	// single parking queue over the existing authenticated sync hop (Basic
 	// Auth server-to-server; the browser keeps only the gate cookie). The
 	// manual link is kept solely as the explicit fallback when that hop fails.
+	// Registrar al colaborador como miembro activo (approved) del proyecto
+	// SIEMPRE, independientemente de si el custodio está disponible o no.
+	// El propietario ha decidido invitarlo; no hace falta que el colaborador
+	// acepte la invitación para ser miembro. El propietario puede revocarlo
+	// después si se arrepiente.
+	if strings.TrimSpace(joinerDID) != "" && db.IsDIDShape(joinerDID) {
+		if err := h.Database.AddRemoteProjectMember(project.ID, nil, joinerDID, "collaborator", "approved"); err != nil {
+			slog.Warn("projects/members: failed to add remote project member as approved", "project_id", project.ID, "did", joinerDID, "error", err)
+		}
+	}
+
 	if parkCardInviteInCustodian(h, project, joinerDID, token, folderPath, access, expiresAt,
 		shareData, peerIP, peerPort, peerServerURL, peerTailcatAddr, tcAddr, tcPort) {
 		slog.Info("projects/members: card invite parked in custodian", "project", project.Name, "recipient", joinerDID)
-		base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
-		base["delivered"] = true
 		base["parked"] = true
+		base["delivered"] = true
+		base["directDelivered"] = false
+		// Local-custodian (LAN direct) case: notify connected peer now.
+		if !h.projectHostedElsewhere(project.ID, serverURL) {
+			_, _, verifiedURL, _, credOK := custodianSyncCredentials(h.Database, peerServerURL, peerTailcatAddr, project.ID)
+			if !credOK || strings.TrimSpace(verifiedURL) == "" {
+				shareBody, signErr := signShareIncoming(h.Database, crypto.SignedPayload{
+					ToDID:         strings.TrimSpace(joinerDID),
+					Token:         token,
+					ServerURL:     serverURL,
+					FromServerURL: serverURL,
+					ProjectID:     project.ID,
+					ProjectName:   project.Name,
+					FolderPath:    folderPath,
+					Access:        access,
+					ExpiresAt:     expiresAt.Format(time.RFC3339),
+					TcAddr:        tcAddr,
+					TcPort:        tcPort,
+					FromName:      shareFromName(h.Database),
+				})
+				if signErr != nil {
+					slog.Warn("projects/members: could not sign direct share-incoming", "error", signErr)
+				} else {
+					targets := peerPostTargets(h.Port, peerIP, peerPort, peerServerURL, peerTailcatAddr, 0)
+					if resp, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err == nil && resp != nil {
+						_, _ = io.Copy(io.Discard, resp.Body)
+						resp.Body.Close()
+						base["message"] = fmt.Sprintf("Invitación enviada a %s", peerLabel)
+						base["directDelivered"] = true
+						base["token"] = token
+						base["server_url"] = serverURL
+						base["tc_addr"] = tcAddr
+						base["tc_port"] = tcPort
+						w.WriteHeader(http.StatusCreated)
+						json.NewEncoder(w).Encode(base)
+						return
+					}
+					slog.Warn("projects/members: parked locally but peer push failed; collaborator will see it on pull", "project_id", project.ID, "recipient", joinerDID)
+				}
+			}
+		}
+		base["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
 		base["token"] = token
 		base["server_url"] = serverURL
 		base["tc_addr"] = tcAddr
@@ -642,6 +804,7 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 	base["message"] = "No se pudo entregar la invitación al custodio; usa el enlace para invitar manualmente"
 	base["delivered"] = false
 	base["parked"] = false
+	base["directDelivered"] = false
 	base["token"] = token
 	base["server_url"] = serverURL
 	base["tc_addr"] = tcAddr
@@ -763,16 +926,65 @@ func parkCardInviteInCustodian(h *ProjectMembersHandler, project *db.Project, jo
 	}
 
 	targets := peerPostTargets(h.Port, peerIP, peerPort, peerServerURL, peerTailcatAddr, tcPort)
-	if len(targets) == 0 {
+
+	// The parked payload is identical for the local and remote hops; build it
+	// once. The token IS the grant: it is re-verified at redemption (INV-10).
+	payload, err := json.Marshal(map[string]interface{}{
+		"token":         token,
+		"from_did":      ownerDID,
+		"to_did":        joinerDID,
+		"project_id":    project.ID,
+		"project_name":  project.Name,
+		"folder_path":   folderPath,
+		"access":        access,
+		"server_url":    shareData["server_url"],
+		"custodian_url": claims.CustodianURL,
+		"expires_at":    expiresAt.Format(time.RFC3339),
+	})
+	if err != nil {
 		return false
 	}
+
 	// WR-09-01/02: identity first, never a URL reassembled from peer_ip and
 	// peer_port. The one resolver returns the validated URL next to the
 	// credential pair, so the target and the secret cannot drift apart.
-	username, password, verifiedURL, viaTailcat, ok := custodianSyncCredentials(h.Database, peerServerURL, peerTailcatAddr, project.ID)
+	//
+	// peerServerURL/peerTailcatAddr name the CONTACT's own address, not
+	// necessarily the project's custodian. When the project is hosted on a
+	// distinct custodian, resolve credentials against that custodian
+	// (claims.CustodianURL / hosting remote_project row), not the invited
+	// contact. When no stored owner-to-custodian sync credential matches, a
+	// NON-hosted project means the custodian IS this node (PRODUCT:
+	// authority==custodio by default; INV-09/10): park directly in our own
+	// single queue instead of degrading to a manual token link. A hosted
+	// project still requires the verified remote_projects sync row and
+	// otherwise keeps the honest manual-link fallback. No new credential.
+	hostedElsewhere := h.projectHostedElsewhere(project.ID, claims.ServerURL)
+	credServerURL, credTailcatAddr := peerServerURL, peerTailcatAddr
+	if hostedElsewhere {
+		credServerURL = strings.TrimSuffix(strings.TrimSpace(claims.CustodianURL), "/")
+		credTailcatAddr = ""
+	}
+	username, password, verifiedURL, viaTailcat, ok := custodianSyncCredentials(h.Database, credServerURL, credTailcatAddr, project.ID)
 	if !ok || strings.TrimSpace(verifiedURL) == "" {
+		// U3 guard: a project hosted on a DISTINCT custodian must not be
+		// parked here when its verified sync row is missing — that created
+		// a spurious local project_invite/solicitud. A NON-hosted project
+		// has THIS node as its custodian (PRODUCT: authority==custodio by
+		// default, INV-09/10), so park the authority-signed token in our
+		// single queue instead of degrading to a manual link. Reuses
+		// parkInviteLocally: idempotent by token, no member row is
+		// manufactured (INV-01/05/10/12).
+		if !hostedElsewhere && parkInviteLocally(h.Database, project.ID, joinerDID, string(payload), expiresAt) {
+			slog.Info("projects/members: card invite parked in local custodian queue",
+				"project_id", project.ID, "recipient", joinerDID)
+			return true
+		}
 		slog.Warn("projects/members: no stored custodian sync credentials",
-			"server_url", peerServerURL, "tailcat", peerTailcatAddr, "project_id", project.ID)
+			"server_url", credServerURL, "tailcat", credTailcatAddr, "project_id", project.ID, "hosted_elsewhere", hostedElsewhere)
+		return false
+	}
+	if len(targets) == 0 {
 		return false
 	}
 	// Only the URL validated against remote_projects may receive Basic Auth
@@ -790,21 +1002,6 @@ func parkCardInviteInCustodian(h *ProjectMembersHandler, project *db.Project, jo
 				break
 			}
 		}
-	}
-	payload, err := json.Marshal(map[string]interface{}{
-		"token":         token,
-		"from_did":      ownerDID,
-		"to_did":        joinerDID,
-		"project_id":    project.ID,
-		"project_name":  project.Name,
-		"folder_path":   folderPath,
-		"access":        access,
-		"server_url":    shareData["server_url"],
-		"custodian_url": claims.CustodianURL,
-		"expires_at":    expiresAt.Format(time.RFC3339),
-	})
-	if err != nil {
-		return false
 	}
 	// Legacy top-level keys are kept for older peers that still inspect the
 	// envelope; the authoritative values ride inside payload for the queue.
@@ -828,6 +1025,49 @@ func parkCardInviteInCustodian(h *ProjectMembersHandler, project *db.Project, jo
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
+	return true
+}
+
+// projectHostedElsewhere reports whether the project lives on a DISTINCT
+// custodian (a live remote_projects hosting row that does not point back at
+// this node), reusing the single resolution mintInviteForProject uses. When
+// false, this node is its own custodian and can park locally (INV-01/02/10).
+func (h *ProjectMembersHandler) projectHostedElsewhere(projectID int64, ownURL string) bool {
+	hosted, _, _, _, _ := hostedInviteCustodian(h.Database, projectID, ownURL)
+	return hosted
+}
+
+// parkInviteLocally enqueues a kind=project_invite row in THIS node's single
+// parking queue, mirroring handlePushToServer's project_invite branch. Used
+// when the custodian IS this node (non-hosted project): no self syncAuth hop,
+// no new credential, no parallel queue (INV-05/06/10). Admission stays
+// fail-closed at redemption — the parked token is re-verified then; we never
+// manufacture a member row. Idempotent like handlePushToServer (UAT-01).
+func parkInviteLocally(database *db.Database, projectID int64, memberDID, payload string, expiresAt time.Time) bool {
+	if database == nil {
+		return false
+	}
+	memberDID = strings.TrimSpace(memberDID)
+	if memberDID == "" {
+		return false
+	}
+	if existingID, found := existingParkedInvite(database, projectID, memberDID); found {
+		slog.Info("inbox: duplicate project_invite ignored", "id", existingID, "project_id", projectID)
+		return true
+	}
+	expires := expiresAt.Format(time.RFC3339)
+	id, err := database.EnqueueInboxReceived(projectID, memberDID, "project_invite", payload, expires)
+	if err != nil {
+		slog.Warn("projects/members: local parking enqueue failed", "project_id", projectID, "error", err)
+		return false
+	}
+	if _, uerr := database.Exec(
+		`UPDATE parking SET recipient = ?, dest_did = ? WHERE id = ? AND source = 'pending_inbox' AND kind = 'project_invite'`,
+		memberDID, memberDID, id); uerr != nil {
+		slog.Warn("projects/members: local parking recipient update failed", "project_id", projectID, "error", uerr)
+		return false
+	}
+	slog.Info("projects/members: card invite parked in custodian", "project_id", projectID, "recipient", memberDID, "local", true)
 	return true
 }
 
@@ -908,9 +1148,15 @@ func (h *ProjectMembersHandler) refuseDegradedCardInvite(w http.ResponseWriter, 
 	// Degraded shape: no peer address was supplied, so the shared mint
 	// resolves the custodio from the already-registered hosted project. A
 	// hosted project without a custodian Tailcat identity fails closed here.
+	localCertFP := ""
+	if h.Network != nil && h.Network.tlsCertPath != "" {
+		if fp, fpErr := caThumbprint(h.Network.tlsCertPath); fpErr == nil {
+			localCertFP = fp
+		}
+	}
 	token, _, _, _, _, mintErr := mintInviteForProject(
 		h.Database, h.JoinSecret, identity, serverURL, project.Name, projectID,
-		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort)
+		folderPath, access, joinerDID, expiresAt, tcAddr, tcPort, localCertFP)
 	if mintErr != nil {
 		http.Error(w, `{"error":"`+mintErr.Error()+`"}`, http.StatusBadRequest)
 		return
@@ -957,6 +1203,151 @@ func (h *ProjectMembersHandler) refuseDegradedCardInvite(w http.ResponseWriter, 
 	})
 }
 
+// handleResolveMembership resolves a pending membership detected in read
+// time (24.6). `include` grants `approved` membership (change stays parked for
+// normal review); `exclude` denies membership and canonically rejects this
+// change with a logged reason. It never touches contacts, never approves a
+// change, never cascades, never writes `approved` as a change state.
+func (h *ProjectMembersHandler) handleResolveMembership(w http.ResponseWriter, userID, projectID int64, didRaw string, changeID int64, decision string) {
+	if projectID <= 0 || changeID <= 0 {
+		http.Error(w, `{"error":"project_id y change_id son obligatorios"}`, http.StatusBadRequest)
+		return
+	}
+	did := normalizeInviteDID(strings.TrimSpace(didRaw))
+	if !db.IsDIDShape(did) {
+		http.Error(w, `{"error":"did inválido"}`, http.StatusBadRequest)
+		return
+	}
+	if decision != "include" && decision != "exclude" {
+		http.Error(w, `{"error":"decision debe ser include o exclude"}`, http.StatusBadRequest)
+		return
+	}
+
+	change, err := h.Database.GetPendingChange(changeID)
+	if err != nil || change == nil {
+		http.Error(w, `{"error":"change not found"}`, http.StatusNotFound)
+		return
+	}
+	if change.ProjectID != projectID {
+		http.Error(w, `{"error":"change not found"}`, http.StatusNotFound)
+		return
+	}
+
+	m, merr := h.Database.GetRemoteProjectMember(projectID, did)
+	memberExists := merr == nil && m != nil
+	memberWriteDID := did
+	if memberExists {
+		memberWriteDID = m.DID
+	}
+
+	if decision == "include" {
+		if err := h.Database.AddRemoteProjectMember(projectID, nil, did, "collaborator", "approved"); err != nil {
+			http.Error(w, `{"error":"no se pudo otorgar membresía"}`, http.StatusInternalServerError)
+			return
+		}
+		if err := addProjectMemberIfAbsent(h.Database, projectID, change.UserID, "/", "rw"); err != nil {
+			slog.Warn("projects/members: failed to grant local member on include", "project_id", projectID, "change_id", changeID, "error", err)
+		}
+		_ = h.Database.LogActivity(userID, "membership_included", change.TargetPath, "Miembro incluido en el proyecto; el cambio sigue pendiente de decisión")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"status": "approved", "change_status": "parked"})
+		return
+	}
+
+	// exclude
+	if memberExists && m.Status != "approved" {
+		if err := h.Database.UpdateRemoteProjectMemberStatus(projectID, memberWriteDID, "revoked"); err != nil {
+			slog.Warn("projects/members: failed to revoke pending member", "project_id", projectID, "error", err)
+		}
+	}
+	if err := h.Database.WithTx(func(tx *sql.Tx) error {
+		if err := h.Database.RejectPendingChange(changeID, userID, "", tx); err != nil {
+			return err
+		}
+		return h.Database.LogActivity(change.UserID, "membership_excluded", change.TargetPath, "Miembro no incluido en el proyecto; cambio rechazado por la autoridad", tx)
+	}); err != nil {
+		http.Error(w, `{"error":"no se pudo rechazar el cambio"}`, http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"status": "revoked", "change_status": "rejected"})
+}
+
+// enqueueRevokeMemberOrder parks the owner's revoke decision as one more
+// hub command in the parking queue (qt5 Task 3a, delete_hosted_copy
+// precedent): the custodian's inbox deliverer executes drainRevokeMember,
+// which marks (gid, member_did) revoked or persists a revoked tombstone.
+// Best-effort like the member_revoked notice: the owner-side revoke has
+// already landed, so an enqueue failure is logged, never fatal here.
+func enqueueRevokeMemberOrder(database *db.Database, projectID int64, memberDID string) {
+	if database == nil || projectID <= 0 || strings.TrimSpace(memberDID) == "" {
+		return
+	}
+	ownerDID := ""
+	if ident, ierr := NewIdentityHandler(database).GetOrCreateIdentity(); ierr == nil && ident != nil {
+		ownerDID = ident.UserID
+	}
+	payload, jerr := json.Marshal(map[string]interface{}{
+		"global_project_id": globalProjectIDFor(database, projectID),
+		"project_id":        projectID,
+		"member_did":        normalizeInviteDID(strings.TrimSpace(memberDID)),
+		"owner_did":         ownerDID,
+	})
+	if jerr != nil {
+		slog.Warn("projects/members: failed to build revoke_member order", "project_id", projectID, "error", jerr)
+		return
+	}
+	if _, err := database.EnqueueChange(projectID, ownerDID, "hub", "owner", "revoke_member", string(payload), database.ParkingExpiry().Format(time.RFC3339)); err != nil {
+		slog.Warn("projects/members: failed to enqueue revoke_member order", "project_id", projectID, "error", err)
+	}
+}
+
+// handleRemoveRemoteMember revokes a remote-synthesized member by DID.
+// Only the project owner may do it. The membership row is marked revoked
+// (kept, so identity-based gates refuse later pushes and a fresh join can
+// re-approve), a linked local membership is removed when the contact maps
+// to one, and a member_revoked notice is parked for the subject.
+func (h *ProjectMembersHandler) handleRemoveRemoteMember(w http.ResponseWriter, r *http.Request, projectID, userID int64, didParam string) {
+	if !h.Database.IsProjectOwner(projectID, userID) {
+		http.Error(w, `{"error":"only the owner can remove other members"}`, http.StatusForbidden)
+		return
+	}
+	did := normalizeInviteDID(didParam)
+	if !db.IsDIDShape(did) {
+		http.Error(w, `{"error":"invalid did"}`, http.StatusBadRequest)
+		return
+	}
+	if existing, gerr := h.Database.GetRemoteProjectMember(projectID, did); gerr == nil && existing != nil && strings.EqualFold(strings.TrimSpace(existing.Role), "owner") {
+		http.Error(w, `{"error":"cannot remove the owner"}`, http.StatusForbidden)
+		return
+	}
+	matched, err := h.Database.RevokeRemoteProjectMember(projectID, did)
+	if err != nil {
+		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
+		return
+	}
+	if !matched {
+		http.Error(w, `{"error":"member not found"}`, http.StatusNotFound)
+		return
+	}
+	// Defensive: if the contact maps to a local user that also holds a
+	// local membership, revoke that too so no gate keeps accepting them.
+	if contact, cerr := h.Database.GetContactByDID(userID, did); cerr == nil && contact != nil && contact.RemoteUserID > 0 {
+		if rerr := h.Database.RemoveProjectMember(projectID, contact.RemoteUserID, &db.RevokeCleanupOptions{}); rerr != nil {
+			slog.Warn("projects/members: linked local membership revoke failed", "project_id", projectID, "error", rerr)
+		}
+	}
+	enqueueMemberRevoked(h.Database, projectID, did)
+	// qt5 Task 3a: additionally order the custodian (hub command) to fence
+	// this DID there. The custodian only executes the owner's already-taken
+	// decision; it never decides membership itself (INV-01/02).
+	enqueueRevokeMemberOrder(h.Database, projectID, did)
+	if project, perr := h.Database.GetProjectByID(projectID); perr == nil && project != nil {
+		_ = h.Database.LogActivity(userID, "member_revoked", project.Name, "Colaborador revocado por el propietario")
+	}
+	json.NewEncoder(w).Encode(map[string]string{"message": "member removed"})
+}
+
 func (h *ProjectMembersHandler) handleRemove(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserID(r)
 
@@ -964,6 +1355,18 @@ func (h *ProjectMembersHandler) handleRemove(w http.ResponseWriter, r *http.Requ
 	projectID, err := strconv.ParseInt(projectIDStr, 10, 64)
 	if err != nil {
 		http.Error(w, `{"error":"invalid project_id"}`, http.StatusBadRequest)
+		return
+	}
+
+	// Remote-synthesized members (hosted/direct collaborators materialized
+	// from member_added notices) have no local user_id: their identity here
+	// is the DID. The owner revokes them by DID: the remote membership row
+	// is marked revoked on THIS node (which gates this node's push/pull
+	// acceptance and hides the row from the member list), any linked local
+	// membership is removed, and a member_revoked notice is parked for the
+	// subject's pull. Owner-only, exactly like the numeric path below.
+	if didParam := strings.TrimSpace(r.URL.Query().Get("did")); didParam != "" {
+		h.handleRemoveRemoteMember(w, r, projectID, userID, didParam)
 		return
 	}
 
@@ -1321,9 +1724,15 @@ func (h *ProjectInviteHandler) handleCreate(w http.ResponseWriter, r *http.Reque
 	}
 	// The manual link is the fourth and last mint: same shared triple, same
 	// fail-closed rule as Conexiones and the two card entries.
+	localCertFP := ""
+	if h.Network != nil && h.Network.tlsCertPath != "" {
+		if fp, fpErr := caThumbprint(h.Network.tlsCertPath); fpErr == nil {
+			localCertFP = fp
+		}
+	}
 	signedToken, _, _, _, _, mintErr := mintInviteForProject(
 		h.Database, h.JoinSecret, identity, serverURL, project.Name, req.ProjectID,
-		req.FolderPath, req.Access, req.JoinerDID, expiresAt, tcAddr, tcPort)
+		req.FolderPath, req.Access, req.JoinerDID, expiresAt, tcAddr, tcPort, localCertFP)
 	if mintErr != nil {
 		http.Error(w, `{"error":"`+mintErr.Error()+`"}`, http.StatusBadRequest)
 		return
@@ -1454,13 +1863,77 @@ func (h *ProjectInviteHandler) handleDelete(w http.ResponseWriter, r *http.Reque
 func hostedSyncUserKey(projectID int64) string { return fmt.Sprintf("hosted_sync_user:%d", projectID) }
 func hostedSyncPassKey(projectID int64) string { return fmt.Sprintf("hosted_sync_pass:%d", projectID) }
 
-func ensureHostedSyncCredentials(d *db.Database, projectID int64) (string, string, error) {
-	user, _ := d.GetSetting(hostedSyncUserKey(projectID))
-	pass, _ := d.GetSetting(hostedSyncPassKey(projectID))
+// Global-keyed credential settings. Two owners whose local project id is 1
+// must not share one hosted_* pair on the same custodian (G-24.15-5A).
+func hostedSyncUserKeyGlobal(globalID string) string {
+	return "hosted_sync_user:" + strings.TrimSpace(globalID)
+}
+func hostedSyncPassKeyGlobal(globalID string) string {
+	return "hosted_sync_pass:" + strings.TrimSpace(globalID)
+}
+
+// getHostedSyncUserSetting reads the hosted user for a remote project by its
+// global identity first, falling back to the legacy local-id key so rows
+// created before v64 keep working.
+func getHostedSyncUserSetting(d *db.Database, rp *db.RemoteProject) (string, error) {
+	if rp != nil && strings.TrimSpace(rp.GlobalProjectID) != "" {
+		if v, err := d.GetSetting(hostedSyncUserKeyGlobal(rp.GlobalProjectID)); err == nil && strings.TrimSpace(v) != "" {
+			return v, nil
+		}
+	}
+	pid := int64(0)
+	if rp != nil {
+		pid = rp.ProjectID
+	}
+	return d.GetSetting(hostedSyncUserKey(pid))
+}
+
+func getHostedSyncPassSetting(d *db.Database, rp *db.RemoteProject) (string, error) {
+	if rp != nil && strings.TrimSpace(rp.GlobalProjectID) != "" {
+		if v, err := d.GetSetting(hostedSyncPassKeyGlobal(rp.GlobalProjectID)); err == nil && strings.TrimSpace(v) != "" {
+			return v, nil
+		}
+	}
+	pid := int64(0)
+	if rp != nil {
+		pid = rp.ProjectID
+	}
+	return d.GetSetting(hostedSyncPassKey(pid))
+}
+
+func ensureHostedSyncCredentials(d *db.Database, projectID int64, globalID ...string) (string, string, error) {
+	gid := ""
+	if len(globalID) > 0 {
+		gid = strings.TrimSpace(globalID[0])
+	}
+	userKey, passKey := hostedSyncUserKey(projectID), hostedSyncPassKey(projectID)
+	if gid != "" {
+		userKey, passKey = hostedSyncUserKeyGlobal(gid), hostedSyncPassKeyGlobal(gid)
+	}
+	user, _ := d.GetSetting(userKey)
+	pass, _ := d.GetSetting(passKey)
 	if user != "" && pass != "" {
 		return user, pass, nil
 	}
-	user = fmt.Sprintf("hosted_%d", projectID)
+	// Continuity: a pair minted under the legacy local key (host time before
+	// the identity travelled in tokens, or a v64 rekey that could not map)
+	// IS the project's pair — collaborators may already hold it. Reuse it
+	// and copy it under the global keys instead of minting a second pair
+	// that would orphan the first.
+	if gid != "" {
+		if legacyUser, _ := d.GetSetting(hostedSyncUserKey(projectID)); legacyUser != "" {
+			if legacyPass, _ := d.GetSetting(hostedSyncPassKey(projectID)); legacyPass != "" {
+				_ = d.SetSetting(userKey, legacyUser)
+				_ = d.SetSetting(passKey, legacyPass)
+				return legacyUser, legacyPass, nil
+			}
+		}
+	}
+	identityKey := fmt.Sprintf("%d", projectID)
+	if gid != "" {
+		identityKey = gid
+	}
+	user = "hosted_" + identityKey
 	buf := make([]byte, 24)
 	if _, err := rand.Read(buf); err != nil {
 		return "", "", err
@@ -1469,10 +1942,10 @@ func ensureHostedSyncCredentials(d *db.Database, projectID int64) (string, strin
 	if _, err := d.CreateUser(user, pass, "user", 0); err != nil {
 		return "", "", err
 	}
-	if err := d.SetSetting(hostedSyncUserKey(projectID), user); err != nil {
+	if err := d.SetSetting(userKey, user); err != nil {
 		return "", "", err
 	}
-	if err := d.SetSetting(hostedSyncPassKey(projectID), pass); err != nil {
+	if err := d.SetSetting(passKey, pass); err != nil {
 		return "", "", err
 	}
 	return user, pass, nil
@@ -1504,6 +1977,11 @@ func (h *ProjectJoinHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// LEGACY confined entry (C-03/D-24.3-05): ValidateJoinToken verifies the
+	// historical HMAC link ONLY to enter this local project. It never grants a
+	// new permission, never amplifies payload.Access, and is not used on any
+	// other consumer. Legacy HMAC links scheduled for removal after 2026-12-05
+	// (owner decision); no parallel delegation (INV-10/16).
 	payload, err := ValidateJoinToken(h.JoinSecret, token)
 	if err != nil {
 		http.Error(w, `{"error":"invalid or expired token: `+err.Error()+`"}`, http.StatusNotFound)
@@ -1610,6 +2088,11 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			ProjectName: "Contacto",
 		}
 	} else {
+		// LEGACY confined entry (C-03/D-24.3-05): ValidateJoinToken verifies
+		// the historical HMAC link ONLY to accept locally. Membership is
+		// granted exactly payload.FolderPath + payload.Access, never widened;
+		// legacy HMAC links scheduled for removal after 2026-12-05 (owner
+		// decision); no parallel delegation (INV-10/16).
 		payload, err = ValidateJoinToken(h.JoinSecret, req.Token)
 		if err != nil {
 			http.Error(w, `{"error":"invalid or expired token: `+err.Error()+`"}`, http.StatusNotFound)
@@ -1621,8 +2104,12 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	// the authority so collaborators that join later receive an account the
 	// custodio recognises instead of an owner-only one.
 	if !isContactRequest && strings.TrimSpace(req.HostedSyncUser) != "" && req.HostedSyncPass != "" {
-		_ = h.Database.SetSetting(hostedSyncUserKey(payload.ProjectID), req.HostedSyncUser)
-		_ = h.Database.SetSetting(hostedSyncPassKey(payload.ProjectID), req.HostedSyncPass)
+		userKey, passKey := hostedSyncUserKey(payload.ProjectID), hostedSyncPassKey(payload.ProjectID)
+		if payload.GlobalProjectID != "" {
+			userKey, passKey = hostedSyncUserKeyGlobal(payload.GlobalProjectID), hostedSyncPassKeyGlobal(payload.GlobalProjectID)
+		}
+		_ = h.Database.SetSetting(userKey, req.HostedSyncUser)
+		_ = h.Database.SetSetting(passKey, req.HostedSyncPass)
 	}
 
 	warnings := []string{}
@@ -1636,8 +2123,13 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	if !isContactRequest {
 		// If the project is hosted, hand out the custodio's credentials: the
 		// collaborator will authenticate against the custodio, not the owner.
-		hostedUser, _ := h.Database.GetSetting(hostedSyncUserKey(payload.ProjectID))
-		hostedPass, _ := h.Database.GetSetting(hostedSyncPassKey(payload.ProjectID))
+		// Read through the global-preferring helpers (the pair above was just
+		// stored global-keyed when the token carries the identity) — a
+		// local-key-only read here missed it and silently fell through to
+		// owner-local credentials the custodio does not recognise.
+		hostedIdentity := &db.RemoteProject{ProjectID: payload.ProjectID, GlobalProjectID: payload.GlobalProjectID}
+		hostedUser, _ := getHostedSyncUserSetting(h.Database, hostedIdentity)
+		hostedPass, _ := getHostedSyncPassSetting(h.Database, hostedIdentity)
 		if hostedUser != "" && hostedPass != "" {
 			uid, uerr := ensureLocalCredentialUser(h.Database, hostedUser, hostedPass)
 			if uerr != nil {
@@ -1650,6 +2142,104 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			if err != nil {
 				http.Error(w, `{"error":"failed to create/join member"}`, http.StatusInternalServerError)
 				return
+			}
+		}
+
+		// 24.6-01 token lifecycle: single-use, consumed at real membership
+		// materialization. Check BEFORE writing membership. Consumed +
+		// already-member retries are traced `rechazado_ya_usado`, not blocked;
+		// consumed + NOT member rejects honestly. Strict reuse rejection
+		// applies here (join/accept), not in `handlePush`. Additive sha256
+		// fingerprint; raw token never persisted or logged; passive validation
+		// never reaches this point. `MarkProjectInviteUsed` stays intact.
+		tokenConsume := !isContactRequest && payload.ProjectID > 0
+		consumerDID := normalizeInviteDID(req.JoinerDID)
+		if !db.IsDIDShape(consumerDID) {
+			consumerDID = normalizeInviteDID(creds.Username)
+			if !db.IsDIDShape(consumerDID) {
+				consumerDID = ""
+			}
+		}
+		// 24.7-03: el token de invitación está ligado al DID del destinatario
+		// (aud). El holder (joiner_did) debe coincidir con aud; si no, el
+		// canje falla antes de consumir el token o materializar la membresía.
+		// Los tokens sin holder identificado (joiner_did vacío) y los tokens
+		// legacy sin destinatario (aud vacío) no se ven afectados: la
+		// vinculación estricta se aplica solo cuando ambos se conocen.
+		if consumerDID != "" && strings.TrimSpace(payload.Audience) != "" &&
+			!strings.EqualFold(normalizeInviteDID(payload.Audience), consumerDID) {
+			http.Error(w, `{"error":"Invitación no válida para este destinatario"}`, http.StatusForbidden)
+			return
+		}
+
+		// 24.7-04 (D-24.7-04): si el holder del token no es un contacto
+		// verificado del propietario, se dispara un contact_request dirigido
+		// al propietario y el canje NO se completa hasta que el propietario
+		// apruebe (fail-closed: sin push/pull/member para ese usuario). El
+		// token no se consume, así el titular puede canjear de nuevo una vez
+		// el propietario apruebe el contacto.
+		if consumerDID != "" {
+			ownerID := int64(0)
+			if project, gErr := h.Database.GetProjectByID(payload.ProjectID); gErr == nil && project != nil {
+				ownerID = project.OwnerID
+			}
+			isVerifiedContact := false
+			if ownerID > 0 {
+				if contact, gErr2 := h.Database.GetContactByDID(ownerID, consumerDID); gErr2 == nil && contact != nil && contact.VerifiedAt != "" {
+					isVerifiedContact = true
+				}
+			}
+			isMember := false
+			if m, mErr := h.Database.GetRemoteProjectMember(payload.ProjectID, consumerDID); mErr == nil && m != nil && m.Status == "approved" {
+				isMember = true
+			}
+			if !isVerifiedContact && !isMember {
+				ownerDID := ""
+				if ident, identErr := NewIdentityHandler(h.Database).GetOrCreateIdentity(); identErr == nil && ident != nil {
+					ownerDID = ident.UserID
+				}
+				if ownerDID != "" {
+					expires := h.Database.ParkingExpiry().Format(time.RFC3339)
+					reqMap := map[string]interface{}{
+						"holder_did":   consumerDID,
+						"project_id":   payload.ProjectID,
+						"project_name": payload.ProjectName,
+						"from_name":    req.DisplayName,
+						"server_url":   req.ServerURL,
+						"tailcat_addr": req.TailcatAddr,
+						"expires_at":   expires,
+					}
+					if b, merr := json.Marshal(reqMap); merr == nil {
+						if _, qerr := h.Database.EnqueueInbox(0, ownerDID, "contact_request", string(b), expires); qerr != nil {
+							slog.Warn("join/accept: failed to park contact_request", "holder_did", consumerDID, "error", qerr)
+						} else {
+							slog.Info("join/accept: contact_request parked for owner",
+								"holder_did", consumerDID, "project_id", payload.ProjectID)
+						}
+					}
+				}
+				http.Error(w, `{"error":"El titular no es un contacto verificado del propietario; se ha enviado una solicitud de contacto al propietario. Espere su aprobación antes de unirse al proyecto."}`, http.StatusForbidden)
+				return
+			}
+		}
+
+		alreadyUsedBefore := false
+		alreadyMemberBefore := false
+		if tokenConsume && consumerDID != "" {
+			fp := inviteTokenFingerprint(req.Token)
+			alreadyUsedBefore, _ = h.Database.HasInviteTokenOutcome(fp, "consumido")
+			if m, merr := h.Database.GetRemoteProjectMember(payload.ProjectID, consumerDID); merr == nil && m != nil && m.Status == "approved" {
+				alreadyMemberBefore = true
+			}
+			if alreadyUsedBefore {
+				if terr := h.Database.TraceInviteTokenReuse(fp, payload.ProjectID, consumerDID); terr != nil {
+					slog.Warn("join/accept: reuse trace failed", "error", terr)
+				}
+				slog.Info("invite_token_reuse", "project_id", payload.ProjectID, "consumer_did", consumerDID, "outcome", "rechazado_ya_usado", "already_member", alreadyMemberBefore)
+				if !alreadyMemberBefore {
+					http.Error(w, `{"error":"Invitación ya usada; solicita una nueva"}`, http.StatusForbidden)
+					return
+				}
 			}
 		}
 
@@ -1666,6 +2256,11 @@ func (h *ProjectJoinAcceptHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		if err := h.Database.MarkProjectInviteUsed(req.Token, creds.UserID); err != nil {
 			slog.Warn("join/accept: failed to mark invite used", "error", err)
 			warnings = append(warnings, inviteWarning)
+		}
+		if tokenConsume && consumerDID != "" && !alreadyUsedBefore {
+			if inserted, _ := consumeInviteTokenByFingerprint(h.Database, req.Token, payload.ProjectID, consumerDID); inserted {
+				slog.Info("invite_token_consumed", "project_id", payload.ProjectID, "consumer_did", consumerDID, "outcome", "consumido")
+			}
 		}
 		// 23.19-10 (Task 5): a redeemed project_invite is fulfilled for its
 		// sender. Acknowledge the parked row on this node by its exact token;
@@ -1965,6 +2560,22 @@ func (h *ContactsHandler) handleList(w http.ResponseWriter, r *http.Request, use
 	if err != nil {
 		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
 		return
+	}
+
+	// A node is not its own contact: registering as a member of a remote
+	// project can materialise a nameless row carrying this node's own DID,
+	// which rendered as a phantom "Contacto sin nombre" card. The row stays
+	// stored (lookups by DID keep working); only the served list drops it.
+	if ownDID, derr := h.Database.GetSetting("identity_user_id"); derr == nil && strings.TrimSpace(ownDID) != "" {
+		own := normalizeInviteDID(ownDID)
+		filtered := contacts[:0]
+		for _, c := range contacts {
+			if strings.TrimSpace(c.DID) != "" && strings.EqualFold(normalizeInviteDID(c.DID), own) {
+				continue
+			}
+			filtered = append(filtered, c)
+		}
+		contacts = filtered
 	}
 
 	if contacts == nil {
@@ -2296,7 +2907,7 @@ func (h *ContactsHandler) deliverContactRequestAsync(userID int64, did, name, pe
 				slog.Info("contacts: retrying contact request delivery", "did", did, "attempt", attempt+1, "max", len(backoff)+1)
 				time.Sleep(backoff[attempt-1])
 			}
-			if deliverContactRequest(h.Database, h.Network, h.Port, ownDID, peerURL, peerTailcat, peerTcPort, token, expiresAt) {
+			if deliverContactRequest(h.Database, h.Network, h.Port, ownDID, did, peerURL, peerTailcat, peerTcPort, token, expiresAt) {
 				return
 			}
 		}
@@ -2340,7 +2951,7 @@ func deliverContactRequest(
 	database *db.Database,
 	network *NetworkHandler,
 	port int,
-	fromDID, peerURL, peerTailcat string,
+	fromDID, toDID, peerURL, peerTailcat string,
 	peerTcPort int,
 	token string, expiresAt time.Time,
 ) bool {
@@ -2369,23 +2980,27 @@ func deliverContactRequest(
 		}
 	}
 
-	shareData := map[string]interface{}{
-		"token":        token,
-		"server_url":   localServerURL,
-		"project_id":   int64(0),
-		"project_name": "Contacto",
-		"folder_path":  "/",
-		"access":       "rw",
-		"expires_at":   expiresAt.Format(time.RFC3339),
-		"tc_addr":      localTcAddr,
-		"tc_port":      localTcPort,
-		"from_name":    shareFromName(database),
-		// The requester's identity: without it the peer cannot create its own
-		// side of the contact without calling back, which is exactly what
-		// produced the empty "unsupported protocol scheme" hop.
-		"from_did": fromDID,
+	_ = fromDID
+	// share-incoming requires a canonical payload signed with this node's
+	// Ed25519 identity; to_did targets the peer, ts+nonce are fresh. The
+	// requester's own DID is bound by the signature, not a declared field.
+	shareBody, signErr := signShareIncoming(database, crypto.SignedPayload{
+		ToDID:       strings.TrimSpace(toDID),
+		Token:       token,
+		ServerURL:   localServerURL,
+		ProjectID:   int64(0),
+		ProjectName: "Contacto",
+		FolderPath:  "/",
+		Access:      "rw",
+		ExpiresAt:   expiresAt.Format(time.RFC3339),
+		TcAddr:      localTcAddr,
+		TcPort:      localTcPort,
+		FromName:    shareFromName(database),
+	})
+	if signErr != nil {
+		slog.Warn("deliverContactRequest: could not sign share-incoming", "error", signErr)
+		return false
 	}
-	shareBody, _ := json.Marshal(shareData)
 
 	// 23.10-02 T3: cuando la pata tailcat se necesita, se usa el puerto que el
 	// peer anuncio en el enlace de contacto (peerTcPort) en lugar de aproximar
@@ -2745,31 +3360,48 @@ func (h *ContactsHandler) handleContactRequestAnswer(w http.ResponseWriter, r *h
 		return
 	}
 	share, err := h.Database.GetIncomingShareByToken(token)
-	if err != nil || share == nil || share.Direction != db.ShareDirectionOut || !share.IsContactRequest() {
-		http.Error(w, `{"error":"solicitud no encontrada"}`, http.StatusNotFound)
-		return
-	}
-	if share.Status != "pending" {
-		http.Error(w, `{"error":"solicitud ya resuelta"}`, http.StatusConflict)
-		return
-	}
-	if share.ToDID != "" && share.ToDID != did {
-		http.Error(w, `{"error":"la solicitud no estaba dirigida a esa identidad"}`, http.StatusForbidden)
-		return
-	}
-	userID := share.LocalUserID
-	if userID <= 0 {
+	var userID int64
+	var isParking bool
+	if err == nil && share != nil && share.Direction == db.ShareDirectionOut && share.IsContactRequest() {
+		if share.Status != "pending" {
+			http.Error(w, `{"error":"solicitud ya resuelta"}`, http.StatusConflict)
+			return
+		}
+		if share.ToDID != "" && share.ToDID != did {
+			http.Error(w, `{"error":"la solicitud no estaba dirigida a esa identidad"}`, http.StatusForbidden)
+			return
+		}
+		userID = share.LocalUserID
+		if userID <= 0 {
+			userID = resolveLocalOperator(h.Database)
+		}
+	} else {
+		// Fallback: contact_request aparcado por canje de token (fila de
+		// parking, sin incoming_share). Localiza la fila por token, toma el
+		// holder DID como destinatario y al operador local como quien decide
+		// (24.7-04).
+		memberDID, perr := h.Database.GetParkingContactRequestByToken(token)
+		if perr != nil || memberDID == "" {
+			http.Error(w, `{"error":"solicitud no encontrada"}`, http.StatusNotFound)
+			return
+		}
+		did = memberDID
+		isParking = true
 		userID = resolveLocalOperator(h.Database)
 	}
 	if userID <= 0 {
 		http.Error(w, `{"error":"no hay usuario local para el contacto"}`, http.StatusInternalServerError)
 		return
 	}
+	_ = isParking
+	_ = err
 
 	if !req.Accepted {
-		if err := h.Database.UpdateIncomingShare(share.ID, "rejected", ""); err != nil {
-			http.Error(w, `{"error":"no se pudo registrar el rechazo"}`, http.StatusInternalServerError)
-			return
+		if share != nil {
+			if err := h.Database.UpdateIncomingShare(share.ID, "rejected", ""); err != nil {
+				http.Error(w, `{"error":"no se pudo registrar el rechazo"}`, http.StatusInternalServerError)
+				return
+			}
 		}
 		_ = h.Database.LogActivity(userID, "contact_request_rejected", did, "Solicitud de contacto rechazada")
 		// 23.19-10 (Task 5): a rejected request is also consumed by the sender.
@@ -2793,8 +3425,10 @@ func (h *ContactsHandler) handleContactRequestAnswer(w http.ResponseWriter, r *h
 	if err := h.Database.MarkContactVerified(userID, did); err != nil {
 		slog.Warn("contact answer: failed to mark contact verified", "did", did, "error", err)
 	}
-	if err := h.Database.UpdateIncomingShare(share.ID, "accepted", ""); err != nil {
-		slog.Warn("contact answer: failed to mark request accepted", "share_id", share.ID, "error", err)
+	if share != nil {
+		if err := h.Database.UpdateIncomingShare(share.ID, "accepted", ""); err != nil {
+			slog.Warn("contact answer: failed to mark request accepted", "share_id", share.ID, "error", err)
+		}
 	}
 	_ = h.Database.LogActivity(userID, "contact_request_accepted", did,
 		"Solicitud de contacto aceptada: "+firstNonEmpty(req.DisplayName, did))
@@ -2879,7 +3513,7 @@ func (h *ContactsHandler) handleDelete(w http.ResponseWriter, r *http.Request, u
 			}
 		}
 		if rp.ServerURL != "" {
-			_ = bestEffortNotifyOwnerRevoke(rp.ServerURL, rp.ProjectID)
+			_ = bestEffortNotifyOwnerRevoke(rp.ServerURL, rp)
 		}
 	}
 

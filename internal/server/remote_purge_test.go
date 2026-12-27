@@ -526,7 +526,7 @@ func TestPurgedProjectStopsBeingAutoSynced(t *testing.T) {
 				hasToken = true
 			}
 		}
-		if autoSyncEligible(&rp, hasToken) {
+		if autoSyncEligible(&rp, hasToken, false) {
 			t.Errorf("a purged project is still eligible for auto-sync: %+v", rp)
 		}
 	}

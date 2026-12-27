@@ -82,7 +82,7 @@ describe('B7 — gate de servidor por rol', () => {
             if (url === '/api/remote-projects') return jsonResponse([hostedRow]);
             if (url === '/api/db/integrity') return jsonResponse({ findings: [] });
             if (url === '/api/contacts/' || url === '/api/contacts') return jsonResponse([ownerContact]);
-            if (url === '/api/network?action=set_server_mode') return jsonResponse({ ok: true });
+            if (url === '/api/network/?action=set_server_mode') return jsonResponse({ ok: true });
             return jsonResponse({});
         });
         Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetchMock });
@@ -100,7 +100,13 @@ describe('B7 — gate de servidor por rol', () => {
     });
 
     it('sí lo revela en un nodo custodio real (setServerMode + act_16)', async () => {
-        await (window as any).setServerMode(true);
+        // 24.14-06 (etapa 1b): no window.setServerMode — flip via the real
+        // act_50 settings toggle (checkbox dispatches on change).
+        document.body.insertAdjacentHTML('beforeend', '<input type="checkbox" id="server-mode-toggle" data-action="act_50">');
+        const modeToggle = document.getElementById('server-mode-toggle') as HTMLInputElement;
+        modeToggle.checked = true;
+        modeToggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+        await flush();
         document.body.dataset.serverMode = 'on';
         clickRefresh();
         await flush();

@@ -21,6 +21,7 @@ merge. Un PR que solo añade no se acepta.
 - Eventos con audiencia y estado.
 - Papelera, backups y snapshots manuales (seguridad, no workflow).
 - Pathguard, rate-limit, cookies y aislamiento por proyecto.
+- El espejo de lectura que sirve el custodio en modo servidor: es el mismo custodio sirviendo el estado aprobado bajo un grant válido, no una réplica ni un custodio adicional (no cae bajo «múltiples custodios o réplicas»).
 - Binario único, SQLite puro Go y `//go:embed`.
 
 ## Se retira de la beta
@@ -31,11 +32,13 @@ merge. Un PR que solo añade no se acepta.
 | enlace LAN y dirección Tailcat separados en el modal de invitación | Dos caminos para lo mismo; el token firmado ya lleva la dirección del custodio y evita una credencial paralela | un solo enlace firmado |
 | Aprobación de contenido por admin del servidor | El servidor no decide contenido | Solo rechazo por capacidad o política |
 | `applied` temporal + auto-revert de review | Rompe "nada entra sin aprobación" | El cambio espera en parking |
+| Ruta `/api/sync/review`, `SetPendingChangeApplied` y `RevertExpiredLoop` (24.7-10) | Superficie duplicada con `decide`; el camino temporal de revisión se retiró | `/api/sync/decide` (approve/reject definitivo, sin ventana de auto-revert) |
 | Snapshots automáticos del review | Solo existen para el auto-revert | Backup interno, fuera del workflow |
 | Matriz del sentenciador | Es una UI para un modelo de permisos confuso | Capacidades calculadas por rol |
-| Force-push y lock como features | Son políticas del cambio | Estados y política del proyecto |
+| Force-push como feature | Política del cambio | Estados y política del proyecto |
+| Lock de archivo (reserva por colaborador) | — | Entra en Phase 24.20 como "estado de cambio reservado" dentro de la política del proyecto (no feature nueva de WebDAV) |
 | Cuotas, modos almacén/alojado/pasarela, solicitudes y lista negra | Es hosting completo, no beta | Post-beta |
-| Cloudflare quick/named, FRP, FRPS, UPnP y Pangolin | Demasiados caminos y poca validación | Tailcat primero; LAN como proveedor |
+| Cloudflare quick/named, FRP, FRPS, UPnP y Pangolin | Demasiados caminos y poca validación | Tailcat primero; LAN como proveedor. (Nota factual 24.18: remnants de c?digo/embeds FRPC/cloudflared/frps podados f?sicamente; clasificaci?n retirada intacta.) |
 | Plugins | Plataforma antes de producto | Post-beta |
 | Settings por feature | El menú refleja subsistemas | Tres superficies |
 | Alertas como sistema separado | Se contradice con toasts y actividad | Un bus de eventos |
@@ -43,6 +46,7 @@ merge. Un PR que solo añade no se acepta.
 | Solicitud de contacto sin cierre | Estados pendientes para siempre y tarjetas duplicadas | Solicitud por DID + respuesta del peer (INV-09) |
 | `pending_inbox`, `incoming_changes` y `bridge_queues` como colas separadas | Tres implementaciones de una idea | Una cola de parking |
 | Token de invitación de solo lectura (decisión B+C, 2026-12-02) | El invitado necesitaba una segunda invitación para enviar cambios | Un único token firmado: grant de lectura y escritura, siempre con aprobación de la autoridad |
+| `project_extension_rules` (tabla, endpoint `?view=rules`, UI de proyecto) | Reglas de extensión duplicaban superficie global; violaban aislamiento por proyecto (INV-16) | Reglas globales en `settings.extension_rules` (única superficie) |
 | Atajo `HasActiveRemoteProject` en `handlePull` | Una fila `remote_projects` es una ruta, no un grant | Verificación del token firmado por el middleware |
 | Feature flags de rollout | Duplican caminos | Se retiran al cerrar la migración |
 

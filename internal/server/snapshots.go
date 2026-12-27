@@ -130,7 +130,7 @@ func (s *Server) snapshotCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 // snapshotList returns metadata about existing snapshots.
-// GET /api/projects/snapshots?id=N
+// GET /api/projects/snapshots?project_id=N
 func (s *Server) snapshotList(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "GET" {
 		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)

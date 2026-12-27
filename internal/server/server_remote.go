@@ -28,19 +28,41 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 		http.Error(w, `{"error":"invalid id"}`, http.StatusBadRequest)
 		return
 	}
+	var body struct {
+		Note string `json:"note"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&body)
+	}
+	pushNote := strings.TrimSpace(body.Note)
 	rp, err := s.database.GetRemoteProjectByID(id)
 	if err != nil {
 		http.Error(w, `{"error":"remote project not found"}`, http.StatusNotFound)
 		return
 	}
-	defer ClearTransfer(int64(rp.ID))
+	defer clearTransferKeyed(int64(rp.ID), strconv.FormatInt(int64(rp.ID), 10))
 	// Transfer trace (R22-02): the start marker is written before the client
 	// runs, so a transfer that hangs or dies is distinguishable from one that
 	// never started. Attributed to the principal that triggered it.
 	userID := GetUserID(r)
 	s.database.LogActivity(userID, "sync_push_started", rp.ProjectName,
 		fmt.Sprintf("Envío de cambios iniciado (%s)", rp.ProjectName))
-	count, err := s.syncClient.PushChanges(rp)
+	// Compute real bytes to be pushed for detailed transfer reporting.
+	// This mirrors the delta PushChanges will compute internally so the
+	// report reflects actual bytes at the real wire boundary.
+	base, _ := sync.LoadManifest(rp.OutgoingManifest)
+	localManifest, lerr := sync.ComputeManifestCached(rp.LocalPath, base)
+	var pushBytes int64
+	if lerr == nil {
+		for _, op := range sync.ComputeDelta(localManifest, base) {
+			if op.Type == "upload" || op.Type == "move" {
+				if meta, ok := localManifest[op.Path]; ok {
+					pushBytes += meta.Size
+				}
+			}
+		}
+	}
+	count, err := s.syncClient.PushChangesWithNote(rp, pushNote)
 	transportUsed := "direct"
 	if err != nil {
 		// A cancellation the user triggered is not a transfer failure.
@@ -57,7 +79,7 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 				"rp_id", id, "error", err, "transport", transportUsed)
 		} else if !errors.Is(err, context.Canceled) && rp.TailcatAddr != "" && isDialFailure(err) {
 			slog.Info("remote-push: direct dial failed, retrying via Tailcat tunnel", "rp_id", id, "tailcat_addr", rp.TailcatAddr)
-			count, err = s.syncClient.PushChangesWithTunnel(rp)
+			count, err = s.syncClient.PushChangesWithTunnelWithNote(rp, pushNote)
 			transportUsed = "tailcat"
 			if err == nil {
 				slog.Info("remote-push: Tailcat fallback succeeded", "rp_id", id, "count", count)
@@ -147,6 +169,26 @@ func (s *Server) handleRemoteProjectPush(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	// 24.15-05 (G-24.15-3b): durable emitter-side success row. Reaching here
+	// means PushChanges (or the Tailcat fallback) succeeded — the queued-202
+	// owner-offline path returned above and must NOT log success: enqueued
+	// is not completed. Vocabulary the panel already recognizes as push
+	// success (phaseNames in transfer-panel.js).
+	s.database.LogActivity(userID, "sync_push_completed", rp.ProjectName,
+		fmt.Sprintf("Envío de cambios completado (%s)", rp.ProjectName))
+	// Report transfer at the real byte boundary after a successful push.
+	// Only real bytes are reported: pushBytes > 0 means actual bytes crossed
+	// the wire. real_ack=false because canonical apply happens on the owner
+	// side when the change is accepted (not at push time).
+	if err == nil && pushBytes > 0 {
+		instanceID, _ := s.database.GetOrCreateInstanceID()
+		ReportTransferDetailed(
+			int64(rp.ID), "push", transportUsed, pushBytes, pushBytes,
+			"remote_projects", "push", rp.ProjectName, "", "", rp.ServerURL,
+			strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
+			false, false, false,
+		)
+	}
 	msg := fmt.Sprintf("%d cambio(s) enviados para revisión (%s)", count, transportUsed)
 	if count == 0 {
 		msg = "No hay cambios locales que enviar — ya todo está sincronizado con el propietario"
@@ -181,12 +223,17 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 		slog.Info("remote-pull: forcing a full pull, ignoring cached manifest", "rp_id", id)
 		rp.LastManifest = ""
 	}
-	defer ClearTransfer(int64(rp.ID))
+	defer clearTransferKeyed(int64(rp.ID), strconv.FormatInt(int64(rp.ID), 10))
 	// Transfer trace (R22-02): start marker before the client runs, failed
 	// marker on the error return. Attributed to the triggering principal.
 	userID := GetUserID(r)
 	s.database.LogActivity(userID, "sync_pull_started", rp.ProjectName,
 		fmt.Sprintf("Descarga de cambios iniciada (%s)", rp.ProjectName))
+	// Snapshot the collaborator's previous record of the owner's tree before
+	// PullChanges overwrites OutgoingManifest with the post-pull local state.
+	// It is the baseline against which we measure what this pull actually
+	// delivered (upload/move bytes), mirroring sync.go handlePull.
+	prePullOutgoing := rp.OutgoingManifest
 	count, err := s.syncClient.PullChanges(rp, userID)
 	if err != nil {
 		// A cancellation the user triggered is not a transfer failure.
@@ -197,6 +244,33 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 		slog.Error("remote-pull failed", "rp_id", id, "error", err)
 		http.Error(w, `{"error":`+strconv.Quote(err.Error())+`}`, http.StatusBadGateway)
 		return
+	}
+	// Report transfer at the real byte boundary after a successful pull.
+	// Byte total derived from manifest file sizes for upload/move ops (real
+	// bytes served), not the op count. Only report when pullBytes > 0.
+	// real_ack=false: pull serves content; canonical apply happens client-side.
+	if err == nil && count > 0 {
+		var pullBytes int64
+		base, _ := sync.LoadManifest(prePullOutgoing)
+		localManifest, lerr := sync.ComputeManifestCached(rp.LocalPath, base)
+		if lerr == nil {
+			for _, op := range sync.ComputeDelta(localManifest, base) {
+				if op.Type == "upload" || op.Type == "move" {
+					if meta, ok := localManifest[op.Path]; ok {
+						pullBytes += meta.Size
+					}
+				}
+			}
+		}
+		if pullBytes > 0 {
+			instanceID, _ := s.database.GetOrCreateInstanceID()
+			ReportTransferDetailed(
+				int64(rp.ID), "pull", "http", pullBytes, pullBytes,
+				"remote_projects", "pull", rp.ProjectName, "", "", rp.ServerURL,
+				strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
+				false, false, false,
+			)
+		}
 	}
 	collabChanges := s.syncClient.lastCollaboratorChanges
 	// 23.19-fix (owner bug 3): a custodian with an EMPTY tree has nothing to
@@ -213,8 +287,8 @@ func (s *Server) handleRemoteProjectPull(w http.ResponseWriter, r *http.Request)
 		}
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"message":            message,
-		"count":              count,
+		"message":              message,
+		"count":                count,
 		"collaborator_changes": collabChanges,
 	})
 }
@@ -421,6 +495,70 @@ func (s *Server) handleRemoteProjectIncomingDecide(w http.ResponseWriter, r *htt
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"message": fmt.Sprintf("cambio %s (%s)", req.Decision, conflictResolution),
 		"count":   n,
+	})
+}
+
+// handleRemoteProjectIncomingDownload confirma que el archivo de un cambio
+// entrante está realmente disponible en el árbol local del proyecto y devuelve
+// { downloaded: true } como ack de descarga real (INV-12 / D-24.7-13). Fail
+// closed: cualquier problema de ruta o archivo ausente devuelve error, nunca un
+// falso positivo de descarga.
+func (s *Server) handleRemoteProjectIncomingDownload(w http.ResponseWriter, r *http.Request) {
+	if r.Method != "POST" {
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	var req struct {
+		ID        int64 `json:"id"`
+		ProjectID int64 `json:"project_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+		return
+	}
+
+	change, err := s.database.GetIncomingChange(req.ID)
+	if err != nil {
+		http.Error(w, `{"error":"incoming change not found"}`, http.StatusNotFound)
+		return
+	}
+	rp, err := s.database.GetRemoteProjectByID(change.RemoteProjectID)
+	if err != nil {
+		http.Error(w, `{"error":"remote project not found"}`, http.StatusNotFound)
+		return
+	}
+	if rp.LocalPath == "" {
+		http.Error(w, `{"error":"no local folder configured for this project"}`, http.StatusBadRequest)
+		return
+	}
+	// pathguard: fail-closed — el archivo resuelto debe quedar bajo LocalPath.
+	absTarget, _, err := ResolvePath(rp.LocalPath, change.Path)
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
+	if info, err := os.Stat(absTarget); err != nil {
+		if os.IsNotExist(err) {
+			http.Error(w, `{"error":"file not available in local tree"}`, http.StatusNotFound)
+			return
+		}
+		http.Error(w, `{"error":"storage error"}`, http.StatusInternalServerError)
+		return
+	} else {
+		// Real download ack: the file is confirmed available in the local tree.
+		// real_ack=true because canonical-tree confirmation just happened.
+		instanceID, _ := s.database.GetOrCreateInstanceID()
+		ReportTransferDetailed(
+			int64(rp.ID), "download", "http", info.Size(), info.Size(),
+			"remote_projects", "download", rp.ProjectName, "", "", rp.ServerURL,
+			strconv.FormatInt(int64(rp.ID), 10), "transfer", instanceID,
+			false, false, true,
+		)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"downloaded": true,
+		"message":    "Descarga confirmada",
 	})
 }
 
@@ -656,11 +794,49 @@ func (s *Server) handleRemoteProjectBackups(w http.ResponseWriter, r *http.Reque
 		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)
 		return
 	}
+	// SC3 (INV-07/08): a preserved rejected Copia persists as a
+	// decision='cancel' local_backups row. It travels in workspace_copies
+	// (the panel renders it with the resend action) and is EXCLUDED from
+	// backups here so the same Copia is never rendered twice.
+	safetyBackups := make([]db.LocalBackup, 0, len(backups))
+	workspaceCopies := make([]db.LocalBackup, 0)
+	for _, b := range backups {
+		if b.Decision == "cancel" {
+			workspaceCopies = append(workspaceCopies, b)
+		} else {
+			safetyBackups = append(safetyBackups, b)
+		}
+	}
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"project_id":   rp.ID,
-		"project_name": rp.ProjectName,
-		"backups":      backups,
+		"project_id":       rp.ID,
+		"project_name":     rp.ProjectName,
+		"backups":          safetyBackups,
+		"workspace_copies": workspaceCopies,
 	})
+}
+
+// resolveStoredBackupPath resolves a stored local_backups.BackupPath under
+// the project root. Normal producers store a relative path, but legacy
+// keep_both rows can hold an ABSOLUTE path (the producer TrimPrefix on a
+// backslash LocalPath failed on Windows, qt8). Absolute-under-root values
+// are relativized and still resolved through ResolvePath; relative values
+// keep the sc3 behaviour. Anything escaping the root (including Rel errors
+// on other volumes) fails closed before any copy, serve or remove.
+func resolveStoredBackupPath(projectDir, stored string) (string, error) {
+	clean := filepath.Clean(filepath.FromSlash(stored))
+	if filepath.IsAbs(clean) {
+		rel, err := filepath.Rel(projectDir, clean)
+		if err != nil {
+			return "", fmt.Errorf("stored backup path outside project root: %w", err)
+		}
+		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return "", fmt.Errorf("stored backup path escapes project root")
+		}
+		abs, _, err := ResolvePath(projectDir, filepath.ToSlash(rel))
+		return abs, err
+	}
+	abs, _, err := ResolvePath(projectDir, filepath.ToSlash(stored))
+	return abs, err
 }
 
 // handleRestoreBackup restores a backup file to the local project.
@@ -692,11 +868,23 @@ func (s *Server) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no local folder configured"}`, http.StatusBadRequest)
 		return
 	}
-	restorePath := filepath.Join(projectDir, filepath.FromSlash(backup.OriginalPath))
+	// SC3: pathguard fail-closed — both the stored backup path and the
+	// restore target must resolve under the project root before any byte
+	// is copied (a crafted OriginalPath/RestoreAs must not escape).
+	restoreRel := backup.OriginalPath
 	if req.RestoreAs != "" {
-		restorePath = filepath.Join(projectDir, filepath.FromSlash(req.RestoreAs))
+		restoreRel = req.RestoreAs
 	}
-	backupFilePath := filepath.Join(projectDir, filepath.FromSlash(backup.BackupPath))
+	restorePath, _, err := ResolvePath(projectDir, filepath.ToSlash(restoreRel))
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
+	backupFilePath, err := resolveStoredBackupPath(projectDir, backup.BackupPath)
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
 	if err := os.MkdirAll(filepath.Dir(restorePath), 0o755); err != nil {
 		http.Error(w, `{"error":"failed to create restore directory"}`, http.StatusInternalServerError)
 		return
@@ -743,7 +931,11 @@ func (s *Server) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no local folder configured"}`, http.StatusBadRequest)
 		return
 	}
-	backupPath := filepath.Join(projectDir, filepath.FromSlash(backup.BackupPath))
+	backupPath, err := resolveStoredBackupPath(projectDir, backup.BackupPath)
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, filepath.Base(backup.OriginalPath)))
 	http.ServeFile(w, r, backupPath)
 }
@@ -776,7 +968,11 @@ func (s *Server) handleDeleteBackup(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no local folder configured"}`, http.StatusBadRequest)
 		return
 	}
-	backupPath := filepath.Join(projectDir, filepath.FromSlash(backup.BackupPath))
+	backupPath, err := resolveStoredBackupPath(projectDir, backup.BackupPath)
+	if err != nil {
+		http.Error(w, `{"error":"invalid file path"}`, http.StatusBadRequest)
+		return
+	}
 	os.Remove(backupPath)
 	if err := s.database.DeleteLocalBackup(req.ID); err != nil {
 		http.Error(w, `{"error":"failed to delete backup record"}`, http.StatusInternalServerError)
@@ -808,9 +1004,19 @@ func ensureJoinMembership(s *Server, rp *db.RemoteProject, token string) {
 	if token == "" {
 		return
 	}
-	claims, err := ValidateJoinTokenByDID(token)
-	if err != nil || claims == nil || claims.ProjectID != rp.ProjectID {
+	// Single central grant validation (C-03/D-24.3-05): `iss`, `aud`, expiración
+	// y alcance. No basta con `ProjectID`/`Issuer`; `aud` debe ser este nodo
+	// (joiner) y el alcance debe ser este proyecto. Un token con `aud` ajeno no
+	// otorga nada (INV-16).
+	claims, err := ValidateJoinTokenGrant(token, proxyJoinerDID(s), rp.ProjectID)
+	if err != nil || claims == nil {
 		return
+	}
+	// Membership is keyed by project id (not the local remote-projects row
+	// id) so it matches the sync membership gate on `remote_project_members`.
+	memberProjectID := rp.ProjectID
+	if memberProjectID == 0 {
+		memberProjectID = claims.ProjectID
 	}
 	if ownerDID := strings.TrimSpace(claims.Issuer); ownerDID != "" {
 		var contactID *int64
@@ -818,12 +1024,12 @@ func ensureJoinMembership(s *Server, rp *db.RemoteProject, token string) {
 			id := contact.ID
 			contactID = &id
 		}
-		if err := s.database.AddRemoteProjectMember(int64(rp.ID), contactID, ownerDID, "owner", "approved"); err != nil {
+		if err := s.database.AddRemoteProjectMember(memberProjectID, contactID, ownerDID, "owner", "approved"); err != nil {
 			slog.Warn("remote-projects: failed to record owner membership", "rp_id", rp.ID, "error", err)
 		}
 	}
 	if joinerDID := proxyJoinerDID(s); joinerDID != "" {
-		if err := s.database.AddRemoteProjectMember(int64(rp.ID), nil, joinerDID, "collaborator", "approved"); err != nil {
+		if err := s.database.AddRemoteProjectMember(memberProjectID, nil, joinerDID, "collaborator", "approved"); err != nil {
 			slog.Warn("remote-projects: failed to record collaborator membership", "rp_id", rp.ID, "error", err)
 		}
 	}
@@ -885,6 +1091,28 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		type remoteProjectView struct {
 			db.RemoteProject
 			HasFiles bool `json:"has_files"`
+			// 24.15-06 (G-24.15-3c): additive boolean only — whether the
+			// custodian independently confirmed hosting for this project.
+			// True solely when both hosted credentials are persisted
+			// owner-side, which only the custodian's join/accept callback
+			// can write; the auto-created own-register tracking row can
+			// never produce it. The credential values never serialize.
+			HostedConfirmed bool `json:"hosted_confirmed"`
+			// 24.15-09 (G-24.15-4C sub-cause): additive boolean — whether
+			// this row is the owner's own-register tracking row. Backend
+			// computed because the JS discriminator (empty local_path)
+			// breaks on the same-node shape: handleAcceptShare writes the
+			// accept folder (this node's OWN workspace) into local_path
+			// (network_readiness.go UpdateRemoteProjectLocalPath), so the
+			// row carries a non-empty local_path yet is still the owner's
+			// tracking row. True when server_url is set, project is not
+			// revoked, and either local_path is empty OR it equals the
+			// local project's own storage_path (same node). A genuinely
+			// joined collaborator row (local_path = another node's
+			// workspace, never equal to the colliding local project's
+			// storage_path) stays false. hosted_confirmed remains the
+			// separate, stricter signal for the toggle.
+			OwnRegister bool `json:"own_register"`
 		}
 		views := make([]remoteProjectView, 0, len(projects))
 		for _, p := range projects {
@@ -899,7 +1127,18 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 			}
-			views = append(views, remoteProjectView{RemoteProject: p, HasFiles: hasFiles})
+			hostedUser, _ := getHostedSyncUserSetting(s.database, &p)
+			hostedPass, _ := getHostedSyncPassSetting(s.database, &p)
+			hostedConfirmed := hostedUser != "" && hostedPass != ""
+			ownRegister := false
+			if strings.TrimSpace(p.ServerURL) != "" && p.ProjectID != 0 && p.RevokedAt == nil {
+				if strings.TrimSpace(p.LocalPath) == "" {
+					ownRegister = true
+				} else if lp, err := s.database.GetProject(p.ProjectID); err == nil && lp != nil && lp.StoragePath != "" {
+					ownRegister = strings.EqualFold(filepath.Clean(p.LocalPath), filepath.Clean(lp.StoragePath))
+				}
+			}
+			views = append(views, remoteProjectView{RemoteProject: p, HasFiles: hasFiles, HostedConfirmed: hostedConfirmed, OwnRegister: ownRegister})
 		}
 		json.NewEncoder(w).Encode(views)
 	case "POST":
@@ -929,7 +1168,30 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		// tunnel). Retarget the existing row in place — one remote project per
 		// owner project, synced over whichever transport is current — instead
 		// of leaving a dead LAN-URL duplicate that can never reach the owner.
-		existing, findErr := s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName)
+		// Legacy tokens carry no signed identity: only pass the variadic
+		// when one is present, or the empty-supplied fence would miss the
+		// existing row and duplicate it under the new URL.
+		var existing *db.RemoteProject
+		var findErr error
+		tokenGID := globalIDFromShareToken(req.Token)
+		if tokenGID != "" {
+			existing, findErr = s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName, tokenGID)
+			if findErr != nil || existing == nil {
+				// Clean-state / legacy reconnect: the row was created before the
+				// signed global id was known, so it has an empty global_project_id
+				// and the GID-only lookup misses. Reuse that untagged row only when
+				// there is no row already bound to this GID (the GID lookup above
+				// already proved that) and the row itself carries no different GID.
+				// This preserves the GID fence: a row bound to another global project
+				// is never paired.
+				legacy, lerr := s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName)
+				if lerr == nil && legacy != nil && strings.TrimSpace(legacy.GlobalProjectID) == "" {
+					existing, findErr = legacy, nil
+				}
+			}
+		} else {
+			existing, findErr = s.database.FindRemoteProjectForReconnect(req.ProjectID, req.ProjectName)
+		}
 		var rp *db.RemoteProject
 		var err error
 		if findErr == nil && existing != nil {
@@ -970,17 +1232,27 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 		// Store the self-verifying grant only when its signed project matches
 		// the row being saved: ReadTokenAuth later scopes reads to the token's
 		// project, so a mismatched token must never be attached to this row.
+		// Single central grant validation (C-03/D-24.3-05): `iss`, `aud`,
+		// expiración y alcance, no sólo `ProjectID`. Un token con `aud` ajeno
+		// (dirigido a otro nodo) se rechaza; `aud` debe ser este joiner.
 		if tok := strings.TrimSpace(req.Token); tok != "" {
-			if claims, cerr := ValidateJoinTokenByDID(tok); cerr == nil && claims != nil && claims.ProjectID == req.ProjectID {
+			if claims, cerr := ValidateJoinTokenGrant(tok, proxyJoinerDID(s), req.ProjectID); cerr == nil && claims != nil {
 				if serr := s.database.SetRemoteProjectInviteToken(int64(rp.ID), tok); serr != nil {
 					slog.Warn("remote-projects: failed to store invite token", "error", serr)
+				}
+				// Bind the signed global project identity so future reconnects match
+				// by GID and the row is not left as an untagged legacy row.
+				if gid := globalIDFromShareToken(tok); gid != "" {
+					if gerr := s.database.SetRemoteProjectGlobalID(int64(rp.ID), gid); gerr != nil {
+						slog.Warn("remote-projects: failed to bind global project id", "error", gerr)
+					}
 				}
 				// 23.19-fix: the signed grant also fills the membership rows,
 				// so the owner contact lists this project and the collaborator
 				// is visible to the custodian's grant checks.
 				ensureJoinMembership(s, rp, tok)
 			} else {
-				slog.Warn("remote-projects: invite token rejected (bad signature or project mismatch)",
+				slog.Warn("remote-projects: invite token rejected (bad signature, audience or project mismatch)",
 					"project_id", req.ProjectID)
 			}
 		}
@@ -1047,7 +1319,7 @@ func (s *Server) handleRemoteProjects(w http.ResponseWriter, r *http.Request) {
 			writeJSONError(w, http.StatusInternalServerError, "no se pudo quitar el proyecto: "+err.Error())
 			return
 		}
-		ClearTransfer(id)
+		clearTransferKeyed(id, strconv.FormatInt(id, 10))
 		slog.Info("remote-purge: remote project removed",
 			"rp_id", id, "project", rp.ProjectName, "scope", scope,
 			"rows", purge.Rows.Total(), "workspace", purge.WorkspaceRemoved,
@@ -1167,18 +1439,41 @@ func (s *Server) handleRemoteProjectLocalChanges(w http.ResponseWriter, r *http.
 		return
 	}
 	ops := sync.ComputeDelta(localManifest, base)
+	// 24.19-08: evaluar restricciones de sincronización por colaborador cacheadas
+	// (recibidas del custodio en el pull) para avisar qué cambios están bloqueados.
+	var collabRules []db.CollaboratorRule
+	if raw, gerr := s.database.GetSetting(fmt.Sprintf("collaborator_restrictions:%d", id)); gerr == nil && strings.TrimSpace(raw) != "" {
+		_ = json.Unmarshal([]byte(raw), &collabRules)
+	}
 	changes := make([]map[string]interface{}, len(ops))
+	changedPaths := make([]string, 0, len(ops))
+	blockedCount := 0
 	for i, op := range ops {
-		changes[i] = map[string]interface{}{
-			"type":        op.Type,
-			"path":        op.Path,
-			"target_path": op.TargetPath,
-			"size":        op.Size,
+		blockedReason := collaboratorRuleViolation(collabRules, op, localManifest)
+		if blockedReason != "" {
+			blockedCount++
 		}
+		changes[i] = map[string]interface{}{
+			"type":           op.Type,
+			"path":           op.Path,
+			"target_path":    op.TargetPath,
+			"size":           op.Size,
+			"blocked":        blockedReason != "",
+			"blocked_reason": blockedReason,
+		}
+		changedPaths = append(changedPaths, op.Path)
+	}
+	// Best-effort local validation (INV-04): warn about media referenced by
+	// project files that is missing from the workspace. Never blocks the push.
+	missingMedia, _ := sync.CheckProjectMediaMissing(rp.LocalPath, changedPaths)
+	if missingMedia == nil {
+		missingMedia = []string{}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"changes": changes,
-		"count":   len(changes),
+		"changes":       changes,
+		"count":         len(changes),
+		"blocked_count": blockedCount,
+		"missing_media": missingMedia,
 	})
 }

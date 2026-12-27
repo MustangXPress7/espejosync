@@ -200,11 +200,13 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
 
     it('copyIdentityToken usa copyToClipboard y app.js no llama a la API del portapapeles', () => {
         const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
-        const start = app.indexOf('async function copyIdentityToken(');
-        expect(start, 'copyIdentityToken debe existir en app.js').toBeGreaterThan(-1);
-        const end = app.indexOf('function getCurrentUserDID', start);
+        // 24.14-06 (etapa 1b): copyIdentityToken moved to ui-misc-actions.js.
+        const misc = readFileSync(resolve(process.cwd(), 'web/static/features/ui/ui-misc-actions.js'), 'utf8');
+        const start = misc.indexOf('async function copyIdentityToken(');
+        expect(start, 'copyIdentityToken debe existir en ui-misc-actions.js').toBeGreaterThan(-1);
+        const end = misc.indexOf('function getCurrentUserDID', start);
         expect(end).toBeGreaterThan(start);
-        const block = app.slice(start, end);
+        const block = misc.slice(start, end);
         expect(block, 'copyIdentityToken debe pasar por copyToClipboard').toContain('copyToClipboard(');
         expect(block, 'copyIdentityToken no debe llamar a la API directa').not.toContain('navigator.clipboard');
         expect(app, 'un único copiador: sin writeText directo en app.js').not.toContain('navigator.clipboard.writeText');
@@ -227,18 +229,22 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
         expect(modal).toContain('id="invite-link-url"');
         expect(modal).not.toContain('invite-link-server');
         expect(modal).not.toContain('invite-link-tc');
-        expect(modal).toContain('data-action="act_99">Copiar enlace');
-        expect(modal).toContain('data-action="act_98">Cerrar');
+        expect(modal).toMatch(/data-action="act_99"[^>]*>Copiar enlace<\/button>/);
+        // D-25.6-17: close affordance is icon-only X with aria-label/title="Cerrar" (no visible text node).
+        expect(modal).toMatch(/data-action="act_98"[^>]*aria-label="Cerrar"/);
+        expect(modal).toMatch(/class="modal-close"[^>]*data-action="act_98"|data-action="act_98"[^>]*class="modal-close"/);
 
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+        // 24.10-05: renderInviteLinkModal lives in app-modals.js now
+        // (exported); app.js only keeps its delegating wrapper.
+        const app = readFileSync(resolve(process.cwd(), 'web/static/features/ui/app-modals.js'), 'utf8');
         const renderStart = app.indexOf('function renderInviteLinkModal(');
         expect(renderStart).toBeGreaterThan(-1);
-        const renderEnd = app.indexOf('async function inviteToProject(', renderStart);
+        const renderEnd = app.indexOf('export const RemotePurgeModal', renderStart);
         expect(renderEnd).toBeGreaterThan(renderStart);
         const render = app.slice(renderStart, renderEnd);
         expect(render).not.toContain('invite-link-server');
         expect(render).not.toContain('invite-link-tc');
-        expect(render).toContain('Tu contacto no está despierto, pero podrá acceder a tu proyecto cuando se despierte con este enlace.');
+        expect(render).toContain("t('share.invite_created_msg')");
         expect(render).toContain('custodian_url');
     });
 });

@@ -205,7 +205,8 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 	}
 
 	exclusions := &ExclusionsHandler{
-		Database: database,
+		Database:    database,
+		StorageRoot: config.Storage.RootPath,
 	}
 
 	trash := &TrashHandler{
@@ -230,6 +231,10 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 	// first transfer immediately instead of waiting for the auto-sync sweep
 	// (22.6-B1).
 	joinAccept.SyncClient = syncClient
+	// Wired after the client exists so a reconnecting owner can kick the
+	// pending server->owner forward drain immediately (no waiting for the
+	// periodic BridgeForwardLoop tick).
+	syncHandler.SyncClient = syncClient
 
 	discovery := NewDiscoveryManager(config.Server.Port)
 	// The sync client resolves the owner's fresh LAN address by DID after a
@@ -323,35 +328,28 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 
 	gate := NewGateHandler(database, secret, network, limiter, effectiveTLS)
 
+	// C-02/D-24.3-02: when no master password exists yet, surface a one-time
+	// setup token at startup for initial setup from a remote address. Printed
+	// once to stdout (not added to logs); stored in the settings KV. No new
+	// surface, no migration.
+	if _, err := database.GetMasterPassword(); err != nil {
+		if token, terr := gate.EnsureSetupToken(); terr == nil && token != "" {
+			fmt.Printf("EspejoSync: token de un solo uso para el alta inicial desde red: %s\n", token)
+		}
+	}
+
 	// Load persisted network mode from DB.
 	// LAN is the default (and the only "local" mode since Local was removed).
-	// If a previous install stored "internet", auto-restart the tunnel in the
-	// background (quick or named per the persisted kind); failures are only
-	// warned — the server still boots in LAN.
-	if savedMode, err := database.GetSetting("network_mode"); err == nil {
-		switch savedMode {
-		case "internet":
-			slog.Info("network: saved mode is internet, auto-restarting tunnel")
-			if err := network.AutoEnableInternet(); err != nil {
-				slog.Warn("network: auto-restart of tunnel failed; defaulting to LAN", "error", err)
-				network.EnableLANInternal()
-			}
-		default:
-			network.EnableLANInternal()
-		}
+	// Retired tunnel modes (internet/relay) are pruned: always boot in LAN.
+	if _, err := database.GetSetting("network_mode"); err == nil {
+		network.EnableLANInternal()
 	} else {
 		// No setting stored: default to LAN immediately.
 		network.EnableLANInternal()
 	}
 
-	// Resume an embedded frps relay persisted by a previous run without
-	// blocking boot: failures are only warned (mirror of AutoEnableInternet).
-	if err := network.AutoEnableRelay(); err != nil {
-		slog.Warn("network: relay auto-restart failed; start it manually from the Network page", "error", err)
-	}
-
-	// Tailcat auto-enable on boot: if tailcat_key exists and network_mode is
-	// not internet/cloudflare/FRP, start Tailcat as default fallback transport.
+	// Tailcat auto-enable on boot: if a tailcat_key exists, start Tailcat as
+	// the default fallback transport.
 	// This is independent of server_mode — any instance with a Tailcat key can
 	// serve as a tunnel fallback for collaborators when LAN is unavailable.
 	if err := network.autoEnableTailcatIfKeyExists(); err != nil {
@@ -434,6 +432,13 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 			// executes the hosted-copy cleanup in server_projects.go with
 			// pathguard; it is not a file push. No hub-side approval is emitted.
 			return drainHostedDelete(database, entry)
+
+		case "revoke_member":
+			// Owner-issued membership fence carried by the queue (qt5
+			// Task 3a). The hub executes drainRevokeMember: it marks
+			// (gid, member_did) revoked or persists a tombstone. It never
+			// decides content or membership itself (INV-01/02).
+			return drainRevokeMember(database, entry)
 
 		default:
 			// Other transition kinds (admin_cmd, force_sync) - treat as delivered
@@ -525,12 +530,11 @@ func (s *Server) Start() error {
 	// Start UDP discovery for LAN peer finding
 	go s.discovery.Start()
 
-	// Auto-revert scheduler for reviewed changes
-	go s.sync.RevertExpiredLoop()
-
 	// Trash sweep: an owner delete parks the collaborator's file for 7 days,
 	// then the bytes go away from both the database and the disk.
 	go TrashPurgeLoop(s.database)
+	// Content-store GC: borra blobs no referenciados (ref_count=0) sin bloquear.
+	go ContentStorePurgeLoop(s.database, filepath.Dir(s.config.Storage.RootPath))
 
 	// 22.6-B3: remote projects that a failed join left behind with no name and
 	// nothing to sync into are swept at startup and once a day. Rows that can
@@ -566,9 +570,6 @@ func (s *Server) Start() error {
 	handler := CORS(Logging(mux))
 
 	addr := fmt.Sprintf("%s:%d", s.config.Server.Host, s.config.Server.Port)
-
-	// Best-effort UPnP port mapping for App UI port
-	s.network.tryUPnP(s.network.port, "App UI")
 
 	if s.tlsEnabled {
 		certPath, keyPath := resolveTLSPaths(s.config)
@@ -649,7 +650,6 @@ func (s *Server) stop() error {
 	if s.network != nil {
 		s.network.Stop()
 		// Best-effort UPnP cleanup for App UI port
-		s.network.cleanupUPnP(s.network.port)
 		// Stop the embedded Tailcat tunnel before closing the database so no
 		// WireGuard/netstack goroutine outlives the server; nil-safe and called
 		// once via stopOnce, and tailcat.Stop returns early when not running (D-07).
@@ -994,6 +994,97 @@ func isOwnerOnline(database *db.Database, projectID int64) (bool, error) {
 	return online, nil
 }
 
+// isRemoteProjectOnline is the row-scoped presence form (SC3): it queries
+// last_seen_at by remote row id for the exact row drainToRecipient
+// resolved, so a same-int homonym's presence never stands in for it. The
+// int-keyed isOwnerOnline above is kept unchanged for its other callers.
+func isRemoteProjectOnline(database *db.Database, remoteProjectID int64) (bool, error) {
+	row := database.QueryRow(
+		`SELECT last_seen_at FROM remote_projects WHERE id = ? AND revoked_at IS NULL`,
+		remoteProjectID,
+	)
+	var lastSeen sql.NullTime
+	if err := row.Scan(&lastSeen); err != nil {
+		if err == sql.ErrNoRows {
+			slog.Debug("isRemoteProjectOnline", "remote_project_id", remoteProjectID, "online", false)
+			return false, nil
+		}
+		slog.Warn("isRemoteProjectOnline: scan failed", "remote_project_id", remoteProjectID, "error", err)
+		return false, err
+	}
+	if !lastSeen.Valid {
+		slog.Debug("isRemoteProjectOnline", "remote_project_id", remoteProjectID, "online", false)
+		return false, nil
+	}
+	online := time.Since(lastSeen.Time) <= 5*time.Minute
+	slog.Debug("isRemoteProjectOnline", "remote_project_id", remoteProjectID, "online", online)
+	return online, nil
+}
+
+// boundOwnerDIDForRemote returns the owner DID bound to one remote row:
+// the global-keyed binding when the row carries a gid (never an int
+// fallback, so a same-int homonym cannot corroborate), else the legacy
+// int-keyed binding.
+func boundOwnerDIDForRemote(database *db.Database, rp *db.RemoteProject) string {
+	if database == nil || rp == nil {
+		return ""
+	}
+	if gid := strings.TrimSpace(rp.GlobalProjectID); gid != "" {
+		if did, err := database.GetHostedProjectOwnerDIDGlobal(gid); err == nil {
+			return strings.TrimSpace(did)
+		}
+		return ""
+	}
+	did, err := database.GetHostedProjectOwnerDID(rp.ProjectID)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(did)
+}
+
+// resolveDrainRecipient picks the single remote row a change_delta may be
+// pushed to (SC3). With a gid it resolves by gid only, fenced by
+// rp.ProjectID == projectID. Without one, exactly one live candidate row
+// for the int keeps today's behaviour; with several candidates the DestDID
+// must corroborate exactly one row's bound owner DID. Zero or ambiguous
+// candidates return nil so the drain refuses instead of misrouting.
+func resolveDrainRecipient(database *db.Database, projectID int64, gid, destDID string) *db.RemoteProject {
+	if gid = strings.TrimSpace(gid); gid != "" {
+		rp, err := database.GetRemoteProjectByGlobalID(gid)
+		if err != nil || rp == nil || rp.RevokedAt != nil || rp.ProjectID != projectID {
+			return nil
+		}
+		return rp
+	}
+	all, err := database.ListRemoteProjects()
+	if err != nil {
+		return nil
+	}
+	var candidates []*db.RemoteProject
+	for i := range all {
+		if all[i].ProjectID == projectID && all[i].RevokedAt == nil {
+			candidates = append(candidates, &all[i])
+		}
+	}
+	if len(candidates) == 1 {
+		return candidates[0]
+	}
+	if len(candidates) == 0 || strings.TrimSpace(destDID) == "" {
+		return nil
+	}
+	var matched []*db.RemoteProject
+	for _, rp := range candidates {
+		ownerDID := boundOwnerDIDForRemote(database, rp)
+		if ownerDID != "" && strings.EqualFold(normalizeInviteDID(ownerDID), normalizeInviteDID(destDID)) {
+			matched = append(matched, rp)
+		}
+	}
+	if len(matched) != 1 {
+		return nil
+	}
+	return matched[0]
+}
+
 // drainToRecipient transports a change_delta to its recipient, addressed by
 // project_id + dest_did (D-01). It never decides on content, writes an approval
 // state or exposes an approval handler — the authority alone arbitrates
@@ -1008,10 +1099,11 @@ func isOwnerOnline(database *db.Database, projectID int64) (bool, error) {
 func drainToRecipient(database *db.Database, syncClient *SyncClient, entry db.InboxEntry) bool {
 	// Parse the payload with Changes field (plus ProjectID, MemberDID, FromName)
 	var payload struct {
-		ProjectID int64                    `json:"project_id"`
-		MemberDID string                   `json:"member_did"`
-		FromName  string                   `json:"from_name"`
-		Changes   []map[string]interface{} `json:"changes"`
+		ProjectID       int64                    `json:"project_id"`
+		GlobalProjectID string                   `json:"global_project_id"`
+		MemberDID       string                   `json:"member_did"`
+		FromName        string                   `json:"from_name"`
+		Changes         []map[string]interface{} `json:"changes"`
 	}
 	if err := json.Unmarshal([]byte(entry.Payload), &payload); err != nil {
 		slog.Warn("inbox worker: bad change_delta payload", "id", entry.ID, "error", err)
@@ -1040,21 +1132,25 @@ func drainToRecipient(database *db.Database, syncClient *SyncClient, entry db.In
 		return true
 	}
 
+	// SC3: resolve the recipient row by gid/DestDID before any push. An
+	// unresolved or ambiguous same-int routing refuses (false -> retry
+	// with the existing backoff) instead of pushing against an arbitrary
+	// same-int row.
+	rp := resolveDrainRecipient(database, projectID, payload.GlobalProjectID, destDID)
+	if rp == nil {
+		slog.Warn("inbox worker: ambiguous or unresolved change_delta recipient, refusing", "project_id", projectID, "dest_did", destDID, "global_project_id", strings.TrimSpace(payload.GlobalProjectID))
+		return false
+	}
+
 	// Presence is advisory: last_seen_at only moves on a successful exchange,
 	// so gating the retry on it would deadlock the queue until some other
 	// traffic refreshes it. Try the push; a real failure re-queues below.
-	online, err := isOwnerOnline(database, projectID)
+	// SC3: presence is read for the resolved row only.
+	online, err := isRemoteProjectOnline(database, int64(rp.ID))
 	if err != nil {
-		slog.Warn("inbox worker: isOwnerOnline failed", "project_id", projectID, "error", err)
+		slog.Warn("inbox worker: isRemoteProjectOnline failed", "project_id", projectID, "remote_project_id", rp.ID, "error", err)
 	} else if !online {
 		slog.Info("inbox worker: recipient marked offline, attempting push anyway", "project_id", projectID, "dest_did", destDID)
-	}
-
-	// Look up the remote project to get the bridge credentials
-	rp, err := database.GetRemoteProjectByProjectID(projectID)
-	if err != nil {
-		slog.Warn("inbox worker: remote project not found", "project_id", projectID, "error", err)
-		return false
 	}
 
 	// Re-compute the delta and push to the recipient using the existing
@@ -1087,18 +1183,12 @@ func applyServerModePreset(database *db.Database, bridge *BridgeHandler, network
 	if v, _ := database.GetSetting("server_mode"); v != "1" {
 		return false
 	}
-	slog.Info("server_mode: preset activo (bridge+relay+tailcat)")
+	slog.Info("server_mode: preset activo (bridge+tailcat)")
 	tlsOn := false
 	if tv, _ := database.GetSetting("tls_enabled"); tv == "1" {
 		tlsOn = true
 	}
 	hasReach := false
-	if tm, _ := database.GetSetting("network_mode"); tm == "internet" {
-		hasReach = true
-	}
-	if rv, _ := database.GetSetting("relay_enabled"); rv == "1" {
-		hasReach = true
-	}
 	if tk, _ := database.GetSetting("tailcat_key"); tk != "" {
 		hasReach = true
 	}
@@ -1127,9 +1217,14 @@ func applyServerModePreset(database *db.Database, bridge *BridgeHandler, network
 	return true
 }
 
-// resolveDataRoot resolves the data root path using the priority:
-// CLI flag → settings KV server_data_dir → folder beside exe → ./data fallback.
-func resolveDataRoot(cliFlag string, db *db.Database, exeDir string) (string, error) {
+// ResolveDataRoot resolves the data root path using the priority:
+// CLI flag → settings KV server_data_dir → platform default (packaged
+// installs only: .app bundle / AppImage, 24.16-01) → folder beside exe →
+// ./data fallback.
+// Exported (24.15-10, G-24.15-4B) so main()'s boot resolves through this single
+// tested path with exeDir derived from os.Executable() instead of hand-rolling
+// an invocation-dependent resolution.
+func ResolveDataRoot(cliFlag string, db *db.Database, exeDir string) (string, error) {
 	if cliFlag != "" {
 		return cliFlag, nil
 	}
@@ -1139,6 +1234,13 @@ func resolveDataRoot(cliFlag string, db *db.Database, exeDir string) (string, er
 		}
 	}
 	if exeDir != "" && exeDir != "." {
+		// Packaged installs (24.16-01, D-24.16-03) never keep data beside
+		// the executable: a .app bundle is signed and an AppImage mount is
+		// ephemeral. The platform default wins over exeDir here; on flat
+		// binaries PlatformDataRoot returns "" and beside-exe is unchanged.
+		if platformRoot := PlatformDataRoot(exeDir); platformRoot != "" {
+			return platformRoot, nil
+		}
 		return exeDir, nil
 	}
 	return "./data", nil

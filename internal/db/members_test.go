@@ -458,3 +458,79 @@ func TestGetProjectInvite_Scoped(t *testing.T) {
 		t.Error("foreign (project_id, invite_id) pair must return an error (no id probing)")
 	}
 }
+
+// TestCheckProjectAccess_SubtreeSemantics pins the member-grant contract the
+// HTTP handlers rely on: a grant on a folder covers its subtree (slash
+// boundary), "/" covers the whole tree, "" is a project-level check any
+// membership satisfies, and the most permissive matching row wins. The
+// 24.8-02 extraction refactor narrowed this to exact folder equality and
+// silently denied collaborators every file inside their section.
+func TestCheckProjectAccess_SubtreeSemantics(t *testing.T) {
+	d, err := New(filepath.Join(t.TempDir(), "check_access.db"))
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	defer d.Close()
+
+	owner, err := d.CreateUser("owner", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("CreateUser owner failed: %v", err)
+	}
+	proj, err := d.CreateProject("accessproj", "", "", owner.ID)
+	if err != nil {
+		t.Fatalf("CreateProject failed: %v", err)
+	}
+	sectioned, err := d.CreateUser("sectioned", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("CreateUser sectioned failed: %v", err)
+	}
+	rooted, err := d.CreateUser("rooted", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("CreateUser rooted failed: %v", err)
+	}
+	outsider, err := d.CreateUser("outsider", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("CreateUser outsider failed: %v", err)
+	}
+	for _, m := range []struct {
+		userID int64
+		folder string
+		access string
+	}{
+		{sectioned.ID, "/sectionA", "rw"},
+		{sectioned.ID, "/sectionB", "ro"},
+		{rooted.ID, "/", "ro"},
+		{rooted.ID, "/sectionB", "rw"},
+	} {
+		if err := d.AddProjectMember(proj.ID, m.userID, m.folder, m.access); err != nil {
+			t.Fatalf("AddProjectMember(%d, %q) failed: %v", m.userID, m.folder, err)
+		}
+	}
+
+	cases := []struct {
+		name     string
+		userID   int64
+		path     string
+		write    bool
+		want     bool
+	}{
+		{"owner always passes", owner.ID, "/anywhere/file.txt", true, true},
+		{"file inside granted section, read", sectioned.ID, "sectionA/auto_sync_file.txt", false, true},
+		{"file inside granted section, write via rw", sectioned.ID, "/sectionA/deep/clip.mp4", true, true},
+		{"ro section denies write", sectioned.ID, "/sectionB/clip.mp4", true, false},
+		{"ro section allows read", sectioned.ID, "/sectionB/clip.mp4", false, true},
+		{"prefix without slash boundary does not leak", sectioned.ID, "/sectionAB/file.txt", false, false},
+		{"other section denied", sectioned.ID, "/sectionC/file.txt", false, false},
+		{"root grant covers whole tree (read)", rooted.ID, "/sectionA/file.txt", false, true},
+		{"root grant covers whole tree (nested write needs rw row)", rooted.ID, "/sectionA/file.txt", true, false},
+		{"most permissive row wins for write", rooted.ID, "/sectionB/file.txt", true, true},
+		{"empty path is project-level: any membership reads", sectioned.ID, "", false, true},
+		{"empty path write still needs an rw row", outsider.ID, "", true, false},
+		{"non-member denied everywhere", outsider.ID, "/sectionA/file.txt", false, false},
+	}
+	for _, tc := range cases {
+		if got := d.CheckProjectAccess(tc.userID, proj.ID, tc.path, tc.write); got != tc.want {
+			t.Errorf("%s: CheckProjectAccess(user=%d, path=%q, write=%v) = %v, want %v", tc.name, tc.userID, tc.path, tc.write, got, tc.want)
+		}
+	}
+}

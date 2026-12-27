@@ -222,16 +222,18 @@ func TestPullHealsCachedManifestWithEmptyFolder(t *testing.T) {
 	// The repair belongs to the custodian's auto-sync loop; a direct manual
 	// PullChanges must keep its ETag contract untouched.
 	c.autoSyncOne(context.Background(), rpID)
-	rules, err := d.GetProjectExtensionRules(42)
+	// Las reglas de extensiÃ³n vienen ahora sÃ³lo de settings.global (no se
+	// espejan mÃ¡s en pull). Verificar que la clave global estÃ¡ presente.
+	raw, err := d.GetSetting(extensionRulesSettingKey)
 	if err != nil {
 		t.Fatal(err)
 	}
-	byExt := map[string]string{}
-	for _, rule := range rules {
-		byExt[rule.Ext] = rule.Rule
+	var globalRules map[string]string
+	if err := json.Unmarshal([]byte(raw), &globalRules); err != nil {
+		t.Fatal(err)
 	}
-	if byExt[".mp4"] != "persistent" || byExt[".prproj"] != db.ExtensionRuleInclude {
-		t.Fatalf("authority rules were not mirrored into the instance: %#v", byExt)
+	if globalRules[".mp4"] != "persistent" || globalRules[".prproj"] != db.ExtensionRuleInclude {
+		t.Fatalf("autoridad rules no configuradas en settings: %#v", globalRules)
 	}
 	got, err := os.ReadFile(filepath.Join(localDir, "clip.txt"))
 	if err != nil || !bytes.Equal(got, content) {
@@ -339,5 +341,213 @@ func TestRemoteProjectForceSyncOwnerOnlyRejected(t *testing.T) {
 	s.handleRemoteProjectForceSync(rec2, req2)
 	if rec2.Code != http.StatusNotFound {
 		t.Fatalf("force-sync no local project: status = %d, want 404 (body: %s)", rec2.Code, rec2.Body.String())
+	}
+}
+
+// TestRemoteProjectPullReportsRealBytesNotOpCount is the CR-01 regression: a
+// pull delivering upload ops of different sizes must report the sum of manifest
+// file sizes as bytes, not the op count. Only upload/move ops contribute.
+func TestRemoteProjectPullReportsRealBytesNotOpCount(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	if _, err := d.CreateUser("user", "pass", "user", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("server_mode", "1"); err != nil {
+		t.Fatal(err)
+	}
+
+	sizes := map[string]int64{"alpha.bin": 100, "beta.bin": 200, "gamma.bin": 300}
+	manifest := sync.Manifest{}
+	var ops []sync.Op
+	contents := map[string][]byte{}
+	for path, size := range sizes {
+		sum := sha256.Sum256(bytes.Repeat([]byte("A"), int(size)))
+		manifest[path] = sync.FileMeta{Hash: hex.EncodeToString(sum[:]), Size: size}
+		ops = append(ops, sync.Op{Type: "upload", Path: path, Size: size})
+		contents[path] = bytes.Repeat([]byte("A"), int(size))
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/sync/pull", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"manifest": manifest.Marshal(),
+			"ops":      ops,
+		})
+	})
+	mux.HandleFunc("/api/sync/file", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(contents[r.URL.Query().Get("path")])
+	})
+	owner := httptest.NewServer(mux)
+	t.Cleanup(owner.Close)
+
+	localDir := t.TempDir()
+	rpID := addRemoteProjectRow(t, d, owner.URL, 42, localDir)
+	// Empty outgoing manifest: nothing synced yet, so every delivered file is a
+	// new upload op and counts toward the pulled byte total.
+	if err := d.SetRemoteProjectOutgoingManifest(rpID, "{}"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{database: d, syncClient: &SyncClient{Database: d}}
+
+	var captured TransferState
+	testHookReportTransferDetailed = func(st TransferState) { captured = st }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	req := httptest.NewRequest("POST", "/api/remote-projects/pull?id="+strconv.FormatInt(rpID, 10), nil)
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjectPull(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pull status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+
+	if captured.Phase != "pull" {
+		t.Errorf("phase = %q, want pull", captured.Phase)
+	}
+	if captured.Direction != "pull" {
+		t.Errorf("direction = %q, want pull", captured.Direction)
+	}
+	if captured.Source != "remote_projects" {
+		t.Errorf("source = %q, want remote_projects", captured.Source)
+	}
+	if captured.Bytes != 600 {
+		t.Errorf("bytes = %d, want 600 (100+200+300, not op count 3)", captured.Bytes)
+	}
+	if captured.Total != 600 {
+		t.Errorf("total = %d, want 600", captured.Total)
+	}
+	if captured.RealAck {
+		t.Errorf("real_ack = %v, want false", captured.RealAck)
+	}
+	if captured.ID != strconv.FormatInt(int64(rpID), 10) {
+		t.Errorf("id = %q, want %q", captured.ID, strconv.FormatInt(int64(rpID), 10))
+	}
+	// Files were really delivered to the custodian tree.
+	if _, err := os.Stat(filepath.Join(localDir, "alpha.bin")); err != nil {
+		t.Errorf("alpha.bin not delivered to custodian tree: %v", err)
+	}
+}
+
+// TestRemoteProjectPullDownloadDeleteReportZeroBytes: CR-01 coverage. A pull
+// whose ops are only download/delete reports 0 bytes — no transfer report is
+// emitted because no upload/move bytes were served.
+func TestRemoteProjectPullDownloadDeleteReportZeroBytes(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	if _, err := d.CreateUser("user", "pass", "user", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("server_mode", "1"); err != nil {
+		t.Fatal(err)
+	}
+
+	ops := []sync.Op{
+		{Type: "download", Path: "ignore.txt", Size: 50},
+		{Type: "delete", Path: "old.txt"},
+	}
+	manifest := sync.Manifest{"old.txt": sync.FileMeta{Hash: "deadbeef", Size: 10}}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/sync/pull", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"manifest": manifest.Marshal(),
+			"ops":      ops,
+		})
+	})
+	mux.HandleFunc("/api/sync/file", func(w http.ResponseWriter, r *http.Request) {})
+	owner := httptest.NewServer(mux)
+	t.Cleanup(owner.Close)
+
+	localDir := t.TempDir()
+	rpID := addRemoteProjectRow(t, d, owner.URL, 42, localDir)
+	if err := d.SetRemoteProjectOutgoingManifest(rpID, "{}"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{database: d, syncClient: &SyncClient{Database: d}}
+
+	called := false
+	testHookReportTransferDetailed = func(st TransferState) { called = true }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	req := httptest.NewRequest("POST", "/api/remote-projects/pull?id="+strconv.FormatInt(rpID, 10), nil)
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjectPull(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pull status = %d, want 200", rec.Code)
+	}
+	if called {
+		t.Errorf("ReportTransferDetailed called, want no report (0 upload/move bytes served)")
+	}
+}
+
+// TestRemoteProjectPullMixedOpsCountsOnlyUploadMove: CR-01 coverage. A pull
+// with mixed op types reports only the upload/move sizes as bytes.
+func TestRemoteProjectPullMixedOpsCountsOnlyUploadMove(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	if _, err := d.CreateUser("user", "pass", "user", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("server_mode", "1"); err != nil {
+		t.Fatal(err)
+	}
+
+	sum := sha256.Sum256(bytes.Repeat([]byte("B"), 500))
+	ops := []sync.Op{
+		{Type: "upload", Path: "big.bin", Size: 500},
+		{Type: "delete", Path: "old.txt"},
+		{Type: "download", Path: "ignore.txt"},
+	}
+	manifest := sync.Manifest{
+		"big.bin":  sync.FileMeta{Hash: hex.EncodeToString(sum[:]), Size: 500},
+		"old.txt":  sync.FileMeta{Hash: "deadbeef", Size: 10},
+		"ignore.txt": sync.FileMeta{Hash: "cafebabe", Size: 7},
+	}
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/api/sync/pull", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"manifest": manifest.Marshal(),
+			"ops":      ops,
+		})
+	})
+	mux.HandleFunc("/api/sync/file", func(w http.ResponseWriter, r *http.Request) {
+		w.Write(bytes.Repeat([]byte("B"), 500))
+	})
+	owner := httptest.NewServer(mux)
+	t.Cleanup(owner.Close)
+
+	localDir := t.TempDir()
+	rpID := addRemoteProjectRow(t, d, owner.URL, 42, localDir)
+	if err := d.SetRemoteProjectOutgoingManifest(rpID, "{}"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{database: d, syncClient: &SyncClient{Database: d}}
+
+	var captured TransferState
+	testHookReportTransferDetailed = func(st TransferState) { captured = st }
+	defer func() { testHookReportTransferDetailed = nil }()
+
+	req := httptest.NewRequest("POST", "/api/remote-projects/pull?id="+strconv.FormatInt(rpID, 10), nil)
+	rec := httptest.NewRecorder()
+	s.handleRemoteProjectPull(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pull status = %d, want 200", rec.Code)
+	}
+
+	if captured.Bytes != 500 {
+		t.Errorf("bytes = %d, want 500 (only the 500-byte upload counted)", captured.Bytes)
+	}
+	if captured.Total != 500 {
+		t.Errorf("total = %d, want 500", captured.Total)
+	}
+	if captured.Phase != "pull" {
+		t.Errorf("phase = %q, want pull", captured.Phase)
 	}
 }

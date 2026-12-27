@@ -148,7 +148,7 @@ del proyecto en el nodo del colaborador.
 
 ```
 
-draft ──▶ parked ──▶ applied
+draft ──▶ parked ──▶ approved ──▶ applied
 
              │
 
@@ -164,35 +164,44 @@ draft ──▶ parked ──▶ applied
 
 - `parked`: el custodio lo guardó y lo puso en la cola de la autoridad.
 
+- `approved`: la autoridad aprobó el cambio. Es un estado real de cambio: el backend lo escribe en `parking.state` dentro de la misma transacción que aplica el cambio, así que nunca queda fijado de forma observable entre `parked` y `applied` (24.7-05, D-24.7-05).
+
 - `applied`: está en el árbol canónico del custodio.
 
-- `rejected`: la autoridad dijo no; el workspace conserva la copia.
+- `rejected`: la autoridad dijo no; el workspace conserva la copia. El motivo del rechazo se registra de forma honesta y persistida para que el colaborador sepa por qué su cambio no fue aprobado y pueda volver a plantearlo; el rechazo no crea un cambio nuevo observable a partir de la copia conservada.
 
 - `expired`: la política de retención lo retiró sin decidir.
 
 
 
-`approved` está reservado como **estado de miembro** (`remote_project_members.status`);
-
-**no es un estado de cambio**. La aprobación de la autoridad es una fase lógica
-
-dentro de `apply`, no un estado observable del cambio: `applied` es canónico y
-
-está en el árbol canónico, `applied` ≠ `approved_by_custodian`, `applied` no es
-
-«aprobado por el colaborador», `parked` no es "enviado". Ningún cambio persiste
-
-`approved`. **Sin migración de BD.**
-
+`approved` es un **estado real de cambio** en el código, pero **transitorio**:
+el backend lo escribe en `parking.state` (24.7-05, D-24.7-05) dentro de la
+misma transacción que después aplica el cambio al árbol canónico
+(`SetParkingStateApproved` + `ApproveAppliedChange` en un solo `WithTx`). Como
+la transacción confirma ambos pasos a la vez, `approved` nunca es observable
+fijado entre `parked` y `applied`: ningún lector puede ver un cambio «aprobado
+pero aún no aplicado» descansando en la cola. Lo que la UI puede mostrar
+honestamente durante la aplicación es el calificador transitorio «en
+aplicación» derivado del ack real (D-02), no un estado canónico. No requirió
+migración de BD: `state` es TEXT y ya aceptaba cualquier valor.
 
 
-Estados honestos: `parked` no es "enviado"; `applied` no es "aprobado por el
 
-colaborador". La UI y los toasts usan estos nombres, no sinónimos. Durante la
+`applied` ≠ `approved_by_custodian` (INV-02): `approved` es un estado de cambio
+escrito transitoriamente en la columna `parking.state` durante la aplicación
+(nunca observable fijado), mientras que `approved_by_custodian` no existe.
+`applied` no es «aprobado por el colaborador», `parked` no es "enviado". Ningún
+cambio persiste sin una decisión real de la autoridad.
 
-aplicación se puede mostrar el calificador transitorio «en aplicación» derivado
 
-del ack real (D-02); **no es un estado canónico**.
+
+Estados honestos: `parked` no es "enviado"; `approved` es "aprobado, pendiente
+de aplicar"; `applied` no es "aprobado por el colaborador". La UI y los toasts
+usan estos nombres, no sinónimos. Durante la aplicación se puede mostrar el
+calificador transitorio «en aplicación» derivado del ack real (D-02); **no es
+un estado canónico**. Tampoco `approved` es un estado observable: se escribe y
+se aplica en la misma transacción, así que no hay pausa visible entre la
+decisión y la aplicación.
 
 
 
@@ -254,7 +263,7 @@ decidir admisión, capacidad ni contenido (INV-01/02/10 siguen intactos).
 
 
 
-Entran en esta entrega diferida cuatro acciones, todas en la misma cola
+Entran en esta entrega diferida cinco acciones, todas en la misma cola
 
 `parking` y con el mismo renderizador del panel «Pendientes»:
 
@@ -267,6 +276,10 @@ Entran en esta entrega diferida cuatro acciones, todas en la misma cola
 3. **Aviso de `revoke` / borrado de copia alojada** ya ejecutado por el custodio.
 
 4. **Alerta de expiración** al despertar, en el panel de alertas existente.
+
+5. **Notificación de miembro añadido** (`member_added`): el custodio la genera
+   cuando un colaborador se registra por primera vez en un proyecto y la dirige
+   al propietario.
 
 
 
@@ -284,7 +297,11 @@ aprobación en el custodio.
 
 La invitación parqueada es el propio token firmado por la autoridad con
 
-Ed25519: quien lo posee puede verificarlo por sí mismo y lee en él el DID del
+Ed25519: el token está ligado al DID del destinatario (`aud`), así que solo
+
+quien es el destinatario puede canjearlo; si otro lo intenta, el canje falla.
+
+Quien lo posee puede verificarlo por sí mismo y lee en él el DID del
 
 destinatario, el proyecto, el alcance y la dirección del custodio. El custodio
 
@@ -319,6 +336,12 @@ falló en producción porque los fixtures sembraban valores que el camino de
 producción nunca escribía.
 
 
+
+## El custodio como espejo y órdenes en diferido
+
+El servidor no aprueba contenido (INV-01/02), pero sí sirve un **espejo del estado que la autoridad ya aprobó**. Un cambio enviado por un colaborador entra en el parking y no altera ese espejo hasta que la autoridad decide. Si la autoridad aprueba un borrado, el archivo se mueve a la papelera del proyecto (`.espejosync/trash`), que el manifiesto excluye y de la que puede restaurarse con los endpoints ya existentes. No se añade retención ni versiones nuevas en el custodio: la papelera existente es la recuperación.
+
+Las decisiones que la autoridad firma mientras está desconectada —invitaciones, grants, revocaciones y órdenes ya tomadas— se entregan en diferido por la misma cola `parking`. El custodio guarda la orden firmada y la sirve cuando el destinatario despierta; no la interpreta, no la completa y no emite credencial nueva. Así la autoridad puede actuar en cualquier momento sin que el servidor se convierta en árbitro.
 
 ## El espacio de trabajo
 
@@ -360,7 +383,9 @@ honestos.
 
 No entra: pass-through, cuotas, modos, múltiples custodios, túneles extra,
 
-plugins, sentenciador, settings por feature. Ver `docs/internal/DELETE.md`.
+plugins, el sentenciador como modelo de permisos (la matriz de decisión como
+autoridad de acciones; no el panel de Cambios vigente, que sí existe en la
+beta), settings por feature. Ver `docs/internal/DELETE.md`.
 
 
 

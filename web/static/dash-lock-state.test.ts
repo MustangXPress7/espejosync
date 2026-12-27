@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+// 24.14-03: the dashboard card templates + lock hydrator moved to
+// projects-dashboard.js; every slice below reads the owning module.
+const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
 const css = readFileSync(resolve(process.cwd(), 'web/static/style.css'), 'utf8');
 
 /** Body of the first CSS rule whose selector list contains `marker`. */
@@ -28,7 +30,7 @@ describe('estado de bloqueo en el dashboard del propietario', () => {
 		const idx = app.indexOf('const lockBadge = isLocked');
 		expect(idx, 'falta el badge de bloqueo condicionado a isLocked').toBeGreaterThan(-1);
 		expect(app.slice(idx, idx + 300)).toContain('dash-lock-badge');
-		expect(app.slice(idx, idx + 300)).toContain('Bloqueado');
+		expect(app.slice(idx, idx + 300)).toContain('projects.locked_badge_text');
 
 		// El badge debe pintarse en la plantilla de la tarjeta propia, no solo
 		// cambiar el color del botón candado.
@@ -79,22 +81,19 @@ describe('estado de bloqueo en el dashboard del propietario', () => {
 		expect(hover).toEqual(warning.map((s) => `${s}:hover`));
 	});
 
-	it('un proyecto alojado se pinta como «En servidor» aunque esté bloqueado', () => {
-		const at = app.indexOf('const serverToggleBtn = hasServerContactsDash');
-		expect(at, 'falta la decisión del botón de servidor en la tarjeta').toBeGreaterThan(-1);
-		const block = app.slice(at, at + 1400);
-		const sentAt = block.indexOf('isSentToServerDash');
-		const lockedAt = block.indexOf('isLocked');
-		expect(sentAt).toBeGreaterThan(-1);
-		expect(lockedAt, 'el bloqueo debe evaluarse después del alojamiento').toBeGreaterThan(sentAt);
+	it('el dashboard no renderiza boton custodio (25.6-17) y el tab/server-share mantiene En servidor aunque bloqueado', () => {
+		// 25.6-17: custodian button removed from dashboard owner card.
+		expect(app).not.toContain('data-action="projects-revoke-server"');
+		expect(app).not.toContain("const serverToggleBtn = hasServerContactsDash");
 
-		const hosted = app.match(/<button class="btn btn-success btn-sm dash-host-toggle dash-host-available dash-host-server"[^`]*`/)?.[0] || '';
-		expect(hosted, 'falta la plantilla de proyecto alojado').not.toBe('');
-		expect(hosted).toContain('En servidor');
-		expect(hosted).toContain('revokeFromServer(${p.id})');
-		expect(hosted).not.toContain('disabled');
-		expect(hosted).not.toContain('dash-send-accent');
-		expect(hosted).not.toContain('is-lock-blocked');
+		const share = readFileSync(resolve(process.cwd(), 'web/static/features/server/server-share.js'), 'utf8');
+		const updAt = share.indexOf('async function updateProjectServerToggle(');
+		const updEnd = share.indexOf('function sendToServerFromProjectTab', updAt);
+		const upd = share.slice(updAt, updEnd);
+		// Hosted state is evaluated before blocked-send in icon mode: "En servidor" stays actionable.
+		expect(upd).toContain("action: 'projects-revoke-server'");
+		expect(upd).toContain("dash-host-server");
+		expect(upd).not.toMatch(/dash-host-server[^ + "" + ]*dash-send-accent/);
 	});
 
 	it('el inicializador del candado coincide con el hidratador único', () => {

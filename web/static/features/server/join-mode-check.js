@@ -1,3 +1,4 @@
+import { t } from '../../lib/i18n.js';
 export function decideJoinMode(payload, targetHealth) {
     if (!payload?.server_url) {
         return { allow: true, message: null };
@@ -10,7 +11,7 @@ export function decideJoinMode(payload, targetHealth) {
     }
     const projectId = Number(payload?.project_id);
     if (projectId > 0) {
-        return { allow: true, level: 'info', message: 'Destino en modo servidor. Continuando con la unión al proyecto...' };
+        return { allow: true, level: 'info', message: t('server.join_server_mode_continuing') };
     }
-    return { allow: false, level: 'warning', message: 'Ese destino es un servidor. Usa + Nuevo > Servidor para registrar el servidor en lugar de unirte a un proyecto.' };
+    return { allow: false, level: 'warning', message: t('server.join_target_is_server') };
 }

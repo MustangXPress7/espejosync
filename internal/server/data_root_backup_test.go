@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"espejosync/internal/db"
 	"espejosync/internal/sync"
@@ -69,7 +68,7 @@ func TestReviewSnapshotUnderDataRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", "1")
-	if err := d.SetPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "1")), time.Now().Add(time.Hour)); err != nil {
+	if err := d.MarkPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "1"))); err != nil {
 		t.Fatal(err)
 	}
 	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
@@ -118,7 +117,7 @@ func TestStagingUnderDataRoot(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("push failed: %d %s", rec.Code, rec.Body.String())
 	}
-	staged, err := stagedFile(project.ID, projDir, h.StorageRoot, h.TempDir, collab.ID, "tracer/new.txt")
+	staged, err := stagedFile(project.ID, projDir, h.StorageRoot, h.TempDir, collab.ID, "tracer/new.txt", "")
 	if err != nil {
 		t.Fatalf("staged file not found under data_root: %v", err)
 	}
@@ -150,7 +149,7 @@ func TestRevertReadsFromDataRoot(t *testing.T) {
 	os.MkdirAll(userPendingDir, 0o755)
 	os.WriteFile(filepath.Join(userPendingDir, "doc.txt"), []byte("nuevo"), 0o644)
 	snapshotDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "review", "3")
-	d.SetPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3")), time.Now().Add(time.Hour))
+	d.MarkPendingChangeApplied(changeID, filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3")))
 	change, _ := d.GetPendingChange(changeID)
 	change.SnapshotPath = filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", "3"))
 	if err := h.applyChange(projDir, change, snapshotDir, projectID, ownerID); err != nil {
@@ -232,5 +231,132 @@ func TestPromptMissingProjectFolder(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "No se ha detectado la carpeta del proyecto") {
 		t.Fatalf("expected prompt message, got: %v", err)
+	}
+}
+// TestCreateSafetyBackupUsesContentStore verifica que el backup de seguridad
+// guarda el hash en local_backups.content_hash y deduplica en el almacén (24.19-07).
+func TestCreateSafetyBackupUsesContentStore(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	projectID, _, _, projDir := setupProject(t, d)
+
+	content := []byte("owner local\n")
+	if err := os.WriteFile(filepath.Join(projDir, "doc.txt"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+	if err := h.createSafetyBackupIfNeeded(projDir, projectID, "doc.txt", "different-hash"); err != nil {
+		t.Fatalf("createSafetyBackupIfNeeded: %v", err)
+	}
+
+	backups, err := d.ListLocalBackups(projectID)
+	if err != nil {
+		t.Fatalf("ListLocalBackups: %v", err)
+	}
+	if len(backups) == 0 {
+		t.Fatalf("expected at least one local backup row")
+	}
+	b := backups[0]
+	if b.ContentHash == "" {
+		t.Fatalf("expected content_hash to be set on local backup row")
+	}
+	entry, err := d.ContentStoreGet(b.ContentHash)
+	if err != nil {
+		t.Fatalf("ContentStoreGet: %v", err)
+	}
+	if entry == nil {
+		t.Fatalf("expected content_store entry for hash %s", b.ContentHash)
+	}
+	dataRoot := filepath.Dir(filepath.Dir(projDir))
+	storePath := filepath.Join(dataRoot, "storage", "content", b.ContentHash[:2], b.ContentHash)
+	if _, err := os.Stat(storePath); err != nil {
+		t.Fatalf("expected content store file at %s: %v", storePath, err)
+	}
+
+	// Segunda copia del mismo contenido: no debe crear otro archivo físico en el almacén.
+	if err := os.WriteFile(filepath.Join(projDir, "doc2.txt"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.createSafetyBackupIfNeeded(projDir, projectID, "doc2.txt", "different-hash-2"); err != nil {
+		t.Fatalf("createSafetyBackupIfNeeded second: %v", err)
+	}
+	backups2, err := d.ListLocalBackups(projectID)
+	if err != nil {
+		t.Fatalf("ListLocalBackups: %v", err)
+	}
+	if len(backups2) != 2 {
+		t.Fatalf("expected 2 backup rows, got %d", len(backups2))
+	}
+	// Ambos deben apuntar al mismo hash (mismo contenido).
+	hashes := map[string]bool{}
+	for _, bk := range backups2 {
+		if bk.ContentHash == "" {
+			t.Fatalf("expected content_hash set")
+		}
+		hashes[bk.ContentHash] = true
+	}
+	if len(hashes) != 1 {
+		t.Fatalf("expected same content_hash for identical content, got %v", hashes)
+	}
+	// Solo un archivo físico en el almacén.
+	storeDir := filepath.Join(dataRoot, "storage", "content")
+	count := 0
+	_ = filepath.WalkDir(storeDir, func(_ string, de os.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if !de.IsDir() {
+			count++
+		}
+		return nil
+	})
+	if count != 1 {
+		t.Fatalf("expected 1 physical file in content store, got %d", count)
+	}
+}
+
+// TestPreserveStagedAsBackupUsesContentStore verifica que el backup del staged
+// (rechazo de cambio no aplicado) usa el almacén por hash (24.19-07).
+func TestPreserveStagedAsBackupUsesContentStore(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+	projectID, _, collabID, projDir := setupProject(t, d)
+
+	dataRoot := filepath.Dir(filepath.Dir(projDir))
+	projectName := filepath.Base(projDir)
+	stagingDir := filepath.Join(dataRoot, "projects", projectName, ".espejosync", "staging", fmt.Sprintf("%d", collabID))
+	if err := os.MkdirAll(stagingDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("staged content")
+	if err := os.WriteFile(filepath.Join(stagingDir, "scene.txt"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	h := &SyncHandler{StorageRoot: filepath.Dir(projDir), Database: d}
+	change := &db.PendingChange{ProjectID: projectID, UserID: collabID, TargetPath: "scene.txt"}
+	backupRel := h.preserveStagedAsBackup(projDir, change)
+	if backupRel == "" {
+		t.Fatalf("expected backupRel, got empty")
+	}
+	backupAbs := filepath.Join(dataRoot, filepath.FromSlash(backupRel))
+	got, err := os.ReadFile(backupAbs)
+	if err != nil {
+		t.Fatalf("backup file not readable: %v", err)
+	}
+	if string(got) != string(content) {
+		t.Fatalf("backup content mismatch: %q", got)
+	}
+
+	backups, err := d.ListLocalBackups(projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(backups) != 1 || backups[0].ContentHash == "" {
+		t.Fatalf("expected 1 local backup with content_hash, got %+v", backups)
+	}
+	entry, err := d.ContentStoreGet(backups[0].ContentHash)
+	if err != nil || entry == nil {
+		t.Fatalf("expected content_store entry, err=%v entry=%v", err, entry)
 	}
 }

@@ -3,12 +3,17 @@ package server
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"espejosync/internal/db"
+	"espejosync/internal/sync"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -112,7 +117,46 @@ func TestAutoSyncEligibility(t *testing.T) {
 		}, false, false},
 	}
 	for _, tc := range cases {
-		if got := autoSyncEligible(tc.rp, tc.hasToken); got != tc.want {
+		if got := autoSyncEligible(tc.rp, tc.hasToken, false); got != tc.want {
+			t.Errorf("%s: autoSyncEligible = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestAutoSyncEligibleOwnRegisterShape pins 24.15-09 Task 2 Test 1: the
+// owner's own-register tracking row (server_url present, LocalPath empty,
+// not revoked, not bridge, useless server-name username) is eligible for
+// a deferred-only pull when a stored token OR the settings hosted pair
+// is usable — and never without any credential, when revoked, or when
+// bridge. A joined row (complete pair, no folder) stays ineligible.
+func TestAutoSyncEligibleOwnRegisterShape(t *testing.T) {
+	now := time.Now()
+	ownRegister := func() *db.RemoteProject {
+		return &db.RemoteProject{
+			ID: 21, ServerURL: "http://custodio:9595", ProjectID: 21,
+			Username: "servidofeo", // server display name, empty password
+		}
+	}
+	cases := []struct {
+		name      string
+		mutate    func(rp *db.RemoteProject)
+		hasToken  bool
+		hasHosted bool
+		want      bool
+	}{
+		{"own-register with hosted settings pair", func(rp *db.RemoteProject) {}, false, true, true},
+		{"own-register with stored token", func(rp *db.RemoteProject) {}, true, false, true},
+		{"own-register without any credential", func(rp *db.RemoteProject) {}, false, false, false},
+		{"own-register revoked", func(rp *db.RemoteProject) { rp.RevokedAt = &now }, false, true, false},
+		{"own-register bridge", func(rp *db.RemoteProject) { rp.IsBridge = true }, false, true, false},
+		{"joined complete pair without folder", func(rp *db.RemoteProject) {
+			rp.Username, rp.Password = "collab_user", "collab_pass"
+		}, false, true, false},
+	}
+	for _, tc := range cases {
+		rp := ownRegister()
+		tc.mutate(rp)
+		if got := autoSyncEligible(rp, tc.hasToken, tc.hasHosted); got != tc.want {
 			t.Errorf("%s: autoSyncEligible = %v, want %v", tc.name, got, tc.want)
 		}
 	}
@@ -300,5 +344,129 @@ func waitForFiles(t *testing.T, dir string, want map[string][]byte, budget time.
 			t.Fatalf("auto-sync no escribió los archivos en %s: %s", budget, missing)
 		}
 		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+// TestAutoSyncLoopDetectsLocalChanges (24.19-01-02): el mismo bucle que hace
+// pull detecta el delta local y lo deja como draft. La peticion pasa por el mux
+// real (registerRoutes) con la cookie de gate real; sin cookie debe dar 401.
+// El punto cronologico del test: NINGUN cambio entra en parking sin el boton
+// Enviar (INV-04).
+func TestAutoSyncLoopDetectsLocalChanges(t *testing.T) {
+	srv := bootReadinessServer(t)
+	database := srv.database
+	localDir := t.TempDir()
+	projectID := int64(99001)
+
+	if err := database.AddRemoteProject("http://owner:9091", "media", projectID,
+		localDir, "rw", "", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	rps, err := database.ListRemoteProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rp *db.RemoteProject
+	for i := range rps {
+		if rps[i].ProjectID == projectID {
+			rp = &rps[i]
+			break
+		}
+	}
+	if rp == nil {
+		t.Fatal("remote project de prueba no encontrado")
+	}
+	if err := database.UpdateRemoteProjectLocalPath(int64(rp.ID), localDir); err != nil {
+		t.Fatal(err)
+	}
+	rp.LocalPath = localDir
+	base := sync.Manifest{"clip.mov": sync.FileMeta{Hash: "hash-base", Size: 3, MTime: 1}}
+	if err := database.SetRemoteProjectManifests(int64(rp.ID), "", base.Marshal()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(localDir, "clip.mov"), []byte("abc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// La instantanea inicial se toma de forma sincronica para que el test no
+	// dependa de si el tick del bucle llego antes o despues del cambio.
+	rpID := int64(rp.ID)
+	srv.syncClient.scanWorkspace(rp)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.syncClient.AutoSyncLoop(ctx, 10*time.Millisecond)
+
+	clip := filepath.Join(localDir, "clip.mov")
+	later := time.Unix(1_700_000_200, 0)
+	if err := os.Chtimes(clip, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(clip, []byte("abc-cambio-local"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if n, ok := srv.syncClient.WorkspaceDraftCount(rpID); ok && n >= 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("AutoSyncLoop no detecto el cambio local del espacio de trabajo")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	pending, err := database.GetPendingChanges(projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pending) != 0 {
+		t.Fatalf("detectar un cambio local no debe enviarlo: %d filas en parking", len(pending))
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	cookie, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := ts.URL + fmt.Sprintf("/api/remote-projects/%d/local-changes", rp.ID)
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookie})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /local-changes con gate real: status=%d", resp.StatusCode)
+	}
+	var body struct {
+		Count   int `json:"count"`
+		Changes []struct {
+			Path string `json:"path"`
+		} `json:"changes"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Count < 1 || len(body.Changes) == 0 {
+		t.Fatalf("el contador de cambios sin enviar debe ser >=1: %+v", body)
+	}
+
+	unauth, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unauth.Body.Close()
+	if unauth.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("sin cookie de gate se esperaba 401, got %d", unauth.StatusCode)
 	}
 }

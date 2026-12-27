@@ -939,6 +939,63 @@ func TestAutoSyncActivityZeroPrincipalSkipped(t *testing.T) {
 	}
 }
 
+// TestAutoSyncOneFailureWritesSyncPullFailed is the loop-driven failure case
+// for autoSyncOne (24.15-02): a background pull whose owner is unreachable
+// must leave exactly one durable sync_pull_failed row, attributed via
+// eventPrincipal to the share credential owner (no operator is seeded here,
+// so resolveAutoSyncPrincipal yields 0 and the credential owner wins), with
+// the Spanish handler prefix. Before 24.15-02 this branch only backed off
+// and logged, so the row was missing and the panel fell back to the generic
+// cause.
+func TestAutoSyncOneFailureWritesSyncPullFailed(t *testing.T) {
+	o := newMoveLargeOwner(t)
+
+	localDir := filepath.Join(t.TempDir(), "local")
+	if err := os.MkdirAll(localDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	c, rp := o.addCollaboratorClient(t, localDir, nil)
+
+	// Owner unreachable: the loop-driven PullChanges must fail.
+	o.server.Close()
+
+	c.autoSyncOne(context.Background(), int64(rp.ID))
+
+	if !c.autoSyncBackingOff(int64(rp.ID)) {
+		t.Fatal("autoSyncOne failure must keep the auto-sync backoff applied")
+	}
+
+	failed := transferEventRows(t, o.database, "sync_pull_failed")
+	if len(failed) != 1 {
+		t.Fatalf("expected exactly 1 sync_pull_failed row after autoSyncOne failure, got %d: %+v", len(failed), failed)
+	}
+	row := failed[0]
+	if row.UserID != o.collabID {
+		t.Fatalf("sync_pull_failed attributed to user %d, want the credential owner %d (eventPrincipal)", row.UserID, o.collabID)
+	}
+	if row.Path != rp.ProjectName {
+		t.Fatalf("sync_pull_failed path = %q, want project name %q", row.Path, rp.ProjectName)
+	}
+	if !strings.Contains(row.Details, "Descarga de cambios fallida: ") {
+		t.Fatalf("sync_pull_failed details missing Spanish prefix: %q", row.Details)
+	}
+
+	// The row must also be visible to the attributed collaborator's feed.
+	feed, err := o.database.GetActivity(o.collabID, 50, 0)
+	if err != nil {
+		t.Fatalf("GetActivity failed: %v", err)
+	}
+	visible := 0
+	for _, a := range feed {
+		if a.Action == "sync_pull_failed" {
+			visible++
+		}
+	}
+	if visible != 1 {
+		t.Fatalf("expected the sync_pull_failed row visible exactly once to the collaborator, got %d", visible)
+	}
+}
+
 // TestBridgeMirrorActivityOwner drives a real mirror pull and asserts the
 // record is returned by the feed against the local project owner, not merely
 // that a row exists.
@@ -1035,6 +1092,100 @@ func TestBridgeMirrorActivityOwner(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("bridge mirror auto_sync_applied record not found in feed for the mirror project owner")
+	}
+}
+
+// TestBridgeMirrorFailureWritesSyncPullFailed is the loop-driven failure
+// case for pullBridgeMirrors (24.15-02): a bridge mirror whose owner is
+// unreachable must leave exactly one durable sync_pull_failed row on the
+// bridge node, attributed via eventPrincipal to the local mirror project's
+// owner (actingPrincipal), with the Spanish handler prefix. Before
+// 24.15-02 this branch only logged, so the row was missing and the panel
+// fell back to the generic cause.
+func TestBridgeMirrorFailureWritesSyncPullFailed(t *testing.T) {
+	// ---- Owner (O) ----
+	od := newTestDB(t)
+	t.Cleanup(func() { od.Close() })
+	owner, _ := od.CreateUser("owner", "pw", "admin", 0)
+	bridgeu, _ := od.CreateUser("bridgeu", "pw", "user", 0)
+	ownDir := filepath.Join(t.TempDir(), "owner-proj")
+	if err := os.MkdirAll(ownDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	proj, _ := od.CreateProject("proj", "", ownDir, owner.ID)
+	od.AddProjectMember(proj.ID, bridgeu.ID, "/", "rw")
+	od.SetProjectBridgeNode(proj.ID, bridgeu.ID)
+	if err := os.WriteFile(filepath.Join(ownDir, "auto.txt"), []byte("owner auto"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := od.MarkPersistentWithKind(proj.ID, "auto.txt", "auto_sync", true, owner.ID); err != nil {
+		t.Fatalf("mark auto_sync failed: %v", err)
+	}
+	osrv := &Server{
+		database: od,
+		sync:     &SyncHandler{Database: od, StorageRoot: filepath.Dir(ownDir)},
+	}
+	omux := http.NewServeMux()
+	auth := AuthMiddleware(od)
+	omux.Handle("/api/sync/", auth(osrv.sync))
+	oHTTP := httptest.NewServer(omux)
+	t.Cleanup(oHTTP.Close)
+
+	// ---- Bridge (B) ----
+	bd := newTestDB(t)
+	t.Cleanup(func() { bd.Close() })
+	badmin, _ := bd.CreateUser("bridgeadmin", "pw", "admin", 0)
+	mirrorDir := filepath.Join(t.TempDir(), "mirror")
+	if err := os.MkdirAll(mirrorDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mirror, _ := bd.CreateProject("mirror", "", mirrorDir, badmin.ID)
+	bridgeUser, _ := bd.CreateUser("bridgeu", "pw", "user", 0)
+	bd.AddProjectMember(mirror.ID, bridgeUser.ID, "/", "rw")
+	bd.SetProjectBridgeNode(mirror.ID, badmin.ID)
+
+	if err := bd.AddRemoteProject(oHTTP.URL, "proj", proj.ID, "/", "rw", "bridgeu", "pw", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	rps, _ := bd.ListRemoteProjects()
+	if len(rps) == 0 {
+		t.Fatal("no remote project on bridge")
+	}
+	cB := &SyncClient{Database: bd}
+	if err := cB.RegisterBridgeMirror(int64(rps[0].ID), mirror.ID); err != nil {
+		t.Fatalf("register mirror: %v", err)
+	}
+	if err := bd.UpdateRemoteProjectLocalPath(int64(rps[0].ID), mirrorDir); err != nil {
+		t.Fatalf("set mirror local path: %v", err)
+	}
+
+	// Owner unreachable: the loop-driven PullChanges must fail.
+	oHTTP.Close()
+
+	cB.pullBridgeMirrors()
+
+	rows, err := bd.GetActivity(badmin.ID, 50, 0)
+	if err != nil {
+		t.Fatalf("GetActivity failed: %v", err)
+	}
+	var failed []db.Activity
+	for _, a := range rows {
+		if a.Action == "sync_pull_failed" {
+			failed = append(failed, a)
+		}
+	}
+	if len(failed) != 1 {
+		t.Fatalf("expected exactly 1 sync_pull_failed row after pullBridgeMirrors failure, got %d: %+v", len(failed), failed)
+	}
+	row := failed[0]
+	if row.UserID != badmin.ID {
+		t.Fatalf("sync_pull_failed attributed to user %d, want the mirror project owner %d (eventPrincipal)", row.UserID, badmin.ID)
+	}
+	if row.Path != "proj" {
+		t.Fatalf("sync_pull_failed path = %q, want %q", row.Path, "proj")
+	}
+	if !strings.Contains(row.Details, "Descarga de cambios fallida: ") {
+		t.Fatalf("sync_pull_failed details missing Spanish prefix: %q", row.Details)
 	}
 }
 

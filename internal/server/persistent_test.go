@@ -2,8 +2,11 @@ package server
 
 import (
 	"database/sql"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"espejosync/internal/db"
@@ -332,5 +335,113 @@ func TestMarkPersistentForcesAutoSync(t *testing.T) {
 	}
 	if len(paths) != 1 || paths[0] != "forced.txt" {
 		t.Fatalf("expected forced.txt in auto-sync paths, got %v", paths)
+	}
+}
+
+// TestPersistentListGate (261215-u5o Task 2D): GET /api/projects/persistent
+// is project-scoped — owner, admin-role user, or project member may list; a
+// stranger (or an identity-less request) gets 403 and an unknown project
+// 404. Identity rides the request context exactly as gateMW injects it
+// (reqWithUser mirrors that injection, as in bridge_test.go).
+func TestPersistentListGate(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+
+	owner, err := d.CreateUser("owner", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("create owner: %v", err)
+	}
+	member, err := d.CreateUser("member", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("create member: %v", err)
+	}
+	admin, err := d.CreateUser("admin2", "pass", "admin", 0)
+	if err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	stranger, err := d.CreateUser("stranger", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("create stranger: %v", err)
+	}
+
+	project, err := d.CreateProject("media", "", filepath.Join(t.TempDir(), "proj"), owner.ID)
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	if err := d.AddProjectMember(project.ID, member.ID, "/", "ro"); err != nil {
+		t.Fatalf("add member: %v", err)
+	}
+	if err := d.MarkPersistentWithKind(project.ID, "clips/toma.mp4", db.PersistentKindOrdinary, true, owner.ID); err != nil {
+		t.Fatalf("mark persistent: %v", err)
+	}
+
+	h := &PersistentHandler{Database: d}
+	url := "/api/projects/persistent?project_id=" + strconv.FormatInt(project.ID, 10)
+
+	cases := []struct {
+		name   string
+		userID int64
+		want   int
+	}{
+		{"owner", owner.ID, http.StatusOK},
+		{"member", member.ID, http.StatusOK},
+		{"admin role", admin.ID, http.StatusOK},
+		{"stranger", stranger.ID, http.StatusForbidden},
+		{"no identity", 0, http.StatusForbidden},
+	}
+	for _, tc := range cases {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, reqWithUser("GET", url, "", tc.userID, ""))
+		if rec.Code != tc.want {
+			t.Errorf("%s: GET persistent = %d, want %d (body %s)", tc.name, rec.Code, tc.want, rec.Body.String())
+		}
+	}
+
+	// Unknown project → 404 before any scope decision.
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, reqWithUser("GET", "/api/projects/persistent?project_id=99999", "", owner.ID, ""))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("unknown project: GET persistent = %d, want %d (body %s)", rec.Code, http.StatusNotFound, rec.Body.String())
+	}
+}
+
+// TestPersistentListGateCookie (261215-u5o Task 2D): the same list through
+// the REAL mux + gateMW — no gate cookie is 401, and the operator (here the
+// project owner, first user of a fresh DB = the fallback operator gateMW
+// injects) reads the list with a valid cookie.
+func TestPersistentListGateCookie(t *testing.T) {
+	srv := bootReadinessServer(t)
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+
+	op, err := srv.database.CreateUser("op", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("create operator: %v", err)
+	}
+	project, err := srv.database.CreateProject("media", "", filepath.Join(t.TempDir(), "proj"), op.ID)
+	if err != nil {
+		t.Fatalf("create project: %v", err)
+	}
+	url := "/api/projects/persistent?project_id=" + strconv.FormatInt(project.ID, 10)
+
+	// No gate cookie → 401 with the real gateMW contract.
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequest("GET", url, nil))
+	if rec.Code != http.StatusUnauthorized {
+		t.Errorf("no cookie: GET persistent = %d, want %d (body %s)", rec.Code, http.StatusUnauthorized, rec.Body.String())
+	}
+
+	cookieVal, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest("GET", url, nil)
+	req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookieVal})
+	rec2 := httptest.NewRecorder()
+	mux.ServeHTTP(rec2, req)
+	if rec2.Code != http.StatusOK {
+		t.Errorf("with cookie: GET persistent = %d, want %d (body %s)", rec2.Code, http.StatusOK, rec2.Body.String())
 	}
 }

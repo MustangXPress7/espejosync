@@ -90,6 +90,25 @@ func (h *AdminHandler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// SC3 (INV-11): only the operator may delete another user; nobody can
+	// delete their own account or the operator account through this
+	// endpoint. Order matters: when the operator targets themself the
+	// self-delete refusal fires first.
+	caller := GetUserID(r)
+	operatorID, _ := h.Database.GetOperatorUserID()
+	if caller != 0 && id == caller {
+		http.Error(w, `{"error":"no puedes eliminar tu propia cuenta"}`, http.StatusBadRequest)
+		return
+	}
+	if operatorID != 0 && id == operatorID {
+		http.Error(w, `{"error":"no se puede eliminar la cuenta del operador"}`, http.StatusForbidden)
+		return
+	}
+	if operatorID == 0 || caller != operatorID {
+		http.Error(w, `{"error":"solo el operador puede eliminar usuarios"}`, http.StatusForbidden)
+		return
+	}
+
 	if err := h.Database.DeleteUser(id); err != nil {
 		http.Error(w, `{"error":"failed to delete user"}`, http.StatusInternalServerError)
 		return

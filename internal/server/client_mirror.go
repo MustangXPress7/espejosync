@@ -2,11 +2,16 @@ package server
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"espejosync/internal/db"
+	"espejosync/internal/sync"
 )
 
 // Grupo mirror de SyncClient: mirrors + autosync (RegisterBridgeMirror, pullBridgeMirrors, AutoSyncLoop/sweep), extraido de client.go
@@ -72,7 +77,71 @@ func (c *SyncClient) pullBridgeMirrors() {
 		}
 		if _, err := c.PullChanges(rp, actingPrincipal); err != nil {
 			slog.Error("bridge-pull: mirror sync failed", "project", rp.ProjectID, "error", err)
+			c.logBackgroundSyncPullFailed(rp, actingPrincipal, err)
 		}
+	}
+}
+
+// logBackgroundSyncPullFailed records one durable sync_pull_failed row for a
+// background pull (bridge mirror, auto-sync sweep, or immediate auto-sync)
+// failure. It is the single writer behind those three loops (WR-01/WR-04):
+//
+//   - Attribution: the row is written under eventPrincipal's resolved user.
+//     When no principal resolves the user is 0, and a user-0 row joins to no
+//     users row — every activity feed excludes it, so it would be invisible
+//     to the very panel it exists for. Background loops therefore skip the
+//     write entirely in that case (loud Warn instead), unlike the success
+//     path's explicit zero-principal occurrence rows.
+//   - Dedupe: the bridge loop runs on a fixed cadence with no backoff of its
+//     own and the auto-sync tailcat path backs off by only ~5 s, so an
+//     unreachable owner can otherwise spam one row per attempt. A recent
+//     sync_pull_failed for the same user and project path inside the window
+//     suppresses the new write; successes and manual HTTP failures (written
+//     by the request handlers, untouched here) still record normally.
+//   - Failures of the activity write itself are Warn-logged instead of
+//     silently dropped (IN-01).
+func (c *SyncClient) logBackgroundSyncPullFailed(rp *db.RemoteProject, actingPrincipal int64, pullErr error) {
+	if c == nil || c.Database == nil || rp == nil || pullErr == nil || errors.Is(pullErr, context.Canceled) {
+		return
+	}
+	projectName := rp.ProjectName
+	user := c.eventPrincipal(rp, actingPrincipal)
+	if user == 0 {
+		slog.Warn("auto-sync: background pull failed with no resolvable principal; skipping sync_pull_failed activity row that no feed would show",
+			"rp_id", rp.ID, "project", projectName, "error", pullErr)
+		return
+	}
+	const dedupeWindow = 30 * time.Minute
+	if projectName != "" {
+		rows, err := c.Database.GetActivityCategoryFor(user, user, projectName, 20, 0, "")
+		if err != nil {
+			slog.Warn("auto-sync: could not check recent sync_pull_failed activity before logging",
+				"rp_id", rp.ID, "project", projectName, "user_id", user, "error", err)
+		} else {
+			now := time.Now()
+			for _, a := range rows {
+				if a.Action != "sync_pull_failed" || a.UserID != user || a.Path != projectName {
+					continue
+				}
+				// Rows come back newest first, so the first matching failure
+				// is the latest one. An unparseable/zero timestamp means the
+				// ordering cannot be trusted; treat the latest same-project
+				// failure itself as the dedupe signal rather than writing a
+				// duplicate on every loop pass.
+				if a.CreatedAt.IsZero() {
+					return
+				}
+				if age := now.Sub(a.CreatedAt); age >= 0 && age < dedupeWindow {
+					return
+				}
+				break
+			}
+		}
+	}
+	if err := c.Database.LogActivity(user, "sync_pull_failed", projectName,
+		fmt.Sprintf("Descarga de cambios fallida: %v", pullErr)); err != nil {
+		slog.Warn("auto-sync: failed to log sync_pull_failed activity",
+			"rp_id", rp.ID, "project", projectName, "user_id", user, "error", err)
 	}
 }
 
@@ -167,14 +236,27 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 	}
 
 	for i := range rps {
+		// Abandon the sweep between projects once shutting down instead of
+		// pulling (and writing activity) against a closing DB (IN-01).
+		if ctx != nil {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+		}
 		rp := &rps[i]
+		// Paso 1 del unico bucle: detectar el delta local y marcarlo como
+		// draft. Paso 2: el pull existente, mas abajo. Ninguno de los dos
+		// envia nada al custodio (INV-04).
+		c.scanWorkspace(rp)
 		hasToken := rp.Username != "" && rp.Password != ""
 		if !hasToken && c.Database != nil {
 			if tok, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID)); err == nil && tok != "" {
 				hasToken = true
 			}
 		}
-		if !autoSyncEligible(rp, hasToken) {
+		if !autoSyncEligible(rp, hasToken, c.hasHostedSettingsPair(rp)) {
 			continue
 		}
 		if c.autoSyncBackingOff(int64(rp.ID)) {
@@ -183,10 +265,106 @@ func (c *SyncClient) autoSyncSweep(ctx context.Context) {
 		c.healEmptyCustodianMirror(rp)
 		if _, err := c.PullChanges(rp, principal); err != nil {
 			c.advanceAutoSyncBackoff(int64(rp.ID), err)
+			c.logBackgroundSyncPullFailed(rp, principal, err)
 			continue
 		}
 		c.resetAutoSyncBackoff(int64(rp.ID))
 	}
+}
+
+// scanWorkspace ejecuta la deteccion local de un proyecto una vez por ciclo de
+// AutoSyncLoop. Los paths detectados quedan como drafts en memoria: nunca se
+// envian. El unico camino a parked sigue siendo el boton Enviar del usuario
+// (INV-04). No se crea ninguna cola ni estado nuevo.
+func (c *SyncClient) scanWorkspace(rp *db.RemoteProject) {
+	if c == nil || c.Database == nil || rp == nil || rp.ID == 0 ||
+		rp.LocalPath == "" || rp.IsBridge || rp.RevokedAt != nil {
+		return
+	}
+	rpID := int64(rp.ID)
+	if c.workspaceWatchers == nil {
+		c.workspaceWatchers = make(map[int64]*sync.WorkspaceWatcher)
+	}
+	if c.workspaceDrafts == nil {
+		c.workspaceDrafts = make(map[int64]map[string]string)
+	}
+	if c.workspaceDraftCount == nil {
+		c.workspaceDraftCount = make(map[int64]int)
+	}
+
+	w := c.workspaceWatchers[rpID]
+	if w == nil || w.Root() != rp.LocalPath {
+		var err error
+		w, err = sync.NewWorkspaceWatcher(rp.LocalPath, c.workspaceExclusions(rp))
+		if err != nil {
+			slog.Warn("auto-sync: cannot watch workspace", "rp_id", rpID,
+				"dir", rp.LocalPath, "error", err)
+			return
+		}
+		c.workspaceWatchers[rpID] = w
+	}
+
+	changes := w.Scan(nil)
+	if len(changes) == 0 {
+		return
+	}
+	drafts := c.workspaceDrafts[rpID]
+	if drafts == nil {
+		drafts = make(map[string]string)
+		c.workspaceDrafts[rpID] = drafts
+	}
+	for _, ch := range changes {
+		if ch.Op == sync.WorkspaceOpDelete {
+			delete(drafts, ch.Path)
+		} else {
+			drafts[ch.Path] = ch.Op
+		}
+	}
+	c.workspaceMu.Lock()
+	c.workspaceDraftCount[rpID] = len(drafts)
+	c.workspaceMu.Unlock()
+	slog.Info("auto-sync: local changes ready to send (draft, not sent)",
+		"rp_id", rpID, "project", rp.ProjectName, "changes", len(changes))
+}
+
+// workspaceExclusions traduce las reglas activas del proyecto a un predicado de
+// ruta relativa para el watcher. Las exclusiones por content_hash no se usan
+// aqui: hashlear cada fichero en cada barrido seria inviable con media de 35 GB.
+func (c *SyncClient) workspaceExclusions(rp *db.RemoteProject) func(string) bool {
+	if c == nil || c.Database == nil || rp == nil {
+		return nil
+	}
+	rows, err := c.Database.ListProjectExclusions(rp.ProjectID)
+	if err != nil || len(rows) == 0 {
+		return nil
+	}
+	paths := make(map[string]struct{}, len(rows))
+	for _, e := range rows {
+		rel := filepath.ToSlash(strings.TrimPrefix(e.ResourcePath, "/"))
+		if rel != "" {
+			paths[rel] = struct{}{}
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	return func(rel string) bool {
+		_, ok := paths[rel]
+		return ok
+	}
+}
+
+// WorkspaceDraftCount devuelve cuantos cambios locales ha detectado el watcher
+// y siguen sin enviarse en el proyecto rpID. Es una senal de UI: la verdad
+// autoritativa del delta sigue siendo el endpoint existente /local-changes.
+func (c *SyncClient) WorkspaceDraftCount(rpID int64) (int, bool) {
+	if c == nil {
+		return 0, false
+	}
+	c.workspaceMu.RLock()
+	defer c.workspaceMu.RUnlock()
+	n, ok := c.workspaceDraftCount[rpID]
+	return n, ok
 }
 
 // autoSyncOne pulls a single project by id, used for the immediate wake-up
@@ -198,13 +376,14 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 		slog.Error("auto-sync: immediate pull target not found", "rp_id", rpID, "error", err)
 		return
 	}
+	c.scanWorkspace(rp)
 	hasToken := rp.Username != "" && rp.Password != ""
 	if !hasToken && c.Database != nil {
 		if tok, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID)); err == nil && tok != "" {
 			hasToken = true
 		}
 	}
-	if !autoSyncEligible(rp, hasToken) {
+	if !autoSyncEligible(rp, hasToken, c.hasHostedSettingsPair(rp)) {
 		return
 	}
 
@@ -221,6 +400,7 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 		c.advanceAutoSyncBackoff(rpID, err)
 		slog.Error("auto-sync: first transfer failed", "rp_id", rpID, "project", rp.ProjectName,
 			"duration_ms", time.Since(start).Milliseconds(), "error", err)
+		c.logBackgroundSyncPullFailed(rp, principal, err)
 		return
 	}
 	c.resetAutoSyncBackoff(rpID)
@@ -233,14 +413,23 @@ func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
 // projects and half-configured rows are all left alone. A row is eligible when
 // it has Basic Auth credentials or a stored invite token: setReadAuth uses the
 // token for reads/pulls, and a real 401 backs off via the normal path.
-func autoSyncEligible(rp *db.RemoteProject, hasInviteToken bool) bool {
+//
+// 24.15-09 (G-24.15-4E): the owner's own-register tracking row (no
+// LocalPath by design) is eligible for a deferred-only pull when a usable
+// credential exists — a stored invite token or the hosted pair persisted
+// in this node's settings. The LocalPath requirement lifts ONLY for that
+// shape (isOwnRegisterShape); every other guard stays intact.
+func autoSyncEligible(rp *db.RemoteProject, hasInviteToken bool, hasHostedSettingsPair bool) bool {
 	if rp == nil || rp.ID == 0 {
 		return false
 	}
 	if rp.RevokedAt != nil {
 		return false
 	}
-	if rp.ServerURL == "" || rp.ProjectID == 0 || rp.LocalPath == "" {
+	if rp.ServerURL == "" || rp.ProjectID == 0 {
+		return false
+	}
+	if rp.LocalPath == "" && !isOwnRegisterShape(rp) {
 		return false
 	}
 	if rp.IsBridge {
@@ -249,11 +438,24 @@ func autoSyncEligible(rp *db.RemoteProject, hasInviteToken bool) bool {
 	// Without any credential the pull cannot authenticate; retrying every sweep
 	// would just log the same 401 forever. A stored invite token is enough for
 	// read/pull auth (setReadAuth); Basic Auth may be minted later by a
-	// successful pull.
-	if (rp.Username == "" || rp.Password == "") && !hasInviteToken {
+	// successful pull. The settings hosted pair counts the same way for
+	// own-register rows (setReadAuth falls back to it).
+	if (rp.Username == "" || rp.Password == "") && !hasInviteToken && !hasHostedSettingsPair {
 		return false
 	}
 	return true
+}
+
+// hasHostedSettingsPair reports whether this node's settings hold a
+// complete hosted credential pair for rp's project (written at
+// host/accept time or reconciled by a hydrated pull).
+func (c *SyncClient) hasHostedSettingsPair(rp *db.RemoteProject) bool {
+	if c == nil || c.Database == nil || rp == nil || rp.ProjectID == 0 {
+		return false
+	}
+	user, uerr := getHostedSyncUserSetting(c.Database, rp)
+	pass, perr := getHostedSyncPassSetting(c.Database, rp)
+	return uerr == nil && perr == nil && user != "" && pass != ""
 }
 
 // autoSyncBackoff tracks per-project retry delay for the auto-sync sweep. Only

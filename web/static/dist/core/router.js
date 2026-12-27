@@ -235,7 +235,7 @@ var Guards = {
     if (pid !== projectId) return false;
     if (!access) return true;
     try {
-      const response = await fetch(`/api/projects/${projectId}/members`, { credentials: "same-origin" });
+      const response = await fetch(`/api/projects/members?project_id=${projectId}`, { credentials: "same-origin" });
       const members = await response.json();
       return true;
     } catch {

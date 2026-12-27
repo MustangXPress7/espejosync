@@ -337,7 +337,24 @@ func TestBridgeChunkedUploadResumesFromConfirmedOffset(t *testing.T) {
 	if prefixSends != 1 {
 		t.Fatalf("acknowledged prefix was re-sent: offsets %v", offsets)
 	}
-	staged := filepath.Join(o.projDir, ".pending", strconv.FormatInt(o.collabID, 10), "take.mp4")
+	changes, err := o.database.GetPendingChanges(o.project.ID)
+	if err != nil {
+		t.Fatalf("list pending changes after bridge resume: %v", err)
+	}
+	stagedKey := ""
+	for _, change := range changes {
+		if change.TargetPath == "take.mp4" {
+			stagedKey = change.StagedKey
+			break
+		}
+	}
+	if stagedKey == "" {
+		t.Fatal("pending change has no staged_key after bridge resume")
+	}
+	staged, err := stagedFile(o.project.ID, o.projDir, o.handler.StorageRoot, o.handler.TempDir, o.collabID, "take.mp4", stagedKey)
+	if err != nil {
+		t.Fatalf("staged key lookup failed after bridge resume: %v", err)
+	}
 	got, err := os.ReadFile(staged)
 	if err != nil || !bytes.Equal(got, content) {
 		t.Fatalf("staged file missing or wrong after bridge resume: %v (%d bytes)", err, len(got))

@@ -23,6 +23,13 @@ const activities = [
     { id: 2, action: 'sync_push_received', display_name: 'Bosco', path: '/b.mov', created_at: new Date(now + 1000).toISOString(), is_new: true, user_id: 2 },
 ];
 let marked = false;
+// 261215-u5o: la vista GLOBAL de Alertas fusiona las filas expiradas del
+// parking encima de la actividad; la vista por contacto no las pide.
+let parkingCalls = 0;
+const parkingEntries = [
+    { id: 'p1', raw_id: 11, source: 'server_pending', state: 'expired', path: '/viejo.mov', created_at: '2026-12-14T09:00:00Z' },
+    { id: 'p2', raw_id: 12, source: 'server_pending', state: 'parked', path: '/en-cola.mov', created_at: '2026-12-15T09:00:00Z' },
+];
 
 describe('EXTRA1 — marcar alertas como leídas resetea el badge', () => {
     beforeAll(async () => {
@@ -44,6 +51,10 @@ describe('EXTRA1 — marcar alertas como leídas resetea el badge', () => {
             configurable: true,
             writable: true,
             value: vi.fn(async (url: string, opts?: RequestInit) => {
+                if (url.startsWith('/api/parking')) {
+                    parkingCalls++;
+                    return jsonResponse({ entries: parkingEntries });
+                }
                 if (url.startsWith('/api/activity')) {
                     if (opts && opts.method === 'POST') {
                         marked = true;
@@ -62,6 +73,7 @@ describe('EXTRA1 — marcar alertas como leídas resetea el badge', () => {
 
     beforeEach(() => {
         marked = false;
+        parkingCalls = 0;
         for (const k of Object.keys(store)) delete store[k];
         document.body.innerHTML = `
             <div id="toast-container"></div>
@@ -114,5 +126,46 @@ describe('EXTRA1 — marcar alertas como leídas resetea el badge', () => {
         const urls = (globalThis.fetch as ReturnType<typeof vi.fn>).mock.calls.map(c => String(c[0]));
         expect(urls.some(u => /seen|read|mark/i.test(u))).toBe(false);
         expect(urls.every(u => u.startsWith('/api/activity') || u.startsWith('/api/'))).toBe(true);
+    });
+
+    it('vista global: fusiona las expiradas del parking sobre la actividad y las cuenta en el pie', async () => {
+        (document.getElementById('btn-alertas') as HTMLElement).click();
+        await new Promise(resolve => setTimeout(resolve, 80));
+
+        const list = document.getElementById('alerts-panel-list') as HTMLElement;
+        const expired = list.querySelector('[data-expired-parking="true"]') as HTMLElement;
+        expect(expired).not.toBeNull();
+        expect(expired.textContent).toContain('Retirado por la política de retención sin decisión');
+        expect(expired.textContent).toContain('/viejo.mov');
+        // Solo las expiradas: la fila parked no aparece como alerta.
+        expect(list.textContent).not.toContain('/en-cola.mov');
+        // Encima de las filas de actividad.
+        const firstActivity = list.querySelector('.activity-item');
+        expect(firstActivity).not.toBeNull();
+        expect(list.innerHTML.indexOf('data-expired-parking')).toBeLessThan(list.innerHTML.indexOf('data-activity-id'));
+        expect((document.getElementById('alerts-panel-page-info') as HTMLElement).textContent)
+            .toContain('1 expirada(s) en la cola del custodio');
+        expect(parkingCalls).toBeGreaterThan(0);
+        // El badge sigue siendo solo de /api/activity (unread=2 del mock).
+        expect((document.getElementById('activity-badge') as HTMLElement).textContent).toBe('2');
+    });
+
+    it('vista por contacto: no pide el parking ni mezcla expiradas', async () => {
+        document.body.insertAdjacentHTML('beforeend', `
+            <div class="contact-card">
+                <input class="contact-name-input" value="Bosco">
+                <button id="bell-2" type="button">🔔</button>
+            </div>
+        `);
+        document.dispatchEvent(new CustomEvent('espejo:open-contact-alerts', {
+            detail: { remoteUserId: 2, btnId: 'bell-2' },
+        }));
+        await new Promise(resolve => setTimeout(resolve, 80));
+
+        const list = document.getElementById('alerts-panel-list') as HTMLElement;
+        expect(parkingCalls).toBe(0);
+        expect(list.querySelector('[data-expired-parking="true"]')).toBeNull();
+        expect(list.querySelectorAll('.activity-item-new')).toHaveLength(1);
+        expect(list.textContent).toContain('Bosco');
     });
 });

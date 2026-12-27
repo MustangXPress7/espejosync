@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -28,14 +27,37 @@ type InboxHandler struct {
 // accept handler and by tests, so the delegation gate always reads exactly what
 // the join wrote. An empty DID is a no-op: a hub must never bind an identity it
 // did not actually receive from the owner.
-func bindHostedProjectOwner(database *db.Database, projectID int64, ownerDID string) {
+func bindHostedProjectOwner(database *db.Database, projectID int64, ownerDID string, globalID ...string) {
 	ownerDID = strings.TrimSpace(ownerDID)
 	if database == nil || projectID <= 0 || ownerDID == "" {
+		return
+	}
+	if len(globalID) > 0 && strings.TrimSpace(globalID[0]) != "" {
+		gid := strings.TrimSpace(globalID[0])
+		if err := database.SetHostedProjectOwnerDIDGlobal(gid, ownerDID); err != nil {
+			slog.Warn("inbox: could not bind hosted project owner by global id", "global_id", gid, "error", err)
+		}
 		return
 	}
 	if err := database.SetHostedProjectOwnerDID(projectID, ownerDID); err != nil {
 		slog.Warn("inbox: could not bind hosted project owner", "project_id", projectID, "error", err)
 	}
+}
+
+// globalProjectIDFor resolves the stable identity for a hosted project. It
+// prefers the remote row's global id, then the local project's, so verification
+// keys off the global identity whenever the data is available.
+func globalProjectIDFor(database *db.Database, projectID int64) string {
+	if database == nil || projectID <= 0 {
+		return ""
+	}
+	if rp, err := database.GetRemoteProjectByProjectID(projectID); err == nil && rp != nil && strings.TrimSpace(rp.GlobalProjectID) != "" {
+		return rp.GlobalProjectID
+	}
+	if gid, err := database.GlobalIDForProject(projectID); err == nil && strings.TrimSpace(gid) != "" {
+		return gid
+	}
+	return ""
 }
 
 // verifyPushDelegation gates a collaborator push on the owner's project-scoped
@@ -53,8 +75,23 @@ func (h *InboxHandler) verifyPushDelegation(projectID int64, token string) bool 
 	if h.RevokedDelegations != nil && h.RevokedDelegations[token] {
 		return false
 	}
-	audience := crypto.DelegationAudienceForProject(projectID)
-	claims, err := crypto.VerifyDelegationScoped(token, audience, "send", "receive")
+	// The delegation audience is bound to the global project identity when
+	// known (G-24.15-5A); the legacy local-id audience is accepted only as a
+	// fallback for tokens minted before the migration.
+	globalID := globalProjectIDFor(h.Database, projectID)
+	audiences := []string{}
+	if globalID != "" {
+		audiences = append(audiences, crypto.DelegationAudienceForGlobalProject(globalID))
+	}
+	audiences = append(audiences, crypto.DelegationAudienceForProject(projectID))
+	var claims *crypto.DelegationClaims
+	var err error
+	for _, audience := range audiences {
+		claims, err = crypto.VerifyDelegationScoped(token, audience, "send", "receive")
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		return false
 	}
@@ -62,6 +99,11 @@ func (h *InboxHandler) verifyPushDelegation(projectID int64, token string) bool 
 	// anyone. Compare case-insensitively (DIDs are canonical but storage may
 	// mix case) against the trusted owner received at accept time.
 	ownerDID, err := h.Database.GetHostedProjectOwnerDID(projectID)
+	if globalID != "" {
+		if globalOwner, gerr := h.Database.GetHostedProjectOwnerDIDGlobal(globalID); gerr == nil && strings.TrimSpace(globalOwner) != "" {
+			ownerDID, err = globalOwner, nil
+		}
+	}
 	if err != nil || strings.TrimSpace(ownerDID) == "" {
 		return false
 	}
@@ -87,10 +129,20 @@ func (h *InboxHandler) verifyInviteToken(projectID int64, recipient, token strin
 	if err != nil || claims == nil || claims.ProjectID != projectID {
 		return false
 	}
+	globalID := globalProjectIDFor(h.Database, projectID)
+	if globalID != "" && strings.TrimSpace(claims.GlobalProjectID) != "" &&
+		!strings.EqualFold(strings.TrimSpace(claims.GlobalProjectID), globalID) {
+		return false
+	}
 	if !strings.EqualFold(normalizeInviteDID(claims.Audience), normalizeInviteDID(recipient)) {
 		return false
 	}
 	ownerDID, err := h.Database.GetHostedProjectOwnerDID(projectID)
+	if globalID != "" {
+		if globalOwner, gerr := h.Database.GetHostedProjectOwnerDIDGlobal(globalID); gerr == nil && strings.TrimSpace(globalOwner) != "" {
+			ownerDID, err = globalOwner, nil
+		}
+	}
 	if err != nil || strings.TrimSpace(ownerDID) == "" {
 		return false
 	}
@@ -101,7 +153,15 @@ func (h *InboxHandler) verifyInviteToken(projectID int64, recipient, token strin
 // principals back to the canonical DID form before comparing audience claims.
 func normalizeInviteDID(value string) string {
 	value = strings.TrimSpace(value)
-	return strings.Replace(value, "did_ed25519_", "did:ed25519:", 1)
+	const underscorePrefix = "did_ed25519_"
+	const canonicalPrefix = "did:ed25519:"
+	if len(value) >= len(underscorePrefix) && strings.EqualFold(value[:len(underscorePrefix)], underscorePrefix) {
+		return canonicalPrefix + value[len(underscorePrefix):]
+	}
+	if len(value) >= len(canonicalPrefix) && strings.EqualFold(value[:len(canonicalPrefix)], canonicalPrefix) {
+		return canonicalPrefix + value[len(canonicalPrefix):]
+	}
+	return value
 }
 
 // tokenFromParkedPayload reads the single authority-signed grant out of the
@@ -133,7 +193,7 @@ func invitedRecipientFromPayload(payload string) string {
 		// The repo stores DID-only sync principals in the underscore spelling
 		// (colons are rejected by CreateUser), so both canonical forms are
 		// accepted. A local numeric id or "owner" never passes either check.
-		if db.IsDIDShape(value) || strings.HasPrefix(value, "did_ed25519_") {
+		if db.IsDIDShape(normalizeInviteDID(value)) {
 			return value
 		}
 	}
@@ -148,20 +208,27 @@ func existingParkedInvite(database *db.Database, projectID int64, recipient stri
 	if err != nil {
 		return 0, false
 	}
+	recipientNorm := normalizeInviteDID(recipient)
+	sameDID := func(value string) bool {
+		value = normalizeInviteDID(value)
+		return value != "" && recipientNorm != "" && strings.EqualFold(value, recipientNorm)
+	}
 	for _, entry := range entries {
 		if entry.Kind != "project_invite" {
 			continue
 		}
-		if strings.EqualFold(strings.TrimSpace(entry.OriginDID), recipient) {
+		if sameDID(entry.OriginDID) || sameDID(entry.MemberDID) || sameDID(entry.DestDID) {
 			return entry.ID, true
 		}
 		// The legacy received-row writer keeps "owner" as dest, so also check
 		// the signed payload's addressed DID.
 		var parked struct {
-			ToDID string `json:"to_did"`
+			ToDID     string `json:"to_did"`
+			DID       string `json:"did"`
+			Recipient string `json:"recipient"`
 		}
 		if err := json.Unmarshal([]byte(entry.Payload), &parked); err == nil &&
-			strings.EqualFold(strings.TrimSpace(parked.ToDID), recipient) {
+			(sameDID(parked.ToDID) || sameDID(parked.DID) || sameDID(parked.Recipient)) {
 			return entry.ID, true
 		}
 	}
@@ -271,14 +338,17 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		return
 	}
 	if req.Kind == "change_delta" {
-		// change_delta keeps its byte-identical caller binding below.
 		callerDID := GetUsername(r)
-		if req.MemberDID == "" {
-			req.MemberDID = callerDID
-		} else if req.MemberDID != callerDID {
+		callerDIDNorm := normalizeInviteDID(callerDID)
+		memberDIDNorm := normalizeInviteDID(req.MemberDID)
+		if strings.TrimSpace(req.MemberDID) == "" {
+			memberDIDNorm = callerDIDNorm
+		} else if !strings.EqualFold(memberDIDNorm, callerDIDNorm) {
+			slog.Warn("inbox: denial", "principal", "basic", "check", "member_did_mismatch", "project_id", req.ProjectID, "member_did", req.MemberDID)
 			http.Error(w, `{"error":"member_did does not match authenticated caller"}`, http.StatusForbidden)
 			return
 		}
+		req.MemberDID = memberDIDNorm
 	} else {
 		// 23.18-09 (T-23.18-16/WR-01): a first-time invite has no approved
 		// member row yet. Bind the recipient from the authority-signed payload,
@@ -300,6 +370,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 	if req.Kind == "project_invite" {
 		token := tokenFromParkedPayload(req.Payload)
 		if !h.verifyInviteToken(req.ProjectID, req.MemberDID, token) {
+			slog.Warn("inbox: denial", "principal", "invite_token", "check", "invite_token_rejected", "project_id", req.ProjectID, "member_did", req.MemberDID)
 			http.Error(w, `{"error":"invitación no válida o caducada"}`, http.StatusForbidden)
 			return
 		}
@@ -308,6 +379,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		// enqueue. The hub only presents the signed token; no private key ever
 		// reaches it. A missing, expired, revoked, wrong-project or wrong-scope
 		// credential is rejected with a single Spanish JSON error and queues nothing.
+		slog.Warn("inbox: denial", "principal", "delegation", "check", "delegation_rejected", "project_id", req.ProjectID, "member_did", req.MemberDID)
 		http.Error(w, `{"error":"delegación inválida o caducada"}`, http.StatusForbidden)
 		return
 	}
@@ -319,6 +391,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 	if req.Kind == "change_delta" {
 		m, err := h.Database.GetRemoteProjectMember(req.ProjectID, req.MemberDID)
 		if err != nil || m == nil || m.Status != "approved" {
+			slog.Warn("inbox: denial", "principal", "basic", "check", "not_approved_member", "project_id", req.ProjectID, "member_did", req.MemberDID)
 			http.Error(w, `{"error":"not an approved member of this project"}`, http.StatusForbidden)
 			return
 		}
@@ -388,8 +461,33 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 
 	id, err := h.Database.EnqueueInboxReceived(req.ProjectID, req.MemberDID, req.Kind, payload, expires)
 	if err != nil {
-		http.Error(w, fmt.Sprintf(`{"error":"enqueue failed: %s"}`, err.Error()), http.StatusInternalServerError)
+		jsonError(w, http.StatusInternalServerError, "enqueue failed: "+err.Error())
 		return
+	}
+	// Report real bytes received via push-to-server (inbox push).
+	// The change count is NOT a byte count: report 0 until a real byte count
+	// is available (INV-12 / transfer.go contract: no fabricated bytes).
+	// real_ack=false (parked in inbox; authority applies at review).
+	if count > 0 {
+		var projectName string
+		if p, perr := h.Database.GetProjectByID(req.ProjectID); perr == nil && p != nil {
+			projectName = p.Name
+		}
+		ReportTransferDetailed(
+			req.ProjectID, "push", "http", 0, 0,
+			"inbox", "push", projectName, "", "", "",
+			"", "transfer", "",
+			false, false, false,
+		)
+	}
+	if req.Kind == "change_delta" && req.MemberDID != "" {
+		// 24.6-01 real author: member_did was verified against the
+		// authenticated caller; persist it on the parking row separate from
+		// transport. Failure logs; a valid change is never failed for
+		// attribution bookkeeping.
+		if aerr := h.Database.SetParkingAuthorDID(id, req.MemberDID); aerr != nil {
+			slog.Warn("inbox: failed to set author_did", "id", id, "project_id", req.ProjectID, "error", aerr)
+		}
 	}
 	if req.Kind == "project_invite" {
 		// The shared received-row writer keeps the legacy "owner" marker in
@@ -399,7 +497,7 @@ func (h *InboxHandler) handlePushToServer(w http.ResponseWriter, r *http.Request
 		if _, uerr := h.Database.Exec(
 			`UPDATE parking SET recipient = ?, dest_did = ? WHERE id = ? AND source = 'pending_inbox' AND kind = 'project_invite'`,
 			req.MemberDID, req.MemberDID, id); uerr != nil {
-			http.Error(w, fmt.Sprintf(`{"error":"enqueue failed: %s"}`, uerr.Error()), http.StatusInternalServerError)
+			jsonError(w, http.StatusInternalServerError, "enqueue failed: "+uerr.Error())
 			return
 		}
 	}
@@ -486,6 +584,13 @@ func (h *InboxHandler) handleInboxListForDID(w http.ResponseWriter, caller strin
 	scoped := make([]db.InboxEntry, 0)
 	for _, e := range entries {
 		if !IsDeferredInboxKind(e.Kind) {
+			continue
+		}
+		// member_added is addressed to the project owner; its origin_did /
+		// member_did name the SUBJECT (the new member), so the DID targets
+		// below would hand the owner's notice to the member it describes.
+		// Never serve it on this path.
+		if e.Kind == "member_added" {
 			continue
 		}
 		var signed struct {

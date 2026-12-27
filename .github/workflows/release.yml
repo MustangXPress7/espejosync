@@ -2,6 +2,12 @@
 # Strategy (1+4): Linux built natively on runners (GTK deps),
 # macOS/Windows built on native runners. Docker image (headless) no prioritario.
 # Targets: windows/amd64, linux/amd64, linux/arm64, darwin/amd64, darwin/arm64
+# Assets: raw updater payloads (.exe on Windows, extensionless on macOS/Linux,
+# listed in manifest.json) plus .dmg packages (EspejoSync.app, ad-hoc signed)
+# for macOS and an AppImage for Linux amd64.
+# Raw payloads keep their names because the in-app updater replaces the running
+# executable with the manifest asset; the package files are the human downloads.
+# Version comes from the pushed tag; workflow_dispatch uses the fallback below.
 
 name: Release
 
@@ -16,12 +22,36 @@ permissions:
   packages: write
 
 env:
-  VERSION: beta 0.1.0
   GO_VERSION: '1.27.4'
+  # workflow_dispatch runs without a tag; manual runs use this fallback.
+  DEFAULT_VERSION_TAG: beta-0.2.6
 
 jobs:
+  meta:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      version_tag: ${{ steps.resolve.outputs.version_tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Resolve version from tag
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          ref="${{ github.ref_name }}"
+          if [[ "$ref" == beta-* ]]; then
+            tag="$ref"
+          else
+            tag="${{ env.DEFAULT_VERSION_TAG }}"
+          fi
+          version="${tag/beta-/beta }"
+          echo "version_tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
   build-windows:
     name: Build windows/amd64
+    needs: [meta]
     runs-on: windows-latest
     steps:
       - name: Checkout code
@@ -33,21 +63,6 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: Prepare embedded binaries (Windows)
-        shell: powershell
-        run: |
-          $ErrorActionPreference = "Stop"
-          $tmp = Join-Path $env:RUNNER_TEMP "espejosync-bin"
-          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
-          gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir $tmp --clobber
-          Copy-Item (Join-Path $tmp "cloudflared-windows-amd64.exe") "internal/cloudflared/cloudflared.exe" -Force
-          gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir $tmp --clobber
-          Expand-Archive -Path (Join-Path $tmp "frp_0.61.1_windows_amd64.zip") -DestinationPath $tmp -Force
-          Get-ChildItem -Recurse -Filter "frpc.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frpc/frpc.exe" -Force
-          Get-ChildItem -Recurse -Filter "frps.exe" $tmp | Select-Object -First 1 | Copy-Item -Destination "internal/frps/frps.exe" -Force
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - name: Build binary
         shell: bash
         env:
@@ -57,9 +72,9 @@ jobs:
         run: |
           set -euo pipefail
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          out="espejosync-beta-0.1.0-windows-amd64.exe"
+          out="espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe"
           go build \
-            -ldflags="-H=windowsgui -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
+            -ldflags="-H=windowsgui -X 'espejosync/internal/server.Version=${{ needs.meta.outputs.version }}' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
             -o "${out}" .
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
 
@@ -81,6 +96,7 @@ jobs:
 
   build-macos:
     name: Build ${{ matrix.target }}
+    needs: [meta]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -102,30 +118,6 @@ jobs:
           go-version: ${{ env.GO_VERSION }}
           cache: true
 
-      - name: Prepare embedded binaries (macOS)
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="${RUNNER_TEMP}/espejosync-bin"
-          mkdir -p "${tmp}"
-          if [ ! -f internal/cloudflared/cloudflared.exe ]; then
-            gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir "${tmp}" --clobber
-            cp "${tmp}/cloudflared-windows-amd64.exe" internal/cloudflared/cloudflared.exe
-          fi
-          if [ ! -f internal/frpc/frpc.exe ]; then
-            gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir "${tmp}" --clobber
-            unzip -o "${tmp}/frp_0.61.1_windows_amd64.zip" -d "${tmp}/frp-win" >/dev/null
-            frpc_bin="$(find "${tmp}/frp-win" -type f -name 'frpc.exe' | head -n1)"
-            cp "${frpc_bin}" "internal/frpc/frpc.exe"
-          fi
-          frps_asset="frp_0.61.1_darwin_${{ matrix.goarch }}.tar.gz"
-          gh release download v0.61.1 --repo fatedier/frp --pattern "${frps_asset}" --dir "${tmp}" --clobber
-          tar -xzf "${tmp}/${frps_asset}" -C "${tmp}"
-          frps_bin="$(find "${tmp}" -type f -name 'frps' | head -n1)"
-          cp "${frps_bin}" "internal/frps/frps_darwin_${{ matrix.goarch }}"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - name: Build binary
         shell: bash
         env:
@@ -136,18 +128,148 @@ jobs:
         run: |
           set -euo pipefail
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          out="espejosync-beta-0.1.0-darwin-${{ matrix.goarch }}"
+          out="espejosync-${{ needs.meta.outputs.version_tag }}-darwin-${{ matrix.goarch }}"
           go build -buildvcs=false \
-            -ldflags="-extldflags=-Wl,-ld_classic -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
+            -ldflags="-extldflags=-Wl,-ld_classic -X 'espejosync/internal/server.Version=${{ needs.meta.outputs.version }}' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
             -o "${out}" .
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
+
+      - name: Package .app and .dmg
+        shell: bash
+        run: |
+          set -euo pipefail
+          version_tag="${{ needs.meta.outputs.version_tag }}"
+          numeric="${version_tag#beta-}"
+          test -n "${numeric}"
+          stage="${RUNNER_TEMP}/espejosync-app"
+          app="${stage}/EspejoSync.app"
+          resources="${app}/Contents/Resources"
+          mkdir -p "${app}/Contents/MacOS" "${resources}"
+          cp "${ARTIFACT}" "${app}/Contents/MacOS/espejosync"
+          chmod +x "${app}/Contents/MacOS/espejosync"
+          # Icon: build the full standard iconset from web/static/icon.png
+          # (256x256 source; sips upscales the 512/1024 entries — blurry but
+          # structurally complete). Icon failure must never redden packaging:
+          # on any iconutil/sips failure we omit CFBundleIconFile and the
+          # .icns and ship the generic macOS icon (cosmetic only).
+          icon_src="web/static/icon.png"
+          iconset="${RUNNER_TEMP}/EspejoSync.iconset"
+          have_icon=0
+          icon_ok=1
+          if [ -f "${icon_src}" ]; then
+            mkdir -p "${iconset}"
+            for entry in "16 icon_16x16.png" "32 icon_16x16@2x.png" "32 icon_32x32.png" "64 icon_32x32@2x.png" "128 icon_128x128.png" "256 icon_128x128@2x.png" "256 icon_256x256.png" "512 icon_256x256@2x.png" "512 icon_512x512.png" "1024 icon_512x512@2x.png"; do
+              px="${entry%% *}"
+              fname="${entry#* }"
+              if ! sips -z "${px}" "${px}" "${icon_src}" --out "${iconset}/${fname}" >/dev/null 2>&1; then
+                echo "::warning::sips failed for ${fname}; generic icon fallback"
+                icon_ok=0
+              fi
+            done
+            if [ "${icon_ok}" = "1" ] && iconutil -c icns "${iconset}" -o "${resources}/EspejoSync.icns" >/dev/null 2>&1 && [ -s "${resources}/EspejoSync.icns" ]; then
+              have_icon=1
+              echo "icon: generated EspejoSync.icns from ${icon_src}"
+            else
+              echo "::warning::iconutil failed; omitting CFBundleIconFile and .icns (generic macOS icon)"
+              rm -f "${resources}/EspejoSync.icns"
+            fi
+          else
+            echo "::warning::${icon_src} not found; generic macOS icon fallback"
+          fi
+          icon_key=""
+          if [ "${have_icon}" = "1" ]; then
+            icon_key=$'    <key>CFBundleIconFile</key>\n    <string>EspejoSync</string>'
+          fi
+          # Info.plist: numeric version (meta derives "beta 0.2.3" with a
+          # space for display; the plist requires the bare number) and
+          # LSMinimumSystemVersion identical to MACOSX_DEPLOYMENT_TARGET.
+          # No LSUIElement deliberately (post-UAT polish, backlog §A1).
+          # CFBundleIdentifier is FIXED here (24.16-01, D-24.16-02):
+          # changing it after first release orphans TCC/LaunchServices.
+          cat > "${app}/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+              <key>CFBundleDevelopmentRegion</key>
+              <string>en</string>
+              <key>CFBundleExecutable</key>
+              <string>espejosync</string>
+              <key>CFBundleIdentifier</key>
+              <string>io.github.mustangxpress7.espejosync</string>
+              <key>CFBundleName</key>
+              <string>EspejoSync</string>
+              <key>CFBundleDisplayName</key>
+              <string>EspejoSync</string>
+              <key>CFBundleShortVersionString</key>
+              <string>${numeric}</string>
+              <key>CFBundleVersion</key>
+              <string>${numeric}</string>
+              <key>LSMinimumSystemVersion</key>
+              <string>12.0</string>
+          ${icon_key}
+              <key>CFBundlePackageType</key>
+              <string>APPL</string>
+              <key>NSHighResolutionCapable</key>
+              <true/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "${app}/Contents/Info.plist"
+          # Ad-hoc signature (D-24.16-04): this runner has no Apple Developer
+          # certificate and none will be sought; nothing claims notarization.
+          codesign --force --deep --sign - "${app}"
+          codesign --verify --deep --strict --verbose=2 "${app}"
+          ln -s /Applications "${stage}/Applications"
+          dmg="espejosync-${version_tag}-darwin-${{ matrix.goarch }}.dmg"
+          rm -f "${dmg}"
+          hdiutil create -format UDZO -srcfolder "${stage}" -volname EspejoSync "${dmg}"
+          hdiutil verify "${dmg}"
+          echo "DMG=${dmg}" >> "$GITHUB_ENV"
+
+      - name: Smoke .app headless (no writes inside bundle)
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="${RUNNER_TEMP}/espejosync-app/EspejoSync.app"
+          test -x "${app}/Contents/MacOS/espejosync"
+          plutil -lint "${app}/Contents/Info.plist"
+          "${app}/Contents/MacOS/espejosync" --headless &
+          pid=$!
+          trap 'kill "${pid}" 2>/dev/null || true' EXIT
+          db="${HOME}/Library/Application Support/EspejoSync/database/espejosync.db"
+          found=0
+          for i in $(seq 1 30); do
+            if [ -e "${db}" ]; then
+              found=1
+              break
+            fi
+            if ! kill -0 "${pid}" 2>/dev/null; then
+              echo "::error::bundled binary exited before creating its DB at ${db}"
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "${found}" != "1" ]; then
+            echo "::error::timed out waiting for DB at ${db} (binary still running: $(kill -0 "${pid}" 2>/dev/null && echo yes || echo no))"
+            exit 1
+          fi
+          kill "${pid}" 2>/dev/null || true
+          wait "${pid}" 2>/dev/null || true
+          trap - EXIT
+          if [ -e "${app}/Contents/MacOS/database" ]; then
+            echo "::error::DB written inside the bundle (Contents/MacOS/database) — boot fix (24.16-01 Task 1) not acting"
+            exit 1
+          fi
+          echo "Smoke OK: DB created at ${db}; nothing written inside the bundle"
 
       - name: Compute SHA-256
         shell: bash
         run: |
           set -euo pipefail
           shasum -a 256 "${ARTIFACT}" > "${ARTIFACT}.sha256"
-          cat "${ARTIFACT}.sha256"
+          shasum -a 256 "${DMG}" > "${DMG}.sha256"
+          cat "${ARTIFACT}.sha256" "${DMG}.sha256"
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -156,10 +278,13 @@ jobs:
           path: |
             ${{ env.ARTIFACT }}
             ${{ env.ARTIFACT }}.sha256
+            ${{ env.DMG }}
+            ${{ env.DMG }}.sha256
           if-no-files-found: error
 
   build-linux:
     name: Build ${{ matrix.target }}
+    needs: [meta]
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -168,9 +293,15 @@ jobs:
           - target: linux/amd64
             goarch: amd64
             runner: ubuntu-latest
+            appimage_arch: x86_64
+            appimagetool_asset: appimagetool-x86_64.AppImage
+            appimagetool_sha256: ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
           - target: linux/arm64
             goarch: arm64
             runner: ubuntu-24.04-arm
+            appimage_arch: aarch64
+            appimagetool_asset: appimagetool-aarch64.AppImage
+            appimagetool_sha256: f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -187,30 +318,6 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends build-essential gcc pkg-config libgtk-3-dev libayatana-appindicator3-dev
 
-      - name: Prepare embedded binaries (Linux)
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="${RUNNER_TEMP}/espejosync-bin"
-          mkdir -p "${tmp}"
-          if [ ! -f internal/cloudflared/cloudflared.exe ]; then
-            gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir "${tmp}" --clobber
-            cp "${tmp}/cloudflared-windows-amd64.exe" internal/cloudflared/cloudflared.exe
-          fi
-          if [ ! -f internal/frpc/frpc.exe ]; then
-            gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir "${tmp}" --clobber
-            unzip -o "${tmp}/frp_0.61.1_windows_amd64.zip" -d "${tmp}/frp-win" >/dev/null
-            frpc_bin="$(find "${tmp}/frp-win" -type f -name 'frpc.exe' | head -n1)"
-            cp "${frpc_bin}" "internal/frpc/frpc.exe"
-          fi
-          frps_asset="frp_0.61.1_linux_${{ matrix.goarch }}.tar.gz"
-          gh release download v0.61.1 --repo fatedier/frp --pattern "${frps_asset}" --dir "${tmp}" --clobber
-          tar -xzf "${tmp}/${frps_asset}" -C "${tmp}"
-          frps_bin="$(find "${tmp}" -type f -name 'frps' | head -n1)"
-          cp "${frps_bin}" "internal/frps/frps_linux_${{ matrix.goarch }}"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
       - name: Build binary
         shell: bash
         env:
@@ -220,23 +327,88 @@ jobs:
         run: |
           set -euo pipefail
           build_date="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-          out="espejosync-beta-0.1.0-linux-${{ matrix.goarch }}"
+          out="espejosync-${{ needs.meta.outputs.version_tag }}-linux-${{ matrix.goarch }}"
           export TMPDIR="$PWD/.tmpbuild"
           mkdir -p "$TMPDIR"
           echo "== gcc/ld versions =="
           gcc --version | head -1 || true
           ld --version | head -1 || true
           echo "== try internal link mode =="
-          if go build -buildvcs=false -ldflags="-linkmode=internal -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" -o "${out}" .; then
+          if go build -buildvcs=false -ldflags="-linkmode=internal -X 'espejosync/internal/server.Version=${{ needs.meta.outputs.version }}' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" -o "${out}" .; then
             echo "internal link mode OK"
           else
             echo "== internal link mode failed, fallback to external =="
             rm -f "${out}"
             go build -buildvcs=false -work \
-              -ldflags="-X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
+              -ldflags="-X 'espejosync/internal/server.Version=${{ needs.meta.outputs.version }}' -X espejosync/internal/server.Commit=${{ github.sha }} -X espejosync/internal/server.BuildDate=${build_date}" \
               -o "${out}" .
           fi
           echo "ARTIFACT=${out}" >> "$GITHUB_ENV"
+
+
+      # Linux human channel (24.16-04, D-24.16-05): amd64 + arm64.
+      # appimagetool is pinned per-arch (version + sha256) before execution.
+      - name: Package .AppImage
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Pinned appimagetool (T-24.16-07): exact version + sha256 verified
+          # before anything executes. 1.9.1 is the latest versioned release;
+          # the moving 'continuous' tag is deliberately NOT used because its
+          # asset changes and a pinned hash would rot.
+          APPIMAGETOOL_VERSION="1.9.1"
+          APPIMAGETOOL_ASSET="${{ matrix.appimagetool_asset }}"
+          APPIMAGETOOL_SHA256="${{ matrix.appimagetool_sha256 }}"
+          tool_url="https://github.com/AppImage/appimagetool/releases/download/${APPIMAGETOOL_VERSION}/${APPIMAGETOOL_ASSET}"
+          curl -fsSL -o "${APPIMAGETOOL_ASSET}" "${tool_url}"
+          echo "${APPIMAGETOOL_SHA256}  ${APPIMAGETOOL_ASSET}" | sha256sum -c -
+          chmod +x "${APPIMAGETOOL_ASSET}"
+          # Runners have no FUSE: extract the tool instead of mounting it.
+          # Documented fallback if plain extraction ever fails on the runner:
+          # APPIMAGE_EXTRACT_AND_RUN=1 (same extraction, no mount attempt).
+          rm -rf squashfs-root
+          if ! ./"${APPIMAGETOOL_ASSET}" --appimage-extract >/dev/null 2>&1 || [ ! -f squashfs-root/AppRun ]; then
+            echo "::warning::plain --appimage-extract failed; retrying with APPIMAGE_EXTRACT_AND_RUN=1"
+            rm -rf squashfs-root
+            APPIMAGE_EXTRACT_AND_RUN=1 ./"${APPIMAGETOOL_ASSET}" --appimage-extract >/dev/null
+          fi
+          test -x squashfs-root/AppRun
+          # Minimal manual AppDir (no linuxdeploy machinery in v1).
+          appdir="${RUNNER_TEMP}/EspejoSync.AppDir"
+          rm -rf "${appdir}"
+          mkdir -p "${appdir}/usr/bin" "${appdir}/usr/share/icons/hicolor/256x256/apps"
+          cp "${ARTIFACT}" "${appdir}/usr/bin/espejosync"
+          chmod +x "${appdir}/usr/bin/espejosync"
+          cp web/static/icon.png "${appdir}/usr/share/icons/hicolor/256x256/apps/espejosync.png"
+          ln -s usr/share/icons/hicolor/256x256/apps/espejosync.png "${appdir}/espejosync.png"
+          cat > "${appdir}/AppRun" <<'APPRUN'
+          #!/bin/sh
+          exec "$APPDIR/usr/bin/espejosync" "$@"
+          APPRUN
+          chmod +x "${appdir}/AppRun"
+          cat > "${appdir}/espejosync.desktop" <<'DESKTOP'
+          [Desktop Entry]
+          Type=Application
+          Name=EspejoSync
+          Exec=espejosync
+          Icon=espejosync
+          Categories=Network;
+          DESKTOP
+          appimage="espejosync-${{ needs.meta.outputs.version_tag }}-linux-${{ matrix.goarch }}.AppImage"
+          ARCH=${{ matrix.appimage_arch }} squashfs-root/AppRun "${appdir}" "${appimage}"
+          # Smoke: extract what we just built and assert the payload is inside.
+          # (Real double-click on a desktop stays DEFERRED-POST-RELEASE.)
+          smoke_dir="${RUNNER_TEMP}/appimage-smoke"
+          rm -rf "${smoke_dir}"
+          mkdir -p "${smoke_dir}"
+          appimage_abs="$PWD/${appimage}"
+          ( cd "${smoke_dir}" && "${appimage_abs}" --appimage-extract >/dev/null )
+          test -x "${smoke_dir}/squashfs-root/AppRun"
+          test -f "${smoke_dir}/squashfs-root/usr/bin/espejosync"
+          test -x "${smoke_dir}/squashfs-root/usr/bin/espejosync"
+          test -f "${smoke_dir}/squashfs-root/espejosync.desktop"
+          echo "AppImage smoke OK: ${appimage}"
+          echo "APPIMAGE_FILE=${appimage}" >> "$GITHUB_ENV"
 
       - name: Compute SHA-256
         shell: bash
@@ -244,6 +416,10 @@ jobs:
           set -euo pipefail
           sha256sum "${ARTIFACT}" > "${ARTIFACT}.sha256"
           cat "${ARTIFACT}.sha256"
+          if [ -n "${APPIMAGE_FILE:-}" ]; then
+            sha256sum "${APPIMAGE_FILE}" > "${APPIMAGE_FILE}.sha256"
+            cat "${APPIMAGE_FILE}.sha256"
+          fi
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
@@ -254,9 +430,21 @@ jobs:
             ${{ env.ARTIFACT }}.sha256
           if-no-files-found: error
 
+      # Separate upload step (own artifact name: upload-artifact v4 artifacts
+      # are immutable per name, and the release job's binary-* glob with
+      # merge-multiple still collects it).
+      - name: Upload AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-linux-${{ matrix.goarch }}-appimage
+          path: |
+            ${{ env.APPIMAGE_FILE }}
+            ${{ env.APPIMAGE_FILE }}.sha256
+          if-no-files-found: error
+
   release:
     name: Publish release
-    needs: [build-windows, build-macos, build-linux]
+    needs: [meta, build-windows, build-macos, build-linux]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -272,34 +460,71 @@ jobs:
 
       - name: Generate manifest and SHA256SUMS
         shell: bash
+        env:
+          VERSION_TAG: ${{ needs.meta.outputs.version_tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
           cd dist
           python3 - <<'PY'
           import hashlib, json, os, glob
 
-          version = "beta 0.1.0"
+          tag = os.environ["VERSION_TAG"]
+          version = os.environ["VERSION"]
+          prefix = f"espejosync-{tag}-"
+          repo = os.environ["GITHUB_REPOSITORY"]
+          ref = os.environ["GITHUB_REF_NAME"]
+
+          def digest(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          # Only raw updater payloads go in the manifest: the in-app updater
+          # replaces the running executable with the asset named here, so an
+          # archive must never be selected for a platform.
           assets = []
           sums_lines = []
-
-          for path in sorted(glob.glob("espejosync-beta-0.1.0-*")):
-              if path.endswith(".sha256"):
+          for path in sorted(glob.glob(prefix + "*")):
+              if path.endswith((".sha256", ".tar.gz", ".dmg", ".AppImage")):
                   continue
               name = os.path.basename(path)
-              stem = name[len("espejosync-beta-0.1.0-"):]
+              stem = name[len(prefix):]
               if stem.endswith(".exe"):
                   stem = stem[:-4]
               parts = stem.split("-")
               arch = parts[-1]
               osname = "-".join(parts[:-1])
-              h = hashlib.sha256()
-              with open(path, "rb") as f:
-                  for chunk in iter(lambda: f.read(65536), b""):
-                      h.update(chunk)
-              digest = h.hexdigest()
-              url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/" + name
-              assets.append({"os": osname, "arch": arch, "url": url, "sha256": digest})
-              sums_lines.append(f"{digest}  {name}")
+              url = f"https://github.com/{repo}/releases/download/{ref}/{name}"
+              d = digest(path)
+              assets.append({"os": osname, "arch": arch, "url": url, "sha256": d})
+              sums_lines.append(f"{d}  {name}")
+
+          # Hard guard (24.16-01, Pitfall 1): the manifest must name exactly
+          # the 5 raw updater payloads. A .dmg/.AppImage slipping in here
+          # would make Apply replace the running binary with a package.
+          if len(assets) != 5:
+              raise SystemExit(
+                  f"manifest must contain exactly 5 raw payloads "
+                  f"(windows/amd64, linux/amd64, linux/arm64, darwin/amd64, darwin/arm64), "
+                  f"got {len(assets)}"
+              )
+
+          # Human packages (.dmg/.AppImage): checksummed, never in the manifest.
+          # .dmg packages are for humans too (24.16): checksummed in
+          # SHA256SUMS, never in the manifest.
+          for path in sorted(glob.glob(prefix + "*.dmg")):
+              name = os.path.basename(path)
+              sums_lines.append(f"{digest(path)}  {name}")
+
+          # .AppImage packages are for humans too (24.16-04): checksummed in
+          # SHA256SUMS, never in the manifest (skip-set above already
+          # excludes them from both the assets and the verifier).
+          for path in sorted(glob.glob(prefix + "*.AppImage")):
+              name = os.path.basename(path)
+              sums_lines.append(f"{digest(path)}  {name}")
 
           manifest = {"version": version, "assets": assets}
           with open("manifest.json", "w", encoding="utf-8") as f:
@@ -312,47 +537,76 @@ jobs:
 
       - name: Verify hashes match manifest (fail-closed)
         shell: bash
+        env:
+          VERSION_TAG: ${{ needs.meta.outputs.version_tag }}
         run: |
           set -euo pipefail
           cd dist
           python3 - <<'PY'
           import hashlib, json, os, glob
 
+          tag = os.environ["VERSION_TAG"]
+          prefix = f"espejosync-{tag}-"
+
+          def digest(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(65536), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
           with open("manifest.json", encoding="utf-8") as f:
               manifest = json.load(f)
 
           by_key = {(a["os"], a["arch"]): a for a in manifest["assets"]}
-          for path in sorted(glob.glob("espejosync-beta-0.1.0-*")):
-              if path.endswith(".sha256") or path.endswith(".json") or path.endswith("SHA256SUMS"):
+          for path in sorted(glob.glob(prefix + "*")):
+              if path.endswith((".sha256", ".tar.gz", ".dmg", ".AppImage")):
                   continue
               name = os.path.basename(path)
-              stem = name[len("espejosync-beta-0.1.0-"):]
+              stem = name[len(prefix):]
               if stem.endswith(".exe"):
                   stem = stem[:-4]
               parts = stem.split("-")
               arch = parts[-1]
               osname = "-".join(parts[:-1])
 
-              h = hashlib.sha256()
-              with open(path, "rb") as f:
-                  for chunk in iter(lambda: f.read(65536), b""):
-                      h.update(chunk)
-              digest = h.hexdigest()
-
               entry = by_key.get((osname, arch))
               if entry is None:
                   raise SystemExit(f"missing manifest entry for {osname}/{arch}")
-              if entry["sha256"] != digest:
-                  raise SystemExit(f"hash mismatch for {name}: manifest={entry['sha256']} computed={digest}")
+              if entry["sha256"] != digest(path):
+                  raise SystemExit(f"hash mismatch for {name}: manifest={entry['sha256']} computed={digest(path)}")
 
           for a in manifest["assets"]:
-              expected = "espejosync-beta-0.1.0-{}-{}{}".format(
-                  a["os"], a["arch"], ".exe" if a["os"] == "windows" else "")
+              expected = f"espejosync-{tag}-{a['os']}-{a['arch']}{'.exe' if a['os'] == 'windows' else ''}"
               if not os.path.exists(expected):
                   raise SystemExit(f"missing artifact for manifest entry {a['os']}/{a['arch']}: {expected}")
 
           print("All SHA-256 hashes verified against manifest.")
           PY
+
+      - name: Write cask bump block to job summary
+        shell: bash
+        env:
+          VERSION_TAG: ${{ needs.meta.outputs.version_tag }}
+        run: |
+          set -euo pipefail
+          cd dist
+          version_tag="${VERSION_TAG}"
+          numeric="${version_tag#beta-}"
+          arm_sha="$(awk '{print $1}' "espejosync-${version_tag}-darwin-arm64.dmg.sha256")"
+          intel_sha="$(awk '{print $1}' "espejosync-${version_tag}-darwin-amd64.dmg.sha256")"
+          {
+            echo "## Cask espejosync — valores para el bump (plan 02)"
+            echo ""
+            echo '```ruby'
+            echo "version \"${numeric}\""
+            echo "sha256 arm:   \"${arm_sha}\","
+            echo "       intel: \"${intel_sha}\""
+            echo '```'
+            echo ""
+            echo "Fuente: espejosync-${version_tag}-darwin-arm64.dmg / -amd64.dmg de este run (pega tal cual en Casks/espejosync.rb, sin recalcular)."
+          } >> "${GITHUB_STEP_SUMMARY}"
+          cat "${GITHUB_STEP_SUMMARY}"
 
       - name: Cross-check build-time .sha256 files
         shell: bash
@@ -371,20 +625,31 @@ jobs:
           set -euo pipefail
           cd dist
           gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" \
-            --title "EspejoSync ${{ env.VERSION }}" \
+            --title "EspejoSync ${{ needs.meta.outputs.version }}" \
             --notes "$(cat <<'EOF'
-          Beta 0.1.0 de EspejoSync (red de custodia para equipos audiovisuales).
+          EspejoSync ${{ needs.meta.outputs.version }} (red de custodia para equipos audiovisuales).
 
-          ## Qué incluye
-          - **Windows (amd64):** binario con bandeja del sistema.
-          - **Linux (amd64/arm64):** binario con bandeja del sistema (requiere GTK/AppIndicator en el sistema).
-          - **macOS (amd64/arm64):** binario con bandeja del sistema.
-          - **Docker:** imagen multi-arch en GHCR (`linux/amd64`, `linux/arm64`, headless).
-          - **Actualización:** `manifest.json` + `SHA256SUMS` para verificación SHA-256.
+          ## Cambios respecto a beta-0.2.4
+          - **Invitación directa LAN:** la invitación de proyecto a un contacto conectado por LAN se entrega al peer (share-incoming firmado) cuando el custodio es el propio nodo local, evitando que quedara aparcada sin notificación inmediata.
+          - **UI/i18n:** claves faltantes en ES/EN (aceptar proyecto compartido, acciones comunes), restauración de iconos corruptos en tarjetas, y selector de idioma solo en configuración inicial del gate (sin aparecer en splash/login).
+          - **Reglas de extensión (24.21):** cohesión de la ventana de reglas, guardado real de reglas globales, preselección al reabrir y limpieza de opciones redundantes.
+
+          ## Descargas
+          - **Windows (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe`, doble clic.
+          - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.dmg`, arrastra `EspejoSync.app` a Aplicaciones y haz doble clic.
+          - **macOS (Homebrew, canal principal):** `brew install --cask mustangxpress7/tap/espejosync`
+          - **Linux (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y ejecútalo.
+          - **Linux (arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-arm64.AppImage`, `chmod +x` y ejecútalo.
+
+          Los binarios sin extensión (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
 
           ## Notas
           - Beta privada: el repositorio permanece privado.
-          - Android queda fuera de esta release (ver `24-ANDROID-GATE.md`).
+          - Esta release no publica paquetes `.tar.gz` de macOS/Linux; usa el `.dmg`/cask en macOS y AppImage en Linux.
+          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho > Abrir la primera vez; es la limitación conocida, no un fallo.
+          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa guía en vez de tocar el binario empaquetado.
+          - Linux: el `.AppImage` requiere GTK3/AppIndicator3 del sistema anfitrión. Sin `/dev/fuse` o sin libfuse2, arranca con `--appimage-extract-and-run` o instala `libfuse2t64`. El AppImage amd64 se construye en Ubuntu reciente (glibc >= 2.39); el AppImage arm64 se construye en runner arm64 y requiere entorno arm64 compatible.
+          - Android y Windows ARM quedan fuera de esta release.
           - Verifica las descargas con `SHA256SUMS` o con el campo `sha256` de `manifest.json`.
           EOF
           )" \
@@ -397,39 +662,18 @@ jobs:
           set -euo pipefail
           cd dist
           gh release upload "${{ github.ref_name }}" --repo "${{ github.repository }}" \
-            espejosync-beta-0.1.0-* \
+            espejosync-${{ needs.meta.outputs.version_tag }}-* \
             manifest.json \
             SHA256SUMS \
             --clobber
 
   docker:
     name: Publish Docker image (headless)
+    needs: [meta]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-
-      - name: Prepare embedded binaries for Docker build
-        shell: bash
-        run: |
-          set -euo pipefail
-          tmp="${RUNNER_TEMP}/espejosync-bin"
-          mkdir -p "${tmp}"
-          gh release download 2026.9.0 --repo cloudflare/cloudflared --pattern "cloudflared-windows-amd64.exe" --dir "${tmp}" --clobber
-          cp "${tmp}/cloudflared-windows-amd64.exe" internal/cloudflared/cloudflared.exe
-          gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_windows_amd64.zip" --dir "${tmp}" --clobber
-          unzip -o "${tmp}/frp_0.61.1_windows_amd64.zip" -d "${tmp}/frp-win" >/dev/null
-          frpc_bin="$(find "${tmp}/frp-win" -type f -name 'frpc.exe' | head -n1)"
-          cp "${frpc_bin}" "internal/frpc/frpc.exe"
-          for arch in amd64 arm64; do
-            asset="frp_0.61.1_linux_${arch}.tar.gz"
-            gh release download v0.61.1 --repo fatedier/frp --pattern "${asset}" --dir "${tmp}" --clobber
-            tar -xzf "${tmp}/${asset}" -C "${tmp}"
-            frps_bin="$(find "${tmp}" -type f -name 'frps' -path "*linux_${arch}*" | head -n1)"
-            cp "${frps_bin}" "internal/frps/frps_linux_${arch}"
-          done
-        env:
-          GH_TOKEN: ${{ github.token }}
 
       - name: Set up QEMU
         uses: docker/setup-qemu-action@v3
@@ -455,8 +699,9 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           tags: |
-            ${{ env.IMAGE_NAME }}:beta-0.1.0
+            ${{ env.IMAGE_NAME }}:${{ needs.meta.outputs.version_tag }}
             ${{ env.IMAGE_NAME }}:latest
           build-args: |
+            BUILD_VERSION=${{ needs.meta.outputs.version }}
             BUILD_COMMIT=${{ github.sha }}
             BUILD_DATE=${{ github.event.head_commit.timestamp }}

@@ -125,7 +125,7 @@ def main():
             # 7) /api/network general accesible por HTTPS
             cfg = page.evaluate("fetch('/api/network').then(r=>r.json())")
             check("config /api/network accesible por HTTPS",
-                  cfg.get("lan_ip") is not None or cfg.get("tunnel_provider") is not None, "ok")
+                  cfg.get("lan_ip") is not None or cfg.get("mode") is not None, "ok")
 
             browser.close()
     finally:

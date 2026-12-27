@@ -110,7 +110,7 @@ app-d0eb8d2.js
 fix_test.py
 test_before.txt
 espejosync.exe.lnk
-projects/
+/projects/
 temp/
 
 # Planning interno/local (no publicar en el repo limpio)

@@ -328,8 +328,8 @@ func TestApproveAppliedChangeDeletesRow(t *testing.T) {
 		t.Fatalf("CreatePendingChangeFull failed: %v", err)
 	}
 
-	if err := d.SetPendingChangeApplied(changeID, "", time.Time{}); err != nil {
-		t.Fatalf("SetPendingChangeApplied failed: %v", err)
+	if err := d.MarkPendingChangeApplied(changeID, ""); err != nil {
+		t.Fatalf("MarkPendingChangeApplied failed: %v", err)
 	}
 
 	if err := d.ApproveAppliedChange(changeID, user.ID); err != nil {
@@ -349,8 +349,8 @@ func TestApproveAppliedChangeDeletesRow(t *testing.T) {
 	}
 }
 
-func TestRejectPendingChangeDeletesRow(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "reject-delete.db")
+func TestSetParkingStateApproved(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "parking-approved.db")
 	d, err := New(path)
 	if err != nil {
 		t.Fatalf("New failed: %v", err)
@@ -372,24 +372,62 @@ func TestRejectPendingChangeDeletesRow(t *testing.T) {
 		t.Fatalf("CreatePendingChangeFull failed: %v", err)
 	}
 
-	if err := d.SetPendingChangeApplied(changeID, "", time.Time{}); err != nil {
-		t.Fatalf("SetPendingChangeApplied failed: %v", err)
+	if err := d.SetParkingStateApproved(changeID); err != nil {
+		t.Fatalf("SetParkingStateApproved failed: %v", err)
 	}
 
-	if err := d.RejectPendingChange(changeID, user.ID); err != nil {
+	// state debe persistirse como 'approved' y ser legible de vuelta.
+	var state string
+	if err := d.conn.QueryRow(`SELECT state FROM parking WHERE id = ?`, changeID).Scan(&state); err != nil {
+		t.Fatalf("query state failed: %v", err)
+	}
+	if state != "approved" {
+		t.Fatalf("expected state=approved, got %q", state)
+	}
+}
+
+func TestRejectPendingChangePersistsReason(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "reject-reason.db")
+	d, err := New(path)
+	if err != nil {
+		t.Fatalf("New failed: %v", err)
+	}
+	defer d.Close()
+
+	user, err := d.CreateUser("testuser", "pass", "user", 0)
+	if err != nil {
+		t.Fatalf("CreateUser failed: %v", err)
+	}
+
+	proj, err := d.CreateProject("test", "", "", user.ID)
+	if err != nil {
+		t.Fatalf("CreateProject failed: %v", err)
+	}
+
+	changeID, err := d.CreatePendingChangeFull(proj.ID, user.ID, "update", "/path/file", "/path/file", "details", "", "", "")
+	if err != nil {
+		t.Fatalf("CreatePendingChangeFull failed: %v", err)
+	}
+
+	if err := d.MarkPendingChangeApplied(changeID, ""); err != nil {
+		t.Fatalf("MarkPendingChangeApplied failed: %v", err)
+	}
+
+	const reason = "no encaja en el alcance del proyecto"
+	if err := d.RejectPendingChange(changeID, user.ID, reason); err != nil {
 		t.Fatalf("RejectPendingChange failed: %v", err)
 	}
 
-	if _, err := d.GetPendingChange(changeID); err != sql.ErrNoRows {
-		t.Fatalf("expected sql.ErrNoRows after reject, got %v", err)
+	// La fila se conserva con estado 'rejected' y el motivo de rechazo.
+	ch, err := d.GetPendingChange(changeID)
+	if err != nil {
+		t.Fatalf("expected row to persist after reject, got %v", err)
 	}
-
-	var count int
-	if err := d.conn.QueryRow(`SELECT COUNT(*) FROM parking WHERE id = ?`, changeID).Scan(&count); err != nil {
-		t.Fatalf("count query failed: %v", err)
+	if ch.State != "rejected" {
+		t.Fatalf("expected state=rejected after reject, got %q", ch.State)
 	}
-	if count != 0 {
-		t.Fatalf("expected 0 rows after reject, got %d", count)
+	if ch.RejectionReason != reason {
+		t.Fatalf("expected rejection_reason=%q, got %q", reason, ch.RejectionReason)
 	}
 }
 
@@ -416,8 +454,8 @@ func TestAcceptPendingChangeDeletesRow(t *testing.T) {
 		t.Fatalf("CreatePendingChangeFull failed: %v", err)
 	}
 
-	if err := d.SetPendingChangeApplied(changeID, "", time.Time{}); err != nil {
-		t.Fatalf("SetPendingChangeApplied failed: %v", err)
+	if err := d.MarkPendingChangeApplied(changeID, ""); err != nil {
+		t.Fatalf("MarkPendingChangeApplied failed: %v", err)
 	}
 
 	if err := d.AcceptPendingChange(changeID, user.ID); err != nil {

@@ -3,7 +3,10 @@ package server
 import (
 	"bytes"
 	"context"
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -11,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,7 +33,7 @@ const shareAcceptRetryDelay = 10 * time.Second
 
 // Grupo readiness de NetworkHandler: readiness + modos + boot + peers/discovery/transport/share (AutoEnable*Mode, bootModeLocked, loops de fallback), extraido de network.go
 // byte-identico (fase 22.9 plan 02, Q25-01). El struct NetworkHandler
-// con tunnelEpoch y hooks de test, el dispatch ServeHTTP y routes.go
+// con hooks de test, el dispatch ServeHTTP y routes.go
 // quedan intactos: aqui solo viven movidos tal cual:
 //   - validPreferredNetworkMode
 //   - parsePreferredNetworkMode
@@ -41,7 +45,6 @@ const shareAcceptRetryDelay = 10 * time.Second
 //   - handlePreferredMode
 //   - handleReadiness
 //   - autoTunnelPlan
-//   - AutoEnableInternet
 //   - autoEnableInternetLocked
 //   - AutoEnablePreferredMode
 //   - bootModeLocked
@@ -138,8 +141,6 @@ func lastSuccessfulModeLabel(mode NetworkMode) string {
 		return "LAN"
 	case ModeTailcat:
 		return "Tailcat"
-	case ModeIntenet:
-		return "Relay"
 	default:
 		return string(mode)
 	}
@@ -236,24 +237,11 @@ func (h *NetworkHandler) handleReadiness(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	// 18-01 (D-18-04): ?force=true bypasses the FRP port-check TTL cache so
-	// the UI can re-probe on demand; the forced result is still re-cached, so
-	// the next tab-gated poll does not re-dial.
-	forceFRPCheck := r.URL.Query().Get("force") == "true"
-
 	// Settings are nil-safe (a handler without a database reports defaults).
-	// The tls_enabled seed from Server.New guarantees the key exists in
-	// production; absent here means "no intent" → "0".
 	tlsIntent := "0"
 	caThumb := ""
 	caStatus := ""
 	fwAttempt := ""
-	// 18-01 (D-18-16): FRP tunnel state for the readiness payload. Absent
-	// require_frp_port_check behaves as "true" (seed-on-read — stricter, and
-	// no ALTER TABLE); the check only exists for the provider key "frp".
-	tunnelProvider := ""
-	frpServerAddr := ""
-	requireFRPCheck := true
 	if h.database != nil {
 		if v, err := h.database.GetSetting("tls_enabled"); err == nil && v != "" {
 			tlsIntent = v
@@ -266,15 +254,6 @@ func (h *NetworkHandler) handleReadiness(w http.ResponseWriter, r *http.Request)
 		}
 		if v, err := h.database.GetSetting("firewall_setup_result"); err == nil {
 			fwAttempt = v
-		}
-		if v, err := h.database.GetSetting("tunnel_provider"); err == nil {
-			tunnelProvider = v
-		}
-		if v, err := h.database.GetSetting("frp_server_addr"); err == nil {
-			frpServerAddr = v
-		}
-		if v, err := h.database.GetSetting("require_frp_port_check"); err == nil && v != "" {
-			requireFRPCheck = v == "true"
 		}
 	}
 
@@ -301,167 +280,22 @@ func (h *NetworkHandler) handleReadiness(w http.ResponseWriter, r *http.Request)
 		(fwExist || !elev) &&
 		inviteOK && lanIP != ""
 
-	// Tunnel status for domain_configured readiness check (D-16-10)
-	tunnelActive := h.status.Mode == ModeIntenet && h.status.TunnelURL != "" && h.status.TunnelURL != "Waiting for tunnel URL..."
-	tunnelHostname := ""
-	tunnelURL := h.status.TunnelURL
-	tunnelHostnameExpiresAt := ""
-	tunnelHostnameExpiring := false
-	tunnelHostnameExpired := false
-	if h.database != nil {
-		if val, err := h.database.GetSetting("tunnel_hostname"); err == nil {
-			tunnelHostname = val
-		}
-		if val, err := h.database.GetSetting("tunnel_hostname_expires_at"); err == nil {
-			tunnelHostnameExpiresAt = val
-		}
-	}
-	// Evaluate expiry status (server-side clock, single source of truth)
-	if tunnelHostnameExpiresAt != "" {
-		tunnelHostnameExpiring, tunnelHostnameExpired = evaluateHostnameExpiry(time.Now(), tunnelHostnameExpiresAt)
-	}
-
-	// 18-01 (D-18-01/D-18-04): FRP control-port state served from the SAME
-	// cache the validate_hostname save gate uses, so the 5s tab-gated poll is
-	// cheap after the first probe (TTL 5m). Only the provider=frp branch
-	// probes; other providers always report false with an empty timestamp.
-	frpPortAccessible := false
-	frpPortError := ""
-	frpPortCheckedAt := ""
-	if tunnelProvider == "frp" && frpServerAddr != "" {
-		res := h.frpPortCheck(frpServerAddr, forceFRPCheck)
-		frpPortAccessible = res.Ok
-		frpPortError = res.ErrMsg
-		frpPortCheckedAt = res.CheckedAt.Format(time.RFC3339)
-	}
-
-	// 18-02 (D-18-14): Cloudflare named-tunnel credentials state for the 18-03
-	// banner chip. Only the provider=cloudflared + kind=named branch validates
-	// (reads the saved file with the SAME validator that gates the save); every
-	// other provider reports false with no error, never misleading the user.
-	cfCredentialsValid := false
-	cfCredentialsError := ""
-	cfTunnelKind := ""
-	cfCredentialsFile := ""
-	if h.database != nil {
-		if v, err := h.database.GetSetting("tunnel_kind"); err == nil {
-			cfTunnelKind = v
-		}
-		if v, err := h.database.GetSetting("cf_credentials_file"); err == nil {
-			cfCredentialsFile = v
-		}
-	}
-	if tunnelProvider == "cloudflared" && cfTunnelKind == "named" && cfCredentialsFile != "" {
-		raw, err := os.ReadFile(expandEnvVars(cfCredentialsFile))
-		if err != nil {
-			cfCredentialsError = fmt.Sprintf("no se puede leer el archivo de credenciales: %v", err)
-		} else if _, err := validateCredentialsJSON(raw); err != nil {
-			cfCredentialsError = err.Error()
-		} else {
-			cfCredentialsValid = true
-		}
-	}
-
-	slog.Debug("network: readiness probed", "ready", ready, "tls_active", tlsActive, "tunnel_hostname", tunnelHostname, "tunnel_active", tunnelActive, "tunnel_hostname_expires_at", tunnelHostnameExpiresAt, "tunnel_hostname_expiring", tunnelHostnameExpiring, "tunnel_hostname_expired", tunnelHostnameExpired, "cf_credentials_valid", cfCredentialsValid)
+	slog.Debug("network: readiness probed", "ready", ready, "tls_active", tlsActive)
 
 	writeNetworkJSON(w, http.StatusOK, map[string]interface{}{
-		"ready":                      ready,
-		"tls_active":                 tlsActive,
-		"tls_pending_restart":        tlsPending,
-		"ca_installed":               caInstalled,
-		"ca_status":                  caStatus,
-		"firewall_setup_result":      fwAttempt,
-		"firewall_rules_exist":       fwExist,
-		"is_elevated":                elev,
-		"lan_ip":                     lanIP,
-		"port":                       h.port,
-		"invite_url":                 inviteURL,
-		"invite_url_ok":              inviteOK,
-		"tunnel_hostname":            tunnelHostname,
-		"tunnel_active":              tunnelActive,
-		"tunnel_url":                 tunnelURL,
-		"tunnel_hostname_expires_at": tunnelHostnameExpiresAt,
-		"tunnel_hostname_expiring":   tunnelHostnameExpiring,
-		"tunnel_hostname_expired":    tunnelHostnameExpired,
-		// 18-01 (D-18-16): FRP port-check state for the readiness chip/gate
-		"tunnel_provider":        tunnelProvider,
-		"require_frp_port_check": requireFRPCheck,
-		"frp_port_accessible":    frpPortAccessible,
-		"frp_port_error":         frpPortError,
-		"frp_port_checked_at":    frpPortCheckedAt,
-		// 18-02 (D-18-14): Cloudflare credentials state for the banner chip
-		"cf_credentials_valid": cfCredentialsValid,
-		"cf_credentials_error": cfCredentialsError,
+		"ready":                 ready,
+		"tls_active":            tlsActive,
+		"tls_pending_restart":   tlsPending,
+		"ca_installed":          caInstalled,
+		"ca_status":             caStatus,
+		"firewall_setup_result": fwAttempt,
+		"firewall_rules_exist":  fwExist,
+		"is_elevated":           elev,
+		"lan_ip":                lanIP,
+		"port":                  h.port,
+		"invite_url":            inviteURL,
+		"invite_url_ok":         inviteOK,
 	})
-}
-
-// autoTunnelPlan resolves which tunnel the persisted settings ask for at
-// startup. Returns "named" when a named tunnel is configured and complete,
-// "quick" otherwise. Pure DB read, no side effects — unit-testable.
-func (h *NetworkHandler) autoTunnelPlan() string {
-	if h.database == nil {
-		return "quick"
-	}
-	if val, err := h.database.GetSetting("tunnel_kind"); err == nil && val == "named" {
-		if cfg := h.readNamedTunnelConfig(); cfg != nil {
-			return "named"
-		}
-		return "quick"
-	}
-	return "quick"
-}
-
-// AutoEnableInternet relaunches the persisted internet tunnel at startup when
-// the DB still stores network_mode=internet. It prefers a named tunnel when
-// configured, else falls back to a quick tunnel. The tunnel URL is captured
-// asynchronously (quick) or known up front (named), and the health loop starts
-// probing it right away. Returns an error (warned, never fatal) when no tunnel
-// can be started.
-func (h *NetworkHandler) AutoEnableInternet() error {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.database == nil {
-		return fmt.Errorf("database not available")
-	}
-	mode, err := h.database.GetSetting("network_mode")
-	if err != nil || mode != "internet" {
-		return nil
-	}
-	if h.tunnel != nil {
-		slog.Info("network: tunnel already running at startup, skipping auto-enable")
-		return nil
-	}
-	return h.autoEnableInternetLocked()
-}
-
-// autoEnableInternetLocked starts the configured internet tunnel (named when
-// configured, else quick) without consulting network_mode — the boot chain in
-// AutoEnablePreferredMode already decided internet is what should run, and the
-// persisted network_mode may still name the mode that just failed.
-// Caller must hold h.mu.
-func (h *NetworkHandler) autoEnableInternetLocked() error {
-	if h.tunnel != nil {
-		slog.Info("network: tunnel already running, skipping internet resume")
-		return nil
-	}
-	if h.autoTunnelPlan() == "named" {
-		if cfg := h.readNamedTunnelConfig(); cfg != nil {
-			if err := h.launchNamedTunnel(cfg); err == nil {
-				slog.Info("network: internet mode resumed (named)", "url", h.status.TunnelURL)
-				return nil
-			} else {
-				slog.Warn("network: persisted named tunnel failed, falling back to quick", "error", err)
-			}
-		} else {
-			slog.Warn("network: persisted named tunnel config incomplete, falling back to quick")
-		}
-	}
-	if err := h.launchQuickTunnel(); err != nil {
-		slog.Warn("network: internet mode could not be resumed", "error", err)
-		return err
-	}
-	slog.Info("network: internet mode resumed (quick)")
-	return nil
 }
 
 // AutoEnablePreferredMode brings the server back up on the transport the owner
@@ -522,14 +356,11 @@ func (h *NetworkHandler) bootModeLocked(mode string) error {
 		return nil
 	case string(ModeTailcat):
 		return h.autoEnableTailcatLocked()
-	case string(ModeIntenet):
-		return h.autoEnableInternetLocked()
 	}
+	// "auto"/unknown: resume persisted network_mode (pre-27d behaviour), LAN-only now.
 	switch persisted, _ := h.database.GetSetting("network_mode"); persisted {
 	case string(ModeTailcat):
 		return h.autoEnableTailcatLocked()
-	case string(ModeIntenet):
-		return h.autoEnableInternetLocked()
 	default:
 		h.enableLANInternalLocked()
 		return nil
@@ -556,10 +387,8 @@ func (h *NetworkHandler) autoEnableTailcatLocked() error {
 	h.status.TailcatError = ""
 	h.status.ExternalURL = tcAddr
 	h.status.LANIP = getLANIP()
-	h.persistedTunnelURL = tcAddr
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "tailcat")
-		h.database.SetSetting("tunnel_url", tcAddr)
 	}
 	slog.Info("network: Tailcat mode resumed", "addr", tcAddr)
 
@@ -569,10 +398,7 @@ func (h *NetworkHandler) autoEnableTailcatLocked() error {
 	// connection-refused and triggers an immediate fallback to LAN.
 	go func() {
 		time.Sleep(5 * time.Second)
-		h.mu.RLock()
-		epoch := h.tunnelEpoch
-		h.mu.RUnlock()
-		h.tailcatHealthLoop(epoch)
+		h.tailcatHealthLoop()
 	}()
 
 	// Propagate Tailcat address to remote projects (bridge mirrors: is_bridge=1)
@@ -640,11 +466,8 @@ func (h *NetworkHandler) autoEnableTailcatIfKeyExists() error {
 	h.status.TailcatError = ""
 	h.status.ExternalURL = tcAddr
 	h.status.LANIP = getLANIP()
-	h.persistedTunnelURL = tcAddr
-
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "tailcat")
-		h.database.SetSetting("tunnel_url", tcAddr)
 	}
 
 	slog.Info("network: Tailcat auto-enabled (key-based)", "addr", tcAddr)
@@ -654,10 +477,7 @@ func (h *NetworkHandler) autoEnableTailcatIfKeyExists() error {
 	// connection-refused and triggers an immediate fallback to LAN.
 	go func() {
 		time.Sleep(5 * time.Second)
-		h.mu.RLock()
-		epoch := h.tunnelEpoch
-		h.mu.RUnlock()
-		h.tailcatHealthLoop(epoch)
+		h.tailcatHealthLoop()
 	}()
 
 	// Propagate Tailcat address to remote projects (bridge mirrors: is_bridge=1)
@@ -681,24 +501,16 @@ func (h *NetworkHandler) autoEnableTailcatIfKeyExists() error {
 }
 
 // fallbackToLANLocked performs an emergency fallback to LAN mode when Tailcat
-// or any tunnel becomes unhealthy. Caller must hold h.mu.
+// becomes unhealthy. Caller must hold h.mu.
 func (h *NetworkHandler) fallbackToLANLocked() {
 	if h.tailcat != nil {
 		h.tailcat.Stop()
 	}
-	if h.tunnel != nil {
-		h.tunnel.Kill()
-		h.tunnel = nil
-	}
-	h.tunnelEpoch++
 	h.status.Mode = ModeLAN
 	h.status.TailcatEnabled = false
 	h.status.TailcatAddr = ""
 	h.status.TailcatError = ""
-	h.status.TunnelPID = 0
-	h.status.TunnelURL = ""
-	h.status.TunnelHealthy = false
-	h.persistedTunnelURL = ""
+	h.status.TailcatHealthy = false
 	h.status.LANIP = getLANIP()
 	h.status.FallbackCount++ // Track automatic fallback
 	var newURL string
@@ -708,7 +520,6 @@ func (h *NetworkHandler) fallbackToLANLocked() {
 	}
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "lan")
-		h.database.SetSetting("tunnel_url", "")
 	}
 	slog.Info("network: fallback to LAN mode triggered", "ip", h.status.LANIP, "fallback_count", h.status.FallbackCount)
 	if newURL != "" {
@@ -752,42 +563,6 @@ func (h *NetworkHandler) handleDiscoveryStatus(w http.ResponseWriter, r *http.Re
 		"peer_count":     len(h.discovery.GetPeers()),
 	}
 	writeNetworkJSON(w, http.StatusOK, status)
-}
-
-// handleTransport reads (GET) or updates (PUT) the large-file transport mode.
-// "auto": try WebRTC first and fall back to HTTP chunks on handshake failure.
-// "http": always use the HTTP chunk protocol. Stored per instance in settings.
-func (h *NetworkHandler) handleTransport(w http.ResponseWriter, r *http.Request) {
-	switch r.Method {
-	case "GET":
-		mode, err := h.database.GetSetting("transport_mode")
-		if err != nil || mode == "" {
-			mode = "auto"
-		}
-		writeNetworkJSON(w, http.StatusOK, map[string]interface{}{"mode": mode})
-	case "PUT":
-		var body struct {
-			Mode string `json:"mode"`
-		}
-		if json.NewDecoder(r.Body).Decode(&body) != nil {
-			writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{"error": "cuerpo inválido"})
-			return
-		}
-		if body.Mode != "auto" && body.Mode != "http" {
-			writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
-				"error": "modo inválido: usa auto o http",
-			})
-			return
-		}
-		if err := h.database.SetSetting("transport_mode", body.Mode); err != nil {
-			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": "no se pudo guardar"})
-			return
-		}
-		slog.Info("network: transport mode set", "mode", body.Mode)
-		writeNetworkJSON(w, http.StatusOK, map[string]interface{}{"mode": body.Mode})
-	default:
-		writeNetworkJSON(w, http.StatusMethodNotAllowed, map[string]interface{}{"error": "method not allowed"})
-	}
 }
 
 func (h *NetworkHandler) handlePair(w http.ResponseWriter, r *http.Request) {
@@ -880,11 +655,22 @@ func hostedInviteCustodian(database *db.Database, projectID int64, ownURL string
 	return true, serverURL, tcAddr, tcPort, nil
 }
 
+// globalIDFromShareToken reads the signed global project identity from an
+// authority token. Only the token's signature vouches for it; an empty result
+// means an older token without the claim and callers keep the legacy path.
+func globalIDFromShareToken(token string) string {
+	claims, err := ValidateJoinTokenByDID(strings.TrimSpace(token))
+	if err != nil || claims == nil {
+		return ""
+	}
+	return strings.TrimSpace(claims.GlobalProjectID)
+}
+
 // mintInviteForProject is the single mint + fail-closed point shared by the
 // four invite entries (share, cross-machine, degraded card and manual link).
 // authorityURL is where the live join validates the HMAC; the custodian triple
 // travels in dedicated signed claims for the offline collaborator.
-func mintInviteForProject(database *db.Database, secret []byte, identity *crypto.Identity, authorityURL, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, localTcAddr string, localTcPort int) (token, custURL, custTcAddr string, custTcPort int, hosted bool, err error) {
+func mintInviteForProject(database *db.Database, secret []byte, identity *crypto.Identity, authorityURL, projectName string, projectID int64, folderPath, access, recipientDID string, expiresAt time.Time, localTcAddr string, localTcPort int, localCertFingerprint string) (token, custURL, custTcAddr string, custTcPort int, hosted bool, err error) {
 	hosted, custURL, custTcAddr, custTcPort, err = hostedInviteCustodian(database, projectID, authorityURL)
 	if err != nil {
 		return "", "", "", 0, false, err
@@ -894,8 +680,18 @@ func mintInviteForProject(database *db.Database, secret []byte, identity *crypto
 		// Keep the historical local behaviour verbatim.
 		custURL, custTcAddr, custTcPort = authorityURL, localTcAddr, localTcPort
 	}
+	// The cert fingerprint claim is only meaningful when this node is the
+	// custodian (same node). For a remote hosted custodian we do not know its
+	// certificate fingerprint, so we must not claim our own.
+	certFP := ""
+	if !hosted {
+		certFP = strings.TrimSpace(localCertFingerprint)
+	}
+	// G-24.15-5A: the signed invite carries the project's stable global
+	// identity, never just the local integer that repeats on every node.
+	globalID, _ := database.GlobalIDForProject(projectID)
 	token, err = GenerateAuthorityJoinTokenForCustodian(secret, identity, authorityURL, custURL, custTcAddr, custTcPort,
-		projectName, projectID, folderPath, access, recipientDID, expiresAt)
+		projectName, projectID, folderPath, access, recipientDID, expiresAt, certFP, globalID)
 	if err != nil {
 		return "", "", "", 0, hosted, err
 	}
@@ -1021,6 +817,7 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 	// Card invites (project_id>0 + card_invite=true) grant a collaborator
 	// access to the project; they do not host bytes on a custodian, so the
 	// admission guard is scoped to the hosting path only (CR-01).
+	custodianDID := ""
 	if !isContactRequest && !req.CardInvite {
 		peerURL := strings.ToLower(strings.TrimSpace(strings.TrimSuffix(req.PeerServerURL, "/")))
 		peerTC := strings.TrimSpace(req.PeerTailcatAddr)
@@ -1040,6 +837,7 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 			if (peerURL != "" && contactURL == peerURL) ||
 				(peerTC != "" && strings.EqualFold(strings.TrimSpace(c.TailcatAddr), peerTC)) {
 				custodian = true
+				custodianDID = strings.TrimSpace(c.DID)
 				break
 			}
 		}
@@ -1104,9 +902,15 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
+		localCertFP := ""
+		if h.tlsCertPath != "" {
+			if fp, fpErr := caThumbprint(h.tlsCertPath); fpErr == nil {
+				localCertFP = fp
+			}
+		}
 		tk, custURL, custTc, custPort, hosted, mintErr := mintInviteForProject(
 			h.database, h.joinSecret, identity, authorityURL, project.Name, project.ID,
-			req.FolderPath, req.Access, req.JoinerDID, expiresAt, localTcAddr, localTcPort)
+			req.FolderPath, req.Access, req.JoinerDID, expiresAt, localTcAddr, localTcPort, localCertFP)
 		if mintErr != nil {
 			writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{"error": mintErr.Error()})
 			return
@@ -1173,20 +977,70 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 		"from_name":    shareFromName(h.database),
 		"from_did":     fromDID,
 	}
-	shareBody, _ := json.Marshal(shareData)
-	// WR-09-03 (D-02): this is the second Conexiones entry for a card invite.
-	// It feeds the SAME parked queue as /api/projects/members instead of
-	// POSTing to the peer's share-incoming. The custodian admission guard
-	// above stays scoped to hosting; a card invite is outside it (CR-01).
+	// share-incoming requires a canonical payload signed with this node's
+	// Ed25519 identity; to_did targets the share-incoming recipient (the
+	// peer/custodian), NOT the joiner the invitation is addressed to; ts+nonce
+	// are fresh. custodianDID is the verified contact matching the peer.
+	toDID := custodianDID
+	if toDID == "" {
+		toDID = strings.TrimSpace(req.JoinerDID)
+	}
+	shareBody, signErr := signShareIncoming(h.database, crypto.SignedPayload{
+		ToDID:         toDID,
+		Token:         token,
+		ServerURL:     serverURL,
+		FromServerURL: authorityURL,
+		ProjectID:     shareProjectID,
+		ProjectName:   projectName,
+		FolderPath:    req.FolderPath,
+		Access:        req.Access,
+		ExpiresAt:     expiresAt.Format(time.RFC3339),
+		TcAddr:        tcAddr,
+		TcPort:        tcPort,
+		FromName:      shareFromName(h.database),
+	})
+	if signErr != nil {
+		slog.Warn("network/share: could not sign share-incoming", "error", signErr)
+		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
+			"error": "no se pudo firmar la invitación con la identidad de la autoridad",
+		})
+		return
+	}
+	// WR-09-03 (D-02): card invite feeds the SAME parked queue as
+	// /api/projects/members. The custodian admission guard above stays scoped
+	// to hosting; a card invite is outside it (CR-01).
+	// When the custodian is this local node (non-hosted project) we also do a
+	// best-effort direct push to the peer's share-incoming so a LAN-connected
+	// collaborator gets the request immediately (the parking queue remains the
+	// source of truth for later pull/wake-up).
 	if req.CardInvite {
 		members := &ProjectMembersHandler{Database: h.database, Port: h.port, Network: h}
 		if strings.TrimSpace(req.JoinerDID) != "" && parkCardInviteInCustodian(members, project,
 			req.JoinerDID, token, req.FolderPath, req.Access, expiresAt, shareData,
 			req.PeerIP, req.PeerPort, req.PeerServerURL, req.PeerTailcatAddr, tcAddr, tcPort) {
 			slog.Info("network/share: card invite parked in custodian", "project", project.Name, "recipient", req.JoinerDID)
-			invitePayload["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
 			invitePayload["parked"] = true
 			invitePayload["delivered"] = true
+			// Local-custodian (LAN direct) case: notify the connected peer now.
+			// Only when there is no remote custodian sync credential (i.e. the
+			// invite was parked locally, not pushed to a remote custodio server).
+			if !members.projectHostedElsewhere(project.ID, serverURL) {
+				_, _, verifiedURL, _, credOK := custodianSyncCredentials(h.database, req.PeerServerURL, req.PeerTailcatAddr, project.ID)
+				if !credOK || strings.TrimSpace(verifiedURL) == "" {
+					targets := peerPostTargets(h.port, req.PeerIP, req.PeerPort, req.PeerServerURL, req.PeerTailcatAddr, 0)
+					if resp, err := postJSONToTargets(targets, "/api/network/share-incoming", shareBody); err == nil && resp != nil {
+						_, _ = io.Copy(io.Discard, resp.Body)
+						resp.Body.Close()
+						peerLabel := firstNonEmpty(req.PeerIP, req.PeerServerURL, req.PeerTailcatAddr)
+						invitePayload["message"] = fmt.Sprintf("Invitación enviada a %s", peerLabel)
+						invitePayload["directDelivered"] = true
+						writeNetworkJSON(w, http.StatusOK, invitePayload)
+						return
+					}
+					slog.Warn("network/share: parked locally but peer push failed; collaborator will see it on pull", "project", project.Name, "recipient", req.JoinerDID)
+				}
+			}
+			invitePayload["message"] = "Invitación enviada al custodio; aparecerá en los Pendientes del colaborador al despertar."
 			writeNetworkJSON(w, http.StatusOK, invitePayload)
 			return
 		}
@@ -1221,46 +1075,37 @@ func (h *NetworkHandler) handleShare(w http.ResponseWriter, r *http.Request) {
 	writeNetworkJSON(w, http.StatusOK, invitePayload)
 }
 
-// handleShareIncoming (public) stores a share invitation received from another
-// instance on the LAN.
+// shareIncomingTSWindow bounds how far `ts` may be from local time; an invite
+// outside the window is rejected as stale or future-dated. shareIncomingNonceTTL
+// is how long a consumed `nonce` is remembered to block replay; it spans the
+// timestamp window on both sides. shareIncomingMaxBytes caps the signed body.
+const (
+	shareIncomingTSWindow  = 5 * time.Minute
+	shareIncomingNonceTTL  = 10 * time.Minute
+	shareIncomingMaxBytes  = 1 << 20
+	contactRequestProjName = "Contacto"
+)
+
+// handleShareIncoming (public endpoint, but NOT unverified) stores a share
+// invitation received from another instance only after cryptographic
+// verification. The request must carry a canonical payload signed with the
+// sender's existing Ed25519 identity (see internal/crypto.VerifyEnvelope):
+//
+//   - no signature / foreign key / altered byte / invalid signature -> 401, no row;
+//   - from_did is DERIVED from the verified signature, never a declared field;
+//   - to_did must equal this node's local identity -> 401 otherwise;
+//   - ts must be inside shareIncomingTSWindow -> 401 otherwise;
+//   - nonce is single-use per sender with TTL and purge -> replay -> 401;
+//
+// Only then is anything persisted. server_url is corroborated against known
+// addresses of the verified contact; a mismatch leaves the row pending with no
+// outgoing download and no auto-host. No new credential and no unsigned path.
 func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Token       string `json:"token"`
-		ServerURL   string `json:"server_url"`
-		ProjectID   int64  `json:"project_id"`
-		ProjectName string `json:"project_name"`
-		FolderPath  string `json:"folder_path"`
-		Access      string `json:"access"`
-		ExpiresAt   string `json:"expires_at"`
-		FromName    string `json:"from_name"`
-		FromDID     string `json:"from_did"`
-		TcAddr      string `json:"tc_addr"`
-		TcPort      int    `json:"tc_port"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
-			"error": "invalid request body",
+	if r.Method != http.MethodPost {
+		writeNetworkJSON(w, http.StatusMethodNotAllowed, map[string]interface{}{
+			"error": "method not allowed",
 		})
 		return
-	}
-	// Allow project_id=0 for contact requests (project_name="Contacto").
-	// For regular project shares, project_id must be > 0.
-	isContactRequest := req.ProjectID == 0 && req.ProjectName == "Contacto"
-	if req.Token == "" || req.ServerURL == "" || (!isContactRequest && req.ProjectID == 0) {
-		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
-			"error": "token, server_url and project_id required",
-		})
-		return
-	}
-	if req.FolderPath == "" {
-		req.FolderPath = "/"
-	}
-	if req.Access == "" {
-		req.Access = "rw"
-	}
-	expiresAt := h.database.ParkingExpiry()
-	if t, err := time.Parse(time.RFC3339, req.ExpiresAt); err == nil {
-		expiresAt = t
 	}
 	if h.database == nil {
 		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
@@ -1268,11 +1113,126 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 		})
 		return
 	}
+
+	raw, err := io.ReadAll(io.LimitReader(r.Body, shareIncomingMaxBytes))
+	if err != nil {
+		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{"error": "invalid request body"})
+		return
+	}
+	var env crypto.SignedEnvelope
+	if err := json.Unmarshal(raw, &env); err != nil {
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "firma no válida"})
+		return
+	}
+
+	// --- Cryptographic verification BEFORE anything is persisted. ----------
+	req, fromDID, err := crypto.VerifyEnvelope(env)
+	if err != nil {
+		slog.Warn("network/share-incoming: rejected; signature not verified", "error", err)
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "firma no válida"})
+		return
+	}
+	// from_did is the verified signer, not a declared body field. req.FromDID
+	// inside the signed payload must equal it; any separate value is ignored.
+	fromDID = strings.TrimSpace(fromDID)
+
+	// to_did must equal this node's local identity.
+	localDID, derr := h.localIdentityDID()
+	if derr != nil || localDID == "" {
+		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": "local identity unavailable"})
+		return
+	}
+	if strings.TrimSpace(req.ToDID) == "" || !strings.EqualFold(strings.TrimSpace(req.ToDID), localDID) {
+		slog.Warn("network/share-incoming: rejected; to_did does not match local identity")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "to_did no corresponde a este nodo"})
+		return
+	}
+
+	// A node must never sign an invitation addressed to itself. Without this
+	// guard a self-addressed contact request creates an unnamed contact that
+	// resolves to this same node (the server "registers itself as owner").
+	// Keep it before nonce/state so a rejected self-share leaves no row.
+	if strings.EqualFold(strings.TrimSpace(fromDID), strings.TrimSpace(localDID)) {
+		slog.Warn("network/share-incoming: rejected; self-addressed share")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "from_did no puede ser este nodo"})
+		return
+	}
+
+	// Timestamp window.
+	ts, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(req.TS))
+	if err != nil {
+		// RFC3339 (second precision) is also acceptable.
+		ts, err = time.Parse(time.RFC3339, strings.TrimSpace(req.TS))
+	}
+	if err != nil || !withinShareWindow(ts, shareIncomingTSWindow) {
+		slog.Warn("network/share-incoming: rejected; ts outside window")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "ts fuera de ventana"})
+		return
+	}
+
+	// Anti-replay: a nonce is single-use per sender. Empty nonce is rejected.
+	nonce := strings.TrimSpace(req.Nonce)
+	if nonce == "" {
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "nonce requerido"})
+		return
+	}
+
+	// Allow project_id=0 for contact requests (project_name="Contacto").
+	// For regular project shares, project_id must be > 0.
+	isContactRequest := req.ProjectID == 0 && req.ProjectName == contactRequestProjName
+	if strings.TrimSpace(req.Token) == "" || strings.TrimSpace(req.ServerURL) == "" || (!isContactRequest && req.ProjectID == 0) {
+		writeNetworkJSON(w, http.StatusBadRequest, map[string]interface{}{
+			"error": "token, server_url and project_id required",
+		})
+		return
+	}
+
+	// Consume the nonce only after the signed payload has passed verification
+	// and shape checks, and before anything is persisted.
+	nonceOK, nerr := h.database.ConsumeShareNonce(nonce, fromDID, time.Now(), shareIncomingNonceTTL)
+	if nerr != nil {
+		slog.Error("network/share-incoming: nonce check failed", "error", nerr)
+		writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{"error": "failed to check nonce"})
+		return
+	}
+	if !nonceOK {
+		slog.Warn("network/share-incoming: rejected; nonce repetido")
+		writeNetworkJSON(w, http.StatusUnauthorized, map[string]interface{}{"error": "nonce repetido"})
+		return
+	}
+	folderPath := req.FolderPath
+	if folderPath == "" {
+		folderPath = "/"
+	}
+	access := req.Access
+	if access == "" {
+		access = "rw"
+	}
+	expiresAt := h.database.ParkingExpiry()
+	if t, perr := time.Parse(time.RFC3339, req.ExpiresAt); perr == nil {
+		expiresAt = t
+	}
+
+	// D-0.2.0: an accepted (verified) connection is the authority to host, so
+	// a declared URL we do not know can no longer turn its project into a
+	// pending request. The signed token is untouched, but the TRANSPORT uses
+	// the contact's known address: never POST the grant or download bytes to
+	// an address chosen solely by the sender (24.3 SSRF guard stays intact).
+	// Unknown senders get no override and still land as pending.
+	if trustedURL, trustedTc := h.trustedContactAddress(fromDID); trustedURL != "" || trustedTc != "" {
+		if trustedURL != "" {
+			req.ServerURL = trustedURL
+		}
+		if trustedTc != "" {
+			req.TcAddr = trustedTc
+		}
+	}
+
 	// Contact requests collapse repeats from the same DID into one pending row:
 	// a retry (or a second click) must never paint two cards or leave two
 	// capabilities for the same handshake.
 	if isContactRequest {
-		if _, err := h.database.UpsertIncomingContactRequest(req.Token, req.FromName, req.ServerURL, req.TcAddr, req.TcPort, req.FromDID, expiresAt); err != nil {
+		if _, err := h.database.UpsertIncomingContactRequest(req.Token, req.FromName, req.ServerURL, req.TcAddr, req.TcPort, fromDID, expiresAt); err != nil {
 			slog.Error("network/share-incoming: failed to store contact request", "error", err)
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
 				"error": "failed to store contact request",
@@ -1280,7 +1240,16 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 			return
 		}
 	} else {
-		share, err := h.database.CreateIncomingShare(req.Token, req.FromName, req.ServerURL, req.ProjectID, req.ProjectName, req.FolderPath, req.Access, expiresAt, req.TcAddr, req.TcPort, req.FromDID)
+		// FromServerURL is the authority/owner's own URL (return address for
+		// the accept handshake). ServerURL may be the custodian's URL for
+		// hosted projects; use FromServerURL when present so accept reaches
+		// the authority that signed the token, never the custodian. Fall back
+		// to ServerURL for shares signed before this field existed.
+		fromURL := req.ServerURL
+		if req.FromServerURL != "" {
+			fromURL = req.FromServerURL
+		}
+		share, err := h.database.CreateIncomingShare(req.Token, req.FromName, fromURL, req.ProjectID, req.ProjectName, folderPath, access, expiresAt, req.TcAddr, req.TcPort, fromDID)
 		if err != nil {
 			slog.Error("network/share-incoming: failed to store share", "error", err)
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
@@ -1288,15 +1257,99 @@ func (h *NetworkHandler) handleShareIncoming(w http.ResponseWriter, r *http.Requ
 			})
 			return
 		}
-		// A server hosts projects from users it already accepted: the share is
-		// accepted on the spot (data folder + owner handshake) instead of
-		// waiting for the operator. Unknown senders still land as pending.
-		h.maybeAutoHostProject(share, req.FromDID)
+		// A server hosts projects from connections it already accepted: the
+		// share is accepted on the spot (data folder + owner handshake) even
+		// when the sender declared a URL we have never seen. maybeAutoHostProject
+		// re-checks server mode and the verified contact via autoHostOperator,
+		// so unknown senders still land as pending and are never hosted.
+		h.maybeAutoHostProject(share, fromDID)
 	}
-	slog.Info("network/share-incoming: invite stored", "project", req.ProjectName, "from", req.FromName, "tc_addr", req.TcAddr, "tc_port", req.TcPort)
+	slog.Info("network/share-incoming: invite stored", "project", req.ProjectName, "from", req.FromName, "from_did", fromDID, "tc_addr", req.TcAddr, "tc_port", req.TcPort)
 	writeNetworkJSON(w, http.StatusOK, map[string]string{
 		"message": "share invitation received",
 	})
+}
+
+// localIdentityDID returns this node's local Ed25519 DID, creating the identity
+// if needed. to_did on an incoming signed share must match it.
+func (h *NetworkHandler) localIdentityDID() (string, error) {
+	if h == nil || h.database == nil {
+		return "", errors.New("database not available")
+	}
+	ident, err := NewIdentityHandler(h.database).GetOrCreateIdentity()
+	if err != nil || ident == nil {
+		return "", err
+	}
+	return strings.TrimSpace(ident.UserID), nil
+}
+
+// withinShareWindow reports whether ts is within window of now (both stale and
+// future-dated timestamps are rejected).
+func withinShareWindow(ts time.Time, window time.Duration) bool {
+	if ts.IsZero() {
+		return false
+	}
+	delta := time.Since(ts)
+	if delta < 0 {
+		delta = -delta
+	}
+	return delta <= window
+}
+
+// newShareNonce returns a fresh random anti-replay nonce.
+func newShareNonce() string {
+	b := make([]byte, 16)
+	if _, err := cryptorand.Read(b); err != nil {
+		// Fall back to a timestamp-derived nonce; uniqueness is still enforced
+		// at the receiver. crypto/rand failure is not expected in practice.
+		return fmt.Sprintf("%d", time.Now().UnixNano())
+	}
+	return hex.EncodeToString(b)
+}
+
+// signShareIncoming fills in signer identity, ts and nonce, signs the canonical
+// payload with the local Ed25519 identity, and returns the wire envelope. No new
+// credential is minted; the signature reuses this node's existing identity.
+func signShareIncoming(database *db.Database, p crypto.SignedPayload) ([]byte, error) {
+	if database == nil {
+		return nil, errors.New("database not available")
+	}
+	ident, err := NewIdentityHandler(database).GetOrCreateIdentity()
+	if err != nil || ident == nil || len(ident.PrivateKey) == 0 {
+		return nil, errors.New("no se pudo firmar con la identidad local")
+	}
+	p.FromDID = strings.TrimSpace(ident.UserID)
+	if p.FromDID == "" {
+		return nil, errors.New("identidad local sin DID")
+	}
+	p.TS = time.Now().UTC().Format(time.RFC3339Nano)
+	p.Nonce = newShareNonce()
+	env, err := crypto.SignPayload(p, ident.PrivateKey)
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(env)
+}
+
+// trustedContactAddress returns the known transport address of an accepted
+// connection. D-0.2.0 uses it to host a verified contact's project even when
+// the share declares a URL we have never seen: the grant is still the
+// authority-signed token, but the callback and the download go to an address
+// already on file, never to one chosen solely by the sender. An unknown or
+// unverified sender has no known address and keeps the pending path.
+func (h *NetworkHandler) trustedContactAddress(fromDID string) (string, string) {
+	if h == nil || h.database == nil || strings.TrimSpace(fromDID) == "" {
+		return "", ""
+	}
+	operatorID := resolveLocalOperator(h.database)
+	if operatorID <= 0 {
+		return "", ""
+	}
+	contact, err := h.database.GetContactByDID(operatorID, fromDID)
+	if err != nil || contact == nil || contact.VerifiedAt == "" {
+		return "", ""
+	}
+	return strings.TrimSpace(contact.ServerURL), strings.TrimSpace(contact.TailcatAddr)
 }
 
 func (h *NetworkHandler) handleListShares(w http.ResponseWriter, r *http.Request) {
@@ -1352,7 +1405,7 @@ func (h *NetworkHandler) sweepOutgoingContactRequests(shares []db.IncomingShare)
 		}
 		share := s
 		peerURL := fmt.Sprintf("http://%s:%d", ip, port)
-		go deliverContactRequest(h.database, h, h.port, share.FromDID, peerURL, "", 0, share.Token, share.ExpiresAt)
+		go deliverContactRequest(h.database, h, h.port, share.FromDID, share.ToDID, peerURL, "", 0, share.Token, share.ExpiresAt)
 	}
 	h.contactRetryMu.Lock()
 	for id := range h.contactRetryAt {
@@ -1703,8 +1756,16 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 	// The authority stores them and returns them on every later collaborator
 	// join, so Basic Auth succeeds against the custodio (E2E paso 11).
 	hostedUser, hostedPass := "", ""
-	if IsServerMode(h.database) && !isContactRequest {
-		hostedUser, hostedPass, err = ensureHostedSyncCredentials(h.database, share.ProjectID)
+	// 24.15-09 (G-24.15-4C): emit the hosted pair whenever this accept is
+	// going to complete the hosting queue below (same admission as the
+	// remote row), NOT only in server mode. The old IsServerMode gate
+	// diverged from that queue: a manual accept with server_mode=0 hosted
+	// the project but sent an empty pair, the owner-side settings write
+	// never fired, and "En servidor" stayed off forever. Either the accept
+	// hosts and emits, or it does not host — no third "hosted, unannounced"
+	// state. Contact requests carry no project and stay excluded.
+	if !isContactRequest {
+		hostedUser, hostedPass, err = ensureHostedSyncCredentials(h.database, share.ProjectID, globalIDFromShareToken(share.Token))
 		if err != nil {
 			slog.Warn("network/shares/accept: failed to prepare hosted credentials", "error", err)
 			hostedUser, hostedPass = "", ""
@@ -1836,6 +1897,20 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		joined.Warnings = []string{"El propietario no estaba disponible; la invitación firmada se verificó localmente y el proyecto se sirve desde el custodio."}
 	} else {
 		defer resp.Body.Close()
+		// D-24.3-06: if the signed invitation carries a custodian certificate
+		// fingerprint claim, compare it against the certificate presented by
+		// the peer before trusting. A mismatch (e.g. cert regenerated) rejects.
+		if resp.TLS != nil && len(resp.TLS.PeerCertificates) > 0 {
+			if claims, cerr := ValidateJoinTokenByDID(share.Token); cerr == nil && claims != nil {
+				presented := certFingerprintFromDER(resp.TLS.PeerCertificates[0].Raw)
+				if ferr := ValidateGrantCertFingerprint(claims, presented); ferr != nil {
+					writeNetworkJSON(w, http.StatusBadGateway, map[string]interface{}{
+						"error": ferr.Error(),
+					})
+					return
+				}
+			}
+		}
 		if resp.StatusCode != http.StatusOK {
 			body, _ := io.ReadAll(resp.Body)
 			writeNetworkJSON(w, http.StatusBadGateway, map[string]interface{}{
@@ -1930,7 +2005,17 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 	// (e.g. a Tailcat tunnel connection joined earlier), retarget that row
 	// instead of creating a LAN-URL duplicate. The LAN accept carries no
 	// tunnel address, so any stale tailcat_addr is cleared here.
-	existing, findErr := h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName)
+	// Only a token that actually carries the signed identity may fence the
+	// lookup: passing an empty variadic turned every legacy-token re-accept
+	// into a miss, and the insert below then duplicated the row pointing at
+	// the owner's URL.
+	var existing *db.RemoteProject
+	var findErr error
+	if tokenGID := globalIDFromShareToken(share.Token); tokenGID != "" {
+		existing, findErr = h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName, tokenGID)
+	} else {
+		existing, findErr = h.database.FindRemoteProjectForReconnect(share.ProjectID, share.ProjectName)
+	}
 	if findErr == nil && existing != nil {
 		if err := h.database.UpdateRemoteProjectConnection(int64(existing.ID), remoteServerURL, share.ProjectName, share.FolderPath, share.Access, joined.Username, joined.Password, remoteTcAddr, remoteTcPort); err != nil {
 			writeNetworkJSON(w, http.StatusInternalServerError, map[string]interface{}{
@@ -2000,9 +2085,10 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		// autonomous parking flow (handlePushToServer) can accept their
 		// pushes into this hosted project. Without it, every push from the
 		// owner is rejected with 403 "not an approved member" and nothing
-		// ever reaches the parking.
+		// ever reaches the parking. Keyed by the project id (not the local
+		// remote-projects row id) so it matches the sync membership gate.
 		if share.FromDID != "" {
-			if merr := h.database.AddRemoteProjectMember(int64(rp.ID), nil, share.FromDID, "owner", "approved"); merr != nil {
+			if merr := h.database.AddRemoteProjectMember(share.ProjectID, nil, share.FromDID, "owner", "approved"); merr != nil {
 				slog.Warn("network/shares/accept: failed to provision owner member row", "rp_id", rp.ID, "error", merr)
 			}
 		}
@@ -2015,7 +2101,16 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		if strings.TrimSpace(trustedOwnerDID) == "" {
 			trustedOwnerDID = share.FromDID
 		}
-		bindHostedProjectOwner(h.database, share.ProjectID, trustedOwnerDID)
+		globalID := globalIDFromShareToken(share.Token)
+		if globalID != "" {
+			_ = h.database.SetRemoteProjectGlobalID(int64(rp.ID), globalID)
+		}
+		bindHostedProjectOwner(h.database, share.ProjectID, trustedOwnerDID, globalID)
+		// Bug 6 / PRODUCT "entrega diferida" + INV-09/10/16: redeeming an
+		// authority-signed token IS the grant. Register the redeeming
+		// collaborator as an approved member on this node with the signed
+		// scope; no second invitation, no manual trigger, no new credential.
+		registerRedeemedTokenMember(h.database, share.ProjectID, joinerDID, share.Access)
 		// 22.12-01 (D-01): the remaining post-accept tail — initial pull plus
 		// its verify stamp — runs in a goroutine keyed by the remote-project
 		// id (F-UAT-16: accept returns at once). The transfer map marks the
@@ -2055,6 +2150,59 @@ func (h *NetworkHandler) handleAcceptShare(w http.ResponseWriter, r *http.Reques
 		"warnings":     joined.Warnings,
 		"owner_did":    joined.OwnerDID,
 	})
+}
+
+// registerRedeemedTokenMember records the redeeming collaborator as an
+// approved member of a project after it presented an authority-signed token
+// (PRODUCT "entrega diferida": the token IS the grant; INV-01/02/09/10/16).
+// It reuses the existing member + person primitives; no second invitation, no
+// manual trigger, no new credential, no parallel queue. The scope comes from
+// the signed token (default rw). Membership is keyed by project id. Best
+// effort: a failure never fails the join; the change still parks (INV-01/04).
+func registerRedeemedTokenMember(d *db.Database, projectID int64, joinerDID, access string) {
+	if d == nil || projectID <= 0 {
+		return
+	}
+	joinerDID = strings.TrimSpace(joinerDID)
+	if joinerDID == "" {
+		return
+	}
+	did := normalizeInviteDID(joinerDID)
+	if !db.IsDIDShape(did) && !strings.HasPrefix(joinerDID, "did_ed25519_") {
+		return
+	}
+	if strings.TrimSpace(access) == "" {
+		access = "rw"
+	}
+	// Person: bind + verify the collaborator DID on the operator's contact
+	// vault (INV-09); no new surface, no new credential.
+	if op, err := d.GetOperatorUserID(); err == nil && op > 0 {
+		if _, cerr := d.UpsertContactByDID(op, did, "", "", ""); cerr == nil {
+			_ = d.MarkContactVerified(op, did)
+		}
+	}
+	var contactID *int64
+	if op, err := d.GetOperatorUserID(); err == nil && op > 0 {
+		if c, cerr := d.GetContactByDID(op, did); cerr == nil && c != nil {
+			id := c.ID
+			contactID = &id
+		}
+	}
+	if err := d.AddRemoteProjectMember(projectID, contactID, did, "collaborator", "approved"); err != nil {
+		slog.Warn("token redemption: failed to register collaborator member", "project_id", projectID, "error", err)
+	}
+	// Sync membership + member list are project_members keyed by local user
+	// id. Add the redeeming operator as a member with the signed scope so the
+	// collaborator appears as a member immediately (INV-11 reads backend
+	// capabilities; no dead button, no second confirmation). Idempotent.
+	if op, err := d.GetOperatorUserID(); err == nil && op > 0 {
+		if aerr := d.AddProjectMember(projectID, op, "/", access); aerr != nil {
+			slog.Warn("token redemption: failed to add project member", "project_id", projectID, "error", aerr)
+		}
+	}
+	// 24.7-02: notify the owner when a collaborator registers via token
+	// (member_added deferred kind, idempotent per member per project).
+	enqueueMemberAdded(d, projectID, did, did)
 }
 
 // acceptPullTail carries everything the background post-accept tail needs.
@@ -2142,7 +2290,7 @@ func (h *NetworkHandler) upsertOwnerContact(t acceptPullTail) string {
 // log English slog plus a Spanish activity row — the accept already returned,
 // so nothing here can fail it. Spanish user strings, English logs.
 func (h *NetworkHandler) runAcceptPullTail(t acceptPullTail) {
-	defer ClearTransfer(int64(t.rp.ID))
+	defer clearTransferKeyed(int64(t.rp.ID), strconv.FormatInt(int64(t.rp.ID), 10))
 
 	var pullErr error
 	var pulledOps int
@@ -2257,6 +2405,12 @@ func (h *NetworkHandler) handleRejectShare(w http.ResponseWriter, r *http.Reques
 // notice. It is a variable so tests can replace it with a capturing stub.
 // Errors are swallowed by callers; this helper returns the underlying error
 // for observability but callers should ignore it (23.6 owns retry).
-var bestEffortNotifyOwnerRevoke = func(ownerURL string, projectID int64) error {
-	return ownerNotifyDo(ownerURL, projectID, "")
+var bestEffortNotifyOwnerRevoke = func(ownerURL string, rp db.RemoteProject) error {
+	return ownerNotifyDo(revokeNotify{
+		OwnerURL:        ownerURL,
+		ProjectID:       rp.ProjectID,
+		GlobalProjectID: rp.GlobalProjectID,
+		Username:        rp.Username,
+		Password:        rp.Password,
+	})
 }

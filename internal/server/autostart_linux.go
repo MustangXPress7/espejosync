@@ -53,6 +53,9 @@ func autostartEnabled() (bool, string) {
 			command = strings.TrimSpace(strings.TrimPrefix(line, "ExecStart="))
 		}
 	}
+	if autostartCommandIsDeadMount(command) {
+		return false, command
+	}
 	return true, command
 }
 

@@ -61,6 +61,11 @@ func TestHostedInviteJoinChainReachesAuthority(t *testing.T) {
 	custodianMux.Handle("/api/project/join/accept", &ProjectJoinAcceptHandler{
 		Database: custodianDB, JoinSecret: []byte(custodianJoinSecret),
 	})
+	// El custodio debe aceptar el hop autenticado push-to-server que usa
+	// parkCardInviteInCustodian para entregar la invitación aparcada.
+	custodianMux.Handle("/api/sync/push-to-server", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
 	custodianSrv := httptest.NewServer(custodianMux)
 	defer custodianSrv.Close()
 
@@ -86,25 +91,19 @@ func TestHostedInviteJoinChainReachesAuthority(t *testing.T) {
 	if u, perr := url.Parse(ownerSrv.URL); perr == nil {
 		members.Port, _ = strconv.Atoi(u.Port())
 	}
+	peerURL := ownerSrv.URL // el par en este test es el propio servidor del autor
 
-	// El colaborador captura el share-incoming real por HTTP.
-	var captured map[string]interface{}
-	peer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		_ = json.Unmarshal(body, &captured)
-		w.WriteHeader(http.StatusOK)
-	}))
-	defer peer.Close()
 	// 23.18-09: register the peer's stored sync credentials for the
 	// authenticated owner-to-custodio hop that now carries the invite.
-	if err := ownerDB.AddRemoteProject(peer.URL, project.Name, project.ID, "/", "rw", "u", "p", "tcpJoinChainPeer.example", 9595); err != nil {
+	if err := ownerDB.AddRemoteProject(peerURL, project.Name, project.ID, "/", "rw", "u", "p", "tcpJoinChainPeer.example", 9595); err != nil {
 		t.Fatal(err)
 	}
 
 	inviteBody, _ := json.Marshal(map[string]interface{}{
 		"project_id":      project.ID,
 		"card_invite":     true,
-		"peer_server_url": peer.URL,
+		"joiner_did":      "did:ed25519:join_chain_collab",
+		"peer_server_url": peerURL,
 		"access":          "rw",
 	})
 	req, _ := http.NewRequest(http.MethodPost, "/api/projects/members", bytes.NewReader(inviteBody))
@@ -115,16 +114,25 @@ func TestHostedInviteJoinChainReachesAuthority(t *testing.T) {
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("card invite: status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if captured == nil {
-		t.Fatal("el colaborador no recibió el share-incoming")
+	var delivered struct {
+		Token     string `json:"token"`
+		ServerURL string `json:"server_url"`
+		Parked    bool   `json:"parked"`
+		Delivered bool   `json:"delivered"`
 	}
-	token, _ := captured["token"].(string)
-	serverURL, _ := captured["server_url"].(string)
+	if err := json.Unmarshal(rec.Body.Bytes(), &delivered); err != nil {
+		t.Fatalf("card invite response: %v", err)
+	}
+	if !delivered.Parked || !delivered.Delivered {
+		t.Fatalf("invite must be parked and delivered: parked=%v delivered=%v", delivered.Parked, delivered.Delivered)
+	}
+	token := delivered.Token
+	serverURL := delivered.ServerURL
 	if token == "" || serverURL == "" {
 		t.Fatalf("invitación incompleta: token=%q server_url=%q", token, serverURL)
 	}
 
-	// El colaborador acepta: handleAcceptSharePOSTa a server_url + join/accept.
+	// El colaborador acepta: join/accept en la URL de la autoridad.
 	acceptBody, _ := json.Marshal(map[string]interface{}{"token": token, "display_name": "Colaborador"})
 	resp, err := http.Post(serverURL+"/api/project/join/accept", "application/json", bytes.NewReader(acceptBody))
 	if err != nil {

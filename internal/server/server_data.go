@@ -12,11 +12,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
 
 	"espejosync/internal/db"
+	"espejosync/internal/sync"
 )
 
 // handleServerDataFolder returns the current data folder and disk usage for the
@@ -84,7 +86,7 @@ type serverCapacityInfo struct {
 // object in process (T-23.17.1-05): /api/server/capacity is operator-only and
 // must never be called with a collaborator's session.
 func resolveServerDataRoot(database *db.Database, storageRoot string) string {
-	root, err := resolveDataRoot("", database, "")
+	root, err := ResolveDataRoot("", database, "")
 	if err != nil || strings.TrimSpace(root) == "" {
 		root = ""
 	}
@@ -746,18 +748,41 @@ type reviewTarget struct {
 }
 
 // stagedReviewTarget returns the staged (incoming) bytes for a pending change,
-// or false when nothing is staged. Both staging roots are searched, in writer
-// order; a staged file whose path escapes its root is rejected by
-// safeExternalOpenPath (fail closed).
+// or false when nothing is staged. Resolution reuses stagedFile, the same
+// pathguard-checked locator apply/diff use, so a change is opened from the
+// PARKED artifact, never from the canonical unmodified tree: keyed staging
+// (24.3-05 staged_key -> by-key/<key>), case-safe sidecar pointers, legacy
+// user+rel layout and the backward-compat .pending root are all honoured, in
+// stagingRoots order. A change whose staged path escapes its root is rejected
+// by safeExternalOpenPath (fail closed). A staged path that no longer names a
+// regular file yields false; a NEW file (nothing canonical yet) still resolves
+// because its bytes live in staging.
 func (s *Server) stagedReviewTarget(change *db.PendingChange, projectDir string) (reviewTarget, bool) {
-	rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(change.TargetPath)))
-	stagedRel := filepath.ToSlash(filepath.Join(strconv.FormatInt(change.UserID, 10), filepath.FromSlash(rel)))
-	for _, root := range stagingRoots(change.ProjectID, projectDir, s.sync.StorageRoot, s.sync.TempDir) {
-		candidate := filepath.Join(root, filepath.FromSlash(stagedRel))
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			if abs, err := safeExternalOpenPath(root, stagedRel); err == nil {
-				return reviewTarget{root: root, rel: stagedRel, abs: abs}, true
-			}
+	staged, err := stagedFile(change.ProjectID, projectDir, s.sync.StorageRoot, s.sync.TempDir, change.UserID, change.TargetPath, change.StagedKey)
+	if err != nil {
+		return reviewTarget{}, false
+	}
+	info, err := os.Stat(staged)
+	if err != nil || info.IsDir() {
+		return reviewTarget{}, false
+	}
+	// Re-anchor under a known trusted root and re-validate with pathguard; the
+	// absolute path from stagedFile is never returned to the browser (INV-16).
+	roots := stagingRoots(change.ProjectID, projectDir, s.sync.StorageRoot, s.sync.TempDir)
+	if projectDir != "" {
+		roots = append(roots, filepath.Join(projectDir, ".pending"))
+	}
+	for _, root := range roots {
+		rel, err := filepath.Rel(root, staged)
+		if err != nil {
+			continue
+		}
+		if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			continue
+		}
+		slashRel := filepath.ToSlash(rel)
+		if abs, err := safeExternalOpenPath(root, slashRel); err == nil {
+			return reviewTarget{root: root, rel: slashRel, abs: abs}, true
 		}
 	}
 	return reviewTarget{}, false
@@ -784,6 +809,15 @@ func (s *Server) handleOpenChangeExternal(w http.ResponseWriter, r *http.Request
 	id, err := strconv.ParseInt(r.URL.Query().Get("change_id"), 10, 64)
 	if err != nil || id <= 0 {
 		http.Error(w, `{"error":"invalid change_id"}`, http.StatusBadRequest)
+		return
+	}
+	// 24.3 bug 4: the id spaces are disjunct — pending_changes (authority
+	// queue) and incoming_changes (collaborator parking) are separate rows
+	// under `parking`. Route by the `source` marker exactly like the decision
+	// actions; an incoming id sent without source would resolve against the
+	// wrong table or 404. Default stays "pending" for existing callers.
+	if r.URL.Query().Get("source") == "incoming" {
+		s.openIncomingChangeExternal(w, r, id)
 		return
 	}
 	change, err := s.database.GetPendingChange(id)
@@ -829,6 +863,13 @@ func (s *Server) handleOpenChangeExternal(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	launchExternalTarget(w, target)
+}
+
+// launchExternalTarget hands an already pathguard-validated absolute target to
+// the OS default app. The absolute path is never returned to the browser
+// (INV-16); only a plain acknowledgement is.
+func launchExternalTarget(w http.ResponseWriter, target string) {
 	cmd, err := externalOpenCommand(target)
 	if err != nil {
 		http.Error(w, `{"error":"plataforma no soportada"}`, http.StatusNotImplemented)
@@ -844,6 +885,76 @@ func (s *Server) handleOpenChangeExternal(w http.ResponseWriter, r *http.Request
 		"ok":      true,
 		"message": "archivo abierto con la aplicación del sistema",
 	})
+}
+
+// openIncomingChangeExternal opens a collaborator incoming (parked) change's
+// PARKED artifact, not the unmodified canonical file (24.3 bug 4). The bytes a
+// pull downloaded live in <localPath>/.espejosync/inbox/<path>; opening that
+// artifact lets the collaborator compare before deciding apply/save_copy. A
+// new incoming file has no canonical counterpart and must not 404 because it
+// is "not yet included"; a delete incoming has no parked bytes and falls back
+// to the canonical local file. Same read-not-decision posture as the pending
+// leg: no state is mutated, no absolute path leaks, pathguard confines the
+// target to the inbox or the project root.
+func (s *Server) openIncomingChangeExternal(w http.ResponseWriter, r *http.Request, id int64) {
+	change, err := s.database.GetIncomingChange(id)
+	if err != nil {
+		http.Error(w, `{"error":"change not found"}`, http.StatusNotFound)
+		return
+	}
+	if !safeRelPath(change.Path) {
+		http.Error(w, `{"error":"invalid change path"}`, http.StatusBadRequest)
+		return
+	}
+	rp, err := s.database.GetRemoteProjectByID(change.RemoteProjectID)
+	if err != nil {
+		http.Error(w, `{"error":"remote project not found"}`, http.StatusNotFound)
+		return
+	}
+	if rp.RevokedAt != nil {
+		http.Error(w, `{"error":"sin acceso de lectura a este proyecto"}`, http.StatusForbidden)
+		return
+	}
+	// Inspection is a read, not a decision (INV-01/04/12): any read access to
+	// the share may open it. The incoming row lives on THIS node's parking; the
+	// active remote share is the entitlement (INV-10/16).
+	if !s.database.CheckProjectAccess(GetUserID(r), rp.ProjectID, change.Path, false) {
+		hosted, err := s.database.HasActiveRemoteProject(rp.ProjectID)
+		if err != nil || !hosted {
+			http.Error(w, `{"error":"sin acceso de lectura a este proyecto"}`, http.StatusForbidden)
+			return
+		}
+	}
+	if rp.LocalPath == "" {
+		http.Error(w, `{"error":"no local folder configured for this project"}`, http.StatusBadRequest)
+		return
+	}
+
+	projectDir := rp.LocalPath
+	rel := filepath.ToSlash(filepath.Clean(filepath.FromSlash(change.Path)))
+	target := ""
+	// Parked artifact first: the inbox copy is what apply would consume.
+	inboxRoot := filepath.Join(projectDir, ".espejosync", "inbox")
+	if abs, err := safeExternalOpenPath(inboxRoot, rel); err == nil {
+		target = abs
+	}
+	if target == "" {
+		// No parked bytes (e.g. a delete incoming): fall back to the canonical
+		// local file, validated against the project root all the same.
+		canonRel := rel
+		if change.TargetPath != "" && safeRelPath(change.TargetPath) {
+			canonRel = filepath.ToSlash(filepath.Clean(filepath.FromSlash(change.TargetPath)))
+		}
+		if abs, err := safeExternalOpenPath(projectDir, canonRel); err == nil {
+			target = abs
+		}
+	}
+	if target == "" {
+		http.Error(w, `{"error":"archivo no disponible para abrir"}`, http.StatusNotFound)
+		return
+	}
+
+	launchExternalTarget(w, target)
 }
 
 // previewMIMETypes is the explicit renderable-type whitelist for the in-app
@@ -1020,9 +1131,7 @@ func (s *Server) handleExtensionRulesSettingsEndpoint(w http.ResponseWriter, r *
 		clean := make(map[string]string, len(req.Rules))
 		for ext, rule := range req.Rules {
 			normalized, err := db.NormalizeExtensionRuleExt(ext)
-			// 23.19-10 (owner): only "persistent" and "project" are meaningful
-			// destinations for a whole extension.
-			if err != nil || (rule != "persistent" && rule != "project") {
+			if err != nil || !db.ValidExtensionRule(rule) {
 				http.Error(w, `{"error":"extension o regla no valida"}`, http.StatusBadRequest)
 				return
 			}
@@ -1042,6 +1151,68 @@ func (s *Server) handleExtensionRulesSettingsEndpoint(w http.ResponseWriter, r *
 	default:
 		http.Error(w, `{"error":"metodo no permitido"}`, http.StatusMethodNotAllowed)
 	}
+}
+
+// handleExtensionRulesScanEndpoint escanea todos los proyectos del nodo y
+// devuelve las extensiones encontradas con su conteo y los proyectos donde
+// aparecen. Solo operador. Recicla ScanProjectExtensions (infraestructura ya
+// existente de la version por proyecto retirada en 24.21) y ListAllProjects.
+func (s *Server) handleExtensionRulesScanEndpoint(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, `{"error":"metodo no permitido"}`, http.StatusMethodNotAllowed)
+		return
+	}
+	userID := GetUserID(r)
+	opID, err := s.database.GetOperatorUserID()
+	if err != nil || opID == 0 || opID != userID {
+		http.Error(w, `{"error":"solo el operador"}`, http.StatusForbidden)
+		return
+	}
+
+	projects, err := s.database.ListAllProjects()
+	if err != nil {
+		http.Error(w, `{"error":"no se pudieron listar los proyectos"}`, http.StatusInternalServerError)
+		return
+	}
+
+	type scanResult struct {
+		Ext     string   `json:"ext"`
+		Count   int      `json:"count"`
+		Projects []string  `json:"projects"`
+	}
+	agg := map[string]*scanResult{}
+
+	for _, p := range projects {
+		if p.StoragePath == "" {
+			continue
+		}
+		counts, err := sync.ScanProjectExtensions(p.StoragePath)
+		if err != nil {
+			// Árbol no disponible: se salta ese proyecto, no falla todo el escaneo.
+			continue
+		}
+		for ext, cnt := range counts {
+			ext = strings.ToLower(ext)
+			if ext == "" {
+				continue
+			}
+			if agg[ext] == nil {
+				agg[ext] = &scanResult{Ext: ext}
+			}
+			agg[ext].Count += cnt
+			agg[ext].Projects = append(agg[ext].Projects, p.Name)
+		}
+	}
+
+	out := make([]scanResult, 0, len(agg))
+	for _, r := range agg {
+		sort.Strings(r.Projects)
+		out = append(out, *r)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Ext < out[j].Ext })
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"extensions": out})
 }
 
 // handleSyncToastSilenced reads/writes the sync_toast_silenced setting.
@@ -1190,3 +1361,71 @@ func removeDirContents(dir string) {
 		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
 	}
 }
+// handleLanguageSetting reads/writes the UI language setting (es|en).
+// Operator-only. GET returns current value; POST sets it.
+func (s *Server) handleLanguageSetting(w http.ResponseWriter, r *http.Request) {
+	userID := GetUserID(r)
+	opID, err := s.database.GetOperatorUserID()
+	if err != nil || opID == 0 || opID != userID {
+		http.Error(w, `{"error":"solo el operador"}`, http.StatusForbidden)
+		return
+	}
+
+	switch r.Method {
+	case http.MethodGet:
+		v, _ := s.database.GetSetting("ui_language")
+		lang := normalizeUILanguage(v)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"language": lang,
+		})
+	case http.MethodPost:
+		var req struct {
+			Language string `json:"language"`
+			Value    string `json:"value"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+			return
+		}
+		raw := strings.TrimSpace(req.Language)
+		if raw == "" {
+			raw = strings.TrimSpace(req.Value)
+		}
+		lang, ok := parseUILanguage(raw)
+		if !ok {
+			http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
+			return
+		}
+		if err := s.database.SetSetting("ui_language", lang); err != nil {
+			http.Error(w, `{"error":"failed to save"}`, http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"language": lang,
+		})
+	default:
+		http.Error(w, `{"error":"method not allowed"}`, http.StatusMethodNotAllowed)
+	}
+}
+
+func normalizeUILanguage(v string) string {
+	lang, ok := parseUILanguage(v)
+	if ok {
+		return lang
+	}
+	return "es"
+}
+
+func parseUILanguage(v string) (string, bool) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "es":
+		return "es", true
+	case "en":
+		return "en", true
+	default:
+		return "", false
+	}
+}
+

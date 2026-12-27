@@ -72,7 +72,7 @@ func TestJoinProxyOfflineAuthorityUsesSignedCustodian(t *testing.T) {
 		[]byte("offline-join-secret"), authorityIdent,
 		authorityURL, custodianURL, custodianTc, custodianPort,
 		"Proy2", project.ID, "/", "rw", joinerIdent.UserID,
-		time.Now().Add(24*time.Hour))
+		time.Now().Add(24*time.Hour), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,7 +262,7 @@ func TestJoinProxyOfflineRejectsForeignRecipientAndRevokedCopy(t *testing.T) {
 		token, merr := GenerateAuthorityJoinTokenForCustodian(
 			[]byte("offline-join-secret"), authorityIdent,
 			"http://192.168.1.43:9595", "http://192.168.1.36:9595", offlineJoinCustodianTc, offlineJoinCustodianPort,
-			"Proy2", project.ID, "/", "rw", recipientDID, time.Now().Add(24*time.Hour))
+			"Proy2", project.ID, "/", "rw", recipientDID, time.Now().Add(24*time.Hour), "")
 		if merr != nil {
 			t.Fatal(merr)
 		}

@@ -21,7 +21,11 @@ type revokeResp struct {
 	Revoked int    `json:"revoked"`
 }
 
-// addRemoteProjectRow inserts a remote_projects row and returns its id.
+const qt5RevokeGID = "11111111-2222-3333-4444-555555555555"
+
+// addRemoteProjectRow inserts a remote_projects row and returns its id. The
+// row carries a known global identity and the stored sync credentials
+// collab/pass the qt5 revoke contract verifies against.
 func addRemoteProjectRow(t *testing.T, d *db.Database, serverURL string, projectID int64, localPath string) int64 {
 	t.Helper()
 	if err := d.AddRemoteProject(serverURL, "Proyecto Test", projectID, "/", "rw", "collab", "pass", "", 0); err != nil {
@@ -31,7 +35,15 @@ func addRemoteProjectRow(t *testing.T, d *db.Database, serverURL string, project
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := d.SetRemoteProjectGlobalID(int64(rp.ID), qt5RevokeGID); err != nil {
+		t.Fatal(err)
+	}
 	if localPath != "" {
+		// The qt5 pathguard validates LocalPath under the data root: pin the
+		// data root to the temp parent of the hosted folder.
+		if err := d.SetSetting("server_data_dir", filepath.Dir(localPath)); err != nil {
+			t.Fatal(err)
+		}
 		if err := d.UpdateRemoteProjectLocalPath(int64(rp.ID), localPath); err != nil {
 			t.Fatal(err)
 		}
@@ -41,9 +53,10 @@ func addRemoteProjectRow(t *testing.T, d *db.Database, serverURL string, project
 
 func postRevoke(t *testing.T, s *Server, ownerURL string, projectID int64) *httptest.ResponseRecorder {
 	t.Helper()
-	body, _ := json.Marshal(map[string]interface{}{"owner_url": ownerURL, "project_id": projectID})
+	body, _ := json.Marshal(map[string]interface{}{"owner_url": ownerURL, "project_id": projectID, "global_project_id": qt5RevokeGID})
 	req := httptest.NewRequest("POST", "/api/remote-projects/revoke", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
+	req.SetBasicAuth("collab", "pass")
 	rec := httptest.NewRecorder()
 	s.handleRemoteProjectRevoke(rec, req)
 	return rec
@@ -167,7 +180,7 @@ func TestRemoteProjectRevokeLocalMarksRevokedAt(t *testing.T) {
 	rpID := addRemoteProjectRow(t, d, "http://owner:9091", 42, localDir)
 
 	s := &Server{database: d}
-	body, _ := json.Marshal(map[string]interface{}{"project_id": 42})
+	body, _ := json.Marshal(map[string]interface{}{"global_project_id": qt5RevokeGID})
 	req := httptest.NewRequest("POST", "/api/remote-projects/revoke-local", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req = req.WithContext(context.WithValue(req.Context(), UserIDKey, oper.ID))
@@ -227,15 +240,15 @@ func TestRemoteProjectRevokeLocalNoticeBestEffort(t *testing.T) {
 	var noticeCalls int
 	originalNotify := ownerNotifyDo
 	defer func() { ownerNotifyDo = originalNotify }()
-	ownerNotifyDo = func(ownerURL string, projectID int64, ownURL string) error {
-		noticedURL = ownerURL
-		noticedProjectID = projectID
+	ownerNotifyDo = func(n revokeNotify) error {
+		noticedURL = n.OwnerURL
+		noticedProjectID = n.ProjectID
 		noticeCalls++
 		return errors.New("connection refused")
 	}
 
 	s := &Server{database: d}
-	body, _ := json.Marshal(map[string]interface{}{"project_id": 42})
+	body, _ := json.Marshal(map[string]interface{}{"global_project_id": qt5RevokeGID})
 	req := httptest.NewRequest("POST", "/api/remote-projects/revoke-local", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req = req.WithContext(context.WithValue(req.Context(), UserIDKey, oper.ID))

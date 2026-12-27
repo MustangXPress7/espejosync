@@ -5,6 +5,20 @@
  * Evidencia real: click en el botón que llama a forceSyncProject.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+// 24.14-03: forceSyncProject lives in projects-dashboard.js (no window.*
+// slice); the click binder below wires the same body the dashboard uses.
+import { forceSyncProject } from './features/projects/projects-dashboard.js';
+// projects-dashboard.js cycles through app-tabs.js, which imports the
+// TypeScript-flavoured detail.js (only esbuild's loader transpiles it);
+// the force-sync flow never opens detail rules, so stub that seam.
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+// 24.14-04: projects-dashboard now imports users-contacts.js, whose chain
+// reaches the TypeScript-flavoured ui/modal.js via ui/confirm; stub that
+// seam too (the force-sync flow never opens a modal here).
+vi.mock('./ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-06 (etapa 1b): core/join-utils.js is TS-flavoured JS reached via the new server-actions
+// import edge in this suite's graph; stub it like the other TS-in-.js seams.
+vi.mock('./core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -47,7 +61,7 @@ describe('EXTRA2 — refresco inmediato del estado pendiente', () => {
             <button id="send">Forzar envío</button>
         `;
         (document.getElementById('send') as HTMLElement).addEventListener('click', () => {
-            (window as any).forceSyncProject(7);
+            forceSyncProject(7);
         });
     });
 
@@ -120,19 +134,25 @@ describe('EXTRA2 — refresco inmediato del estado pendiente', () => {
     });
 
     it('los dos caminos de envío piden el refresco tras su 2xx', () => {
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+        // 24.14-03: forceSyncProject moved to projects-dashboard.js; the
+        // same after-2xx refresh pins now read the owning module.
+        const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
+        const actions = readFileSync(resolve(process.cwd(), 'web/static/features/sync/transfer-actions.js'), 'utf8');
         const forceSync = app.slice(app.indexOf('async function forceSyncProject('), app.indexOf('async function forceSyncProject(') + 1600);
-        const push = app.slice(app.indexOf('async function pushRemoteChanges('), app.indexOf('async function pushRemoteChanges(') + 1600);
+        const push = actions.slice(actions.indexOf('export async function pushRemoteChanges('), actions.indexOf('export async function pushRemoteChanges(') + 3200);
         expect(forceSync).toContain('if (resp.ok)');
         expect(forceSync).toContain('refreshPendingState()');
         expect(push).toContain('if (pushResp.ok)');
-        expect(push).toContain('refreshPendingState()');
+        expect(push).toContain('await refreshPendingState();');
     });
 
     it('refreshPendingState no consulta activeTabId y relee parking y dashboard', () => {
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
-        const start = app.indexOf('async function refreshPendingState()');
-        const body = app.slice(start, app.indexOf('\n}', start));
+        // D-24.9-01: la implementación vive en inbox-parking.js; la aserción
+        // migra de app.js al módulo sin rebajar el contrato (24.14-05:
+        // la cadena quedó libre de bolsa deps, llamadas directas).
+        const module = readFileSync(resolve(process.cwd(), 'web/static/features/sync/inbox-parking.js'), 'utf8');
+        const start = module.indexOf('export async function refreshPendingState(');
+        const body = module.slice(start, module.indexOf('\n}', start));
         expect(body).not.toContain('activeTabId');
         expect(body).toContain('await loadPendingShipments()');
         expect(body).toContain('await loadDashboard()');

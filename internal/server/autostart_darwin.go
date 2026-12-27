@@ -53,6 +53,9 @@ func autostartEnabled() (bool, string) {
 			}
 		}
 	}
+	if autostartCommandIsDeadMount(command) {
+		return false, command
+	}
 	return true, command
 }
 

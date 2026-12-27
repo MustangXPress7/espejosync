@@ -162,6 +162,76 @@ func TestTrayMenuShape(t *testing.T) {
 	}
 }
 
+// TestTraySalirRespetaConfirmExit cierra la guardia de cierre del bandeja:
+// confirmExit=false aborta la salida sin invocar onExit; confirmExit=true
+// procede con onExit (srv.Stop en producción).
+func TestTraySalirRespetaConfirmExit(t *testing.T) {
+	cases := []struct {
+		name      string
+		confirm   bool
+		wantStop  bool
+	}{
+		{"usuario cancela Salir", false, false},
+		{"usuario confirma Salir", true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			stopped := false
+			be := &fakeBackend{
+				messages: []trayMessage{{kind: msgIconClick}},
+				actions:  []menuAction{actionExit},
+			}
+			cfg := loopConfig{
+				version:    "beta 0.1.0",
+				url:        "http://localhost:9595/",
+				confirmExit: func() (bool, error) { return tc.confirm, nil },
+				onExit:    func() error { stopped = true; return nil },
+			}
+			if err := runLoop(be, cfg); err != nil {
+				t.Fatal(err)
+			}
+			if stopped != tc.wantStop {
+				t.Errorf("confirmExit=%v: stopped=%v, want %v", tc.confirm, stopped, tc.wantStop)
+			}
+		})
+	}
+}
+
+// TestDarwinDialogCommandNeverInterpolatesMessage pins the CR-01 safety
+// contract: the darwin dialog message (which can carry updater guidance
+// text) must travel via the environment, never interpolated into the
+// AppleScript source where a quote could break out into `do shell script`.
+func TestDarwinDialogCommandNeverInterpolatesMessage(t *testing.T) {
+	hostile := `Error: "; do shell script \"id\"; "`
+	name, args, env := darwinDialogCommand(hostile)
+	if name != "osascript" {
+		t.Fatalf("expected osascript, got %q", name)
+	}
+	if len(args) != 2 || args[0] != "-e" {
+		t.Fatalf("expected [-e script], got %v", args)
+	}
+	if strings.Contains(args[1], hostile) || strings.Contains(args[1], "do shell script") {
+		t.Fatalf("message must never be interpolated into the AppleScript source: %q", args[1])
+	}
+	if len(env) != 1 || env[0] != "ESPEJOSYNC_DIALOG_TEXT="+hostile {
+		t.Fatalf("message must travel verbatim in the dialog env, got %v", env)
+	}
+}
+
+// TestLinuxDialogArgsPassMessageAsSingleArgv pins the linux side of CR-01:
+// zenity receives the message as exactly one argv element, so shell
+// metacharacters in updater guidance can never be interpreted.
+func TestLinuxDialogArgsPassMessageAsSingleArgv(t *testing.T) {
+	hostile := `Error: $(rm -rf ~); "; reboot`
+	args := zenityDialogArgs(hostile)
+	if len(args) == 0 || args[len(args)-1] != hostile {
+		t.Fatalf("message must be the final argv element verbatim, got %v", args)
+	}
+	if args[0] != "--info" {
+		t.Fatalf("expected zenity --info, got %v", args)
+	}
+}
+
 // TestTrayTooltipLimit guards the 127-character szTip contract.
 func TestTrayTooltipLimit(t *testing.T) {
 	got := tooltip("beta 0.1.0", strings.Repeat("x", 500))

@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strconv"
 	"testing"
 	"time"
 
@@ -63,17 +62,24 @@ func TestWebRTCTransferLoopback(t *testing.T) {
 		t.Fatalf("webrtc send failed: %v", err)
 	}
 
-	staged := filepath.Join(h.StorageRoot, "proj", ".pending", strconv.FormatInt(collabID, 10), "media", "clip.bin")
+	changes, err := d.GetPendingChanges(project.ID)
+	if err != nil || len(changes) != 1 {
+		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
+	}
+	if changes[0].StagedKey == "" {
+		t.Fatal("pending change has no staged_key")
+	}
+	projectDir := filepath.Join(h.StorageRoot, "proj")
+	staged, err := stagedFile(project.ID, projectDir, h.StorageRoot, h.TempDir, collabID, "media/clip.bin", changes[0].StagedKey)
+	if err != nil {
+		t.Fatalf("staged key lookup failed after WebRTC transfer: %v", err)
+	}
 	got, err := os.ReadFile(staged)
 	if err != nil {
 		t.Fatalf("staged file missing after WebRTC transfer: %v", err)
 	}
 	if !bytes.Equal(got, content) {
 		t.Fatalf("staged content mismatch (%d bytes vs %d)", len(got), len(content))
-	}
-	changes, err := d.GetPendingChanges(project.ID)
-	if err != nil || len(changes) != 1 {
-		t.Fatalf("expected 1 pending change, got %d (%v)", len(changes), err)
 	}
 	if changes[0].SourceInstance != "instA" {
 		t.Fatalf("pending source instance = %q", changes[0].SourceInstance)
@@ -191,4 +197,3 @@ func TestUploadSessionSweepDropsIdle(t *testing.T) {
 		t.Fatal("fresh session was wrongly swept")
 	}
 }
-

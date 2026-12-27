@@ -74,7 +74,7 @@ describe('E18 — badge de autoridad en el servidor', () => {
                 if (url === '/api/remote-projects') return jsonResponse([hostedRow]);
                 if (url === '/api/db/integrity') return jsonResponse({ findings: [] });
                 if (url === '/api/contacts/' || url === '/api/contacts') return jsonResponse([ownerContact]);
-                if (url === '/api/network?action=set_server_mode') return jsonResponse({ ok: true });
+                if (url === '/api/network/?action=set_server_mode') return jsonResponse({ ok: true });
                 return jsonResponse({});
             }),
         });
@@ -82,7 +82,13 @@ describe('E18 — badge de autoridad en el servidor', () => {
     });
 
     it('la fila del propietario alojado se rotula Propietario y no Colaborador', async () => {
-        await (window as any).setServerMode(true);
+        // 24.14-06 (etapa 1b): no window.setServerMode — flip via the real
+        // act_50 settings toggle (checkbox dispatches on change).
+        document.body.insertAdjacentHTML('beforeend', '<input type="checkbox" id="server-mode-toggle" data-action="act_50">');
+        const modeToggle = document.getElementById('server-mode-toggle') as HTMLInputElement;
+        modeToggle.checked = true;
+        modeToggle.dispatchEvent(new window.Event('change', { bubbles: true }));
+        await new Promise(resolve => setTimeout(resolve, 60));
         document.body.dataset.serverMode = 'on';
         (document.getElementById('refresh') as HTMLElement).click();
         await new Promise(resolve => setTimeout(resolve, 60));

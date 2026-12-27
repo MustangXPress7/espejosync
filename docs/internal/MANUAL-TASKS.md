@@ -103,21 +103,12 @@ VPS Linux/macOS con scope expansion aprobada — binarios `frps_linux` +
 `frps_darwin` embebidos, extracción por GOOS, Dockerfile multi-arch).
 
 **Requisitos previos de scope expansion (solo si la VPS es Linux/macOS):**
-- [x] Binarios `frps_linux` (v0.61.1) y `frps_darwin` (v0.61.1) colocados en
-      `internal/frps/` (`frps_linux_amd64`, `frps_linux_arm64`,
-      `frps_darwin_amd64`, `frps_darwin_arm64`) junto a `frps.exe` (Windows) —
-      el build empaqueta el binario adecuado con `//go:embed` + build tags por
-      `GOOS`/`GOARCH` (`internal/frps/binary_*.go`); `Extract()` en
-      `internal/frps/frps.go` lo escribe a `espejosync-frps(.exe)` según
-      `runtime.GOOS` (windows/linux/darwin) y lo reusa por tamaño. Los binarios
-      NO se commitean (gitignore) — se descargan de GitHub Releases
-      (`fatedier/frp` tag `v0.61.1`) igual que `frps.exe`: p.ej.
-      `gh release download v0.61.1 --repo fatedier/frp --pattern "frp_0.61.1_linux_amd64.tar.gz"`.
+- [x] (Histórico, eliminado en 24.18-02) Binarios frps linux/darwin colocados en el paquete embebido frps (eliminado en 24.18-02; frps_linux_amd64/arm64, frps_darwin_amd64/arm64 junto a frps.exe Windows) — el build empaquetaba el binario por `GOOS`/`GOARCH`; `Extract()` lo escribía a `espejosync-frps(.exe)` según `runtime.GOOS`. Los binarios no se commiteaban (gitignore) — se descargaban de GitHub Releases (`fatedier/frp` tag `v0.61.1`).
 - [x] `Dockerfile` actualizado a multi-arch (buildx `TARGETOS`/`TARGETARCH` +
       `CGO_ENABLED=0`; el binario frp correcto entra vía `//go:embed`, sin COPY
       externo). Tambien: imagen Go corregida de `golang:1.21-alpine` (obsoleta vs
       `go 1.26.2` en go.mod) a `golang:1.26-alpine`.
-- [x] Build verificado: `go build ./internal/frps` para las 5 plataformas
+- [x] (Histórico, eliminado en 24.18-02) Build verificado: `go build` del paquete embebido frps para las 5 plataformas
       (windows/amd64, linux/amd64, linux/arm64, darwin/amd64, darwin/arm64),
       build completo para linux/amd64 + `CGO_ENABLED=0`, y `go test ./...`
       (incluido `internal/server`, suite E2E frps/frpc) — OK. Aun pendiente de

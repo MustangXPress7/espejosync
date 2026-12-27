@@ -63,7 +63,50 @@ func (c *SyncClient) setReadAuth(req *http.Request, rp *db.RemoteProject) {
 			}
 		}
 	}
+	// 24.15-09 (G-24.15-4E): the owner's own-register tracking row carries
+	// only the server's display name as username with an empty password
+	// (server_remote_own_register.go) — a dead end. When the row has no
+	// usable pair, fall back to the hosted pair persisted in THIS node's
+	// settings at host/accept time. The token above still wins, and a
+	// complete row pair is never overridden.
+	if rp.Username == "" || rp.Password == "" {
+		if user, pass, ok := c.hostedSettingsPair(rp); ok {
+			req.SetBasicAuth(user, pass)
+			return
+		}
+	}
 	req.SetBasicAuth(rp.Username, rp.Password)
+}
+
+// hostedSettingsPair returns the custodian-issued hosted pair persisted in
+// THIS node's settings at host/accept time (24.15-09), when complete. It is
+// the same stored fallback setReadAuth replays for incomplete row pairs;
+// the 401 recovery below consults it before refusing to drop a dead token.
+func (c *SyncClient) hostedSettingsPair(rp *db.RemoteProject) (string, string, bool) {
+	if c == nil || c.Database == nil || rp == nil || rp.ProjectID == 0 {
+		return "", "", false
+	}
+	user, uerr := getHostedSyncUserSetting(c.Database, rp)
+	pass, perr := getHostedSyncPassSetting(c.Database, rp)
+	if uerr == nil && perr == nil && strings.TrimSpace(user) != "" && strings.TrimSpace(pass) != "" {
+		return user, pass, true
+	}
+	return "", "", false
+}
+
+// isOwnRegisterShape reports whether rp is the OWNER's own-register
+// tracking row ("sent to server") rather than a joined collaborator row:
+// a server_url and project id are present, there is NO local workspace
+// (LocalPath empty — the backend mirror of the projects-dashboard.js
+// discriminator), it was not revoked, and the row itself carries no
+// complete sync pair (the own-register writer stores only the server
+// name with an empty password; its usable credential is the stored
+// invite token or the hosted pair in settings). A joined row with a
+// complete pair but no folder does NOT match: it keeps aborting.
+func isOwnRegisterShape(rp *db.RemoteProject) bool {
+	return rp != nil && rp.ServerURL != "" && rp.ProjectID != 0 &&
+		rp.LocalPath == "" && rp.RevokedAt == nil &&
+		(rp.Username == "" || rp.Password == "")
 }
 
 // localTreeEmpty reports whether a project folder holds no user files. The
@@ -97,12 +140,46 @@ func rulesFingerprintKey(rp *db.RemoteProject) string {
 	if rp == nil {
 		return "sync_rules_fingerprint:0"
 	}
+	// G-24.15-5A: key by the stable global identity so a transferred or
+	// recreated local row keeps its rules fingerprint.
+	if strings.TrimSpace(rp.GlobalProjectID) != "" {
+		return "sync_rules_fingerprint:" + strings.TrimSpace(rp.GlobalProjectID)
+	}
 	return fmt.Sprintf("sync_rules_fingerprint:%d", rp.ID)
 }
 
+// wireGlobalProjectID returns the global identity a sync request to this
+// row's server may carry (SC3). AddRemoteProject prefills
+// remote_projects.global_project_id from a same-int LOCAL project; on a
+// bridge node that local project is the mirror itself, so the prefilled
+// value names the mirror, not the owner's project — sending it makes the
+// owner refuse a perfectly good legacy request with 404. A bridge mirror
+// whose gid differs from its local mirror project's gid carries a signed
+// authority binding and sends it normally; every non-mirror row sends its
+// stored gid exactly as before.
+func (c *SyncClient) wireGlobalProjectID(rp *db.RemoteProject) string {
+	if c == nil || rp == nil {
+		return ""
+	}
+	gid := strings.TrimSpace(rp.GlobalProjectID)
+	if gid == "" || c.Database == nil || !c.isBridgeMirror(rp) {
+		return gid
+	}
+	state, err := c.Database.GetBridgeStateByRemote(int64(rp.ID))
+	if err != nil || state == nil || state.LocalProjectID == 0 {
+		return gid
+	}
+	localGID, err := c.Database.GlobalIDForProject(state.LocalProjectID)
+	if err == nil && strings.EqualFold(strings.TrimSpace(localGID), gid) {
+		return ""
+	}
+	return gid
+}
+
 // clearRejectedReadToken drops an invite token the custodian just rejected
-// with 401. The row keeps its sync credentials, so the very next read falls
-// back to Basic Auth instead of replaying an expired token forever. It is a
+// with 401. The row keeps its sync credentials — or, for token-only rows,
+// this node's hosted settings pair — so the very next read falls back to
+// Basic Auth instead of replaying an expired token forever. It is a
 // transport-level repair only: no membership, grant or approval is changed
 // (INV-01/10).
 func (c *SyncClient) clearRejectedReadToken(rp *db.RemoteProject) bool {
@@ -114,10 +191,16 @@ func (c *SyncClient) clearRejectedReadToken(rp *db.RemoteProject) bool {
 	// no Basic Auth pair; clearing it there leaves the share unable to
 	// authenticate at all, so its last_seen_at stops advancing and the UI
 	// shows "Sin señal" forever. Keep the token and surface the 401 honestly.
+	// 24.15-13 (S5): the hosted settings pair counts as a fallback that can
+	// take over — setReadAuth already replays it for incomplete row pairs,
+	// so refusing to clear here wedged token-only rows forever after the
+	// first token invalidation even though a usable stored pair existed.
 	if strings.TrimSpace(rp.Username) == "" || strings.TrimSpace(rp.Password) == "" {
-		slog.Warn("sync/pull: rejected invite token kept because no sync credentials can take over",
-			"rp_id", rp.ID)
-		return false
+		if _, _, hasSettings := c.hostedSettingsPair(rp); !hasSettings {
+			slog.Warn("sync/pull: rejected invite token kept because no sync credentials can take over",
+				"rp_id", rp.ID)
+			return false
+		}
 	}
 	token, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID))
 	if err != nil || strings.TrimSpace(token) == "" {
@@ -131,8 +214,48 @@ func (c *SyncClient) clearRejectedReadToken(rp *db.RemoteProject) bool {
 	return true
 }
 
-// PushChanges computes the delta between the collaborator's local folder and
-// the last state the owner knows, then submits it for review. The delta base
+// adoptHostedSettingsPair replaces a complete row pair the custodian just
+// rejected (401) with the hosted pair persisted in this node's settings at
+// host/accept time. It fires only after a real 401 and only when the stored
+// settings pair differs; the retry is still authenticated by the custodian,
+// so a wrong settings pair simply 401s again (INV-12/13: no credential is
+// invented here, only the already-stored copy is replayed).
+func (c *SyncClient) adoptHostedSettingsPair(rp *db.RemoteProject) bool {
+	if c == nil || c.Database == nil || rp == nil {
+		return false
+	}
+	if strings.TrimSpace(rp.Username) == "" || strings.TrimSpace(rp.Password) == "" {
+		// Incomplete row pair: setReadAuth already falls back to the
+		// settings pair, so a 401 against it cannot be healed by adopting.
+		return false
+	}
+	user, pass, ok := c.hostedSettingsPair(rp)
+	if !ok || (user == rp.Username && pass == rp.Password) {
+		return false
+	}
+	if err := c.Database.SetRemoteProjectCredentials(int64(rp.ID), user, pass); err != nil {
+		slog.Warn("sync/auth: failed to persist hosted settings credentials after 401", "rp_id", rp.ID, "error", err)
+		return false
+	}
+	rp.Username = user
+	rp.Password = pass
+	c.ResetBridgeAuth(int64(rp.ID))
+	slog.Warn("sync/auth: stored credentials rejected; falling back to hosted settings credentials", "rp_id", rp.ID)
+	return true
+}
+
+// recoverRejectedAuthAfter401 advances the stored-credential fallback chain
+// by one step after a 401 and reports whether a retry is worthwhile: first
+// drop a rejected invite token when a fallback pair exists (row pair or
+// hosted settings pair), then adopt the settings pair over a rejected row
+// pair. Callers bound the attempts; this helper never claims success itself.
+func (c *SyncClient) recoverRejectedAuthAfter401(rp *db.RemoteProject) bool {
+	if c.clearRejectedReadToken(rp) {
+		return true
+	}
+	return c.adoptHostedSettingsPair(rp)
+}
+
 // PushChanges computes the delta between the collaborator's local folder and
 // the last state the owner knows, then submits it for review. The delta base
 // is the outgoing manifest (the real local folder state as last shared), never
@@ -143,32 +266,44 @@ func (c *SyncClient) clearRejectedReadToken(rp *db.RemoteProject) bool {
 // manifest as soon as it completes so a failed push never re-sends finished
 // multi-GB files.
 func (c *SyncClient) PushChanges(rp *db.RemoteProject) (int, error) {
-	return c.pushChanges(rp, c.clientFor)
+	return c.PushChangesWithNote(rp, "")
+}
+
+// PushChangesWithNote is like PushChanges but attaches an optional human note
+// (24.19-03) that the owner-side push handler stores with each created change.
+func (c *SyncClient) PushChangesWithNote(rp *db.RemoteProject, note string) (int, error) {
+	return c.pushChanges(rp, c.clientFor, note)
 }
 
 // PushChangesWithTunnel is like PushChanges but forces the Tailcat tunnel
 // transport (no direct LAN probe). Used as a fallback when direct push fails
 // but the remote project has a Tailcat address configured.
 func (c *SyncClient) PushChangesWithTunnel(rp *db.RemoteProject) (int, error) {
+	return c.PushChangesWithTunnelWithNote(rp, "")
+}
+
+// PushChangesWithTunnelWithNote is like PushChangesWithTunnel but attaches an
+// optional human note (24.19-03).
+func (c *SyncClient) PushChangesWithTunnelWithNote(rp *db.RemoteProject, note string) (int, error) {
 	// When using the tunnel, the HTTP request URL must point to the owner's
 	// localhost through the tunnel (not the LAN ServerURL).
 	dialPort := tailcatDialPort(rp)
 	tunnelBaseURL := fmt.Sprintf("http://localhost:%d", dialPort)
-	return c.pushChangesWithBaseURL(rp, c.tunnelClientFor, tunnelBaseURL)
+	return c.pushChangesWithBaseURL(rp, c.tunnelClientFor, tunnelBaseURL, note)
 }
 
 // pushChanges is the internal implementation shared by PushChanges and
 // PushChangesWithTunnel. clientFactory provides the HTTP client to use for
 // all transport (multipart push, chunked uploads, moves).
-func (c *SyncClient) pushChanges(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client) (int, error) {
-	return c.pushChangesWithBaseURL(rp, clientFactory, strings.TrimSuffix(rp.ServerURL, "/"))
+func (c *SyncClient) pushChanges(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client, note string) (int, error) {
+	return c.pushChangesWithBaseURL(rp, clientFactory, strings.TrimSuffix(rp.ServerURL, "/"), note)
 }
 
 // pushChangesWithBaseURL is like pushChanges but allows specifying a custom
 // base URL for the HTTP requests. This is needed for Tailcat tunnel fallback
 // where the dial goes through the tunnel to the owner's localhost, but the
 // ServerURL still points to the LAN address.
-func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) (int, error) {
+func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) (int, error) {
 	startTotal := time.Now()
 	slog.Info("push pipeline", "stage", "push_start", "rp_id", rp.ID, "project_id", rp.ProjectID, "is_bridge", rp.IsBridge)
 
@@ -220,7 +355,7 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 			// resumability. The session carries the move's source path so
 			// completion stages a move pending change at the destination.
 			meta := localManifest[op.Path]
-			if err := c.sendLargeMoveWithClient(rp, op.Path, op.TargetPath, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL); err != nil {
+			if err := c.sendLargeMoveWithClient(rp, op.Path, op.TargetPath, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL, note); err != nil {
 				return sentCount, fmt.Errorf("move of %s failed: %w", op.Path, err)
 			}
 			// The source path no longer exists locally; drop it from
@@ -237,7 +372,7 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		}
 		if op.Type == "upload" && op.Size > sync.LargeFileThreshold {
 			meta := localManifest[op.Path]
-			if err := c.sendLargeFileWithClient(rp, op.Path, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL); err != nil {
+			if err := c.sendLargeFileWithClient(rp, op.Path, meta.Hash, op.Size, instanceID, instanceName, clientFactory, baseURL, note); err != nil {
 				return sentCount, fmt.Errorf("upload of %s failed: %w", op.Path, err)
 			}
 			knownOutgoing[op.Path] = meta
@@ -256,6 +391,9 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		var body bytes.Buffer
 		mw := multipart.NewWriter(&body)
 		mw.WriteField("project_id", strconv.FormatInt(rp.ProjectID, 10))
+		if gid := c.wireGlobalProjectID(rp); gid != "" {
+			mw.WriteField("global_project_id", gid)
+		}
 		mw.WriteField("manifest", localManifest.Marshal())
 		opsJSON, _ := json.Marshal(rest)
 		mw.WriteField("ops", string(opsJSON))
@@ -275,6 +413,9 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		}
 		mw.WriteField("instance_id", instanceID)
 		mw.WriteField("instance_name", instanceName)
+		if strings.TrimSpace(note) != "" {
+			mw.WriteField("note", strings.TrimSpace(note))
+		}
 
 		for _, op := range rest {
 			if op.Type != "upload" && op.Type != "move" {
@@ -292,8 +433,12 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 				mw.Close()
 				return sentCount, err
 			}
-			pr := &progressReader{r: f, total: op.Size, rp: rp, c: c}
-			if _, err := io.Copy(part, pr); err != nil {
+			// 24.15-11 (S1/Z4): no progress reporting here — this copy only
+			// fills the in-memory multipart buffer, so reporting it froze
+			// the panel at bytes==total before any network byte moved.
+			// Progress is reported against the real HTTP request body in
+			// reqFactory below.
+			if _, err := io.Copy(part, f); err != nil {
 				f.Close()
 				mw.Close()
 				return sentCount, err
@@ -307,10 +452,15 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		contentType := mw.FormDataContentType()
 		url := baseURL + "/api/sync/push"
 		reqFactory := func() (*http.Request, error) {
-			req, err := http.NewRequest("POST", url, bytes.NewReader(reqBody))
+			// 24.15-11 (S1/Z4): track the actual wire transmission — the
+			// transport reads this wrapper as it sends the multipart body,
+			// and each retry factory call starts a fresh reader/counter.
+			pr := &progressReader{r: bytes.NewReader(reqBody), total: int64(len(reqBody)), rp: rp, c: c}
+			req, err := http.NewRequest("POST", url, pr)
 			if err != nil {
 				return nil, err
 			}
+			req.ContentLength = int64(len(reqBody))
 			req.Header.Set("Content-Type", contentType)
 			// B+C: the signed token is now a write grant too, so the push path
 			// uses the same token-first auth as reads. Rows without a token
@@ -324,6 +474,22 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 		if err != nil {
 			slog.Info("push pipeline", "stage", "push_http_request_end", "rp_id", rp.ID, "project_id", rp.ProjectID, "duration_ms", time.Since(startTotal).Milliseconds(), "error", err)
 			return sentCount, err
+		}
+		// 24.15-13 (S5): push shares pull's token-first auth (setReadAuth in
+		// reqFactory), so it shares the bounded 401 recovery too — drop a
+		// rejected token or adopt the hosted settings pair and retry —
+		// instead of wedging on the first invalidation forever.
+		for attempt := 0; resp.StatusCode == http.StatusUnauthorized && attempt < 2; attempt++ {
+			if !c.recoverRejectedAuthAfter401(rp) {
+				break
+			}
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+			resp, err = DoWithRetry(context.Background(), clientFactory(rp, true), reqFactory, DefaultRetryConfig())
+			if err != nil {
+				slog.Info("push pipeline", "stage", "push_http_request_end", "rp_id", rp.ID, "project_id", rp.ProjectID, "duration_ms", time.Since(startTotal).Milliseconds(), "error", err)
+				return sentCount, err
+			}
 		}
 		defer resp.Body.Close()
 		if resp.StatusCode != http.StatusOK {
@@ -352,13 +518,13 @@ func (c *SyncClient) pushChangesWithBaseURL(rp *db.RemoteProject, clientFactory 
 // control channel has no source-path field, and a move that completed as a
 // plain upload would leave the owner's old path behind forever.
 func (c *SyncClient) sendLargeMove(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string) error {
-	return c.sendLargeMoveWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "")
+	return c.sendLargeMoveWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "", "")
 }
 
 // sendLargeMoveWithClient is like sendLargeMove but uses the provided client
 // factory for all HTTP transport.
-func (c *SyncClient) sendLargeMoveWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) error {
-	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, clientFactory, baseURL)
+func (c *SyncClient) sendLargeMoveWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) error {
+	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, clientFactory, baseURL, note)
 }
 
 // chunkUploadFile sends one large file through /api/sync/upload/{init,chunk,
@@ -367,13 +533,13 @@ func (c *SyncClient) sendLargeMoveWithClient(rp *db.RemoteProject, rel, sourcePa
 // sourcePath is empty for uploads and carries the move's old path for
 // moves.
 func (c *SyncClient) chunkUploadFile(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string) error {
-	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "")
+	return c.chunkUploadFileWithClient(rp, rel, sourcePath, shaHex, size, instanceID, instanceName, c.clientFor, "", "")
 }
 
 // chunkUploadFileWithClient is like chunkUploadFile but uses the provided
 // client factory for all HTTP transport. If baseURL is empty, falls back to
 // rp.ServerURL.
-func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) error {
+func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, sourcePath, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) error {
 	if baseURL == "" {
 		baseURL = strings.TrimSuffix(rp.ServerURL, "/")
 	}
@@ -394,8 +560,14 @@ func (c *SyncClient) chunkUploadFileWithClient(rp *db.RemoteProject, rel, source
 		"instance_id":   instanceID,
 		"instance_name": instanceName,
 	}
+	if gid := c.wireGlobalProjectID(rp); gid != "" {
+		initPayload["global_project_id"] = gid
+	}
 	if sourcePath != "" {
 		initPayload["source_path"] = sourcePath
+	}
+	if strings.TrimSpace(note) != "" {
+		initPayload["note"] = strings.TrimSpace(note)
 	}
 	initBody, _ := json.Marshal(initPayload)
 	initReqBody := initBody
@@ -636,13 +808,24 @@ func (c *SyncClient) logPullSyncEvents(rp *db.RemoteProject, actingPrincipal int
 	default:
 		completed = "Sincronizacion completada (auto-sync): sin cambios nuevos"
 	}
-	if err := c.Database.LogActivity(who, "sync_completed", repPath, completed); err != nil {
+	// 24.15-05 (G-24.15-3b): sync_completed carries the PROJECT name as path
+	// (like sync_push_received/sync_pull_received on the sync handlers) so
+	// the panel's per-project activity filter keeps this row in the rpId
+	// cache; changes_published above keeps the first-file path for the feed.
+	if err := c.Database.LogActivity(who, "sync_completed", projectName, completed); err != nil {
 		slog.Warn("sync/pull: failed to log sync_completed", "project", projectName, "error", err)
 	}
 }
 
 func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (int, error) {
-	if rp.LocalPath == "" {
+	// 24.15-09 (G-24.15-4E): the owner's own-register tracking row has no
+	// local workspace by design. It pulls DEFERRED-ONLY (deferred_inbox
+	// import + the custodian-side ack of member_added): no ETag fast path
+	// (a 304 would short-circuit before the pull body that carries the
+	// deferred rows) and no tree/manifest apply (there is no folder).
+	// Joined rows without a folder keep aborting exactly as before.
+	deferredOnly := isOwnRegisterShape(rp)
+	if rp.LocalPath == "" && !deferredOnly {
 		return 0, fmt.Errorf("no local folder configured for this project")
 	}
 	if rp.RevokedAt != nil {
@@ -675,10 +858,15 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	// Fast path (RP-01): if we already know the owner's manifest, ask for an
 	// ETag comparison first. A 304 skips the delta computation entirely.
 	// Owners without the manifest endpoint simply answer non-304 and we
-	// proceed with the full pull.
-	if rp.LastManifest != "" {
+	// proceed with the full pull. Deferred-only own-register pulls skip
+	// this fast path entirely: a 304 would return before the pull body
+	// that serves deferred_inbox (and acks member_added custodian-side).
+	if !deferredOnly && rp.LastManifest != "" {
 		mURL := strings.TrimSuffix(rp.ServerURL, "/") + "/api/sync/manifest?project_id=" +
 			strconv.FormatInt(rp.ProjectID, 10)
+		if gid := c.wireGlobalProjectID(rp); gid != "" {
+			mURL += "&global_project_id=" + url.QueryEscape(gid)
+		}
 		mreqFactory := func() (*http.Request, error) {
 			req, err := http.NewRequest("GET", mURL, nil)
 			if err != nil {
@@ -737,10 +925,14 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	}
 
 	base := strings.TrimSuffix(rp.ServerURL, "/")
-	reqBodyBytes, _ := json.Marshal(map[string]interface{}{
+	pullPayload := map[string]interface{}{
 		"project_id": rp.ProjectID,
 		"since":      rp.LastManifest,
-	})
+	}
+	if gid := c.wireGlobalProjectID(rp); gid != "" {
+		pullPayload["global_project_id"] = gid
+	}
+	reqBodyBytes, _ := json.Marshal(pullPayload)
 
 	reqFactory := func() (*http.Request, error) {
 		req, err := http.NewRequest("POST", base+"/api/sync/pull", bytes.NewReader(reqBodyBytes))
@@ -752,28 +944,34 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 		return req, nil
 	}
 
-	resp, err := DoWithRetry(context.Background(), client, reqFactory, DefaultRetryConfig())
-	if err != nil && rp.TailcatAddr != "" {
-		// Dial/connect failure with Tailcat fallback available: retry
-		// through the tunnel instead of the dead LAN address.
-		tunnelClient := c.tunnelClientFor(rp, false)
-		resp, err = DoWithRetry(context.Background(), tunnelClient, reqFactory, DefaultRetryConfig())
+	doPull := func() (*http.Response, error) {
+		r, err := DoWithRetry(context.Background(), client, reqFactory, DefaultRetryConfig())
+		if err != nil && rp.TailcatAddr != "" {
+			// Dial/connect failure with Tailcat fallback available: retry
+			// through the tunnel instead of the dead LAN address.
+			tunnelClient := c.tunnelClientFor(rp, false)
+			r, err = DoWithRetry(context.Background(), tunnelClient, reqFactory, DefaultRetryConfig())
+		}
+		return r, err
 	}
+	resp, err := doPull()
 	if err != nil {
 		return 0, err
 	}
 	// A stored invite token can expire or be superseded by a fresh join while
 	// the authority is asleep. Retrying it forever produced the 401 loop the
-	// owner saw ("token de invitación inválido o caducado"). One recovery:
-	// drop the stale token and let setReadAuth fall back to the sync
-	// credentials already stored on the row (INV-12 — no success is claimed).
-	if resp.StatusCode == http.StatusUnauthorized && c.clearRejectedReadToken(rp) {
-		resp.Body.Close()
-		resp, err = DoWithRetry(context.Background(), client, reqFactory, DefaultRetryConfig())
-		if err != nil && rp.TailcatAddr != "" {
-			tunnelClient := c.tunnelClientFor(rp, false)
-			resp, err = DoWithRetry(context.Background(), tunnelClient, reqFactory, DefaultRetryConfig())
+	// owner saw ("token de invitación inválido o caducado"). Recovery, at most
+	// two steps and never claiming success itself (INV-12/13): drop the stale
+	// token when a fallback pair exists (row pair or hosted settings pair) so
+	// setReadAuth falls back to Basic Auth, then adopt the hosted settings
+	// pair over a complete-but-stale row pair the custodian just rejected
+	// ("invalid credentials" forever, 24.15-13 S5).
+	for attempt := 0; resp.StatusCode == http.StatusUnauthorized && attempt < 2; attempt++ {
+		if !c.recoverRejectedAuthAfter401(rp) {
+			break
 		}
+		resp.Body.Close()
+		resp, err = doPull()
 		if err != nil {
 			return 0, err
 		}
@@ -785,17 +983,18 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	}
 
 	var out struct {
-		ProjectName        string                   `json:"project_name"`
-		Manifest           string                   `json:"manifest"`
-		Ops                []sync.Op                `json:"ops"`
-		AutoSyncPaths      []string                 `json:"auto_sync_paths"`
-		ForcePushPaths     []string                 `json:"force_push_paths"`
-		ProjectFilePaths   []string                 `json:"project_file_paths"`
-		ExtensionRules     map[string]string        `json:"extension_rules"`
-		WriteUsername      string                   `json:"write_username"`
-		WritePassword      string                   `json:"write_password"`
-		DeferredInbox      []db.InboxEntry          `json:"deferred_inbox"`
-		CollaboratorChanges []map[string]interface{} `json:"collaborator_changes"`
+		ProjectName              string                   `json:"project_name"`
+		Manifest                 string                   `json:"manifest"`
+		Ops                      []sync.Op                `json:"ops"`
+		AutoSyncPaths            []string                 `json:"auto_sync_paths"`
+		ForcePushPaths           []string                 `json:"force_push_paths"`
+		ProjectFilePaths         []string                 `json:"project_file_paths"`
+		ExtensionRules           map[string]string        `json:"extension_rules"`
+		WriteUsername            string                   `json:"write_username"`
+		WritePassword            string                   `json:"write_password"`
+		DeferredInbox            []db.InboxEntry          `json:"deferred_inbox"`
+		CollaboratorChanges      []map[string]interface{} `json:"collaborator_changes"`
+		CollaboratorRestrictions []db.CollaboratorRule    `json:"collaborator_restrictions"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
 		return 0, err
@@ -806,6 +1005,11 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	if c.Database != nil {
 		if snapshot := resp.Header.Get("X-EspejoSync-Rules"); snapshot != "" {
 			_ = c.Database.SetSetting(rulesFingerprintKey(rp), snapshot)
+		}
+		// 24.19-08: cachear restricciones propias del colaborador para mostrarlas
+		// en el watcher/UI local (sin endpoint nuevo).
+		if b, err := json.Marshal(out.CollaboratorRestrictions); err == nil {
+			_ = c.Database.SetSetting(fmt.Sprintf("collaborator_restrictions:%d", rp.ID), string(b))
 		}
 	}
 
@@ -834,6 +1038,33 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 		}
 	}
 
+	// 24.15-09 (G-24.15-4C): reconciliation for accepts that completed
+	// hosting without a live callback (authority offline at accept, or
+	// manual accept before the emission-gate fix). The pull response
+	// already carries the pair the custodian issued at host time —
+	// persist it into THIS node's hosted settings keys so
+	// hosted_confirmed lights on the next remote-projects read, with no
+	// new credential minted (INV-01/10) and no callback required.
+	// Independent of the row-credential refresh above: a row can already
+	// carry the pair while the settings keys were never written.
+	if out.WriteUsername != "" && out.WritePassword != "" && c.Database != nil && rp.ProjectID != 0 {
+		curUser, _ := getHostedSyncUserSetting(c.Database, rp)
+		curPass, _ := getHostedSyncPassSetting(c.Database, rp)
+		if curUser != out.WriteUsername || curPass != out.WritePassword {
+			userKey, passKey := hostedSyncUserKey(rp.ProjectID), hostedSyncPassKey(rp.ProjectID)
+			if strings.TrimSpace(rp.GlobalProjectID) != "" {
+				userKey, passKey = hostedSyncUserKeyGlobal(rp.GlobalProjectID), hostedSyncPassKeyGlobal(rp.GlobalProjectID)
+			}
+			if err := c.Database.SetSetting(userKey, out.WriteUsername); err != nil {
+				slog.Warn("sync/pull: failed to persist hosted settings user", "rp_id", rp.ID, "error", err)
+			} else if err := c.Database.SetSetting(passKey, out.WritePassword); err != nil {
+				slog.Warn("sync/pull: failed to persist hosted settings pass", "rp_id", rp.ID, "error", err)
+			} else {
+				slog.Info("sync/pull: hosted_confirmed reconciled into settings", "rp_id", rp.ID, "project_id", rp.ProjectID)
+			}
+		}
+	}
+
 	// 23.18 (D-07): the custodian serves parked authority-signed rows in this
 	// same pull. Import them into our pending panel with the single parking
 	// writer; idempotent by signed token, best-effort like the rest of the
@@ -852,6 +1083,14 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 		slog.Info("sync/pull: acknowledged delivered parking rows", "project_id", rp.ProjectID, "count", acked)
 	}
 
+	// Deferred-only own-register pull ends here: the deferred import and
+	// the local parking ack above are the whole job. No tree/manifest
+	// apply, no folder writes (there is no local folder on this row).
+	if deferredOnly {
+		slog.Info("sync/pull: own-register deferred-only pull complete", "rp_id", rp.ID, "project_id", rp.ProjectID)
+		return 0, nil
+	}
+
 	// Mirror the owner's project_file marks for the collaborator's workspace.
 	// "Guardar copia" is now gated by file category in GetDecisionMatrix, not by
 	// these marks; best-effort as before, a failure never blocks the pull.
@@ -860,31 +1099,6 @@ func (c *SyncClient) PullChanges(rp *db.RemoteProject, actingPrincipal int64) (i
 	// pull consult; without it the collaboration lost the classification.
 	if err := c.Database.SyncProjectFilePaths(out.ProjectFilePaths, int64(rp.ID), rp.ProjectID); err != nil {
 		slog.Warn("sync/pull: failed to sync project_file marks", "remote_project_id", rp.ID, "error", err)
-	}
-	// 23.19-fix: mirror the authority's extension rules themselves into this
-	// instance. Without this the custodian/collaborator only saw the resulting
-	// marks, so "Reglas efectivas" was empty and a new push could not be
-	// classified while the authority was offline.
-	if len(out.ExtensionRules) > 0 {
-		stored := make(map[string]string, len(out.ExtensionRules))
-		for ext, rule := range out.ExtensionRules {
-			if rule == extensionRuleProject {
-				rule = db.ExtensionRuleInclude
-			}
-			stored[ext] = rule
-		}
-		if err := c.Database.ReplaceProjectExtensionRules(rp.ProjectID, stored); err != nil {
-			slog.Warn("sync/pull: failed to mirror extension rules", "project_id", rp.ProjectID, "error", err)
-		} else if int64(rp.ID) != rp.ProjectID {
-			// Best effort in the local remote-id space used by the decision
-			// matrix; never clear it here (a local project may share the id).
-			for ext, rule := range stored {
-				if err := c.Database.SetProjectExtensionRule(int64(rp.ID), ext, rule); err != nil {
-					slog.Warn("sync/pull: failed to mirror rule under remote id", "rp_id", rp.ID, "error", err)
-					break
-				}
-			}
-		}
 	}
 	ownerManifest, err := sync.LoadManifest(out.Manifest)
 	if err != nil {
@@ -1543,8 +1757,10 @@ func (c *SyncClient) AcceptIncomingChanges(rp *db.RemoteProject, ids []int64, co
 				slog.Warn("incoming: failed to rename backup for keep_both", "path", change.Path, "error", err)
 			}
 
-			newPathRel := filepath.ToSlash(filepath.Join(dir, newName))
-			newPathRel = strings.TrimPrefix(newPathRel, rp.LocalPath+"/")
+			newPathRel := filepath.ToSlash(newPath)
+			if rel, err := filepath.Rel(rp.LocalPath, newPath); err == nil {
+				newPathRel = filepath.ToSlash(rel)
+			}
 			category := sync.CategorizeExtension(change.Path, c.Database.GetDefaultFingerprintCategory())
 			if _, err := c.Database.CreateLocalBackup(int64(rp.ID), change.Path, newPathRel, string(category), "keep_both", change.Size, &id); err != nil {
 				slog.Warn("incoming: failed to record keep_both backup", "path", change.Path, "error", err)
@@ -1651,6 +1867,9 @@ func (c *SyncClient) downloadFile(base string, rp *db.RemoteProject, rel, dst, e
 
 	fileURL := base + "/api/sync/file?project_id=" + strconv.FormatInt(rp.ProjectID, 10) +
 		"&path=" + url.QueryEscape(rel)
+	if gid := c.wireGlobalProjectID(rp); gid != "" {
+		fileURL += "&global_project_id=" + url.QueryEscape(gid)
+	}
 
 	downloadClient := c.clientFor(rp, true)
 
@@ -1898,7 +2117,7 @@ type progressReader struct {
 func (p *progressReader) Read(b []byte) (int, error) {
 	n, err := p.r.Read(b)
 	p.sent += int64(n)
-	if p.c.OnProgress != nil {
+	if n > 0 && p.c.OnProgress != nil {
 		total := p.total
 		if total <= 0 {
 			total = -1

@@ -31,8 +31,8 @@ Casos semilla detectados por el operador:
    en Go: imposible.
 3. Los trabajos reales (Whisper = C++/Python; PDF/XLSX) no se pueden ejecutar
    bien en ningún runtime embebido; acabarían haciendo shell-out de todos modos.
-4. **Precedente existente**: la app ya lanza procesos externos bajo demanda
-   (`internal/cloudflared`, `internal/frpc`, `internal/frps`). No es territorio
+4. **Precedente existente**: la app ya lanzaba procesos externos bajo demanda
+   (cloudflared/frpc/frps; paquetes embebidos eliminados en 24.18-02). No es territorio
    nuevo.
 
 ## Opciones evaluadas
@@ -114,6 +114,5 @@ ni librerías.
 
 - Patrón de cola persistente: `bridge_queues` (`internal/db/sqlite.go`,
   `internal/server/client.go`).
-- Precedente de procesos externos lanzados: `internal/cloudflared`,
-  `internal/frpc`.
+- Precedente de procesos externos lanzados: cloudflared/frpc (paquetes embebidos eliminados en 24.18-02).
 - Backlog: `ROADMAP.md` (item 10).

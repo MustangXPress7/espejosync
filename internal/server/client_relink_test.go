@@ -37,6 +37,12 @@ func capturedLogMessages(c *logCapture) []string {
 // address blocks until the shared probe deadline so the test proves the fresh
 // address is not waited out by a full directProbeTimeout.
 func relinkTestClient(t *testing.T, staleAddr, freshAddr string) (*SyncClient, *db.RemoteProject, *[]string, *sync.Mutex, *int) {
+	return relinkTestClientWithTailcat(t, staleAddr, freshAddr, "tunnel-addr")
+}
+
+// relinkTestClientWithTailcat is relinkTestClient with a caller-chosen
+// TailcatAddr ("" builds the LAN-only row shape of G-24.15-4A).
+func relinkTestClientWithTailcat(t *testing.T, staleAddr, freshAddr, tailcatAddr string) (*SyncClient, *db.RemoteProject, *[]string, *sync.Mutex, *int) {
 	t.Helper()
 	database := newTestDB(t)
 	t.Cleanup(func() { database.Close() })
@@ -81,7 +87,7 @@ func relinkTestClient(t *testing.T, staleAddr, freshAddr string) (*SyncClient, *
 	rp := &db.RemoteProject{
 		ProjectID:   projectID,
 		ServerURL:   "http://" + staleAddr,
-		TailcatAddr: "tunnel-addr",
+		TailcatAddr: tailcatAddr,
 		TailcatPort: 9091,
 	}
 	return c, rp, events, mu, &tunnelCalls
@@ -291,5 +297,86 @@ func TestIsDialFailureDoesNotTreatHTTPErrorAsTransport(t *testing.T) {
 	}
 	if isDialFailure(nil) {
 		t.Error("nil is not a dial failure")
+	}
+}
+
+// TestDialLANOnlyHealsViaDiscovery is G-24.15-4A at the Dial level: a
+// LAN-only row (tailcat_addr empty, the URL-only invite shape) whose stored
+// IP is dead must still race the discovery-resolved fresh address instead of
+// short-circuiting to a plain client condemned to the connectex timeout.
+func TestDialLANOnlyHealsViaDiscovery(t *testing.T) {
+	staleAddr := "192.0.2.1:9091" // TEST-NET-1: never answers
+	freshAddr := "127.0.0.1:19094"
+	c, rp, events, mu, tunnelCalls := relinkTestClientWithTailcat(t, staleAddr, freshAddr, "")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	transport, ok := c.clientFor(rp, false).Transport.(*http.Transport)
+	if !ok || transport == nil || transport.DialContext == nil {
+		t.Fatal("LAN-only Dial short-circuited to a plain client without the healing race")
+	}
+	conn, err := transport.DialContext(ctx, "tcp", staleAddr)
+	if err != nil {
+		t.Fatalf("LAN-only Dial did not heal via discovery: %v", err)
+	}
+	conn.Close()
+	if *tunnelCalls != 0 {
+		t.Fatalf("tunnel dialed %d times for a LAN-only row with no TailcatAddr", *tunnelCalls)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	found := false
+	for _, e := range *events {
+		if e == "dial:"+freshAddr {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("fresh discovery address was never dialed; events = %v", *events)
+	}
+}
+
+// TestDialLANOnlyNoFreshAddressFailsHonestly is the negative half of
+// G-24.15-4A: with no fresh peer resolvable and no TailcatAddr, the LAN-only
+// dial must surface the direct probe error itself (INV-12: nothing is
+// claimed without ack) and must never invent a tunnel attempt.
+func TestDialLANOnlyNoFreshAddressFailsHonestly(t *testing.T) {
+	database := newTestDB(t)
+	t.Cleanup(func() { database.Close() })
+	c := &SyncClient{
+		Database:    database,
+		Discovery:   NewDiscoveryManager(9595), // empty peer table: nothing resolvable
+		HTTPTimeout: 4 * time.Second,
+	}
+	c.directDial = func(context.Context, string, string) (net.Conn, error) {
+		return nil, errors.New("LAN unreachable")
+	}
+	tunnelCalls := 0
+	c.tailcatDial = func(context.Context, *tailcat.Client, uint16) (net.Conn, error) {
+		tunnelCalls++
+		conn, _ := net.Pipe()
+		return conn, nil
+	}
+	rp := &db.RemoteProject{
+		ProjectID:   4321,
+		ServerURL:   "http://192.0.2.1:9091",
+		TailcatAddr: "", // LAN-only row
+	}
+	transport, ok := c.clientFor(rp, false).Transport.(*http.Transport)
+	if !ok || transport == nil || transport.DialContext == nil {
+		t.Fatal("LAN-only Dial short-circuited to a plain client without the healing race")
+	}
+	conn, err := transport.DialContext(context.Background(), "tcp", "192.0.2.1:9091")
+	if conn != nil {
+		conn.Close()
+	}
+	if err == nil {
+		t.Fatal("expected the honest direct-dial error for an unresolvable LAN-only row")
+	}
+	if !strings.Contains(err.Error(), "LAN unreachable") {
+		t.Fatalf("dial error = %v, want the direct probe error propagated", err)
+	}
+	if tunnelCalls != 0 {
+		t.Fatalf("tunnel dialed %d times even though the row has no TailcatAddr", tunnelCalls)
 	}
 }

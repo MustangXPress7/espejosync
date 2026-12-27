@@ -158,12 +158,12 @@ func TestClientForNilDiscoveryIsSafe(t *testing.T) {
 	}
 }
 
-// TestClientForTailcatTimeoutEvictsCachedClientWithoutSameDialRetry pins the
-// recovery path for transient tunnel failures: a deadline/timeout fails fast
-// with errTunnelExhausted and ONE attempt (D-23.18-16-02, no 2x12s in the same
-// dial), but the poisoned cached client is evicted so the next dial gets a
-// fresh client and can recover when the tunnel comes back.
-func TestClientForTailcatTimeoutEvictsCachedClientWithoutSameDialRetry(t *testing.T) {
+// TestClientForTailcatTimeoutEvictsAndRetriesFreshClientOnce pins the
+// confirmed 24.9 contract (D-24.9-03): a deadline/timeout on the cached tunnel
+// client evicts it and retries once with a fresh client in the SAME dial;
+// errTunnelExhausted is returned only when that fresh retry also genuinely
+// fails. Supersedes the D-23.18-16-02 single-attempt reading.
+func TestClientForTailcatTimeoutEvictsAndRetriesFreshClientOnce(t *testing.T) {
 	c := &SyncClient{HTTPTimeout: 4 * time.Second}
 	rp := &db.RemoteProject{
 		ServerURL:   "http://127.0.0.1:1", // stale address: connection refused
@@ -191,42 +191,42 @@ func TestClientForTailcatTimeoutEvictsCachedClientWithoutSameDialRetry(t *testin
 
 	transport := c.clientFor(rp, false).Transport.(*http.Transport)
 
-	// First dial: transient tunnel timeout. Must fail fast with one attempt and
-	// errTunnelExhausted (no 2x12s retry in the same dial).
-	_, err := transport.DialContext(context.Background(), "tcp", "127.0.0.1:1")
-	if !errors.Is(err, errTunnelExhausted) {
-		t.Fatalf("first dial error = %v, want errTunnelExhausted", err)
+	// First dial: transient tunnel timeout on the cached client -> evict +
+	// one fresh retry -> success, no error and no tunnel exhaustion.
+	conn, err := transport.DialContext(context.Background(), "tcp", "127.0.0.1:1")
+	if err != nil {
+		t.Fatalf("first dial after evict+retry failed: %v", err)
 	}
-	if len(attempts) != 1 {
-		t.Fatalf("attempts after timeout = %d, want 1 (no same-dial retry)", len(attempts))
+	conn.Close()
+	if len(attempts) != 2 {
+		t.Fatalf("attempts after timeout = %d, want 2 (cached timeout + fresh retry)", len(attempts))
 	}
 	if attempts[0] != cached {
 		t.Fatal("first attempt did not use the cached client")
 	}
 
-	// The poisoned cached client must be evicted so a subsequent request can
-	// recover when the tunnel comes back.
+	// The poisoned cached client must be evicted so later requests reuse the recovered tunnel.
 	c.tailcatMu.Lock()
 	current := c.tailcatClients[rp.TailcatAddr]
 	c.tailcatMu.Unlock()
 	if current == cached {
 		t.Fatal("timeout did not evict the poisoned cached tailcat client")
 	}
+	if attempts[1] != current {
+		t.Fatal("fresh retry did not use the freshly evicted client")
+	}
 
-	// Second dial (new request): fresh client recovers.
-	conn, err := transport.DialContext(context.Background(), "tcp", "127.0.0.1:1")
+	// Second dial (new request): the fresh cached client recovers on the first attempt.
+	conn, err = transport.DialContext(context.Background(), "tcp", "127.0.0.1:1")
 	if err != nil {
 		t.Fatalf("second dial after timeout recovery failed: %v", err)
 	}
 	defer conn.Close()
 
-	if len(attempts) != 2 {
-		t.Fatalf("attempts after recovery = %d, want 2 (one timeout + one fresh recovery)", len(attempts))
+	if len(attempts) != 3 {
+		t.Fatalf("attempts after recovery = %d, want 3 (two from first dial + one cached reuse)", len(attempts))
 	}
-	if attempts[1] == cached {
-		t.Fatal("recovery dial reused the poisoned cached client")
-	}
-	if attempts[1] != current {
-		t.Fatal("recovery dial did not use the freshly evicted client")
+	if attempts[2] != current {
+		t.Fatal("second dial did not reuse the fresh cached client")
 	}
 }

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -35,22 +34,8 @@ func newTestNetworkHandlerForTailcat(t *testing.T, d *db.Database) *NetworkHandl
 	// We can't easily override methods on the struct, so we'll test the handlers
 	// by checking the status and database state changes.
 
-	// Stub resolver for relay tests
-	h.testResolveHost = func(ctx context.Context, host string) ([]string, error) {
-		return []string{"192.0.2.1"}, nil
-	}
-
-	// Close log file for cleanup
-	t.Cleanup(func() {
-		if h.tunnelLogFile != nil {
-			h.tunnelLogFile.Close()
-		}
-	})
-	// See newTestNetworkHandler: the boot chain runs in a goroutine, so wait for
-	// it before the test starts seeding status/mode expectations.
-	if h.database != nil {
-		waitForStartupBoot(t, h)
-	}
+	// No tunnel-era resolver/log hooks remain after 24.18 prune.
+	_ = originalTailcat
 	return h
 }
 
@@ -251,11 +236,6 @@ func TestAutoEnableTailcatAtStartup(t *testing.T) {
 		// last_successful_mode. Bumping the epoch is the documented way to retire
 		// those loops; registered after defer d.Close() so it runs first (LIFO)
 		// and the loop cannot touch a closed database after the test ends.
-		defer func() {
-			h.mu.Lock()
-			h.tunnelEpoch++
-			h.mu.Unlock()
-		}()
 
 		// Seeded after construction on purpose: newTestNetworkHandler waits for
 		// the boot goroutine, and that boot goes to LAN because network_mode is
@@ -341,49 +321,5 @@ func TestNetworkStatusIncludesTailcatHealthFields(t *testing.T) {
 		if _, ok := resp[field]; !ok {
 			t.Errorf("expected field %s in status response", field)
 		}
-	}
-}
-
-// TestModeTailcatConstantExists verifies the ModeTailcat constant is defined.
-func TestModeTailcatConstantExists(t *testing.T) {
-	if ModeTailcat != "tailcat" {
-		t.Errorf("expected ModeTailcat='tailcat', got %q", ModeTailcat)
-	}
-	if ModeLAN != "lan" {
-		t.Errorf("expected ModeLAN='lan', got %q", ModeLAN)
-	}
-	if ModeIntenet != "internet" {
-		t.Errorf("expected ModeIntenet='internet', got %q", ModeIntenet)
-	}
-}
-
-// TestHandleEnableInternetDoesNotStartTailcat tests that enabling internet mode
-// doesn't implicitly start Tailcat (they are separate modes).
-func TestHandleEnableInternetDoesNotStartTailcat(t *testing.T) {
-	d := newTestDB(t)
-	defer d.Close()
-	h := newTestNetworkHandler(t, d)
-
-	// Start in LAN mode
-	req := httptest.NewRequest("POST", "/api/network?action=lan", strings.NewReader(""))
-	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("LAN enable failed: %s", rec.Body.String())
-	}
-
-	// Try to enable internet (will fail without cloudflared, but shouldn't start Tailcat)
-	req2 := httptest.NewRequest("POST", "/api/network?action=internet", strings.NewReader(""))
-	rec2 := httptest.NewRecorder()
-	h.ServeHTTP(rec2, req2)
-	// May fail due to missing cloudflared, that's OK
-	// The important thing is Tailcat is not started
-
-	h.mu.RLock()
-	tailcatEnabled := h.status.TailcatEnabled
-	h.mu.RUnlock()
-
-	if tailcatEnabled {
-		t.Error("Tailcat should not be enabled when switching to internet mode")
 	}
 }

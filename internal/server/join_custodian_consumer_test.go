@@ -70,7 +70,7 @@ func TestOfflineAcceptStoresSignedCustodianIdentity(t *testing.T) {
 	const deadOwnerTcPort = 7777
 	acceptToken, err := GenerateAuthorityJoinTokenForCustodian([]byte("authority-only-join-secret"),
 		r.identity, deadAuthorityURL, wantURL, wantTcAddr, wantTcPort,
-		r.project.Name, r.project.ID, "/", "rw", custodianIdent.UserID, r.custodian.database.ParkingExpiry())
+		r.project.Name, r.project.ID, "/", "rw", custodianIdent.UserID, r.custodian.database.ParkingExpiry(), "")
 	if err != nil {
 		t.Fatal(err)
 	}

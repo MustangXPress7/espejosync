@@ -4,29 +4,25 @@
  * Every label derives from the /api/network/status payload; nothing invented.
  */
 
-// Pure escape for strings that reach innerHTML. The backend label can carry
-// node-environment text, so it is escaped at the only render boundary (D-12/A5).
-export function escapeHtml(value) {
-    return String(value == null ? '' : value)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
-}
+// Pure escape for strings that reach innerHTML: the canonical complete
+// escapeHtml from lib/escape.js (24.14-01), re-exported for existing
+// consumers/tests of this module.
+import { escapeHtml } from '../../lib/escape.js';
+import { t, getLocale } from '../../lib/i18n.js';
+export { escapeHtml };
 
-// Pure: (mode, healthy) -> Spanish indicator label. Kept as a fallback copy
+// Pure: (mode, healthy) -> indicator label. Kept as a fallback copy
 // only; the canonical label now comes from active_route.label (D-08).
 export function networkStatusText(mode, healthy) {
     switch (mode) {
         case 'LAN':
-            return healthy ? 'Conectado (LAN)' : 'Solo LAN (sin IP)';
+            return healthy ? t('network.status_lan_ok') : t('network.status_lan_no_ip');
         case 'Tailcat':
-            return healthy ? 'Conectado (Tailcat)' : 'Tailcat: Reconectando...';
+            return healthy ? t('network.status_tailcat_ok') : t('network.status_tailcat_reconnecting');
         case 'Relay':
-            return healthy ? 'Conectado (Relay)' : 'Relay: Sin conexión';
+            return healthy ? t('network.status_relay_ok') : t('network.status_relay_no_connection');
         default:
-            return 'Desconocido';
+            return t('network.status_unknown');
     }
 }
 
@@ -38,15 +34,45 @@ export function activeRouteView(data) {
         id: route && route.id ? String(route.id) : 'unknown',
         state: route && route.state ? String(route.state) : 'down',
         healthy: !!(route && route.healthy),
-        label: route && route.label ? String(route.label) : 'Desconocido',
+        label: route && route.label ? String(route.label) : t('network.status_unknown'),
         reason: route && route.reason ? String(route.reason) : '',
     };
 }
 
-// Pure: RFC3339 -> es-ES string (same semantics as the app.js original).
+// Translate known backend-provided route labels/reasons to the active locale.
+// Backend may send Spanish labels; keep the original as fallback.
+const BACKEND_LABEL_ES_TO_KEY = {
+    'Conectado (LAN)': 'network.status_lan_ok',
+    'Conectado (Tailcat)': 'network.status_tailcat_ok',
+    'Conectado (Relay)': 'network.status_relay_ok',
+    'Sin IP': 'network.status_lan_no_ip',
+    'Reconectando...': 'network.status_tailcat_reconnecting',
+    'Sin conexi?n': 'network.status_relay_no_connection',
+    'Desconocido': 'network.status_unknown',
+};
+const BACKEND_REASON_ES_TO_KEY = {
+    'comprobado localmente': 'network.reason_checked_locally',
+    'ruta local disponible': 'network.reason_local_route_available',
+};
+export function translateNetworkLabel(label, routeId, routeHealthy, data) {
+    const key = BACKEND_LABEL_ES_TO_KEY[String(label || '').trim()];
+    if (key) return t(key);
+    if (label) return String(label);
+    const idToMode = { lan: 'LAN', tailcat: 'Tailcat', relay: 'Relay' };
+    const mode = idToMode[routeId];
+    if (mode) return networkStatusText(mode, routeHealthy);
+    return t('network.status_unknown');
+}
+export function translateNetworkReason(reason) {
+    const key = BACKEND_REASON_ES_TO_KEY[String(reason || '').trim()];
+    if (key) return t(key);
+    return reason || '';
+}
+
+// Pure: RFC3339 -> localized string (same semantics as the app.js original).
 export function formatStatusLastCheck(iso) {
     const date = new Date(iso);
-    return date.toLocaleString('es-ES');
+    return date.toLocaleString(getLocale());
 }
 
 // 23.17.1 (A5/T-23.17.1-01): buildStatusDetailsHtml was removed. Arbitrary
@@ -77,10 +103,12 @@ export function updateNetworkStatusIndicator(data) {
     const cssClass = ['lan', 'tailcat', 'relay'].includes(view.id) ? view.id : 'error';
     indicator.classList.add(cssClass);
 
-    // Escaped label at the render boundary; reason is a short backend sentence
-    // exposed as a tooltip/assistive hint, never parsed into state.
-    text.innerHTML = escapeHtml(view.label);
-    indicator.setAttribute('title', view.reason || view.label);
+    // Escaped label at the render boundary. Translate known backend labels;
+    // keep backend label as fallback to preserve the original semantics.
+    const displayLabel = translateNetworkLabel(view.label, view.id, view.healthy, data);
+    const displayReason = translateNetworkReason(view.reason);
+    text.innerHTML = escapeHtml(displayLabel);
+    indicator.setAttribute('title', displayReason || displayLabel);
 
     // Store the raw snapshot for the modal (the indicator is the click target).
     lastUnifiedStatus = data;
@@ -94,9 +122,9 @@ export function updateNetworkStatusIndicator(data) {
 // ---------------------------------------------------------------------------
 
 // One-line Spanish copy with an action (owner-review pending).
-export const WARN_PLAIN_HTTP = 'Estás en HTTP plano: cualquiera en tu red local puede leer el tráfico. Activa HTTPS en Configuración.';
-export const WARN_TUNNEL_CLEARTEXT = 'Túnel activo sin HTTPS: tus credenciales viajan en claro hasta el relay. Activa HTTPS.';
-export const WARN_DERP_LIMITED = 'Conexión Tailcat limitada (DERP con límite): la velocidad puede ser baja. Úsalo para colaborar, no para video pesado.';
+export const WARN_PLAIN_HTTP = t('network.warn_plain_http');
+export const WARN_TUNNEL_CLEARTEXT = t('network.warn_tunnel_cleartext');
+export const WARN_DERP_LIMITED = t('network.warn_derp_limited');
 
 // The backend emits `tls` as bool, but '' / '0' / 0 / absent all mean
 // inactive too (Q25-03 boundary assumption, verified in the smoke).
@@ -108,19 +136,18 @@ export function isTlsInactive(tls) {
 // security notices, NOT transport deciders: the single route label comes from
 // active_route only (D-08). The old named deciders were removed so no consumer
 // can re-derive the visible route from a URL or an address.
-function tunnelServing(data) {
-    return !!(data && ((data.tunnel_url && data.tunnel_url !== 'Waiting for tunnel URL...') || data.tailcat_enabled));
+function tailcatServing(data) {
+    return !!(data && data.tailcat_enabled);
 }
 
-// (a) plain HTTP with no tunnel or relay serving: credentials are readable.
+// (a) plain HTTP with no tunnel/relay serving: credentials are readable.
 export function showPlainHttpWarning(data) {
-    const serving = tunnelServing(data) || !!(data && data.relay && data.relay.running);
-    return isTlsInactive(data ? data.tls : undefined) && !serving;
+    return isTlsInactive(data ? data.tls : undefined) && !tailcatServing(data);
 }
 
 // (b) tunnel active without HTTPS: credentials travel in the clear.
 export function showTunnelCleartextWarning(data) {
-    return tunnelServing(data) && isTlsInactive(data ? data.tls : undefined);
+    return tailcatServing(data) && isTlsInactive(data ? data.tls : undefined);
 }
 
 // (c) tailcat limited: fires on the payload's tailcat_error text mentioning
@@ -136,9 +163,9 @@ export function showDerpLimitedWarning(data) {
 // Depends only on document + payload. Returns {id: visible} for smoke.
 export function paintSecurityWarnings(data) {
     const pairs = [
-        ['warn-plain-http', WARN_PLAIN_HTTP, showPlainHttpWarning(data)],
-        ['warn-tunnel-cleartext', WARN_TUNNEL_CLEARTEXT, showTunnelCleartextWarning(data)],
-        ['warn-derp-limited', WARN_DERP_LIMITED, showDerpLimitedWarning(data)],
+        ['warn-plain-http', t('network.warn_plain_http'), showPlainHttpWarning(data)],
+        ['warn-tunnel-cleartext', t('network.warn_tunnel_cleartext'), showTunnelCleartextWarning(data)],
+        ['warn-derp-limited', t('network.warn_derp_limited'), showDerpLimitedWarning(data)],
     ];
     const result = {};
     for (const [id, copy, visible] of pairs) {

@@ -36,8 +36,8 @@ func TestNoPullPathDependsOnTheRetiredToggle(t *testing.T) {
 	flagOff := *base
 	flagOff.AutoApply = false
 
-	on := autoSyncEligible(&flagOn, false)
-	off := autoSyncEligible(&flagOff, false)
+	on := autoSyncEligible(&flagOn, false, false)
+	off := autoSyncEligible(&flagOff, false, false)
 	if on != off {
 		t.Fatalf("autoSyncEligible depends on the retired toggle: flag on=%v flag off=%v", on, off)
 	}

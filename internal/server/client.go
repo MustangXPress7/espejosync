@@ -92,11 +92,24 @@ type SyncClient struct {
 	// offline owner is not retried on every sweep.
 	autoSyncBackoff map[int64]pullBackoffState
 
+	// workspaceWatchers and workspaceDrafts belong to the single AutoSyncLoop
+	// goroutine (same discipline as autoSyncBackoff): no second timer, no new
+	// queue. workspaceDraftCount is published under workspaceMu so the gated
+	// HTTP handler can read a snapshot without racing the loop.
+	workspaceWatchers   map[int64]*sync.WorkspaceWatcher
+	workspaceDrafts     map[int64]map[string]string
+	workspaceMu         stdSync.RWMutex
+	workspaceDraftCount map[int64]int
+
 	// pulling guards against two concurrent pulls of the same remote project.
 	// The auto-sync loop and a user pressing "Actualizar" would otherwise
 	// interleave two applies over the same local folder.
 	pullMu  stdSync.Mutex
 	pulling map[int64]struct{}
+
+	// bridgeForwardMu serializes forwardBridgeQueues so a kick from a
+	// reconnecting owner cannot run concurrently with BridgeForwardLoop.
+	bridgeForwardMu stdSync.Mutex
 
 	// lastCollaboratorChanges holds the collaborator pending changes delivered
 	// by the custodian in the most recent PullChanges response. Set by
@@ -153,13 +166,14 @@ func (c *SyncClient) endPull(rpID int64) {
 }
 
 // IsDeferredInboxKind reports whether kind is a row the custodian parks for
-// the recipient to pull (23.18: project_invite, contact_request and the
-// hosted_copy_revoked notice). These rows travel through the existing
-// /api/sync/inbox fetch and the single renderParkingEntry projection — there
-// is no second renderer, endpoint or pull loop for them (INV-05/06/18).
+// the recipient to pull (23.18: project_invite, contact_request,
+// hosted_copy_revoked and the member_added notice). These rows travel through
+// the existing /api/sync/inbox fetch and the single renderParkingEntry
+// projection — there is no second renderer, endpoint or pull loop for them
+// (INV-05/06/18).
 func IsDeferredInboxKind(kind string) bool {
 	switch kind {
-	case "contact_request", "project_invite", "hosted_copy_revoked":
+	case "contact_request", "project_invite", "hosted_copy_revoked", "member_added", "member_revoked":
 		return true
 	default:
 		return false
@@ -180,6 +194,26 @@ func (c *SyncClient) ImportDeferredInboxEntries(entries []db.InboxEntry) int {
 	imported := 0
 	for _, e := range entries {
 		if !IsDeferredInboxKind(e.Kind) {
+			continue
+		}
+		// member_added is directed at the project owner (PRODUCT deferred
+		// delivery 5); origin_did names the JOINING member, so the generic
+		// recipient derivation below would resolve to the subject itself.
+		// Never park it as an inbox row: on the owner's own node it instead
+		// materializes the membership (contact + approved remote member),
+		// which is what makes the collaborator appear in the owner's member
+		// list. Everywhere else (subject node, foreign node) it is dropped.
+		if e.Kind == "member_added" {
+			c.materializeMemberAddedMembership(e)
+			continue
+		}
+		// member_revoked is directed at the revoked collaborator (the
+		// subject). On the subject's own node it revokes that node's remote
+		// project row, so the project visibly disappears there; anywhere
+		// else (owner node, custodian, another collaborator) it is dropped,
+		// never parked as an inbox row. Never counted as imported.
+		if e.Kind == "member_revoked" {
+			c.applyMemberRevoked(e)
 			continue
 		}
 		var signed struct {
@@ -250,6 +284,118 @@ func (c *SyncClient) ImportDeferredInboxEntries(entries []db.InboxEntry) int {
 	return imported
 }
 
+// materializeMemberAddedMembership folds a member_added notice into real
+// membership, but ONLY on the project owner's node: the importer must not be
+// the subject the notice describes, and it must own the local project
+// resolved by the notice's stable global_project_id (never the custodian's
+// local numeric id, which collides across nodes — P0-1). It upserts the
+// member's contact and records an approved remote_project_members row with
+// the existing primitives; the members endpoint then projects that row into
+// the owner's list. Any mismatch (foreign node, subject node, legacy notice
+// without a global id, unknown project) is a silent no-op: the notice is
+// simply not for this node. Returns true when a membership row now exists.
+func (c *SyncClient) materializeMemberAddedMembership(e db.InboxEntry) bool {
+	if c == nil || c.Database == nil {
+		return false
+	}
+	var payload struct {
+		MemberDID       string `json:"member_did"`
+		MemberName      string `json:"member_name"`
+		GlobalProjectID string `json:"global_project_id"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &payload)
+	subjectDID := strings.TrimSpace(payload.MemberDID)
+	if subjectDID == "" {
+		subjectDID = strings.TrimSpace(e.OriginDID)
+	}
+	if subjectDID == "" || !db.IsDIDShape(normalizeInviteDID(subjectDID)) {
+		return false
+	}
+	// The subject's own node never materializes itself as its own member.
+	localDID := ""
+	if did, err := c.Database.GetSetting("identity_user_id"); err == nil {
+		localDID = strings.TrimSpace(did)
+	}
+	if localDID != "" && strings.EqualFold(normalizeInviteDID(subjectDID), normalizeInviteDID(localDID)) {
+		return false
+	}
+	globalID := strings.TrimSpace(payload.GlobalProjectID)
+	if globalID == "" {
+		// Legacy notices carry only the custodian-local numeric id, which
+		// is not a safe identity (P0-1): fail closed instead of guessing.
+		return false
+	}
+	var projectID, ownerID int64
+	if err := c.Database.QueryRow(
+		`SELECT id, owner_id FROM projects WHERE global_id = ?`, globalID,
+	).Scan(&projectID, &ownerID); err != nil {
+		return false
+	}
+	opID, err := c.Database.GetOperatorUserID()
+	if err != nil || opID <= 0 || ownerID != opID {
+		// Only the owning operator's node materializes the membership.
+		return false
+	}
+	contactID, err := c.Database.UpsertContactByDID(opID, subjectDID, strings.TrimSpace(payload.MemberName), "", "")
+	if err != nil {
+		slog.Warn("sync: member_added contact upsert failed", "id", e.ID, "error", err)
+		return false
+	}
+	if err := c.Database.AddRemoteProjectMember(projectID, &contactID, subjectDID, "collaborator", "approved"); err != nil {
+		slog.Warn("sync: member_added membership write failed", "id", e.ID, "project_id", projectID, "error", err)
+		return false
+	}
+	slog.Info("sync: member_added materialized as project membership", "id", e.ID, "project_id", projectID, "member_did", subjectDID)
+	return true
+}
+
+// applyMemberRevoked folds a member_revoked notice into this node's remote
+// project row, but ONLY when this node is the revoked subject: the importer
+// identity must equal the payload's member DID and the remote row must
+// resolve by the payload's stable global_project_id (never the numeric id
+// that collides across nodes). Revoking the row makes HasActiveRemoteProject
+// false here, which is the gate the collaborator's own panels read. Any
+// mismatch is a silent no-op. Returns true when a row was revoked.
+func (c *SyncClient) applyMemberRevoked(e db.InboxEntry) bool {
+	if c == nil || c.Database == nil {
+		return false
+	}
+	var payload struct {
+		MemberDID       string `json:"member_did"`
+		GlobalProjectID string `json:"global_project_id"`
+		ProjectID       int64  `json:"project_id"`
+	}
+	_ = json.Unmarshal([]byte(e.Payload), &payload)
+	subjectDID := strings.TrimSpace(payload.MemberDID)
+	if subjectDID == "" {
+		subjectDID = strings.TrimSpace(e.OriginDID)
+	}
+	if subjectDID == "" || !db.IsDIDShape(normalizeInviteDID(subjectDID)) {
+		return false
+	}
+	localDID := ""
+	if did, err := c.Database.GetSetting("identity_user_id"); err == nil {
+		localDID = strings.TrimSpace(did)
+	}
+	if localDID == "" || !strings.EqualFold(normalizeInviteDID(subjectDID), normalizeInviteDID(localDID)) {
+		return false
+	}
+	gid := strings.TrimSpace(payload.GlobalProjectID)
+	if gid == "" {
+		return false // legacy notice without stable identity: fail closed
+	}
+	rp, err := c.Database.GetRemoteProjectByGlobalID(gid)
+	if err != nil || rp == nil {
+		return false
+	}
+	if err := c.Database.RevokeRemoteProject(int64(rp.ID)); err != nil {
+		slog.Warn("sync: member_revoked remote revoke failed", "id", e.ID, "error", err)
+		return false
+	}
+	slog.Info("sync: member_revoked revoked remote project on subject node", "id", e.ID, "remote_id", rp.ID, "member_did", subjectDID)
+	return true
+}
+
 func (c *SyncClient) httpClient() *http.Client {
 	timeout := c.HTTPTimeout
 	if timeout <= 0 {
@@ -278,15 +424,14 @@ func (c *SyncClient) streamClient() *http.Client {
 	return &http.Client{Transport: transport}
 }
 
-// clientFor returns the HTTP client to talk to a remote project. When the
-// project carries a tailcat address (0.10.3) and the ServerURL host is a
-// name (public/internet URL), requests are dialed through the embedded
-// tunnel; the owner's ServerURL is used only to build paths. With an
-// IP-literal ServerURL the dial tries direct first and falls back to the
-// tunnel (survives network changes). Without a tailcat address it behaves
-// exactly like httpClient/streamClient.
-func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
-	if rp == nil || rp.TailcatAddr == "" {
+// Dial returns the HTTP client to talk to a remote project. It is the single
+// dialer for all sync traffic: Tailcat first when the project carries a
+// Tailcat address or public hostname, LAN (direct) as the provider otherwise.
+// The stream flag selects a client without a global request deadline for bulk
+// transfers. All transport-route selection lives here (INV-14 — un solo
+// Dial(node), sin selector de modos).
+func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
+	if node == nil {
 		if stream {
 			return c.streamClient()
 		}
@@ -300,15 +445,24 @@ func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
 	// without a re-invite. Building the transport must not create the tailcat
 	// client: it is created lazily, only when the fallback actually fires, so
 	// co-located LAN syncs never pay the relay round-trip wave.
-	if u, err := url.Parse(rp.ServerURL); err == nil && net.ParseIP(u.Hostname()) != nil {
-		dialPort := tailcatDialPort(rp)
+	//
+	// 24.15-10 (G-24.15-4A): this IP-literal race runs for LAN-only rows too
+	// (TailcatAddr == ""). A custodian DHCP move across restart used to be
+	// fatal for exactly those rows — the plain client dialed the dead stored
+	// IP forever — because healing was gated on having a tunnel identity.
+	// The tunnel fallback below is now the only TailcatAddr-gated step: with
+	// no tunnel identity and no fresh address, the direct probe error is
+	// returned honestly (INV-12) instead of inventing a route.
+	if u, err := url.Parse(node.ServerURL); err == nil && net.ParseIP(u.Hostname()) != nil {
+		dialPort := tailcatDialPort(node)
 		// DID resolution is a DB read plus an in-memory peer lookup: do it
 		// once, before the first dial, so a healed LAN address is known without
 		// waiting out the stale direct probe first.
 		var didOnce stdSync.Once
 		var altAddr string
+		var persistOnce stdSync.Once
 		dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-			didOnce.Do(func() { altAddr = c.didResolvedAddr(rp, addr) })
+			didOnce.Do(func() { altAddr = c.didResolvedAddr(node, addr) })
 			start := time.Now()
 			if altAddr != "" {
 				// Race the stale stored address against the fresh DID-resolved
@@ -319,29 +473,43 @@ func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
 				elapsed := time.Since(start).Milliseconds()
 				if probeErr == nil {
 					if via == altAddr {
-						slog.Info("clientFor: LAN healed via DID-resolved address",
+						slog.Info("Dial: LAN healed via DID-resolved address",
 							"from", addr, "to", altAddr, "elapsed_ms", elapsed)
+						c.persistHealedLANURL(node, altAddr, &persistOnce)
 					} else {
-						slog.Info("clientFor: direct LAN dial succeeded", "addr", addr, "elapsed_ms", elapsed)
+						slog.Info("Dial: direct LAN dial succeeded", "addr", addr, "elapsed_ms", elapsed)
 					}
 					return conn, nil
 				}
-				slog.Info("clientFor: LAN unavailable, tunnel fallback needed",
+				slog.Info("Dial: LAN unavailable, tunnel fallback needed",
 					"addr", addr, "did_addr", altAddr, "elapsed_ms", elapsed, "error", probeErr)
+				if node.TailcatAddr == "" {
+					return nil, probeErr
+				}
 			} else {
 				conn, probeErr := c.probeDirect(ctx, network, addr)
 				if probeErr == nil {
-					slog.Info("clientFor: direct LAN dial succeeded",
+					slog.Info("Dial: direct LAN dial succeeded",
 						"addr", addr, "elapsed_ms", time.Since(start).Milliseconds())
 					return conn, nil
 				}
 				// No fresh DID address: the tunnel is genuinely needed.
-				slog.Info("clientFor: LAN unavailable, tunnel fallback needed",
+				slog.Info("Dial: LAN unavailable, tunnel fallback needed",
 					"addr", addr, "elapsed_ms", time.Since(start).Milliseconds(), "error", probeErr)
+				if node.TailcatAddr == "" {
+					return nil, probeErr
+				}
 			}
-			return c.dialTailcat(ctx, rp, dialPort)
+			return c.dialTailcat(ctx, node, dialPort)
 		}
 		return c.hybridClient(dial, stream)
+	}
+	if node.TailcatAddr == "" {
+		// Hostname URL without a tunnel identity keeps the plain path.
+		if stream {
+			return c.streamClient()
+		}
+		return c.httpClient()
 	}
 	// El puerto a dialar por el túnel es SIEMPRE el puerto TCP que el servidor
 	// tailcat del owner sirve (su puerto HTTP), nunca el puerto del server_url:
@@ -350,13 +518,53 @@ func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
 	// todo dial cae con 502. El puerto correcto viaja firmado en la invitación
 	// (→ remote_projects.tailcat_port).
 	// With a public hostname the tunnel is authoritative: keep the client
-	// cached from the first clientFor call (existing behavior).
-	c.tailcatClientFor(rp.TailcatAddr)
-	dialPort := tailcatDialPort(rp)
+	// cached from the first Dial call (existing behavior).
+	c.tailcatClientFor(node.TailcatAddr)
+	dialPort := tailcatDialPort(node)
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return c.dialTailcat(ctx, rp, dialPort)
+		return c.dialTailcat(ctx, node, dialPort)
 	}
 	return c.hybridClient(dial, stream)
+}
+
+// persistHealedLANURL records a discovery-healed LAN address back onto the
+// remote-project row (24.15-10, G-24.15-4A) so the next dial needs no healing
+// race and the row survives custodian restarts without a re-join. Only the
+// winning altAddr of dialLanRace — resolved by Discovery.ResolveDialable
+// from the private-LAN peer table, never from a network payload — is
+// persisted, keeping the row's scheme and every other field untouched via
+// the existing UpdateRemoteProjectConnection funnel. Best-effort by design:
+// a persistence failure is logged and never fails the connection already won.
+// Revoked rows are skipped because the funnel clears revoked_at.
+func (c *SyncClient) persistHealedLANURL(node *db.RemoteProject, altAddr string, once *stdSync.Once) {
+	once.Do(func() {
+		if c == nil || c.Database == nil || node == nil || node.ID <= 0 || node.RevokedAt != nil {
+			return
+		}
+		scheme := "http"
+		if u, err := url.Parse(node.ServerURL); err == nil && u.Scheme != "" {
+			scheme = u.Scheme
+		}
+		fresh := scheme + "://" + altAddr
+		if err := c.Database.UpdateRemoteProjectConnection(
+			int64(node.ID), fresh, node.ProjectName, node.FolderPath,
+			node.Access, node.Username, node.Password,
+			node.TailcatAddr, node.TailcatPort); err != nil {
+			slog.Warn("Dial: LAN healed but persisting fresh server_url failed",
+				"rp_id", node.ID, "error", err)
+			return
+		}
+		slog.Info("Dial: LAN healed server_url persisted",
+			"rp_id", node.ID, "from", node.ServerURL, "to", fresh)
+		node.ServerURL = fresh
+	})
+}
+
+// clientFor returns the HTTP client to talk to a remote project. It is a thin
+// wrapper around Dial(node) kept for callers that still reference it by name.
+// All routing logic lives in Dial.
+func (c *SyncClient) clientFor(rp *db.RemoteProject, stream bool) *http.Client {
+	return c.Dial(rp, stream)
 }
 
 // lanDialResult is the outcome of one LAN probe. addr is the dial target that
@@ -458,6 +666,15 @@ func (c *SyncClient) didResolvedAddr(rp *db.RemoteProject, staleAddr string) str
 	if strings.TrimSpace(did) == "" {
 		return ""
 	}
+	// Hosted rows point at the CUSTODIAN, whose address is not the owner's
+	// DID-resolved one: racing (and worse, persisting) the owner's LAN
+	// address into such a row strands it on the authority — offline owner,
+	// dead pull. When the stored URL differs from the owner's join-time
+	// contact URL, this row serves from a distinct custodian, so the owner
+	// DID alt must neither be raced nor persisted.
+	if c.rowServesAwayFromOwner(rp, did) {
+		return ""
+	}
 	announced, _ := c.Discovery.ResolveDialable(did)
 	if announced == "" {
 		return ""
@@ -476,6 +693,49 @@ func (c *SyncClient) didResolvedAddr(rp *db.RemoteProject, staleAddr string) str
 		return ""
 	}
 	return altAddr
+}
+
+// rowServesAwayFromOwner reports whether the row's stored URL points at a
+// node other than the authority identified by ownerDID — i.e. a custodian.
+// The discriminator is the owner's contact URL recorded at join time: a
+// plain row still carries that exact origin (stale only when the owner
+// moved, which is precisely the heal case), while a hosted row carries the
+// custodian's origin instead. Unknown contact or unparseable URL means
+// "not away", preserving the healing behaviour for rows without a contact.
+func (c *SyncClient) rowServesAwayFromOwner(rp *db.RemoteProject, ownerDID string) bool {
+	if c == nil || c.Database == nil || rp == nil {
+		return false
+	}
+	contactURL := ""
+	if opID, err := c.Database.GetOperatorUserID(); err == nil && opID > 0 {
+		for _, cand := range []string{ownerDID, normalizeInviteDID(ownerDID)} {
+			if cand == "" {
+				continue
+			}
+			if contact, cerr := c.Database.GetContactByDID(opID, cand); cerr == nil && contact != nil && strings.TrimSpace(contact.ServerURL) != "" {
+				contactURL = strings.TrimSpace(contact.ServerURL)
+				break
+			}
+		}
+	}
+	if contactURL == "" {
+		return false
+	}
+	rowOrigin := urlOrigin(rp.ServerURL)
+	contactOrigin := urlOrigin(contactURL)
+	return rowOrigin != "" && contactOrigin != "" && !strings.EqualFold(rowOrigin, contactOrigin)
+}
+
+func urlOrigin(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if scheme == "" {
+		scheme = "http"
+	}
+	return scheme + "://" + strings.ToLower(u.Host)
 }
 
 // tailcatDialTimeout bounds each tunnel dial independently of the HTTP client
@@ -567,10 +827,14 @@ func (c *SyncClient) dialTailcat(ctx context.Context, rp *db.RemoteProject, port
 	// poison the cached client; keeping it would make the failure permanent
 	// until process restart.
 	if isUnreachableIdentity(err) {
-		slog.Error("clientFor: custodian tunnel identity unreachable (timeout), evicting cached client for next dial",
+		slog.Warn("clientFor: custodian tunnel identity unreachable (timeout), retrying fresh once",
 			"addr", addr, "error", err, "elapsed_ms", time.Since(start).Milliseconds())
-		c.replaceTailcatClient(addr)
-		return nil, fmt.Errorf("%w: %v", errTunnelExhausted, err)
+		freshRetry := c.replaceTailcatClient(addr)
+		retryConn, retryErr := attempt(freshRetry)
+		if retryErr != nil {
+			return nil, fmt.Errorf("%w: %v", errTunnelExhausted, retryErr)
+		}
+		return retryConn, nil
 	}
 	// A cached client with upDone=true is expected to fail after an identity
 	// change. Debug, not Warn/Error: the fresh-client retry below is part of

@@ -7,6 +7,20 @@
  * acentos a la vez. Evidencia real: dos clicks sobre el switch de bloqueo.
  */
 import { describe, it, expect, beforeAll, beforeEach, vi } from 'vitest';
+// 24.14-03: lockProject lives in projects-dashboard.js (no window.* slice);
+// the click binder below wires the same body the dashboard uses in app.js.
+import { lockProject } from './features/projects/projects-dashboard.js';
+// projects-dashboard.js cycles through app-tabs.js, which imports the
+// TypeScript-flavoured detail.js (only esbuild's loader transpiles it);
+// the lock flow never opens detail rules, so stub that seam.
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
+// 24.14-04: projects-dashboard now imports users-contacts.js, whose chain
+// reaches the TypeScript-flavoured ui/modal.js via ui/confirm; stub that
+// seam too (the lock flow never opens a modal here).
+vi.mock('./ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-06 (etapa 1b): core/join-utils.js is TS-flavoured JS reached via the new server-actions
+// import edge in this suite's graph; stub it like the other TS-in-.js seams.
+vi.mock('./core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -66,10 +80,10 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
             <button id="pd-btn-send-server-project-7" class="dash-host-toggle dash-send-accent" data-send-server-project="7"
                     role="switch" aria-checked="false"></button>
         `;
-        // El bundle expone lockProject en window; se enlaza con un listener real
-        // para que el click sea el mismo camino que en la SPA.
+        // lockProject se enlaza con un listener real (el mismo cuerpo que
+        // enlaza loadDashboard en la SPA) para que el click sea el mismo camino.
         document.querySelectorAll('[data-lock-project="7"]').forEach(btn => {
-            btn.addEventListener('click', () => (window as any).lockProject(7, btn));
+            btn.addEventListener('click', () => lockProject(7, btn));
         });
         Object.defineProperty(globalThis, 'fetch', {
             configurable: true,
@@ -95,9 +109,8 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
         expect(lockDash.title).toBe('Desbloquear proyecto');
 
         const badgeSlot = document.querySelector('[data-lock-badge="7"]') as HTMLElement;
-        expect(badgeSlot.textContent).toContain('Bloqueado');
-        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent)
-            .toBe('🔒 Bloqueado');
+        expect(badgeSlot.textContent?.toLowerCase()).toContain('bloqueado');
+        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent?.toLowerCase()).toContain('bloqueado');
 
         const sendDash = document.getElementById('send-dash') as HTMLButtonElement;
         const sendTab = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
@@ -123,8 +136,7 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
         expect(lockDash.classList.contains('btn-warning')).toBe(false);
         expect(lockDash.title).toBe('Bloquear proyecto');
         expect((document.querySelector('[data-lock-badge="7"]') as HTMLElement).textContent).toBe('');
-        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent)
-            .toBe('🔒 Bloquear');
+        expect((document.getElementById('pd-btn-lock-project-7') as HTMLElement).textContent?.toLowerCase()).toContain('bloquear');
 
         const sendDash = document.getElementById('send-dash') as HTMLButtonElement;
         const sendTab = document.getElementById('pd-btn-send-server-project-7') as HTMLButtonElement;
@@ -136,7 +148,9 @@ describe('EXTRA3 — hidratación del estado bloqueado', () => {
     });
 
     it('el bloqueo y el desbloqueo pasan por un único hidratador y el test usa clicks reales', () => {
-        const app = readFileSync(resolve(process.cwd(), 'web/static/app.js'), 'utf8');
+        // 24.14-03: lockProject/syncLockedUi moved to projects-dashboard.js;
+        // the same single-hydrator pins now read the owning module.
+        const app = readFileSync(resolve(process.cwd(), 'web/static/features/projects/projects-dashboard.js'), 'utf8');
         const source = readFileSync(resolve(process.cwd(), 'web/static/ui-batch-extra3.test.ts'), 'utf8');
 
         const lockAt = app.indexOf('async function lockProject(');

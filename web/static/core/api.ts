@@ -2,6 +2,8 @@
  * Core API module - fetch wrapper with auth, retry, and error handling
  */
 
+import { t, translateError, getLang } from '../lib/i18n.js';
+
 const API_BASE = '/api';
 
 interface FetchOptions extends RequestInit {
@@ -22,8 +24,16 @@ function isApiError(error: any): error is ApiError {
 
 async function fetchWithTimeout(url: string, options: RequestInit, timeout: number): Promise<Response> {
 	const controller = new AbortController();
-	const id = setTimeout(() => controller.abort(), timeout);
-	
+	const hasTimeout = Number.isFinite(timeout) && timeout > 0;
+	const id = hasTimeout ? setTimeout(() => controller.abort(), timeout) : null;
+	// Chain a caller-supplied AbortSignal onto our internal controller so
+	// superseded flights still cancel (transplanted from the former app.js
+	// local api, 24.14-01).
+	if (options.signal) {
+		if (options.signal.aborted) controller.abort();
+		else options.signal.addEventListener('abort', () => controller.abort(), { once: true });
+	}
+
 	try {
 		const response = await fetch(url, {
 			...options,
@@ -31,7 +41,52 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeout: numb
 		});
 		return response;
 	} finally {
-		clearTimeout(id);
+		if (id !== null) clearTimeout(id);
+	}
+}
+
+// Raw-Response facade (24.14-01): verbatim transplant of the former local
+// `api()` in app.js — no URL prefix, no JSON parsing, no throwing on HTTP
+// errors except 401 (redirect to /gate + throw). `timeout <= 0` disables
+// the timer (hours-long transfers); default 30 s. Callers keep doing
+// resp.ok / resp.json() exactly as before.
+export async function apiRaw(url: string, options: FetchOptions = {}): Promise<Response> {
+	const { signal: externalSignal, timeout, ...rest } = options;
+	const timeoutMs = typeof timeout === 'number' ? timeout : 30000;
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | null = null;
+	if (timeoutMs > 0) {
+		timer = setTimeout(() => controller.abort(), timeoutMs);
+	}
+	if (externalSignal) {
+		if (externalSignal.aborted) controller.abort();
+		else externalSignal.addEventListener('abort', () => controller.abort(), { once: true });
+	}
+	try {
+		// qt5 (INV-12/13): a POST must never silently degrade to a GET via a
+		// 301 (ServeMux canonicalization). Non-GET/HEAD defaults to manual
+		// redirect handling, placed before ...rest so an explicit caller
+		// redirect option still wins; GET/HEAD keep follow so legitimate
+		// redirects and the 401 -> /gate flow below survive untouched.
+		const method = (options.method || 'GET').toUpperCase();
+		const redirectDefault: RequestRedirect | undefined = (method === 'GET' || method === 'HEAD') ? undefined : 'manual';
+		const response = await fetch(url, {
+			credentials: 'same-origin',
+			...(redirectDefault ? { redirect: redirectDefault } : {}),
+			...rest,
+			signal: controller.signal,
+			headers: { 'Content-Type': 'application/json', ...(options.headers as Record<string, string> | undefined) },
+		});
+		if (response.type === 'opaqueredirect') {
+			throw new Error(t('api.redirect_rejected'));
+		}
+		if (response.status === 401) {
+			window.location.href = '/gate';
+			throw new Error(t('api.session_expired'));
+		}
+		return response;
+	} finally {
+		if (timer !== null) clearTimeout(timer);
 	}
 }
 
@@ -55,7 +110,8 @@ async function handleResponse(response: Response): Promise<any> {
 				} catch { /* stays text — the status fallback below applies */ }
 			}
 		}
-		const error = new Error((data as any)?.error || (typeof data === 'string' && data.trim() ? data.trim() : '') || `HTTP ${response.status}`) as ApiError;
+		const rawMsg = (data as any)?.error || (typeof data === 'string' && data.trim() ? data.trim() : '') || `HTTP ${response.status}`;
+		const error = new Error(translateError(rawMsg, getLang())) as ApiError;
 		error.status = response.status;
 		error.response = response;
 		error.data = data;
@@ -156,7 +212,6 @@ export const contactsApi = {
 	update: (contactId: number, displayName: string) => 
 		api.put(`/contacts/${contactId}/name`, { display_name: displayName }),
 	delete: (contactId: number) => api.delete(`/contacts/?id=${contactId}`),
-	sync: (since?: number) => api.get(`/users/sync${since ? `?since=${since}` : ''}`),
 	getSharedProjects: (contactId: number) => api.get(`/contacts/${contactId}/shared-projects`),
 };
 
@@ -168,15 +223,10 @@ export const projectsApi = {
 	delete: (id: number) => api.delete(`/projects/${id}`),
 	
 	members: {
-		// OJO con la forma de la ruta: el servidor registra
-		// `/api/projects/members` y lee el proyecto del query string
-		// (`project_id`), no `/api/projects/{id}/members`, que no esta en el mux y
-		// responds 404. Este endpoint estaba mal formado y lo usaban tanto
-		// sentenciador.js como features/projects/detail.js.
+		// El servidor registra `/api/projects/members` y lee el proyecto del
+		// query string (`project_id`). No se registran rutas con path param
+		// (`/api/projects/{id}/members`); usar siempre query string.
 		list: (projectId: number) => api.get(`/projects/members?project_id=${projectId}`),
-		add: (projectId: number, data: any) => api.post(`/projects/${projectId}/members`, data),
-		update: (projectId: number, userId: number, data: any) => api.put(`/projects/${projectId}/members/${userId}`, data),
-		remove: (projectId: number, userId: number) => api.delete(`/projects/${projectId}/members/${userId}`),
 	},
 	
 	invites: {
@@ -186,7 +236,7 @@ export const projectsApi = {
 	},
 	
 	pending: (projectId: number) => api.get(`/projects/${projectId}/pending`),
-	persistent: (projectId: number) => api.get(`/projects/${projectId}/persistent`),
+	persistent: (projectId: number) => api.get(`/projects/persistent?project_id=${projectId}`),
 	
 	transferOwnership: (projectId: number, newOwnerUserId: string) => 
 		api.post('/projects/transfer-ownership', { project_id: projectId, new_owner_user_id: newOwnerUserId }),
@@ -202,8 +252,8 @@ export const projectsApi = {
 	snapshots: {
 		create: (projectId: number, name: string) => api.post('/projects/snapshot', { project_id: projectId, name }),
 		list: (projectId: number) => api.get(`/projects/snapshots?project_id=${projectId}`),
-		restore: (projectId: number, snapshotId: number) => api.post('/projects/snapshot/restore', { project_id: projectId, snapshot_id: snapshotId }),
-		delete: (projectId: number, snapshotId: number) => api.post('/projects/snapshot/delete', { project_id: projectId, snapshot_id: snapshotId }),
+		restore: (projectId: number, name: string) => api.post('/projects/snapshot/restore', { project_id: projectId, name }),
+		delete: (projectId: number, name: string) => api.post('/projects/snapshot/delete', { project_id: projectId, name }),
 	},
 };
 
@@ -212,13 +262,12 @@ export const syncApi = {
 	pull: (projectId: number, data: any) => api.post('/sync/pull', { project_id: projectId, ...data }),
 	file: (projectId: number, path: string) => api.get(`/sync/file?project_id=${projectId}&path=${encodeURIComponent(path)}`),
 	manifest: (projectId: number) => api.get(`/sync/manifest?project_id=${projectId}`),
-	review: (projectId: number) => api.get(`/sync/review?project_id=${projectId}`),
 	decide: (projectId: number, data: any) => api.post('/sync/decide', { project_id: projectId, ...data }),
 	forcePush: (projectId: number) => api.post('/sync/force-push', { project_id: projectId }),
 	pushToServer: (data: any) => api.post('/sync/push-to-server', data),
 	
-	decisionMatrix: (projectId: number, role: 'owner' | 'collaborator') => 
-		api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}`),
+	decisionMatrix: (projectId: number, role: 'owner' | 'collaborator', globalProjectId?: string) =>
+		api.get(`/sync/decision-matrix?project_id=${projectId}&role=${role}${globalProjectId ? `&global_project_id=${encodeURIComponent(globalProjectId)}` : ''}`),
 	
 	upload: {
 		init: (data: any) => api.post('/sync/upload/init', data),
@@ -248,37 +297,9 @@ export const networkApi = {
 		ca: () => api.get('/cert/ca'),
 	},
 	
-	transport: (mode?: string) => mode
-		? api.post('/network/transport', { mode })
-		: api.get('/network/transport'),
-	
 	firewall: {
 		status: () => api.get('/network/firewall-status'),
 		setup: () => api.post('/gate/setup', { action: 'firewall' }),
-	},
-	
-	tunnel: {
-		toggle: (enable: boolean) => api.post('/gate/toggle-internet', { enable }),
-		cloudflared: {
-			save: (data: any) => api.post('/network/save-named-tunnel', data),
-			clear: () => api.post('/network/clear-named-tunnel', {}),
-			assist: () => api.post('/network/cf-assist', {}),
-		},
-		frp: {
-			save: (data: any) => api.post('/network/save-tunnel-config', { provider: 'frp', ...data }),
-		},
-	},
-	
-	relay: {
-		start: (data: any) => api.post('/network/relay/start', data),
-		stop: () => api.post('/network/relay/stop', {}),
-		status: () => api.get('/network/relay/status'),
-	},
-	
-	hostname: {
-		validate: (data: any) => api.post('/network/validate_hostname', data),
-		clear: () => api.post('/network/clear_hostname', {}),
-		apply: (data: any) => api.post('/network/apply_hostname', data),
 	},
 };
 
@@ -288,6 +309,7 @@ export const remoteProjectsApi = {
 	push: (data: any) => api.post('/remote-projects/push', data),
 	pull: (data: any) => api.post('/remote-projects/pull', data),
 	pushStatus: (remoteProjectId: number) => api.get(`/remote-projects/push/status?remote_project_id=${remoteProjectId}`),
+	localChanges: (remoteProjectId: number) => api.get(`/remote-projects/${remoteProjectId}/local-changes`),
 	incoming: (remoteProjectId: number) => api.get(`/remote-projects/incoming?remote_project_id=${remoteProjectId}`),
 	incomingDecide: (data: any) => api.post('/remote-projects/incoming/decide', data),
 	incomingDecideAll: (data: any) => api.post('/remote-projects/incoming/decide-all', data),
@@ -303,12 +325,6 @@ export const remoteProjectsApi = {
 	
 	lock: (remoteProjectId: number) => api.post('/remote-projects/lock', { remote_project_id: remoteProjectId }),
 	forceSync: (remoteProjectId: number) => api.post('/remote-projects/force-sync', { remote_project_id: remoteProjectId }),
-};
-
-export const invitesApi = {
-	pending: () => api.get('/invites/pending'),
-	accept: (token: string) => api.post('/invites/accept', { token }),
-	reject: (token: string) => api.post('/invites/reject', { token }),
 };
 
 export const joinApi = {

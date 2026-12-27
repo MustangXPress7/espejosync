@@ -42,7 +42,8 @@ custodio, que los **parka** hasta que la autoridad decide.
 
 El dominio son archivos de vídeo de decenas de GB (hasta ~35 GB). Eso condiciona
 
-el transporte (chunked reanudable, Range, WebRTC) y el almacenamiento.
+el transporte (chunked reanudable y Range; WebRTC presente en código pero no
+seleccionado por defecto) y el almacenamiento.
 
 ## Stack
 
@@ -56,15 +57,14 @@ el transporte (chunked reanudable, Range, WebRTC) y el almacenamiento.
 
 | Frontend | HTML/CSS/JS vanilla, ES modules, esbuild, Vitest; `app.js` legacy en retirada |
 
-| Sync | Manifiestos SHA-256, delta `upload`/`delete`/`move`, chunked reanudable, WebRTC (Pion) |
+| Sync | Manifiestos SHA-256, delta `upload`/`delete`/`move`, chunked reanudable; WebRTC (Pion): código presente y ruta `/api/transport/offer` registrada, pero ningún camino de producción lo selecciona (transporte por defecto: chunks HTTP) |
 
-| Red | LAN (multicast/broadcast/HTTP scan), Tailcat (WireGuard embebido), cloudflared, FRP/FRPS |
+| Red | LAN (multicast/broadcast/HTTP scan), Tailcat (WireGuard embebido); superficies de tunel retiradas de la beta (ver `docs/internal/DELETE.md`) |
 
 | Build | `go build -o espejosync.exe .`; `npm run build` para el frontend |
 
-Sin Node ni Python en runtime. Los ejecutables de `cloudflared`, `frpc` y `frps`
-
-van embebidos; por eso el binario pesa ~134 MB.
+Sin Node ni Python en runtime. Los componentes de red usados en beta se ejecutan
+desde el propio binario (sin dependencias externas de runtime).
 
 ## Roles
 
@@ -106,11 +106,12 @@ Un cambio sigue `draft → parked → applied`, con `rejected` y
 
 `expired` como salidas. `parked` no es "enviado"; `applied` no es "aprobado por
 
-el colaborador". No cambies esos nombres ni sus significados. `approved` está
+el colaborador". No cambies esos nombres ni sus significados. `approved` es un
 
-reservado como estado de miembro (`remote_project_members.status`); no es un
+estado real de cambio escrito transitoriamente en `parking.state` dentro de la
+transacción que aplica (nunca observable fijado; PRODUCT.md:151,167-181);
 
-estado de cambio.
+`remote_project_members.status` es un estado de miembro, separado.
 
 ## Arquitectura del repositorio
 
@@ -146,9 +147,7 @@ main.go (//go:embed web) ──► internal/server ──► internal/db (SQLite
 
                               ├── network.go         (dispatch) + network_*.go
 
-                              │   ├── network_lan.go network_tailcat.go network_tunnel.go
-
-                              │   └── network_frp.go network_relay.go network_tls.go network_upnp.go
+                              │   ├── network_lan.go network_tailcat.go network_tls.go
 
                               ├── discovery.go       (LAN, compatible LocalSend)
 
@@ -350,9 +349,11 @@ cambiar el modelo, se cambia `PRODUCT.md` en el mismo PR, con una razón.
 
    `rejected`, `expired`). No lo confundas con `pending`/`accepted` legacy.
 
-   `approved` no es estado de cambio: es estado de miembro
+   `approved` es estado de cambio real en `parking.state`, pero transitorio
+   (se escribe y se aplica en la misma transacción; no observable fijado); el
+   estado de miembro
 
-   (`remote_project_members.status`), separado.
+   (`remote_project_members.status`) es distinto y no se confunde con él.
 
 3. Si el bug es de red, mira `network*.go` y el firewall de Windows.
 

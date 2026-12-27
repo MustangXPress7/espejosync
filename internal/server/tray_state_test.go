@@ -1,17 +1,17 @@
 package server
 
-// Q24-04 truth table: the tray icon turns to alerta for the same three
-// conditions the web UI already treats as connectivity problems, and stays
-// normal otherwise. Fixtures write real NetworkStatus fields through the same
-// mutex the production network handler uses — no invented fields.
+// Q24-04 truth table: the tray icon turns to alerta for the same connectivity
+// conditions the web UI already treats as problems, and stays normal otherwise.
+// Fixtures write real NetworkStatus fields through the same mutex the
+// production network handler uses -- no invented fields.
 
 import (
 	"strings"
 	"testing"
 )
 
-// seedTrayNetwork locks the live NetworkHandler status, exactly as the LAN,
-// tunnel and relay handlers do when publishing a change.
+// seedTrayNetwork locks the live NetworkHandler status, exactly as the LAN and
+// tailcat handlers do when publishing a change.
 func seedTrayNetwork(t *testing.T, srv *Server, mutate func(*NetworkStatus)) {
 	t.Helper()
 	srv.network.mu.Lock()
@@ -19,14 +19,10 @@ func seedTrayNetwork(t *testing.T, srv *Server, mutate func(*NetworkStatus)) {
 	srv.network.mu.Unlock()
 }
 
-// healthyNetwork resets all three alert predicates. Every case starts here so
-// only the condition under test can turn the icon to alerta.
+// healthyNetwork resets alert predicates. Every case starts here so only the
+// condition under test can turn the icon to alerta.
 func healthyNetwork(s *NetworkStatus) {
 	s.TailcatError = ""
-	s.TunnelURL = ""
-	s.TunnelHealthy = false
-	s.Relay.Enabled = false
-	s.Relay.Running = false
 }
 
 func TestTraySnapshot(t *testing.T) {
@@ -52,25 +48,7 @@ func TestTraySnapshot(t *testing.T) {
 			name: "spanish limite and retransmisiones",
 			seed: func(s *NetworkStatus) {
 				healthyNetwork(s)
-				s.TailcatError = "límite de retransmisiones"
-			},
-			want: "alerta",
-		},
-		{
-			name: "tunnel down",
-			seed: func(s *NetworkStatus) {
-				healthyNetwork(s)
-				s.TunnelURL = "https://ejemplo.trycloudflare.com"
-				s.TunnelHealthy = false
-			},
-			want: "alerta",
-		},
-		{
-			name: "relay stopped",
-			seed: func(s *NetworkStatus) {
-				healthyNetwork(s)
-				s.Relay.Enabled = true
-				s.Relay.Running = false
+				s.TailcatError = "limite de retransmisiones"
 			},
 			want: "alerta",
 		},

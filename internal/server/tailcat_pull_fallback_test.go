@@ -7,12 +7,17 @@ package server
 // auto-sync backoff is reactive (5s) instead of a fixed 4-minute wait.
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
+
+	"espejosync/internal/sync"
 )
 
 // TestTailcatPullFallback: LAN join populates tailcat_addr; when the LAN IP
@@ -104,5 +109,96 @@ func TestTailcatPullFallback(t *testing.T) {
 	}
 	if perr.Error() == "" {
 		t.Error("PullChanges returned an empty error")
+	}
+}
+
+// TestPullLANOnlyHealsAndPersistsServerURL is G-24.15-4A end to end: a
+// LAN-only collaborator row (tailcat_addr empty — the URL-only invite shape
+// of the 13/12 session, stored server_url http://172.22.177.231:9595 against
+// a custodian that later lived at 192.168.1.40) whose stored IP is dead.
+// Discovery advertises the custodian's fresh address, so the pull must
+// connect through it AND persist the fresh URL on the row: a second pull
+// needs no healing race and no re-join ever happens.
+func TestPullLANOnlyHealsAndPersistsServerURL(t *testing.T) {
+	d := newTestDB(t)
+	defer d.Close()
+
+	op, err := d.CreateUser("joiner", "pass", "user", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSetting("operator_user_id", strconv.FormatInt(op.ID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	localDir := t.TempDir()
+
+	ownerMux := http.NewServeMux()
+	ownerMux.HandleFunc("/api/sync/manifest", func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	ownerMux.HandleFunc("/api/sync/pull", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]interface{}{
+			"manifest": sync.Manifest{}.Marshal(),
+			"ops":      []sync.Op{},
+		})
+	})
+	owner := httptest.NewServer(ownerMux)
+	defer owner.Close()
+
+	ownerHost, ownerPortText, err := net.SplitHostPort(owner.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerPort, err := strconv.Atoi(ownerPortText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ownerHost != "127.0.0.1" {
+		t.Fatalf("unexpected httptest host %q", ownerHost)
+	}
+
+	const projectID int64 = 88
+	did := "did:ed25519:lanonly-custodian"
+	if err := d.SetHostedProjectOwnerDID(projectID, did); err != nil {
+		t.Fatal(err)
+	}
+	discovery := NewDiscoveryManager(9595)
+	discovery.peers["lanonly-custodian"] = &DiscoveredPeer{
+		DID: did, IP: "127.0.0.1", Port: ownerPort, LastSeen: time.Now(),
+	}
+
+	// LAN-only row with a dead stored IP (TEST-NET-1 stands in for the stale
+	// Hyper-V address of the evidence) and an empty tailcat_addr.
+	staleURL := fmt.Sprintf("http://192.0.2.1:%d", ownerPort)
+	if err := d.AddRemoteProject(staleURL, "lanonly", projectID, "/", "rw", "syncuser", "syncpass", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.UpdateRemoteProjectLocalPath(1, localDir); err != nil {
+		t.Fatal(err)
+	}
+	rp, err := d.GetRemoteProject(staleURL, projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rp.TailcatAddr != "" {
+		t.Fatalf("fixture must be LAN-only, got tailcat_addr %q", rp.TailcatAddr)
+	}
+
+	client := &SyncClient{Database: d, Discovery: discovery, HTTPTimeout: 3 * time.Second}
+	if _, err := client.PullChanges(rp, op.ID); err != nil {
+		t.Fatalf("LAN-only pull did not heal via discovery: %v", err)
+	}
+
+	healed, err := d.GetRemoteProject(owner.URL, projectID)
+	if err != nil {
+		t.Fatalf("healed server_url was not persisted on the row: %v", err)
+	}
+	if healed.ServerURL != owner.URL {
+		t.Fatalf("persisted server_url = %q, want %q", healed.ServerURL, owner.URL)
+	}
+
+	// Second pull: the row already carries the fresh URL, no race required.
+	if _, err := client.PullChanges(healed, op.ID); err != nil {
+		t.Fatalf("second pull against the persisted URL failed: %v", err)
 	}
 }

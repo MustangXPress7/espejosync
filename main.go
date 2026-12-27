@@ -112,27 +112,44 @@ func main() {
 	if config.Server.Port == 0 {
 		config.Server.Port = 9595
 	}
-	// Resolve data_root: CLI flag → settings KV server_data_dir → folder beside exe
-	resolvedDataRoot := ""
-	if *dataRoot != "" {
-		resolvedDataRoot = *dataRoot
-	} else {
-		// Read server_data_dir from settings via a temporary DB handle
-		tmpDB, dbErr := db.New(config.Database.Path)
-		if dbErr == nil {
-			if v, gerr := tmpDB.GetSetting("server_data_dir"); gerr == nil && strings.TrimSpace(v) != "" {
-				resolvedDataRoot = v
-			}
-			_ = tmpDB.Close()
+	// Resolve data_root: CLI flag → settings KV server_data_dir → folder beside exe.
+	// 24.15-10 (G-24.15-4B): exeDir comes from os.Executable() — never
+	// argv[0] or the cwd — so every invocation style (double-click, full
+	// path, .\espejosync.exe in console, bare name on PATH) lands on the same
+	// root and DB. The setting is read from the real DB of that root
+	// (<exeDir>/database/espejosync.db, or the --db path when given), never
+	// from a pre-resolution handle. --db/--storage semantics are unchanged:
+	// the resolved root still wins below. Do not "fix" this back to cwd.
+	exeDir := ""
+	if exePath, exeErr := os.Executable(); exeErr == nil {
+		exeDir = filepath.Dir(exePath)
+	}
+	// 24.16-01 (chicken-and-egg): from a packaged install the settings DB
+	// must be opened in the platform root BEFORE it is resolved below —
+	// opening <exeDir>/database/... first would create the DB inside the
+	// .app bundle (Contents/MacOS) on first run and break its signature.
+	// PlatformDataRoot returns "" for flat binaries, keeping beside-exe.
+	settingsDir := exeDir
+	if platformRoot := server.PlatformDataRoot(exeDir); platformRoot != "" {
+		settingsDir = platformRoot
+	}
+	var settingsDB *db.Database
+	if *dataRoot == "" && (exeDir != "" || *database != "") {
+		settingsPath := filepath.Join(settingsDir, "database", "espejosync.db")
+		if *database != "" {
+			settingsPath = *database
+		}
+		if handle, dhErr := db.New(settingsPath); dhErr == nil {
+			settingsDB = handle
 		}
 	}
-	if resolvedDataRoot == "" {
-		exeDir := filepath.Dir(os.Args[0])
-		if exeDir == "" || exeDir == "." {
-			resolvedDataRoot = "./data"
-		} else {
-			resolvedDataRoot = exeDir
-		}
+	resolvedDataRoot, drErr := server.ResolveDataRoot(*dataRoot, settingsDB, exeDir)
+	if settingsDB != nil {
+		_ = settingsDB.Close()
+	}
+	if drErr != nil {
+		slog.Error("failed to resolve data root", "error", drErr)
+		os.Exit(1)
 	}
 
 	// Canonicalize data_root via filepath.Abs

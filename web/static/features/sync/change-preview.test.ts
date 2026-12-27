@@ -113,7 +113,7 @@ describe('superficie de archivos en el sentenciador (23.19-10)', () => {
 		(document.querySelector('#changes-container [data-open-external]') as HTMLElement | null)?.click();
 		await vi.waitFor(() => expect(mocks.apiPost).toHaveBeenCalled());
 
-		expect(mocks.apiPost).toHaveBeenCalledWith('/sync/open-external?change_id=11', {});
+		expect(mocks.apiPost).toHaveBeenCalledWith('/sync/open-external?change_id=11&source=pending', {});
 	});
 });
 
@@ -165,7 +165,7 @@ describe('backstop y honestidad (INV-12)', () => {
 		mocks.fetchMock.mockResolvedValue(response(415, 'application/json', '{"error":"no renderizable"}'));
 		await previewChange(13);
 		lastModal().actions[0].onClick();
-		await vi.waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('/sync/open-external?change_id=13', {}));
+		await vi.waitFor(() => expect(mocks.apiPost).toHaveBeenCalledWith('/sync/open-external?change_id=13&source=pending', {}));
 	});
 
 	it('403 muestra el error del servidor y no abre ningún modal', async () => {

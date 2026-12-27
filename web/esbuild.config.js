@@ -24,8 +24,6 @@ const modules = [
   // Feature modules - network
   'web/static/features/network/peers.js',
   'web/static/features/network/shares.js',
-  'web/static/features/network/tunnel.js',
-  'web/static/features/network/relay.js',
   'web/static/features/network/status.js',
   // Feature modules - projects
   'web/static/features/projects/list.js',

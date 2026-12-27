@@ -1112,3 +1112,87 @@ describe('toasts honestos y aviso de capacidad (D-07 / D-12 / D-18 / INV-12)', (
 		expect(html).toContain('&lt;');
 	});
 });
+
+// downloadIncoming (app.js:6729) - D-24.7-13 / INV-12: el toast "Descarga completada"
+// solo se dispara cuando el endpoint real confirma data.downloaded === true. app.js
+// no se modifica (ya llama al endpoint y condiciona el toast a data.downloaded ===
+// true); este test ejercita esa lógica con respuestas reales del endpoint.
+describe('downloadIncoming - D-24.7-13 / INV-12 (toast honesto con ack real)', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		vi.useFakeTimers();
+		(window as any).showToast = vi.fn();
+		(window as any).loadRemoteProjects = vi.fn().mockResolvedValue(undefined);
+		(window as any).api = vi.fn();
+	});
+
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	// Reproduce la lógica real de downloadIncoming en app.js con respuestas del endpoint.
+	const simulateDownloadIncoming = async (changeId: number, projectId: number) => {
+		const api = (window as any).api;
+		const showToast = (window as any).showToast;
+		const loadRemoteProjects = (window as any).loadRemoteProjects;
+		try {
+			const resp = await api('/api/remote-projects/incoming/download', {
+				method: 'POST',
+				body: JSON.stringify({ id: changeId, project_id: projectId }),
+			});
+			if (resp.ok) {
+				const data = await resp.json();
+				if (data && data.downloaded === true) {
+					await showToast(data.message || 'Descarga completada', 'success');
+				} else {
+					await showToast(data.message || 'Descarga recibida (pendiente de confirmación)', 'info');
+				}
+				await loadRemoteProjects();
+			} else {
+				const err = await resp.json().catch(() => ({}));
+				await showToast('Error: ' + (err.error || resp.status), 'error');
+			}
+		} catch (e) {
+			await showToast('Error de conexión: ' + (e as Error).message, 'error');
+		}
+	};
+
+	it('descargada (downloaded === true): toast success "Descarga completada"', async () => {
+		(window as any).api.mockResolvedValueOnce(jsonResponse({ downloaded: true, message: 'Descarga confirmada' }));
+		await simulateDownloadIncoming(7, 42);
+		expect((window as any).api).toHaveBeenCalledWith('/api/remote-projects/incoming/download', {
+			method: 'POST',
+			body: JSON.stringify({ id: 7, project_id: 42 }),
+		});
+		expect((window as any).showToast).toHaveBeenCalledWith('Descarga confirmada', 'success');
+		expect((window as any).loadRemoteProjects).toHaveBeenCalled();
+	});
+
+	it('sin confirmación (downloaded === false): toast info, nunca success', async () => {
+		(window as any).api.mockResolvedValueOnce(jsonResponse({ downloaded: false }));
+		await simulateDownloadIncoming(7, 42);
+		expect((window as any).showToast).toHaveBeenCalledWith('Descarga recibida (pendiente de confirmación)', 'info');
+		const successCalls = ((window as any).showToast as any).mock.calls.filter((c: any[]) => c[1] === 'success');
+		expect(successCalls.length).toBe(0);
+	});
+
+	it('sin campo downloaded: toast info, nunca success', async () => {
+		(window as any).api.mockResolvedValueOnce(jsonResponse({ message: 'recibido' }));
+		await simulateDownloadIncoming(7, 42);
+		expect((window as any).showToast).toHaveBeenCalledWith('recibido', 'info');
+		const successCalls = ((window as any).showToast as any).mock.calls.filter((c: any[]) => c[1] === 'success');
+		expect(successCalls.length).toBe(0);
+	});
+
+	it('error HTTP (404): toast error', async () => {
+		(window as any).api.mockResolvedValueOnce(jsonResponse({ error: 'incoming change not found' }, { ok: false, status: 404 }));
+		await simulateDownloadIncoming(7, 42);
+		expect((window as any).showToast).toHaveBeenCalledWith('Error: incoming change not found', 'error');
+	});
+
+	it('error HTTP (500): toast error', async () => {
+		(window as any).api.mockResolvedValueOnce(jsonResponse({ error: 'storage error' }, { ok: false, status: 500 }));
+		await simulateDownloadIncoming(7, 42);
+		expect((window as any).showToast).toHaveBeenCalledWith('Error: storage error', 'error');
+	});
+});

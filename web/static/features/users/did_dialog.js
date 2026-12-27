@@ -16,18 +16,18 @@
  * private key or seed (format validation only, T-22.10-09).
  */
 import { verifyUserId } from '../../lib/crypto.js';
+import { t } from '../../lib/i18n.js';
 
 // D-24: the literal example rides in every broken-format rejection.
 export const DID_EXAMPLE = 'did:ed25519:...';
 
-export const INVALID_DID_MESSAGE =
-	'Token de identidad inválido. Pega el DID tal como aparece en el perfil, por ejemplo: ' + DID_EXAMPLE;
+export const INVALID_DID_MESSAGE = t('users.invalid_did_message', { example: DID_EXAMPLE });
 
 export function duplicateDidMessage(displayName) {
 	const name = (displayName || '').trim();
 	return name
-		? `El contacto ya existe («${name}»): se conserva en tu lista sin duplicados.`
-		: 'El contacto ya existe: se conserva en tu lista sin duplicados.';
+		? t('users.duplicate_did_named', { name })
+		: t('users.duplicate_did');
 }
 
 // D-25: the identity brings no name (bare DID token), so the dialog defaults
@@ -132,8 +132,8 @@ export async function submitDidContact({ did, displayName, existingContacts, cre
 	// 23.9: every new DID contact starts a handshake. Say that instead of the
 	// generic "added", which read as if the other side already knew.
 	const createdMessage = created && created.pending
-		? 'Solicitud de contacto enviada: el contacto aparecerá verificado cuando la acepte.'
-		: 'Contacto agregado';
+		? t('users.contact_request_sent_pending')
+		: t('users.contact_added');
 	// D-23.5-08: auto-invite — deliver the mutual-contact request to the peer
 	// via POST /api/network/share project_id:0. Best-effort: a missing address
 	// or delivery failure never rolls back the local contact; the delivery
@@ -146,13 +146,13 @@ export async function submitDidContact({ did, displayName, existingContacts, cre
 			inviteResult = {
 				ok: false,
 				delivered: false,
-				message: e && e.message ? String(e.message) : 'no se pudo entregar la invitación',
+				message: e && e.message ? String(e.message) : t('users.invite_delivery_failed'),
 			};
 		}
 	}
 	if (inviteResult && inviteResult.delivered === false) {
 		const msg = (typeof inviteResult.message === 'string' && inviteResult.message)
-			|| 'El contacto no fue notificado; usa el enlace para invitar manualmente';
+			|| t('users.contact_not_notified_manual');
 		return {
 			outcome: 'created',
 			tone: 'warning',

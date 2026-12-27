@@ -168,10 +168,10 @@ func ComputeManifest(root string) (Manifest, error) {
 const HashCacheMinSize int64 = 1 << 20
 
 // ComputeManifestCached walks root and builds a manifest of all files, ignoring
-// sync metadata dirs. For files whose size and modification time match the
-// baseline manifest the stored hash is reused, so only new or changed files
-// are re-hashed. This is a large win for trees with big media files that
-// rarely change.
+// sync metadata dirs and default name/pattern exclusions. For files whose size
+// and modification time match the baseline manifest the stored hash is reused,
+// so only new or changed files are re-hashed. This is a large win for trees
+// with big media files that rarely change.
 func ComputeManifestCached(root string, baseline Manifest) (Manifest, error) {
 	m := Manifest{}
 	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
@@ -179,9 +179,12 @@ func ComputeManifestCached(root string, baseline Manifest) (Manifest, error) {
 			return err
 		}
 		if info.IsDir() {
-			if path != root && IgnoredDirs[info.Name()] {
+			if path != root && ShouldIgnoreDirName(info.Name()) {
 				return filepath.SkipDir
 			}
+			return nil
+		}
+		if ShouldIgnoreFileName(info.Name()) {
 			return nil
 		}
 		rel, err := CleanRel(root, path)

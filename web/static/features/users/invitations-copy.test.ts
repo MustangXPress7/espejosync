@@ -13,7 +13,12 @@ describe('copy invitation fallback must not claim success without ack (INV-12)',
 
   beforeEach(() => {
     renderer.mockClear();
-    (window as unknown as { __espejoToastRenderer: unknown }).__espejoToastRenderer = renderer;
+    // 24.14-07: publishToast crosses by document espejo:toast (no window
+    // renderer read); this listener stands in for the shell renderer.
+    document.addEventListener('espejo:toast', (ev) => {
+      const detail = (ev as CustomEvent).detail || {};
+      renderer(detail.message, detail.type);
+    });
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: vi.fn().mockRejectedValue(new Error('clipboard denied')) },

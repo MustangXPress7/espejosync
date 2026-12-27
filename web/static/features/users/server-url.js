@@ -5,6 +5,7 @@
  * Módulo puro (sin DOM ni fetch) para que Vitest cubra el sumidor XSS
  * directamente; esbuild lo inlinea en app.js como share-card/contact-name.
  */
+import { t } from '../../lib/i18n.js';
 import { escapeText, escapeAttr } from '../../lib/escape.js';
 
 /**
@@ -31,7 +32,7 @@ export function safeServerUrl(raw) {
 /** Renderiza una opción del selector de custodio con todo interpolado escapado. */
 export function serverOptionHtml(contact) {
     const id = escapeAttr(String((contact && contact.id) ?? ''));
-    const name = escapeText((contact && contact.display_name) || 'Servidor');
+    const name = escapeText((contact && contact.display_name) || t('users.server_fallback'));
     const url = escapeAttr(safeServerUrl(contact && contact.server_url));
     return `<option value="${id}">${name} (${url})</option>`;
 }

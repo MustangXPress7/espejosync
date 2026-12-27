@@ -14,9 +14,8 @@ import (
 )
 
 // Grupo lan de NetworkHandler: LAN + firewall (enable, invite-host, reglas, perfil red, validacion invitado), extraido de network.go
-// byte-identico (fase 22.9 plan 02, Q25-01). El struct NetworkHandler
-// con tunnelEpoch y hooks de test, el dispatch ServeHTTP y routes.go
-// quedan intactos: aqui solo viven movidos tal cual:
+// (fase 22.9 plan 02, Q25-01). El struct NetworkHandler, dispatch ServeHTTP y
+// routes.go quedan intactos: aqui solo viven:
 //   - handleEnableLAN
 //   - handleSetLanInviteHost
 //   - EnableLANInternal
@@ -32,15 +31,10 @@ func (h *NetworkHandler) handleEnableLAN(w http.ResponseWriter, r *http.Request)
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
-	// Stop any running tunnel (cloudflared/FRP) and Tailcat before switching to LAN
-	if h.tunnel != nil {
-		h.tunnel.Kill()
-		h.tunnel = nil
-	}
+	// Stop Tailcat before switching to LAN.
 	if h.tailcat != nil {
 		h.tailcat.Stop()
 	}
-	h.tunnelEpoch++
 
 	lanIP := getLANIP()
 	if lanIP == "" {
@@ -174,6 +168,18 @@ func (h *NetworkHandler) enableLANInternalLocked() {
 	if h.database != nil {
 		h.database.SetSetting("network_mode", "lan")
 	}
+	// 24.15-10 (G-24.15-4A): re-ensure the firewall rules for the exe+port
+	// actually running on the startup path too. Best-effort only: a
+	// needsAdmin outcome is logged with its hint and never elevates or blocks
+	// boot (same contract as the manual firewall action).
+	if rulesAdded, needsAdmin, fwErr := h.ensureFirewallRules(); fwErr != nil {
+		slog.Warn("network: firewall re-ensure at startup failed", "error", fwErr)
+	} else if needsAdmin {
+		slog.Info("network: firewall rules need administrator to re-ensure at startup",
+			"hint", "run the firewall action elevated or use netsh with the current exe path and port")
+	} else if rulesAdded {
+		slog.Info("network: firewall rules re-ensured at startup", "port", h.port)
+	}
 	slog.Info("network: LAN mode enabled at startup", "ip", lanIP)
 }
 
@@ -246,12 +252,15 @@ func (h *NetworkHandler) handleFirewall(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
-// ensureFirewallRules makes sure the two inbound rules exist, idempotently.
-// Returns rulesAdded=true when it added them, needsAdmin=true when the process
-// is not elevated (callers keep the request successful and surface an admin
-// hint instead of an error), and an error only when elevation was available but
-// a netsh command failed. Rules are only probed/added on the first call — the
-// exists check short-circuits before any elevation probing or netsh add.
+// ensureFirewallRules makes sure the two inbound rules exist for the exe+port
+// actually running, idempotently. Returns rulesAdded=true when it added them,
+// needsAdmin=true when the process is not elevated (callers keep the request
+// successful and surface an admin hint instead of an error), and an error only
+// when elevation was available but a netsh command failed. 24.15-10
+// (G-24.15-4A): the exists check contrasts the current rule against
+// os.Executable()+h.port — a same-named rule bound to another exe or port is
+// re-added, not short-circuited — and still short-circuits before any
+// elevation probing or netsh add when it does match.
 func (h *NetworkHandler) ensureFirewallRules() (rulesAdded, needsAdmin bool, err error) {
 	// The test hook must short-circuit BEFORE the real netsh probe: calling
 	// checkFirewallRulesExist() first spawns netsh even in tests that stub the
@@ -302,6 +311,7 @@ func (h *NetworkHandler) addFirewallRule(name, proto, port, exePath string) erro
 	cmd := exec.Command("netsh", "advfirewall", "firewall", "add", "rule",
 		"name="+name, "dir=in", "action=allow", "protocol="+proto,
 		"localport="+port, "program="+exePath)
+	hideCmdWindow(cmd)
 	output, err := cmd.CombinedOutput()
 	if err != nil {
 		slog.Error("network: firewall rule failed", "name", name, "proto", proto, "output", strings.TrimSpace(string(output)), "error", err)
@@ -318,6 +328,7 @@ func getWindowsNetworkProfile() string {
 		return "unknown"
 	}
 	cmd := exec.Command("netsh", "advfirewall", "show", "currentprofile")
+	hideCmdWindow(cmd)
 	output, err := cmd.Output()
 	if err != nil {
 		return "unknown"

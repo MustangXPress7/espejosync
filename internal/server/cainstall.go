@@ -29,8 +29,15 @@ func caThumbprint(certPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sum := sha1.Sum(cert.Raw)
-	return strings.ToUpper(hex.EncodeToString(sum[:])), nil
+	return certFingerprintFromDER(cert.Raw), nil
+}
+
+// certFingerprintFromDER returns the SHA-1 thumbprint of a DER-encoded
+// certificate in the same uppercase hex format as caThumbprint. Reusing the
+// same algorithm keeps the signed claim format stable (D-24.3-06/A3).
+func certFingerprintFromDER(der []byte) string {
+	sum := sha1.Sum(der)
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
 // installCACurrentUser installs the CA into the current user's root store
@@ -43,7 +50,9 @@ func (h *NetworkHandler) installCACurrentUser(certPath string) error {
 	if runtime.GOOS != "windows" {
 		return nil
 	}
-	out, err := exec.Command("certutil", "-user", "-addstore", "-f", "Root", certPath).CombinedOutput()
+	cmd := exec.Command("certutil", "-user", "-addstore", "-f", "Root", certPath)
+	hideCmdWindow(cmd)
+	out, err := cmd.CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("certutil failed: %v: %s", err, truncate(string(out), 200))
 	}

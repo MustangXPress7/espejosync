@@ -38,7 +38,7 @@ if ($Release) {
     # -ldflags y produce el mismo exe GUI sin terminal.
     # Las comillas simples protegen el espacio de 'beta 0.1.0' dentro de
     # -ldflags; el shell no parte el valor y Go lo reparte en dos tokens.
-    $ldflags = "-s -w -H=windowsgui -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=$Commit -X espejosync/internal/server.BuildDate=$BuildDate"
+    $ldflags = "-s -w -H=windowsgui -X 'espejosync/internal/server.Version=beta 0.2.0' -X espejosync/internal/server.Commit=$Commit -X espejosync/internal/server.BuildDate=$BuildDate"
     Write-Host "=== EspejoSync - Release (GUI sin consola) ===" -ForegroundColor Cyan
     Write-Host "    Version: beta 0.1.0  Commit: $Commit"
     & go build -ldflags $ldflags -o $Exe .

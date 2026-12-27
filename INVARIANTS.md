@@ -17,7 +17,8 @@ custodio, operador, admin de servidor ni colaborador puede aprobar en su nombre.
 
 **Comprobación:** un colaborador autenticado recibe 403 al llamar a los
 endpoints de decisión; el custodio no tiene handler de aprobación; el test E2E
-demuestra que el cambio sigue `parked` hasta que la autoridad decide.
+demuestra que el cambio sigue `parked` hasta que la autoridad decide y, tras
+aprobar, pasa por `approved` antes de `applied` (INV-01/04).
 
 ### INV-02 — El custodio no aprueba contenido
 
@@ -30,10 +31,14 @@ medio de cada proyecto.
 **Comprobación:** los errores del custodio usan códigos de capacidad o política;
 no existe un estado `approved_by_custodian`.
 
+Sirve un espejo del estado ya aprobado por la autoridad; hacerlo no es aprobar,
+decidir ni replicar un custodio adicional.
+
 **Entrega diferida en el custodio (aclaración de INV-01/02/10):** el custodio
 puede parkar y servir decisiones **ya firmadas por la autoridad**
-(`project_invite`, `contact_request`, aviso de `delete_hosted_copy` ya ejecutado
-y alertas de expiración) sin convertirse en aprobador. Guardar y entregar no es
+(`project_invite`, `contact_request`, aviso de `delete_hosted_copy` ya ejecutado,
+alertas de expiración y la notificación `member_added`) sin convertirse en
+aprobador. Guardar y entregar no es
 decidir: el custodio no resuelve admisión, capacidad, contenido ni credenciales.
 `parked` es almacenamiento en tránsito en la cola `parking` y `applied` sigue
 exigiendo la aceptación del destinatario con el token firmado por la autoridad:
@@ -51,6 +56,10 @@ Con la autoridad desconectada, un grant válido puede listar, descargar y
 sincronizar el proyecto desde el custodio.
 
 **Por qué:** la disponibilidad es la razón de existir del custodio.
+
+El espejo del custodio se actualiza solo con decisiones aprobadas; los cambios
+no decididos permanecen en el parking y los borrados aprobados son restaurables
+desde la papelera existente.
 
 **Comprobación:** E2E que apaga el nodo de la autoridad y hace pull desde el
 custodio; debe devolver 200 y el árbol vigente.
@@ -92,13 +101,16 @@ exponen el mismo estado; no hay un tercer endpoint de "estado de bandeja".
 ### INV-07 — El espacio de trabajo es del colaborador
 
 Un rechazo de la autoridad no borra la copia del colaborador. Su versión sigue
-en su espacio, restaurable y reenviable.
+en su espacio, restaurable y reenviable. El motivo del rechazo se registra de
+forma honesta y persistida para que el colaborador sepa por qué su cambio no
+fue aprobado y pueda volver a plantearlo.
 
 **Por qué:** el trabajo local es del que lo hizo; el proyecto decide si entra,
-no si existe.
+no si existe. Sin motivo registrado, el rechazo es opaco para el colaborador.
 
 **Comprobación:** E2E rechaza un cambio y verifica que el archivo sigue en el
-workspace y que se puede reenviar.
+workspace, que se puede reenviar y que el motivo del rechazo está persistido y
+legible para el colaborador.
 
 ### INV-08 — El rechazo local no es un veto del proyecto
 
@@ -107,9 +119,10 @@ documentada. Si la autoridad rechazó su cambio propio, el colaborador puede
 conservar esa versión como una **«Copia»** en su espacio de trabajo (INV-07),
 visible en la vista «Copias», sin borrarla ni sobrescribirla. Esa copia nunca se
 reenvía como tal: el colaborador crea un **cambio nuevo** que ha aprendido de la
-copia rechazada y lo encola de nuevo. La UI lo muestra como divergencia local,
-no como un estado del proyecto, y jamás rotula una «Copia» como «aplicado» ni
-como «enviado» (INV-12).
+copia rechazada y lo encola de nuevo. El rechazo en sí **no crea un cambio nuevo
+observable en el proyecto**: solo se registra su motivo para el colaborador. La
+UI lo muestra como divergencia local, no como un estado del proyecto, y jamás
+rotula una «Copia» como «aplicado» ni como «enviado» (INV-12).
 
 **Por qué:** la autoridad del owner no se negocia con un inbox local; el rechazo
 no destruye el trabajo local pero el proyecto conserva la decisión aprobada.
@@ -136,11 +149,22 @@ un contacto ya verificado.
 solicitante, la aceptación escribe el contacto en ambos y solo entonces
 `verified_at` deja de estar vacío; reintentar no duplica filas.
 
+Un `contact_request` también se dispara cuando el holder de un token de
+invitación no es un contacto verificado del propietario del proyecto: hasta que
+el propietario apruebe o rechace la solicitud, se aplica fail-closed (sin
+push/pull/member para ese usuario). Esto no rompe la mutualidad de INV-09: el
+contacto queda verificado solo cuando el propietario acepta la solicitud.
+
 ### INV-10 — Un grant, no dos invitaciones
 
 La pertenencia a un servidor es una conexión con ese nodo. El acceso a un
 proyecto es un grant de la autoridad a una conexión. No hay una segunda
 invitación del servidor por proyecto.
+
+El canje de un token de invitación valida que el holder es el destinatario
+previsto (`aud`); si no lo es, se dispara un `contact_request` en lugar de
+conceder la membresía directamente. El token sigue siendo el único grant del
+servidor para el proyecto (no se crea una segunda invitación).
 
 **Por qué:** el servidor no es un portero; es un custodio.
 
@@ -154,7 +178,9 @@ que es posible.
 
 **Por qué:** los botones muertos son un bug de modelo, no de CSS.
 
-**Comprobación:** los campos `can_*` vienen del servidor; no hay `onclick` a un
+**Comprobación:** `can_*` (publicado en /api/sync/decision-matrix) es la unica
+fuente de verdad para permisos; `allowed_actions` se deriva por fila a partir
+de esos permisos y no es un segundo origen de verdad. No hay `onclick` a un
 handler que pueda devolver 403 por diseño.
 
 ## UI, eventos y transporte
@@ -162,13 +188,27 @@ handler que pueda devolver 403 por diseño.
 ### INV-12 — Ningún toast afirma éxito sin ack
 
 Un toast solo dice "guardado" cuando el custodio confirmó la escritura durable;
-solo dice "aplicado" cuando el árbol canónico cambió. Los estados intermedios se
-muestran como tales.
+solo dice "aplicado" cuando el árbol canónico cambió. Los estados intermedios
+(`approved`, entre otros) se muestran como tales.
 
 **Por qué:** en 23.8 un 202 se pintó como éxito y el cambio nunca llegó.
 
 **Comprobación:** no hay texto de éxito antes de un 2xx o ack; los tests cubren
 `parked`, `delivered` y `applied` con textos distintos.
+
+**Implementación D-24.7-13 (seed 24.x):** los toasts "Cambio aceptado" y
+"Descarga completada" solo se disparan tras ack real del árbol canónico.
+
+- `decideIncoming` (web/static/app.js): el toast "Cambio aceptado" solo aparece
+  cuando el cambio se aplicó al árbol canónico (`data.count > 0`). Si el
+  cambio sigue `parked` (sin aplicar), se muestra un toast informativo de
+  pendiente en vez de afirmar éxito.
+- `downloadIncoming` (web/static/app.js): el toast "Descarga completada" solo
+  aparece tras la confirmación real del endpoint
+  `/api/remote-projects/incoming/download` (`data.downloaded === true`). Sin
+  esa confirmación, se muestra un toast honesto de pendiente.
+- Sin ack real del árbol canónico, ningún toast afirma éxito (cumple INV-12,
+  cierra U-04). Un 2xx por sí solo no basta.
 
 ### INV-13 — Un botón o funciona o no existe
 
@@ -182,14 +222,16 @@ humo que pulsa cada botón visible y no recibe 403 ni 404.
 
 ### INV-14 — Un solo dialer
 
-Todo el transporte pasa por la misma interfaz: Tailcat primero, LAN como
-proveedor, y un motivo claro cuando no hay ruta. No hay una matriz de modos en
-la UI.
+Todo el transporte pasa por un único `Dial(node)` que decide la ruta
+(Tailcat primero, LAN como proveedor). No hay un selector de modos
+`auto|lan|tailcat` visible al usuario ni WebRTC como modo expuesto: hay una
+sola forma de conectar y un motivo claro cuando no hay ruta.
 
 **Por qué:** LAN no es un modo; es una ruta. La matriz multiplica los casos.
 
-**Comprobación:** un solo `Dial(node)`; los tests de LAN y Tailcat usan el mismo
-camino; la UI muestra "conectado por X", no un selector de transporte.
+**Comprobación:** un solo `Dial(node)` en `internal/server/client.go`; los tests
+de LAN y Tailcat usan el mismo camino; la UI muestra "conectado por X", no un
+selector de transporte.
 
 ### INV-15 — Tres superficies de opciones
 
@@ -199,16 +241,23 @@ flags de rollout visibles al usuario.
 **Por qué:** el menú refleja el modelo; si hay treinta opciones, hay treinta
 subsistemas.
 
-**Comprobación:** el router de settings solo admite esas tres superficies; un
-flag nuevo sin superficie es un error de revisión.
+**Comprobación:** el router de settings solo admite esas tres superficies; no
+hay flags de rollout ni surface de feature flags visible al usuario; un flag
+nuevo sin superficie es un error de revisión.
 
 ### INV-16 — Aislamiento por proyecto
 
 Un custodio sirve únicamente los proyectos para los que existe un grant válido.
 Ninguna ruta puede leer o escribir fuera de la raíz del proyecto. El token de
-invitación firmado es ese grant: con él se pueden listar, descargar **y enviar
-cambios**, sólo en el proyecto único nombrado en el token y con su alcance. Un
-envío con token queda `parked` hasta la decisión de la autoridad (INV-01/04):
+invitación firmado es ese grant: con él se pueden listar, descargar **y enviar cambios**, sólo en el proyecto único nombrado en el
+token. El grant es de **proyecto completo**: `folder_path` no restringe el
+acceso de lectura (solo se registra al invitar al invitado en el primer
+push); el propietario puede organizar el proyecto en carpetas internamente,
+pero el token da acceso al proyecto entero. `access` sigue comprobándose en
+push. El
+token está ligado al DID del destinatario (`aud`): solo el destinatario puede
+canjearlo; si otro lo intenta, el canje falla. Un envío con token queda
+`parked` hasta la decisión de la autoridad (INV-01/04):
 escribir no es aprobar. Las rutas de decisión siguen tras la cookie de la
 autoridad: un token nunca aprueba. pathguard y el aislamiento por proyecto
 siguen aplicando. No hay segunda credencial de invitación; una fila

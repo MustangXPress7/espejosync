@@ -23,6 +23,7 @@
    "Pendientes", "Historial", "Corona"). Las acciones masivas NO cuelgan aqui:
    viven en su propia tira (.sentenciador-bulk-actions) debajo de esta barra,
    para que una seleccion no apretuje filtros y botones en la misma fila. */
+/* D-25.2.01 sentenciador-toolbar: panel toolbar surface; tokens var(--surface-elevated)/var(--border)/var(--space-*), no blur on fondos. */
 .sentenciador-toolbar {
 	display: flex;
 	align-items: center;
@@ -39,6 +40,7 @@
 	flex-wrap: wrap;
 }
 
+/* D-25.2.01 filter-btn: toolbar control surface; tokenized border/surface/text/radius, no blur on fondos. */
 .filter-btn {
 	display: flex;
 	align-items: center;
@@ -103,6 +105,7 @@
 	letter-spacing: 0.05em;
 }
 
+/* D-25.2.01 sentenciador-table-container: table wrap/fondo; overflow containment preserved, no blur on fondos. */
 .sentenciador-table-container {
 	flex: 1;
 	min-height: 0;
@@ -123,6 +126,7 @@
 	background: var(--surface-elevated);
 }
 
+/* D-25.2.01 sentenciador-table th: table header/fondo; sticky header with var(--surface-elevated)+var(--border), no blur on fondos. */
 .sentenciador-table th {
 	padding: var(--space-3) var(--space-4);
 	text-align: left;
@@ -141,6 +145,7 @@
 	text-align: right;
 }
 
+/* D-25.2.01 sentenciador-table td: table row cell/fondo; tokenized spacing/border, no blur on fondos. */
 .sentenciador-table td {
 	padding: var(--space-3) var(--space-4);
 	border-bottom: 1px solid var(--border);
@@ -151,6 +156,7 @@
 	transition: background var(--transition-fast), opacity var(--transition-normal);
 }
 
+/* D-25.2.01 sentenciador-table row:hover: list/table hover state; solid var(--surface-hover), no blur on fondos. */
 .sentenciador-table tbody tr:hover {
 	background: var(--surface-hover);
 }
@@ -409,6 +415,14 @@
 .owner-action.offered {
 	background: var(--accent-bg);
 	color: var(--accent-text);
+}
+
+/* 24.7-12: motivo de rechazo mostrado al colaborador bajo el estado de la
+   fila. Color de error, texto pequeño, no es un botón ni una acción nueva. */
+.rejection-reason {
+	margin-top: var(--space-1);
+	font-size: var(--fs-xs);
+	color: var(--error-text);
 }
 
 /* ============================================================================

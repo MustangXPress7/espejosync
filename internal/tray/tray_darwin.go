@@ -1,11 +1,13 @@
 //go:build darwin && !headless
 // +build darwin,!headless
 
-// Package tray — macOS backend. EspejoSync ships as a flat binary on macOS:
-// no .app bundle and no LSUIElement entry. Known limitation: the process shows
-// a Dock icon and the menu-bar icon may render slightly soft because the
-// embedded .ico is rasterised by NSStatusBar. Both are accepted for the beta
-// (D-24.1-08) and are validated by the dedicated UAT scenario in plan 05.
+// Package tray — macOS backend. Since 24.16 EspejoSync ships as an ad-hoc
+// signed .app bundle (Contents/MacOS/espejosync) inside a .dmg — deliberately
+// without LSUIElement (post-UAT polish, backlog §A1 research), so the process
+// still shows a Dock icon. Known limitation: the menu-bar icon may render
+// slightly soft because the embedded .ico is rasterised by NSStatusBar. Both
+// are accepted for the beta (D-24.1-08) and are validated by the dedicated
+// UAT scenario in plan 05.
 package tray
 
 import (
@@ -85,7 +87,15 @@ func (b *darwinBackend) showMenu() (menuAction, error) {
 }
 
 func (b *darwinBackend) showAbout(version string) error {
-	systray.SetTooltip("EspejoSync " + version + " — Red de custodia para equipos audiovisuales.")
+	// CR-01 (24.16 review): the tooltip alone is never seen on macOS, so the
+	// updater guidance routed here (e.g. `brew upgrade --cask espejosync`)
+	// appeared dead. Show a best-effort native dialog first; fall back to
+	// the historical tooltip when osascript is absent or fails. Windows
+	// keeps its untouched MessageBox.
+	message := "EspejoSync " + version + "\nRed de custodia para equipos audiovisuales."
+	if err := showDialogDarwin(message); err != nil {
+		systray.SetTooltip("EspejoSync " + version + " — Red de custodia para equipos audiovisuales.")
+	}
 	return nil
 }
 
@@ -139,7 +149,7 @@ func Run(srv *server.Server, dashboardURL string, minimized bool, webFS embed.FS
 			if strings.TrimSpace(manifestURL) == "" {
 				return server.UpdateInfo{}, fmt.Errorf("URL de manifiesto no configurada")
 			}
-			return server.Check(ctx, http.DefaultClient, manifestURL)
+			return server.CheckForUpdate(ctx, http.DefaultClient, manifestURL, server.Version)
 		},
 		applyUpdate: func(ctx context.Context, info server.UpdateInfo) error {
 			return server.Apply(ctx, info, true)

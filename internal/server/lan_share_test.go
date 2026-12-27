@@ -30,11 +30,7 @@ func newTestServerWithWiring(t *testing.T) *Server {
 		// Stop() shuts down background workers + tailcat and closes the DB
 		// (stopOnce, no double-close); NewNetworkHandler keeps network.log
 		// open for the process lifetime; on Windows that blocks t.TempDir()'s
-		// RemoveAll, so close tunnelLogFile once here (not closed by stop).
 		_ = s.Stop()
-		if s.network.tunnelLogFile != nil {
-			s.network.tunnelLogFile.Close()
-		}
 	})
 	return s
 }

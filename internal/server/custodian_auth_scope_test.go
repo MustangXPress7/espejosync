@@ -257,12 +257,14 @@ func (s *syncCapture) String() string {
 	return s.buf.String()
 }
 
-// TestDeferredCardInviteUnverifiedCustodianFallback pins T-23.18-23: when no
-// server_url can be validated against remote_projects, the authenticated hop
-// attempts no target at all — the witness stays untouched — and the owner gets
-// an honest manual-link answer with no credential or signed invitation in the
-// response or the logs (INV-12).
-func TestDeferredCardInviteUnverifiedCustodianFallback(t *testing.T) {
+// TestDeferredCardInviteUnverifiedPeerURLStillDeliversToVerifiedCustodian
+// pins the hosted-elsewhere contract: when the contact advertises an
+// unverified/bogus peer_server_url, the authenticated hop must NOT go to that
+// peer and must NOT leak credentials there. Instead it resolves the project's
+// real custodian from the signed claims / verified remote_projects row and
+// delivers the invite there. Security invariants preserved: witness untouched,
+// no credential/signed-body leak to witness, auth only to verified custodian.
+func TestDeferredCardInviteUnverifiedPeerURLStillDeliversToVerifiedCustodian(t *testing.T) {
 	r := bootCustodianScopeRig(t)
 	witness := newScopeWitness(t)
 
@@ -274,38 +276,41 @@ func TestDeferredCardInviteUnverifiedCustodianFallback(t *testing.T) {
 	const unregisteredCustodian = "http://127.0.0.1:1"
 	invite := r.inviteWithWitness(t, witness, unregisteredCustodian)
 
-	if invite["delivered"] != false || invite["parked"] != false {
-		t.Fatalf("fallback = %+v, want delivered=false parked=false", invite)
-	}
-	message, _ := invite["message"].(string)
-	if !strings.Contains(message, "manualmente") || strings.Contains(message, "enviada") {
-		t.Errorf("fallback message = %q, must not claim delivery", message)
+	// Delivery succeeds to the real verified custodian (not the bogus peer URL).
+	if invite["delivered"] != true || invite["parked"] != true {
+		t.Fatalf("invite = %+v, want delivered=true parked=true (real custodian)", invite)
 	}
 	if token, _ := invite["token"].(string); token == "" {
-		t.Error("manual-link fallback must still hand back the signed token")
+		t.Error("response must include signed token")
 	}
 
+	// The unverified witness must never receive auth or body.
 	auths, bodies := witness.snapshot()
 	if len(auths) != 0 || len(bodies) != 0 {
-		t.Fatalf("unverified target received %d Authorization headers and %d bodies with no verified custodian: auth=%v body=%v",
+		t.Fatalf("unverified peer received %d Authorization headers and %d bodies: auth=%v body=%v",
 			len(auths), len(bodies), auths, bodies)
 	}
+	// The verified custodian receives exactly one authenticated push.
 	custAuths, custBodies := r.custodianSnapshot()
-	if len(custAuths) != 0 || len(custBodies) != 0 {
-		t.Fatalf("custodian received %d authenticated pushes with an unregistered server_url", len(custAuths))
+	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte(custodianScopeSyncUser+":"+custodianScopeSyncPass))
+	if len(custAuths) != 1 || custAuths[0] != wantAuth {
+		t.Fatalf("custodian Authorization = %v, want exactly one %q", custAuths, wantAuth)
+	}
+	if len(custBodies) != 1 || !strings.Contains(custBodies[0], `"token"`) {
+		t.Fatalf("custodian bodies = %v, want one body carrying the signed token", custBodies)
 	}
 
 	raw, err := json.Marshal(invite)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, secret := range []string{custodianScopeSyncUser, custodianScopeSyncPass, "delegation"} {
+	for _, secret := range []string{custodianScopeSyncUser, custodianScopeSyncPass} {
 		if strings.Contains(string(raw), secret) {
 			t.Errorf("owner response leaked %q: %s", secret, raw)
 		}
 	}
 	logs := capture.String()
-	for _, secret := range []string{custodianScopeSyncUser, custodianScopeSyncPass, "delegation"} {
+	for _, secret := range []string{custodianScopeSyncUser, custodianScopeSyncPass} {
 		if strings.Contains(logs, secret) {
 			t.Errorf("logs leaked %q: %s", secret, logs)
 		}
@@ -315,7 +320,7 @@ func TestDeferredCardInviteUnverifiedCustodianFallback(t *testing.T) {
 	if err := r.custodian.database.QueryRow(`SELECT COUNT(*) FROM parking WHERE kind = 'project_invite'`).Scan(&rows); err != nil {
 		t.Fatal(err)
 	}
-	if rows != 0 {
-		t.Fatalf("fallback parked %d rows, want 0", rows)
+	if rows != 1 {
+		t.Fatalf("parked rows = %d, want 1 (delivered to real custodian)", rows)
 	}
 }

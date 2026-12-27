@@ -6,9 +6,10 @@
  * Módulo puro (sin DOM, fetch ni store) para que Vitest fije los tres casos;
  * esbuild lo inlinea en el bundle como contact-name/share-card.
  */
+import { t } from '../../lib/i18n.js';
 
-export const CONTACT_RENAME_CONFIRMED = 'Nombre actualizado en el custodio';
-export const CONTACT_RENAME_LOCAL = 'Nombre guardado localmente';
+export const CONTACT_RENAME_CONFIRMED = t('users.name_updated_custodian');
+export const CONTACT_RENAME_LOCAL = t('users.name_saved_locally');
 
 /**
  * @param {boolean} confirmed  el custodio respondió 2xx/ack
@@ -21,7 +22,7 @@ export function contactRenameOutcome(confirmed, hasCustodian) {
         return { mutateLocal: false, toastType: '', toastText: '' };
     }
     if (hasCustodian === true) {
-        return { mutateLocal: true, toastType: 'success', toastText: CONTACT_RENAME_CONFIRMED };
+        return { mutateLocal: true, toastType: 'success', toastText: t('users.contact_rename_confirmed') };
     }
-    return { mutateLocal: true, toastType: 'info', toastText: CONTACT_RENAME_LOCAL };
+    return { mutateLocal: true, toastType: 'info', toastText: t('users.contact_rename_local') };
 }

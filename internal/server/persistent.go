@@ -38,6 +38,28 @@ func (h *PersistentHandler) handleList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// 261215-u5o: the list is project-scoped — owner, an admin-role user, or
+	// a project member may read it; anyone else gets 403. (Mark/unmark stay
+	// owner-only below.)
+	project, err := h.Database.GetProjectByID(projectID)
+	if err != nil {
+		http.Error(w, `{"error":"project not found"}`, http.StatusNotFound)
+		return
+	}
+	userID := GetUserID(r)
+	if project.OwnerID != userID {
+		allowed := false
+		if u, uerr := h.Database.GetUserByID(userID); uerr == nil && u.Role == "admin" {
+			allowed = true
+		} else if _, merr := h.Database.GetProjectMember(projectID, userID); merr == nil {
+			allowed = true
+		}
+		if !allowed {
+			http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+			return
+		}
+	}
+
 	resources, err := h.Database.ListPersistent(projectID)
 	if err != nil {
 		http.Error(w, `{"error":"database error"}`, http.StatusInternalServerError)

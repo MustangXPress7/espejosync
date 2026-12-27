@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -20,38 +19,12 @@ import (
 	"espejosync/internal/db"
 )
 
-// sendLargeFile pushes one file above sync.LargeFileThreshold using the
-// transport configured in the local setting "transport_mode":
-//   - "auto" (default): try WebRTC first; on handshake failure fall back to
-//     the resumable HTTP chunk protocol. Failures after the first byte do NOT
-//     fall back: both transports are resumable, so the next attempt continues.
-//   - "http": always use the HTTP chunk protocol.
+// sendLargeFile pushes one file above sync.LargeFileThreshold using the HTTP
+// chunk protocol. WebRTC ya no es un modo de transporte expuesto al usuario
+// (INV-14: un solo Dial(node), sin selector de modos); el código WebRTC se
+// conserva como implementación interna pero nunca se selecciona desde aquí.
 func (c *SyncClient) sendLargeFile(rp *db.RemoteProject, rel, shaHex string, size int64, instanceID, instanceName string) error {
-	mode, err := c.Database.GetSetting("transport_mode")
-	if err != nil || mode == "" {
-		mode = "auto"
-	}
-	spec := SendSpec{Path: rel, Size: size, SHA256: shaHex, InstanceID: instanceID, InstanceName: instanceName}
 	src := filepath.Join(rp.LocalPath, filepath.FromSlash(rel))
-	progress := func(sent, total int64) { c.notifyProgress(rp, "push", "p2p", sent, total) }
-
-	if mode != "http" {
-		f, err := os.Open(src)
-		if err != nil {
-			return err
-		}
-		err = newWebRTCTransport(c).Send(context.Background(), rp, spec, f, progress)
-		f.Close()
-		if err == nil {
-			return nil
-		}
-		if !errors.Is(err, ErrHandshakeFailed) {
-			return err
-		}
-		slog.Info("sync/client: webrtc unavailable, falling back to http",
-			"path", rel, "error", err)
-	}
-
 	f, err := os.Open(src)
 	if err != nil {
 		return err
@@ -64,7 +37,7 @@ func (c *SyncClient) sendLargeFile(rp *db.RemoteProject, rel, shaHex string, siz
 // sendLargeFileWithClient is like sendLargeFile but forces the HTTP chunk
 // protocol using the provided client factory (bypasses WebRTC entirely).
 // Used for Tailcat tunnel fallback where we want deterministic transport.
-func (c *SyncClient) sendLargeFileWithClient(rp *db.RemoteProject, rel, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string) error {
+func (c *SyncClient) sendLargeFileWithClient(rp *db.RemoteProject, rel, shaHex string, size int64, instanceID, instanceName string, clientFactory func(*db.RemoteProject, bool) *http.Client, baseURL string, note string) error {
 	src := filepath.Join(rp.LocalPath, filepath.FromSlash(rel))
 	f, err := os.Open(src)
 	if err != nil {
@@ -72,7 +45,7 @@ func (c *SyncClient) sendLargeFileWithClient(rp *db.RemoteProject, rel, shaHex s
 	}
 	defer f.Close()
 	// Uploads have no move origin; sendLargeMove passes the source path.
-	return c.chunkUploadFileWithClient(rp, rel, "", shaHex, size, instanceID, instanceName, clientFactory, baseURL)
+	return c.chunkUploadFileWithClient(rp, rel, "", shaHex, size, instanceID, instanceName, clientFactory, baseURL, note)
 }
 
 // FileTransport streams one large file's bytes to the owner. The control

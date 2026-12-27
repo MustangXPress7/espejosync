@@ -170,25 +170,11 @@ export async function createProjectViaUi(page: Page, name?: string): Promise<Cre
 }
 
 /**
- * Activa la tab Conexion y espera a que su DOM este pintado.
+ * Abre la tab Conexion y espera a que su DOM este pintado.
  *
- * POR QUE VIVE AQUI Y NO EN CADA SPEC
- *
- * Esta precondicion estaba triplicada: identica, byte a byte, en `readiness.spec.ts:24` y
- * `wizard.spec.ts:44`, y ademas reimplementada en linea en otros dos sitios. Copiada a mano,
- * cada copia es una occasion para que una se quede atras. Ya lo estaba: la de `readiness.spec.ts`
- * lleva un comentario que explica por que hace falta el `expect` de `#lan-mode-notice`, y la de
- * `wizard.spec.ts` es la misma cosa sin el comentario. Si alguien arregla una y no la otra, la
- * diferencia no se ve en un review ni aparece hasta que un test se pone rojo por un motivo que
- * nadie encuentra. Ventana #56 de .planning/WINDOWS.md.
- *
- * QUE HACE Y POR QUE CADA PARTE ES OBLIGATORIA
- *
- * El boton NO esta en `.tab-bar`: `.tab-bar` solo monta Dashboard, y el boton de
- * Conexion esta en `.tab-actions`. Y `loadNetwork()` — lo que deriva el estado de Solo Modo LAN,
- * el aviso de hostname y los badges de TLS — solo se invoca al ACTIVAR la tab (`loadTabData`,
- * app.js L305-317). Sin esto, `#lan-mode-notice` sigue en `hidden` y el fallo aparece como si
- * el producto estuviera roto.
+ * El boton de Conexion esta en `.tab-actions` (no en `.tab-bar`). `loadNetwork()`
+ * solo se invoca al activar la tab (`loadTabData`), asi que abrir la tab es
+ * obligatorio antes de afirmar sobre su contenido.
  */
 export async function openConexion(page: Page) {
   await page.click('.tab-actions button[title="Configuración"]');
@@ -196,22 +182,18 @@ export async function openConexion(page: Page) {
   await expect(conexion).toBeVisible();
   // loadNetwork() es async y pinta el aviso tras su fetch; sin esta espera el
   // notice puede seguir en `hidden` y el test seria flaky.
-  await expect(page.locator('#lan-mode-notice')).toBeVisible();
+  await expect(page.locator('#readiness-checks')).toBeVisible();
   return conexion;
 }
 
 /**
  * Abre el `<details>` "Configuracion avanzada" de la tab Conexion.
  *
- * `#tunnel-provider`, `#btn-cf-assist` y los bloques FRP/Pangolin viven dentro
- * (index.html L337-522). Un `<details>` cerrado esconde sus hijos sin sacarlos del DOM: un
- * `toBeVisible()` sin abrirlo devuelve false POR EL MOTIVO EQUIVOCADO, y un `isVisible()` da
- * false igual. Por eso esto va antes de tocar nada de dentro.
+ * Un `<details>` cerrado oculta sus hijos sin sacarlos del DOM, asi que abrirlo
+ * es obligatorio antes de interactuar con controles internos.
  *
- * La lectura de `.open` antes de hacer clic es lo que hace el helper idempotente. Sin ella, un
- * `click()` incondicional sobre el `summary` alterna el desplegable: quien venga despues de un
- * `openConexion` que ya lo abrio se lo queda cerrado y falla sin explicacion. Eso ya estaba
- * escrito a mano en `readiness.spec.ts:361` SIN la guarda.
+ * La guarda de `.open` lo hace idempotente: evita alternar el desplegable si ya
+ * estaba abierto.
  */
 export async function openAdvanced(page: Page) {
   const details = page.locator('details.dash-activity-toggle');
@@ -220,77 +202,4 @@ export async function openAdvanced(page: Page) {
     await details.locator('summary').click();
   }
   await expect(details).toHaveJSProperty('open', true);
-}
-
-/**
- * Deja el proveedor de tunel en un valor concreto y comprueba que su bloque queda visible.
- *
- * POR QUE EXISTE, Y POR QUE NO ES COSMETICO
- *
- * `applyTunnelProviderUI` (app.js) esconde los TRES bloques de proveedor y solo
- * muestra el que corresponde al valor de `#tunnel-provider`. `#btn-cf-assist` vive
- * DENTRO de `#tunnel-cloudflared` (index.html:412, dentro del bloque que abre en
- * :337), de modo que ese boton solo es clicable si el proveedor es `cloudflared`.
- *
- * O sea que la visibilidad de ese control depende del estado del SERVIDOR, no de
- * la pagina. Y el harness comparte una sola DB entre specs y entre ejecuciones
- * (playwright.config.ts:16-19), asi que un test que asuma `cloudflared` sin
- * establecerlo hereda lo que dejo el anterior.
- *
- * MEDIDO: una corrida de la suite completa fallo ahi con un timeout de 60 s
- * diciendo "element is not visible" para ese boton, mientras el mismo test en
- * aislamiento pasaba en 2.1 s. El mensaje no mencionaba el proveedor, que era
- * justo la causa. No se pudo atribuir a ningun cambio concreto — no se reprodujo
- * de forma aislada — asi que lo que se corrige es la dependencia: el test fija
- * su precondicion y, si algo la rompe, el fallo lo dice nombrando al culpable.
- *
- * El cambio se hace por el mismo camino que un usuario: el `change` nativo del
- * select, que dispara `onTunnelProviderChange` y su POST. No se escribe
- * `select.value` a mano porque esa via no dispara el onchange, que es el mismo
- * descuido que hacia que el dialogo de Solo Modo LAN perdiera la eleccion del
- * usuario (app.js, `gotoGatewayConfigurator`).
- */
-export async function ensureTunnelProvider(
-  page: Page,
-  provider: 'cloudflared' | 'frp' | 'pangolin',
-) {
-  // PRIMERO el desplegable, y esto no es opcional.
-  //
-  // `#tunnel-provider` esta en index.html:387, FUERA de los tres bloques de proveedor
-  // (`#tunnel-cloudflared` :394, `#tunnel-frp` :441, `#tunnel-pangolin` :456) pero DENTRO
-  // del `<details class="dash-activity-toggle">` que abre en :337 y arranca CERRADO.
-  //
-  // Mi primera version de este helper afirmaba `expect(select).toBeVisible()` antes de abrir
-  // nada, y fallaba con "Received: hidden" al primer uso — un error mio de orden, no un
-  // defecto del producto. Un `<details>` cerrado esconde todo lo que lleva dentro, incluido
-  // el select, y `toBeVisible()` mide|display| computado, no existencia.
-  await openAdvanced(page);
-
-  const select = page.locator('#tunnel-provider');
-  await expect(select).toBeVisible();
-
-  if ((await select.inputValue()) !== provider) {
-    await select.selectOption(provider);
-  }
-
-  // Se comprueba SOBREVIVIENDO a un refresco de estado de red, no justo despues
-  // del select. Ese refresco corre cada 10 s (app.js L6707-6711) y es quien vuelve
-  // a pintar los bloques, asi que afirmar en el instante siguiente al cambio mide
-  // un estado que todavia no es el que se quedara.
-  await expect
-    .poll(
-      async () => {
-        const valor = await select.inputValue();
-        const visible = await page
-          .locator(`#tunnel-${provider}`)
-          .evaluate((el) => getComputedStyle(el).display !== 'none')
-          .catch(() => false);
-        return valor === provider && visible;
-      },
-      {
-        timeout: 12_000,
-        message: `el proveedor deberia quedar en "${provider}" con su bloque visible tras el refresco`,
-      },
-    )
-    .toBe(true);
 }

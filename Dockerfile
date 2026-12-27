@@ -10,14 +10,14 @@ COPY . .
 
 # CGO disabled: the whole stack is pure Go (modernc sqlite, embed.FS), so
 # cross-compilation works without gcc and buildx can emit linux/amd64 + arm64.
-# The frps binary matching TARGETOS/TARGETARCH is embedded via //go:embed.
 ARG TARGETOS TARGETARCH
 # Same semantic version as Windows/macOS (D-24-06/08); only the artifact name,
 # the OS and the architecture differ. No parallel VERSION file or constant.
+ARG BUILD_VERSION="beta 0.2.5"
 ARG BUILD_COMMIT=docker
 ARG BUILD_DATE=unknown
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -tags headless \
-    -ldflags="-s -w -X 'espejosync/internal/server.Version=beta 0.1.0' -X espejosync/internal/server.Commit=$BUILD_COMMIT -X espejosync/internal/server.BuildDate=$BUILD_DATE" \
+    -ldflags="-s -w -X 'espejosync/internal/server.Version=${BUILD_VERSION}' -X espejosync/internal/server.Commit=${BUILD_COMMIT} -X espejosync/internal/server.BuildDate=${BUILD_DATE}" \
     -o espejosync .
 
 # Runtime stage
@@ -32,8 +32,8 @@ COPY --from=builder /app/web ./web
 
 RUN mkdir -p /app/data
 
-EXPOSE 8080
+EXPOSE 9595
 
 VOLUME ["/app/data"]
 
-CMD ["./espejosync", "--headless"]
+CMD ["./espejosync", "--headless", "--port", "9595", "--data-root", "/app/data"]

@@ -193,10 +193,9 @@ test('permisos: la cuota está retirada de la beta', async ({ page }) => {
   await expect(page.locator(`#pd-quota-${tabId}`)).toBeHidden();
   await expect(page.getByText('Cuota y Modo')).toHaveCount(0);
   await expect(page.locator('#project-quota-modal input, #project-quota-modal select')).toHaveCount(0);
-  expect(
-    await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).changeProjectQuota),
-    'changeProjectQuota no deberia estar expuesta en window',
-  ).toBe('undefined');
+  // 24.14-06 Task 2: sin superficie por global ni por DOM — el modal de cuota
+  // no existe en el documento (aserción de comportamiento, no un typeof).
+  await expect(page.locator('#project-quota-modal')).toHaveCount(0);
   await expect(page.locator('#pq-quota')).toHaveCount(0);
   expect(await page.locator('[onclick*="changeProjectQuota"]').count()).toBe(0);
 

@@ -18,6 +18,7 @@ import {
 // 23.17.1-11 (WR-03/INV-12): la mutación de la fila y el literal del toast
 // los decide un módulo puro; esbuild lo inlinea en el bundle.
 import { contactRenameOutcome } from './contact-rename.js';
+import { t, getLocale, translateError } from '../../lib/i18n.js';
 
 // 23.17.1-07 (D-6/INV-12): `apiFetch` ya lanza en 4xx/5xx, así que una
 // respuesta sin cuerpo es un 2xx confirmado. Si un llamador entrega una
@@ -153,7 +154,7 @@ function normalizeContact(contact: any): Contact {
 		// Keep as-is for now, will be replaced on sync
 		return {
 			id: `legacy:${contact.remote_user_id}`,
-			display_name: contact.display_name || `Usuario ${contact.remote_user_id}`,
+			display_name: contact.display_name || t('users.user_fallback', { id: contact.remote_user_id }),
 			last_seen: contact.last_seen || Date.now(),
 			projects_shared: contact.projects_shared || [],
 			added_at: contact.added_at || Date.now(),
@@ -245,7 +246,7 @@ export async function syncContacts() {
 			} else {
 				// Render the real stored display_name when present; only fall back to the
 			// neutral "Usuario <id>" label when the name is truly empty (symptom 3).
-			const displayName = (dbContact.display_name || '').trim() || `Usuario ${remoteUserId}`;
+			const displayName = (dbContact.display_name || '').trim() || t('users.user_fallback_id', { id: remoteUserId });
 				const newContact: Contact = {
 					id: `legacy:${remoteUserId}`,
 					display_name: displayName,
@@ -267,7 +268,7 @@ export async function syncContacts() {
 		lastSyncTime.set(Date.now());
 	} catch (error: any) {
 		console.error('Failed to sync contacts:', error);
-		syncError.set(error.data?.error || 'Error al sincronizar contactos');
+		syncError.set(translateError(error.data?.error || error) || t('users.sync_contacts_error'));
 	} finally {
 		isSyncing.set(false);
 	}
@@ -275,19 +276,19 @@ export async function syncContacts() {
 
 export async function addContact(userId: string, displayName?: string) {
 	if (!verifyUserId(userId)) {
-		emitToast('error', 'ID de usuario inválido');
+		emitToast('error', t('users.invalid_user_id'));
 		return false;
 	}
 	
 	// Check if already exists
 	if (contacts.some(c => c.id === userId)) {
-		emitToast('info', 'El contacto ya existe');
+		emitToast('info', t('users.contact_already_exists'));
 		return true;
 	}
 	
 	const contact: Contact = {
 		id: userId,
-		display_name: displayName || `Usuario ${userId.slice(-8)}`,
+		display_name: displayName || t('users.user_fallback', { suffix: userId.slice(-8) }),
 		last_seen: Date.now(),
 		projects_shared: [],
 		added_at: Date.now(),
@@ -309,7 +310,7 @@ export async function addContact(userId: string, displayName?: string) {
 		// Ignore
 	}
 	
-	emitToast('info', 'Contacto guardado localmente; la solicitud DID confirmará el alta');
+	emitToast('info', t('users.contact_saved_local_pending'));
 	return true;
 }
 
@@ -319,17 +320,17 @@ export async function removeContactById(contactId: string) {
 	try {
 		const response: any = await contactsApi.delete(contactId);
 		if (!confirmedByServer(response)) {
-			emitToast('error', 'El custodio no confirmó la eliminación del contacto');
+			emitToast('error', t('users.custodian_delete_not_confirmed'));
 			return;
 		}
 	} catch (error: any) {
 		console.warn('Failed to remove contact from server:', error);
-		emitToast('error', error?.data?.error || 'No se pudo eliminar el contacto');
+		emitToast('error', translateError(error?.data?.error || error) || t('users.delete_contact_error'));
 		return;
 	}
 
 	removeContact(contactId);
-	emitToast('success', 'Contacto eliminado');
+	emitToast('success', t('users.contact_deleted'));
 }
 
 export async function updateContactName(contactId: string, displayName: string) {
@@ -343,12 +344,12 @@ export async function updateContactName(contactId: string, displayName: string) 
 		try {
 			const response: any = await contactsApi.update(contactId, displayName);
 			if (!confirmedByServer(response)) {
-				emitToast('error', 'El custodio no confirmó el cambio de nombre');
+				emitToast('error', t('users.custodian_rename_not_confirmed'));
 				return;
 			}
 		} catch (error: any) {
 			console.warn('Failed to update contact name on server:', error);
-			emitToast('error', error?.data?.error || 'No se pudo actualizar el nombre');
+			emitToast('error', translateError(error?.data?.error || error) || t('users.rename_error'));
 			return;
 		}
 	}
@@ -490,7 +491,7 @@ export async function toggleContactExpanded(contactId: string): Promise<void> {
 
 // Format LastPingAt for display: "activo ahora" / "hace X min" / "hace X h" / "hace X días"
 export function formatLastPingAt(lastPingAt: string | null): string {
-	if (!lastPingAt) return 'Nunca';
+	if (!lastPingAt) return t('users.never');
 	
 	const lastPing = new Date(lastPingAt).getTime();
 	const now = Date.now();
@@ -503,13 +504,13 @@ export function formatLastPingAt(lastPingAt: string | null): string {
 	const ACTIVE_THRESHOLD_MINUTES = 5;
 	
 	if (diffMinutes < ACTIVE_THRESHOLD_MINUTES) {
-		return 'activo ahora';
+		return t('users.active_now');
 	} else if (diffMinutes < 60) {
-		return `hace ${diffMinutes} min`;
+		return t('users.minutes_ago', { count: diffMinutes });
 	} else if (diffHours < 24) {
-		return `hace ${diffHours} h`;
+		return t('users.hours_ago', { count: diffHours });
 	} else {
-		return `hace ${diffDays} d`;
+		return t('users.days_ago', { count: diffDays });
 	}
 }
 

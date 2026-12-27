@@ -28,6 +28,20 @@ func DelegationAudienceForProject(projectID int64) string {
 	return fmt.Sprintf("did:espejosync:project:%d", projectID)
 }
 
+// DelegationAudienceForGlobalProject derives the same audience shape from a
+// project's stable global identity. Two nodes whose local project id is both 1
+// now produce different audiences, so a delegation scoped to one cannot open
+// the other (G-24.15-5A / T-24.15-21).
+func DelegationAudienceForGlobalProject(globalID string) string {
+	globalID = strings.TrimSpace(globalID)
+	if globalID == "" {
+		// Fail closed: an unknown identity must not collapse to the local-id
+		// audience shared by every node.
+		return "did:espejosync:project:unknown"
+	}
+	return "did:espejosync:project:" + globalID
+}
+
 // signDelegation signs DelegationClaims with EdDSA. It mirrors SignJWT from
 // identity.go (same audited mechanism) but is typed for the new claims; it
 // accepts either a 32-byte seed or a 64-byte ed25519.PrivateKey.

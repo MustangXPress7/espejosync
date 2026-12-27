@@ -56,17 +56,38 @@ vi.mock('../../ui/confirm.js', () => ({ confirmDangerous: vi.fn() }));
 // transpiles, so this suite (which never opens a modal) stubs the seam instead
 // of asking vitest to parse interface declarations.
 vi.mock('../../ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+// 24.14-03: changes.js imports trapFocus from modal-dropdown.js for the
+// espejo:open-changes receiver; that module registers a document listener
+// at import time, so this node-env suite stubs the seam like modal.js above.
+vi.mock('../../ui/modal-dropdown.js', () => ({ trapFocus: vi.fn() }));
 
 // Minimal DOM stub so panelContainer()/render() don't blow up under node
 Object.defineProperty(globalThis, 'document', {
 	value: {
+		addEventListener: vi.fn(),
 		getElementById: () => null,
+		createElement: () => {
+			let html = '';
+			return {
+				set textContent(v) {
+					html = String(v ?? '')
+						.replace(/&/g, '&amp;')
+						.replace(/</g, '&lt;')
+						.replace(/>/g, '&gt;')
+						.replace(/"/g, '&quot;')
+						.replace(/'/g, '&#39;');
+				},
+				get innerHTML() {
+					return html;
+				},
+			};
+		},
 	},
 	writable: true,
 });
 
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
-import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions } from './changes.js';
+import { executeAction, initSentenciador, selectAllVisible, toggleChangeSelection, getSelectedChanges, clearSelection, allowedRowActions, rejectionReasonLabel, sendNoteLabel, getMatrix } from './changes.js';
 
 const incomingChange = {
 	change_id: 42,
@@ -127,14 +148,15 @@ describe('executeAction routing', () => {
 		expect(mocks.incomingDecide).toHaveBeenCalledWith({ id: 42, decision: 'reject' });
 	});
 
-	it('pending row: calls /sync/review then /sync/decide, never incomingDecide', async () => {
+	it('pending row: calls /sync/decide only (definitive in one call), never the retired /sync/review or incomingDecide', async () => {
 		await initSentenciador(1, 'owner');
 		await executeAction(pendingChange, 'approve');
 
-		expect(mocks.apiPost).toHaveBeenCalledWith(
-			'/sync/review',
-			{ project_id: 1, change_ids: [7] },
-		);
+		// /api/sync/review was retired (24.7-10, DELETE.md): its 404 meant
+		// the owner's decision was never sent. Decide now applies/rejects
+		// a pending row in a single POST.
+		expect(mocks.apiPost).not.toHaveBeenCalledWith('/sync/review', expect.anything());
+		expect(mocks.apiPost).toHaveBeenCalledTimes(1);
 		expect(mocks.apiPost).toHaveBeenCalledWith(
 			'/sync/decide',
 			{ project_id: 1, change_id: 7, decision: 'approve' },
@@ -253,10 +275,32 @@ describe('composite selection key (G-22.12-3-1)', () => {
 describe('loadMatrix parameterization (G-22.12-3-11)', () => {
 	it('initSentenciador passes projectId/role straight through to loadMatrix — project A then B each open their own matrix', async () => {
 		await initSentenciador(1, 'owner');
-		expect(mocks.apiGet).toHaveBeenLastCalledWith(1, 'owner');
+		expect(mocks.apiGet).toHaveBeenLastCalledWith(1, 'owner', undefined);
 
-		await initSentenciador(2, 'collaborator');
-		expect(mocks.apiGet).toHaveBeenLastCalledWith(2, 'collaborator');
+		await initSentenciador(2, 'collaborator', 'gid-b');
+		expect(mocks.apiGet).toHaveBeenLastCalledWith(2, 'collaborator', 'gid-b');
+	});
+
+	// Owner UAT: rejecting a change in project A, then opening the panel as
+	// collaborator in project B, painted A's stale rejected row. Every open
+	// now clears the previous matrix/selection first, so while B loads (or
+	// if B fails) nothing of A is on screen.
+	it('reopening for another project clears the previous matrix before loading', async () => {
+		mocks.apiGet.mockResolvedValueOnce({
+			project_id: 1, role: 'owner', user_id: 'owner',
+			changes: [{ ...pendingChange, status: 'rejected', allowed_actions: [] }],
+			capabilities: {},
+		});
+		await initSentenciador(1, 'owner');
+		expect(getMatrix()()).not.toBeNull();
+
+		let resolveB: (v: any) => void = () => {};
+		mocks.apiGet.mockImplementationOnce(() => new Promise((res) => { resolveB = res; }));
+		const opening = initSentenciador(1, 'collaborator', 'gid-b');
+		expect(getMatrix()()).toBeNull();
+		resolveB({ project_id: 1, role: 'collaborator', user_id: 'yo', changes: [], capabilities: {} });
+		await opening;
+		expect(getMatrix()()?.changes).toEqual([]);
 	});
 });
 
@@ -315,5 +359,69 @@ describe('allowed_actions row intersection', () => {
 		const row = { ...pendingChange, allowed_actions: ['accept', 'reject', 'cancel'] };
 
 		expect(allowedRowActions(row)).toEqual(['accept', 'reject']);
+	});
+});
+
+describe('decide verb + honest state (C-13/D-24.3-02)', () => {
+	it('decides with a single POST /sync/decide; the retired /sync/review never fires (no GET either)', async () => {
+		await initSentenciador(1, 'owner');
+		await executeAction(pendingChange, 'approve');
+
+		expect(mocks.apiPost).toHaveBeenCalledWith('/sync/decide', { project_id: 1, change_id: 7, decision: 'approve' });
+		expect(mocks.apiPost).not.toHaveBeenCalledWith(expect.stringContaining('/sync/review'), expect.anything());
+		expect(mocks.apiGet).not.toHaveBeenCalledWith(expect.stringContaining('/sync/review'));
+	});
+});
+
+// 24.7-12: la UI muestra al colaborador el motivo del rechazo cuando su
+// cambio es rechazado, para que sepa que no fue aprobado y pueda volver a
+// plantearlo (sin crear un cambio nuevo observable).
+describe('rejectionReasonLabel (24.7-12)', () => {
+	it('devuelve el motivo de rechazo cuando el cambio está rechazado y tiene motivo', () => {
+		const rejected = {
+			...pendingChange,
+			status: 'rejected',
+			rejection_reason: 'no encaja en el alcance del proyecto',
+		};
+		expect(rejectionReasonLabel(rejected)).toContain('no encaja en el alcance del proyecto');
+	});
+
+	it('devuelve cadena vacía cuando el cambio no está rechazado aunque tenga motivo', () => {
+		const pending = { ...pendingChange, rejection_reason: 'algún motivo' };
+		expect(rejectionReasonLabel(pending)).toBe('');
+	});
+
+	it('devuelve cadena vacía cuando el cambio está rechazado sin motivo', () => {
+		const rejected = { ...pendingChange, status: 'rejected', rejection_reason: '' };
+		expect(rejectionReasonLabel(rejected)).toBe('');
+	});
+
+	it('devuelve cadena vacía para entrada vacía', () => {
+		expect(rejectionReasonLabel(null)).toBe('');
+		expect(rejectionReasonLabel(undefined)).toBe('');
+	});
+});
+
+describe('sendNoteLabel (24.19-03)', () => {
+	it('muestra la nota de envío cuando existe', () => {
+		const change = { ...pendingChange, details: 'nuevo etalonaje, escena 3' };
+		expect(sendNoteLabel(change)).toContain('Nota de envío:');
+		expect(sendNoteLabel(change)).toContain('nuevo etalonaje, escena 3');
+	});
+
+	it('no muestra nota cuando details está vacío', () => {
+		expect(sendNoteLabel({ ...pendingChange, details: '' })).toBe('');
+		expect(sendNoteLabel({ ...pendingChange, details: '   ' })).toBe('');
+	});
+
+	it('no confunde descripciones automáticas con nota del colaborador', () => {
+		expect(sendNoteLabel({ ...pendingChange, details: 'Subir clips/escena3.mov' })).toBe('');
+		expect(sendNoteLabel({ ...pendingChange, details: 'Eliminar clips/old.mov' })).toBe('');
+		expect(sendNoteLabel({ ...pendingChange, details: 'Mover a/b.mov → c/d.mov' })).toBe('');
+	});
+
+	it('devuelve cadena vacía para entrada vacía', () => {
+		expect(sendNoteLabel(null)).toBe('');
+		expect(sendNoteLabel(undefined)).toBe('');
 	});
 });

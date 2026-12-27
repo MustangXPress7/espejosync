@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+﻿import { describe, it, expect } from 'vitest';
 import * as parkingView from './parking-view.js';
 import {
     isCancellableParkingEntry,
@@ -16,6 +16,7 @@ import {
     getWorkspaceCopyLabel,
     renderWorkspaceCopiaRow,
     CHANGE_STATE_LABELS,
+    formatUnsentChangesMessage,
     DELIVERY_QUALIFIER,
     APPLYING_QUALIFIER,
     isApplyingAck,
@@ -23,6 +24,8 @@ import {
     CAPACITY_WARNING_TEXT,
     getCapacityWarningText,
     renderCapacityWarning,
+    MEMBER_ADDED_LABEL,
+    memberAddedLabel,
 } from './parking-view.js';
 
 describe('isCancellableParkingEntry', () => {
@@ -202,8 +205,7 @@ describe('getParkingSourceBadge', () => {
         expect(getParkingSourceBadge({ source: 'bridge_queues', state: 'parked' })).toBe('badge-warning');
         expect(getParkingSourceBadge({ state: 'applied' })).toBe('badge-success');
     });
-    it('approved ya no es un estado canónico: sin badge-primary (D-01)', () => {
-        expect(getParkingSourceBadge({ source: 'incoming_changes', state: 'approved' })).not.toBe('badge-primary');
+    it('approved es estado intermedio: badge-warning (no badge-primary)', () => {
         expect(getParkingSourceBadge({ source: 'incoming_changes', state: 'approved' })).toBe('badge-warning');
     });
     it('entradas vacías o sin estado caen en badge-secondary', () => {
@@ -344,12 +346,34 @@ describe('vista «Copias» del workspace (D-06 / INV-07 / INV-08)', () => {
         expect(renderWorkspaceCopiaRow({ id: 1, path: 'x', state: 'applied' }, escapeHtml)).toBe('');
         expect(renderWorkspaceCopiaRow(null, escapeHtml)).toBe('');
     });
+
+    it('SC3: el botón de reenvío lleva data-action y data-project-id del proyecto remoto', () => {
+        const row = renderWorkspaceCopiaRow(
+            { raw_id: 5, path: 'scene.prproj', decision: 'cancel' },
+            escapeHtml,
+            9,
+        );
+        expect(row).toContain('data-action="transfer-copia-resend"');
+        expect(row).toContain('data-project-id="9"');
+        expect(row).toContain('data-id="5"');
+        expect(row).toContain('data-path="scene.prproj"');
+    });
+
+    it('SC3: sin projectId enhebrado, el botón usa entry.project_id y escapa los atributos', () => {
+        const row = renderWorkspaceCopiaRow(
+            { id: 5, path: 'x.prproj', decision: 'cancel', project_id: '9"><script>alert(1)</script>' },
+            escapeHtml,
+        );
+        expect(row).not.toContain('<script>');
+        expect(row).toContain('&lt;script&gt;');
+        expect(row).toContain('data-action="transfer-copia-resend"');
+    });
 });
 
-describe('mapa único de cinco estados canónicos (D-23 / INV-12 / D-01)', () => {
+describe('mapa único de seis estados canónicos (D-23 / INV-12 / D-24.7-05)', () => {
     it('draft vive en el espacio de trabajo', () => {
         expect(Object.keys(CHANGE_STATE_LABELS)).toEqual([
-            'draft', 'parked', 'applied', 'rejected', 'expired',
+            'draft', 'parked', 'approved', 'applied', 'rejected', 'expired',
         ]);
         expect(getParkingStateLabel({ state: 'draft' })).toBe(CHANGE_STATE_LABELS.draft);
         expect(CHANGE_STATE_LABELS.draft.toLowerCase()).toContain('espacio de trabajo');
@@ -361,11 +385,11 @@ describe('mapa único de cinco estados canónicos (D-23 / INV-12 / D-01)', () =>
         expect(getParkingStateLabel({ state: 'parked' })).not.toContain('enviado');
     });
 
-    it('approved ya no es un estado canónico (D-01); reservado a estado de miembro', () => {
-        expect(Object.keys(CHANGE_STATE_LABELS)).not.toContain('approved');
-        expect(Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, 'approved')).toBe(false);
-        expect(getParkingStateLabel({ state: 'approved' })).toBe('');
-        expect(CHANGE_STATE_LABELS.approved).toBeUndefined();
+    it('approved es un estado canónico del ciclo de cambio (24.7-05, D-24.7-05)', () => {
+        expect(Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, 'approved')).toBe(true);
+        expect(getParkingStateLabel({ state: 'approved' })).toBe(CHANGE_STATE_LABELS.approved);
+        expect(CHANGE_STATE_LABELS.approved).toContain('árbol canónico');
+        expect(CHANGE_STATE_LABELS.approved).not.toBeUndefined();
     });
 
     it('applied está en el árbol canónico y no es aprobación del colaborador', () => {
@@ -463,5 +487,70 @@ describe('aviso de capacidad persistente (D-18 / INV-12)', () => {
         );
         expect(html).not.toContain('<script>');
         expect(html).toContain('&lt;script&gt;');
+    });
+});
+describe('review verb + honest parked state (C-13/D-24.3-02)', () => {
+	it('never labels parked as applied', () => {
+		expect(getParkingStateLabel({ state: 'parked' })).not.toBe(getParkingStateLabel({ state: 'applied' }));
+	});
+});
+
+describe('resolveAuthorLabel (24.7-01: author_display_name primero, DID nunca visible)', () => {
+	it('prefiere author_display_name, luego author_did como ultimo recurso; nunca el DID crudo como etiqueta principal', () => {
+		const { resolveAuthorLabel } = parkingView;
+		expect(resolveAuthorLabel({ author_display_name: 'Ana', author_did: 'did:ed25519:x', collaborator_display_name: 'Servidor' })).toBe('Ana');
+		expect(resolveAuthorLabel({ author_display_name: '', author_did: 'did:ed25519:x', collaborator_display_name: 'Servidor' })).toBe('did:ed25519:x');
+		expect(resolveAuthorLabel({ author_did: 'did:ed25519:x', collaborator_display_name: 'Servidor' })).toBe('did:ed25519:x');
+		expect(resolveAuthorLabel({ collaborator_display_name: 'Colaborador real' })).toBe('Colaborador');
+		expect(resolveAuthorLabel({ collaborator_display_name: '' })).toBe('Colaborador');
+		expect(resolveAuthorLabel(null)).toBe('Colaborador');
+		expect(resolveAuthorLabel({})).toBe('Colaborador');
+	});
+});
+
+describe('memberAddedLabel (24.7-02: entrada de miembro añadido en el panel de parking)', () => {
+    it('tiene una etiqueta canónica de miembro añadido', () => {
+        expect(MEMBER_ADDED_LABEL).toBe('Se ha unido un miembro');
+    });
+
+    it('renderiza "Nombre se ha unido a tu proyecto" con el nombre resuelto', () => {
+        expect(memberAddedLabel('María')).toBe('María se ha unido a tu proyecto');
+    });
+
+    it('escapa el nombre del miembro', () => {
+        expect(memberAddedLabel('<script>x</script>')).toContain('&lt;script&gt;');
+        expect(memberAddedLabel('<script>x</script>')).not.toContain('<script>');
+    });
+
+    it('usa la etiqueta genérica sin nombre', () => {
+        expect(memberAddedLabel('')).toBe(MEMBER_ADDED_LABEL);
+        expect(memberAddedLabel(null as unknown as string)).toBe(MEMBER_ADDED_LABEL);
+    });
+});
+
+describe('formatUnsentChangesMessage (24.19-01-03: contador de drafts locales)', () => {
+    it('con 0 cambios no afirma que haya nada enviado', () => {
+        expect(formatUnsentChangesMessage(0)).toBe('No tienes cambios sin enviar');
+    });
+
+    it('con 1 cambio usa el singular', () => {
+        expect(formatUnsentChangesMessage(1)).toBe('Tienes 1 cambio sin enviar');
+    });
+
+    it('con N cambios usa el plural', () => {
+        expect(formatUnsentChangesMessage(4)).toBe('Tienes 4 cambios sin enviar');
+        expect(formatUnsentChangesMessage(12)).toBe('Tienes 12 cambios sin enviar');
+    });
+
+    it('valores no numericos o negativos cuentan como 0', () => {
+        expect(formatUnsentChangesMessage(undefined)).toBe('No tienes cambios sin enviar');
+        expect(formatUnsentChangesMessage(-3)).toBe('No tienes cambios sin enviar');
+        expect(formatUnsentChangesMessage(NaN)).toBe('No tienes cambios sin enviar');
+    });
+
+    it('muestra cuantos estan bloqueados por restricciones del perfil (24.19-08)', () => {
+        expect(formatUnsentChangesMessage(4, 2)).toBe('Tienes 4 cambios sin enviar (2 bloqueados por las restricciones de tu perfil)');
+        expect(formatUnsentChangesMessage(1, 1)).toBe('Tienes 1 cambio sin enviar (1 bloqueado por las restricciones de tu perfil)');
+        expect(formatUnsentChangesMessage(3, 0)).toBe('Tienes 3 cambios sin enviar');
     });
 });

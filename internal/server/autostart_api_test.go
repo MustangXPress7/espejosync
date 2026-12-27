@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -156,5 +157,64 @@ func TestAutostartToggleRoundTrip(t *testing.T) {
 	}
 	if body.Enabled || body.Command != "" {
 		t.Fatalf("GET must report autostart off after delete, got %+v", body)
+	}
+}
+
+// TestAutostartCommandIsDeadMount pins WR-04 (24.16 review): a persisted
+// autostart command pointing at an ephemeral /tmp/.mount… mount (written
+// by a pre-24.16 unit) must be recognised as dead so the readers report
+// honest "disabled" instead of a false enabled; real installs (AppImage
+// file, flat binary, Windows exe) are never flagged.
+func TestAutostartCommandIsDeadMount(t *testing.T) {
+	cases := []struct {
+		name    string
+		command string
+		want    bool
+	}{
+		{"pre-24.16 linux mount unit", "/tmp/.mountEspejoSyncAbC123/usr/bin/espejosync --minimized", true},
+		{"quoted mount path", `"/tmp/.mountEspejoSyncAbC123/espejosync" --minimized`, true},
+		{"real AppImage file", "/opt/EspejoSync.AppImage --minimized", false},
+		{"flat binary", "/home/user/espejosync/espejosync --minimized", false},
+		{"windows exe", `C:\Program Files\EspejoSync\espejosync.exe --minimized`, false},
+		{"empty command", "", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := autostartCommandIsDeadMount(tc.command); got != tc.want {
+				t.Errorf("autostartCommandIsDeadMount(%q) = %v, want %v", tc.command, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestAutostartExecutableAppImage locks the AppImage seam (24.16-04,
+// T-24.16-06): under an AppImage, os.Executable() is the ephemeral FUSE mount
+// (/tmp/.mount…) which dies when the app closes, so an autostart unit written
+// with it is broken after logout/login. With $APPIMAGE set the seam must
+// return the real .AppImage file; without it, it must behave exactly as
+// os.Executable() always did (flat tar.gz / Windows beside-exe). This file has
+// no build tags on purpose: the case runs on any host, unlike the
+// linux-only autostart_linux_test.go regression.
+func TestAutostartExecutableAppImage(t *testing.T) {
+	t.Setenv("APPIMAGE", "/opt/EspejoSync.AppImage")
+	got, err := autostartExecutable()
+	if err != nil {
+		t.Fatalf("with APPIMAGE set: unexpected error: %v", err)
+	}
+	if got != "/opt/EspejoSync.AppImage" {
+		t.Fatalf("with APPIMAGE set: expected the .AppImage file, got %q", got)
+	}
+
+	t.Setenv("APPIMAGE", "")
+	got, err = autostartExecutable()
+	if err != nil {
+		t.Fatalf("without APPIMAGE: unexpected error: %v", err)
+	}
+	want, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable(): %v", err)
+	}
+	if got != want {
+		t.Fatalf("without APPIMAGE: expected os.Executable() %q, got %q", want, got)
 	}
 }

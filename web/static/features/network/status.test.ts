@@ -7,6 +7,8 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { networkStatusText, activeRouteView, escapeHtml } from './status.js';
 
 describe('networkStatusText (fallback copy)', () => {
@@ -93,5 +95,23 @@ describe('escapeHtml (render boundary)', () => {
     it('escapes backend-provided label text', () => {
         expect(escapeHtml('<img src=x onerror=alert(1)>')).toBe('&lt;img src=x onerror=alert(1)&gt;');
         expect(escapeHtml('a & b "c"')).toBe('a &amp; b &quot;c&quot;');
+    });
+});
+
+// 261215-u5o (Task 2F): loadTLSStatus gated the whole TLS badge on
+// GET /api/network/transport — a route retired from the contract
+// (routes_contract_test.go) with no dedicated handler: a GET falls through
+// the /api/network/ subtree into handleStatus, whose payload never fed the
+// badge. The dead call is gone; the CA cert logic (/api/cert/ca) stays.
+describe('network-polling loadTLSStatus (261215-u5o: sin llamada muerta al transporte retirado)', () => {
+    const src = readFileSync(resolve(process.cwd(), 'web/static/features/network/network-polling.js'), 'utf8');
+
+    it('no longer calls /api/network/transport', () => {
+        expect(src).not.toContain('/api/network/transport');
+    });
+
+    it('keeps the /api/cert/ca logic', () => {
+        expect(src).toContain('/api/cert/ca');
+        expect(src).toContain('loadTLSStatus');
     });
 });

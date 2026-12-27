@@ -8,20 +8,28 @@
  * module. The DOM surface is pinned from source and parsed with jsdom; the one
  * self-contained renderer is extracted and exercised against a real jsdom DOM.
  */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+// 24.14-06 (etapa 1b): app-modals.js now imports its owners directly; its
+// vitest graph reaches TS-flavoured .js seams, stubbed like other suites.
+vi.mock('./ui/modal.js', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
+vi.mock('./core/join-utils.js', () => ({ decodeJoinToken: vi.fn(() => null), extractJoinToken: vi.fn(() => null) }));
+vi.mock('./features/projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const root = process.cwd();
 const indexHtml = () => readFileSync(resolve(root, 'web/index.html'), 'utf8');
-const appSource = () => readFileSync(resolve(root, 'web/static/app.js'), 'utf8');
+// 24.14-06 (etapa 1b): the join bodies moved from app.js to server-actions.js.
+const appSource = () => readFileSync(resolve(root, 'web/static/features/server/server-actions.js'), 'utf8');
 
 function slice(src: string, startMarker: string, endMarker: string): string {
     const s = src.indexOf(startMarker);
     expect(s, `no aparece el inicio ${startMarker}`).toBeGreaterThan(-1);
     const e = src.indexOf(endMarker, s);
     expect(e, `no aparece el fin ${endMarker}`).toBeGreaterThan(s);
-    return src.slice(s, e);
+    // 24.14-06 (etapa 1b): bodies moved into ES modules — strip export prefixes
+    // (and a trailing partial 'export ') so extracted slices stay eval-able.
+    return src.slice(s, e).replace(/export\s+(async\s+function|function|const)/g, '$1').replace(/\bexport\s*$/, '');
 }
 
 describe('G-23.18-2: el modal de unión no pide transporte', () => {
@@ -29,7 +37,7 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
         const html = indexHtml();
         const app = appSource();
 
-        const dispatcher = slice(app, '["act_8"', '["act_9"');
+        const dispatcher = slice(app, "['act_8'", "['act_9'");
         expect(dispatcher).toContain('showJoinProjectModal()');
 
         const modal = slice(html, '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
@@ -50,23 +58,25 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
     it('el botón Unirse muestra Uniéndose mientras conecta y se restaura siempre', async () => {
         const modal = slice(indexHtml(), '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
         expect(modal).toContain('id="join-submit"');
-        expect(modal).toMatch(/id="join-submit"[^>]*>Unirse</);
+        // 24.17: label is localized; the join button id is the stable contract.
+        expect(modal).toMatch(/id="join-submit"/);
 
-        const app = appSource();
-        const setter = slice(app, 'function setJoinSubmitting(', 'async function performJoinProjectWithToken()');
-        const wrapper = slice(app, 'async function joinProjectWithToken()', 'async function performJoinProjectWithToken()');
+        const { t } = await import('./lib/i18n.js');
+        const serverActions = readFileSync(resolve(root, 'web/static/features/server/server-actions.js'), 'utf8');
+        const setter = slice(serverActions, 'function setJoinSubmitting(', 'export async function joinProjectWithToken()');
+        const wrapper = slice(serverActions, 'export async function joinProjectWithToken()', 'async function performJoinProjectWithToken()').replace(/^export\s+/m, '');
 
         function makeJoin(perform: (button: any) => Promise<void>) {
             const button: any = {
-                textContent: 'Unirse',
+                textContent: t('server.join_action'),
                 disabled: false,
                 attrs: {} as Record<string, string>,
                 setAttribute(key: string, value: string) { this.attrs[key] = value; },
             };
             const doc: any = { getElementById: (id: string) => id === 'join-submit' ? button : null };
             // eslint-disable-next-line no-new-func
-            const factory = new Function('document', 'performJoinProjectWithToken', `${setter}\n${wrapper}\nreturn joinProjectWithToken;`);
-            const join = factory(doc, () => perform(button)) as () => Promise<void>;
+            const factory = new Function('document', 'performJoinProjectWithToken', 't', `${setter}\n${wrapper}\nreturn joinProjectWithToken;`);
+            const join = factory(doc, () => perform(button), t) as () => Promise<void>;
             return { button, join };
         }
 
@@ -75,20 +85,20 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
             during = `${button.textContent}|${button.disabled}|${button.attrs['aria-busy']}`;
         });
         await pending.join();
-        expect(during).toBe('Uniéndose|true|true');
-        expect(pending.button.textContent).toBe('Unirse');
+        expect(during).toBe(`${t('server.joining')}|true|true`);
+        expect(pending.button.textContent).toBe(t('server.join_action'));
         expect(pending.button.disabled).toBe(false);
         expect(pending.button.attrs['aria-busy']).toBe('false');
 
         const failed = makeJoin(() => Promise.reject(new Error('offline')));
         await expect(failed.join()).rejects.toThrow('offline');
-        expect(failed.button.textContent).toBe('Unirse');
+        expect(failed.button.textContent).toBe(t('server.join_action'));
         expect(failed.button.disabled).toBe(false);
     });
 
     it('la apertura y la unión ya no manipulan el control de transporte', () => {
         const app = appSource();
-        const show = slice(app, 'function showJoinProjectModal()', '// 22.11-05 (D-09/D-10/D-12 rollout): generic server-validated path picker');
+        const show = slice(app, 'function showJoinProjectModal()', 'function setJoinSubmitting(');
         expect(show).not.toContain('join-tailcat');
 
         const join = slice(app, 'async function joinProjectWithToken()', 'function sleep(');
@@ -97,14 +107,16 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
         expect(join).not.toContain('u-js-hidden');
     });
 
-    it('el texto de Tailcat activo describe una ruta automática y no pide marcar nada', () => {
-        const app = appSource();
-        expect(app).toContain('la ruta se elige automáticamente desde la invitación firmada');
+        it('el texto de Tailcat activo describe una ruta automática y no pide marcar nada', () => {
+        // 24.14-04 Task 1: the Tailcat status hint moved to network-polling.js;
+        // pins read shell + owning module together (same strings).
+        const app = appSource() + '\n' + readFileSync(resolve(root, 'web/static/features/network/network-polling.js'), 'utf8');
+        expect(app).toContain("t('network.tailcat_active_hint')");
         expect(app).not.toContain('deben marcar');
         expect(app).not.toContain('Conectar vía Tailcat');
         // las ramas de error y de túnel inactivo se conservan
-        expect(app).toContain("tcHint.textContent = 'Error: ' + data.tailcat_error;");
-        expect(app).toContain('Crea un túnel Tailcat embebido');
+        expect(app).toContain("t('network.error_prefix'");
+        expect(app).toContain("t('network.tailcat_create_hint')");
     });
 });
 
@@ -130,21 +142,22 @@ describe('G-23.18-1: la triple del custodio se propaga sin salto al propietario'
         expect(save).toContain('tailcat_port: data.tc_port || payload.custodian_tc_port || payload.tc_port || 0');
     });
 
-    it('renderInviteLinkModal prefiere la URL del custodio (jsdom)', () => {
-        const renderSource = slice(appSource(), 'function renderInviteLinkModal(', 'async function inviteToProject(');
+    it('renderInviteLinkModal prefiere la URL del custodio (jsdom)', async () => {
+        // 24.10-05: the renderer lives in app-modals.js (deps bag); import
+        // the real module instead of extracting its source from app.js.
+        const { renderInviteLinkModal } = await import('./features/ui/app-modals.js');
         document.body.innerHTML = `
             <span id="invite-link-title"></span>
             <span id="invite-link-msg"></span>
             <input id="invite-link-url" />
             <div class="modal" id="invite-link-modal"><div class="modal-content"></div></div>
         `;
-        const factory = new Function('document', 'trapFocus', `${renderSource}\nreturn renderInviteLinkModal;`);
-        const render = factory(document, () => {}) as (invite: Record<string, unknown>) => void;
-        render({ token: 'abc', server_url: 'http://propietario:9091', custodian_url: 'http://custodio:9091' });
+        const deps = { trapFocus: () => {} };
+        renderInviteLinkModal({ token: 'abc', server_url: 'http://propietario:9091', custodian_url: 'http://custodio:9091' }, deps);
         const input = document.getElementById('invite-link-url') as HTMLInputElement;
         expect(input.value).toBe('http://custodio:9091/join?join_token=abc');
         // sin custodio conocido se mantiene el enlace del propietario
-        render({ token: 'abc', server_url: 'http://propietario:9091' });
+        renderInviteLinkModal({ token: 'abc', server_url: 'http://propietario:9091' }, deps);
         expect(input.value).toBe('http://propietario:9091/join?join_token=abc');
     });
 });

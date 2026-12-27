@@ -28,9 +28,8 @@ import (
 // pending_changes plus a staged file under .pending/<userID>/<path>; the only
 // actions were "apply it" (which overwrites the owner's local edit) and, once
 // applied, "reject and restore" inside the auto-revert window. Keeping the
-// owner's own version therefore cost a full apply → wait → reject round trip,
-// with the review clock (GetReviewRevertHours, 24h by default) running the
-// whole time. That is the dead-end this file removes.
+// owner's own version therefore cost a full apply → wait → reject round trip.
+// That is the dead-end this file removes.
 //
 // Conflict is computed live from the owner's current bytes on disk. Nothing is
 // stored: a persisted flag would go stale the moment the owner edits the file
@@ -59,7 +58,7 @@ func validConflictResolution(s string) bool {
 // lookup searches both; the primary candidate is returned when neither holds the
 // file so error messages still name the expected location.
 func stagedPendingPath(storageRoot, projectDir, tempDir string, change *db.PendingChange) string {
-	if p, err := stagedFile(change.ProjectID, projectDir, storageRoot, tempDir, change.UserID, change.TargetPath); err == nil {
+	if p, err := stagedFile(change.ProjectID, projectDir, storageRoot, tempDir, change.UserID, change.TargetPath, change.StagedKey); err == nil {
 		return p
 	}
 	dataRoot := filepath.Dir(storageRoot)
@@ -259,8 +258,8 @@ func stagedFileSize(change *db.PendingChange, stagedPath string) int64 {
 
 // handleResolve applies one owner-side conflict decision to one pending change:
 //
-//	theirs  — apply the collaborator's version (same apply + auto-revert window
-//	          as /api/sync/review, safety backup included)
+//	theirs  — apply the collaborator's version and mark it applied (safety
+//	          backup included)
 //	mine    — keep the owner's file, do not apply, do not wait for the review
 //	          clock; the collaborator's staged bytes are preserved as a
 //	          timestamped safety backup instead of being discarded
@@ -273,10 +272,11 @@ func (h *SyncHandler) handleResolve(w http.ResponseWriter, r *http.Request) {
 	}
 	userID := GetUserID(r)
 	var req struct {
-		ProjectID     int64  `json:"project_id"`
-		ChangeID      int64  `json:"change_id"`
-		Resolution    string `json:"resolution"`     // theirs | mine | merged
-		MergedContent string `json:"merged_content"` // required when resolution=merged
+		ProjectID       int64  `json:"project_id"`
+		ChangeID        int64  `json:"change_id"`
+		Resolution      string `json:"resolution"`     // theirs | mine | merged
+		MergedContent   string `json:"merged_content"` // required when resolution=merged
+		RejectionReason string `json:"rejection_reason"` // motivo del rechazo, persistido para el colaborador (24.7-12)
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error":"invalid request"}`, http.StatusBadRequest)
@@ -307,7 +307,7 @@ func (h *SyncHandler) handleResolve(w http.ResponseWriter, r *http.Request) {
 	// approve/reject window owns the outcome; letting resolve race it would
 	// give two paths to the same state.
 	if change.Status != "pending" {
-		http.Error(w, `{"error":"el cambio ya fue aplicado; apruébalo o recházalo desde la revisión"}`, http.StatusConflict)
+		http.Error(w, `{"error":"el cambio ya fue aplicado; apruébalo o recházalo desde decide"}`, http.StatusConflict)
 		return
 	}
 
@@ -322,15 +322,15 @@ func (h *SyncHandler) handleResolve(w http.ResponseWriter, r *http.Request) {
 	case "theirs":
 		h.resolveTheirs(w, project, change, projectDir, targetRel, userID)
 	case "mine":
-		h.resolveMine(w, project, change, projectDir, targetRel, userID)
+		h.resolveMine(w, project, change, projectDir, targetRel, userID, req.RejectionReason)
 	case "merged":
 		h.resolveMerged(w, r, project, change, projectDir, targetRel, userID, req.MergedContent)
 	}
 }
 
-// resolveTheirs applies the collaborator's version through the ordinary review
-// path, so it keeps both the review snapshot and the auto-revert window: taking
-// someone else's version over the owner's own edit stays reversible.
+// resolveTheirs applies the collaborator's version and marks the change
+// applied. Taking someone else's version over the owner's own edit is an
+// owner decision: it is final, with no auto-revert window.
 func (h *SyncHandler) resolveTheirs(w http.ResponseWriter, project *db.Project, change *db.PendingChange, projectDir, targetRel string, userID int64) {
 	dataRoot := filepath.Dir(h.StorageRoot)
 	if dataRoot == "" || dataRoot == "." {
@@ -351,22 +351,18 @@ func (h *SyncHandler) resolveTheirs(w http.ResponseWriter, project *db.Project, 
 		jsonError(w, http.StatusInternalServerError, "no se pudo aplicar el cambio: "+err.Error())
 		return
 	}
-	hours := h.Database.GetReviewRevertHours()
-	autoRevertAt := time.Now().Add(time.Duration(hours) * time.Hour)
 	relSnapshot := filepath.ToSlash(filepath.Join("projects", projectName, ".espejosync", "review", fmt.Sprintf("%d", change.ID)))
-	if err := h.Database.SetPendingChangeApplied(change.ID, relSnapshot, autoRevertAt); err != nil {
+	if err := h.Database.MarkPendingChangeApplied(change.ID, relSnapshot); err != nil {
 		slog.Error("sync/resolve: failed to mark change applied", "change_id", change.ID, "error", err)
 	}
 	h.Database.UpdateProjectLastPingAt(project.ID)
 	if err := h.Database.LogActivity(userID, "conflict_resolved_theirs", change.TargetPath,
-		fmt.Sprintf("Conflicto resuelto a favor del colaborador: %s (revertible %dh)", change.TargetPath, hours)); err != nil {
+		fmt.Sprintf("Conflicto resuelto a favor del colaborador: %s", change.TargetPath)); err != nil {
 		slog.Warn("sync/resolve: failed to audit theirs resolution", "change_id", change.ID, "error", err)
 	}
 	json.NewEncoder(w).Encode(map[string]interface{}{
-		"message":        "Se aplicó la versión del colaborador (revertible)",
-		"resolution":     "theirs",
-		"hours":          hours,
-		"auto_revert_at": autoRevertAt.Format(time.RFC3339),
+		"message":    "Se aplicó la versión del colaborador",
+		"resolution": "theirs",
 	})
 }
 
@@ -383,7 +379,7 @@ func (h *SyncHandler) resolveTheirs(w http.ResponseWriter, project *db.Project, 
 // The staged collaborator version is NOT discarded. It is copied into the same
 // .espejosync/backups/<timestamp>/ tree createSafetyBackupIfNeeded uses, so
 // "keep mine" costs the owner nothing they cannot undo.
-func (h *SyncHandler) resolveMine(w http.ResponseWriter, project *db.Project, change *db.PendingChange, projectDir, targetRel string, userID int64) {
+func (h *SyncHandler) resolveMine(w http.ResponseWriter, project *db.Project, change *db.PendingChange, projectDir, targetRel string, userID int64, rejectionReason string) {
 	staged := stagedPendingPath(h.StorageRoot, projectDir, h.TempDir, change)
 	backupRel := ""
 	if _, err := os.Stat(staged); err == nil {
@@ -408,12 +404,18 @@ func (h *SyncHandler) resolveMine(w http.ResponseWriter, project *db.Project, ch
 	if err := h.removeStaged(projectDir, change); err != nil {
 		slog.Warn("sync/resolve: staged file cleanup failed", "change_id", change.ID, "error", err)
 	}
-	if err := h.Database.AcceptPendingChange(change.ID, userID); err != nil {
-		slog.Error("sync/resolve: failed to close change", "change_id", change.ID, "error", err)
+	// "mine" rechaza la versión del colaborador: se registra el motivo de
+	// rechazo en la fila de parking y se conserva (no se crea un cambio nuevo
+	// observable) en vez de borrarla como antes (24.7-12, Opción C).
+	if err := h.Database.RejectPendingChange(change.ID, userID, rejectionReason); err != nil {
+		slog.Error("sync/resolve: failed to record rejection", "change_id", change.ID, "error", err)
 	}
 	details := fmt.Sprintf("Conflicto resuelto a favor del propietario: %s", change.TargetPath)
 	if backupRel != "" {
 		details += fmt.Sprintf(" (versión del colaborador conservada en %s)", backupRel)
+	}
+	if rejectionReason != "" {
+		details += fmt.Sprintf(" Motivo: %s", rejectionReason)
 	}
 	if err := h.Database.LogActivity(userID, "conflict_resolved_mine", change.TargetPath, details); err != nil {
 		slog.Warn("sync/resolve: failed to audit mine resolution", "change_id", change.ID, "error", err)
@@ -510,7 +512,7 @@ func (h *SyncHandler) resolveMerged(w http.ResponseWriter, _ *http.Request, proj
 // removeStaged deletes the collaborator's staged bytes once a resolution has
 // consumed them. A missing file is success: the decision stands either way.
 func (h *SyncHandler) removeStaged(projectDir string, change *db.PendingChange) error {
-	stagedPath, err := stagedFile(change.ProjectID, projectDir, h.StorageRoot, h.TempDir, change.UserID, change.TargetPath)
+	stagedPath, err := stagedFile(change.ProjectID, projectDir, h.StorageRoot, h.TempDir, change.UserID, change.TargetPath, change.StagedKey)
 	if err != nil {
 		return nil // nothing staged (already applied or never written): success
 	}

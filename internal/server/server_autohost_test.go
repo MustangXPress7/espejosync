@@ -1,6 +1,6 @@
 package server
 
-// 23.10 — a server hosts a project from a user it already accepted, without
+// 23.10 â€” a server hosts a project from a user it already accepted, without
 // asking the operator to accept the share. The owner (A) mints a join token,
 // pushes the project share to the server (B), and B auto-accepts it: the share
 // stops being pending and a remote_project row lands in B's data folder.
@@ -10,7 +10,6 @@ package server
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -19,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"espejosync/internal/crypto"
 	"espejosync/internal/db"
 )
 
@@ -96,21 +96,30 @@ func TestServerAutoHostsProjectFromAcceptedUser(t *testing.T) {
 	bPort, _ := strconv.Atoi(bURL.Port())
 	bHandler.port = bPort
 
+	// 24.3-02: share-incoming requires a canonical payload signed with the
+	// authority's Ed25519 key; to_did targets B; ts+nonce are fresh per POST.
+	bIdent, berr := NewIdentityHandler(bDB).GetOrCreateIdentity()
+	if berr != nil || bIdent == nil {
+		t.Fatalf("B identity: %v", berr)
+	}
 	shareBody := func() []byte {
-		body, _ := json.Marshal(map[string]interface{}{
-			"token":        token,
-			"server_url":   aSrv.URL,
-			"project_id":   project.ID,
-			"project_name": project.Name,
-			"folder_path":  "/",
-			"access":       "rw",
-			"expires_at":   time.Now().Add(time.Hour).Format(time.RFC3339),
-			"from_name":    "Alicia",
-			"from_did":     aIdent.UserID,
-			"tc_addr":      "",
-			"tc_port":      0,
+		// D-0.2.0: the accepted connection is the authority to host. The
+		// sender declares an unknown URL; the server must still auto-host,
+		// using the address it already has on file for this DID.
+		// signedShareBody sets FromDID=aIdent.UserID, TS and a fresh nonce.
+		return signedShareBody(t, aIdent, crypto.SignedPayload{
+			ToDID:       bIdent.UserID,
+			Token:       token,
+			ServerURL:   "http://unknown.example:1234",
+			ProjectID:   project.ID,
+			ProjectName: project.Name,
+			FolderPath:  "/",
+			Access:      "rw",
+			ExpiresAt:   time.Now().Add(time.Hour).Format(time.RFC3339),
+			FromName:    "Alicia",
+			TcAddr:      "",
+			TcPort:      0,
 		})
-		return body
 	}
 	postShare := func() int {
 		resp, perr := http.Post(bSrv.URL+"/api/network/share-incoming", "application/json", bytes.NewReader(shareBody()))
@@ -196,4 +205,9 @@ func TestServerAutoHostsProjectFromAcceptedUser(t *testing.T) {
 	// Let the internal accept goroutine finish its tail before the deferred
 	// DB close (otherwise it logs "database is closed").
 	time.Sleep(500 * time.Millisecond)
+}
+
+// TestAutohost ... alias matching the plan verify pattern.
+func TestAutohostFromAcceptedUser(t *testing.T) {
+	TestServerAutoHostsProjectFromAcceptedUser(t)
 }

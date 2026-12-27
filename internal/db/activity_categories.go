@@ -8,8 +8,8 @@ import "strings"
 // frontend select (index.html:1013-1020) uses the same five keys:
 // "invitation" | "sync" | "conflict" | "connection" | "other".
 //
-// An action that is not listed under invitation/sync/conflict/connection
-// belongs to "other" (implemented as NOT IN the four explicit sets), so no
+// An action that is not listed under invitation/sync/conflict
+// belongs to "other" (implemented as NOT IN the explicit sets), so no
 // activity disappears from the filtered views just because its action string
 // is unknown here.
 type ActivityCategory struct {
@@ -41,10 +41,6 @@ var activityCategories = []ActivityCategory{
 		Name:    "conflict",
 		Actions: []string{"conflict_resolved_theirs", "conflict_resolved_mine", "conflict_resolved_merged"},
 	},
-	// tunnel_hostname_expired is attributed to the operator at network.go:448
-	// (the raw INSERT at network.go:321 is the zero-actor legacy site and the
-	// JOIN already keeps those rows out of the list).
-	{Name: "connection", Actions: []string{"tunnel_hostname_expired"}},
 }
 
 // ActivityFilter describes how to narrow a query for one category.

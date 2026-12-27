@@ -24,6 +24,9 @@ const TrashRetentionDays = 7
 // TrashPurgeInterval is how often expired trash entries are swept.
 const TrashPurgeInterval = 24 * time.Hour
 
+// ContentStorePurgeInterval is how often unreferenced content-store blobs are swept.
+const ContentStorePurgeInterval = 24 * time.Hour
+
 // TrashPurgeLoop sweeps expired trash entries at startup and once a day after.
 // The startup pass is not an optimization: a machine that was off for a week
 // comes back with a full trash, and a daily-only loop would keep every one of
@@ -45,6 +48,31 @@ func runTrashPurge(database *db.Database) {
 	}
 	if n > 0 {
 		slog.Info("trash/purge: expired entries purged", "count", n, "retention_days", TrashRetentionDays)
+	}
+}
+
+// ContentStorePurgeLoop sweeps unreferenced content-addressed blobs (ref_count=0)
+// at startup and once a day after. Best-effort: never blocks user operations.
+func ContentStorePurgeLoop(database *db.Database, dataRoot string) {
+	runContentStorePurge(database, dataRoot)
+	ticker := time.NewTicker(ContentStorePurgeInterval)
+	defer ticker.Stop()
+	for range ticker.C {
+		runContentStorePurge(database, dataRoot)
+	}
+}
+
+func runContentStorePurge(database *db.Database, dataRoot string) {
+	if database == nil || dataRoot == "" {
+		return
+	}
+	n, err := sync.GarbageCollectUnreferencedContent(dataRoot, database)
+	if err != nil {
+		slog.Warn("content-store/gc: sweep failed", "error", err)
+		return
+	}
+	if n > 0 {
+		slog.Info("content-store/gc: unreferenced entries purged", "count", n)
 	}
 }
 

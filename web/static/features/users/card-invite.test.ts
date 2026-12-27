@@ -131,7 +131,8 @@ describe('buildLanCardAction', () => {
         expect(btnCount).toBe(1);
         expect(html).toContain('data-action="invite-general"');
         expect(html).toContain('data-contact-id="42"');
-        expect(html).toContain('✉');
+        expect(html).toContain('<svg');
+        expect(html).toContain('aria-label="Invitar o compartir un proyecto con este contacto en la red local"');
         // The unified button is not the old overlapping two-button shape:
         // no separate onclick showShareModal and no separate Invitar button.
         expect(html).not.toContain('showShareModal');
@@ -156,6 +157,7 @@ describe('buildLanCardAction', () => {
         expect((html.match(/data-action="invite-general"/g) || []).length).toBe(1);
         expect((html.match(/data-contact-id="9"/g) || []).length).toBe(1);
         // The label covers both invite and share for a LAN peer.
-        expect(html).toContain('✉');
+        expect(html).toContain('<svg');
+        expect(html).toContain('aria-label="Invitar o compartir un proyecto con este contacto en la red local"');
     });
 });

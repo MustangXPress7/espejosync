@@ -2,9 +2,11 @@
  * Sync Feature - Panel de Cambios.
  *
  * Unified decision panel for owner and collaborator. The retired model word is
- * gone from this module: legacy DOM/window keys are assembled from fragments
- * so the classic bundle and e2e selectors keep working while they move out of
- * scope (F6).
+ * gone from this module. Cross-bundle bridges are document CustomEvents only
+ * (24.14-06 Task 2): espejo:refresh-surfaces / espejo:open-changes /
+ * espejo:crown-transfer / espejo:close-changes / espejo:destroy-changes /
+ * espejo:capabilities-request / espejo:reload-changes. The espejo:* names are
+ * duplicated on purpose on both sides of each bundle boundary (contract).
  */
 
 import { api, syncApi, projectsApi, remoteProjectsApi } from '../../core/api.js';
@@ -12,17 +14,23 @@ import { events, EventType, emitToast, emitIncomingChanges } from '../../core/ev
 import { signal, computed, effect } from '../../core/store.js';
 import { confirmDangerous } from '../../ui/confirm.js';
 import { openModal } from '../../ui/modal.js';
+import { trapFocus } from '../../ui/modal-dropdown.js';
 import { routeIncomingOrPending } from './route-incoming-or-pending.js';
-import { CHANGE_STATE_LABELS, getParkingStateLabel } from './parking-view.js';
+import { CHANGE_STATE_LABELS, formatUnsentChangesMessage, getParkingStateLabel, resolveAuthorLabel } from './parking-view.js';
 import { videoInclusionNoteHtml } from './alerts-view.js';
+import { escapeHtml } from '../../lib/escape.js';
+import { t, translateError, getLocale } from '../../lib/i18n.js';
 
-// Compatibility keys for callers outside this plan's scope. They are built
-// from fragments: the retired word never reappears in this source file.
-const LEGACY_INIT_KEY = ['init', 'Sen', 'tenciador'].join('');
+// DOM id/class prefix only (not a window key): built from fragments so the
+// retired word never reappears in this source file.
 const UI_PREFIX = ['sent', 'enciador'].join('') + '-';
 
 // State
 const matrix = signal(null);
+// 24.19-01-03: drafts del espacio de trabajo, leidos del endpoint existente
+// /api/remote-projects/{id}/local-changes. No es una cola nueva ni un estado.
+const unsentCount = signal(0);
+const unsentBlockedCount = signal(0);
 const isLoading = signal(false);
 const error = signal(null);
 const activeFilter = signal('all');
@@ -57,7 +65,7 @@ const NON_EXECUTABLE_ACTIONS = new Set(['cancel']);
 // 23.17.1-06 (D-23/INV-12): one label function for the whole panel, fed by the
 // single canonical map in parking-view.js. Legacy matrix statuses are not part
 // of the PRODUCT cycle, so they get an honest neutral text, never a synonym.
-const UNCONFIRMED_STATE_TEXT = 'Pendiente de decisión de la autoridad';
+const UNCONFIRMED_STATE_TEXT = t('changes.unconfirmed_state');
 
 export function statusLabel(change) {
 	if (!change || typeof change !== 'object') return '';
@@ -66,6 +74,29 @@ export function statusLabel(change) {
 		return CHANGE_STATE_LABELS[raw];
 	}
 	return getParkingStateLabel(change) || UNCONFIRMED_STATE_TEXT;
+}
+
+// 24.7-12: cuando un cambio está rechazado, muestra el motivo de rechazo al
+// colaborador para que sepa que su cambio no fue aprobado y pueda volver a
+// plantearlo. No se crea un cambio nuevo observable a partir de la copia
+// rechazada. Puro: sin DOM, mismo input => mismo output.
+export function rejectionReasonLabel(change) {
+	if (!change || typeof change !== 'object') return '';
+	if (typeof change.status !== 'string' || change.status !== 'rejected') return '';
+	const reason = typeof change.rejection_reason === 'string' ? change.rejection_reason.trim() : '';
+	if (!reason) return '';
+	return `${escapeHtml(t('changes.rejection_reason_label'))}: ${escapeHtml(reason)}`;
+}
+
+// 24.19-03: nota opcional que el colaborador escribió al enviar el cambio.
+// Se guarda en `details` (columna existente). Las descripciones automáticas
+// heredadas ("Subir/Mover/Eliminar ...") no se muestran como nota.
+export function sendNoteLabel(change) {
+	if (!change || typeof change !== 'object') return '';
+	const details = typeof change.details === 'string' ? change.details.trim() : '';
+	if (!details) return '';
+	if (/^(Subir |Mover |Eliminar )/.test(details)) return '';
+	return `${escapeHtml(t('changes.send_note_label'))}: ${escapeHtml(details)}`;
 }
 
 export function allowedRowActions(change) {
@@ -79,15 +110,15 @@ export function allowedRowActions(change) {
 }
 
 function bulkActionLabel(action) {
-	if (action === 'save_copy') return 'Guardar copia de todo';
-	if (action === 'accept' || action === 'apply') return `${getActionLabel(action)} todos`;
-	return `${getActionLabel(action)} todo`;
+	if (action === 'save_copy') return t('changes.save_copy_all');
+	if (action === 'accept' || action === 'apply') return `${getActionLabel(action)} ${t('common.all_masc')}`;
+	return `${getActionLabel(action)} ${t('common.all_neutral')}`;
 }
 
 // D-05: the review panel opens the change with the OS default app instead of
 // adding a second in-app renderer. Only real file rows with a numeric id are
-// openable, and only for the authority — the endpoint is owner-only, so no
-// collaborator row gets a button that would 403 (INV-13).
+// openable. A new file is openable too: its bytes live in the parked artifact,
+// not (yet) in the canonical project tree (24.3 bug 4).
 export function isOpenableChange(change) {
 	if (!change || change.type === 'transfer_ownership') return false;
 	const id = Number(change.change_id);
@@ -100,22 +131,29 @@ export function isOpenableChange(change) {
 // not in the decision column. The former "Ver" preview button is retired.
 function openExternalButtonHtml(change) {
 	if (!isOpenableChange(change)) return '';
-	return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" title="Abrir con la aplicación del sistema">Abrir</button>`;
+	// 24.3 bug 4: the id spaces are disjunct (pending vs incoming parking);
+	// the backend must know which table this change_id lives in, and open the
+	// PARKED artifact of the change, not the canonical unmodified file.
+	const source = change.source === 'incoming' ? 'incoming' : 'pending';
+	return `<button class="action-btn ghost sm" data-open-external="${Number(change.change_id)}" data-open-external-source="${source}" title="${escapeHtml(t('changes.open_external_title'))}">${escapeHtml(t('changes.open'))}</button>`;
 }
 
 // The toast only acknowledges the launch after the backend confirmed it
 // (INV-12). No absolute path is ever shown or logged here (INV-16).
-export async function openChangeExternal(rawId) {
+export async function openChangeExternal(rawId, source = 'pending') {
 	const id = Number(rawId);
 	if (!Number.isFinite(id) || id <= 0) {
-		emitToast('error', 'Cambio no válido para abrir');
+		emitToast('error', t('changes.invalid_open'));
 		return;
 	}
+	// 24.3 bug 4: route by source so the backend opens the parked artifact of
+	// the right change; ids are not unique across pending vs incoming.
+	const src = source === 'incoming' ? 'incoming' : 'pending';
 	try {
-		await api.post(`/sync/open-external?change_id=${encodeURIComponent(id)}`, {});
-		emitToast('info', 'Archivo abierto con la aplicación del sistema');
+		await api.post(`/sync/open-external?change_id=${encodeURIComponent(id)}&source=${encodeURIComponent(src)}`, {});
+		emitToast('info', t('changes.opened_external'));
 	} catch (err) {
-		emitToast('error', err.data?.error || err.message || 'No se pudo abrir el archivo');
+		emitToast('error', err?.data?.error ? translateError(err.data.error) : (err?.message ? translateError(err.message) : t('changes.preview_open_error')));
 	}
 }
 
@@ -123,10 +161,10 @@ export async function openChangeExternal(rawId) {
 // external-open action as the backstop instead of showing an empty box.
 function showPreviewFallback(id) {
 	openModal({
-		title: 'Vista previa no disponible',
-		content: '<p>Este archivo no se puede previsualizar dentro de la aplicación. Puedes abrirlo con la aplicación del sistema.</p>',
+		title: t('changes.preview_unavailable'),
+		content: `<p>${escapeHtml(t('changes.preview_unavailable_body'))}</p>`,
 		actions: [{
-			label: 'Abrir con la aplicación del sistema',
+			label: t('changes.open_external_title'),
 			variant: 'primary',
 			onClick: () => { void openChangeExternal(id); },
 		}],
@@ -140,7 +178,7 @@ function showPreviewFallback(id) {
 export async function previewChange(rawId) {
 	const id = Number(rawId);
 	if (!Number.isFinite(id) || id <= 0) {
-		emitToast('error', 'Cambio no válido para previsualizar');
+		emitToast('error', t('changes.invalid_preview'));
 		return;
 	}
 
@@ -148,7 +186,7 @@ export async function previewChange(rawId) {
 	try {
 		response = await fetch(`/api/sync/preview?change_id=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
 	} catch (err) {
-		emitToast('error', err?.message || 'No se pudo cargar la vista previa');
+		emitToast('error', err?.message ? translateError(err.message) : t('changes.preview_load_error'));
 		return;
 	}
 
@@ -157,7 +195,7 @@ export async function previewChange(rawId) {
 		return;
 	}
 	if (!response.ok) {
-		let message = `No se pudo cargar la vista previa (HTTP ${response.status})`;
+		let message = t('changes.preview_load_http_error', { status: response.status });
 		try {
 			const text = await response.text();
 			if (text) {
@@ -182,7 +220,7 @@ export async function previewChange(rawId) {
 	try {
 		blob = await response.blob();
 	} catch {
-		emitToast('error', 'No se pudo leer la vista previa');
+		emitToast('error', t('changes.preview_read_error'));
 		return;
 	}
 
@@ -202,13 +240,13 @@ export async function previewChange(rawId) {
 		const element = document.createElement(isPdf ? 'iframe' : 'img');
 		element.className = isPdf ? 'change-preview-pdf' : 'change-preview-image';
 		element.setAttribute('src', objectUrl);
-		if (isPdf) element.setAttribute('title', 'Vista previa del archivo');
-		else element.setAttribute('alt', 'Vista previa del archivo');
+		if (isPdf) element.setAttribute('title', t('changes.preview_title'));
+		else element.setAttribute('alt', t('changes.preview_title'));
 		body.appendChild(element);
 	}
 
 	openModal({
-		title: 'Vista previa del cambio',
+		title: t('changes.preview_change_title'),
 		content: body,
 		size: 'lg',
 		onClose: objectUrl && typeof URL.revokeObjectURL === 'function'
@@ -220,6 +258,11 @@ export async function previewChange(rawId) {
 // Current project context
 let currentProjectId = null;
 let currentRole = null;
+// Stable global identity of the open project (local projects carry
+// global_id, remote rows global_project_id). The matrix is requested by
+// this identity whenever known: local numeric ids collide across nodes,
+// so a panel opened by integer alone can show another project's queue.
+let currentGlobalProjectId = null;
 
 // Virtual crown row uses change_id = -1 to distinguish from real changes
 const VIRTUAL_CROWN_CHANGE_ID = -1;
@@ -295,9 +338,46 @@ function stopIncomingWatch() {
 }
 
 // Initialize
-export async function initChanges(projectId, role) {
+// El contador solo aplica al colaborador: es su espacio de trabajo el que
+// tiene drafts locales. Un fallo de red deja el ultimo valor conocido? No:
+// deja 0 para no afirmar cambios que no podemos confirmar (INV-12).
+async function loadUnsentCount(remoteProjectId) {
+	if (currentRole !== 'collaborator' || !remoteProjectId) {
+		unsentCount.set(0);
+		unsentBlockedCount.set(0);
+		return;
+	}
+	try {
+		const data = await remoteProjectsApi.localChanges(remoteProjectId);
+		const n = Number(data?.count);
+		const b = Number(data?.blocked_count);
+		unsentCount.set(Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+		unsentBlockedCount.set(Number.isFinite(b) && b > 0 ? Math.floor(b) : 0);
+	} catch (e) {
+		unsentCount.set(0);
+		unsentBlockedCount.set(0);
+	}
+}
+
+export async function initChanges(projectId, role, globalProjectId) {
+	// Every open starts from a blank panel for the NEW project: drop the
+	// previous project's matrix, capabilities, selection, detail and
+	// subscriptions before loading, so a slow/failed load can never paint
+	// the last project's changes (or a stale rejected row) under this one.
+	eventSubs.forEach(sub => { if (sub && typeof sub.unsubscribe === 'function') sub.unsubscribe(); });
+	eventSubs.length = 0;
+	stopIncomingWatch();
+	matrix.set(null);
+	unsentCount.set(0);
+	capabilities.set(null);
+	error.set(null);
+	activeFilter.set('all');
+	selectedChanges.set(new Set());
+	selectedChange.set(null);
+	rwCollaborators.set([]);
 	currentProjectId = projectId;
 	currentRole = role;
+	currentGlobalProjectId = globalProjectId ? String(globalProjectId) : null;
 	// 22.11-05 (D-05): fresh open starts without the crown row; only the
 	// project-tab button (requestCrownTransfer) opts in.
 	crownOnDemand = false;
@@ -307,10 +387,11 @@ export async function initChanges(projectId, role) {
 	// es miembro rw de su proyecto y el guard por access colapsa).
 	// G-22.12-3-11: pass the received projectId/role straight through so
 	// loadMatrix never depends on the module-global currentProjectId/currentRole.
-	await loadMatrix(projectId, role);
+	await loadMatrix(projectId, role, currentGlobalProjectId);
 	if (role === 'owner') {
 		await loadRwCollaborators(projectId);
 	}
+	await loadUnsentCount(projectId);
 	await render();
 	// 22.12-20 Task 2: open collaborator panels watch for remote
 	// arrival so SYNC_INCOMING_CHANGES fires when a peer's changes land
@@ -330,17 +411,18 @@ export async function initChanges(projectId, role) {
 	// Listen for sync events. Las suscripciones se guardan en eventSubs para
 	// cancelarlas en destroy() (22.8-04 Task 1).
 	eventSubs.push(events.on(EventType.SYNC_INCOMING_CHANGES, async () => {
-		await loadMatrix(currentProjectId, currentRole);
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		await render();
 	}));
 	eventSubs.push(events.on(EventType.SYNC_COMPLETE, async () => {
-		await loadMatrix(currentProjectId, currentRole);
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
+		await loadUnsentCount(currentProjectId);
 		await render();
 	}));
 	eventSubs.push(events.on(EventType.PROJECT_OWNERSHIP_TRANSFERRED, async () => {
 		// The bus is the only reload trigger after a crown transfer (D9).
 		rwCollaborators.set([]);
-		await loadMatrix(currentProjectId, currentRole);
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		await loadRwCollaborators(currentProjectId);
 		render();
 	}));
@@ -386,21 +468,95 @@ export function requestCrownTransfer() {
 	if (matrix()) render();
 }
 
-// Legacy named export consumed by the coupled test suite; the real symbol is
+// Named export consumed by the coupled test suite; the real symbol is
 // initChanges. The escaped identifier keeps the retired word out of the source.
+// 24.14-06 Task 2: no window publication remains — app-bundle callers cross
+// via document CustomEvents (espejo:open-changes / espejo:crown-transfer /
+// espejo:reload-changes below); capabilities are answered on
+// espejo:capabilities-request (synchronous detail mutation).
 export { initChanges as init\u0053entenciador };
 
-// Attach to window for app.js access
-if (typeof window !== 'undefined') {
-	(window)[LEGACY_INIT_KEY] = initChanges;
-	// 22.11-05 (D-05): project-tab crown button entry point.
-	(window).requestCrownTransfer = requestCrownTransfer;
-	// 22.8-04 (R9): app.js lo invoca desde closeChangesModal() para que cerrar el
-	// modal destruya el estado del panel.
-	(window).destroyChangesPanel = destroy;
-	// 23.17.1-05: app.js reads the very same capabilities object this module
-	// loaded from the decision matrix, instead of deriving a second copy.
-	(window).getDecisionMatrixCapabilities = () => capabilities();
+// 24.14-03 (D-24.14-01): minimal cross-bundle receivers. The projects
+// domain (app bundle) no longer resolves this module through shell
+// globals; it dispatches document CustomEvents carrying only the project
+// id (and, for open-changes, the already-derived role). The full bridge
+// sweep of this module is P6; these two listeners are the whole P3
+// contract. Opening mirrors the retired shell opener: paint the role
+// pill, bind backdrop/Escape once, trap focus, then init directly.
+function closeChangesFromReceiver() {
+	// 24.14-06 Task 2: the app bundle owns closeChangesModal (focus restore +
+	// surface repaint on close); ask it over the DOM bridge. Dispatch is
+	// synchronous: if its receiver ran, the modal is already inactive and
+	// destroy() already fired via espejo:destroy-changes. Standalone fallback
+	// (changes bundle without the shell) closes locally, as before.
+	document.dispatchEvent(new CustomEvent('espejo:close-changes'));
+	const modal = document.getElementById('changes-modal');
+	if (modal && modal.classList.contains('active')) {
+		modal.classList.remove('active');
+		destroy();
+	}
+}
+
+function openChangesFromDetail(detail) {
+	const projectId = Number(detail && detail.projectId);
+	if (!Number.isFinite(projectId) || projectId <= 0) return;
+	const modal = document.getElementById('changes-modal');
+	if (!modal) return;
+	const content = modal.querySelector('.modal-content');
+	const trigger = document.activeElement;
+	if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
+	const role = detail && detail.role === 'owner' ? 'owner' : 'collaborator';
+	const roleEl = document.getElementById('changes-modal-role');
+	if (roleEl) {
+		roleEl.textContent = role === 'owner' ? 'Propietario' : 'Colaborador';
+		roleEl.dataset.role = role;
+	}
+	if (!modal.dataset.backdropBound) {
+		modal.addEventListener('click', (e) => {
+			if (e.target === modal) closeChangesFromReceiver();
+		});
+		modal.dataset.backdropBound = '1';
+	}
+	if (!modal.dataset.escBound) {
+		modal.addEventListener('keydown', (e) => {
+			if (e.key === 'Escape') closeChangesFromReceiver();
+		});
+		modal.dataset.escBound = '1';
+	}
+	modal.classList.add('active');
+	trapFocus(modal);
+	initChanges(projectId, role, detail && detail.globalProjectId).catch((err) => {
+		console.error('changes panel open failed:', err);
+		emitToast('error', t('changes.panel_unavailable'));
+	});
+}
+
+if (typeof document !== 'undefined') {
+	document.addEventListener('espejo:open-changes', (ev) => {
+		openChangesFromDetail(ev && ev.detail);
+	});
+	document.addEventListener('espejo:crown-transfer', () => {
+		requestCrownTransfer();
+	});
+	// 24.14-06 Task 2 receivers (shell side of the bridge):
+	// - destroy: app.js closeChangesModal asks for panel-state teardown.
+	// - capabilities-request: synchronous request/response — the listener
+	//   stamps the very same capabilities object this module loaded from the
+	//   decision matrix onto detail (23.17.1-05), no second client copy.
+	// - reload-changes: sync-actions re-init after a conflict resolution
+	//   while the panel is already open; init only, no focus re-trap.
+	document.addEventListener('espejo:destroy-changes', () => {
+		destroy();
+	});
+	document.addEventListener('espejo:capabilities-request', (ev) => {
+		if (ev && ev.detail) ev.detail.capabilities = capabilities();
+	});
+	document.addEventListener('espejo:reload-changes', (ev) => {
+		const detail = (ev && ev.detail) || {};
+		const projectId = Number(detail.projectId);
+		if (!Number.isFinite(projectId) || projectId <= 0) return;
+		initChanges(projectId, detail.role === 'owner' ? 'owner' : 'collaborator', detail.globalProjectId).catch(() => {});
+	});
 }
 
 /**
@@ -432,8 +588,8 @@ function panelContainer() {
 function createChangeRowHtml(change, isOwner) {
 	const statusClass = getRowStatusClass(change.status);
 	const typeIcon = getTypeIcon(change.type);
-	const conflictBadge = change.conflict ? '<span class="change-conflict-badge">⚠ Conflicto</span>' : '';
-	const crownBadge = change.type === 'transfer_ownership' ? '<span class="change-corona-badge">👑 Corona</span>' : '';
+	const conflictBadge = change.conflict ? `<span class="change-conflict-badge">? ${escapeHtml(t('changes.conflict'))}</span>` : '';
+	const crownBadge = change.type === 'transfer_ownership' ? `<span class="change-corona-badge">👑 ${escapeHtml(t('changes.filter_crown'))}</span>` : '';
 	const sizeStr = formatFileSize(change.size);
 	const rowClass = change.conflict ? 'conflict' : (change.type === 'transfer_ownership' ? 'corona' : '');
 	
@@ -446,11 +602,11 @@ function createChangeRowHtml(change, isOwner) {
 		return `<button class="action-btn ${variant} sm" data-action="${action}" data-change-key="${changeKey(change)}">${label}</button>`;
 	}).join(' ');
 
-	let ownerCol = `<td class="col-owner">${change.owner_display_name || 'Propietario'}</td>`;
-	let youCol = `<td class="col-you">Tú</td>`;
+	let ownerCol = `<td class="col-owner">${escapeHtml(change.owner_display_name || t('changes.role_owner'))}</td>`;
+	let youCol = `<td class="col-you">${escapeHtml(t('common.you'))}</td>`;
 	if (isOwner) {
-		ownerCol = `<td class="col-owner">${change.owner_display_name || 'Tú'}</td>`;
-		youCol = `<td class="col-you">${change.collaborator_display_name || 'Colaborador'}</td>`;
+		ownerCol = `<td class="col-owner">${escapeHtml(change.owner_display_name || t('common.you'))}</td>`;
+		youCol = `<td class="col-you">${escapeHtml(resolveAuthorLabel(change))}</td>`;
 	}
 	
 	// El estado de seleccion tiene que reflejarse en la fila. `render()` reconstruye
@@ -481,16 +637,14 @@ function createChangeRowHtml(change, isOwner) {
 			</td>
 			${ownerCol}
 			${youCol}
-			<td><span class="owner-action ${statusClass}">${escapeHtml(statusLabel(change))}</span></td>
+			<td>
+				<span class="owner-action ${statusClass}">${escapeHtml(statusLabel(change))}</span>
+				${sendNoteLabel(change) ? `<div class="change-send-note text-secondary" style="margin-top:4px;font-size:0.85em;">${sendNoteLabel(change)}</div>` : ''}
+				${change.status === 'rejected' ? `<div class="rejection-reason">${rejectionReasonLabel(change)}</div>` : ''}
+			</td>
 			<td class="action-cell">${actionButtons}</td>
 		</tr>
 	`;
-}
-
-function escapeHtml(text) {
-	const div = document.createElement('div');
-	div.textContent = text;
-	return div.innerHTML;
 }
 
 function createCrownRowHtml(collaborators) {
@@ -505,23 +659,23 @@ function createCrownRowHtml(collaborators) {
 				<div class="change-info">
 					<span class="change-icon">👑</span>
 					<div class="change-details">
-						<div class="change-path">Transferir propiedad del proyecto</div>
+						<div class="change-path">${escapeHtml(t('changes.transfer_ownership_row_title'))}</div>
 						<div class="change-meta">
 							<span class="change-corona-badge">👑 Corona</span>
 						</div>
 					</div>
 				</div>
 			</td>
-			<td class="col-owner">Tú (Propietario actual)</td>
+			<td class="col-owner">${escapeHtml(t('changes.role_you_owner'))}</td>
 			<td class="col-you">
-				<select class="crown-target-select" aria-label="Seleccionar nuevo propietario">
-					<option value="">-- Seleccionar colaborador --</option>
+				<select class="crown-target-select" aria-label="${escapeHtml(t('changes.select_new_owner'))}">
+					<option value="">${escapeHtml(t('changes.choose_collaborator'))}</option>
 					${optionsHtml}
 				</select>
 			</td>
-			<td><span class="owner-action offered">Ofrecida</span></td>
+			<td><span class="owner-action offered">${escapeHtml(t('changes.offered'))}</span></td>
 			<td class="action-cell">
-				<button class="action-btn primary sm crown-transfer-btn" data-action="transfer_ownership" disabled>Entregar corona</button>
+				<button class="action-btn primary sm crown-transfer-btn" data-action="transfer_ownership" disabled>${escapeHtml(t('changes.transfer_btn'))}</button>
 			</td>
 		</tr>
 	`;
@@ -552,12 +706,12 @@ export function render() {
 	}
 	
 	if (err) {
-		container.innerHTML = `<div class="${UI_PREFIX}error"><h3>Error</h3><p>${escapeHtml(err)}</p></div>`;
+		container.innerHTML = `<div class="${UI_PREFIX}error"><h3>${escapeHtml(t('common.error'))}</h3><p>${escapeHtml(err)}</p></div>`;
 		return;
 	}
 	
 	if (!m) {
-		container.innerHTML = `<div class="${UI_PREFIX}empty"><div class="${UI_PREFIX}empty-icon">⚖️</div><h3>Sin cambios</h3><p>No hay cambios pendientes en este proyecto</p></div>`;
+		container.innerHTML = `<div class="${UI_PREFIX}empty"><div class="${UI_PREFIX}empty-icon">??</div><h3>${escapeHtml(t('changes.no_changes'))}</h3><p>${escapeHtml(t('changes.no_pending_project'))}</p></div>`;
 		return;
 	}
 	
@@ -566,19 +720,19 @@ export function render() {
 	const filterTabs = `
 		<div class="${UI_PREFIX}filters" role="tablist">
 			<button class="filter-btn ${activeFilter() === 'all' ? 'active' : ''}" data-filter="all" role="tab">
-				Todos <span class="count">${panelChanges().length}</span>
+				${escapeHtml(t('changes.filter_all'))} <span class="count">${panelChanges().length}</span>
 			</button>
 			<button class="filter-btn ${activeFilter() === 'conflicts' ? 'active' : ''}" data-filter="conflicts" role="tab">
-				Conflictos <span class="count">${getConflictCount()()}</span>
+				${escapeHtml(t('changes.filter_conflicts'))} <span class="count">${getConflictCount()()}</span>
 			</button>
 			<button class="filter-btn ${activeFilter() === 'pending' ? 'active' : ''}" data-filter="pending" role="tab">
-				Pendientes <span class="count">${getPendingCount()()}</span>
+				${escapeHtml(t('changes.filter_pending'))} <span class="count">${getPendingCount()()}</span>
 			</button>
 			<button class="filter-btn ${activeFilter() === 'history' ? 'active' : ''}" data-filter="history" role="tab">
-				Historial
+				${escapeHtml(t('changes.filter_history'))}
 			</button>
 			<button class="filter-btn ${activeFilter() === 'corona' ? 'active' : ''}" data-filter="corona" role="tab">
-				Corona <span class="count">${getCoronaCount()()}</span>
+				${escapeHtml(t('changes.filter_crown'))} <span class="count">${getCoronaCount()()}</span>
 			</button>
 		</div>
 	`;
@@ -595,14 +749,21 @@ export function render() {
 	const bulkActions = (selectedKeys.size > 0 && (applyAllAction || rejectAllAction))
 		? `
 		<div class="${UI_PREFIX}bulk-actions" style="display: flex;">
-			<span class="bulk-count">${selectedKeys.size} seleccionados</span>
-			<button class="action-btn secondary sm" data-bulk-action="select-all">Seleccionar todo</button>
+			<span class="bulk-count">${escapeHtml(t('changes.selected_count', { count: selectedKeys.size }))}</span>
+			<button class="action-btn secondary sm" data-bulk-action="select-all">${escapeHtml(t('changes.select_all'))}</button>
 			${applyAllAction ? `<button class="action-btn primary sm" data-bulk-action="apply-all">${bulkActionLabel(applyAllAction)}</button>` : ''}
 			${rejectAllAction ? `<button class="action-btn secondary sm" data-bulk-action="x-to-all">${bulkActionLabel(rejectAllAction)}</button>` : ''}
-			<button class="action-btn secondary sm" data-bulk-action="clear">Limpiar</button>
+			<button class="action-btn secondary sm" data-bulk-action="clear">${escapeHtml(t('changes.clear_selection'))}</button>
 		</div>`
 		: '';
 	
+	// 24.19-01-03: contador informativo, sin boton. Describe drafts locales,
+	// nunca afirma que se han enviado (INV-04/INV-12).
+	// 24.19-08: si hay restricciones por colaborador, muestra cuántos están bloqueados.
+	const unsentCounterHtml = currentRole === 'collaborator'
+		? `<div class="${UI_PREFIX}unsent-counter" data-testid="unsent-changes-counter" role="status">${escapeHtml(formatUnsentChangesMessage(unsentCount(), unsentBlockedCount()))}</div>`
+		: '';
+
 	const tableRows = filteredChanges.map(change => createChangeRowHtml(change, isOwner)).join('');
 	
 	// Crown row for ownership transfer (shown at top when owner has rw collaborators)
@@ -611,6 +772,7 @@ export function render() {
 	const tableHtml = `
 		<div class="${UI_PREFIX}toolbar">
 			${filterTabs}
+			${unsentCounterHtml}
 		</div>
 		${bulkActions}
 		<div class="${UI_PREFIX}table-container">
@@ -618,16 +780,16 @@ export function render() {
 				<thead>
 					<tr>
 						<th><input type="checkbox" id="select-all-changes"></th>
-						<th>Archivo</th>
-						<th class="col-owner">Propietario</th>
-						<th class="col-you">Tú</th>
-						<th>Estado</th>
-						<th>Acciones</th>
+						<th>${escapeHtml(t('changes.col_file'))}</th>
+						<th class="col-owner">${escapeHtml(t('changes.role_owner'))}</th>
+						<th class="col-you">${escapeHtml(t('changes.col_you'))}</th>
+						<th>${escapeHtml(t('changes.col_state'))}</th>
+						<th>${escapeHtml(t('changes.col_actions'))}</th>
 					</tr>
 				</thead>
 				<tbody>
 					${crownRowHtml}
-					${tableRows || `<tr><td colspan="6" class="${UI_PREFIX}empty" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--space-12);"><div class="${UI_PREFIX}empty-icon">📄</div><h3>Sin cambios</h3><p>No hay cambios para este filtro</p></td></tr>`}
+					${tableRows || `<tr><td colspan="6" class="${UI_PREFIX}empty" style="display:flex;flex-direction:column;align-items:center;justify-content:center;padding:var(--space-12);"><div class="${UI_PREFIX}empty-icon">??</div><h3>${escapeHtml(t('changes.no_changes'))}</h3><p>${escapeHtml(t('changes.no_filter_match'))}</p></td></tr>`}
 				</tbody>
 			</table>
 		</div>
@@ -725,12 +887,13 @@ function attachEventListeners(container) {
 			const targetDisplayName = targetOption.text.split(' (')[0];
 			
 			// Use confirmDangerous for 2-step confirmation
+						// Use confirmDangerous for 2-step confirmation
 			const confirmed = await confirmDangerous({
-				title: 'Transferir la corona',
-				message: `¿Transferir la corona a ${targetDisplayName}?`,
-				step2Message: 'PERDERÁS CONTROL TOTAL del proyecto. ¿Confirmar?',
-				confirmLabel: 'Sí, transferir',
-				cancelLabel: 'Cancelar',
+				title: t('changes.transfer_crown_title'),
+				message: t('changes.transfer_crown_confirm', { name: targetDisplayName }),
+				step2Message: t('changes.transfer_crown_body'),
+				confirmLabel: t('changes.transfer_crown_yes'),
+				cancelLabel: t('common.cancel'),
 			});
 			
 			if (confirmed) {
@@ -751,7 +914,7 @@ function attachEventListeners(container) {
 			} else {
 				// F-UAT-13: a button whose row left the matrix (stale render)
 				// reported nothing at all — now it says so.
-				emitToast('error', `Fila ${key ? key : 'desconocida'} ya no está en la matriz; recarga los cambios`);
+				emitToast('error', t('changes.row_not_in_matrix', { n: key || '?' }));
 			}
 		});
 	});
@@ -761,7 +924,7 @@ function attachEventListeners(container) {
 	// change (INV-04/12). The retired 'Ver' button has no call site left.
 	container.querySelectorAll('[data-open-external]').forEach(btn => {
 		btn.addEventListener('click', async () => {
-			await openChangeExternal(btn.dataset.openExternal);
+			await openChangeExternal(btn.dataset.openExternal, btn.dataset.openExternalSource);
 		});
 	});
 
@@ -889,37 +1052,37 @@ function getSelectedChangeForRender() {
 function renderChangeDetailsHtml(change) {
 	const isOwner = currentRole === 'owner';
 	const typeNames = {
-		upload: 'Subida',
-		delete: 'Eliminación',
-		modify: 'Modificación',
-		transfer_ownership: 'Transferencia de propiedad',
+		upload: t('changes.kind_upload'),
+		delete: t('changes.kind_deletion'),
+		modify: t('changes.kind_modification'),
+		transfer_ownership: t('changes.ownership_transfer'),
 	};
 	const consequenceText = {
-		accept: 'El cambio se aplica al proyecto; el otro lado lo recibe en su próxima sincronización.',
-		reject: 'El cambio se descarta: no se aplica y sale de la cola.',
-		keep_both: 'Se conservan las dos versiones sin sobrescribir ninguna.',
-		overwrite: 'La versión existente se reemplaza por la entrante.',
-		restore: 'Se vuelve a la versión anterior a este cambio.',
-		forced: 'El cambio se aplica sin esperar a la próxima sincronización.',
+		accept: t('changes.desc_default'),
+		reject: t('changes.reject_consequence'),
+		keep_both: t('changes.keep_both_versions_note'),
+		overwrite: t('changes.desc_modification'),
+		restore: t('changes.desc_revert'),
+		forced: t('changes.desc_force_accept'),
 	};
 	const allowedActions = allowedRowActions(change);
 	const consequences = allowedActions.length > 0
 		? allowedActions.map(action =>
 			`<li><strong>${getActionLabel(action)}:</strong> ${consequenceText[action] || `Ejecuta "${getActionLabel(action)}" sobre este cambio.`}</li>`
 		).join('')
-		: '<li>Este cambio no tiene acciones disponibles desde tu lado.</li>';
+		: `<li>${escapeHtml(t('changes.no_actions_available'))}</li>`;
 	const actionButtons = allowedActions.map(action =>
 		`<button class="action-btn ${getActionVariant(action)} sm" data-action="${action}" data-change-key="${changeKey(change)}">${getActionLabel(action)}</button>`
 	).join(' ');
 	const sizeStr = formatFileSize(change.size);
 	const badges = [
-		change.conflict ? '<span class="change-conflict-badge">⚠ Conflicto</span>' : '',
+		change.conflict ? `<span class="change-conflict-badge">? ${escapeHtml(t('changes.conflict'))}</span>` : '',
 		change.type === 'transfer_ownership' ? '<span class="change-corona-badge">👑 Corona</span>' : '',
 		sizeStr ? `<span class="change-size">${sizeStr}</span>` : '',
 	].join('');
-	let decisionNote = 'Como colaborador, el propietario decidirá sobre este cambio; tu acción queda registrada y la decisión final es suya.';
+	let decisionNote = t('changes.owner_context_collaborator');
 	if (isOwner) {
-		decisionNote = 'Como propietario decides sobre la cola de revisión: la acción se aplica y el colaborador la recibe al sincronizar.';
+		decisionNote = t('changes.owner_context_owner');
 	}
 	return `
 		<div class="${UI_PREFIX}change-details" data-change-details="true" data-change-key="${changeKey(change)}">
@@ -930,10 +1093,12 @@ function renderChangeDetailsHtml(change) {
 					<div class="scd-path">${escapeHtml(change.path)} ${openExternalButtonHtml(change)}</div>
 					<div class="scd-meta">${badges}</div>
 				</div>
-				<button class="btn btn-secondary btn-sm" data-close-details="true" title="Cerrar detalle">✕</button>
+				<button class="btn btn-secondary btn-sm" data-close-details="true" title="${escapeHtml(t('changes.close_detail'))}">✕</button>
 			</div>
 			<div class="scd-body">
 				<p class="scd-note">${decisionNote}</p>
+				${sendNoteLabel(change) ? `<p class="scd-send-note"><strong>${escapeHtml(t('changes.send_note_label'))}:</strong> ${escapeHtml((change.details || '').trim())}</p>` : ''}
+				${change.status === 'rejected' && change.rejection_reason ? `<p class="scd-rejection-reason"><strong>${escapeHtml(t('changes.rejection_reason_label'))}:</strong> ${escapeHtml(String(change.rejection_reason).trim())}</p>` : ''}
 				${isOwner ? videoInclusionNoteHtml(change) : ''}
 				<ul class="scd-consequences">${consequences}</ul>
 				<div class="scd-actions">${actionButtons}</div>
@@ -941,14 +1106,14 @@ function renderChangeDetailsHtml(change) {
 		</div>`;
 }
 
-async function loadMatrix(projectId, role) {
+async function loadMatrix(projectId, role, globalProjectId) {
 	if (!projectId || !role) return;
 	
 	isLoading.set(true);
 	error.set(null);
 	
 	try {
-		const data = await syncApi.decisionMatrix(projectId, role);
+		const data = await syncApi.decisionMatrix(projectId, role, globalProjectId || undefined);
 		matrix.set(data);
 		capabilities.set({
 			...(data && data.capabilities ? data.capabilities : {}),
@@ -957,7 +1122,7 @@ async function loadMatrix(projectId, role) {
 		});
 	} catch (err) {
 		console.error('Failed to load decision matrix:', err);
-		error.set(err.data?.error || 'Error al cargar la matriz de decisiones');
+		error.set(err?.data?.error ? translateError(err.data.error) : t('changes.load_matrix_error'));
 	} finally {
 		isLoading.set(false);
 	}
@@ -1079,12 +1244,12 @@ export async function executeAction(change, action) {
 	// F-UAT-13: every exit toasts. Silent returns made dead buttons
 	// indistinguishable from backend failures (owner UAT: "no toast at
 	// all") — a dismissed action still reports itself.
-	if (!currentProjectId) { emitToast('error', 'Sin proyecto activo'); return; }
+	if (!currentProjectId) { emitToast('error', t('changes.no_active_project')); return; }
 
 	// 23.17.1-05 (D8): cancel is no longer offered by the UI. This defensive
 	// guard keeps a stale caller from turning a local dismissal into a real
 	// approve/reject POST; it reports honestly and writes nothing.
-	if (NON_EXECUTABLE_ACTIONS.has(action)) { emitToast('info', 'Sin cambios: la fila sigue pendiente'); return; }
+	if (NON_EXECUTABLE_ACTIONS.has(action)) { emitToast('info', t('changes.no_change_row_pending')); return; }
 
 	// The success text is derived from the state the backend actually returned;
 	// no generic "action executed" claim before a 2xx/ack (INV-12).
@@ -1100,7 +1265,7 @@ export async function executeAction(change, action) {
 			// window). /api/sync/decide never supported these actions.
 			const resolution = action === 'keep_both' || action === 'save_copy' ? 'mine' : action === 'overwrite' || action === 'accept' || action === 'apply' ? 'theirs' : action === 'reject' ? 'mine' : null;
 			// F-UAT-13: unknown actions report instead of vanishing.
-			if (!resolution) { emitToast('error', `Acción no soportada: ${action}`); return; }
+			if (!resolution) { emitToast('error', t('changes.unsupported_action', { action })); return; }
 			backendResult = await api.post('/sync/resolve', {
 				project_id: currentProjectId,
 				change_id: change.change_id,
@@ -1118,9 +1283,8 @@ export async function executeAction(change, action) {
 			// F-UAT-01: regular pending rows. D-11: la marca source decide el
 			// endpoint. Las filas 'incoming' (espacio de ids del colaborador)
 			// van al endpoint propio del colaborador y NUNCA tocan
-			// /api/sync/review ni /api/sync/decide. Las filas 'pending'
-			// (espacio del owner) conservan la cadena review->decide
-			// byte-identica.
+			// /api/sync/decide. Las filas 'pending' (espacio del owner)
+			// van a /api/sync/decide, definitivo en una llamada.
 			const route = routeIncomingOrPending(change);
 			if (route === 'incoming') {
 				const decision = action === 'reject' ? 'reject' : 'accept';
@@ -1136,17 +1300,11 @@ export async function executeAction(change, action) {
 				// (initChanges) reloads the matrix off this event.
 				emitIncomingChanges(currentProjectId, [{ id: change.change_id, decision }]);
 			} else {
-				// F-UAT-01: Matrix rows are always
-				// status='pending', and /api/sync/decide only finalizes an
-				// APPLIED change — a fresh row must go through /api/sync/review
-				// first (the old panel's reviewChanges/decideChange two-step),
-				// and the payload key is `decision`, not `action`.
-				if (change.status === 'pending') {
-					await api.post('/sync/review', {
-						project_id: currentProjectId,
-						change_ids: [change.change_id],
-					});
-				}
+				// /api/sync/decide is definitive in one call: on a pending
+				// row the backend applies the staged bytes (approve) or
+				// preserves them as a backup (reject). The retired
+				// /api/sync/review leg is gone: it 404'd (route removed in
+				// 24.7-10, DELETE.md) and the decision was never sent.
 				backendResult = await syncApi.decide(currentProjectId, {
 					change_id: change.change_id,
 					decision: action === 'reject' ? 'reject' : 'approve',
@@ -1163,20 +1321,18 @@ export async function executeAction(change, action) {
 		// ack, so no endpoint that omits `status` can invent one (INV-12).
 		const hasCanonicalState = Object.prototype.hasOwnProperty.call(CHANGE_STATE_LABELS, returnedState);
 		const stateText = hasCanonicalState ? statusLabel({ status: returnedState }) : '';
-		emitToast('success', stateText ? `Cambio registrado: ${stateText}` : 'Cambio registrado por el custodio');
-		await loadMatrix(currentProjectId, currentRole);
+		emitToast('success', stateText ? t('changes.decision_registered', { state: stateText }) : t('changes.decision_registered_custodian'));
+		await loadMatrix(currentProjectId, currentRole, currentGlobalProjectId);
 		// F-UAT-20 (owner UAT 2026-10-13): a resolved action only repainted
 		// the matrix — dashboard pills, remote cards and the explorer kept
 		// stale data until the user clicked Dashboard by hand. Refresh the
-		// surfaces the action may have changed (best-effort; the globals
-		// live in the classic app.js bundle). The panel itself stays
-		// open on purpose: it is a workspace, the owner closes it with
-		// Cerrar once the queue reads empty.
+		// surfaces the action may have changed (best-effort; the loaders live
+		// in the app bundle and answer espejo:refresh-surfaces). Same moment
+		// and order as before: ack toast above -> loadMatrix -> this event.
+		// The panel itself stays open on purpose: it is a workspace, the
+		// owner closes it with Cerrar once the queue reads empty.
 		try {
-			const w = window;
-			if (w && typeof w.loadDashboard === 'function') await w.loadDashboard();
-			if (w && typeof w.loadRemoteProjects === 'function') await w.loadRemoteProjects();
-			if (w && typeof w.filesLoadDir === 'function') w.filesLoadDir();
+			document.dispatchEvent(new CustomEvent('espejo:refresh-surfaces', { detail: { surfaces: ['dashboard', 'remote', 'files'] } }));
 		} catch (e) { console.error('post-action refresh failed:', e); }
 		// F-UAT-20 follow-up (owner UAT 2026-10-13): when the queue runs
 		// dry, the panel dismisses itself — waiting for a manual
@@ -1185,9 +1341,10 @@ export async function executeAction(change, action) {
 			const rest = (typeof matrix === 'function' && matrix()) ? matrix().changes || [] : [];
 			const open = rest.some(c => c && c.status === 'pending');
 			if (!open) {
-				emitToast('info', 'Cola vacía: sin cambios pendientes');
-				const w2 = window;
-				if (w2 && typeof w2.closeChangesModal === 'function') w2.closeChangesModal();
+				emitToast('info', t('changes.queue_empty'));
+				// 24.14-06 Task 2: close through the shell-owned closer (focus
+				// restore + destroy + surface repaint stay single-sourced there).
+				document.dispatchEvent(new CustomEvent('espejo:close-changes'));
 			}
 		} catch (e) { console.error('queue-empty check failed:', e); }
 	} catch (err) {
@@ -1196,7 +1353,7 @@ export async function executeAction(change, action) {
 		// when the server sends it as text/plain), so surface err.message when
 		// err.data is a plain string. Without this the toast degraded to the
 		// generic "Error al ejecutar acción" on every non-JSON error body.
-		emitToast('error', err.data?.error || err.message || 'Error al ejecutar acción');
+		emitToast('error', err?.data?.error ? translateError(err.data.error) : (err?.message ? translateError(err.message) : t('changes.run_action_error')));
 	}
 }
 
@@ -1211,7 +1368,7 @@ async function executeCrownTransfer(targetUserId, targetDisplayName) {
 	// never self) is reachable for numeric ids through new_owner_local_id.
 	const targetLocalId = parseInt(targetUserId, 10);
 	if (!Number.isFinite(targetLocalId) || targetLocalId <= 0) {
-		emitToast('error', 'Colaborador no válido para transferir la corona');
+		emitToast('error', t('changes.invalid_transfer_target'));
 		return;
 	}
 
@@ -1228,7 +1385,7 @@ async function executeCrownTransfer(targetUserId, targetDisplayName) {
 		}
 		
 		await api.post('/projects/transfer-ownership', { project_id: currentProjectId, new_owner_local_id: targetLocalId });
-		emitToast('success', `Corona transferida a ${targetDisplayName}`);
+		emitToast('success', t('changes.crown_transferred', { name: targetDisplayName }));
 		// The subscribed handler is the single reload path after a crown
 		// transfer (D9). Publish the event here so the table never keeps the
 		// previous owner's rows while an argument-less reload early-returns.
@@ -1238,7 +1395,7 @@ async function executeCrownTransfer(targetUserId, targetDisplayName) {
 		});
 	} catch (err) {
 		console.error('Failed to transfer ownership:', err);
-		emitToast('error', err.data?.error || 'Error al transferir la corona');
+		emitToast('error', err?.data?.error ? translateError(err.data.error) : t('changes.transfer_crown_error'));
 		// Remove animation class on error
 		const container = panelContainer();
 		const crownRow = container?.querySelector('.crown-row');
@@ -1264,14 +1421,14 @@ export async function executeActionAll(action) {
 
 export function getActionLabel(action) {
 	const labels = {
-		accept: 'Aceptar',
-		reject: 'Rechazar',
-		keep_both: 'Mantener ambos',
-		overwrite: 'Sobrescribir',
-		restore: 'Restaurar',
-		forced: 'Forzado',
-		apply: 'Aplicar',
-		save_copy: 'Guardar copia',
+		accept: t('common.accept'),
+		reject: t('common.reject'),
+		keep_both: t('common.keep_both'),
+		overwrite: t('common.overwrite'),
+		restore: t('common.restore'),
+		forced: t('common.forced'),
+		apply: t('common.apply'),
+		save_copy: t('changes.save_copy'),
 	};
 	return labels[action] || action;
 }
@@ -1316,7 +1473,7 @@ export function formatFileSize(bytes) {
 // 22.12-04 (D-20): ya no hay panel derecho que vaciar — el modal es de un
 // solo panel y destroy() solo resetea la matriz y sus signals.
 export function destroy() {
-	eventSubs.forEach(sub => sub.unsubscribe());
+	eventSubs.forEach(sub => { if (sub && typeof sub.unsubscribe === 'function') sub.unsubscribe(); });
 	eventSubs.length = 0;
 	matrix.set(null);
 	capabilities.set(null);
@@ -1331,6 +1488,7 @@ export function destroy() {
 	selectedChange.set(null);
 	currentProjectId = null;
 	currentRole = null;
+	currentGlobalProjectId = null;
 	// 22.11-05 (D-05): drop the on-demand opt-in with the rest of the state.
 	crownOnDemand = false;
 	stopIncomingWatch();

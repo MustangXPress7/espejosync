@@ -2,6 +2,7 @@ package server
 
 import (
 	"log/slog"
+	"strconv"
 	"time"
 )
 
@@ -69,7 +70,7 @@ func (s *Server) runOrphanPurge() {
 				"rp_id", rp.ID, "server", rp.ServerURL, "error", err)
 			continue
 		}
-		ClearTransfer(int64(rp.ID))
+		clearTransferKeyed(int64(rp.ID), strconv.FormatInt(int64(rp.ID), 10))
 		slog.Info("orphan-purge: removed a remote project left unnamed by a failed join",
 			"rp_id", rp.ID, "server", rp.ServerURL, "rows", purge.Rows.Total())
 	}

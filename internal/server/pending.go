@@ -126,9 +126,10 @@ func (h *PendingHandler) handleAction(w http.ResponseWriter, r *http.Request) {
 	userID := GetUserID(r)
 
 	var req struct {
-		Action     string `json:"action"` // "accept" or "reject"
-		ChangeID   int64  `json:"change_id"`
-		ProjectID  int64  `json:"project_id"`
+		Action         string `json:"action"` // "accept" or "reject"
+		ChangeID       int64  `json:"change_id"`
+		ProjectID      int64  `json:"project_id"`
+		RejectionReason string `json:"rejection_reason"` // motivo del rechazo, persistido para el colaborador (24.7-12)
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -171,7 +172,7 @@ func (h *PendingHandler) handleAction(w http.ResponseWriter, r *http.Request) {
 			if err := h.Database.AcceptPendingChange(req.ChangeID, userID, tx); err != nil {
 				return err
 			}
-			return h.Database.LogActivity(change.UserID, "accepted", change.TargetPath, fmt.Sprintf("Tu cambio fue aceptado: %s", change.TargetPath))
+			return h.Database.LogActivity(change.UserID, "accepted", change.TargetPath, fmt.Sprintf("Tu cambio fue aceptado: %s", change.TargetPath), tx)
 		}); err != nil {
 			http.Error(w, `{"error":"failed to update status"}`, http.StatusInternalServerError)
 			return
@@ -208,13 +209,17 @@ func (h *PendingHandler) handleAction(w http.ResponseWriter, r *http.Request) {
 		// Clean up empty dirs
 		h.cleanEmptyDirs(root, projectDir, filepath.Dir(pendingRelPath), filepath.ToSlash(filepath.Join(".pending", fmt.Sprintf("%d", change.UserID))))
 
-		if err := h.Database.RejectPendingChange(req.ChangeID, userID); err != nil {
+		if err := h.Database.RejectPendingChange(req.ChangeID, userID, req.RejectionReason); err != nil {
 			http.Error(w, `{"error":"failed to update status"}`, http.StatusInternalServerError)
 			return
 		}
 
 		// Notify user
-		h.Database.LogActivity(change.UserID, "rejected", change.TargetPath, fmt.Sprintf("Tu cambio fue rechazado: %s", change.TargetPath))
+		details := fmt.Sprintf("Tu cambio fue rechazado: %s", change.TargetPath)
+		if req.RejectionReason != "" {
+			details += fmt.Sprintf(" Motivo: %s", req.RejectionReason)
+		}
+		h.Database.LogActivity(change.UserID, "rejected", change.TargetPath, details)
 
 		json.NewEncoder(w).Encode(map[string]string{"message": "change rejected"})
 	}
@@ -232,11 +237,9 @@ func (h *PendingHandler) movePendingToFinal(change *db.PendingChange, project *d
 	}
 	defer root.Close()
 
-	pendingRel := filepath.ToSlash(filepath.Join(".pending", fmt.Sprintf("%d", change.UserID), filepath.FromSlash(change.TargetPath)))
-	pendingRel = filepath.Clean(pendingRel)
-	_, pendingRelPath, err := ResolvePath(projectDir, pendingRel)
+	stagedPath, err := stagedFile(change.ProjectID, projectDir, h.StorageRoot, h.TempDir, change.UserID, change.TargetPath, change.StagedKey)
 	if err != nil {
-		return fmt.Errorf("resolve pending path: %w", err)
+		return fmt.Errorf("staged file not found: %w", err)
 	}
 
 	finalRel := filepath.ToSlash(filepath.FromSlash(change.TargetPath))
@@ -254,24 +257,31 @@ func (h *PendingHandler) movePendingToFinal(change *db.PendingChange, project *d
 		}
 	}
 
-	// Move file through root
-	if err := root.Rename(pendingRelPath, finalRelPath); err != nil {
-		return err
-	}
-
-	// Post-open identity verification for the published file
-	finalFile, err := root.OpenFile(finalRelPath, os.O_RDONLY, 0)
+	src, err := os.Open(stagedPath)
 	if err != nil {
 		return err
 	}
-	if !VerifyHandleIdentity(root, finalFile, projectDir, finalRelPath) {
-		finalFile.Close()
+	dst, err := root.OpenFile(finalRelPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
+	if err != nil {
+		src.Close()
+		return err
+	}
+	if !VerifyHandleIdentity(root, dst, projectDir, finalRelPath) {
+		dst.Close()
+		src.Close()
 		return fmt.Errorf("post-open identity mismatch on moved file")
 	}
-	finalFile.Close()
-
-	// Clean up empty pending dirs
-	h.cleanEmptyDirs(root, projectDir, filepath.Dir(pendingRelPath), filepath.ToSlash(filepath.Join(".pending", fmt.Sprintf("%d", change.UserID))))
+	if _, err := sync.CopyLarge(dst, src); err != nil {
+		dst.Close()
+		src.Close()
+		return err
+	}
+	if err := dst.Close(); err != nil {
+		src.Close()
+		return err
+	}
+	src.Close()
+	_ = os.Remove(stagedPath)
 
 	return nil
 }

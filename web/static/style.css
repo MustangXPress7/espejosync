@@ -5,6 +5,7 @@
    here delayed CSSOM construction and made the whole stylesheet render-blocking. */
 
 /* Parking: una sola cola y un solo lenguaje de estados. */
+/* D-25.2.01 parking-row: list row/fondo; solid var(--surface)+var(--border), no shadow, no blur on fondos. */
 .parking-list { display: flex; flex-direction: column; gap: var(--space-2); }
 .parking-row {
   display: grid;
@@ -123,6 +124,14 @@
 
     /* Aliases de tipografía (compatibilidad) */
     --fs-xxl: var(--fs-3xl);
+
+    /* Touch target mínimo (contrato 25-UI-SPEC) */
+    --touch-min: 44px;
+
+    /* Motion (theme-independent, 25-UI-SPEC Motion Contract) */
+    --dur-fast: 120ms;
+    --dur-base: 200ms;
+    --dur-slow: 300ms;
 }
 
 * {
@@ -132,12 +141,12 @@
 html, body {
     margin: 0;
     padding: 0;
-    height: 100%;
+    height: auto;
 }
 
 body {
     font-family: 'Fira Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
-    background: var(--bg);
+    background-color: var(--bg);
     color: var(--text);
     line-height: 1.5;
     font-size: var(--fs-base);
@@ -146,7 +155,45 @@ body {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     overflow-x: hidden;
+    position: relative;
+    isolation: isolate;
 }
+
+/* D-25.2.05 glass support: dynamic background so backdrop-filter blur is visible. */
+body {
+    background-image:
+        radial-gradient(1200px 700px at 10% -10%, rgba(99, 102, 241, 0.28), transparent 60%),
+        radial-gradient(900px 600px at 90% 10%, rgba(14, 165, 233, 0.18), transparent 60%),
+        radial-gradient(800px 500px at 50% 110%, rgba(16, 185, 129, 0.12), transparent 60%),
+        linear-gradient(180deg, color-mix(in srgb, var(--bg) 70%, #1a1f4a) 0%, var(--bg) 100%);
+    background-attachment: fixed;
+}
+body::before,
+body::after {
+    content: "";
+    position: fixed;
+    width: 42vw;
+    height: 42vw;
+    border-radius: 50%;
+    filter: blur(40px);
+    opacity: 0.55;
+    pointer-events: none;
+    z-index: -1;
+}
+body::before {
+    top: -8vw;
+    left: -6vw;
+    background: radial-gradient(circle at 30% 30%, rgba(99, 102, 241, 0.55), rgba(99, 102, 241, 0));
+    animation: glassFloatA 18s ease-in-out infinite alternate;
+}
+body::after {
+    right: -8vw;
+    bottom: 10vh;
+    background: radial-gradient(circle at 70% 40%, rgba(56, 189, 248, 0.35), rgba(16, 185, 129, 0));
+    animation: glassFloatB 22s ease-in-out infinite alternate;
+}
+@keyframes glassFloatA { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vw, 4vw, 0) scale(1.08); } }
+@keyframes glassFloatB { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(-5vw, -3vw, 0) scale(1.06); } }
 
 a {
     color: var(--accent);
@@ -217,7 +264,8 @@ pre code {
 .nav-item:focus-visible,
 .btn:focus-visible,
 .form-group input:focus-visible,
-.form-group select:focus-visible {
+.form-group select:focus-visible,
+.form-group textarea:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
 }
@@ -235,11 +283,16 @@ pre code {
 .topbar {
     display: flex;
     align-items: center;
-    gap: 0;
-    height: 48px;
-    padding: 0 var(--space-4);
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    height: auto;
+    /* 25.1 (D-03): single compact header — the account trigger lives in-flow
+       inside the header, so no right-padding reservation is needed.
+       25.1 (D-08): side padding tightened to --space-2 so brand + actions +
+       account trigger share ONE row at 360px. >=769px restores 0 --space-4. */
+    padding: var(--space-2);
+    background: color-mix(in srgb, var(--surface) 50%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
     position: sticky;
     top: 0;
     z-index: 50;
@@ -248,9 +301,9 @@ pre code {
 .topbar-brand {
     font-weight: 600;
     font-size: var(--fs-sm);
-    padding-right: var(--space-4);
-    border-right: 1px solid var(--border);
-    margin-right: var(--space-2);
+    /* 25.1 (D-08): no separator/padding on the icon-only mobile brand —
+       every pixel counts for the single header row at 360px. Restored at
+       >=769px in the enhancement block. */
     white-space: nowrap;
     color: var(--text);
 }
@@ -259,7 +312,23 @@ pre code {
     width: 16px;
     height: 16px;
     vertical-align: middle;
-    margin-right: var(--space-1);
+    /* 25.1 (D-08): icon-only mobile brand — no trailing gap after the icon
+       (the sr-only label renders it dead space). Restored at >=769px. */
+    margin-right: 0;
+}
+
+/* 25.1 (D-05): brand text is sr-only on mobile (icon-only brand); restored
+   to visible inside the >=769px enhancement block. */
+.brand-label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
 }
 
 .dash-greeting-logo {
@@ -280,11 +349,25 @@ pre code {
 
 .tab-bar {
     display: flex;
-    gap: 2px;
+    align-items: center;
+    gap: var(--space-2);
     overflow-x: auto;
-    flex: 1;
+    overscroll-behavior: contain;
     scrollbar-width: none;
     min-width: 0;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    z-index: 100;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    /* 25.1 (D-07, revision 2026-12-24): right padding reserves the dial slot
+       (touch-min + space-2 + space-4 = 44+8+16 = 68px) so tabs stop before the
+       in-bar dial at the right end and never scroll underneath it. Four-value
+       shorthand (top right bottom left) keeps the left padding at var(--space-4);
+       the three-value form would have applied 68px to BOTH sides. */
+    padding: var(--space-2) calc(var(--touch-min) + var(--space-2) + var(--space-4)) calc(var(--space-2) + env(safe-area-inset-bottom, 0px)) var(--space-4);
 }
 
 .tab-bar::-webkit-scrollbar { display: none; }
@@ -293,8 +376,9 @@ pre code {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    min-height: var(--touch-min);
     padding: var(--space-2) var(--space-4);
-    border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+    border-radius: 0 0 var(--radius-sm) var(--radius-sm);
     font-size: var(--fs-sm);
     color: var(--text-secondary);
     background: transparent;
@@ -302,7 +386,7 @@ pre code {
     cursor: pointer;
     white-space: nowrap;
     transition: all 0.15s ease;
-    border-bottom: 2px solid transparent;
+    border-top: 2px solid transparent;
     position: relative;
 }
 
@@ -313,8 +397,8 @@ pre code {
 
 .tab.active {
     color: var(--accent);
-    background: var(--bg);
-    border-bottom-color: var(--accent);
+    background: var(--accent-soft);
+    border-top-color: var(--accent);
 }
 
 .tab-close {
@@ -339,7 +423,7 @@ pre code {
 .tab-close:hover { opacity: 1; background: rgba(255,255,255,0.1); color: var(--text); }
 
 .tab-badge {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     min-width: 16px;
@@ -356,24 +440,146 @@ pre code {
 
 .tab-actions {
     display: flex;
-    gap: 4px;
-    margin-left: 8px;
-    padding-left: 8px;
-    border-left: 1px solid var(--border);
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+    padding-left: 0;
+    border-left: none;
     flex-shrink: 0;
 }
 
 .tab-action-btn {
-    padding: 4px 12px;
-    border-radius: 6px;
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-md);
     font-size: var(--fs-sm);
-    font-weight: 500;
+    font-weight: 600;
     background: transparent;
     border: 1px solid var(--border);
     color: var(--text-secondary);
     cursor: pointer;
     transition: all 0.15s;
     white-space: nowrap;
+}
+
+/* 25.1 (D-04): decorative glyph for compact icon+badge mobile actions. */
+.tab-action-icon {
+    line-height: 1;
+    flex-shrink: 0;
+}
+
+/* 25.1 (D-04): action labels are sr-only on mobile (icon+badge visible);
+   restored to visible inside the >=769px enhancement block. */
+.tab-action-label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* 25.6 (D-25.6-04): alertas/transferencias/pendientes are icon+badge-only at all widths. */
+#btn-alertas .tab-action-label,
+#btn-transferencias .tab-action-label,
+#btn-pendientes .tab-action-label {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
+/* 25.6-09 (D-25.6-04 / UI-SPEC): discreet icon+badge topbar actions at all
+   widths. The interactive hit area stays 44px (--touch-min) while the visual
+   affordance is a compact 28px chip with a small corner count badge. ID
+   specificity keeps this intact over the >=769px .tab-action-btn block.
+   25.6-27: #mobile-user-trigger uses the same compact action treatment. */
+#btn-alertas,
+#btn-transferencias,
+#btn-pendientes,
+#mobile-user-trigger {
+    position: relative;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
+    gap: 0;
+    border-color: transparent;
+    background: transparent;
+}
+
+#btn-alertas::before,
+#btn-transferencias::before,
+#btn-pendientes::before,
+#mobile-user-trigger::before {
+    content: '';
+    position: absolute;
+    inset: var(--space-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    pointer-events: none;
+    transition: border-color 0.15s, background 0.15s;
+}
+
+#btn-alertas .tab-action-icon,
+#btn-transferencias .tab-action-icon,
+#btn-pendientes .tab-action-icon {
+    position: relative;
+    z-index: 1;
+    width: var(--space-4);
+    height: var(--space-4);
+}
+
+#mobile-user-trigger .account-brand-icon {
+    position: relative;
+    z-index: 1;
+    width: 24px;
+    height: 24px;
+}
+
+#btn-alertas .tab-badge,
+#btn-transferencias .tab-badge,
+#btn-pendientes .tab-badge {
+    position: absolute;
+    top: var(--space-half);
+    right: var(--space-half);
+    z-index: 2;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+#btn-alertas:hover,
+#btn-transferencias:hover,
+#btn-pendientes:hover,
+#mobile-user-trigger:hover {
+    border-color: transparent;
+}
+
+#btn-alertas:hover::before,
+#btn-transferencias:hover::before,
+#btn-pendientes:hover::before,
+#mobile-user-trigger:hover::before {
+    border-color: var(--accent);
+    background: var(--surface-hover);
+}
+
+#btn-transferencias.has-active-transfer::before {
+    border-color: var(--accent);
 }
 
 .tab-action-btn:hover {
@@ -447,35 +653,31 @@ pre code {
 .dropdown-item:last-child { border-bottom: none; }
 .dropdown-item:hover { background: var(--surface-hover); }
 
-/* ============ Topbar user ============ */
-
-.topbar-user {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-left: 12px;
-    cursor: pointer;
-    padding: 4px 8px;
-    border-radius: 6px;
-    flex-shrink: 0;
-    /* Native <button> reset so the former <div> keeps its exact look. */
-    background: transparent;
-    border: 0;
-    color: inherit;
-    font: inherit;
-}
-
-.topbar-user:hover { background: var(--surface-hover); }
-
 /* ============ Network Status Indicator (27c-gap) ============ */
 
 .net-status-indicator {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    margin-left: 12px;
-    padding: 2px 8px;
+    /* 25.1 (D-05): dot-only on mobile but a touch-min hit area; text is
+       sr-only and restored at >=769px. */
+    min-height: var(--touch-min);
+    min-width: var(--touch-min);
+    margin-left: 0;
+    padding: var(--space-1);
     border-radius: 999px;
+    /* 25.1 (D-07, revision 2026-12-24): the dial sits INSIDE the fixed tab
+       bar's right end (owner rejected the floating-above variant). z-index 101
+       renders it over the bar surface (100) but below menus (200/201). Bottom
+       offset = safe-area + bar top padding, so the dial centers in the bar's
+       content box (8px pad + 44px content + 8px pad). Transparent background
+       and no border: only the dot shows against the opaque bar. The tab-bar
+       reserves the slot via right padding so tabs never scroll under it.
+       Restored in-flow at >=769px. */
+    position: fixed;
+    right: var(--space-4);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + var(--space-2));
+    z-index: 101;
     background: transparent;
     border: none;
     font: inherit;
@@ -523,6 +725,20 @@ pre code {
     transition: color 0.2s;
 }
 
+/* 25.1 (D-05): status text is sr-only on mobile (dot-only); restored to
+   visible inside the >=769px enhancement block. */
+.net-status-text {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+}
+
 .net-status-indicator.lan .net-status-text { color: var(--success); }
 .net-status-indicator.tailcat .net-status-text { color: var(--accent); }
 .net-status-indicator.relay .net-status-text { color: var(--warning); }
@@ -533,7 +749,8 @@ pre code {
 .content {
     flex: 1;
     min-width: 0;
-    padding: 16px 24px;
+    padding: var(--space-4);
+    padding-bottom: calc(var(--touch-min) + var(--space-8) + env(safe-area-inset-bottom, 0px));
     overflow-y: auto;
 }
 
@@ -625,6 +842,11 @@ pre code {
 .tab-content.active[data-tab-content="conexion"] .form-group input.u-w-auto {
     width: auto;
     padding: 0;
+}
+.tab-content.active[data-tab-content="conexion"] .btn,
+.tab-content.active[data-tab-content="conexion"] select,
+.tab-content.active[data-tab-content="conexion"] input:not([type="checkbox"]):not([type="range"]) {
+    min-height: var(--touch-min);
 }
 
 .tab-content.active {
@@ -737,30 +959,6 @@ h3 {
     margin-bottom: 32px;
 }
 
-.stat-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 20px;
-    position: relative;
-    overflow: hidden;
-    transition: border-color 0.15s ease;
-}
-
-.stat-card:hover {
-    border-color: var(--accent);
-}
-
-.stat-card::after {
-    content: "";
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: 80px;
-    height: 80px;
-    background: radial-gradient(circle, var(--accent-glow), transparent 70%);
-    pointer-events: none;
-}
 
 .stat-label {
     font-size: var(--fs-xs);
@@ -781,25 +979,37 @@ h3 {
 
 /* 22.8-05: section grouping for the Conexion tab (General, Alertas, Red,
    Conexion, Avanzado, Almacenamiento, Seguridad, Acerca de) */
+/* D-25.2.01 settings-section: panel surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .settings-section {
-    margin-top: 12px;
+    margin-top: var(--space-3);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
+    border-radius: var(--radius-lg);
+    padding: var(--space-6);
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .settings-section-title {
-    font-size: 1.05rem;
+    font-size: var(--fs-md);
     font-weight: 600;
-    color: var(--text, inherit);
-    margin: 0 0 6px;
-    padding-bottom: 4px;
+    color: var(--text);
+    margin: 0 0 var(--space-2);
+    padding-bottom: var(--space-1);
     border-bottom: 1px solid var(--border);
 }
 
+/* D-25.2.01 net-status-block: panel/status surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .net-status-block {
-    padding: 8px 10px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    padding: 12px 16px;
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
+    border-radius: 8px;
     margin-bottom: 6px;
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .net-status-row {
@@ -1334,14 +1544,10 @@ li[data-check].highlight {
     align-items: center;
 }
 
-.btn-back {
-    margin-bottom: 16px;
-}
-
 /* ============ Buttons ============ */
 
 .btn {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
@@ -1413,28 +1619,89 @@ li[data-check].highlight {
     border-color: #f59e0b;
 }
 
-.btn-logout {
-    width: 100%;
-    padding: 8px;
-    background: transparent;
-    color: var(--text-secondary);
-    border-color: var(--border);
-    font-size: var(--fs-xs);
-}
-
-.btn-logout:hover {
-    background: var(--error-soft);
-    color: var(--error);
-    border-color: var(--error);
-}
-
 .btn-sm {
     padding: 6px 10px;
     font-size: var(--fs-xs);
 }
 
+.btn:disabled,
+.btn[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+    pointer-events: none;
+    box-shadow: none;
+}
+
+.btn:disabled:hover,
+.btn[aria-disabled="true"]:hover {
+    filter: none;
+}
+
+.btn-primary:disabled,
+.btn-primary[aria-disabled="true"],
+.btn-primary:disabled:hover,
+.btn-primary[aria-disabled="true"]:hover {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #0a0e1a;
+}
+
+.btn-secondary:disabled,
+.btn-secondary[aria-disabled="true"],
+.btn-secondary:disabled:hover,
+.btn-secondary[aria-disabled="true"]:hover {
+    background: var(--surface);
+    border-color: var(--border);
+    color: var(--text);
+}
+
+.btn-danger:disabled,
+.btn-danger[aria-disabled="true"],
+.btn-danger:disabled:hover,
+.btn-danger[aria-disabled="true"]:hover {
+    background: var(--error);
+    border-color: var(--error);
+    color: #fff;
+}
+
+.btn-warning:disabled,
+.btn-warning[aria-disabled="true"],
+.btn-warning:disabled:hover,
+.btn-warning[aria-disabled="true"]:hover {
+    background: var(--warning);
+    border-color: var(--warning);
+    color: #0a0e1a;
+}
+
+.btn.is-loading {
+    opacity: 0.7;
+    pointer-events: none;
+    cursor: progress;
+}
+
+.btn.btn-icon,
+.btn-icon {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    width: auto;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.btn.btn-icon > svg,
+.btn-icon > svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    pointer-events: none;
+}
+
 /* ============ Tables ============ */
 
+/* D-25.2.01 table: list/table fondo surface; solid var(--surface)+var(--border), no blur, no per-row shadow. */
 .table-wrap { overflow-x: auto; } .table { width: 100%;
     border-collapse: collapse;
     background: var(--surface);
@@ -1451,8 +1718,9 @@ li[data-check].highlight {
     border-bottom: 1px solid var(--border-soft);
 }
 
+/* D-25.2.01 table th: table header/fondo; tokenized bg var(--surface-elevated)+var(--text-secondary), no blur on fondos. */
 .table th {
-    background: rgba(0, 0, 0, 0.2);
+    background: var(--surface-elevated);
     color: var(--text-secondary);
     font-weight: 500;
     font-size: var(--fs-xs);
@@ -1479,6 +1747,7 @@ li[data-check].highlight {
     gap: 12px;
 }
 .empty-state-icon { font-size: var(--fs-xxl); }
+.empty-state-hint { display: block; font-size: var(--fs-sm); opacity: 0.85; max-width: 420px; font-style: normal; }
 .empty-state-action { margin-top: 8px; }
 
 .text-muted {
@@ -1512,19 +1781,24 @@ li[data-check].highlight {
     gap: 16px;
 }
 
+/* D-25.2.01 project-card: card-like surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .project-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 12px;
     padding: 20px;
     cursor: pointer;
     transition: all 0.15s ease;
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .project-card:hover {
-    border-color: var(--accent);
     transform: translateY(-2px);
+    border-color: var(--accent);
     box-shadow: var(--shadow-md);
+    cursor: pointer;
 }
 
 .project-card h4 {
@@ -1622,12 +1896,13 @@ li[data-check].highlight {
 
 /* ============ Modals ============ */
 
+/* Phase 25.2 D-25.2.05: blur lives on card-like content (.modal-content/.alerts-panel-content); fondos/backdrops use none; total count stays 6. D-25.2.01 component spec: modal card-like content = var(--surface) + var(--border) + var(--shadow-lg) + blur(8px), overlay/backdrop = solid dim no blur. */
 .modal {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
+    background: rgba(8, 12, 24, 0.38);
+    backdrop-filter: none;
     z-index: 100;
     align-items: center;
     justify-content: center;
@@ -1639,13 +1914,7 @@ li[data-check].highlight {
     animation: fadeIn 0.15s ease;
 }
 
-/* Kept for legacy callers that still add .open to a .modal wrapper; native
-   dialogs opened by ui/modal.js use the [open] attribute instead. Without this
-   rule those wrappers stay display:none and their actions appear to hang. */
-.modal.open {
-    display: flex;
-    animation: fadeIn 0.15s ease;
-}
+
 
 /* Native <dialog> (23.17-02): showModal() sets [open]. The dialog keeps the
    legacy full-viewport layout so the existing .modal-content box stays
@@ -1653,7 +1922,6 @@ li[data-check].highlight {
    of locking html/body with overflow:hidden. */
 dialog.modal {
     background: transparent;
-    backdrop-filter: none;
     border: 0;
     margin: 0;
     width: 100%;
@@ -1666,14 +1934,15 @@ dialog.modal[open] {
     display: flex;
 }
 dialog.modal::backdrop {
-    background: rgba(0, 0, 0, 0.6);
-    backdrop-filter: blur(4px);
+    background: rgba(8, 12, 24, 0.38);
+    backdrop-filter: none;
     overscroll-behavior: contain;
 }
 
+/* D-25.2.01 modal-content: glass card surface; var(--surface)-based translucent bg + blur (D-25.2.05). */
 .modal-content {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     border-radius: 12px;
     padding: 24px;
     width: 100%;
@@ -1681,6 +1950,8 @@ dialog.modal::backdrop {
     max-height: 90vh;
     overflow-y: auto;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
     animation: slideUp 0.2s ease;
     font-size: var(--fs-base);
     line-height: 1.6;
@@ -1694,6 +1965,54 @@ dialog.modal::backdrop {
 .modal-content h3 {
     margin: 0 0 20px;
     font-size: var(--fs-lg);
+}
+
+.modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin: 0 0 20px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+.modal-header .modal-title,
+.modal-header h3 {
+    margin: 0;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.modal-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+    line-height: 1;
+}
+
+.modal-close:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+    border-color: var(--border);
+}
+
+.modal-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
 .modal-actions {
@@ -1771,8 +2090,8 @@ dialog.modal::backdrop {
     display: none;
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(2px);
+    background: rgba(8, 12, 24, 0.32);
+    backdrop-filter: none;
     z-index: 150;
     align-items: flex-end;
     justify-content: center;
@@ -1784,14 +2103,17 @@ dialog.modal::backdrop {
     display: flex;
 }
 
+/* D-25.2.01 alerts-panel-content: glass alerts surface; var(--surface)-based translucent bg + blur (D-25.2.05). */
 .alerts-panel-content {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     border-radius: 12px 12px 0 0;
     width: 100%;
     max-width: 600px;
     max-height: 80vh;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
     animation: slideUp 0.2s ease;
     font-size: var(--fs-sm);
     line-height: 1.5;
@@ -1808,7 +2130,6 @@ dialog.modal::backdrop {
    ::backdrop owns the dimming and contains overscroll. */
 dialog.alerts-panel {
     background: transparent;
-    backdrop-filter: none;
     border: 0;
     margin: 0;
     width: 100%;
@@ -1821,8 +2142,8 @@ dialog.alerts-panel[open] {
     display: flex;
 }
 dialog.alerts-panel::backdrop {
-    background: rgba(0, 0, 0, 0.4);
-    backdrop-filter: blur(2px);
+    background: rgba(8, 12, 24, 0.32);
+    backdrop-filter: none;
     overscroll-behavior: contain;
 }
 
@@ -1835,6 +2156,44 @@ dialog.alerts-panel::backdrop {
         border-radius: 12px;
         max-height: 70vh;
     }
+}
+
+/* 25.6-09: dialog headers aligned with .modal-header tokens — discreet
+   14px/600 secondary label, compact padding, no blurred backdrop. */
+.alerts-panel-header.modal-header {
+    margin: 0;
+    padding: var(--space-3) var(--space-5);
+    background: color-mix(in srgb, var(--surface) 92%, transparent);
+}
+
+.alerts-panel-header h3 {
+    margin: 0;
+    font-size: var(--fs-base);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+
+.alerts-panel-header .btn-icon {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-secondary);
+}
+
+.alerts-panel-header .btn-icon:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+    border-color: var(--border);
+}
+
+.alerts-panel-header .btn-icon:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.alerts-panel-header .btn-icon > svg {
+    width: var(--space-6);
+    height: var(--space-6);
 }
 
 .form-group {
@@ -1850,7 +2209,8 @@ dialog.alerts-panel::backdrop {
 }
 
 .form-group input,
-.form-group select {
+.form-group select,
+.form-group textarea {
     width: 100%;
     padding: 10px 12px;
     background: var(--bg);
@@ -1863,9 +2223,121 @@ dialog.alerts-panel::backdrop {
 }
 
 .form-group input:focus,
-.form-group select:focus {
-    outline: none;
+.form-group select:focus,
+.form-group textarea:focus {
+    outline: 2px solid transparent;
     border-color: var(--accent);
+}
+
+.form-group input:focus-visible,
+.form-group select:focus-visible,
+.form-group textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-color: var(--accent);
+}
+
+.form-group input:disabled,
+.form-group select:disabled,
+.form-group textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background: var(--surface);
+    color: var(--text-secondary);
+}
+
+.form-group input[readonly],
+.form-group select[readonly],
+.form-group textarea[readonly] {
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-color: var(--border-soft);
+    cursor: text;
+}
+
+.form-group .form-hint {
+    display: block;
+    margin-top: var(--space-1, 6px);
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+}
+
+.form-group .form-error {
+    display: block;
+    margin-top: var(--space-1, 6px);
+    font-size: var(--fs-xs);
+    color: var(--error);
+}
+
+.form-group .form-error[hidden],
+.form-group .form-hint[hidden] {
+    display: none !important;
+}
+
+.form-group .form-error:not([hidden]):not(:empty) + .form-hint,
+.form-group.has-error .form-hint {
+    display: none;
+}
+
+/* D-02: system control classes for controls outside/inside .form-group (same visual contract). */
+.form-control,
+.form-select,
+.form-textarea {
+    width: 100%;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: var(--fs-base);
+    transition: border-color 0.15s ease;
+}
+
+.form-control:focus,
+.form-select:focus,
+.form-textarea:focus {
+    outline: 2px solid transparent;
+    border-color: var(--accent);
+}
+
+.form-control:focus-visible,
+.form-select:focus-visible,
+.form-textarea:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-color: var(--accent);
+}
+
+.form-control:disabled,
+.form-select:disabled,
+.form-textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+    background: var(--surface);
+    color: var(--text-secondary);
+}
+
+.form-control[readonly],
+.form-select[readonly],
+.form-textarea[readonly] {
+    background: var(--surface);
+    color: var(--text-secondary);
+    border-color: var(--border-soft);
+    cursor: text;
+}
+
+.form-textarea {
+    resize: vertical;
+}
+
+.form-control-mono,
+.form-group .form-control-mono,
+.form-group input.form-control-mono,
+.form-group textarea.form-control-mono,
+.form-group select.form-control-mono {
+    font-family: var(--font-mono, monospace);
+    font-size: var(--fs-xs);
 }
 
 .setup-option {
@@ -1886,6 +2358,27 @@ dialog.alerts-panel::backdrop {
 .setup-option input[type="checkbox"] {
     width: auto;
     accent-color: var(--accent);
+}
+
+.revoke-option {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-2, 8px);
+    cursor: pointer;
+    color: var(--text);
+    font-size: var(--fs-base);
+}
+
+.revoke-option input[type="checkbox"] {
+    width: auto;
+    margin-top: 2px;
+    accent-color: var(--accent);
+}
+
+.setup-check {
+    width: auto;
+    accent-color: var(--accent);
+    cursor: pointer;
 }
 
 /* ============ Activity Log ============ */
@@ -2011,13 +2504,17 @@ dialog.alerts-panel::backdrop {
     gap: 8px;
 }
 
+/* D-25.2.01 dash-card: glass dashboard card; var(--surface)-based translucent bg + blur (D-25.2.05), no blur on fondos. */
 .dash-card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
+    border-radius: 12px;
     padding: 8px 10px;
     cursor: pointer;
-    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
     /* G-22.12-3-13: no fixed cap here — the grid (repeat auto-fill,
        minmax(220px, 1fr)) keeps cards reactive. Long URLs/Tailcat addresses
        are wrapped inside .dash-card-meta instead of overflowing. */
@@ -2043,6 +2540,8 @@ dialog.alerts-panel::backdrop {
     background: conic-gradient(var(--accent) 25%, var(--border) 0);
     animation: progress-ring-spin 1s linear infinite;
 }
+/* Direction is explicit via the ↑/↓ glyph and the Spanish label, not colour.
+   Push and pull share the existing accent ring; no blue upload colour. */
 @keyframes progress-ring-spin {
     to { transform: rotate(360deg); }
 }
@@ -2160,7 +2659,7 @@ dialog.alerts-panel::backdrop {
     padding: 0;
     border: none;
     background: transparent;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
@@ -2176,7 +2675,7 @@ dialog.alerts-panel::backdrop {
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     font-size: 11px;
@@ -2199,7 +2698,7 @@ dialog.alerts-panel::backdrop {
 
 .dash-card:hover {
     border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    box-shadow: var(--shadow-md), 0 0 0 1px var(--accent);
 }
 
 .dash-card-title {
@@ -2295,10 +2794,12 @@ dialog.alerts-panel::backdrop {
 }
 .btn.dash-icon-btn,
 .dash-icon-btn {
-    min-width: 28px;
-    height: 28px;
-    padding: 0 6px;
-    display: inline-flex;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    width: auto;
+    height: auto;
+    padding: 0;
+    display: flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
@@ -2306,9 +2807,9 @@ dialog.alerts-panel::backdrop {
 }
 .btn.dash-icon-btn.btn-sm,
 .dash-icon-btn.btn-sm {
-    min-width: 28px;
-    height: 28px;
-    padding: 0 6px;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
 }
 
 /* EXTRA3: the locked lock icon wears the warning accent; the lilac accent is
@@ -2380,6 +2881,306 @@ dialog.alerts-panel::backdrop {
     margin-top: 2px;
     overflow-wrap: break-word;
     word-break: break-word;
+}
+
+/* 25.6-02 (D-25.6-08/09/11/16): dense project cards, role icons, overflow actions */
+button.ball-chip.ball-chip-btn {
+    appearance: none;
+    -webkit-appearance: none;
+    cursor: pointer;
+    font: inherit;
+    line-height: 1.2;
+    margin-right: 0;
+    min-height: 28px;
+}
+button.ball-chip.ball-chip-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.dash-role-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    color: var(--text-secondary);
+    flex: 0 0 auto;
+}
+.dash-role-icon svg {
+    width: 16px;
+    height: 16px;
+    display: block;
+}
+/* 25.6-07: purple circle role symbol (crown for own, globe for remote) using
+   the existing --accent token; no new icon library (D-25.6-16). */
+.dash-role-icon.dash-role-circle {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    flex: 0 0 24px;
+}
+.dash-role-icon.dash-role-circle svg {
+    width: 14px;
+    height: 14px;
+}
+/* 25.6-13 (owner spec 2026-12-26): owner card is ONE horizontal row with two
+   groups separated left/right (space-between): LEFT=name + role circle + "Al dia"
+   chip + custodio icon-only (when active server). RIGHT=force send + open folder
+   + lock + changes/sentenciador. Vertical (<=768px): exactly 2 rows —
+   top=left group, bottom=right group. No 3rd row, no ruta/ubicacion, no Local.
+   INV-18: removed owner second row/meta line/overflow; sync detail via chip. */
+.dash-card[data-role="owner"] {
+    padding: 6px 8px;
+}
+.dash-card[data-role="owner"] .dash-card-head.dash-owner-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-bottom: 0;
+    min-height: 34px;
+    justify-content: space-between;
+    align-items: center;
+}
+.dash-card[data-role="owner"] .dash-card-identity.dash-owner-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+}
+.dash-card[data-role="owner"] .dash-card-identity .dash-card-name {
+    flex: 0 1 auto;
+    max-width: none;
+    min-width: 0;
+}
+.dash-card[data-role="owner"] .dash-card-actions.dash-owner-right {
+    flex: 0 0 auto;
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+}
+.dash-card[data-role="owner"] button.ball-chip.ball-chip-btn {
+    padding: 1px 6px;
+    flex: 0 0 auto;
+}
+@media (max-width: 768px) {
+    .dash-card[data-role="owner"] .dash-card-head.dash-owner-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+    }
+    .dash-card[data-role="owner"] .dash-card-identity.dash-owner-left {
+        width: 100%;
+        flex: 0 0 auto;
+        overflow: visible;
+        flex-wrap: wrap;
+    }
+    .dash-card[data-role="owner"] .dash-card-actions.dash-owner-right {
+        width: 100%;
+        margin-left: 0;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+}
+
+/* 25.6-08 (owner 2026-12-26): expanded replica (superseded by 25.6-14 row2 icon-only) */
+/* 25.6-14/17 (owner 2026-12-26): project tab = row 1 exact replica of owner card
+   (25.6-13: name + purple role circle + sync chip | force-send + open-folder +
+   lock + cambios) + row 2 ONLY discrete icon buttons (no visible text).
+   25.6-17 owner: custodio ("Subir a custodio") is secondary in row 2, icon-only,
+   shown only when a REAL server exists. NOT in dashboard, NOT in row 1.
+   INV-18: removes bloated 25.6-08 expanded text action bars (text action bars +
+   switch label/knob removed). */
+.pd-project-card-bar {
+    padding: var(--space-2) var(--space-3);
+    margin-bottom: var(--space-4);
+    border-radius: var(--radius-lg);
+}
+.pd-row2-icons {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+    border-top: 1px solid var(--border);
+    width: fit-content;
+    max-width: 100%;
+}
+.pd-row2-group {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    flex-wrap: wrap;
+}
+.pd-row2-sep {
+    width: 1px;
+    height: 20px;
+    background: var(--border);
+    opacity: 0.9;
+    flex: 0 0 auto;
+    margin: 0 var(--space-1);
+}
+.pd-row2-icon {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: var(--radius-md);
+    color: var(--text-secondary);
+}
+.pd-row2-icon:hover {
+    color: var(--text);
+    background: var(--surface-hover);
+}
+.pd-row2-icon:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.pd-row2-icon-invite {
+    color: var(--accent);
+}
+.pd-row2-icon-invite:hover {
+    color: var(--accent-hover);
+    background: var(--accent-soft);
+}
+.pd-row2-icon-danger {
+    color: var(--error);
+}
+.pd-row2-icon-danger:hover {
+    color: var(--error);
+    background: var(--error-soft);
+}
+.pd-row2-icon svg {
+    width: 20px;
+    height: 20px;
+    flex: 0 0 auto;
+}
+@media (max-width: 768px) {
+    .pd-row2-icons {
+        gap: var(--space-1);
+    }
+}
+.dash-card-meta-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    margin-top: 4px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+.dash-card-meta-line .dash-meta-path {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    flex: 0 1 auto;
+}
+.dash-card-meta-line .dash-meta-item {
+    flex: 0 0 auto;
+}
+.dash-meta-sep {
+    flex: 0 0 auto;
+    color: var(--text-muted);
+}
+.dash-card-overflow {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+}
+.dash-overflow-toggle {
+    list-style: none;
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    user-select: none;
+}
+.dash-overflow-toggle::-webkit-details-marker { display: none; }
+.dash-overflow-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    min-width: 180px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 6px;
+    background: var(--surface-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+    z-index: 20;
+}
+.dash-overflow-menu .btn,
+.dash-overflow-menu .dash-host-toggle {
+    width: 100%;
+    justify-content: flex-start;
+}
+.member-row-actions,
+.invite-actions.member-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+.member-row-overflow .dash-overflow-menu {
+    min-width: 160px;
+}
+
+/* 25.6-28: remote card overflow menu must float above siblings without touching canonical card styles */
+.remote-project { position: relative; overflow: visible; }
+.remote-project:hover,
+.remote-project:focus-within { z-index: 40; }
+.remote-project .dash-overflow-menu { z-index: 200; top: auto; bottom: calc(100% + 4px); }
+.dash-action-grid {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+.sync-detail-list {
+    margin: 0;
+    display: grid;
+    gap: 8px;
+}
+.sync-detail-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 160px) 1fr;
+    gap: 8px;
+    align-items: start;
+}
+.sync-detail-row dt {
+    margin: 0;
+    font-size: var(--fs-xs);
+    color: var(--text-secondary);
+    font-weight: 600;
+}
+.sync-detail-row dd {
+    margin: 0;
+    font-size: var(--fs-sm);
+    color: var(--text);
+    overflow-wrap: break-word;
+    word-break: break-word;
+}
+.sync-detail-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: var(--fs-sm);
 }
 
 /* ============ Dashboard greeting + columns ============ */
@@ -2472,9 +3273,10 @@ dialog.alerts-panel::backdrop {
     .dash-columns { grid-template-columns: 1fr; }
 }
 
+/* D-25.2.01 dash-column: dashboard fondo/container; translucent surface, no blur, no shadow-card treatment. */
 .dash-column {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 50%, transparent) 0%, color-mix(in srgb, var(--surface) 30%, transparent) 100%);
+    border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     border-radius: 12px;
     display: flex;
     flex-direction: column;
@@ -2500,6 +3302,7 @@ dialog.alerts-panel::backdrop {
     justify-content: space-between;
     padding: 14px 16px;
     border-bottom: 1px solid var(--border-soft);
+    background: transparent;
 }
 
 .dash-column-header h3 {
@@ -2520,6 +3323,7 @@ dialog.alerts-panel::backdrop {
     text-align: center;
 }
 
+/* D-25.2.01 dash-column-body: dashboard fondo/scroll area; no blur, no shadow-card treatment. */
 .dash-column-body {
     flex: 1;
     overflow-y: auto;
@@ -2650,10 +3454,10 @@ dialog.alerts-panel::backdrop {
     border-radius: 4px;
 }
 
-/* ============ Pending / Persistent ============ */
+/* ============ Pending ============ */
 
-.pending-item,
-.persistent-item {
+/* D-25.2.01 pending-item: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
+.pending-item {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -2661,13 +3465,11 @@ dialog.alerts-panel::backdrop {
     border-bottom: 1px solid var(--border-soft);
 }
 
-.pending-item:last-child,
-.persistent-item:last-child {
+.pending-item:last-child {
     border-bottom: none;
 }
 
-.pending-actions,
-.persistent-actions {
+.pending-actions {
     display: flex;
     gap: 6px;
 }
@@ -2684,6 +3486,7 @@ dialog.alerts-panel::backdrop {
     color: var(--text-secondary);
 }
 
+/* D-25.2.01 pd-exclusion-row: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
 .pd-exclusion-row {
     display: flex;
     justify-content: space-between;
@@ -2890,27 +3693,39 @@ dialog.alerts-panel::backdrop {
     color: var(--text-secondary);
 }
 
-.persistent-kind-select {
-    padding: 8px;
-    background: var(--surface);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm, 6px);
-    font-size: var(--fs-sm);
-    width: 100%;
-}
-
-.persistent-auto-label {
+.persistent-kind-chips {
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    font-size: var(--fs-sm);
-    cursor: pointer;
+    gap: 6px;
+    margin-top: 4px;
 }
 
-.persistent-auto-label input {
-    margin-top: 3px;
-    accent-color: var(--accent);
+.persistent-kind-chip {
+    padding: 6px 12px;
+    font-size: var(--fs-xs);
+    font-weight: 500;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.persistent-kind-chip:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.persistent-kind-chip[aria-pressed="true"] {
+    background: var(--accent);
+    color: var(--text);
+    border-color: var(--accent);
+}
+
+.persistent-kind-chip.btn-primary {
+    background: var(--accent);
+    color: var(--text);
+    border-color: var(--accent);
 }
 
 .persistent-kind {
@@ -3016,128 +3831,209 @@ body:has(.login-container) > *:not(.login-container) {
     display: none;
 }
 
-/* ============ Responsive ============ */
-
-@media (max-width: 768px) {
+/* ============ Responsive: desktop enhancement (portrait-first base above) ============ */
+@media (min-width: 769px) {
     html,
     body {
-        height: auto;
-    }
-
-    body {
-        display: block;
+        height: 100%;
     }
 
     .topbar {
-        flex-wrap: wrap;
-        height: auto;
-        padding: 8px 12px;
-        gap: 6px;
+        flex-wrap: nowrap;
+        height: 48px;
+        padding: 0 var(--space-4);
+        gap: 0;
     }
 
     .topbar-brand {
-        font-size: var(--fs-xs);
-        padding-right: 8px;
-        margin-right: 4px;
+        font-size: var(--fs-sm);
+        padding-right: var(--space-4);
+        margin-right: var(--space-2);
+        /* 25.1 (D-08): separator lives on desktop only (base strips it). */
+        border-right: 1px solid var(--border);
+    }
+
+    .topbar-brand .brand-icon {
+        /* 25.1 (D-08): restore the icon/label gap when the label is visible. */
+        margin-right: var(--space-1);
     }
 
     .tab-bar {
-        order: 3;
-        width: 100%;
+        position: static;
+        bottom: auto;
+        left: auto;
+        right: auto;
+        z-index: auto;
+        background: transparent;
+        border-top: 0;
+        padding: 0;
+        flex: 1;
         overflow-x: auto;
-        padding-bottom: 2px;
+        overscroll-behavior: auto;
+        gap: var(--space-1);
     }
 
     .tab {
-        font-size: var(--fs-xs);
-        padding: 4px 10px;
+        min-height: auto;
+        padding: var(--space-2) var(--space-4);
+        border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+        border-top: 0;
+        border-bottom: 2px solid transparent;
+        font-size: var(--fs-sm);
+    }
+
+    .tab.active {
+        border-top-color: transparent;
+        border-bottom-color: var(--accent);
     }
 
     .tab-actions {
-        margin-left: auto;
-        border-left: none;
-        padding-left: 0;
+        margin-left: var(--space-2);
+        padding-left: var(--space-2);
+        border-left: 1px solid var(--border);
     }
 
     .tab-action-btn {
-        font-size: var(--fs-xs);
-        padding: 3px 8px;
+        min-height: auto;
+        min-width: auto;
+        padding: var(--space-1) var(--space-2);
+        font-size: var(--fs-sm);
     }
 
-    /* 22-31-gap #2: por debajo de 768px el trigger fijo `.mobile-user-trigger`
-       ocupa la MISMA esquina (top:12px right:12px) que `.topbar-user`, asi que la
-       cuenta se dibujaba dos veces apilada. En movil manda el trigger, que es el
-       unico que abre el menu de usuario; el de la top bar se retira. */
-    .topbar-user {
-        display: none;
+    /* 25.1 (D-04/D-05): restore compacted labels on desktop. */
+    .tab-action-label {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        clip-path: none !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    .brand-label {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        clip-path: none !important;
+        white-space: normal !important;
+        border: 0 !important;
+    }
+
+    .net-status-text {
+        position: static !important;
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        clip-path: none !important;
+        white-space: nowrap !important;
+        border: 0 !important;
+    }
+
+    /* 25.1 (D-07): undo the mobile floating dial — back in the topbar flow. */
+    .net-status-indicator {
+        position: static;
+        right: auto;
+        bottom: auto;
+        z-index: auto;
+        background: transparent;
+        border: none;
+        margin-left: var(--space-2);
+        padding: var(--space-1) var(--space-2);
+        min-width: 0;
+        min-height: auto;
+    }
+
+
+    /* 25.6-10: spacing only at wide widths — the account trigger and its
+       options never disappear (no width-gated hiding). */
+    .mobile-user-trigger {
+        margin-left: var(--space-4);
     }
 
     .content {
-        padding: 16px;
+        padding: var(--space-4) var(--space-6);
+        padding-bottom: var(--space-4);
     }
 }
 
-/* Mobile user menu */
+/* Account trigger + unified menu (25.6-10, P-08/D-25.6-16):
+   one trigger and one <dialog> shared by all widths, with the same options
+   (Perfil + Cerrar sesión). The circular avatar/photo slot is retired:
+   the trigger now carries the linear EspejoSync twin-mirror emblem. */
 .mobile-user-trigger {
-    position: fixed;
-    top: 12px;
-    right: 12px;
-    z-index: 150;
-    width: 44px;
-    height: 44px;
-    border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-md);
+    width: var(--touch-min);
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
     cursor: pointer;
-}
-@media (min-width: 769px) {
-    .mobile-user-trigger { display: none !important; }
+    /* 25.1 (D-08): the topbar flex gap already separates the trigger from the
+       actions -- no extra margin on the tight 360px row. */
+    margin-left: 0;
+    flex-shrink: 0;
+    transition: color 0.15s;
 }
 
-.mobile-user-menu-overlay {
-    position: fixed;
-    inset: 0;
-    background: rgba(0,0,0,0.5);
-    z-index: 200;
-    display: none;
+.mobile-user-trigger:hover {
+    color: var(--text);
 }
-.mobile-user-menu-overlay:not(.hidden) { display: block; }
 
+.mobile-user-trigger:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+.account-brand-icon {
+    display: block;
+    width: 24px;
+    height: 24px;
+}
+
+/* 25.6-15 (P-08): unified account menu as a small centered modal window
+   (not a bottom sheet). Same options at every width: identity + Perfil + Cerrar sesión. */
 .mobile-user-menu {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
+    inset: 0;
+    margin: auto;
     z-index: 201;
-    background: var(--surface);
-    border-top: 1px solid var(--border);
-    border-radius: 16px 16px 0 0;
-    padding: 20px 16px 28px;
-    transform: translateY(100%);
-    transition: transform 0.25s ease;
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
+    border-radius: var(--radius-xl);
+    padding: 0;
+    width: min(360px, calc(100vw - 2 * var(--space-6)));
+    max-width: 360px;
     box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
+    color: var(--text);
     display: none;
 }
 .mobile-user-menu:not(.hidden) {
     display: block;
-    transform: translateY(0);
 }
-/* Native <dialog> bottom sheet (23.17-02): [open] replaces the .hidden toggle
-   as the visibility source; ::backdrop dims the page and contains overscroll. */
 dialog.mobile-user-menu {
-    border: 0;
-    border-top: 1px solid var(--border);
-    margin: 0;
-    width: 100%;
-    max-width: none;
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
+    margin: auto;
+    width: min(360px, calc(100vw - 2 * var(--space-6)));
+    max-width: 360px;
+    padding: 0;
+    overflow: visible;
 }
 dialog.mobile-user-menu[open] {
     display: block;
-    transform: translateY(0);
 }
 dialog.mobile-user-menu::backdrop {
     background: rgba(0, 0, 0, 0.5);
@@ -3147,6 +4043,52 @@ dialog.mobile-user-menu::backdrop {
     display: flex;
     flex-direction: column;
     gap: 12px;
+    padding: 20px 16px;
+}
+.mobile-user-menu-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+}
+.mobile-user-menu-header h3 {
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--text);
+}
+.mobile-user-menu-close {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+.mobile-user-menu-close:hover {
+    background: var(--surface-hover);
+    color: var(--text);
+}
+.mobile-user-menu-close:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.mobile-user-menu-identity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-soft);
+    color: inherit;
 }
 .mobile-user-menu-item {
     display: flex;
@@ -3167,6 +4109,7 @@ dialog.mobile-user-menu::backdrop {
 .mobile-user-menu .btn { margin-top: 8px; }
 
 /* Transfer progress toast (RP-01) */
+/* D-25.2.01 transfer-toast: floating card surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), no blur on fondos. */
 .transfer-toast {
     position: fixed;
     bottom: 20px;
@@ -3178,7 +4121,7 @@ dialog.mobile-user-menu::backdrop {
     padding: 14px 18px;
     min-width: 260px;
     max-width: 360px;
-    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    box-shadow: var(--shadow-lg);
 }
 .transfer-toast.hidden { display: none; }
 .transfer-toast-text {
@@ -3208,6 +4151,7 @@ dialog.mobile-user-menu::backdrop {
 
 /* ============ Toast Notifications ============ */
 
+/* D-25.2.01 toast: floating card surface; solid var(--surface)+var(--border), elevation var(--shadow-lg), no blur on fondos. */
 .toast {
     background: var(--surface);
     border: 1px solid var(--border);
@@ -3215,7 +4159,7 @@ dialog.mobile-user-menu::backdrop {
     padding: 14px 18px;
     min-width: 280px;
     max-width: 360px;
-    box-shadow: 0 8px 24px rgba(0,0,0,.45);
+    box-shadow: var(--shadow-lg);
     display: flex;
     align-items: flex-start;
     gap: 12px;
@@ -3603,6 +4547,7 @@ dialog.mobile-user-menu::backdrop {
 
 /* ============ Incoming Change Items ============ */
 
+/* D-25.2.01 incoming-item: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
 .incoming-item {
     display: flex;
     justify-content: space-between;
@@ -3676,16 +4621,67 @@ dialog.mobile-user-menu::backdrop {
     align-items: start;
 }
 
+/* 25.6-22 (owner gap 2026-12-27): the block that holds the project-tab
+   options row (.pd-project-card-bar) used to span the whole horizontal
+   space. .pd-project-top splits it: desktop (>=769px) gives 2fr (2/3) to
+   the options/action block and 1fr (1/3) to the members panel, which
+   becomes a right rail spanning both rows (options row + explorer row).
+   The explorer keeps filling the left column: its .project-detail-layout
+   still declares 2fr 1fr (e2e reads that rule) and the single explorer
+   child spans both tracks. Vertical (<=768px) keeps the original stacked
+   order (card bar -> explorer -> members) with the original 16px rhythm. */
+.pd-project-top {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-4);
+    min-width: 0;
+}
+.pd-project-top > .pd-project-card-bar {
+    margin-bottom: 0;
+    min-width: 0;
+}
+.pd-project-top > .project-detail-layout,
+.pd-project-top > .pd-sidebar {
+    min-width: 0;
+}
+@media (min-width: 769px) {
+    .pd-project-top {
+        grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+        column-gap: 24px;
+    }
+    .pd-project-top > .pd-project-card-bar {
+        grid-column: 1;
+        grid-row: 1;
+    }
+    .pd-project-top > .project-detail-layout {
+        grid-column: 1;
+        grid-row: 2;
+    }
+    .pd-project-top > .project-detail-layout > .pd-explorer {
+        grid-column: 1 / -1;
+    }
+    .pd-project-top > .pd-sidebar {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+    }
+}
+
 .pd-explorer {
     min-width: 0;
 }
 
+/* D-25.2.01 pd-sidebar: panel surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .pd-sidebar {
     display: flex;
     flex-direction: column;
     gap: 16px;
-    border-left: 1px solid var(--border);
-    padding: 4px 0 4px 20px;
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
+    border-radius: 12px;
+    padding: var(--space-4);
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .pd-sidebar > h3 {
@@ -3711,79 +4707,9 @@ dialog.mobile-user-menu::backdrop {
     border-top: 1px solid var(--border);
 }
 
-.rules-section > h4,
-.ext-rules > h4 {
+.rules-section > h4 {
     margin: 0 0 var(--space-2);
     color: var(--text);
-}
-
-.ext-rule-hint,
-.ext-rule-empty {
-    margin: 0 0 var(--space-3);
-    color: var(--text-secondary);
-    font-size: var(--fs-xs);
-}
-
-.ext-rule-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.ext-rule-row {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 6px 0;
-    border-bottom: 1px solid var(--border);
-}
-
-.ext-rule-row.pending {
-    opacity: 0.7;
-}
-
-.ext-rule-ext {
-    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-    color: var(--accent);
-    font-size: var(--fs-sm);
-}
-
-.ext-rule-origin {
-    color: var(--text-secondary);
-    font-size: var(--fs-xs);
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    padding: 1px 6px;
-}
-
-.ext-rule-chips {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-left: auto;
-}
-
-.ext-rule-chip[aria-pressed="true"],
-.ext-rule-chip.selected {
-    background: var(--accent-soft);
-    border-color: var(--accent);
-    color: var(--accent);
-}
-
-.ext-rule-reset {
-    margin-bottom: var(--space-3);
-}
-
-.ext-rule-pending {
-    color: var(--text-secondary);
-    font-size: var(--fs-xs);
-}
-
-.ext-rule-error {
-    color: var(--error);
-    font-size: var(--fs-xs);
 }
 
 .explorer-toolbar {
@@ -3804,6 +4730,7 @@ dialog.mobile-user-menu::backdrop {
    cabecera. Debajo de ~900px el cuerpo permite scroll vertical. El ancho
    del modal se dimensiona para que la tabla del Sentenciador quepa como en
    el overlay de 22.8-03 (~900px de modulo). */
+/* D-25.2.01 changes-modal-content: glass modal surface; var(--surface)-based translucent bg + blur (D-25.2.05). */
 .changes-modal-content {
     width: min(1200px, 100%);
     max-width: 1200px;
@@ -3811,15 +4738,26 @@ dialog.mobile-user-menu::backdrop {
     flex-direction: column;
     padding: 0;
     overflow: hidden;
+    background: color-mix(in srgb, var(--surface) 68%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
 }
 
+/* 25.6-19: sentenciador header keeps tonal separation but restores glassmorphism
+   (owner correction 2026-12-26) so the window reads as one glass surface. */
 .changes-modal-header {
     display: flex;
     align-items: center;
     gap: 12px;
     padding: 16px 20px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface-elevated);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
+    background: color-mix(in srgb, var(--surface) 55%, transparent);
+    backdrop-filter: blur(12px) saturate(120%);
+    -webkit-backdrop-filter: blur(12px) saturate(120%);
+    box-shadow: var(--shadow-md);
     flex: 0 0 auto;
 }
 
@@ -3847,6 +4785,13 @@ dialog.mobile-user-menu::backdrop {
 .changes-modal-body {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    /* 24.3 bug 3 (sentenciador-scroll): a single `auto` row track sizes to
+       content and cannot shrink when max-height clamps the grid, so the panel
+       overflows and overflow:hidden clips it; the inner .sentenciador-table-
+       container (overflow:auto; min-height:0) never gets a constrained height
+       and no scroll appears. A shrinkable minmax(0,1fr) track keeps the panel
+       within the body height so scrolling happens on the table container. */
+    grid-template-rows: minmax(0, 1fr);
     max-height: min(76vh, 640px);
     overflow: hidden;
     flex: 1 1 auto;
@@ -3857,16 +4802,21 @@ dialog.mobile-user-menu::backdrop {
     flex-direction: column;
     min-height: 0;
     min-width: 0;
-    padding: 16px 20px 20px;
+    padding: var(--space-4) var(--space-5);
+    gap: var(--space-2);
+    background: var(--surface);
+    border-radius: var(--radius-md);
 }
 
 .changes-panel h4 {
-    margin: 0 0 4px;
-    font-size: var(--fs-base);
+    margin: 0;
+    font-size: var(--fs-lg);
+    font-weight: 600;
+    line-height: 1.2;
 }
 
 .changes-panel-subtitle {
-    margin: 0 0 12px;
+    margin: 0 0 var(--space-2);
     font-size: var(--fs-sm);
     color: var(--text-muted);
 }
@@ -4006,11 +4956,15 @@ dialog.mobile-user-menu::backdrop {
     gap: 10px;
 }
 
+/* D-25.2.01 conn-block: card/panel hybrid surface; solid var(--surface)+var(--border), elevation var(--shadow-md), no blur on fondos. */
 .conn-block {
-    background: var(--surface);
-    border: 1px solid var(--border);
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
     border-radius: 10px;
     padding: 12px 16px;
+    box-shadow: var(--shadow-md);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
 }
 
 .conn-block-head {
@@ -4064,6 +5018,16 @@ dialog.mobile-user-menu::backdrop {
 .ball-chip--reenviado { color: var(--status-info-text); border-color: var(--status-info-border); background: var(--status-info-bg); }
 .ball-chip--decision { color: var(--success); border-color: var(--success); background: var(--success-soft); }
 
+/* 25.4-02 (D-02/D-03): canonical project sync-state chip variants.
+   Text + dot stay visible; colour is never the sole signal. Existing tokens only. */
+.ball-chip--sync-ok { color: var(--success); border-color: var(--success); background: var(--success-soft); }
+.ball-chip--sync-active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.ball-chip--sync-pending { color: var(--warning); border-color: var(--warning); background: var(--warning-soft); }
+.ball-chip--sync-error { color: var(--error); border-color: var(--error); background: var(--error-soft); }
+.ball-chip--sync-muted { color: var(--text-secondary); border-color: var(--border); background: var(--surface); }
+.ball-chip-dot { width: 6px; height: 6px; border-radius: 999px; background: currentColor; display: inline-block; margin-right: 6px; flex: 0 0 auto; }
+.ball-chip-label { line-height: 1; }
+
 .copy-rows {
     margin-top: 4px;
     display: grid;
@@ -4097,6 +5061,7 @@ dialog.mobile-user-menu::backdrop {
 .conn-presence--none { color: var(--text-secondary); }
 
 /* Members section (22-06, D-15/D-22/D-23) */
+/* D-25.2.01 member-row: list row/fondo; border-bottom divider, no shadow, no blur on fondos. */
 .member-row {
     display: flex;
     align-items: center;
@@ -4245,6 +5210,29 @@ dialog.mobile-user-menu::backdrop {
 .contact-last-seen .label {
     font-weight: 500;
     color: var(--text);
+}
+
+.contact-tailcat-row {
+    flex-wrap: wrap;
+    gap: var(--space-2);
+}
+
+.contact-tailcat-state {
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+}
+
+.contact-tailcat-actions {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: center;
+}
+
+.contact-tailcat-value {
+    width: 100%;
+    font-family: monospace;
+    overflow-wrap: anywhere;
+    word-break: break-word;
 }
 
 .contact-invite-row {
@@ -4894,3 +5882,304 @@ body[data-server-mode="pending"] .dash-columns {
     }
 }
 
+/* ============ 24.5-01: panel global de progreso de transferencias ============ */
+/* 24.5-GAP: compact dropdown anchored under the topbar pill. The old
+   bottom-left 380px floating box is gone; the only pill is #btn-transferencias.
+   25.4-01 (D-10): the glass blur is kept as the approved floating-overlay
+   exception (D-25.2-01) — this is an overlay, not a card/list content surface;
+   background, border and elevation remain tokenized. */
+.transfer-panel {
+    position: fixed;
+    top: 52px;
+    right: 12px;
+    bottom: auto;
+    left: auto;
+    z-index: 3000;
+    background: color-mix(in srgb, var(--surface) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.16));
+    border-radius: 8px;
+    padding: 6px;
+    width: min(300px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+    max-height: min(50vh, 320px);
+    overflow-y: auto;
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(10px) saturate(120%);
+    -webkit-backdrop-filter: blur(10px) saturate(120%);
+    color: var(--text);
+}
+.transfer-panel.hidden { display: none; }
+.transfer-panel > .transfer-panel-pill { display: none; }   /* topbar is the pill */
+.transfer-pill {
+    white-space: nowrap;
+    gap: 4px;
+}
+
+.transfer-pill:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.transfer-pill-label {
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 96px;
+}
+.transfer-pill.has-active-transfer {
+    border-color: var(--accent);
+}
+.transfer-panel-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 8px 12px;
+    background: var(--surface);
+    color: var(--text-secondary);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font: inherit;
+    font-size: var(--fs-sm);
+    text-align: left;
+    cursor: pointer;
+}
+.transfer-panel-pill::after {
+    content: '▸';
+    color: var(--accent);
+    flex: 0 0 auto;
+}
+.transfer-panel.expanded .transfer-panel-pill::after { content: '▾'; }
+.transfer-panel-pill[aria-expanded="true"]::after { content: '▾'; }
+.transfer-panel-pill-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    color: var(--text);
+}
+.transfer-panel-detail { margin-top: 8px; }
+.transfer-panel-detail[hidden] { display: none; }
+/* 25.6-09: compact header for the transfer detail panel, matching the
+   alerts/pending dialog headers without adding a close control or new surface. */
+.transfer-panel-header {
+    display: flex;
+    align-items: center;
+    padding: var(--space-1) var(--space-2) var(--space-2);
+    border-bottom: 1px solid var(--border);
+    margin-bottom: var(--space-2);
+}
+.transfer-panel-title {
+    font-size: var(--fs-base);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-secondary);
+}
+.transfer-panel-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: min(60vh, 420px);
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+/* D-25.2.01 transfer-panel-row: list row/fondo; border divider, no shadow, no blur on fondos. */
+.transfer-panel-row {
+    border-top: 1px solid var(--border);
+    padding: 6px 4px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 8px;
+    min-width: 0;
+}
+.transfer-panel-row-head {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    flex-wrap: wrap;
+    min-width: 0;
+}
+.transfer-panel-meta {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+}
+.transfer-panel-row-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.transfer-panel-row-actions button {
+    padding: 2px 6px;
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+}
+.transfer-panel-cause { grid-column: 1 / -1; }
+.transfer-panel-name {
+    color: var(--text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+.transfer-panel-direction { color: var(--text-secondary); font-size: var(--fs-xs); }
+.transfer-panel-row-status {
+    color: var(--accent);
+    font-size: var(--fs-xs);
+    margin-left: auto;
+    white-space: nowrap;
+}
+/* 25.4-01 (D-11): semantic 25.4 state palette using existing tokens only;
+   text label is always visible alongside colour (never colour-only). */
+.transfer-panel-row--fallido .transfer-panel-row-status { color: var(--error); }
+.transfer-panel-row--reintentando .transfer-panel-row-status { color: var(--warning); }
+.transfer-panel-row--completado .transfer-panel-row-status { color: var(--success); }
+.transfer-panel-row--applied .transfer-panel-row-status { color: var(--success); }
+.transfer-panel-row--rejected .transfer-panel-row-status { color: var(--error); }
+.transfer-panel-row--parked .transfer-panel-row-status { color: var(--warning); }
+.transfer-panel-row--iniciando .transfer-panel-row-status { color: var(--warning); }
+.transfer-panel-row--expired .transfer-panel-row-status { color: var(--text-secondary); }
+.transfer-panel-row--neutral .transfer-panel-row-status { color: var(--text-secondary); }
+.transfer-panel-row--idle .transfer-panel-row-status { color: var(--text-secondary); }
+.transfer-panel-row--dismissed .transfer-panel-row-status { color: var(--text-secondary); }
+/* Secondary directional hint only: existing soft tokens, never colour-only
+   signalling (lilac/yellow keep their dashboard meaning in EXTRA3). */
+.transfer-panel-row[data-direction="push"] { background: var(--accent-soft); }
+.transfer-panel-row[data-direction="pull"] { background: var(--warning-soft); }
+.transfer-panel progress {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 4px;
+    accent-color: var(--accent);
+}
+.transfer-panel-bytes,
+.transfer-panel-pct,
+.transfer-panel-speed {
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+}
+.transfer-panel-speed { color: var(--text); }
+.transfer-panel-cause {
+    color: var(--error);
+    font-size: var(--fs-xs);
+    overflow-wrap: anywhere;
+}
+.transfer-panel-status[role="status"] { margin-top: 4px; }
+.transfer-panel-empty {
+    padding: 8px 4px;
+    color: var(--text-secondary);
+    font-size: var(--fs-xs);
+    line-height: 1.45;
+}
+.transfer-panel-empty-hint {
+    display: block;
+    margin-top: 4px;
+    opacity: 0.8;
+}
+
+@media (max-width: 768px) {
+    .transfer-panel {
+        left: auto;
+        right: 8px;
+        top: 52px;
+        bottom: auto;
+        width: min(300px, calc(100vw - 16px));
+        max-width: calc(100vw - 16px);
+    }
+    .transfer-panel-list { max-height: 50vh; }
+    .transfer-panel-pill {
+        padding: 8px 10px;
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+    .transfer-panel-pill::after { margin-left: auto; padding-top: 4px; }
+    .transfer-panel-row-head { align-items: flex-start; }
+    .transfer-panel-detail {
+        max-height: 50vh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+    }
+}
+
+
+/* Language toggle (gate + splash) */
+.lang-toggle {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-secondary, #9aa0a6);
+    z-index: 10010;
+    user-select: none;
+    padding: 4px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border, #3c4043);
+    background: transparent;
+    box-shadow: none;
+}
+.lang-toggle-btn {
+    background: none;
+    border: 1px solid transparent;
+    color: inherit;
+    font: inherit;
+    padding: 2px 6px;
+    border-radius: 4px;
+    cursor: pointer;
+    line-height: 1.4;
+}
+.lang-toggle-btn:hover { color: var(--text, #e8eaed); }
+.lang-toggle-btn:focus-visible { outline: 2px solid var(--primary, #4a9eff); outline-offset: 1px; }
+.lang-toggle-btn.is-active {
+    color: var(--text, #e8eaed);
+    border-color: var(--border, #3c4043);
+    background: color-mix(in srgb, var(--surface, #1e1f22) 70%, transparent);
+    font-weight: 600;
+}
+.lang-toggle-sep { opacity: 0.6; }
+
+/* 24.19-06: vista previa de archivos en pestaña de proyecto */
+.file-open-trigger { background: none; border: none; padding: 0; margin: 0; color: var(--text-primary); cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.file-thumb { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); flex: 0 0 auto; }
+.file-open-trigger:hover { color: var(--primary); text-decoration: underline; }
+.file-row-action { margin-left: 8px; min-width: var(--touch-min); min-height: var(--touch-min); padding: 4px 8px; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
+/* 25.6-12 (D-25.6-13, P-12): Tipo (app) con impacto visual preferente.
+   Badges usan solo tokens existentes; sin tokens de color nuevos. */
+.file-type-wrap { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.file-type-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.4;
+  border: 1px solid var(--border);
+  background: var(--surface-hover);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.file-type-badge--folder { background: var(--surface-hover); border-color: var(--border); color: var(--text); }
+.file-type-badge--image, .file-type-badge--video, .file-type-badge--audio { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+.file-type-badge--pdf, .file-type-badge--document, .file-type-badge--spreadsheet { background: var(--status-info-bg); border-color: var(--status-info-border); color: var(--status-info-text); }
+.file-type-badge--code { background: var(--success-soft); border-color: var(--status-success-border); color: var(--status-success-text); }
+.file-type-badge--archive, .file-type-badge--design, .file-type-badge--file { background: var(--surface-hover); border-color: var(--border); color: var(--text-secondary); }
+.file-type-badge--marked { box-shadow: inset 0 0 0 1px var(--warning); }
+.file-type-badge--overwritten { background: var(--warning-soft); border-color: var(--warning); color: var(--warning-text); }
+.file-preview-meta { padding: 16px 0; }
+.file-preview-meta-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; margin: 12px 0 0; }
+.file-preview-meta-list dt { color: var(--text-secondary); font-size: 0.9em; }
+.file-preview-meta-list dd { margin: 0; word-break: break-word; }
+.file-preview-video-icon { font-size: 48px; line-height: 1; }
+.change-preview-text { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--surface); padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
+.change-preview-image { max-width: 100%; max-height: 60vh; display: block; margin: 0 auto; border-radius: 8px; }
+.change-preview-pdf { width: 100%; height: 60vh; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }

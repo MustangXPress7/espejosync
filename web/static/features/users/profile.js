@@ -4,6 +4,7 @@
  */
 
 import { api } from '../../core/api.js';
+import { t, translateError } from '../../lib/i18n.js';
 import { events, EventType, emitToast } from '../../core/events.js';
 import { signal, computed, effect } from '../../core/store.js';
 import { getOrCreateIdentity } from '../../lib/crypto.js';
@@ -39,7 +40,7 @@ async function loadProfile() {
 		editForm.set({ display_name: data.display_name || data.visible_name || data.username || '' });
 	} catch (error) {
 		console.error('Failed to load profile:', error);
-		emitToast('error', 'Error al cargar el perfil');
+		emitToast('error', t('users.profile_load_error'));
 	} finally {
 		isLoading.set(false);
 	}
@@ -65,7 +66,7 @@ export function getEditForm() {
 export function getDisplayName() {
 	return computed(() => {
 		const profile = userProfile();
-		return profile?.display_name || profile?.visible_name || profile?.username || 'Usuario';
+		return profile?.display_name || profile?.visible_name || profile?.username || t('users.default_name');
 	});
 }
 
@@ -99,19 +100,19 @@ export function cancelEditing() {
 export async function saveProfile() {
 	const form = editForm();
 	if (!form.display_name.trim()) {
-		emitToast('warning', 'El nombre no puede estar vacío');
+		emitToast('warning', t('users.name_empty_warning'));
 		return;
 	}
 	
 	isLoading.set(true);
 	try {
 		await api.user.updateProfile({ display_name: form.display_name.trim() });
-		emitToast('success', 'Perfil actualizado');
+		emitToast('success', t('users.profile_updated'));
 		isEditing.set(false);
 		events.emit(EventType.User_PROFILE_UPDATED);
 	} catch (error: any) {
 		console.error('Failed to update profile:', error);
-		emitToast('error', error.data?.error || 'Error al actualizar perfil');
+		emitToast('error', translateError(error.data?.error || error) || t('users.profile_update_error'));
 	} finally {
 		isLoading.set(false);
 	}

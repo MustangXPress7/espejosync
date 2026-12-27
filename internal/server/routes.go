@@ -104,6 +104,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/users/server-admin/grant", gateMW(http.HandlerFunc(s.admin.GrantServerAdmin)))
 	mux.Handle("/api/users/server-admin/revoke", gateMW(http.HandlerFunc(s.admin.RevokeServerAdmin)))
 	mux.Handle("/api/contacts/", gateMW(s.contacts))
+	// Exact bare root (qt5): without it ServeMux 301s POST /api/contacts to
+	// /api/contacts/, which a redirect-following client degrades to a GET 200
+	// list — a false success that never ran the POST effect (INV-12/13).
+	mux.Handle("/api/contacts", gateMW(s.contacts))
 	// Contact-request answer (public, token-authorized): the peer that accepted
 	// a contact request calls back here so both sides finish with the other's
 	// DID and addresses. The exact pattern beats the /api/contacts/ subtree on
@@ -164,6 +168,9 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/remote-projects/incoming/decide", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDecide)))
 	mux.Handle("/api/remote-projects/incoming/decide-all", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDecideAll)))
 	mux.Handle("/api/remote-projects/incoming/diff", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDiff)))
+	// INV-12 / D-24.7-13: download ack real — confirma que el archivo del cambio
+	// entrante está disponible en el árbol local antes de afirmar la descarga.
+	mux.Handle("/api/remote-projects/incoming/download", gateMW(http.HandlerFunc(s.handleRemoteProjectIncomingDownload)))
 	mux.Handle("/api/remote-projects/bridge-register", gateMW(http.HandlerFunc(s.handleRemoteProjectRegisterBridge)))
 
 	// Backup policy endpoints (FASE 8): list/restore/download/delete backups
@@ -191,10 +198,10 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/browse", gateMW(http.HandlerFunc(s.handleBrowse)))
 
 	// Network config (trailing slash = prefix match in Go 1.22+).
-	// betaNetworkSurface retires the post-beta tunnels: production answers 410
-	// for Cloudflare/FRP/relay/UPnP while the handler keeps the code covered
-	// by direct tests for when those features return.
-	mux.Handle("/api/network/", gateMW(betaNetworkSurface(s.network)))
+	mux.Handle("/api/network/", gateMW(s.network))
+	// Exact bare root (qt5): same 301 POST->GET false-success hazard as
+	// /api/contacts — POST /api/network?action=... must reach the handler.
+	mux.Handle("/api/network", gateMW(s.network))
 
 	// Firewall status & diagnostics (behind gate)
 	mux.Handle("/api/network/firewall-status", gateMW(http.HandlerFunc(s.network.handleFirewallStatus)))
@@ -204,9 +211,6 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 
 	// Unified network health status (27c-gap)
 	mux.Handle("/api/network/status", gateMW(http.HandlerFunc(s.network.handleUnifiedStatus)))
-
-	// Feature flags (22.7): runtime feature toggles for gradual rollout
-	mux.Handle("/api/settings/feature-flags", gateMW(http.HandlerFunc(s.handleFeatureFlags)))
 
 	// Modo preferido al arrancar (27d-gap): GET devuelve el valor actual y el
 	// último modo correcto; POST {"mode":"auto|lan|tailcat"} lo cambia. El mismo
@@ -271,15 +275,11 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/sync/upload/complete", syncAuth(http.HandlerFunc(s.sync.handleUploadComplete)))
 	// WebRTC señalización (RP-03): mismo nivel de confianza que /api/sync/*
 	mux.Handle("/api/transport/offer", syncAuth(http.HandlerFunc(s.sync.handleTransportOffer)))
-	// Modo de transporte para archivos grandes: auto (P2P con fallback) | http
-	mux.Handle("/api/network/transport", gateMW(http.HandlerFunc(s.network.handleTransport)))
 
 	// TLS: CA download + certificate management (endpoints expected by the Red tab UI)
 	mux.Handle("/api/cert/ca", gateMW(http.HandlerFunc(s.network.handleCertCA)))
 	mux.Handle("/api/network/tls/regenerate", gateMW(http.HandlerFunc(s.network.handleTLSRegenerate)))
 	mux.Handle("/api/network/tls/custom", gateMW(http.HandlerFunc(s.network.handleTLSCustom)))
-	// Revisión del propietario (gate)
-	mux.Handle("/api/sync/review", gateMW(http.HandlerFunc(s.sync.handleReview)))
 	mux.Handle("/api/sync/decide", gateMW(http.HandlerFunc(s.sync.handleDecide)))
 	mux.Handle("/api/sync/decision-matrix", gateMW(http.HandlerFunc(s.sync.handleDecisionMatrix)))
 	mux.Handle("/api/sync/force-push", gateMW(http.HandlerFunc(s.sync.handleForcePush)))
@@ -325,10 +325,16 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	mux.Handle("/api/settings/parking-ttl", gateMW(http.HandlerFunc(s.handleParkingTTLEndpoint)))
 	// Intervalo de auto-sync del servidor (GET/POST): solo operador, segundos.
 	mux.Handle("/api/settings/autosync-interval", gateMW(http.HandlerFunc(s.handleAutoSyncIntervalEndpoint)))
+	// Idioma de la UI (GET/POST): solo operador. Selector reusa settings-general (INV-18), sin superficie nueva.
+	mux.Handle("/api/settings/language", gateMW(http.HandlerFunc(s.handleLanguageSetting)))
 	// 23.19-10 (owner): el ajuste de ámbito del filtro se retira; la regla por
 	// extensión es global y el proyecto la sobreescribe archivo por archivo.
 	// 23.19-10 (Task 1): reglas por extensión de toda la aplicación, solo operador.
 	mux.Handle("/api/settings/extension-rules", gateMW(http.HandlerFunc(s.handleExtensionRulesSettingsEndpoint)))
+	// 24.21-rectificacion: escaneo global de extensiones en todos los proyectos
+	// para poblar la política global de extensión (recicla ScanProjectExtensions
+	// de la version por proyecto retirada en 24.21). Solo operador.
+	mux.Handle("/api/settings/extension-rules/scan", gateMW(http.HandlerFunc(s.handleExtensionRulesScanEndpoint)))
 	// 24-02 (Q24-03): arranque con el sistema vía HKCU Run, solo operador.
 	// Detrás de gateMW, nunca como ruta pública tipo /api/health.
 	mux.Handle("/api/settings/autostart", gateMW(http.HandlerFunc(s.handleAutostart)))
