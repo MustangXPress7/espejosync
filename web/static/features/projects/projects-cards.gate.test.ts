@@ -10,6 +10,7 @@ const appTabs = readFileSync(resolve(here, '../ui/app-tabs.js'), 'utf8');
 const syncActions = readFileSync(resolve(here, '../sync/sync-actions.js'), 'utf8');
 const i18n = readFileSync(resolve(here, '../../lib/i18n.js'), 'utf8');
 const serverShare = readFileSync(resolve(here, '../server/server-share.js'), 'utf8');
+const cardInvite = readFileSync(resolve(here, '../users/card-invite.js'), 'utf8');
 const css = readFileSync(resolve(here, '../../style.css'), 'utf8');
 
 function sliceBetween(source, startMarker, endMarker) {
@@ -408,5 +409,34 @@ describe('25.6-21 project tab sync chip shares the dashboard resolver (owner gap
     // runs on dashboard/conexión), so the chip can leave `Comprobando…`.
     expect(tabDataBlock).toContain('refreshProjectTabSyncChips();');
     expect(tabDataBlock).toContain('if (!dashboardDataLoadedCache) loadDashboard()');
+  });
+});
+
+describe('25.6-23 connection-card invite action uses an envelope SVG (owner gap 2026-12-27)', () => {
+  it('buildLanCardAction renders a non-emoji envelope outline in the app icon style', () => {
+    const action = sliceBetween(cardInvite, 'export function buildLanCardAction(', '\n}');
+    expect(action).not.toBe('');
+    // Envelope semantics restored (25.6-20 had swapped it for a person-plus).
+    expect(action).toContain('<rect x="3" y="5" width="18" height="14" rx="2"/>');
+    expect(action).toContain('<path d="m3 7 9 6 9-6"/>');
+    expect(action).not.toContain('M16 21v-2a4 4 0 0 0-4-4H6');
+    expect(action).not.toMatch(/[\u2709\u{1F4E9}\u{1F4E7}]/u);
+    // App icon style: 24x24 outline, stroke 1.5, round caps/joins, aria-hidden.
+    expect(action).toContain('viewBox="0 0 24 24"');
+    expect(action).toContain('stroke-width="1.5"');
+    expect(action).toContain('stroke-linecap="round"');
+    expect(action).toContain('stroke-linejoin="round"');
+    expect(action).toMatch(/<svg[^>]*aria-hidden="true"/);
+  });
+
+  it('keeps the connection-card contract untouched (INV-13): action, ids, labels, one button', () => {
+    expect(cardInvite).toContain('data-action="invite-general"');
+    expect(cardInvite).toContain('data-contact-id="${contact.id}"');
+    expect(cardInvite).toContain('title="${title}" aria-label="${title}"');
+    expect(cardInvite).toContain('class="btn btn-primary btn-icon dash-icon-btn"');
+    expect(cardInvite).toContain("t('users.invite_general_lan_title')");
+    expect(cardInvite).toContain("t('users.invite_general_title')");
+    // Dashboard connection cards consume this builder as their primary action.
+    expect(dashboard).toContain('buildLanCardAction(c, lanPeer)');
   });
 });
