@@ -232,7 +232,14 @@ export function createProjectTabContent(tabId) {
     // "Papelera", "Reglas extensi?n general", "Reglas extensi?n selectiva",
     // "Restricciones por colaborador", "Corona", "Eliminar" as text bars) and fuses
     // them into row 2 icon-only actions; keeps real handlers.
+    // 25.6-22 (owner 2026-12-27): .pd-project-top is the horizontal split of
+    // the project tab. Desktop (>=769px) gives 2/3 to the block that holds
+    // the options row (.pd-project-card-bar) and 1/3 to the members panel
+    // (.pd-sidebar), which becomes the right rail. Same markup, ids and
+    // data-actions as before (INV-13): only the wrapper and the sidebar
+    // position move; vertical stacking (<=768px) keeps the original order.
     div.innerHTML = `
+        <div class="pd-project-top">
         <div class="dash-card project-card pd-project-card-bar" data-role="owner" data-project-id="${projectId}" data-tab-id="${tabId}">
             <div class="dash-card-head dash-owner-row">
                 <div class="dash-card-identity dash-owner-left">
@@ -303,10 +310,11 @@ export function createProjectTabContent(tabId) {
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
                      propias (acciones de fila 2 icon-only) y nunca como secciones inline. -->
             </div>
-            <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
-                <h3>${escapeHtml(t('projects.members'))}</h3>
-                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="${escapeHtml(t('projects.project_members_aria'))}"></div>
-            </aside>
+        </div>
+        <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
+            <h3>${escapeHtml(t('projects.members'))}</h3>
+            <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="${escapeHtml(t('projects.project_members_aria'))}"></div>
+        </aside>
         </div>
     `;
     container.appendChild(div);
