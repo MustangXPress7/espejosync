@@ -77,7 +77,7 @@ describe('25.6 topbar icon+badge actions (P-03: btn-alertas, btn-transferencias,
   });
 
   it('compacts the 3 topbar actions while keeping a 44px touch target at all widths (25.6-09)', () => {
-    const scoped = css.match(/#btn-alertas,\s*\n#btn-transferencias,\s*\n#btn-pendientes\s*\{[^}]+\}/)?.[0] ?? '';
+    const scoped = css.match(/#btn-alertas,\s*\n#btn-transferencias,\s*\n#btn-pendientes(?:,\s*\n#mobile-user-trigger)?\s*\{[^}]+\}/)?.[0] ?? '';
     expect(scoped).toMatch(/width:\s*var\(--touch-min\)/);
     expect(scoped).toMatch(/height:\s*var\(--touch-min\)/);
     expect(scoped).toMatch(/min-width:\s*var\(--touch-min\)/);

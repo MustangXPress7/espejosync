@@ -423,7 +423,7 @@ pre code {
 .tab-close:hover { opacity: 1; background: rgba(255,255,255,0.1); color: var(--text); }
 
 .tab-badge {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     min-width: 16px;
@@ -505,10 +505,12 @@ pre code {
 /* 25.6-09 (D-25.6-04 / UI-SPEC): discreet icon+badge topbar actions at all
    widths. The interactive hit area stays 44px (--touch-min) while the visual
    affordance is a compact 28px chip with a small corner count badge. ID
-   specificity keeps this intact over the >=769px .tab-action-btn block. */
+   specificity keeps this intact over the >=769px .tab-action-btn block.
+   25.6-27: #mobile-user-trigger uses the same compact action treatment. */
 #btn-alertas,
 #btn-transferencias,
-#btn-pendientes {
+#btn-pendientes,
+#mobile-user-trigger {
     position: relative;
     width: var(--touch-min);
     height: var(--touch-min);
@@ -522,7 +524,8 @@ pre code {
 
 #btn-alertas::before,
 #btn-transferencias::before,
-#btn-pendientes::before {
+#btn-pendientes::before,
+#mobile-user-trigger::before {
     content: '';
     position: absolute;
     inset: var(--space-2);
@@ -542,6 +545,13 @@ pre code {
     height: var(--space-4);
 }
 
+#mobile-user-trigger .account-brand-icon {
+    position: relative;
+    z-index: 1;
+    width: 24px;
+    height: 24px;
+}
+
 #btn-alertas .tab-badge,
 #btn-transferencias .tab-badge,
 #btn-pendientes .tab-badge {
@@ -555,13 +565,15 @@ pre code {
 
 #btn-alertas:hover,
 #btn-transferencias:hover,
-#btn-pendientes:hover {
+#btn-pendientes:hover,
+#mobile-user-trigger:hover {
     border-color: transparent;
 }
 
 #btn-alertas:hover::before,
 #btn-transferencias:hover::before,
-#btn-pendientes:hover::before {
+#btn-pendientes:hover::before,
+#mobile-user-trigger:hover::before {
     border-color: var(--accent);
     background: var(--surface-hover);
 }
@@ -1535,7 +1547,7 @@ li[data-check].highlight {
 /* ============ Buttons ============ */
 
 .btn {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
@@ -1673,7 +1685,7 @@ li[data-check].highlight {
     min-height: var(--touch-min);
     width: auto;
     padding: 0;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
@@ -1975,7 +1987,7 @@ dialog.modal::backdrop {
 }
 
 .modal-close {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     width: var(--touch-min);
@@ -2647,7 +2659,7 @@ dialog.alerts-panel::backdrop {
     padding: 0;
     border: none;
     background: transparent;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
@@ -2663,7 +2675,7 @@ dialog.alerts-panel::backdrop {
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     font-size: 11px;
@@ -2787,7 +2799,7 @@ dialog.alerts-panel::backdrop {
     width: auto;
     height: auto;
     padding: 0;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     line-height: 1;
@@ -2886,7 +2898,7 @@ button.ball-chip.ball-chip-btn:focus-visible {
     outline-offset: 2px;
 }
 .dash-role-icon {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     width: 20px;
@@ -3019,7 +3031,7 @@ button.ball-chip.ball-chip-btn:focus-visible {
     min-width: 36px;
     min-height: 36px;
     padding: 0;
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     border-radius: var(--radius-md);
@@ -3091,7 +3103,7 @@ button.ball-chip.ball-chip-btn:focus-visible {
     list-style: none;
     min-width: var(--touch-min);
     min-height: var(--touch-min);
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     cursor: pointer;
@@ -3951,30 +3963,25 @@ body:has(.login-container) > *:not(.login-container) {
    (Perfil + Cerrar sesión). The circular avatar/photo slot is retired:
    the trigger now carries the linear EspejoSync twin-mirror emblem. */
 .mobile-user-trigger {
-    position: static;
-    top: auto;
-    right: auto;
-    z-index: auto;
-    width: var(--touch-min);
-    height: var(--touch-min);
-    border-radius: var(--radius-md);
     display: flex;
     align-items: center;
     justify-content: center;
+    width: var(--touch-min);
+    height: var(--touch-min);
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    border-radius: var(--radius-md);
     background: transparent;
-    border: 0;
     color: var(--text-secondary);
     cursor: pointer;
     /* 25.1 (D-08): the topbar flex gap already separates the trigger from the
-       actions — no extra margin on the tight 360px row. */
+       actions -- no extra margin on the tight 360px row. */
     margin-left: 0;
     flex-shrink: 0;
-    padding: 0;
-    transition: background 0.15s, color 0.15s;
+    transition: color 0.15s;
 }
 
 .mobile-user-trigger:hover {
-    background: var(--surface-hover);
     color: var(--text);
 }
 
@@ -4046,7 +4053,7 @@ dialog.mobile-user-menu::backdrop {
     color: var(--text);
 }
 .mobile-user-menu-close {
-    display: inline-flex;
+    display: flex;
     align-items: center;
     justify-content: center;
     width: var(--touch-min);
