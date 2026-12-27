@@ -1563,7 +1563,9 @@ export async function forceSyncProject(projectId) {
     // dashboard pasa su project_id, la toolbar cae a currentProject.
     const pid = projectId ?? currentProject?.id;
     if (!pid) return;
-    if (!await ConfirmationModal.show(t('projects.force_sync_confirm'))) return;
+    // 25.6-25 (owner gap): el título por defecto del diálogo de confirmación
+    // era la clave cruda; el forzar envío pasa título/acción explícitos.
+    if (!await ConfirmationModal.show(t('projects.force_sync_confirm'), { title: t('projects.force_send'), confirmText: t('projects.force_send') })) return;
     const btn = document.getElementById(`pd-btn-force-sync-${activeTabId}`);
     const original = btn?.innerHTML;
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-sm"></span> Enviando...'; }

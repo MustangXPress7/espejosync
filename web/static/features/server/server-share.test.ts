@@ -553,7 +553,7 @@ describe('24.11-03 sendToServer / confirmSendToServer (accepted custodian + conf
         await confirmSendToServer(7, deps);
 
         expect(deps.ConfirmationModal.show).toHaveBeenCalledWith(
-            'Enviar proyecto a "Srv"?',
+            '¿Enviar proyecto a "Srv"?',
             { title: 'Confirmar envío a servidor', confirmText: 'Enviar', variant: 'primary' },
         );
         expect(api.mock.calls.filter((c) => c[0] === '/api/network/share')).toHaveLength(0);

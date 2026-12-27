@@ -48,6 +48,12 @@ export function activityActionLabel(action) {
         rejected: 'sync.action_rejected',
         contact_request_accepted: 'sync.contact_request_accepted',
         member_revoked: 'projects.member_revoked',
+        // 25.6-25: acciones de bloqueo/envío forzado del backend que antes
+        // caían al fallback "Notificación: Project locked" (texto en inglés).
+        project_locked: 'sync.action_project_locked',
+        project_unlocked: 'sync.action_project_unlocked',
+        project_force_sync: 'sync.action_project_force_sync',
+        force_push: 'sync.action_force_push',
         // 24.6-02 membership resolution trace
         membership_included: 'sync.action_membership_included',
         membership_excluded: 'sync.action_membership_excluded',
