@@ -205,10 +205,10 @@ export function initProjectsActions() {
 					const r = summary.getBoundingClientRect();
 					menu.style.position = 'fixed';
 					menu.style.zIndex = '9999';
-					menu.style.right = 'auto';
+					menu.style.left = 'auto';
+					menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
 					menu.style.bottom = 'auto';
 					menu.style.top = (r.bottom + 4) + 'px';
-					menu.style.left = Math.max(8, Math.min(r.right - 200, window.innerWidth - 228)) + 'px';
 					menu.style.minWidth = '200px';
 					const mh = menu.offsetHeight || 140;
 					if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) {

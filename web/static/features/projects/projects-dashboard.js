@@ -841,7 +841,7 @@ export async function loadDashboard() {
                 const canSync = rp.local_path && !rp.revoked_at;
                 const remoteRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_remote_badge'))}" title="${escapeHtml(t('projects.role_remote_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"/></svg></span>`;
                 return `
-                <div class="project-card remote-project" style="border-left:4px solid #6c5ce7;cursor:pointer;" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" data-tab-remote-project-id="${rp.id}">
+                <div class="dash-card project-card remote-project" style="border-left:4px solid #6c5ce7;cursor:pointer;" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" data-tab-remote-project-id="${rp.id}">
                     ${lockBanner}
                     <div class="dash-card-head dash-owner-row">
                         <div class="dash-card-identity dash-owner-left">
