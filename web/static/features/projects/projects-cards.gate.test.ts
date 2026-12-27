@@ -82,6 +82,30 @@ describe('25.6 dense project cards and role icons (P-04/P-05/P-06, D-25.6-08/09/
     expect(css).toContain('.dash-card-overflow');
     expect(css).toContain('.dash-card-meta-line');
   });
+
+  it('25.6-29: remote card uses canonical horizontal owner-row classes and original remote changes button at far right', () => {
+    const remoteBlock = sliceBetween(dashboard, 'const remoteProjectsHtml = remoteJoinedProjects.map(rp => {', "}).join('');\n\n            projContainer.innerHTML = ownProjectsHtml + remoteProjectsHtml;");
+    // canonical horizontal structure (same as owner)
+    expect(remoteBlock).toContain('dash-card-head dash-owner-row');
+    expect(remoteBlock).toContain('dash-card-identity dash-owner-left');
+    expect(remoteBlock).toContain('dash-card-actions dash-owner-right');
+    expect(remoteBlock).not.toContain('dash-card-bar');
+    // original remote changes button contract
+    expect(remoteBlock).toContain('data-cambios-btn="${rp.id}"');
+    expect(remoteBlock).toContain('data-cambios-role="remote"');
+    expect(remoteBlock).toContain('data-action="projects-remote-review"');
+    expect(remoteBlock).toContain('projects.review_incoming_change_one');
+    expect(remoteBlock).toContain('projects.no_incoming_changes');
+    expect(remoteBlock).toContain('class="dash-changes-core"');
+    expect(remoteBlock).not.toContain('dash-cambios-count');
+    expect(remoteBlock).not.toContain('data-cambios-btn-remote');
+    // changes button is the far-right (last) action
+    const changesPos = remoteBlock.lastIndexOf('data-action="projects-remote-review"');
+    const overflowPos = remoteBlock.lastIndexOf('dash-card-overflow');
+    expect(changesPos).toBeGreaterThan(-1);
+    expect(overflowPos).toBeGreaterThan(-1);
+    expect(changesPos).toBeGreaterThan(overflowPos);
+  });
 });
 
 describe('25.6-13 owner card two groups (owner corrections 2026-12-26)', () => {

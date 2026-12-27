@@ -833,25 +833,26 @@ export async function loadDashboard() {
                     : '';
                 const rpName = (rp.project_name || '').trim();
                 const rpTitle = rpName || t('projects.remote_project_fallback', { id: rp.project_id });
-                // 25.6-28 (gap): mirror owner card structure, keep horizontal bar.
-                // Left: name + role circle + sync chip. Right: receive, send, folder,
-                // changes, overflow (kept per owner). No meta line. No canonical CSS changes.
+                // 25.6-29: canonical horizontal structure (same classes as owner card) to
+                // avoid vertical stacking. Original remote changes button restored and placed
+                // at the far right. Overflow menu kept (left of changes). Scoped CSS only.
                 const incomingCount = rp.incoming_count || 0;
                 const remoteSyncChip = projectSyncChipHtml(resolveRemoteSyncState(rp, dashboardDataLoaded), `data-role="remote" data-remote-id="${rp.id}"`);
                 const canSync = rp.local_path && !rp.revoked_at;
                 const remoteRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_remote_badge'))}" title="${escapeHtml(t('projects.role_remote_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"/></svg></span>`;
                 return `
                 <div class="project-card remote-project" style="border-left:4px solid #6c5ce7;cursor:pointer;" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" data-tab-remote-project-id="${rp.id}">
-                    <div class="dash-card-bar">
-                        <div class="dash-card-left">
+                    ${lockBanner}
+                    <div class="dash-card-head dash-owner-row">
+                        <div class="dash-card-identity dash-owner-left">
                             <div class="dash-card-title-line">
                                 <span class="project-name project-name-dash">${escapeHtml(rpTitle)}</span>
                                 ${remoteRoleIcon}
                                 ${remoteSyncChip}
                             </div>
-                        </div>
-                        <div class="dash-card-right">
                             <span class="status-indicator" id="conn-presence-owner-${rp.id}" data-owner-pill-for="${rp.id}" aria-hidden="true" style="display:none;"></span>
+                        </div>
+                        <div class="dash-card-actions dash-owner-right">
                             <button class="btn btn-primary btn-sm dash-icon-btn dash-action-receive" style="display:none;" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes_from_owner'))}" aria-label="${escapeHtml(t('projects.receive'))}">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14"/><path d="m7 12 5 5 5-5"/><path d="M5 19h14"/></svg>
                             </button>
@@ -861,13 +862,8 @@ export async function loadDashboard() {
                             <button class="btn btn-secondary btn-sm btn-icon dash-icon-btn" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">
                                 <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>
                             </button>
-                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn-remote="${rp.id}" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.review_change_one') : t('projects.review_changes_count', { count: incomingCount })) : t('projects.no_pending_changes')}" aria-label="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.pending_change_one') : t('projects.pending_changes_count', { count: incomingCount })) : t('projects.no_pending_changes')}">
-                                <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true" style="display:none;"></span>
-                                <svg class="dash-cambios-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h12M8 12h12M8 17h12"/><path d="m4 7 1 1 2-2M4 12l1 1 2-2M4 17l1 1 2-2"/></svg>
-                                <span class="dash-cambios-count" id="dash-changes-badge-remote-${rp.id}" data-changes-for="remote-${rp.id}" aria-hidden="true" ${incomingCount > 0 ? '' : 'style="display:none;"'}>${incomingCount > 0 ? (incomingCount > 99 ? '99+' : incomingCount) : ''}</span>
-                            </button>
                             <details class="dash-card-overflow" data-action="projects-overflow">
-                                <summary class="btn btn-secondary btn-sm btn-icon dash-overflow-toggle" aria-label="${escapeHtml(t('projects.more_actions'))}" title="${escapeHtml(t('projects.more_actions'))}">
+                                <summary class="btn btn-secondary btn-sm btn-icon dash-overflow-toggle" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">
                                     <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
                                 </summary>
                                 <div class="dash-overflow-menu">
@@ -876,9 +872,12 @@ export async function loadDashboard() {
                                     <button class="btn btn-danger btn-sm" data-action="projects-remote-remove" data-remote-id="${rp.id}">${escapeHtml(t('projects.remove_remote_project'))}</button>
                                 </div>
                             </details>
+                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.review_incoming_change_one') : t('projects.review_incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}" aria-label="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.incoming_change_one') : t('projects.incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}">
+                                <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
+                                <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ''}</span>
+                            </button>
                         </div>
                     </div>
-                    ${lockBanner}
                 </div>`;
             }).join('');
 
