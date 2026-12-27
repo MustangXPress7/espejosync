@@ -81,25 +81,19 @@ describe('estado de bloqueo en el dashboard del propietario', () => {
 		expect(hover).toEqual(warning.map((s) => `${s}:hover`));
 	});
 
-	it('un proyecto alojado se pinta como «En servidor» aunque esté bloqueado', () => {
-		const at = app.indexOf('const serverToggleBtn = hasServerContactsDash');
-		expect(at, 'falta la decisión del botón de servidor en la tarjeta').toBeGreaterThan(-1);
-		const block = app.slice(at, at + 1400);
-		const sentAt = block.indexOf('isSentToServerDash');
-		const lockedAt = block.indexOf('isLocked');
-		expect(sentAt).toBeGreaterThan(-1);
-		expect(lockedAt, 'el bloqueo debe evaluarse después del alojamiento').toBeGreaterThan(sentAt);
+	it('el dashboard no renderiza boton custodio (25.6-17) y el tab/server-share mantiene En servidor aunque bloqueado', () => {
+		// 25.6-17: custodian button removed from dashboard owner card.
+		expect(app).not.toContain('data-action="projects-revoke-server"');
+		expect(app).not.toContain("const serverToggleBtn = hasServerContactsDash");
 
-		const hosted = app.match(/<button class="btn btn-primary btn-sm dash-host-toggle dash-host-available dash-host-server"[^`]*`/)?.[0] || '';
-		expect(hosted, 'falta la plantilla de proyecto alojado').not.toBe('');
-		expect(hosted).toContain("t('projects.on_server')");
-		// 24.14-03: the revoke click travels as data-action + dataset context
-		// (projects-actions routes it to the same revokeFromServer body).
-		expect(hosted).toContain('data-action="projects-revoke-server"');
-		expect(hosted).toContain('data-project-id="${p.id}"');
-		expect(hosted).not.toContain('disabled');
-		expect(hosted).not.toContain('dash-send-accent');
-		expect(hosted).not.toContain('is-lock-blocked');
+		const share = readFileSync(resolve(process.cwd(), 'web/static/features/server/server-share.js'), 'utf8');
+		const updAt = share.indexOf('async function updateProjectServerToggle(');
+		const updEnd = share.indexOf('function sendToServerFromProjectTab', updAt);
+		const upd = share.slice(updAt, updEnd);
+		// Hosted state is evaluated before blocked-send in icon mode: "En servidor" stays actionable.
+		expect(upd).toContain("action: 'projects-revoke-server'");
+		expect(upd).toContain("dash-host-server");
+		expect(upd).not.toMatch(/dash-host-server[^ + "" + ]*dash-send-accent/);
 	});
 
 	it('el inicializador del candado coincide con el hidratador único', () => {
