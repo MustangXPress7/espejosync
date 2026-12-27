@@ -837,52 +837,50 @@ export async function loadDashboard() {
                 // not told us the real name; the next sync fills it in.
                 const rpName = (rp.project_name || '').trim();
                 const rpTitle = rpName || t('projects.remote_project_fallback', { id: rp.project_id });
-                // 25.6-remote-polish: mirror owner card structure (left/right groups).
-                // Left: name + role circle + sync chip. Right: receive, send, open-folder,
-                // changes, overflow menu. No meta line (owner request). Overflow kept
-                // (backup/relocate/remove) as floating menu.
+                // 22.12-11 (task 3): incoming-changes badge on remote cards,
+                // same surface the owner gets for pending_count (payload now
+                // carries incoming_count from ListRemoteProjects).
                 const incomingCount = rp.incoming_count || 0;
                 const remoteSyncChip = projectSyncChipHtml(resolveRemoteSyncState(rp, dashboardDataLoaded), `data-role="remote" data-remote-id="${rp.id}"`);
                 const canSync = rp.local_path && !rp.revoked_at;
                 const remoteRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_remote_badge'))}" title="${escapeHtml(t('projects.role_remote_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"/></svg></span>`;
-                const folderSvg = '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>';
-                return `
-                <div class="project-card remote-project" style="border-left:4px solid #6c5ce7;cursor:pointer;" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" data-tab-remote-project-id="${rp.id}">
-                    <div class="dash-card-bar">
-                        <div class="dash-card-left">
-                            <div class="dash-card-title-line">
-                                <span class="project-name project-name-dash">${escapeHtml(rpTitle)}</span>
-                                ${remoteRoleIcon}
+                const metaParts = [];
+                if (rp.server_url) metaParts.push(`<span class="dash-meta-path" title="${escapeHtml(rp.server_url)}">${escapeHtml(rp.server_url)}</span>`);
+                if (rp.revoked_at) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.revoked_label'))}</span>`);
+                const lastSeenRaw = rp.last_seen_at || '';
+                if (lastSeenRaw) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t('projects.status_last_sync'))}: ${escapeHtml(formatSyncDetailValue(lastSeenRaw))}</span>`);
+                const metaHtml = metaParts.length > 0 ? `<div class="dash-card-meta-line">${metaParts.join('<span class="dash-meta-sep" aria-hidden="true">·</span>')}</div>` : '';
+
+                const overflowItems = [];
+                if (canSync) overflowItems.push(`<button class="btn btn-secondary btn-sm" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.backups'))}" aria-label="${escapeHtml(t('projects.backups'))}">${escapeHtml(t('projects.backups'))}</button>`);
+                overflowItems.push(`<button class="btn btn-secondary btn-sm" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.change_location'))}" aria-label="${escapeHtml(t('projects.change_location'))}">${escapeHtml(t('projects.change_location'))}</button>`);
+                overflowItems.push(`<button class="btn btn-danger btn-sm" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.remove_remote_project'))}" aria-label="${escapeHtml(t('projects.remove_remote_project'))}">${escapeHtml(t('projects.remove_remote_project'))}</button>`);
+                const overflowHtml = overflowItems.length > 0
+                    ? `<details class="dash-card-overflow"><summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}">⋯</summary><div class="dash-overflow-menu">${overflowItems.join('')}</div></details>`
+                    : '';
+
+                return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" data-action="projects-open-remote-folder">
+                    ${lockBanner}
+                    <div class="dash-card-head">
+                        <div class="dash-card-head-main">
+                            <div class="dash-card-identity">
+                                <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
                                 ${remoteSyncChip}
+                                ${remoteRoleIcon}
+                                <span class="conn-presence" id="conn-presence-remote-${rp.id}"></span>
                             </div>
                         </div>
-                        <div class="dash-card-right">
-                            <span class="status-indicator" id="conn-presence-owner-${rp.id}" data-owner-pill-for="${rp.id}" aria-hidden="true" style="display:none;"></span>
-                            <button class="btn btn-primary btn-sm dash-icon-btn dash-action-receive" style="display:none;" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes_from_owner'))}" aria-label="${escapeHtml(t('projects.receive'))}">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14"/><path d="m7 12 5 5 5-5"/><path d="M5 19h14"/></svg>
+                        <div class="dash-card-actions">
+                            ${canSync ? `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.receive_changes'))}" aria-label="${escapeHtml(t('projects.receive_changes'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M7 16l5 5 5-5"/><path d="M5 3h14"/></svg></button>` : ''}
+                            ${canSync ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes'))}" aria-label="${escapeHtml(t('projects.send_changes'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>` : ''}
+                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.review_incoming_change_one') : t('projects.review_incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}" aria-label="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.incoming_change_one') : t('projects.incoming_changes_count', { count: incomingCount })) : t('projects.no_incoming_changes')}">
+                                <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
+                                <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ''}</span>
                             </button>
-                            <button class="btn btn-primary btn-sm dash-icon-btn dash-action-send dash-send-accent" ${canSync ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes_to_owner'))}" aria-label="${escapeHtml(t('projects.send'))}">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V7"/><path d="m7 12 5-5 5 5"/><path d="M5 19h14"/></svg>
-                            </button>
-                            <button class="btn btn-secondary btn-sm btn-icon dash-icon-btn" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">${folderSvg}</button>
-                            <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? 'has-changes' : ''}" data-cambios-btn-remote="${rp.id}" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.review_change_one') : t('projects.review_changes_count', { count: incomingCount })) : t('projects.no_pending_changes')}" aria-label="${incomingCount > 0 ? (incomingCount === 1 ? t('projects.pending_change_one') : t('projects.pending_changes_count', { count: incomingCount })) : t('projects.no_pending_changes')}">
-                                <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true" style="display:none;"></span>
-                                <svg class="dash-cambios-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h12M8 12h12M8 17h12"/><path d="m4 7 1 1 2-2M4 12l1 1 2-2M4 17l1 1 2-2"/></svg>
-                                <span class="dash-cambios-count" id="dash-changes-badge-remote-${rp.id}" data-changes-for="remote-${rp.id}" aria-hidden="true" ${incomingCount > 0 ? '' : 'style="display:none;"'}>${incomingCount > 0 ? (incomingCount > 99 ? '99+' : incomingCount) : ''}</span>
-                            </button>
-                            <details class="dash-card-overflow" data-action="projects-overflow">
-                                <summary class="btn btn-secondary btn-sm btn-icon dash-overflow-toggle" aria-label="${escapeHtml(t('projects.more_actions'))}" title="${escapeHtml(t('projects.more_actions'))}">
-                                    <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
-                                </summary>
-                                <div class="dash-overflow-menu">
-                                    <button class="btn btn-secondary btn-sm" data-action="projects-remote-backup" data-remote-id="${rp.id}">${escapeHtml(t('projects.backup'))}</button>
-                                    <button class="btn btn-secondary btn-sm" data-action="projects-remote-relocate" data-remote-id="${rp.id}">${escapeHtml(t('projects.change_location'))}</button>
-                                    <button class="btn btn-danger btn-sm" data-action="projects-remote-remove" data-remote-id="${rp.id}">${escapeHtml(t('projects.remove_remote_project'))}</button>
-                                </div>
-                            </details>
+                            ${overflowHtml}
                         </div>
                     </div>
-                    ${lockBanner}
+                    ${metaHtml}
                 </div>`;
             }).join('');
 
