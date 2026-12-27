@@ -12,6 +12,8 @@ Pensado para vídeo y medios (archivos de decenas de GB), pero funciona con cual
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Plataformas](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-blue)
 
+![Dashboard de EspejoSync](docs/screenshots/dashboard.png)
+
 ## Descargar
 
 **[⬇ Descargar la última versión](https://github.com/MustangXPress7/espejosync/releases/latest)**
@@ -23,7 +25,7 @@ Pensado para vídeo y medios (archivos de decenas de GB), pero funciona con cual
 | macOS (Intel) | `espejosync-...-darwin-amd64.dmg` | Abre el DMG y arrastra `EspejoSync.app` a Aplicaciones. |
 | macOS (Homebrew) | `brew install --cask mustangxpress7/tap/espejosync` | Canal recomendado en macOS. |
 | Linux (64-bit) | `espejosync-...-linux-amd64.AppImage` | `chmod +x` y ejecútalo. |
-| Linux (ARM64) | Ver notas de la release | En `beta 0.2.4` no hay instalador gráfico ARM64; consulta la release. |
+| Linux (ARM64) | `espejosync-...-linux-arm64.AppImage` | `chmod +x` y ejecútalo. |
 
 > Los archivos sin extensión y los `.sha256` de la release son para el actualizador interno/verificación. Para instalar, usa los archivos de la tabla.
 
@@ -77,7 +79,7 @@ Datos locales por defecto: `./data/` y `./espejosync.db` junto al ejecutable.
    ```
 3. Abre `http://localhost:9595/` y completa el setup inicial.
 
-> Notas Linux: el AppImage requiere GTK3/AppIndicator3 en el sistema. Si no hay FUSE/libfuse2, puedes arrancarlo con `--appimage-extract-and-run`. Consulta las notas de la release para requisitos de glibc y detalles por distribución.
+> Notas Linux: el AppImage requiere GTK3/AppIndicator3 en el sistema. Si no hay FUSE/libfuse2, puedes arrancarlo con `--appimage-extract-and-run`. El AppImage amd64 requiere glibc >= 2.39 (Ubuntu 24.04+ o equivalente); el AppImage arm64 se publica para Linux arm64 compatible. Consulta las notas de la release para detalles.
 
 ### Prueba local aislada (desde código)
 
