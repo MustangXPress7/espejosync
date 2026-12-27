@@ -1464,9 +1464,12 @@ export function syncLockedUi(projectId, locked, explicitBtn) {
         btn.title = title;
         btn.setAttribute('aria-label', title);
         // La pestaña del proyecto muestra texto; la tarjeta del dashboard, icono.
+        // 25.6-24 (owner gap 2026-12-27): the dashboard card icon must be the
+        // standard SVG outline padlock (same markup as the owner-card template),
+        // never an emoji glyph — this hydrator repaints the card every poll.
         btn.innerHTML = (btn.id && btn.id.startsWith('pd-btn-lock-'))
             ? (locked ? t('projects.locked_badge') : t('projects.lock_badge'))
-            : '🔒';
+            : '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>';
     });
 
     document.querySelectorAll(`[data-lock-badge="${pid}"]`).forEach(slot => {

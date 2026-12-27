@@ -440,3 +440,51 @@ describe('25.6-23 connection-card invite action uses an envelope SVG (owner gap 
     expect(dashboard).toContain('buildLanCardAction(c, lanPeer)');
   });
 });
+
+describe('25.6-24 dashboard owner card lock icon is a standard SVG, never an emoji (owner gap 2026-12-27)', () => {
+  const ownerBlock = sliceBetween(
+    dashboard,
+    'const ownProjectsHtml = projects.map(p => {',
+    'const remoteProjectsHtml = remoteJoinedProjects.map(rp => {',
+  );
+  const syncBlock = sliceBetween(dashboard, 'export function syncLockedUi(', 'export async function lockProject(');
+
+  it('owner card template renders the standard outline padlock (24x24, stroke 1.5, aria-hidden) with the lock contract intact (INV-13)', () => {
+    const lockBtn = sliceBetween(ownerBlock, 'data-lock-project="${p.id}"', '<button class="dash-cambios-btn');
+    expect(lockBtn).toContain('data-action="projects-lock"');
+    expect(lockBtn).toContain('role="switch"');
+    expect(lockBtn).toContain('aria-checked="${lockAria}"');
+    expect(lockBtn).toContain('title="${lockTitle}" aria-label="${lockTitle}"');
+    // Standard app icon contract (D-25.6-16).
+    expect(lockBtn).toContain('<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">');
+    expect(lockBtn).toContain('<rect x="5" y="11" width="14" height="10" rx="2"/>');
+    expect(lockBtn).toContain('<path d="M8 11V7a4 4 0 1 1 8 0v4"/>');
+    // No emoji-style lock anywhere on the owner card.
+    expect(ownerBlock).not.toContain('\u{1F512}');
+  });
+
+  it('syncLockedUi repaints the dashboard card lock with the same SVG (the old raw 🔒 overwrote the template on every poll)', () => {
+    expect(syncBlock, 'syncLockedUi must exist').not.toBe('');
+    expect(syncBlock).not.toContain('\u{1F512}');
+    expect(syncBlock).toContain('<rect x="5" y="11" width="14" height="10" rx="2"/>');
+    expect(syncBlock).toContain('<path d="M8 11V7a4 4 0 1 1 8 0v4"/>');
+    expect(syncBlock).toContain('stroke-width="1.5"');
+    expect(syncBlock).toMatch(/<svg[^>]*aria-hidden="true"/);
+    // Contract preserved while repainting (INV-13): classes, state, labels.
+    expect(syncBlock).toContain("btn.classList.toggle('is-locked', locked)");
+    expect(syncBlock).toContain("btn.setAttribute('aria-checked', locked ? 'true' : 'false')");
+    expect(syncBlock).toContain("const title = locked ? t('projects.unlock_title') : t('projects.lock_title');");
+    // Tab lock button keeps its text label branch (tab = text, card = icon).
+    expect(syncBlock).toContain("locked ? t('projects.locked_badge') : t('projects.lock_badge')");
+  });
+
+  it('lock badge i18n strings are clean text (no emoji glyph) in ES and EN', () => {
+    expect(i18n).toContain("'projects.locked_badge': 'Bloqueado'");
+    expect(i18n).toContain("'projects.lock_badge': 'Bloquear'");
+    expect(i18n).toContain("'projects.locked_badge': 'Locked'");
+    expect(i18n).toContain("'projects.lock_badge': 'Lock'");
+    expect(i18n).not.toContain('\u{1F512}');
+    // Dashboard lock badge still renders from the clean badge-text key.
+    expect(dashboard).toContain('projects.locked_badge_text');
+  });
+});
