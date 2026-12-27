@@ -194,35 +194,102 @@ export function initProjectsActions() {
 		}],
 		['projects-overflow', (ev) => {
 			if (ev && typeof ev.stopPropagation === 'function') ev.stopPropagation();
-			// native <details> toggle handles open/close; position menu as fixed so it is not clipped by overflow containers.
+			// Portal the menu to <body> while open so it overlays above any column/card
+			// clipping or containing-block (backdrop-filter/transform). Restores on close.
 			const details = ev && ev.target && ev.target.closest ? ev.target.closest('details.dash-card-overflow') : null;
 			if (!details) return;
-			requestAnimationFrame(() => {
-				const menu = details.querySelector('.dash-overflow-menu');
-				const summary = details.querySelector('summary');
-				if (!menu || !summary) return;
-				if (details.open) {
-					const r = summary.getBoundingClientRect();
-					menu.style.position = 'fixed';
-					menu.style.zIndex = '9999';
-					menu.style.left = 'auto';
-					menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
-					menu.style.bottom = 'auto';
-					menu.style.top = (r.bottom + 4) + 'px';
-					menu.style.minWidth = '200px';
-					const mh = menu.offsetHeight || 140;
-					if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) {
-						menu.style.top = 'auto';
-						menu.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+			const restoreMenu = (menu) => {
+				if (!menu) return;
+				menu.style.position = '';
+				menu.style.top = '';
+				menu.style.left = '';
+				menu.style.right = '';
+				menu.style.bottom = '';
+				menu.style.zIndex = '';
+				menu.style.minWidth = '';
+				menu.style.display = '';
+				const home = menu.__overflowHome;
+				if (home && home.parent && home.parent.isConnected) {
+					home.parent.insertBefore(menu, home.next);
+				}
+				delete menu.__overflowHome;
+			};
+			const positionMenu = (menu, summary) => {
+				const r = summary.getBoundingClientRect();
+				menu.style.position = 'fixed';
+				menu.style.zIndex = '9999';
+				menu.style.left = 'auto';
+				menu.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+				menu.style.bottom = 'auto';
+				menu.style.top = (r.bottom + 4) + 'px';
+				menu.style.minWidth = '200px';
+				menu.style.display = 'flex';
+				const mh = menu.offsetHeight || 140;
+				if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) {
+					menu.style.top = 'auto';
+					menu.style.bottom = (window.innerHeight - r.top + 4) + 'px';
+				}
+			};
+			if (!details.__overflowToggleBound) {
+				details.__overflowToggleBound = true;
+				details.addEventListener('toggle', () => {
+					if (details.open) return;
+					const m = document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (details.dataset.overflowId || '') + '"]');
+					if (m && m.__overflowHome) {
+						const home = m.__overflowHome;
+						m.style.position = ''; m.style.top = ''; m.style.left = ''; m.style.right = ''; m.style.bottom = ''; m.style.zIndex = ''; m.style.minWidth = ''; m.style.display = '';
+						if (home.parent && home.parent.isConnected) home.parent.insertBefore(m, home.next);
+						delete m.__overflowHome;
 					}
+					if (details.__overflowDocDown) { document.removeEventListener('mousedown', details.__overflowDocDown, true); details.__overflowDocDown = null; }
+				});
+			}
+			requestAnimationFrame(() => {
+				const menu = details.querySelector('.dash-overflow-menu') || document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (details.dataset.overflowId || '') + '"]');
+				const summary = details.querySelector('summary');
+				if (!summary) return;
+				// close any other open overflow menus
+				document.querySelectorAll('details.dash-card-overflow[open]').forEach((d) => {
+					if (d === details) return;
+					const m = d.querySelector('.dash-overflow-menu') || document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (d.dataset.overflowId || '') + '"]');
+					if (m && m.__overflowHome) restoreMenu(m);
+					d.open = false;
+				});
+				if (details.open) {
+					let m = details.querySelector('.dash-overflow-menu');
+					if (!m) return;
+					if (!details.dataset.overflowId) details.dataset.overflowId = 'ov-' + Math.random().toString(36).slice(2);
+					m.dataset.overflowOwner = details.dataset.overflowId;
+					m.__overflowHome = { parent: details, next: m.nextSibling };
+					document.body.appendChild(m);
+					positionMenu(m, summary);
+					// close after menu action click
+					m.addEventListener('click', (ce) => {
+						const action = ce.target && ce.target.closest ? ce.target.closest('[data-action]') : null;
+						if (!action) return;
+						setTimeout(() => {
+							if (m.__overflowHome) restoreMenu(m);
+							details.open = false;
+							if (details.__overflowDocDown) { document.removeEventListener('mousedown', details.__overflowDocDown, true); details.__overflowDocDown = null; }
+						}, 0);
+					});
+					// close on outside click
+					const onDocDown = (e) => {
+						const t = e.target;
+						if (details.contains(t) || m.contains(t)) return;
+						if (m.__overflowHome) restoreMenu(m);
+						details.open = false;
+						document.removeEventListener('mousedown', onDocDown, true);
+						details.__overflowDocDown = null;
+					};
+					if (details.__overflowDocDown) document.removeEventListener('mousedown', details.__overflowDocDown, true);
+					details.__overflowDocDown = onDocDown;
+					document.addEventListener('mousedown', onDocDown, true);
 				} else {
-					menu.style.position = '';
-					menu.style.top = '';
-					menu.style.left = '';
-					menu.style.right = '';
-					menu.style.bottom = '';
-					menu.style.zIndex = '';
-					menu.style.minWidth = '';
+					// details was closed by the toggle click; restore portaled menu if any
+					const m = document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (details.dataset.overflowId || '') + '"]');
+					if (m && m.__overflowHome) restoreMenu(m);
+					if (details.__overflowDocDown) { document.removeEventListener('mousedown', details.__overflowDocDown, true); details.__overflowDocDown = null; }
 				}
 			});
 		}],
