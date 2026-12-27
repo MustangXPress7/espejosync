@@ -13,17 +13,6 @@ import { getParkingStateLabel } from './parking-view.js';
 import { t, getLocale } from '../../lib/i18n.js';
 
 /** Etiqueta legible de una acción del log de actividad. */
-function humanizeActivityAction(action) {
-    const words = String(action)
-        .split(/[_\-.]+/)
-        .filter(Boolean)
-        .map((part) => part.toLowerCase());
-    if (words.length === 0) return '';
-    const text = words.join(' ');
-    return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** Etiqueta legible de una acción del log de actividad. */
 export function activityActionLabel(action) {
     const key = {
         upload: 'sync.action_upload',
@@ -61,9 +50,10 @@ export function activityActionLabel(action) {
     if (key) return t(key);
     const raw = String(action || '').trim();
     if (!raw) return t('sync.activity_fallback');
-    const readable = humanizeActivityAction(raw);
-    if (!readable) return t('sync.activity_fallback');
-    return t('sync.unknown_activity', { type: readable });
+    // 25.6-26: unknown action types must not produce mixed-language strings
+    // (e.g. "Notificación: Project locked"). Return a generic, language-consistent
+    // fallback (INV-12: honest, no invented meaning for unknown action codes).
+    return t('sync.activity_fallback');
 }
 
 /** Nombre visible del actor: el backend ya resuelve display_name. */

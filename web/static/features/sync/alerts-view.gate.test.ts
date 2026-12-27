@@ -12,12 +12,19 @@ describe('25.6 alerts-view action labels (P-01 / D-25.6-15)', () => {
     expect(activityActionLabel('contact_request_accepted')).toBe(t('sync.contact_request_accepted'));
   });
 
-  it('humanizes unknown actions with notification prefix (no raw snake_case)', () => {
+  it('returns generic fallback for unknown actions (no mixed-language leak)', () => {
     const label = activityActionLabel('weird_backend_event');
-    expect(label).toBe(t('sync.unknown_activity', { type: 'Weird backend event' }));
-    expect(label).toContain('Weird backend event');
-    expect(label).not.toBe('weird_backend_event');
+    expect(label).toBe(t('sync.activity_fallback'));
     expect(label).not.toContain('weird_backend_event');
+    expect(label).not.toMatch(/Project locked|weird/i);
+  });
+
+  it('maps project lock/force actions to Spanish labels (25.6-25/26)', () => {
+    expect(activityActionLabel('project_locked')).toBe(t('sync.action_project_locked'));
+    expect(activityActionLabel('project_unlocked')).toBe(t('sync.action_project_unlocked'));
+    expect(activityActionLabel('project_force_sync')).toBe(t('sync.action_project_force_sync'));
+    expect(activityActionLabel('force_push')).toBe(t('sync.action_force_push'));
+    expect(activityActionLabel('project_locked')).not.toMatch(/Project locked/);
   });
 
   it('falls back safely for empty/missing action', () => {
@@ -26,10 +33,10 @@ describe('25.6 alerts-view action labels (P-01 / D-25.6-15)', () => {
     expect(activityActionLabel(null)).toBe(t('sync.activity_fallback'));
   });
 
-  it('returns English unknown fallback when lang is en', () => {
+  it('returns English generic fallback for unknown action when lang is en (no mixed lang)', () => {
     setLang('en', { persistLocal: false });
     const label = activityActionLabel('weird_backend_event');
-    expect(label).toBe(t('sync.unknown_activity', { type: 'Weird backend event' }));
-    expect(label).toContain('Weird backend event');
+    expect(label).toBe(t('sync.activity_fallback'));
+    expect(label).not.toMatch(/Notificación/);
   });
 });
