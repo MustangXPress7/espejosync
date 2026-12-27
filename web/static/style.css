@@ -3144,7 +3144,7 @@ button.ball-chip.ball-chip-btn:focus-visible {
 .remote-project { position: relative; overflow: visible; }
 .remote-project:hover,
 .remote-project:focus-within { z-index: 40; }
-.remote-project .dash-overflow-menu { z-index: 200; }
+.remote-project .dash-overflow-menu { z-index: 200; top: auto; bottom: calc(100% + 4px); }
 .dash-action-grid {
     display: inline-flex;
     align-items: center;

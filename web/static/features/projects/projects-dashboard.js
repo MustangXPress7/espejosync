@@ -845,11 +845,9 @@ export async function loadDashboard() {
                     ${lockBanner}
                     <div class="dash-card-head dash-owner-row">
                         <div class="dash-card-identity dash-owner-left">
-                            <div class="dash-card-title-line">
-                                <span class="project-name project-name-dash">${escapeHtml(rpTitle)}</span>
-                                ${remoteRoleIcon}
-                                ${remoteSyncChip}
-                            </div>
+                            <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
+                            ${remoteRoleIcon}
+                            ${remoteSyncChip}
                             <span class="status-indicator" id="conn-presence-owner-${rp.id}" data-owner-pill-for="${rp.id}" aria-hidden="true" style="display:none;"></span>
                         </div>
                         <div class="dash-card-actions dash-owner-right">
@@ -867,7 +865,7 @@ export async function loadDashboard() {
                                     <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
                                 </summary>
                                 <div class="dash-overflow-menu">
-                                    <button class="btn btn-secondary btn-sm" data-action="projects-remote-backup" data-remote-id="${rp.id}">${escapeHtml(t('projects.backup'))}</button>
+                                    <button class="btn btn-secondary btn-sm" data-action="projects-remote-backup" data-remote-id="${rp.id}">${escapeHtml(t('projects.backups'))}</button>
                                     <button class="btn btn-secondary btn-sm" data-action="projects-remote-relocate" data-remote-id="${rp.id}">${escapeHtml(t('projects.change_location'))}</button>
                                     <button class="btn btn-danger btn-sm" data-action="projects-remote-remove" data-remote-id="${rp.id}">${escapeHtml(t('projects.remove_remote_project'))}</button>
                                 </div>
