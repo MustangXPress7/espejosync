@@ -1792,13 +1792,17 @@ li[data-check].highlight {
     box-shadow: var(--shadow-md);
     backdrop-filter: blur(10px) saturate(120%);
     -webkit-backdrop-filter: blur(10px) saturate(120%);
+    position: relative;
+    overflow: visible;
 }
 
-.project-card:hover {
+.project-card:hover,
+.project-card:focus-within {
     transform: translateY(-2px);
     border-color: var(--accent);
     box-shadow: var(--shadow-md);
     cursor: pointer;
+    z-index: 30;
 }
 
 .project-card h4 {
@@ -3122,8 +3126,8 @@ button.ball-chip.ball-chip-btn:focus-visible {
     background: var(--surface-elevated);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
-    z-index: 20;
+    box-shadow: var(--shadow-lg);
+    z-index: 200;
 }
 .dash-overflow-menu .btn,
 .dash-overflow-menu .dash-host-toggle {
