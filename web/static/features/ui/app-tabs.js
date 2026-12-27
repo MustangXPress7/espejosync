@@ -206,6 +206,13 @@ export function createProjectTabContent(tabId) {
     // context (project id / tab id) travels in escaped data-* attributes
     // and is read from the dataset by the projects-actions handlers ? no
     // id is interpolated into executable handler code.
+    // 25.6-21: rendered from the SAME builder/resolver/cache the dashboard
+    // owner card uses (ownerProjectSyncChipHtml → resolveOwnerSyncState +
+    // dashboardDataLoadedCache). It is painted once here, so
+    // refreshProjectTabSyncChips() (invoked by loadDashboard and
+    // loadProjectTabData) re-renders it when evidence arrives or changes —
+    // otherwise the tab chip froze in `Comprobando…` while the dashboard
+    // card showed the real state (INV-12: states come from evidence only).
     const ownerSyncChip = ownerProjectSyncChipHtml(
         projectId,
         `data-role="owner" data-project-id="${projectId}"`,

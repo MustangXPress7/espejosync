@@ -260,6 +260,12 @@ export async function loadProjectTabData(tabId) {
     // este guard cubre llamadas directas futuras.
     if (tabId.startsWith('project-remote-')) return;
     const projectId = tabId.replace('project-', '');
+    // 25.6-21: the tab chip resolves from the dashboard evidence (the same
+    // source the owner card uses). Booting straight into a project tab never
+    // runs loadDashboard — the 10s poll only fires on dashboard/conexión —
+    // so fetch that evidence once; without it there is nothing honest to
+    // show and the chip would stay frozen in `Comprobando…` (INV-12).
+    if (!dashboardDataLoadedCache) loadDashboard().catch(() => {});
     if (state.currentProject) {
         setCurrentProject(state.currentProject);
         setFilesCurrentPath(state.filesCurrentPath || '/');
@@ -355,6 +361,10 @@ export async function loadProjectTabData(tabId) {
             loadProjectExtensionRules(tabId);
         } catch (e) { showToast(t('projects.load_error'), 'error'); }
     }
+    // 25.6-21: repaint the chip with whatever evidence exists right now; if
+    // the bootstrap fetch above is still in flight, its own refresh lands
+    // as soon as the dashboard payload arrives.
+    refreshProjectTabSyncChips();
 }
 
 export async function loadRemoteProjectTabData(tabId) {
@@ -499,6 +509,31 @@ export function ownerProjectSyncChipHtml(projectId, attrs = '') {
         ? resolveOwnerSyncState(record, Number(record.pending_count) || 0, dashboardDataLoadedCache)
         : resolveProjectSyncState({ known: false });
     return projectSyncChipHtml(state, attrs);
+}
+
+// 25.6-21 (owner gap 2026-12-27): the project-tab chip is rendered ONCE by
+// createProjectTabContent and its panel survives every dashboard repaint, so
+// without an explicit refresh it stayed frozen in `Comprobando…` while the
+// dashboard owner card next to it showed the real state. This re-renders the
+// chip of every OPEN local project tab from the SAME builder/resolver/cache
+// the dashboard card uses (ownerProjectSyncChipHtml → resolveOwnerSyncState +
+// dashboardDataLoadedCache), so both surfaces always agree on the evidence
+// (INV-12: no state is invented here). Remote tabs have no owner chip; the
+// `.pd-project-card-bar` scope skips them. Data-action/role/project-id attrs
+// are rebuilt by the same builder, so the delegated sync-detail handler keeps
+// working (INV-13).
+export function refreshProjectTabSyncChips() {
+    document.querySelectorAll('.pd-project-card-bar[data-role="owner"][data-project-id]').forEach(bar => {
+        const projectId = Number(bar.dataset.projectId);
+        if (!Number.isFinite(projectId)) return;
+        const host = bar.closest('[data-tab-content]');
+        const chip = host && host.querySelector('.ball-chip[data-action="projects-sync-detail"][data-role="owner"]');
+        if (!chip) return;
+        const tmp = document.createElement('div');
+        tmp.innerHTML = ownerProjectSyncChipHtml(projectId, `data-role="owner" data-project-id="${projectId}"`);
+        const next = tmp.firstElementChild;
+        if (next) chip.replaceWith(next);
+    });
 }
 
 // Read transferStore.state honestly: only map a row to a project when an
@@ -678,6 +713,10 @@ export async function loadDashboard() {
         // EXTRA3: espejo del estado de lock para hidratar badges e iconos
         // justo después de una decisión, sin esperar al próximo poll.
         setDashboardProjectsCache(Array.isArray(projects) ? projects : []);
+        // 25.6-21: an open project tab renders its chip from this same
+        // evidence; refresh it here or the panel keeps its first-render
+        // `Comprobando…` while the dashboard card shows the real state.
+        refreshProjectTabSyncChips();
         const peers = await peersRes.json().catch(() => []) || [];
         const activityData = await activityRes.json().catch(() => ({ activities: [], unread: 0 })) || {};
         const remoteProjects = await remoteProjectsRes.json().catch(() => []) || [];

@@ -339,3 +339,74 @@ describe('25.6-14/17 project tab row 1 replica + row 2 secondary icon-only actio
     expect(dashboard).toContain('data-action="projects-sync-detail"');
   });
 });
+
+describe('25.6-21 project tab sync chip shares the dashboard resolver (owner gap 2026-12-27)', () => {
+  const tabBlock = sliceBetween(
+    appTabs,
+    'export function createProjectTabContent(tabId)',
+    'export function createRemoteProjectTabContent(tabId)',
+  );
+  const refreshBlock = sliceBetween(
+    dashboard,
+    'export function refreshProjectTabSyncChips(',
+    'export function getDashboardProjectById(',
+  );
+  const tabDataBlock = sliceBetween(
+    dashboard,
+    'export async function loadProjectTabData(',
+    'export async function loadRemoteProjectTabData(',
+  );
+  const ownerCardBlock = sliceBetween(
+    dashboard,
+    'const ownProjectsHtml = projects.map(p => {',
+    'const remoteProjectsHtml = remoteJoinedProjects.map(rp => {',
+  );
+
+  it('tab chip is built by ownerProjectSyncChipHtml — never a hardcoded checking state', () => {
+    // The tab chip must come from the SAME builder/resolver/cache as the
+    // dashboard owner card (INV-12: state is evidence, never invented).
+    expect(tabBlock).toContain('ownerProjectSyncChipHtml(');
+    expect(tabBlock).not.toContain('resolveProjectSyncState');
+    expect(tabBlock).not.toContain("key: 'checking'");
+    // No chip markup/tone/label inlined in the tab template: a literal
+    // `Comprobando…` baked into the tab is exactly the frozen state the
+    // owner reported. The label only exists inside the shared builder.
+    expect(tabBlock).not.toContain('ball-chip--sync-');
+    expect(tabBlock).not.toContain('projects.sync.checking');
+    // Both surfaces resolve through the same function with the same inputs.
+    expect(dashboard).toContain(
+      'resolveOwnerSyncState(record, Number(record.pending_count) || 0, dashboardDataLoadedCache)',
+    );
+    expect(ownerCardBlock).toContain('resolveOwnerSyncState(p, pendingCount, dashboardDataLoaded)');
+    expect(dashboard).toContain('const state = record\n        ? resolveOwnerSyncState(');
+  });
+
+  it('refreshProjectTabSyncChips re-renders open tab chips from that same builder (no frozen Comprobando)', () => {
+    expect(refreshBlock, 'refreshProjectTabSyncChips must exist').not.toBe('');
+    expect(refreshBlock).toContain('ownerProjectSyncChipHtml(');
+    expect(refreshBlock).toContain('replaceWith');
+    // Targets the existing chip inside the open tab panel (remote tabs have
+    // no owner chip and are skipped by the .pd-project-card-bar scope).
+    expect(refreshBlock).toContain('.pd-project-card-bar[data-role="owner"][data-project-id]');
+    expect(refreshBlock).toContain('.ball-chip[data-action="projects-sync-detail"][data-role="owner"]');
+    // Rebuilt attrs keep the delegated sync-detail handler working (INV-13).
+    expect(refreshBlock).toContain('data-role="owner" data-project-id="${projectId}"');
+    // The refresh never renders chip markup itself: the D-01 single chip
+    // source stays the shared builder (feedback-25-4 gate counts it at 4).
+    expect(refreshBlock).not.toContain('projectSyncChipHtml(');
+  });
+
+  it('is wired into loadDashboard (evidence arrival) and loadProjectTabData (tab entry + one-shot bootstrap)', () => {
+    const dashBody = sliceBetween(dashboard, 'export async function loadDashboard()', 'export function toggleContactExtra(');
+    expect(dashBody).toContain('refreshProjectTabSyncChips();');
+    // Refreshed as soon as the cache that feeds the resolver is written.
+    const cacheAt = dashboard.indexOf('setDashboardProjectsCache(Array.isArray(projects) ? projects : []);');
+    expect(cacheAt).toBeGreaterThan(-1);
+    expect(dashboard.slice(cacheAt, cacheAt + 400)).toContain('refreshProjectTabSyncChips();');
+    // Tab entry repaints the chip, and fetches dashboard evidence once when
+    // the session booted straight into a project tab (the 10s poll only
+    // runs on dashboard/conexión), so the chip can leave `Comprobando…`.
+    expect(tabDataBlock).toContain('refreshProjectTabSyncChips();');
+    expect(tabDataBlock).toContain('if (!dashboardDataLoadedCache) loadDashboard()');
+  });
+});
