@@ -826,7 +826,7 @@ export async function loadDashboard() {
             const remoteProjectsHtml = remoteJoinedProjects.map(rp => {
                 const lockBanner = rp.locked_until_synced
                     ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
-                        <span>🔒</span>
+                        <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
                         <strong>${escapeHtml(t('projects.project_blocked_owner_banner'))}</strong> ? ${escapeHtml(t('projects.must_sync_to_continue'))}
                         <button class="btn btn-primary btn-sm ml-auto" data-action="projects-remote-pull" data-remote-id="${rp.id}">${escapeHtml(t('projects.sync_now'))}</button>
                       </div>`
