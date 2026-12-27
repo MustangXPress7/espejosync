@@ -1,5 +1,18 @@
 ﻿# Changelog
 
+## beta 0.2.6 - 2026-12-27
+
+Pulido de interfaz y correcciones de i18n.
+
+### Cambios
+
+- **Tarjetas de proyecto (propietario/remoto):** estructura alineada (nombre, rol y estado a la izquierda; acciones a la derecha), iconos SVG normalizados y men? de acciones de la tarjeta remota corregido (desplegable flotante, sin recorte).
+- **Estado de sincronizaci?n:** el chip de la pesta?a de proyecto refleja el estado real (alineado con el dashboard), sin quedarse en ?Comprobando?.
+- **Pesta?a de proyecto:** distribuci?n horizontal ajustada (bloque de opciones 2/3 y miembros 1/3) y acciones secundarias reorganizadas.
+- **Cuenta y topbar:** bot?n de usuario alineado con la topbar; men? de cuenta centrado con opci?n de cambiar nombre y estilo de cristal recuperado.
+- **i18n:** a?adidas claves faltantes (p. ej. `dialog.confirm_title` / ?Forzar env?o?), corregidos textos con acentos rotos y eliminadas mezclas de idioma en avisos de actividad (incl. clave `projects.backups`).
+- **Explorador y avisos:** columna de tipo de archivo aclarada y cabecera del panel de alertas con m?s respiro.
+
 ## beta 0.2.5 - 2026-12-23
 
 Correcciones de uso diario y descarga Linux ARM64.
