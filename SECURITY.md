@@ -1,42 +1,42 @@
-﻿# Política de seguridad
+# Pol?tica de seguridad
 
 ## Versiones con soporte
 
-| Versión | Soporte |
+| Versi?n | Soporte |
 |---|---|
-| `beta 0.1.0` | Sí (beta activa) |
+| `beta 0.2.6` | S? (beta activa) |
 | Versiones anteriores | No |
 
 ## Reportar una vulnerabilidad
 
-No abras un issue público para reportar una vulnerabilidad de seguridad.
+No abras un issue p?blico para reportar una vulnerabilidad de seguridad.
 
 Usa uno de estos canales:
 
-1. **GitHub Security Advisories / Private vulnerability reporting** (preferido), si está habilitado en este repositorio.
-2. Si no está habilitado, contacta al mantenedor por un canal privado y comparte solo los detalles necesarios para reproducir el problema.
+1. **GitHub Security Advisories / Private vulnerability reporting** (preferido), si est? habilitado en este repositorio.
+2. Si no est? habilitado, contacta al mantenedor por un canal privado y comparte solo los detalles necesarios para reproducir el problema.
 
 Incluye, cuando sea posible:
 
-- descripción del impacto;
+- descripci?n del impacto;
 - pasos para reproducirlo;
-- versión/commit afectado;
-- configuración relevante (LAN/Tailcat/TLS/WebDAV, etc.);
-- una prueba de concepto mínima.
+- versi?n/commit afectado;
+- configuraci?n relevante (LAN/Tailcat/TLS/WebDAV, etc.);
+- una prueba de concepto m?nima.
 
-## Qué esperar
+## Qu? esperar
 
-- Acuse de recibo inicial: objetivo 7 días.
-- Evaluación y plan de mitigación: según severidad e impacto.
-- Coordinaremos la divulgación después de tener una corrección o mitigación disponible.
+- Acuse de recibo inicial: objetivo 7 d?as.
+- Evaluaci?n y plan de mitigaci?n: seg?n severidad e impacto.
+- Coordinaremos la divulgaci?n despu?s de tener una correcci?n o mitigaci?n disponible.
 
 ## Alcance y notas
 
-EspejoSync es una aplicación self-hosted. Antes de exponerla fuera de LAN:
+EspejoSync es una aplicaci?n self-hosted. Antes de exponerla fuera de LAN:
 
-- usa una contraseña maestra fuerte;
+- usa una contrase?a maestra fuerte;
 - habilita TLS cuando el nodo sea accesible fuera de la red local;
-- revisa reglas de firewall y accesos de túnel;
-- ten en cuenta que la base de datos local **no se cifra en reposo** (el perímetro es el nodo y el transporte).
+- revisa reglas de firewall y accesos de t?nel;
+- ten en cuenta que la base de datos local **no se cifra en reposo** (el per?metro es el nodo y el transporte).
 
-Consulta también [README.md](README.md) y [PRODUCT.md](PRODUCT.md).
+Consulta tambi?n [README.md](README.md) y [PRODUCT.md](PRODUCT.md).
