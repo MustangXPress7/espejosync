@@ -21,7 +21,8 @@ import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 export { PRESENCE_WINDOW_MS };
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
 import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml, expiredParkingAlertHtml } from '../sync/alerts-view.js';
-import { bindDialogClose, openAccountWindow, closeMobileUserMenu, toggleMobileUserMenu } from './app-modals.js';
+import { bindDialogClose, openAccountWindow, closeMobileUserMenu, toggleMobileUserMenu, closeFirstRunWizard, wizardShowStep, showCreateProjectModal } from './app-modals.js';
+import { showJoinProjectModal } from '../server/server-actions.js';
 import { t, setLang, applyI18n, getLang, translateError, getLocale } from '../../lib/i18n.js';
 import { getTheme, setTheme } from '../../lib/theme.js';
 
@@ -61,6 +62,14 @@ export function initUiMiscActions(){
     ['act_107',()=>closeModal('exclusions-modal')],
     ['act_108',()=>closeModal('trash-modal')],
     ['act_110',()=>closeModal('relocate-modal')],
+    ['act_wizard_close',()=>{ closeFirstRunWizard(); }],
+    ['act_wizard_role_owner',()=>{ wizardShowStep('2-owner'); }],
+    ['act_wizard_role_collaborator',()=>{ wizardShowStep('2-collaborator'); }],
+    ['act_wizard_server_continue',()=>{ wizardShowStep('3'); }],
+    ['act_wizard_owner_create',()=>{ closeFirstRunWizard(); showCreateProjectModal(); }],
+    ['act_wizard_owner_skip',()=>{ wizardShowStep('3'); }],
+    ['act_wizard_skip_to_3',()=>{ wizardShowStep('3'); }],
+    ['act_wizard_collaborator_join',()=>{ closeFirstRunWizard(); showJoinProjectModal(); }],
     ['alerts-retry',()=>loadAlertsPanelPage(0)],
   ]));
   // Transitional bridge (24.14-04): users-actions still asks for the
