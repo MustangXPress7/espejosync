@@ -162,8 +162,16 @@ func (c *SyncClient) AutoSyncLoop(ctx context.Context, interval time.Duration) {
 	if c.pullNow == nil {
 		c.pullNow = make(chan int64, 32)
 	}
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
+	configured := c.autoSyncInterval(interval)
+	if configured <= 0 {
+		configured = AutoSyncIntervalDefault
+	}
+	sweepTicker := time.NewTicker(configured)
+	scanEvery := autoSyncScanInterval(configured)
+	scanTicker := time.NewTicker(scanEvery)
+	defer sweepTicker.Stop()
+	defer scanTicker.Stop()
+	c.setAutoSyncInterval(configured)
 
 	c.autoSyncSweep(ctx)
 
@@ -173,8 +181,25 @@ func (c *SyncClient) AutoSyncLoop(ctx context.Context, interval time.Duration) {
 			return
 		case rpID := <-c.pullNow:
 			c.autoSyncOne(ctx, rpID)
-		case <-ticker.C:
+		case <-scanTicker.C:
+			c.autoSyncScanOnly()
+		case <-sweepTicker.C:
 			c.autoSyncSweep(ctx)
+		}
+
+		next := c.autoSyncInterval(interval)
+		if next <= 0 {
+			next = AutoSyncIntervalDefault
+		}
+		if next != configured {
+			configured = next
+			sweepTicker.Reset(configured)
+		}
+		c.setAutoSyncInterval(configured)
+		nextScan := autoSyncScanInterval(configured)
+		if nextScan != scanEvery {
+			scanEvery = nextScan
+			scanTicker.Reset(scanEvery)
 		}
 	}
 }
@@ -202,6 +227,48 @@ func (c *SyncClient) resolveAutoSyncPrincipal() int64 {
 	return id
 }
 
+// autoSyncInterval returns the current autosync interval. When a setting is
+// explicitly stored it wins (hot-apply); otherwise the boot fallback is kept so
+// existing tests that pass a short interval without a DB setting remain stable.
+func (c *SyncClient) autoSyncInterval(fallback time.Duration) time.Duration {
+	if c != nil && c.Database != nil {
+		if v, err := c.Database.GetSetting("autosync_interval_seconds"); err == nil && strings.TrimSpace(v) != "" {
+			return GetAutoSyncIntervalFromSettings(c.Database)
+		}
+	}
+	if fallback > 0 {
+		return fallback
+	}
+	return AutoSyncIntervalDefault
+}
+
+func autoSyncScanInterval(configured time.Duration) time.Duration {
+	scan := 5 * time.Second
+	if configured > 0 && configured < scan {
+		return configured
+	}
+	if configured <= 0 {
+		return scan
+	}
+	return scan
+}
+
+// autoSyncScanOnly runs stat-only workspace scans (draft detection) without
+// pulling. It is the cheap scan subdivision of the autosync loop.
+func (c *SyncClient) autoSyncScanOnly() {
+	if c == nil || c.Database == nil {
+		return
+	}
+	rps, err := c.Database.ListRemoteProjects()
+	if err != nil {
+		slog.Error("auto-sync: list remote projects failed", "error", err)
+		return
+	}
+	for i := range rps {
+		c.scanWorkspace(&rps[i])
+	}
+}
+
 // autoSyncSweep pulls every eligible auto-apply remote project once. Failures
 // back the project off so an owner that is offline is retried with growing
 // delays instead of every single sweep.
@@ -224,6 +291,7 @@ func (c *SyncClient) healEmptyCustodianMirror(rp *db.RemoteProject) {
 }
 
 func (c *SyncClient) autoSyncSweep(ctx context.Context) {
+	c.recordAutoSyncSweep(0)
 	rps, err := c.Database.ListRemoteProjects()
 	if err != nil {
 		slog.Error("auto-sync: list remote projects failed", "error", err)
@@ -354,6 +422,46 @@ func (c *SyncClient) workspaceExclusions(rp *db.RemoteProject) func(string) bool
 	}
 }
 
+// recordAutoSyncSweep records the start of a sweep so the gated settings
+// endpoint can expose last/next measurement without touching the loop from HTTP.
+func (c *SyncClient) recordAutoSyncSweep(interval time.Duration) {
+	if c == nil {
+		return
+	}
+	c.workspaceMu.Lock()
+	c.lastSweepAt = time.Now()
+	if interval > 0 {
+		c.lastSweepInterval = interval
+	}
+	c.workspaceMu.Unlock()
+}
+
+// setAutoSyncInterval publishes the interval the loop is currently applying.
+func (c *SyncClient) setAutoSyncInterval(interval time.Duration) {
+	if c == nil || interval <= 0 {
+		return
+	}
+	c.workspaceMu.Lock()
+	c.lastSweepInterval = interval
+	c.workspaceMu.Unlock()
+}
+
+// SweepSnapshot returns the last sweep timestamp and the configured interval
+// the loop is currently applying. Zero timestamp means no sweep has run.
+func (c *SyncClient) SweepSnapshot() (time.Time, time.Duration) {
+	if c == nil {
+		return time.Time{}, AutoSyncIntervalDefault
+	}
+	c.workspaceMu.RLock()
+	last := c.lastSweepAt
+	interval := c.lastSweepInterval
+	c.workspaceMu.RUnlock()
+	if interval <= 0 {
+		interval = AutoSyncIntervalDefault
+	}
+	return last, interval
+}
+
 // WorkspaceDraftCount devuelve cuantos cambios locales ha detectado el watcher
 // y siguen sin enviarse en el proyecto rpID. Es una senal de UI: la verdad
 // autoritativa del delta sigue siendo el endpoint existente /local-changes.
@@ -371,6 +479,7 @@ func (c *SyncClient) WorkspaceDraftCount(rpID int64) (int, bool) {
 // after an invite or share link is accepted. Any failure is logged and left to
 // the next sweep: the user is not waiting on a response here.
 func (c *SyncClient) autoSyncOne(ctx context.Context, rpID int64) {
+	c.recordAutoSyncSweep(0)
 	rp, err := c.Database.GetRemoteProjectByID(rpID)
 	if err != nil {
 		slog.Error("auto-sync: immediate pull target not found", "rp_id", rpID, "error", err)

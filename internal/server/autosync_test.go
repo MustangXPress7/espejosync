@@ -470,3 +470,205 @@ func TestAutoSyncLoopDetectsLocalChanges(t *testing.T) {
 		t.Fatalf("sin cookie de gate se esperaba 401, got %d", unauth.StatusCode)
 	}
 }
+
+func TestAutoSyncIntervalHotApply(t *testing.T) {
+	srv := bootReadinessServer(t)
+	database := srv.database
+	op, err := database.CreateUser("operator", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetSetting("operator_user_id", fmt.Sprintf("%d", op.ID)); err != nil {
+		t.Fatal(err)
+	}
+
+	localDir := t.TempDir()
+	projectID := int64(99101)
+	if err := database.AddRemoteProject("http://owner:9091", "media", projectID, localDir, "rw", "", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	rps, err := database.ListRemoteProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rp *db.RemoteProject
+	for i := range rps {
+		if rps[i].ProjectID == projectID {
+			rp = &rps[i]
+			break
+		}
+	}
+	if rp == nil {
+		t.Fatal("remote project not found")
+	}
+	if err := database.UpdateRemoteProjectLocalPath(int64(rp.ID), localDir); err != nil {
+		t.Fatal(err)
+	}
+	rp.LocalPath = localDir
+	base := sync.Manifest{"clip.mov": sync.FileMeta{Hash: "hash-base", Size: 3, MTime: 1}}
+	if err := database.SetRemoteProjectManifests(int64(rp.ID), "", base.Marshal()); err != nil {
+		t.Fatal(err)
+	}
+	clip := filepath.Join(localDir, "clip.mov")
+	if err := os.WriteFile(clip, []byte("abc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Initialize watcher baseline synchronously so the test does not depend on
+	// whether the loop's first tick races the local mutation.
+	srv.syncClient.scanWorkspace(rp)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	// Long boot interval: without hot-apply the sweep ticker would not fire again for 1h.
+	go srv.syncClient.AutoSyncLoop(ctx, 1*time.Hour)
+
+	// Make a local change after the initial sweep established baseline.
+	later := time.Unix(1_700_000_200, 0)
+	if err := os.Chtimes(clip, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(clip, []byte("abc-cambio-local"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Capture sweep timestamp recorded by the initial sweep.
+	deadlineInit := time.Now().Add(2 * time.Second)
+	for {
+		if ts, _ := srv.syncClient.SweepSnapshot(); !ts.IsZero() {
+			break
+		}
+		if time.Now().After(deadlineInit) {
+			t.Fatal("initial sweep did not record timestamp")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	before, _ := srv.syncClient.SweepSnapshot()
+
+	// Hot-apply through the real mux with operator gate cookie (no loop/process restart).
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	cookie, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	body := bytes.NewBufferString(`{"seconds":1}`)
+	req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/settings/autosync-interval", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookie})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("POST autosync-interval: got %d want 200", resp.StatusCode)
+	}
+
+	// Observe new cadence: a full sweep must happen within the new cadence (no restart).
+	deadline := time.Now().Add(8 * time.Second)
+	for {
+		after, _ := srv.syncClient.SweepSnapshot()
+		if after.After(before) {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("autosync interval hot-apply did not trigger a sweep at the new cadence")
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+}
+
+func TestAutoSyncIntervalValidation(t *testing.T) {
+	srv := bootReadinessServer(t)
+	database := srv.database
+	op, err := database.CreateUser("operator", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetSetting("operator_user_id", fmt.Sprintf("%d", op.ID)); err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+	cookie, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, sec := range []int{0, 3601} {
+		body := bytes.NewBufferString(fmt.Sprintf(`{"seconds":%d}`, sec))
+		req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/settings/autosync-interval", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookie})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("seconds=%d: got %d want 400", sec, resp.StatusCode)
+		}
+	}
+
+	// non-operator: valid gate cookie but user is not operator (seam pattern).
+	nonOp, err := database.CreateUser("intruso", "pass2", "user", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	guardMux := http.NewServeMux()
+	guard := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c, err := r.Cookie(gateCookieName)
+			if err != nil || !srv.gate.validateGateCookie(c.Value) {
+				http.Error(w, `{"error":"gate locked"}`, http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, withUserID(r, nonOp.ID))
+		})
+	}
+	guardMux.Handle("/api/settings/autosync-interval", guard(http.HandlerFunc(srv.handleAutoSyncIntervalEndpoint)))
+	ts2 := httptest.NewServer(guardMux)
+	defer ts2.Close()
+
+	for _, method := range []string{http.MethodPost, http.MethodGet} {
+		var body *bytes.Buffer
+		if method == http.MethodPost {
+			body = bytes.NewBufferString(`{"seconds":30}`)
+		} else {
+			body = bytes.NewBufferString("")
+		}
+		req, err := http.NewRequest(method, ts2.URL+"/api/settings/autosync-interval", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if method == http.MethodPost {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookie})
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("%s non-operator: got %d want 403", method, resp.StatusCode)
+		}
+	}
+}

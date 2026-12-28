@@ -101,6 +101,12 @@ type SyncClient struct {
 	workspaceMu         stdSync.RWMutex
 	workspaceDraftCount map[int64]int
 
+	// lastSweepAt / lastSweepInterval record the most recent sweep and the
+	// interval the loop is currently applying. Published under workspaceMu
+	// so the gated HTTP handler can read a snapshot without racing the loop.
+	lastSweepAt       time.Time
+	lastSweepInterval time.Duration
+
 	// pulling guards against two concurrent pulls of the same remote project.
 	// The auto-sync loop and a user pressing "Actualizar" would otherwise
 	// interleave two applies over the same local folder.
