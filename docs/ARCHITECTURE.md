@@ -4,6 +4,8 @@
 > formato Mermaid-friendly y procesos, ver `.planning/codebase/architecture.md`
 > (material interno de planificación).
 > Este archivo se centra en decisiones de diseño y trade-offs.
+>
+> **Estado:** hist?rico/parcialmente desfasado. La referencia normativa del producto es PRODUCT.md + INVARIANTS.md + docs/internal/DELETE.md; la fuente de verdad de rutas es internal/server/routes.go. Algunas secciones (p. ej. D3, D5, D8, D14) describen decisiones o flujos que han evolucionado.
 
 ## Decisiones clave
 
@@ -264,7 +266,7 @@ bajo demanda:
    (multipart idéntico a `/api/sync/push` pero contra `/api/bridge/push`).
 2. `handleBridgePush` valida autorización y **stages** los bytes bajo
    `<espejo>/.pending/<userID>/<rel>` y encola un payload `{manifest, ops,
-   instance_id, instance_name, pending_user}` en la cola local del puente (hist�rica; no vigente en beta).
+   instance_id, instance_name, pending_user}` en la cola local del puente (histórica; no vigente en beta).
 3. `BridgeForwardLoop` (60 s, máx 10 items) reconstruye el multipart desde el
    `.pending/` local y hace POST al **`/api/sync/push` real del owner** con las
    credenciales de la cuenta puente. Así el owner recibe un push normal que
@@ -326,7 +328,7 @@ GET /api/user/profile  → Devuelve { id, username }
 8. client: SetRemoteProjectOutgoingManifest
 ```
 
-### Revisi�n de cambios (hist�rico: auto-revert retirado)
+### Revisión de cambios (histórico: auto-revert retirado)
 
 ```
 1. POST /api/sync/review { project_id, change_ids, hours }
