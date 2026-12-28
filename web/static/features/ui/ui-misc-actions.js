@@ -23,6 +23,7 @@ import { updateActivityBadge } from '../projects/projects-dashboard.js';
 import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml, expiredParkingAlertHtml } from '../sync/alerts-view.js';
 import { bindDialogClose, openAccountWindow, closeMobileUserMenu, toggleMobileUserMenu } from './app-modals.js';
 import { t, setLang, applyI18n, getLang, translateError, getLocale } from '../../lib/i18n.js';
+import { getTheme, setTheme } from '../../lib/theme.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
 
@@ -43,6 +44,7 @@ export function initUiMiscActions(){
     ['act_autostart_toggle',(ev)=>{const el=actionEl(ev);setAutostartToggle(el?el.checked:false);}],
     ['act_autosync_interval_slide',(ev)=>{const el=actionEl(ev);setAutoSyncInterval(parseInt(el?el.value:'',10));}],
     ['act_language_change',(ev)=>{const el=actionEl(ev);setLanguageSetting(el?el.value:'es');}],
+    ['act_theme_change',(ev)=>{const el=actionEl(ev);setThemeSetting(el?el.value:'system');}],
     ['act_62',()=>closeModal('share-modal')],
     ['act_72',()=>closeModal('accept-share-modal')],
     ['act_76',()=>closeModal('create-user-modal')],
@@ -277,47 +279,30 @@ export async function setAutoSyncInterval(seconds) {
     }
 }
 
-export async function loadLanguageSetting() {
+export function loadLanguageSetting() {
     const select = document.getElementById('ui-language-select');
-    try {
-        const resp = await apiRaw('/api/settings/language');
-        if (!resp.ok) return;
-        const data = await resp.json().catch(() => ({}));
-        const lang = (data && (data.language === 'en' || data.language === 'es')) ? data.language : 'es';
-        if (select) select.value = lang;
-        setLang(lang, { persistLocal: true });
-        applyI18n(document);
-    } catch (e) {
-        console.error('[loadLanguageSetting]', e);
-    }
+    const lang = getLang();
+    const next = (lang === 'en' || lang === 'es') ? lang : 'es';
+    if (select) select.value = next;
 }
 
-export async function setLanguageSetting(language) {
-    const select = document.getElementById('ui-language-select');
-    const prev = getLang();
+export function setLanguageSetting(language) {
     const next = language === 'en' ? 'en' : 'es';
-    try {
-        const resp = await apiRaw('/api/settings/language', {
-            method: 'POST',
-            body: JSON.stringify({ language: next }),
-        });
-        if (!resp.ok) {
-            let errMsg = '';
-            try { const d = await resp.json(); errMsg = d && d.error ? d.error : ''; } catch {}
-            throw new Error(errMsg || 'language POST rejected');
-        }
-        const data = await resp.json().catch(() => ({}));
-        const saved = (data && (data.language === 'en' || data.language === 'es')) ? data.language : next;
-        if (select) select.value = saved;
-        setLang(saved, { persistLocal: true });
-        applyI18n(document);
-        showToast(t('settings.language_saved'), 'success');
-    } catch (e) {
-        console.error('[setLanguageSetting]', e);
-        if (select) select.value = prev;
-        // keep previous lang (do not affirm change before ack)
-        showToast(t('settings.language_save_error'), 'error');
-    }
+    setLang(next, { persistLocal: true });
+    applyI18n(document);
+    const select = document.getElementById('ui-language-select');
+    if (select) select.value = next;
+}
+
+export function loadThemeSetting() {
+    const select = document.getElementById('ui-theme-select');
+    if (select) select.value = getTheme();
+}
+
+export function setThemeSetting(theme) {
+    const next = setTheme(theme);
+    const select = document.getElementById('ui-theme-select');
+    if (select) select.value = next;
 }
 
 // 23.19-10 (owner): el ajuste «Ámbito del filtro persistente/proyecto» se retira.

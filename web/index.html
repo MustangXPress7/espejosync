@@ -92,6 +92,23 @@
                 </div>
                 <small class="text-secondary"><span data-i18n="profile.identity_token_desc_before">Este token identifica tu dispositivo (did:ed25519:...).</span> <strong data-i18n="users.name_change_note_1">Cambiar el nombre no lo cambia</strong> <span data-i18n="profile.identity_token_desc_after">ni rompe ninguna conexiÃ³n.</span></small>
             </div>
+            <div class="form-group">
+                <label class="net-status-label" for="ui-language-select" data-i18n="settings.language">Idioma</label>
+                <select id="ui-language-select" name="ui_language" data-action="act_language_change">
+                    <option value="es" data-i18n="settings.language_es">Español</option>
+                    <option value="en" data-i18n="settings.language_en">English</option>
+                </select>
+                <p class="text-secondary text-xs mt-1" id="ui-language-hint" data-i18n="settings.language_hint">Elige el idioma de la interfaz. Se guarda en este equipo.</p>
+            </div>
+            <div class="form-group">
+                <label class="net-status-label" for="ui-theme-select" data-i18n="settings.theme">Apariencia</label>
+                <select id="ui-theme-select" name="ui_theme" data-action="act_theme_change">
+                    <option value="system" data-i18n="settings.theme_system">Sistema</option>
+                    <option value="light" data-i18n="settings.theme_light">Claro</option>
+                    <option value="dark" data-i18n="settings.theme_dark">Oscuro</option>
+                </select>
+                <p class="text-secondary text-xs mt-1" id="ui-theme-hint" data-i18n="settings.theme_hint">Elige el tema visual. Se guarda en este equipo.</p>
+            </div>
             <button type="button" class="mobile-user-menu-item" data-action="act_24">
                 <span data-i18n="connection.copy_contact_link">Copiar mi enlace de contacto</span>
             </button>

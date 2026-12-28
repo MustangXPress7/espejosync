@@ -159,16 +159,20 @@ describe('settings mosaic gate (D-33, owner decision 2026-11-26, fifth revision)
     // 24.17-01 (phase i18n): owner-authorized language <select> adds +1 data-action
     // and +1 select (act_language_change) inside existing #settings-general; no
     // new section/tab/modal/column.
-    // 25.5-02 (D-25.5-09..11, interim — Plan 04 owns final mosaic numbers):
+    // 25.5-02 (D-25.5-09..11, interim - Plan 04 owns final mosaic numbers):
     // deleted #identity-card from conexion.html: -4 buttons (act_14, act_133,
     // act_23, act_24), -4 data-actions, -1 input (#identity-token moved to
     // account dialog in index.html). No other conexion controls changed.
     // Before: buttons 16, data-actions 21, inputs 6, selects 2, textareas 2.
     // After:  buttons 12, data-actions 17, inputs 5, selects 2, textareas 2.
+    // 25.5-03 (D-25.5-16, Plan 03 language-block delta - Plan 04 owns final totals):
+    // moved #ui-language-select/act_language_change out of conexion.html into
+    // index.html account dialog: -1 select, -1 data-action in conexion.html.
+    // Before (post-25.5-02): selects 2, data-actions 17. After: selects 1, data-actions 16.
     expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(12);
-    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(17);
+    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(16);
     expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(5);
-    expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(2);
+    expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(1);
     expect([...html.matchAll(/<textarea\b/g)].length, 'aparecio un textarea nuevo').toBe(2);
 
     expect(html, 'aparecio un dialogo nuevo').not.toMatch(/<dialog\b/i);

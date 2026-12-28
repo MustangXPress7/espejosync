@@ -146,12 +146,6 @@
             try {
                 const r = await fetch('/api/gate/status', { credentials: 'same-origin' });
                 status = await r.json();
-                if (status && status.language) {
-                    // Reconcile with server source of truth when available.
-                    setLang(status.language, { persistLocal: true });
-                    applyI18n(document);
-                    syncLangButtons();
-                }
             } catch (e) {
                 subtitle.textContent = t('gate.connection_error');
                 showError(t('gate.cannot_contact'));

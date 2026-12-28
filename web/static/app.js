@@ -239,6 +239,7 @@ import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml } from './featu
 // 23.17-05: static view fragments are mounted before the first switchTab.
 import { loadViews, bindActions } from './core/view-loader.js';
 import { initI18n, applyI18n, t } from './lib/i18n.js';
+import { initTheme } from './lib/theme.js';
 
 
 // 23-Servidor: server mode tracking + the last painted project list live
@@ -373,6 +374,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     // 24.17-01 (D-24.17-02/04): resolve language before first paint, then re-apply after fragments mount.
     await initI18n();
     applyI18n(document);
+    // 25.5-03 (D-25.5-16): attach system-theme listener (pre-paint already set data-theme).
+    initTheme();
 
     // 23.17-05: mount the three /static/views fragments before the first
     // switchTab; loadViews() calls bindActions() on each mount, and the

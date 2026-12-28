@@ -37,14 +37,14 @@
 // the panel cleanup; the browser makes the background inert and restores focus
 // to the invoker, so no manual focus trap or __returnFocusTo is needed.
 import { apiRaw } from '../../core/api.js';
-import { t } from '../../lib/i18n.js';
+import { t, getLocale, getLang } from '../../lib/i18n.js';
 import { escapeHtml } from '../../lib/escape.js';
 import { trapFocus, releaseFocusTrap } from '../../ui/modal-dropdown.js';
 import { currentUser, currentProject } from '../shell/app-state.js';
 import QRCode from 'qrcode';
 import { fetchIdentity } from './ui-misc-actions.js';
 import { resetInviteKnownMember } from '../projects/projects-dashboard.js';
-import { t, getLocale } from '../../lib/i18n.js';
+import { getTheme } from '../../lib/theme.js';
 // 24.14-06 (etapa 1b): owner imports are the defaults; an explicit deps
 // object from tests still wins per-member (undefined members throw TypeError
 // at the call site, preserving the WR-03 fail-fast pins that pass them).
@@ -112,6 +112,10 @@ export function openAccountWindow(deps) {
     const currentUser = deps.getCurrentUser();
     const nameInput = document.getElementById('account-name');
     if (nameInput) nameInput.value = currentUser ? (currentUser.display_name || currentUser.username) : '';
+    const langSelect = document.getElementById('ui-language-select');
+    if (langSelect) langSelect.value = getLang();
+    const themeSelect = document.getElementById('ui-theme-select');
+    if (themeSelect) themeSelect.value = getTheme();
     const menu = document.getElementById('mobile-user-menu');
     if (!menu) return;
     // 25.6-15: overlay div removed (INV-18) — native <dialog> backdrop handles dimming.
