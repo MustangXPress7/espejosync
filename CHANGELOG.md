@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 ## beta 0.2.6 - 2026-12-27
 
@@ -10,7 +10,7 @@ Pulido de interfaz y correcciones de i18n.
 - **Estado de sincronizaci?n:** el chip de la pesta?a de proyecto refleja el estado real (alineado con el dashboard), sin quedarse en ?Comprobando?.
 - **Pesta?a de proyecto:** distribuci?n horizontal ajustada (bloque de opciones 2/3 y miembros 1/3) y acciones secundarias reorganizadas.
 - **Cuenta y topbar:** bot?n de usuario alineado con la topbar; men? de cuenta centrado con opci?n de cambiar nombre y estilo de cristal recuperado.
-- **i18n:** a?adidas claves faltantes (p. ej. `dialog.confirm_title` / ?Forzar env?o?), corregidos textos con acentos rotos y eliminadas mezclas de idioma en avisos de actividad (incl. clave `projects.backups`).
+- **i18n:** a?adidas claves faltantes (p. ej. dialog.confirm_title / ?Forzar env?o?), corregidos textos con acentos rotos y eliminadas mezclas de idioma en avisos de actividad (incl. clave projects.backups).
 - **Explorador y avisos:** columna de tipo de archivo aclarada y cabecera del panel de alertas con m?s respiro.
 
 ## beta 0.2.5 - 2026-12-23
@@ -19,16 +19,16 @@ Correcciones de uso diario y descarga Linux ARM64.
 
 ### Cambios
 
-- **Invitaciones en LAN:** al invitar a un contacto conectado en la red local, la solicitud llega de inmediato al otro equipo (antes podía quedarse pendiente y mostrar el enlace manual).
-- **Idioma:** se corrigen textos que aparecían sin traducir o con claves internas visibles.
-- **Selector de idioma:** ahora aparece solo en la configuración inicial (al crear la contraseña maestra y el usuario), en la esquina superior derecha.
-- **Interfaz:** corregidos iconos dañados en tarjetas de proyectos/contactos.
+- **Invitaciones en LAN:** al invitar a un contacto conectado en la red local, la solicitud llega de inmediato al otro equipo (antes pod?a quedarse pendiente y mostrar el enlace manual).
+- **Idioma:** se corrigen textos que aparec?an sin traducir o con claves internas visibles.
+- **Selector de idioma:** ahora aparece solo en la configuraci?n inicial (al crear la contrase?a maestra y el usuario), en la esquina superior derecha.
+- **Interfaz:** corregidos iconos da?ados en tarjetas de proyectos/contactos.
 - **Reglas de extensiones:** la ventana de reglas guarda y vuelve a mostrar correctamente las reglas globales.
 
 ### Descargas y plataforma
 
 - **Linux ARM64:** ya disponible como AppImage.
-- **Docker:** imagen multi-arch (`amd64`/`arm64`) con la versión correcta embebida.
+- **Docker:** imagen multi-arch (md64/rm64) con la versi?n correcta embebida.
 
 ## beta 0.2.1 - 2026-12-11
 

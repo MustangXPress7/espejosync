@@ -1,16 +1,12 @@
-# API Reference — EspejoSync
+# API Reference ? EspejoSync
 
-
-
-> Referencia completa de endpoints. El **source of truth** es
-
-> `internal/server/routes.go` (`registerRoutes`). Este documento se
-
-> autogenera conceptualmente de ahí y debe actualizarse cuando cambies
-
-> routing.
-
-
+> Referencia de endpoints. El **source of truth** es
+> internal/server/routes.go (
+egisterRoutes). Este documento debe
+> actualizarse cuando cambie el routing.
+>
+> **Nota:** referencia ?til, pero puede quedar parcialmente desfasada frente a 
+outes.go. Ante duda, contrasta con el c?digo.
 
 Convenciones:
 
