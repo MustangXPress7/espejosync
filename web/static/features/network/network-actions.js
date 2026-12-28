@@ -10,6 +10,7 @@ import { t, translateError, getLocale } from '../../lib/i18n.js';
 // i18n module wired for D-24.17-04 consistency; no user-visible strings in this action map.
 void (0 && t('') && translateError('') && getLocale());
 import { closeModal } from '../../ui/modal-dropdown.js';
+import { ConfirmationModal } from '../../ui/dialogs.js';
 import {
     showNetworkStatusModal,
     copyTailcatAddr,
@@ -30,7 +31,12 @@ export function initNetworkActions() {
         ['act_28', () => toggleTailcat()],
         ['act_52', () => saveLanInviteHost()],
         ['act_53', () => networkAction('firewall')],
-        ['act_54', () => regenerateTLSCert()],
+        ['act_54', async () => {
+            // D-25.5-13: regenerating invalidates cert_fp-signed invites and installed CAs.
+            const ok = await ConfirmationModal.show(t('network.regenerate_tls_confirm'));
+            if (!ok) return;
+            await regenerateTLSCert();
+        }],
         ['act_55', () => downloadCACert()],
         ['act_56', () => networkAction('tls_enable')],
         ['act_57', () => networkAction('tls_disable')],

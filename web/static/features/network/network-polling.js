@@ -12,7 +12,12 @@ import { ConfirmationModal } from '../../ui/dialogs.js';
 import { showToast } from '../../ui/toast.js';
 import { trapFocus } from '../../ui/modal-dropdown.js';
 import { t, getLocale, translateError } from '../../lib/i18n.js';
-import { updateNetworkStatusIndicator, getLastUnifiedStatus, formatStatusLastCheck, paintSecurityWarnings } from './status.js';
+// 25.1 (D-10): trRouteLabel/trRouteReason are aliases for the status.js
+// translators. Commit 8ddc8c7 renamed the call sites but never defined the
+// names, so clicking the network dial threw ReferenceError. Aliases keep the
+// call sites readable without reintroducing whatever module-name collision
+// 8ddc8c7 was dodging.
+import { updateNetworkStatusIndicator, getLastUnifiedStatus, formatStatusLastCheck, paintSecurityWarnings, translateNetworkLabel as trRouteLabel, translateNetworkReason as trRouteReason } from './status.js';
 import { activeTabId } from '../ui/app-tabs.js';
 import { loadDashboard } from '../projects/projects-dashboard.js';
 // 24.14-04 Task 2: the contacts loader now lives in the users domain and
@@ -176,7 +181,7 @@ export function showNetworkStatusModal() {
     const detailsEl = document.getElementById('net-modal-details');
 
     if (modeEl) {
-        const modeLabel = trRouteLabel(active_route.label);
+        const modeLabel = trRouteLabel(active_route.label, active_route.id, active_route.healthy, data);
         modeEl.textContent = modeLabel;
         const reason = trRouteReason(active_route.reason);
         if (reason) modeEl.title = reason;
@@ -258,7 +263,6 @@ export async function loadTLSStatus() {
 }
 
 export async function regenerateTLSCert() {
-    if (!await ConfirmationModal.show(t('network.regenerate_tls_confirm'))) return;
     const btn = document.getElementById('btn-tls-regenerate');
     const orig = btn.textContent;
     btn.textContent = t('network.regenerating');
