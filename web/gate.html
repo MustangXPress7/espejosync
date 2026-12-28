@@ -180,6 +180,7 @@
                             body: JSON.stringify({ password: p1, display_name: displayName, enable_https }),
                         });
                         if (resp.ok) {
+                            try { sessionStorage.setItem('espejosync_wizard_seen_v1', '1'); } catch (_) { /* ignore */ }
                             window.location.href = '/';
                         } else { const d = await resp.json().catch(() => ({})); showError(translateError(d.error || t('gate.config_error'), getLang())); }
                     } catch (e) { showError(t('gate.connection_error')); }

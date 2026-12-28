@@ -115,6 +115,65 @@
             <button class="btn btn-danger w-full" data-action="act_2" data-i18n="nav.logout">Cerrar sesiÃ³n</button>
         </div>
     </dialog>
+    <dialog class="mobile-user-menu hidden" id="first-run-wizard" aria-labelledby="first-run-wizard-title">
+        <div class="mobile-user-menu-content">
+            <div class="mobile-user-menu-header">
+                <h3 id="first-run-wizard-title" data-i18n="wizard.title">Primeros pasos</h3>
+                <button type="button" class="mobile-user-menu-close" id="first-run-wizard-close" data-action="act_wizard_close" aria-label="Cerrar" data-i18n-aria-label="common.close" title="Cerrar" data-i18n-title="common.close">
+                    <svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <div id="first-run-wizard-step-1" class="wizard-step">
+                <p class="text-secondary text-sm" data-i18n="wizard.step1_intro">Elige cómo vas a usar este equipo.</p>
+                <div id="wizard-server-mode-message" class="hidden">
+                    <p class="text-sm" data-i18n="wizard.server_node_message">Este nodo guarda los proyectos de otros.</p>
+                </div>
+                <div id="wizard-role-choices" class="u-flex u-gap-2 u-flex-col mt-2">
+                    <button type="button" class="btn btn-secondary w-full" id="wizard-role-owner" data-action="act_wizard_role_owner">
+                        <span data-i18n="wizard.role_owner">Tengo un proyecto</span>
+                    </button>
+                    <p class="text-secondary text-xs" data-i18n="wizard.role_owner_hint">Creas y compartes tus archivos.</p>
+                    <button type="button" class="btn btn-secondary w-full" id="wizard-role-collaborator" data-action="act_wizard_role_collaborator">
+                        <span data-i18n="wizard.role_collaborator">Me han invitado</span>
+                    </button>
+                    <p class="text-secondary text-xs" data-i18n="wizard.role_collaborator_hint">Te unes al proyecto de otra persona.</p>
+                </div>
+                <div id="wizard-server-mode-actions" class="hidden mt-2">
+                    <button type="button" class="btn btn-primary w-full" data-action="act_wizard_server_continue" data-i18n="wizard.continue">Continuar</button>
+                </div>
+            </div>
+
+            <div id="first-run-wizard-step-2-owner" class="wizard-step hidden">
+                <p class="text-secondary text-sm" data-i18n="wizard.step2_owner_intro">Crea tu primer proyecto o hazlo más tarde.</p>
+                <div class="u-flex u-gap-2 u-flex-col mt-2">
+                    <button type="button" class="btn btn-primary w-full" id="wizard-owner-create-project" data-action="act_wizard_owner_create" data-i18n="wizard.create_project">Crear proyecto</button>
+                    <button type="button" class="btn btn-secondary w-full" id="wizard-owner-skip" data-action="act_wizard_skip_to_3" data-i18n="wizard.do_later">Lo creo después</button>
+                </div>
+            </div>
+
+            <div id="first-run-wizard-step-2-collaborator" class="wizard-step hidden">
+                <p class="text-secondary text-sm" data-i18n="wizard.step2_collaborator_intro">Usa tu enlace o token de invitación y elige la carpeta de trabajo en este equipo.</p>
+                <div class="u-flex u-gap-2 u-flex-col mt-2">
+                    <button type="button" class="btn btn-primary w-full" id="wizard-collaborator-join" data-action="act_wizard_collaborator_join" data-i18n="wizard.join_project">Unirme a un proyecto</button>
+                    <button type="button" class="btn btn-secondary w-full" id="wizard-collaborator-skip" data-action="act_wizard_skip_to_3" data-i18n="wizard.do_later">Lo hago después</button>
+                </div>
+            </div>
+
+            <div id="first-run-wizard-step-3" class="wizard-step hidden">
+                <p class="text-secondary text-sm" data-i18n="wizard.step3_intro">Tu nodo, listo. Revisa lo básico antes de empezar.</p>
+                <div class="net-status-block mt-2">
+                    <div class="net-status-row"><span class="net-status-label" data-i18n="wizard.ready_label">Estado</span><span id="wizard-readiness-ready" class="text-sm">—</span></div>
+                    <div class="net-status-row"><span class="net-status-label" data-i18n="wizard.tls_label">HTTPS activo</span><span id="wizard-readiness-tls" class="text-sm">—</span></div>
+                    <div class="net-status-row"><span class="net-status-label" data-i18n="wizard.invite_label">Enlace para compartir</span><span id="wizard-readiness-invite-url" class="text-sm">—</span></div>
+                </div>
+                <div class="u-flex u-gap-2 u-flex-col mt-2">
+                    <button type="button" class="btn btn-secondary w-full" id="wizard-copy-link" data-action="act_24" data-i18n="wizard.copy_contact_link">Copiar mi enlace de contacto</button>
+                    <button type="button" class="btn btn-primary w-full" id="wizard-finish" data-action="act_wizard_close" data-i18n="wizard.finish">Empezar</button>
+                </div>
+            </div>
+        </div>
+    </dialog>
     <div class="layout" id="app-layout">
         <header class="topbar">
             <div class="topbar-brand"><img src="/static/icon.png" alt="" class="brand-icon"><span class="brand-label">EspejoSync</span></div>

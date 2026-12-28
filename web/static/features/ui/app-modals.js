@@ -487,3 +487,63 @@ export async function refreshProjectStorageSuggestions() {
         markProjectStorageExists(false);
     }
 }
+
+// ===== 25.5-05 (D-25.5-17/18): first-run wizard (session-scoped, no persistence) =====
+function wizardEl(id) { return document.getElementById(id); }
+
+export function closeFirstRunWizard() {
+    const dlg = wizardEl('first-run-wizard');
+    if (dlg) {
+        try { if (dlg.open) dlg.close(); } catch (_) { /* ignore */ }
+        dlg.classList.add('hidden');
+    }
+}
+
+export function wizardShowStep(step) {
+    const steps = ['1', '2-owner', '2-collaborator', '3'];
+    for (const s of steps) {
+        const el = wizardEl('first-run-wizard-step-' + s);
+        if (el) el.classList.toggle('hidden', s !== step);
+    }
+    if (step === '3') { void loadWizardReadiness(); }
+}
+
+async function loadWizardReadiness() {
+    const readyEl = wizardEl('wizard-readiness-ready');
+    const tlsEl = wizardEl('wizard-readiness-tls');
+    const inviteEl = wizardEl('wizard-readiness-invite-url');
+    if (!readyEl || !tlsEl || !inviteEl) return;
+    readyEl.textContent = '...';
+    tlsEl.textContent = '...';
+    inviteEl.textContent = '...';
+    try {
+        const resp = await apiRaw('/api/network/readiness');
+        if (!resp || !resp.ok) throw new Error('readiness unavailable');
+        const data = await resp.json();
+        readyEl.textContent = data.ready ? t('wizard.ready_yes') : t('wizard.ready_no');
+        tlsEl.textContent = data.tls_active ? t('wizard.tls_yes') : t('wizard.tls_no');
+        inviteEl.textContent = data.invite_url ? String(data.invite_url) : t('wizard.invite_missing');
+    } catch (_) {
+        readyEl.textContent = t('wizard.readiness_unknown');
+        tlsEl.textContent = t('wizard.readiness_unknown');
+        inviteEl.textContent = t('wizard.readiness_unknown');
+    }
+}
+
+export function openFirstRunWizard() {
+    const dlg = wizardEl('first-run-wizard');
+    if (!dlg) return;
+    const serverMode = document.body && document.body.dataset && document.body.dataset.serverMode === 'true';
+    const serverMsg = wizardEl('wizard-server-mode-message');
+    const roleChoices = wizardEl('wizard-role-choices');
+    const serverActions = wizardEl('wizard-server-mode-actions');
+    if (serverMsg) serverMsg.classList.toggle('hidden', !serverMode);
+    if (roleChoices) roleChoices.classList.toggle('hidden', serverMode);
+    if (serverActions) serverActions.classList.toggle('hidden', !serverMode);
+    wizardShowStep('1');
+    dlg.classList.remove('hidden');
+    bindDialogClose('first-run-wizard', closeFirstRunWizard);
+    if (!dlg.open) {
+        try { dlg.showModal(); } catch (_) { dlg.setAttribute('open', ''); }
+    }
+}

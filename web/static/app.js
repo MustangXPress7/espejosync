@@ -157,6 +157,7 @@ import {
     showServerShareModal,
     renderInviteLinkModal,
     RemotePurgeModal,
+    openFirstRunWizard,
 } from './features/ui/app-modals.js';
 // 24.14-04: auth/session bodies live in auth-session.js — checkAuth and
 // updateUserDisplay are imported under their original names (lock/logout
@@ -397,6 +398,16 @@ document.addEventListener('DOMContentLoaded', async () => {
     // D-17/D-15: resolve the role only after the views exist. Running this
     // earlier (or from loadNetwork()) repainted the owner columns mid-flight.
     await syncServerMode();
+
+    // 25.5-05 (D-25.5-18): first-run wizard — consume once, same session only.
+    // Runs after syncServerMode() so server_mode is known (D-25.5-17 server branch).
+    try {
+        const wizardMarker = sessionStorage.getItem('espejosync_wizard_seen_v1');
+        if (wizardMarker) {
+            sessionStorage.removeItem('espejosync_wizard_seen_v1');
+            openFirstRunWizard();
+        }
+    } catch (_) { /* ignore storage errors */ }
 
     // E17: el indicador debe mostrar la ruta publicada por el backend desde el
     // primer render. Esperar al polling de 10s (o a abrir Conexión) dejaba el
