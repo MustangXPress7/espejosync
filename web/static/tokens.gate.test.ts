@@ -38,32 +38,17 @@ function rootBlock(): string {
 }
 
 function lightBlock(): string {
-  // The prefers-color-scheme: light block that re-resolves :root (MED-02).
-  const m = /@media\s*\(prefers-color-scheme:\s*light\)\s*\{/.exec(css);
+  // D-25.5-16: light tokens live in :root[data-theme="light"] (pre-paint). The
+  // prefers-color-scheme media block is kept only as a scoped no-JS fallback.
+  const m = /:root\[data-theme="light"\]\s*\{/.exec(css);
   if (!m) return '';
-  const outerStart = (m.index ?? 0) + m[0].length - 1;
+  const start = (m.index ?? 0) + m[0].length - 1;
   let depth = 0;
-  let outerEnd = css.length;
-  for (let i = outerStart; i < css.length; i += 1) {
+  for (let i = start; i < css.length; i += 1) {
     if (css[i] === '{') depth += 1;
     if (css[i] === '}') {
       depth -= 1;
-      if (depth === 0) {
-        outerEnd = i;
-        break;
-      }
-    }
-  }
-  const inner = css.slice(outerStart + 1, outerEnd);
-  const root = /:root\s*\{/.exec(inner);
-  if (!root) return '';
-  const start = (root.index ?? 0) + root[0].length - 1;
-  depth = 0;
-  for (let i = start; i < inner.length; i += 1) {
-    if (inner[i] === '{') depth += 1;
-    if (inner[i] === '}') {
-      depth -= 1;
-      if (depth === 0) return inner.slice(start + 1, i);
+      if (depth === 0) return css.slice(start + 1, i);
     }
   }
   return '';
@@ -297,5 +282,56 @@ describe('tokens gate (25-02 shell portrait-first, reglas tocadas)', () => {
       }
     }
     expect(bad, `spacing px fuera de contrato en shell tocado: ${bad.join(' | ')}`).toEqual([]);
+  });
+});
+
+describe('tokens gate (fase 25.1 shell compactado, reglas tocadas)', () => {
+  function unconditionalBodies(source: string, selector: string): string[] {
+    const re = new RegExp('(^|\\n)[ \\t]*' + selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[ \\t]*\\{([^}]*)\\}', 'g');
+    const ranges: Array<[number, number]> = [];
+    const mediaRe = /@media[^{]+\{/g;
+    let m: RegExpExecArray | null;
+    while ((m = mediaRe.exec(source)) !== null) {
+      const open = source.indexOf('{', m.index);
+      let depth = 0;
+      let end = open;
+      for (let i = open; i < source.length; i += 1) {
+        if (source[i] === '{') depth += 1;
+        if (source[i] === '}') { depth -= 1; if (depth === 0) { end = i; break; } }
+      }
+      ranges.push([m.index, end + 1]);
+    }
+    const insideMedia = (idx: number) => ranges.some(([a, b]) => idx >= a && idx < b);
+    const bodies: string[] = [];
+    let mm: RegExpExecArray | null;
+    while ((mm = re.exec(source)) !== null) {
+      if (!insideMedia(mm.index)) bodies.push(mm[2]);
+    }
+    return bodies;
+  }
+
+  it('fase 25.1: reglas shell compactadas no introducen hex literales', () => {
+    const bodies: string[] = [];
+    for (const sel of ['.tab-action-label', '.brand-label', '.net-status-text', '.tab-action-icon']) {
+      bodies.push(...unconditionalBodies(css, sel));
+    }
+    // .mobile-user-trigger: unconditional base rule + min-width:769px hide rule.
+    bodies.push(...unconditionalBodies(css, '.mobile-user-trigger'));
+    bodies.push(...[...css.matchAll(/\.mobile-user-trigger\s*\{([^}]*)\}/g)].map((m) => m[1]));
+    expect(bodies.length, 'no se encontraron reglas shell 25.1').toBeGreaterThan(0);
+    const hexes: string[] = [];
+    for (const b of bodies) {
+      const found = b.match(/#[0-9a-fA-F]{3,8}\b/g);
+      if (found) hexes.push(...found);
+    }
+    expect(hexes, `literales hex en reglas shell 25.1 (usar var()): ${hexes.join(', ')}`).toEqual([]);
+  });
+
+  it('fase 25.1: .tab-action-btn base garantiza ancho de golpe touch-min', () => {
+    const bodies = unconditionalBodies(css, '.tab-action-btn');
+    expect(bodies.length, 'falta regla .tab-action-btn base').toBeGreaterThan(0);
+    const base = bodies.join('\n');
+    expect(base, '.tab-action-btn base debe fijar min-width: var(--touch-min)').toContain('min-width: var(--touch-min)');
+    expect(base).not.toMatch(/min-width:\s*44px\b/);
   });
 });

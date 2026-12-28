@@ -4930,8 +4930,7 @@ dialog.mobile-user-menu::backdrop {
 
 
 
-@media (prefers-color-scheme: light) {
-:root {
+:root[data-theme="light"] {
     color-scheme: light;
     --bg: #f8fafc;
     --surface: #ffffff;
@@ -4945,6 +4944,22 @@ dialog.mobile-user-menu::backdrop {
     --surface-elevated: #f1f5f9;
     --text-muted: #475569;
 }
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+        color-scheme: light;
+        --bg: #f8fafc;
+        --surface: #ffffff;
+        --surface-hover: #f1f5f9;
+        --border: #e2e8f0;
+        --border-soft: #f1f5f9;
+        --text: #0f172a;
+        --text-secondary: #475569;
+        /* MED-02: los alias deben re-resolverse en claro, o quedarían apuntando
+           a los valores oscuros. */
+        --surface-elevated: #f1f5f9;
+        --text-muted: #475569;
+    }
 }
 
 
