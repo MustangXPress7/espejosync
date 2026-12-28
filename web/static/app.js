@@ -119,7 +119,7 @@ import { initFilesActions } from './features/files/files-actions.js';
 import { initSyncActions, initConflictModalDelegation, loadIncomingShares, acceptShare, rejectShare, pollAcceptPullProgress, resolveOwnerConflict, changeRemoteLocation, downloadIncoming, removeRemoteProject, showAcceptShareModal } from './features/sync/sync-actions.js';
 import { initMembersTrash } from './features/sync/members-trash.js';
 import { initServerActions } from './features/server/server-actions.js';
-import { initUiMiscActions, loadIdentityCard, loadAcercaDe, mountAppExtensionRulesSetting } from './features/ui/ui-misc-actions.js';
+import { initUiMiscActions, loadAcercaDe, mountAppExtensionRulesSetting } from './features/ui/ui-misc-actions.js';
 // 24.14-03: projects/tabs/dashboard bodies live in projects-dashboard.js;
 // the shell imports the few it still coordinates with (dashboard reloads,
 // members sidebar, capability helpers for the server bags) — never the
@@ -137,11 +137,10 @@ import { initProjectsActions } from './features/projects/projects-actions.js';
 // boot step 12 and the loaders it coordinates with — never the reverse.
 import { loadNetwork, loadUnifiedStatus, startReadinessPolling, startNetworkStatusPolling, startDashboardPolling } from './features/network/network-polling.js';
 import { initNetworkActions } from './features/network/network-actions.js';
-// D-24.10-02: profile modal + mobile user menu + dialog-close helpers live in
-// app-modals.js. Pure DOM helpers are imported under their original names;
-// the stateful one (showProfileModal) arrives _-prefixed and is exposed
-// through the owner-import wiring() wrapper further down. updateUserDisplay lived
-// here until 24.10-04 relocated it to auth-session.js (single home).
+// D-24.10-02 / D-25.5-09: account window + mobile user menu + dialog-close helpers live in
+// app-modals.js. Pure DOM helpers are imported under their original names.
+// The account window opener (openAccountWindow) lives only in the module (INV-18).
+// updateUserDisplay lived here until 24.10-04 relocated it to auth-session.js.
 // handleDialogBackdropClick/handleMobileUserMenuClose/getCurrentUserName
 // have no app.js caller and live only in the module (INV-18).
 // D-24.10-05 (gap G-01): the project/remote modals live here too —
@@ -153,7 +152,6 @@ import { initNetworkActions } from './features/network/network-actions.js';
 // it lives only in the module (INV-18).
 import {
     bindDialogClose,
-    showProfileModal,
     markProjectStorageExists,
     showInviteToProjectModal,
     showServerShareModal,
@@ -295,7 +293,6 @@ installCloseGuard();
 document.addEventListener('espejo:load-connections-data', () => {
     loadNetwork();
     loadAcercaDe();
-    loadIdentityCard();
     loadContacts();
     loadIncomingShares().catch(() => {});
 });

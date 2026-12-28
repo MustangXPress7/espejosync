@@ -1,17 +1,17 @@
-import { test, expect, type Page } from '@playwright/test';
+﻿import { test, expect, type Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { unlockGate, createProjectViaUi, openConexion } from './helpers';
 
 /**
- * 22.8-05 — la configuracion deja de ser un muro: ocho secciones con cabecera
+ * 22.8-05 â€” la configuracion deja de ser un muro: ocho secciones con cabecera
  * y tres requisitos resueltos de verdad (R10 Acerca de, R3 filtro de alertas,
  * R8 avisos de "cambiar ubicacion", R11 identidad).
  *
  * Como corre sobre la DB compartida de e2e/data-e2e (workers: 1; playwright
- * config), ninguna aserción depende de un "estado limpio": los proyectos se
- * crean con nombres con timestamp y las rutas viven bajo os.tmpdir()/…/espejosync-e2e.
+ * config), ninguna aserciÃ³n depende de un "estado limpio": los proyectos se
+ * crean con nombres con timestamp y las rutas viven bajo os.tmpdir()/â€¦/espejosync-e2e.
  */
 
 test.describe('settings: Acerca de (R10)', () => {
@@ -28,11 +28,11 @@ test.describe('settings: Acerca de (R10)', () => {
     // Los valores se comparan contra la API: la seccion NO inventa datos.
     await expect(page.locator('#acerca-version')).toHaveText(v.version);
 
-    const wantBuild = v.build_date && v.build_date !== 'unknown' ? v.build_date : '—';
+    const wantBuild = v.build_date && v.build_date !== 'unknown' ? v.build_date : 'â€”';
     const wantCommit =
       v.commit && v.commit !== '' && v.commit !== 'none' && v.commit !== 'unknown'
         ? v.commit
-        : '—';
+        : 'â€”';
     await expect(page.locator('#acerca-build-date')).toHaveText(wantBuild);
     await expect(page.locator('#acerca-commit')).toHaveText(wantCommit);
 
@@ -45,7 +45,7 @@ test.describe('settings: filtro de alertas (R3)', () => {
   test('el filtro de la config gobierna el panel, y el contador global no cambia', async ({ page }) => {
     await unlockGate(page);
 
-    // Captura el type=… que el panel envia al backend: es quien prueba que el
+    // Captura el type=â€¦ que el panel envia al backend: es quien prueba que el
     // filtro deja de ser un no-op (antes el backend ignoraba &type=).
     const typesSent: string[] = [];
     await page.route('**/api/activity**', async (route) => {
@@ -125,8 +125,8 @@ test.describe('settings: ubicacion (R8 + 22.11-05 D-11)', () => {
     fs.writeFileSync(fileInA, 'contenido que no debe moverse');
     const B = freshDir('dest-rustica');
 
-    // Botón directo "Cambiar ubicación" del toolbar (F-UAT-07: sin menú Más)
-    // abre el modal de reubicación con la ruta actual pre-rellenada.
+    // BotÃ³n directo "Cambiar ubicaciÃ³n" del toolbar (F-UAT-07: sin menÃº MÃ¡s)
+    // abre el modal de reubicaciÃ³n con la ruta actual pre-rellenada.
     await page.click(`#pd-btn-relocate-${created.tabId}`);
     const reloc = page.locator('#relocate-modal');
     await expect(reloc).toBeVisible();
@@ -134,13 +134,13 @@ test.describe('settings: ubicacion (R8 + 22.11-05 D-11)', () => {
 
     // Pegar la ruta futura (inexistente): la marca es informativa, no bloquea.
     await reloc.locator('#relocate-path').fill(B);
-    await expect(reloc.locator('#relocate-path-mark')).toContainText('Todavía no existe', { timeout: 10_000 });
+    await expect(reloc.locator('#relocate-path-mark')).toContainText('TodavÃ­a no existe', { timeout: 10_000 });
     await reloc.locator('button:has-text("Continuar")').click();
 
     // Aviso con el tono de borrado-con-vista-previa + copia de cierre obligado.
     const warn = page.locator('#relocation-warning-modal');
     await expect(warn).toBeVisible();
-    await expect(warn).toContainText('No se mueve ningún fichero');
+    await expect(warn).toContainText('No se mueve ningÃºn fichero');
     await expect(warn).toContainText('La app se va a cerrar. Mueve la carpeta a mano a la nueva ruta y vuelve a abrir EspejoSync.');
 
     // El cierre real mataria al servidor bajo test: se intercepta y se
@@ -171,18 +171,18 @@ test.describe('settings: ubicacion (R8 + 22.11-05 D-11)', () => {
     fs.mkdirSync(poblada, { recursive: true });
     fs.writeFileSync(path.join(poblada, 'a.txt'), '1');
 
-    // F-UAT-07: botón directo del toolbar — sin menú Más.
+    // F-UAT-07: botÃ³n directo del toolbar â€” sin menÃº MÃ¡s.
     await page.click(`#pd-btn-relocate-${tabId}`);
     const reloc = page.locator('#relocate-modal');
     await expect(reloc).toBeVisible();
     await reloc.locator('#relocate-path').fill(poblada);
-    await expect(reloc.locator('#relocate-path-mark')).toContainText('✓ existe', { timeout: 10_000 });
+    await expect(reloc.locator('#relocate-path-mark')).toContainText('âœ“ existe', { timeout: 10_000 });
     await reloc.locator('button:has-text("Continuar")').click();
 
     const warn = page.locator('#relocation-warning-modal');
     await expect(warn).toBeVisible();
     await expect(warn).toContainText(path.basename(poblada));
-    await expect(warn).toContainText('No se mueve ningún fichero');
+    await expect(warn).toContainText('No se mueve ningÃºn fichero');
     await expect(warn).toContainText('La app se va a cerrar.');
 
     // Cancelar: no PUT, la ruta sigue siendo A.
@@ -233,57 +233,38 @@ test.describe('settings: ubicacion (R8 + 22.11-05 D-11)', () => {
   });
 });
 
-test.describe('settings: identidad (R11)', () => {
+test.describe('settings: identidad (R11 / D-25.5-09..12)', () => {
   const RENAMED = `E2E Identidad ${Date.now()}`;
 
-  test('nombre y token se ven en la tarjeta con su explicacion, y el modal repite el mismo token', async ({ page }) => {
+  test('cuenta unica muestra nombre, token y explicacion; token no cambia por renombre', async ({ page }) => {
     await unlockGate(page);
-    await openConexion(page);
 
     const identity = await (await page.request.get('/api/identity')).json();
     expect(identity.user_id, '/api/identity debe dar did:ed25519:...').toMatch(/^did:ed25519:/);
 
-    const card = page.locator('#identity-card');
-    await expect(card).toBeVisible();
-    // El nombre visible viene de currentUser (el operador del gate).
-    await expect(page.locator('#identity-display-name')).not.toHaveText('---');
+    await page.locator('#mobile-user-trigger').click();
+    const dialog = page.locator('#mobile-user-menu');
+    await expect(dialog).toBeVisible();
+    await expect(page.locator('#account-name')).toBeVisible();
+    await expect(page.locator('#account-name')).toBeFocused();
     await expect(page.locator('#identity-token')).toHaveValue(identity.user_id);
+    await expect(dialog).toContainText('nombre visible');
+    await expect(dialog).toContainText('NO cambia el token');
 
-    // Los DOS textos que R11 pide, no solo el dato.
-    await expect(card).toContainText('nombre visible');
-    await expect(card).toContainText('NO cambia el token');
-
-    // El modal muestra el MISMO token (readonly) junto al campo de nombre.
-    await card.locator('button:has-text("Cambiar nombre")').click();
-    const modalToken = page.locator('#profile-identity-token');
-    await expect(modalToken).toHaveValue(identity.user_id);
-    await expect(modalToken).toHaveAttribute('readonly', '');
-    await page.locator('#profile-modal button:has-text("Cancelar")').click();
-    await expect(page.locator('#profile-modal')).toBeHidden();
-  });
-
-  test('cambiar el nombre visible no cambia el token ni rompe la sesion', async ({ page }) => {
-    await unlockGate(page);
-    await openConexion(page);
-
-    const tokenBefore = (await (await page.request.get('/api/identity')).json()).user_id;
-
-    // Renombrar por el modal y guardar.
-    await page.locator('#identity-card button:has-text("Cambiar nombre")').click();
-    await page.fill('#profile-name', RENAMED);
-    await page.locator('#profile-modal button:has-text("Guardar")').click();
-    await expect(page.locator('#profile-modal')).toBeHidden();
-    await expect(page.locator('#identity-display-name')).toHaveText(RENAMED);
+    await page.fill('#account-name', RENAMED);
+    await page.locator('#mobile-user-menu button[data-action="act_75"]').click();
+    await expect(dialog).toBeHidden();
 
     // El token de identidad NO cambia: nombre y DID son ejes distintos.
     const tokenAfter = (await (await page.request.get('/api/identity')).json()).user_id;
-    expect(tokenAfter).toBe(tokenBefore);
+    expect(tokenAfter).toBe(identity.user_id);
 
-    // Y la conexion sigue viva: un reload no cae al /gate y la tarjeta conserva
-    // el nombre nuevo (la sesion la lleva el JWT por `sub`, no por el nombre).
+    // La sesion sigue viva y el nombre persiste tras reload.
     await page.reload();
     await expect(page.locator('#dash-projects')).toBeVisible();
-    await openConexion(page);
-    await expect(page.locator('#identity-display-name')).toHaveText(RENAMED);
+    await page.locator('#mobile-user-trigger').click();
+    await expect(page.locator('#mobile-user-menu')).toBeVisible();
+    await expect(page.locator('#account-name')).toHaveValue(RENAMED);
   });
+});
 });

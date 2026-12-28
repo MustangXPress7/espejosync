@@ -75,22 +75,11 @@ export function handleDialogBackdropClick(e) {
 export function toggleMobileUserMenu() {
     const menu = document.getElementById('mobile-user-menu');
     if (!menu) return;
-
-    // Sync display name; the account icon is static inline SVG (25.6-15, D-25.6-16).
-    const name = document.getElementById('user-name');
-    const menuName = document.getElementById('mobile-user-menu-name');
-    if (menuName) menuName.textContent = name ? (name.textContent || '') : '';
-
     if (menu.open) {
         closeMobileUserMenu();
         return;
     }
-    menu.classList.remove('hidden');
-    bindDialogClose('mobile-user-menu', handleMobileUserMenuClose);
-    menu.showModal();
-    // Focus the close button (X) first for predictable modal keyboard affordance.
-    const closeBtn = menu.querySelector('.mobile-user-menu-close') || menu.querySelector('button');
-    if (closeBtn) closeBtn.focus();
+    openAccountWindow();
 }
 
 export function closeMobileUserMenu() {
@@ -105,34 +94,40 @@ export function handleMobileUserMenuClose() {
 }
 
 /**
- * Open the profile modal: prefill the visible name, remember the invoker
- * for focus return (consumed by closeModal in ui/modal-dropdown.js), trap
- * focus and show the device identity token beside the name.
+ * Open the single Persona account window (D-25.5-09..11): prefill the
+ * visible name, trap focus via native dialog, focus the name input, and
+ * fill the single identity token from fetchIdentity().
  * @param {{getCurrentUser: () => ({username?: string, display_name?: string}|null),
  *          trapFocus: (el: Element) => void,
  *          fetchIdentity: () => Promise<{user_id?: string}|null>}} deps
  */
-export function showProfileModal(deps) {
+export function openAccountWindow(deps) {
     deps = resolveDeps(deps);
     // WR-03 (24.10 review) deps contract: a partial bag fails fast BEFORE
     // touching the DOM — no silent skips of trapFocus/fetchIdentity and no
-    // half-open modal. The production owner-import wiring() bag is always complete;
-    // semantics for complete bags are unchanged.
+    // half-open window.
     if (typeof deps.getCurrentUser !== 'function' || typeof deps.trapFocus !== 'function' || typeof deps.fetchIdentity !== 'function') {
-        throw new TypeError('showProfileModal requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)');
+        throw new TypeError('openAccountWindow requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)');
     }
     const currentUser = deps.getCurrentUser();
-    document.getElementById('profile-name').value = currentUser ? (currentUser.display_name || currentUser.username) : '';
-    const modal = document.getElementById('profile-modal');
-    const trigger = document.activeElement;
-    if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    deps.trapFocus(modal);
-    document.getElementById('profile-name').focus();
-    // 22.8-05 R11: show the device token beside the visible name so the user
-    // learns that renaming does not rotate their identity.
+    const nameInput = document.getElementById('account-name');
+    if (nameInput) nameInput.value = currentUser ? (currentUser.display_name || currentUser.username) : '';
+    const menu = document.getElementById('mobile-user-menu');
+    if (!menu) return;
+    // 25.6-15: overlay div removed (INV-18) — native <dialog> backdrop handles dimming.
+    const name = document.getElementById('user-name');
+    const menuName = document.getElementById('mobile-user-menu-name');
+    if (menuName) menuName.textContent = name ? (name.textContent || '') : '';
+    menu.classList.remove('hidden');
+    bindDialogClose('mobile-user-menu', handleMobileUserMenuClose);
+    if (!menu.open) {
+        menu.showModal();
+    }
+    deps.trapFocus(menu);
+    if (nameInput) nameInput.focus();
+    // D-25.5-10: show the device token in the single identity input.
     deps.fetchIdentity().then((identity) => {
-        const tokenEl = document.getElementById('profile-identity-token');
+        const tokenEl = document.getElementById('identity-token');
         if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : '';
     });
 }

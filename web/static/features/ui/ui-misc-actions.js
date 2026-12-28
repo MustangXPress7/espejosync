@@ -21,23 +21,23 @@ import { PRESENCE_WINDOW_MS } from '../server/connections-source.js';
 export { PRESENCE_WINDOW_MS };
 import { updateActivityBadge } from '../projects/projects-dashboard.js';
 import { activityAlertHtml, alertsPageInfoLabel, alertsEmptyHtml, expiredParkingAlertHtml } from '../sync/alerts-view.js';
-import { bindDialogClose, showProfileModal, closeMobileUserMenu, toggleMobileUserMenu } from './app-modals.js';
+import { bindDialogClose, openAccountWindow, closeMobileUserMenu, toggleMobileUserMenu } from './app-modals.js';
 import { t, setLang, applyI18n, getLang, translateError, getLocale } from '../../lib/i18n.js';
 
 function actionEl(ev){const t=ev&&ev.target;return t&&t.closest?t.closest('[data-action]'):null;}
 
 export function initUiMiscActions(){
   delegateActions(new Map([
-    ['act_1',(ev)=>{showProfileModal();closeMobileUserMenu();}],
+    ['act_1',()=>{ openAccountWindow(); }],
     ['act_11',()=>openAlertsPanel()],
-    ['act_14',()=>{ showProfileModal(); closeMobileUserMenu(); }], // compat alias: open profile (name change)
-    ['act_140',(ev)=>{showProfileModal();closeMobileUserMenu();}],
+    ['act_14',()=>{ openAccountWindow(); }], // compat alias: open account window (name focus)
+    ['act_140',()=>{ openAccountWindow(); }],
     ['act_22',(ev)=>{const el=actionEl(ev);setSyncToastSilencedToggle(el?el.checked:false);}],
     ['act_23',(ev)=>copyIdentityToken(ev)],
     ['act_25',(ev)=>{const el=actionEl(ev);changeAlertsFilter(el?el.value:'');}],
     ['act_51',()=>resetInstance()],
     ['act_59',()=>activityMarkAllSeen()],
-    ['act_74',()=>closeModal('profile-modal')],
+    ['act_74',()=>closeMobileUserMenu()],
     ['act_75',()=>updateProfile()],
     ['act_124',()=>closeAlertsPanel()],
     ['act_autostart_toggle',(ev)=>{const el=actionEl(ev);setAutostartToggle(el?el.checked:false);}],
@@ -70,7 +70,8 @@ export function initUiMiscActions(){
 }
 
 export async function updateProfile() {
-    const name = document.getElementById('profile-name').value.trim();
+    const nameEl = document.getElementById('account-name');
+    const name = nameEl ? nameEl.value.trim() : '';
     if (!name) return;
     try {
         const resp = await apiRaw('/api/user/profile/update', {
@@ -80,17 +81,15 @@ export async function updateProfile() {
         if (resp.ok) {
             currentUser.display_name = name;
             updateUserDisplay();
-            closeModal('profile-modal');
-            loadIdentityCard();
+            const menuName = document.getElementById('mobile-user-menu-name');
+            if (menuName) menuName.textContent = name;
+            closeMobileUserMenu();
         }
     } catch (e) {}
 }
 
-// 22.8-05 R11: identity card in the "General" settings section. The token is
-// the device's DID (did:ed25519:...) served by GET /api/identity; the visible
-// name is stored per-user. Renaming MUST NOT change the token — the e2e
-// (settings.spec.ts "identidad") proves it by reading the token before and
-// after a rename.
+// 25.5-02 (D-25.5-11): identity card deleted; token/name now live in the single
+// account window. fetchIdentity() remains the canonical DID source.
 let cachedIdentity = null;
 export async function fetchIdentity() {
     try {
@@ -103,26 +102,15 @@ export async function fetchIdentity() {
     }
 }
 
-export async function loadIdentityCard() {
-    const nameEl = document.getElementById('identity-display-name');
-    const tokenEl = document.getElementById('identity-token');
-    if (nameEl) {
-        nameEl.textContent = currentUser ? (currentUser.display_name || currentUser.username || '---') : '---';
-    }
-    const identity = await fetchIdentity();
-    if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : '';
-}
-
 // D-31: the credential is copied from the input value through the single
 // canonical copier. No direct clipboard API and no token in a toast.
 export async function copyIdentityToken(ev) {
-    // CR-01: #identity-token is mounted at boot but stays empty until the
-    // Conexión tab loads. Resolve the clicked button's own field first, then
-    // the first NON-EMPTY credential field, then the identity endpoint. This
-    // keeps the "Mi Perfil" Copiar button honest on a fresh session (INV-12/13).
+    // CR-01: resolve the clicked button's own field first, then the single
+    // surviving #identity-token, then the identity endpoint. Keeps copy honest
+    // on a fresh session (INV-12/13). 25.5-02: profile-identity-token removed.
     const group = ev && ev.target && ev.target.closest ? ev.target.closest('.form-group, .net-status-detail') : null;
     const sibling = group && group.querySelector('input[id$="-identity-token"], #identity-token');
-    const candidates = [sibling, document.getElementById('identity-token'), document.getElementById('profile-identity-token')];
+    const candidates = [sibling, document.getElementById('identity-token')];
     let token = '';
     for (const candidate of candidates) {
         if (candidate && candidate.value) { token = candidate.value; break; }
