@@ -143,6 +143,23 @@ func (c *SyncClient) RequestImmediatePull(rpID int64) {
 	}
 }
 
+// RequestImmediatePullForProject wakes auto-sync for every remote row that
+// tracks the given local project. Used by push-received completion paths.
+func (c *SyncClient) RequestImmediatePullForProject(projectID int64) {
+	if c == nil || c.Database == nil || projectID <= 0 {
+		return
+	}
+	rps, err := c.Database.ListRemoteProjects()
+	if err != nil {
+		return
+	}
+	for i := range rps {
+		if int64(rps[i].ProjectID) == projectID {
+			c.RequestImmediatePull(int64(rps[i].ID))
+		}
+	}
+}
+
 // beginPull claims rpID for an in-flight pull. It reports false when another
 // pull of the same project is already running. Nil-safe: an instance with no
 // sync client has nothing pulling, so everything is free.

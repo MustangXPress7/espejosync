@@ -1150,6 +1150,12 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 		)
 	}
 
+	// Wake local autosync (scan/pull) after receiving a push so draft detection
+	// and pull cadence react without waiting for the full interval.
+	if h.SyncClient != nil && created > 0 {
+		h.SyncClient.RequestImmediatePullForProject(projectID)
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]interface{}{
 		"message":    fmt.Sprintf("%d cambios enviados para revisión", created),

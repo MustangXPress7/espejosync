@@ -672,3 +672,140 @@ func TestAutoSyncIntervalValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoSyncIntervalMeasurement(t *testing.T) {
+	srv := bootReadinessServer(t)
+	database := srv.database
+	op, err := database.CreateUser("operator", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.SetSetting("operator_user_id", fmt.Sprintf("%d", op.ID)); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.syncClient.AutoSyncLoop(ctx, 10*time.Millisecond)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if ts, _ := srv.syncClient.SweepSnapshot(); !ts.IsZero() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("sweep did not run")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+	tsrv := httptest.NewServer(mux)
+	defer tsrv.Close()
+	cookie, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	req, err := http.NewRequest(http.MethodGet, tsrv.URL+"/api/settings/autosync-interval", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookie})
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d want 200", resp.StatusCode)
+	}
+	var body map[string]interface{}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+
+	if v, ok := body["autosync_interval_seconds"].(float64); !ok || int(v) != 30 {
+		t.Fatalf("autosync_interval_seconds=%v want 30", body["autosync_interval_seconds"])
+	}
+	ago, okAgo := body["last_sweep_ago_seconds"].(float64)
+	next, okNext := body["next_sweep_in_seconds"].(float64)
+	if !okAgo || !okNext {
+		t.Fatalf("missing measurement fields: %+v", body)
+	}
+	if int(ago) < 0 {
+		t.Fatalf("last_sweep_ago_seconds negative: %v", ago)
+	}
+	if int(next) < 0 {
+		t.Fatalf("next_sweep_in_seconds negative: %v", next)
+	}
+	if int(next) > 30 {
+		t.Fatalf("next_sweep_in_seconds too large: %v", next)
+	}
+}
+
+func TestAutoSyncImmediatePullWakesLoop(t *testing.T) {
+	srv := bootReadinessServer(t)
+	database := srv.database
+	localDir := t.TempDir()
+	projectID := int64(99102)
+	if err := database.AddRemoteProject("http://owner:9091", "media", projectID, localDir, "rw", "", "", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	rps, err := database.ListRemoteProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rp *db.RemoteProject
+	for i := range rps {
+		if rps[i].ProjectID == projectID {
+			rp = &rps[i]
+			break
+		}
+	}
+	if rp == nil {
+		t.Fatal("remote project not found")
+	}
+	if err := database.UpdateRemoteProjectLocalPath(int64(rp.ID), localDir); err != nil {
+		t.Fatal(err)
+	}
+	rp.LocalPath = localDir
+	base := sync.Manifest{"clip.mov": sync.FileMeta{Hash: "hash-base", Size: 3, MTime: 1}}
+	if err := database.SetRemoteProjectManifests(int64(rp.ID), "", base.Marshal()); err != nil {
+		t.Fatal(err)
+	}
+	clip := filepath.Join(localDir, "clip.mov")
+	if err := os.WriteFile(clip, []byte("abc"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	srv.syncClient.scanWorkspace(rp) // baseline
+	later := time.Unix(1_700_000_300, 0)
+	if err := os.Chtimes(clip, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(clip, []byte("abc-cambio-local"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go srv.syncClient.AutoSyncLoop(ctx, 1*time.Hour)
+	time.Sleep(50 * time.Millisecond)
+
+	srv.syncClient.RequestImmediatePull(int64(rp.ID))
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if n, ok := srv.syncClient.WorkspaceDraftCount(int64(rp.ID)); ok && n >= 1 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("RequestImmediatePull did not wake autoSyncOne promptly")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}

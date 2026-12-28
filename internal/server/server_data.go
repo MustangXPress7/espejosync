@@ -1176,9 +1176,9 @@ func (s *Server) handleExtensionRulesScanEndpoint(w http.ResponseWriter, r *http
 	}
 
 	type scanResult struct {
-		Ext     string   `json:"ext"`
-		Count   int      `json:"count"`
-		Projects []string  `json:"projects"`
+		Ext      string   `json:"ext"`
+		Count    int      `json:"count"`
+		Projects []string `json:"projects"`
 	}
 	agg := map[string]*scanResult{}
 
@@ -1285,10 +1285,30 @@ func (s *Server) handleAutoSyncIntervalEndpoint(w http.ResponseWriter, r *http.R
 				seconds = n
 			}
 		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		resp := map[string]interface{}{
 			"autosync_interval_seconds": seconds,
-		})
+		}
+		if s.syncClient != nil {
+			lastSweepAt, configured := s.syncClient.SweepSnapshot()
+			if !lastSweepAt.IsZero() {
+				ago := int(time.Since(lastSweepAt).Seconds())
+				if ago < 0 {
+					ago = 0
+				}
+				intervalSec := int(configured / time.Second)
+				if intervalSec <= 0 {
+					intervalSec = seconds
+				}
+				next := intervalSec - ago
+				if next < 0 {
+					next = 0
+				}
+				resp["last_sweep_ago_seconds"] = ago
+				resp["next_sweep_in_seconds"] = next
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
 	case http.MethodPost:
 		var req struct {
 			Seconds int `json:"seconds"`
@@ -1361,6 +1381,7 @@ func removeDirContents(dir string) {
 		_ = os.RemoveAll(filepath.Join(dir, e.Name()))
 	}
 }
+
 // handleLanguageSetting reads/writes the UI language setting (es|en).
 // Operator-only. GET returns current value; POST sets it.
 func (s *Server) handleLanguageSetting(w http.ResponseWriter, r *http.Request) {
@@ -1428,4 +1449,3 @@ func parseUILanguage(v string) (string, bool) {
 		return "", false
 	}
 }
-
