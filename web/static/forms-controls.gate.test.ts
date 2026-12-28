@@ -86,7 +86,11 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
 
   it('D-02/D-17 migrated view/js cases: utility form patterns removed and system classes wired', () => {
     // conexion.html: net-tailcat-addr utility form pattern removed
-    expect(conexion).not.toContain('px-2 py-1 rounded border bg-bg font-mono text-xs');
+    const tailcatInput = conexion.match(/<input[^>]*id="net-tailcat-addr"[^>]*>/)?.[0] ?? '';
+    expect(tailcatInput, 'net-tailcat-addr input missing').not.toBe('');
+    expect(tailcatInput).not.toContain('px-2 py-1 rounded border bg-bg font-mono text-xs');
+    // 25.5-04 (D-25.5-06): data-folder-path moved into conexion reusing its existing
+    // class verbatim; the global absence assertion above was narrowed to net-tailcat-addr.
     expect(conexion).toContain('id="net-tailcat-addr"');
     expect(conexion).toContain('data-action="act_27"');
     expect(conexion).toContain('data-action="act_28"');
@@ -192,5 +196,32 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     expect(index).toContain('data-kind="persistent"');
     expect(projectsDashboard).toContain("querySelectorAll('.persistent-kind-chip')");
     expect(projectsDashboard).toContain("closest('.persistent-kind-chip')");
+  });
+
+  it('D-25.5-08: internal keys never rendered as form controls in index/conexion', () => {
+    const internalKeys = [
+      'master_password_hash',
+      'operator_user_id',
+      'identity_private_key',
+      'identity_user_id',
+      'instance_id',
+      'hosted_owner_did',
+      'ca_key_path',
+      'ca_cert_path',
+      'firewall_setup_result',
+    ];
+    for (const key of internalKeys) {
+      const nameAttr = new RegExp('\\b(?:name|id)=["\']' + key + '["\']');
+      expect(index).not.toMatch(nameAttr);
+      expect(conexion).not.toMatch(nameAttr);
+    }
+  });
+
+  it('D-25.5-07: forbidden transport/tunnel selector names absent in conexion', () => {
+    const forbidden = ['transport_mode', 'network_mode', 'tunnel_mode', 'frps_enabled', 'tunnel_provider', 'relay_enabled'];
+    for (const name of forbidden) {
+      const nameAttr = new RegExp('\\bname=["\']' + name + '["\']');
+      expect(conexion).not.toMatch(nameAttr);
+    }
   });
 });

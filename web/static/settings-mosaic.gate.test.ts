@@ -159,19 +159,18 @@ describe('settings mosaic gate (D-33, owner decision 2026-11-26, fifth revision)
     // 24.17-01 (phase i18n): owner-authorized language <select> adds +1 data-action
     // and +1 select (act_language_change) inside existing #settings-general; no
     // new section/tab/modal/column.
-    // 25.5-02 (D-25.5-09..11, interim - Plan 04 owns final mosaic numbers):
-    // deleted #identity-card from conexion.html: -4 buttons (act_14, act_133,
-    // act_23, act_24), -4 data-actions, -1 input (#identity-token moved to
-    // account dialog in index.html). No other conexion controls changed.
-    // Before: buttons 16, data-actions 21, inputs 6, selects 2, textareas 2.
-    // After:  buttons 12, data-actions 17, inputs 5, selects 2, textareas 2.
-    // 25.5-03 (D-25.5-16, Plan 03 language-block delta - Plan 04 owns final totals):
-    // moved #ui-language-select/act_language_change out of conexion.html into
-    // index.html account dialog: -1 select, -1 data-action in conexion.html.
-    // Before (post-25.5-02): selects 2, data-actions 17. After: selects 1, data-actions 16.
-    expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(12);
-    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(16);
-    expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(5);
+    // 25.5-02 (D-25.5-09..11): deleted #identity-card from conexion.html:
+    // -4 buttons (act_14, act_133, act_23, act_24), -4 data-actions, -1 input
+    // (#identity-token moved to account dialog in index.html).
+    // 25.5-03 (D-25.5-16): moved #ui-language-select/act_language_change out of
+    // conexion.html into index.html account dialog: -1 select, -1 data-action.
+    // 25.5-04 (D-25.5-06, final arithmetic owned here): moved data-folder controls
+    // from dashboard into #settings-almacenamiento: +2 buttons (act_18, act_19),
+    // +2 data-actions, +1 input (#data-folder-path). <details>/<summary> add no
+    // controls. Final: 14 buttons, 18 data-actions, 6 inputs, 1 select, 2 textareas.
+    expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(14);
+    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(18);
+    expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(6);
     expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(1);
     expect([...html.matchAll(/<textarea\b/g)].length, 'aparecio un textarea nuevo').toBe(2);
 
