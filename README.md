@@ -2,6 +2,8 @@
 
 <img src="logo.png" alt="EspejoSync logo" width="120" align="right" />
 
+**Idioma: Español · [English](README.en.md)**
+
 **Red de custodia para equipos que trabajan con archivos grandes.**
 
 Un proyecto tiene una **autoridad** (quien decide) y un **custodio** (quien guarda y sirve los datos 24/7). Los colaboradores trabajan en su **espacio de trabajo** y envían **cambios** al custodio, que los **parka** hasta que la autoridad decide.
