@@ -243,14 +243,27 @@ export async function setAutostartToggle(enabled) {
 export async function loadAutoSyncIntervalSetting() {
     const slider = document.getElementById('autosync-interval-slider');
     const valueEl = document.getElementById('autosync-interval-value');
+    const measurementEl = document.getElementById('autosync-interval-measurement');
     if (!slider || !valueEl) return;
     try {
         const resp = await apiRaw('/api/settings/autosync-interval');
         if (!resp.ok) return;
         const data = await resp.json();
-        const seconds = Number(data.autosync_interval_seconds) || 5;
+        const seconds = Number(data.autosync_interval_seconds) || 30;
         slider.value = seconds;
         valueEl.textContent = seconds + 's';
+        if (measurementEl) {
+            const ago = data.last_sweep_ago_seconds;
+            const next = data.next_sweep_in_seconds;
+            if (Number.isFinite(Number(ago)) && Number.isFinite(Number(next))) {
+                measurementEl.textContent = t('connection.autosync_interval_measurement', {
+                    ago: Math.max(0, Math.trunc(Number(ago))),
+                    next: Math.max(0, Math.trunc(Number(next))),
+                });
+            } else {
+                measurementEl.textContent = '';
+            }
+        }
     } catch (e) {
         console.error('[loadAutoSyncIntervalSetting]', e);
     }

@@ -139,13 +139,14 @@
                         <div class="net-status-block" id="autosync-interval-block">
                             <div class="net-status-row">
                                 <span class="net-status-label" data-i18n="connection.autosync_interval">Intervalo de auto-sync del servidor</span>
-                                <span class="net-status-label" id="autosync-interval-value">5s</span>
+                                <span class="net-status-label" id="autosync-interval-value">30s</span>
                             </div>
                             <div class="net-status-detail u-flex-wrap u-items-center u-gap-2">
-                                <input type="range" id="autosync-interval-slider" name="autosync_interval_seconds" min="1" max="3600" step="1" value="5" class="u-flex-1 u-min-w-200" data-action="act_autosync_interval_slide">
+                                <input type="range" id="autosync-interval-slider" name="autosync_interval_seconds" min="1" max="3600" step="1" value="30" class="u-flex-1 u-min-w-200" data-action="act_autosync_interval_slide">
                                 <span class="text-xs text-secondary" id="autosync-interval-hint" data-i18n="connection.autosync_interval_hint">Cada N segundos el servidor comprueba cambios pendientes para colaborador y propietario.</span>
                             </div>
                             <p class="text-secondary text-xs mt-1" data-i18n="connection.autosync_interval_detail">Valor menor = sincronización más rápida, mayor uso de CPU. Valor mayor = menor uso de CPU, pero cambios tardan más en llegar.</p>
+                            <p class="text-secondary text-xs mt-1" id="autosync-interval-measurement" aria-live="polite"></p>
                         </div>
                         </section>
     </div>
