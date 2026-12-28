@@ -9,11 +9,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const DID = 'did:ed25519:PRUEBA_CREDENCIAL_ABCDEF1234567890';
+// 25.5-02 (D-25.5-09): single identity token input survives (identity-token).
 const FIELD_IDS = [
     'server-share-link',
     'contact-share-link',
     'invite-link-url',
-    'profile-identity-token',
     'identity-token',
 ];
 // `act_133` is the credential reveal action; `act_131` belongs to the
@@ -132,28 +132,20 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
         expect(error?.textContent).toContain('No se pudo copiar el token');
     });
 
-    // CR-01 regression: on a fresh session the Conexión field (#identity-token)
-    // is mounted but EMPTY, while the profile modal has its own populated field.
-    // Clicking Copiar inside "Mi Perfil" must copy the sibling value, not show
-    // the false "Token de identidad no disponible" toast (INV-12/INV-13).
-    it('copiar desde Mi Perfil con #identity-token vacío usa el campo hermano', async () => {
+    // CR-01 regression: sibling-first resolution copies the token from the
+    // clicked button's own group (single account window, D-25.5-09).
+    it('copiar usa el campo hermano del grupo (sibling-first, CR-01)', async () => {
         document.body.innerHTML = `
             <div id="toast-container"></div>
-            <div class="net-status-detail u-flex-col">
-                <input type="password" id="identity-token" readonly class="font-mono text-xs">
-                <button type="button" class="credential-copy" data-action="act_23">Copiar</button>
-            </div>
             <div class="form-group">
                 <label>Token de identidad</label>
                 <div class="u-flex u-gap-2 u-items-center">
-                    <input type="password" id="profile-identity-token" readonly class="font-mono text-xs">
+                    <input type="password" id="identity-token" readonly class="font-mono text-xs">
                     <button type="button" class="credential-copy" data-action="act_23">Copiar</button>
                 </div>
             </div>
         `;
-        // The Conexión field is deliberately left empty: the default tab is the
-        // dashboard, so loadIdentityCard() has not run yet.
-        (document.getElementById('profile-identity-token') as HTMLInputElement).value = DID;
+        (document.getElementById('identity-token') as HTMLInputElement).value = DID;
         const copy = document.querySelector('.form-group .credential-copy') as HTMLButtonElement;
 
         copy.click();
@@ -166,14 +158,13 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
         expect(document.querySelector('#toast-container .toast-warning')).toBeNull();
     });
 
-    // CR-01: when neither field carries a value, the canonical copier falls
+    // CR-01: when the single field is empty, the canonical copier falls
     // back to GET /api/identity instead of reporting a false "unavailable".
-    it('con ambos campos vacíos, copiar usa /api/identity como último recurso', async () => {
+    it('con campo vacío, copiar usa /api/identity como último recurso', async () => {
         document.body.innerHTML = `
             <div id="toast-container"></div>
             <div class="form-group">
                 <input type="password" id="identity-token" readonly class="font-mono text-xs">
-                <input type="password" id="profile-identity-token" readonly class="font-mono text-xs">
                 <button type="button" class="credential-copy" data-action="act_23">Copiar</button>
             </div>
         `;

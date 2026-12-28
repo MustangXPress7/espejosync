@@ -83,22 +83,18 @@ function emblemHtml(id: string) {
 beforeEach(async () => {
     vi.resetModules();
     document.body.innerHTML = `
-        <button id="btn-perfil" type="button">Mi Perfil</button>
+        <button id="mobile-user-trigger" type="button">Cuenta</button>
         ${emblemHtml('user-avatar')}
         <span id="user-name">---</span>
         ${emblemHtml('mobile-user-avatar')}
         <dialog class="mobile-user-menu hidden" id="mobile-user-menu">
             <div class="modal-content">
                 <span id="mobile-user-menu-name">---</span>
-                <button id="mobile-menu-profile" type="button">Mi Perfil</button>
+                <input type="text" id="account-name">
+                <input type="password" id="identity-token" readonly>
+                <button id="mobile-menu-close" type="button" class="mobile-user-menu-close">Cerrar</button>
             </div>
         </dialog>
-        <div class="modal" id="profile-modal">
-            <div class="modal-content">
-                <input type="text" id="profile-name">
-                <input type="password" id="profile-identity-token" readonly>
-            </div>
-        </div>
         <dialog id="test-dialog">
             <button id="test-dialog-child" type="button">Cerrar</button>
         </dialog>`;
@@ -107,61 +103,55 @@ beforeEach(async () => {
     modals = await import('./app-modals.js');
 });
 
-describe('showProfileModal', () => {
-    it('opens the profile modal prefilled with the visible name and the identity token', async () => {
+describe('openAccountWindow (D-25.5-09..11)', () => {
+    it('opens the account window prefilled with the visible name and focuses the name input', async () => {
         const deps = makeDeps();
-        (document.getElementById('btn-perfil') as HTMLElement).focus();
+        (document.getElementById('mobile-user-trigger') as HTMLElement).focus();
 
-        modals.showProfileModal(deps);
+        modals.openAccountWindow(deps);
 
-        const modal = document.getElementById('profile-modal') as HTMLElement;
-        expect((document.getElementById('profile-name') as HTMLInputElement).value).toBe('Ada L.');
-        expect(modal.classList.contains('active')).toBe(true);
-        expect(deps.trapFocus).toHaveBeenCalledWith(modal);
-        // The invoker is remembered so closeModal can return focus to it.
-        expect(modal.querySelector('.modal-content')!.getAttribute('data-trigger-id')).toBe('btn-perfil');
-        expect(document.activeElement).toBe(document.getElementById('profile-name'));
+        const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
+        expect((document.getElementById('account-name') as HTMLInputElement).value).toBe('Ada L.');
+        expect(menu.open).toBe(true);
+        expect(deps.trapFocus).toHaveBeenCalledWith(menu);
+        expect(document.activeElement).toBe(document.getElementById('account-name'));
         expect(deps.fetchIdentity).toHaveBeenCalled();
 
         await flush();
-        expect((document.getElementById('profile-identity-token') as HTMLInputElement).value).toBe('did:ed25519:TOKEN');
+        expect((document.getElementById('identity-token') as HTMLInputElement).value).toBe('did:ed25519:TOKEN');
     });
 
-    it('WR-03: a partial bag fails fast before touching the modal (no silent skips)', () => {
+    it('WR-03: a partial bag fails fast before touching the dialog (no silent skips)', () => {
         const deps = makeDeps();
-        (document.getElementById('profile-name') as HTMLInputElement).value = 'previous';
-        const modal = document.getElementById('profile-modal') as HTMLElement;
+        (document.getElementById('account-name') as HTMLInputElement).value = 'previous';
+        const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
 
-        expect(() => modals.showProfileModal({ ...deps, trapFocus: undefined })).toThrow(TypeError);
+        expect(() => modals.openAccountWindow({ ...deps, trapFocus: undefined })).toThrow(TypeError);
 
-        expect((document.getElementById('profile-name') as HTMLInputElement).value).toBe('previous');
-        expect(modal.classList.contains('active')).toBe(false);
+        expect((document.getElementById('account-name') as HTMLInputElement).value).toBe('previous');
+        expect(menu.open).toBe(false);
         expect(deps.trapFocus).not.toHaveBeenCalled();
         expect(deps.fetchIdentity).not.toHaveBeenCalled();
     });
 
-    it('closes through closeModal and returns focus to the invoker', async () => {
-        const trigger = document.getElementById('btn-perfil') as HTMLElement;
-        trigger.focus();
-        modals.showProfileModal(makeDeps());
+    it('closes through closeMobileUserMenu', async () => {
+        modals.openAccountWindow(makeDeps());
+        const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
+        expect(menu.open).toBe(true);
 
-        const { closeModal } = await import('../../ui/modal-dropdown.js');
-        closeModal('profile-modal');
-
-        const modal = document.getElementById('profile-modal') as HTMLElement;
-        expect(modal.classList.contains('active')).toBe(false);
-        expect(document.activeElement).toBe(trigger);
+        modals.closeMobileUserMenu();
+        expect(menu.open).toBe(false);
     });
 
     it('prefills empty name/token when there is no current user or identity', async () => {
         const deps = makeDeps(null, { fetchIdentity: vi.fn(async () => null) });
-        (document.getElementById('profile-name') as HTMLInputElement).value = 'previous';
+        (document.getElementById('account-name') as HTMLInputElement).value = 'previous';
 
-        modals.showProfileModal(deps);
+        modals.openAccountWindow(deps);
         await flush();
 
-        expect((document.getElementById('profile-name') as HTMLInputElement).value).toBe('');
-        expect((document.getElementById('profile-identity-token') as HTMLInputElement).value).toBe('');
+        expect((document.getElementById('account-name') as HTMLInputElement).value).toBe('');
+        expect((document.getElementById('identity-token') as HTMLInputElement).value).toBe('');
     });
 });
 
@@ -220,8 +210,9 @@ describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
         (document.getElementById('user-name') as HTMLElement).textContent = 'Ada L.';
     }
 
-    it('toggle opens the menu synced with the topbar name, keeps the emblem static, and focuses the first button', () => {
-        seedTopbar();
+    it('toggle opens the menu synced with the topbar name and focuses the name input (D-25.5-11)', () => {
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ user_id: 'did:ed25519:TOKEN' }) })));
+        (document.getElementById('user-name') as HTMLElement).textContent = 'Ada L.';
         const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
         const emblemBefore = (document.getElementById('user-avatar') as HTMLElement).innerHTML;
 
@@ -233,11 +224,13 @@ describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
         expect(document.getElementById('mobile-user-menu-avatar')).toBeNull();
         expect((document.getElementById('user-avatar') as HTMLElement).innerHTML).toBe(emblemBefore);
         expect((document.getElementById('mobile-user-menu-name') as HTMLElement).textContent).toBe('Ada L.');
-        expect(document.activeElement).toBe(document.getElementById('mobile-menu-profile'));
+        expect(document.activeElement).toBe(document.getElementById('account-name'));
+        vi.unstubAllGlobals();
     });
 
     it('toggle on an open menu closes it and the close cleanup hides the menu', () => {
-        seedTopbar();
+        vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ user_id: 'did:ed25519:TOKEN' }) })));
+        (document.getElementById('user-name') as HTMLElement).textContent = 'Ada L.';
         const menu = document.getElementById('mobile-user-menu') as unknown as HTMLElement & { open: boolean };
         modals.toggleMobileUserMenu();
 
@@ -245,6 +238,7 @@ describe('toggleMobileUserMenu / closeMobileUserMenu', () => {
 
         expect(menu.open).toBe(false);
         expect(menu.classList.contains('hidden')).toBe(true);
+        vi.unstubAllGlobals();
     });
 
     it('closeMobileUserMenu closes an open menu; handleMobileUserMenuClose hides the menu (overlay removed, INV-18)', () => {

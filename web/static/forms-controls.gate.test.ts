@@ -53,7 +53,8 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
   });
 
   it('D-02 tracer: named DID/server-link controls keep ids and drop ad-hoc utility class pattern', () => {
-    expect(index).toContain('id="profile-identity-token"');
+    // 25.5-02 (D-25.5-09): single surviving token input is identity-token in account window.
+    expect(index).toContain('id="identity-token"');
     expect(index).toContain('id="add-contact-did"');
     expect(index).toContain('id="add-server-link"');
     // Global absence of the exact utility pattern (migrated in Task 1 tracer).
@@ -141,7 +142,8 @@ describe('forms-controls gate (25.3 D-01..D-08,D-16,D-17,D-02)', () => {
     expect(index).toMatch(/class="btn btn-secondary btn-icon"[^>]*data-action="act_127"/);
 
     // all four reveal buttons migrated, keep a11y attrs
-    for (const target of ['profile-identity-token', 'server-share-link', 'contact-share-link', 'invite-link-url']) {
+    // 25.5-02 (D-25.5-09): profile-identity-token removed; identity-token is the single survivor.
+    for (const target of ['identity-token', 'server-share-link', 'contact-share-link', 'invite-link-url']) {
       const block = index.match(new RegExp(`<button[^>]*data-reveal-target="${target}"[^>]*>[\\s\\S]*?<\\/button>`));
       expect(block, `reveal ${target}`).toBeTruthy();
       const btn = block![0];

@@ -156,29 +156,41 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(triggerCss).toContain('background: transparent');
   });
 
-  it('exposes Cambiar nombre (act_140), Perfil (act_1) and Cerrar sesi?n (act_2) in one menu at every width', () => {
+  it('exposes the single Persona account window (D-25.5-09..11): editable name, one token, contact link, logout', () => {
     const menu = extractDialogById(html, 'mobile-user-menu');
     expect(menu).not.toBe('');
-    expect(menu).toContain('data-action="act_140"');
-    expect(menu).toContain('data-i18n="nav.change_name"');
-    expect(menu).toContain('data-action="act_1"');
-    expect(menu).toContain('data-i18n="nav.profile"');
+    // D-25.5-11: legacy duplicate menu items removed; name is edited in-window.
+    expect(menu).not.toContain('data-action="act_140"');
+    expect(menu).not.toContain('data-action="act_1"');
+    // Editable name + save/cancel (absorbed from deleted #profile-modal).
+    expect(menu).toContain('id="account-name"');
+    expect(menu).toContain('data-action="act_75"');
+    expect(menu).toContain('data-action="act_74"');
+    // Exactly one token input (kept id identity-token) + reveal/copy.
+    expect(menu).toContain('id="identity-token"');
+    expect(menu).toContain('type="password"');
+    expect(menu).toContain('readonly');
+    expect(menu).toContain('data-reveal-target="identity-token"');
+    expect(menu).toContain('data-action="act_133"');
+    expect(menu).toContain('aria-pressed="false"');
+    expect(menu).toContain('data-action="act_23"');
+    // Contact link copy (absorbed from deleted #identity-card).
+    expect(menu).toContain('data-action="act_24"');
+    // Logout preserved.
     expect(menu).toContain('data-action="act_2"');
     expect(menu).toContain('data-i18n="nav.logout"');
     expect(menu).toContain('id="mobile-user-menu-name"');
     expect((html.match(/id="mobile-user-menu"/g) || []).length).toBe(1);
-    expect((html.match(/data-action="act_140"/g) || []).length).toBe(1);
-    expect((html.match(/data-action="act_1"/g) || []).length).toBe(1);
+    expect((html.match(/id="identity-token"/g) || []).length).toBe(1);
     expect((html.match(/data-action="act_2"/g) || []).length).toBe(1);
 
     // No width-based rule may hide the menu, its options or the trigger.
     const widthCss = widthMediaBlocks(css).join('\n');
     expect(widthCss, 'no media query touches the account menu').not.toContain('mobile-user-menu');
-    expect(widthCss, 'no media query hides account menu options').not.toMatch(/data-action="act_(1|2|140)"/);
     expect(widthCss, 'no media query hides the account trigger').not.toMatch(/\.mobile-user-trigger\s*\{[^}]*display:\s*none/s);
   });
 
-  it('keeps act_0/1/2/3 and the act_14 compatibility alias resolvable (INV-13)', () => {
+  it('keeps act_0/2/3 and converged account entry actions resolvable (INV-13, D-25.5-11)', () => {
     const domActions = readFileSync(resolve(here, '../shell/dom-actions.js'), 'utf8');
     const usersActions = readFileSync(resolve(here, '../users/users-actions.js'), 'utf8');
     const menu = extractDialogById(html, 'mobile-user-menu');
@@ -189,8 +201,14 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(menu).toMatch(/class="mobile-user-menu-close"[\s\S]*data-action="act_3"|data-action="act_3"[\s\S]*class="mobile-user-menu-close"/);
     expect(domActions).toMatch(/\["act_0"[\s\S]*?toggleMobileUserMenu\(\)/);
     expect(domActions).toMatch(/\["act_3"[\s\S]*?closeMobileUserMenu\(\)/);
-    expect(uiMisc).toMatch(/\['act_1'[\s\S]*?showProfileModal\(\)/);
+    // D-25.5-11: all legacy entry actions converge on openAccountWindow (single window).
+    expect(uiMisc).toMatch(/\['act_1'[\s\S]*?openAccountWindow\(\)/);
+    expect(uiMisc).toMatch(/\['act_14'[\s\S]*?openAccountWindow\(\)/);
+    expect(uiMisc).toMatch(/\['act_140'[\s\S]*?openAccountWindow\(\)/);
     expect(usersActions).toMatch(/\['act_2'\s*,\s*\(\)\s*=>\s*\{\s*lock\(\);\s*closeMobileUserMenu\(\);\s*\}\]/);
+    // Exactly one account entry point (trigger). No legacy menu-item actions inside the dialog.
+    expect((html.match(/data-action="act_140"/g) || []).length).toBe(0);
+    expect((html.match(/data-action="act_1"/g) || []).length).toBe(0);
     expect(html).not.toMatch(/class="topbar-user"[^>]*data-action="act_14"|data-action="act_14"[^>]*class="topbar-user"/);
     // Redundant bottom-sheet overlay removed (INV-18); native <dialog> backdrop handles dimming.
     expect(html).not.toContain('id="mobile-user-menu-overlay"');
@@ -215,16 +233,14 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(dialogBlocks).not.toMatch(/max-width:\s*none/);
   });
 
-  it('maps act_14 (settings "Cambiar nombre") to the profile/name-change flow (no toggleMobileUserMenu ReferenceError)', () => {
-    // toggleMobileUserMenu is imported so legacy callers can never throw ReferenceError.
-    expect(uiMisc).toMatch(/import\s*\{[^}]*toggleMobileUserMenu[^}]*\}\s*from\s*['\"]\.\/app-modals\.js['\"]/);
-    expect(uiMisc).toMatch(/\['act_14'[\s\S]*?showProfileModal\(\);/);
-    expect(uiMisc).toMatch(/\['act_14'[\s\S]*?closeMobileUserMenu\(\);/);
+  it('maps act_14 (settings "Cambiar nombre") to the single account window (no ReferenceError)', () => {
+    // D-25.5-11: openAccountWindow is imported; legacy entry converges to it.
+    expect(uiMisc).toMatch(/import\s*\{[^}]*openAccountWindow[^}]*\}\s*from\s*['\"]\.\/app-modals\.js['\"]/);
+    expect(uiMisc).toMatch(/\['act_14'[\s\S]*?openAccountWindow\(\);/);
   });
 
-  it('maps act_140 (menu "Cambiar nombre") to the profile/name-change flow', () => {
-    expect(uiMisc).toMatch(/\['act_140'[\s\S]*?showProfileModal\(\);/);
-    expect(uiMisc).toMatch(/\['act_140'[\s\S]*?closeMobileUserMenu\(\);/);
+  it('maps act_140 (legacy entry) to the single account window', () => {
+    expect(uiMisc).toMatch(/\['act_140'[\s\S]*?openAccountWindow\(\);/);
   });
 
   it('does not copy initials into an avatar in toggleMobileUserMenu', () => {

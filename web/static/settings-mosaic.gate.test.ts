@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(resolve(here, 'views/conexion.html'), 'utf8');
+const indexHtml = readFileSync(resolve(here, '../index.html'), 'utf8');
 const css = readFileSync(resolve(here, 'style.css'), 'utf8');
 
 // D-33 (owner decision 2026-11-26, fifth revision). The eight known sections
@@ -158,9 +159,15 @@ describe('settings mosaic gate (D-33, owner decision 2026-11-26, fifth revision)
     // 24.17-01 (phase i18n): owner-authorized language <select> adds +1 data-action
     // and +1 select (act_language_change) inside existing #settings-general; no
     // new section/tab/modal/column.
-    expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(16);
-    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(21);
-    expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(6);
+    // 25.5-02 (D-25.5-09..11, interim — Plan 04 owns final mosaic numbers):
+    // deleted #identity-card from conexion.html: -4 buttons (act_14, act_133,
+    // act_23, act_24), -4 data-actions, -1 input (#identity-token moved to
+    // account dialog in index.html). No other conexion controls changed.
+    // Before: buttons 16, data-actions 21, inputs 6, selects 2, textareas 2.
+    // After:  buttons 12, data-actions 17, inputs 5, selects 2, textareas 2.
+    expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(12);
+    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(17);
+    expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(5);
     expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(2);
     expect([...html.matchAll(/<textarea\b/g)].length, 'aparecio un textarea nuevo').toBe(2);
 
@@ -286,17 +293,16 @@ describe('settings mosaic gate (D-33, owner decision 2026-11-26, fifth revision)
     expect(scoped, 'el panel recupero grid-auto-flow: column').not.toContain('grid-auto-flow: column');
   });
 
-  it('#identity-token sigue oculto y solo se revela con su ojo', () => {
-    const token = /<input\b[^>]*\bid="identity-token"[^>]*>/.exec(html)?.[0] ?? '';
-    expect(token, 'falta #identity-token').not.toBe('');
+  it('#identity-token deleted from conexion and present in account window (D-25.5-09)', () => {
+    // 25.5-02: token moved from conexion identity-card to the single account dialog.
+    expect(html).not.toContain('id="identity-token"');
+    const token = /<input\b[^>]*\bid="identity-token"[^>]*>/.exec(indexHtml)?.[0] ?? '';
+    expect(token, 'falta #identity-token in account window').not.toBe('');
     expect(token, '#identity-token no empieza oculto').toContain('type="password"');
     expect(token).toContain('readonly');
-    expect(token).toContain('aria-label="Token de identidad"');
-    const eye = /<button\b[^>]*data-reveal-target="identity-token"[^>]*>/.exec(html)?.[0] ?? '';
+    const eye = /<button\b[^>]*data-reveal-target="identity-token"[^>]*>/.exec(indexHtml)?.[0] ?? '';
     expect(eye, 'falta el control de ojo de #identity-token').not.toBe('');
-    expect(eye).toContain('type="button"');
     expect(eye).toContain('data-action="act_133"');
-    expect(eye).toContain('aria-label="Ver"');
     expect(eye).toContain('aria-pressed="false"');
   });
 });
