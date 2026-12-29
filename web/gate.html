@@ -1,12 +1,13 @@
 ﻿<!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-theme="dark">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="dark">
     <link rel="icon" type="image/png" href="/static/icon.png">
     <title data-i18n="gate.title">EspejoSync - Espejos que se miran | Acceso</title>
     <script>
-        (function(){try{var k='espejosync.theme';var s=localStorage.getItem(k);var v=(s==='light'||s==='dark'||s==='system')?s:'system';var t=v==='system'?((window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark'):v;document.documentElement.dataset.theme=t;}catch(e){}})();
+        (function(){try{document.documentElement.dataset.theme='dark';document.documentElement.style.colorScheme='dark';}catch(e){}})();
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -31,7 +32,7 @@
             <!-- Q25-03 (a) 22.9-06: la pagina de acceso no puede leer /api/network
                  (pre-auth), asi que deriva del transporte real de esta pagina:
                  si cargo por http, el trafico va en claro. Hecho, no inventado. -->
-            <div class="u-mb-3 u-p-2-3 u-radius-md u-fs-sm u-bg-warning u-text-warning" id="gate-http-warning" role="alert" hidden
+            <div class="u-mb-3 u-p-2-3 u-radius-md u-fs-sm gate-alert-warning" id="gate-http-warning" role="alert" hidden
                 data-i18n="gate.https_plain_warning">
                 Estás en HTTP plano: cualquiera en tu red local puede leer el tráfico. Activa HTTPS en Configuración.
             </div>
@@ -58,7 +59,7 @@
                 </div>
                 <!-- Q25-03 (d) 22.9-06: hecho de diseno (bcrypt sin cifrado), sin
                      condicion de payload: siempre visible en el setup. -->
-                <div class="u-mb-3 u-p-2-3 u-radius-md u-fs-sm u-bg-warning u-text-warning" role="note"
+                <div class="u-mb-3 u-p-2-3 u-radius-md u-fs-sm gate-alert-warning" role="note"
                     data-i18n="gate.bcrypt_warning">
                     Tu clave maestra se guarda en disco protegida solo con bcrypt, sin cifrado. Quien acceda a este equipo puede leerla.
                 </div>

@@ -3811,6 +3811,24 @@ button.ball-chip.ball-chip-btn:focus-visible {
     box-shadow: var(--shadow-lg);
 }
 
+/* D-25.7-07: gate dark-aligned warning (AA-safe on dark surface) */
+.gate-alert-warning {
+    background: var(--warning-soft);
+    color: var(--text);
+    border: 1px solid var(--warning);
+}
+
+/* D-25.7-07: gate controls >=44px touch target */
+.gate-container .btn,
+.gate-container .btn-primary,
+.gate-card .btn,
+.gate-card .btn-primary,
+.gate-card .form-group input,
+.gate-card .form-group select,
+.gate-card .form-group textarea {
+    min-height: var(--touch-min);
+}
+
 .error-message {
     display: none;
     background: var(--error-soft);
