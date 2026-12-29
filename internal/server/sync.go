@@ -1151,9 +1151,18 @@ func (h *SyncHandler) handlePush(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Wake local autosync (scan/pull) after receiving a push so draft detection
-	// and pull cadence react without waiting for the full interval.
+	// and pull cadence react without waiting for the full interval. Wake by
+	// the identity actually resolved for this push: a hosted push carries the
+	// hosted project's gid (different from the custodian's same-int local
+	// canonical-copy gid), so the numeric-project wake would silently miss
+	// the hosted row (WR-02, 25.5 review). Legacy local rows with no gid
+	// keep the numeric-project wake.
 	if h.SyncClient != nil && created > 0 {
-		h.SyncClient.RequestImmediatePullForProject(projectID)
+		if gid := resolvedGlobalID(h.Database, resolved); gid != "" {
+			h.SyncClient.RequestImmediatePullForGlobalProject(gid)
+		} else {
+			h.SyncClient.RequestImmediatePullForProject(projectID)
+		}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

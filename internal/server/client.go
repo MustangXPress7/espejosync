@@ -167,6 +167,28 @@ func (c *SyncClient) RequestImmediatePullForProject(projectID int64) {
 	}
 }
 
+// RequestImmediatePullForGlobalProject wakes auto-sync for every remote row
+// whose stable global identity equals gid. Used by the hosted-push path,
+// where the identity actually resolved for the push is the hosted project's
+// gid — which differs from the custodian's same-int canonical-copy project
+// gid, so RequestImmediatePullForProject(projectID) can never match it
+// (WR-02, 25.5 review). No numeric fallback across namespaces.
+func (c *SyncClient) RequestImmediatePullForGlobalProject(gid string) {
+	gid = strings.TrimSpace(gid)
+	if c == nil || c.Database == nil || gid == "" {
+		return
+	}
+	rps, err := c.Database.ListRemoteProjects()
+	if err != nil {
+		return
+	}
+	for i := range rps {
+		if strings.TrimSpace(rps[i].GlobalProjectID) == gid {
+			c.RequestImmediatePull(int64(rps[i].ID))
+		}
+	}
+}
+
 // beginPull claims rpID for an in-flight pull. It reports false when another
 // pull of the same project is already running. Nil-safe: an instance with no
 // sync client has nothing pulling, so everything is free.

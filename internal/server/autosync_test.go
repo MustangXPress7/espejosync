@@ -931,3 +931,102 @@ func TestRequestImmediatePullForProjectNoGlobalIDNoFallback(t *testing.T) {
 	default:
 	}
 }
+
+// TestRequestImmediatePullForGlobalProjectHostedRow (WR-02, 25.5 review):
+// hosted-shaped regression. A hosted push resolves the hosted project's gid,
+// which DIFFERS from the same-int local canonical-copy project's gid. The
+// numeric-project wake (RequestImmediatePullForProject) resolves the local
+// row's gid and therefore wakes the local-tracking row, never the hosted
+// row; waking by the resolved gid must wake the hosted row and no other.
+func TestRequestImmediatePullForGlobalProjectHostedRow(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	d, err := db.New(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	owner, err := d.CreateUser("owner", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Local canonical-copy project (its own gid) and the hosted project
+	// (a different gid) that shares the same numeric id namespace.
+	p1, err := d.CreateProject("p1", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := d.CreateProject("hosted", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostedGID := p2.GlobalID
+	if hostedGID == "" || hostedGID == p1.GlobalID {
+		t.Fatalf("test setup needs distinct gids: p1=%q hosted=%q", p1.GlobalID, hostedGID)
+	}
+
+	// Hosted row: project_id collides numerically with p1, but its global
+	// identity is the hosted project's gid (signed invite binding).
+	if err := d.AddRemoteProject("http://custodian:9091", "hosted-row", p1.ID, t.TempDir(), "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	// Local-tracking row: tracks p1 by p1's own gid.
+	if err := d.AddRemoteProject("http://owner:9091", "local-tracking", p1.ID, t.TempDir(), "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	rps, err := d.ListRemoteProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var hostedRowID, localRowID int64
+	for i := range rps {
+		switch rps[i].ProjectName {
+		case "hosted-row":
+			hostedRowID = int64(rps[i].ID)
+		case "local-tracking":
+			localRowID = int64(rps[i].ID)
+		}
+	}
+	if hostedRowID == 0 || localRowID == 0 {
+		t.Fatalf("missing rows: hosted=%d local=%d", hostedRowID, localRowID)
+	}
+	if err := d.SetRemoteProjectGlobalID(hostedRowID, hostedGID); err != nil {
+		t.Fatal(err)
+	}
+
+	c := &SyncClient{Database: d, pullNow: make(chan int64, 8)}
+	drain := func() []int64 {
+		var got []int64
+	drain:
+		for {
+			select {
+			case id := <-c.pullNow:
+				got = append(got, id)
+			default:
+				break drain
+			}
+		}
+		return got
+	}
+
+	// The numeric-project wake resolves p1's gid: it must wake ONLY the
+	// local-tracking row — pinning the hosted gap WR-02 closes below.
+	c.RequestImmediatePullForProject(p1.ID)
+	if got := drain(); len(got) != 1 || got[0] != localRowID {
+		t.Fatalf("numeric wake: expected only local-tracking (%d), got %v (hosted=%d)", localRowID, got, hostedRowID)
+	}
+
+	// The identity-resolved wake (what handlePush now passes for a hosted
+	// push) must wake ONLY the hosted row.
+	c.RequestImmediatePullForGlobalProject(hostedGID)
+	if got := drain(); len(got) != 1 || got[0] != hostedRowID {
+		t.Fatalf("gid wake: expected only hosted row (%d), got %v (local=%d)", hostedRowID, got, localRowID)
+	}
+
+	// Empty/blank gid is a no-op (fail-closed, no numeric fallback).
+	c.RequestImmediatePullForGlobalProject("")
+	c.RequestImmediatePullForGlobalProject("   ")
+	if got := drain(); len(got) != 0 {
+		t.Fatalf("blank gid must wake nothing, got %v", got)
+	}
+}
