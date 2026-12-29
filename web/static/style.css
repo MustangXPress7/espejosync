@@ -3242,16 +3242,10 @@ button.ball-chip.ball-chip-btn:focus-visible {
 
 /* ============ Dashboard greeting + columns ============ */
 
-/* E16 (23.17.2-04; owner-reopened 2026-11-26): #panel-dashboard is the ONLY
-   scroll container. The top band is 25% of the VISIBLE content area (viewport
-   minus the 48px topbar and the 16px+16px vertical padding of .content), not
-   25% of the whole viewport — that mismatch is why the old 25vh read as ~33%.
-   The existing #dash-greeting is centred inside the band with a CSS-only
-   transform; the panel starts at the top of the band with an equal top
-   padding, so the columns still begin just below the band in natural DOM
-   sequence — greeting, the two columns, then the server surfaces. The content
-   area is capped at 75% of the visible area. No wrapper, ARIA or DOM order
-   changes: the keyboard sequence stays intact in client and server mode. */
+/* D-25.7-06: dashboard panel uses normal flow + dvh-safe sizing (no 25% band /
+   centering hack). Greeting and columns keep natural DOM order; the panel
+   scrolls within the viewport-safe height. No wrapper, ARIA, or DOM order
+   changes. */
 #panel-dashboard {
     display: flex;
     flex-direction: column;
