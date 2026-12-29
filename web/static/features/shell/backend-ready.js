@@ -11,6 +11,7 @@ export async function waitForBackendReady() {
     const delays = [1000, 2000, 4000, 8000]; // exponential backoff in ms
     const maxDelay = 30000; // cap at 30s
     const deadline = Date.now() + 60000; // hard 60s timeout
+    const attemptTimeoutMs = 10000; // bound each health probe so a stalled fetch can't hang past deadline
 
     let attempt = 0;
     let subsystemsShown = false;
@@ -22,8 +23,10 @@ export async function waitForBackendReady() {
             return;
         }
 
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
         try {
-            const resp = await fetch('/api/health', { credentials: 'same-origin' });
+            const resp = await fetch('/api/health', { credentials: 'same-origin', signal: controller.signal });
             if (resp.ok) {
                 // 200 = all subsystems ready (db_ok, storage_ok, network_ok, gate_ok, http_ok)
                 // Mark all as ready, then fade out
@@ -72,7 +75,7 @@ export async function waitForBackendReady() {
                 messageEl.textContent = t('backend.starting') + detail;
             }
         } catch (e) {
-            // Network error (backend not up yet) or any other caught exception
+            // Network error (backend not up yet), abort timeout, or any other caught exception
             console.error(`[waitForBackendReady] Attempt ${attempt + 1}: caught exception`, e);
             if (messageEl) {
                 messageEl.textContent = t('backend.starting_connecting');
@@ -83,6 +86,8 @@ export async function waitForBackendReady() {
             updateSubsystemStatus('network', null);
             updateSubsystemStatus('gate', null);
             updateSubsystemStatus('http', null);
+        } finally {
+            clearTimeout(timer);
         }
 
         // Exponential backoff
