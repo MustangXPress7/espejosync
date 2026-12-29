@@ -4030,7 +4030,15 @@ dialog.mobile-user-menu {
     width: min(360px, calc(100vw - 2 * var(--space-6)));
     max-width: 360px;
     padding: 0;
-    overflow: visible;
+    max-height: min(88dvh, calc(100dvh - 2rem));
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+}
+@supports not (height: 100dvh) {
+    dialog.mobile-user-menu {
+        max-height: calc(100vh - 2rem);
+    }
 }
 dialog.mobile-user-menu[open] {
     display: block;
@@ -4044,6 +4052,15 @@ dialog.mobile-user-menu::backdrop {
     flex-direction: column;
     gap: 12px;
     padding: 20px 16px;
+}
+@media (max-height: 560px) {
+    .mobile-user-menu-content {
+        gap: 8px;
+        padding: 14px 12px;
+    }
+    .mobile-user-menu-item {
+        padding: 6px 0;
+    }
 }
 .mobile-user-menu-header {
     display: flex;
