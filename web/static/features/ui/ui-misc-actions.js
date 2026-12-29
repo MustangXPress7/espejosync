@@ -43,6 +43,7 @@ export function initUiMiscActions(){
     ['act_75',()=>updateProfile()],
     ['act_124',()=>closeAlertsPanel()],
     ['act_autostart_toggle',(ev)=>{const el=actionEl(ev);setAutostartToggle(el?el.checked:false);}],
+    ['act_update_check',()=>checkForUpdatesUI()],
     ['act_autosync_interval_change',(ev)=>{const el=actionEl(ev);setAutoSyncInterval(parseInt(el?el.value:'',10));}],
     ['act_language_change',(ev)=>{const el=actionEl(ev);setLanguageSetting(el?el.value:'es');}],
     ['act_theme_change',(ev)=>{const el=actionEl(ev);setThemeSetting(el?el.value:'system');}],
@@ -301,6 +302,40 @@ export async function setAutoSyncInterval(seconds) {
     } catch (e) {
         console.error('[setAutoSyncInterval]', e);
         showToast(t('settings.autosync_interval_save_error'), 'error');
+    }
+}
+
+export async function checkForUpdatesUI() {
+    const statusEl = document.getElementById('update-check-status');
+    const setStatus = (msg) => { if (statusEl) statusEl.textContent = msg || ''; };
+    setStatus(t('connection.update_checking'));
+    try {
+        const resp = await apiRaw('/api/update/check');
+        let data = null;
+        try { data = await resp.json(); } catch (_) { data = null; }
+        if (!resp.ok) {
+            const err = (data && data.error) ? data.error : `HTTP ${resp.status}`;
+            setStatus(t('connection.update_check_error', { error: err }));
+            showToast(t('connection.update_check_error_toast'), 'error');
+            return;
+        }
+        const current = (data && data.current_version) || '';
+        if (data && data.packaged && data.guidance) {
+            const msg = data.available
+                ? t('connection.update_available_packaged', { version: data.version || '', guidance: data.guidance })
+                : t('connection.update_packaged_guidance', { guidance: data.guidance });
+            setStatus(msg);
+            return;
+        }
+        if (data && data.available) {
+            setStatus(t('connection.update_available', { version: data.version || '', current }));
+        } else {
+            setStatus(t('connection.update_none', { current }));
+        }
+    } catch (e) {
+        console.error('[checkForUpdatesUI]', e);
+        setStatus(t('connection.update_check_error', { error: e?.message || 'network' }));
+        showToast(t('connection.update_check_error_toast'), 'error');
     }
 }
 

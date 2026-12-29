@@ -171,8 +171,11 @@ describe('settings mosaic gate (D-33, owner decision 2026-11-26, fifth revision)
     // 25.5-07 (gap closure): autosync interval control swapped from linear range
     // input to preset <select> (same data-action slot, no new surface/section):
     // -1 input, +1 select. Final: 14 buttons, 18 data-actions, 5 inputs, 2 selects, 2 textareas.
-    expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(14);
-    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(18);
+    // 25.5-08 (gap closure): "Buscar actualizaciones" check-only action in
+    // existing #settings-general (no new section/modal): +1 button, +1 data-action.
+    // Final: 15 buttons, 19 data-actions, 5 inputs, 2 selects, 2 textareas.
+    expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(15);
+    expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(19);
     expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(5);
     expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(2);
     expect([...html.matchAll(/<textarea\b/g)].length, 'aparecio un textarea nuevo').toBe(2);
