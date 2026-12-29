@@ -313,6 +313,13 @@ export async function checkForUpdatesUI() {
         const resp = await apiRaw('/api/update/check');
         let data = null;
         try { data = await resp.json(); } catch (_) { data = null; }
+        // WR-01: honor data.error on ANY status, before available/packaged —
+        // a failed check must never render as "no updates available".
+        if (data && data.error) {
+            setStatus(t('connection.update_check_error', { error: data.error }));
+            showToast(t('connection.update_check_error_toast'), 'error');
+            return;
+        }
         if (!resp.ok) {
             const err = (data && data.error) ? data.error : `HTTP ${resp.status}`;
             setStatus(t('connection.update_check_error', { error: err }));

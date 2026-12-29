@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,9 +38,9 @@ type ReleaseManifest struct {
 type UpdateInfo struct {
 	Version string
 	URL     string
-	SHA256 string
-	OS     string
-	Arch   string
+	SHA256  string
+	OS      string
+	Arch    string
 }
 
 // dataRootFn resolves the data root used by Apply for the temp download dir.
@@ -159,15 +160,28 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	info, checkErr := CheckForUpdate(r.Context(), &http.Client{Timeout: 15 * time.Second}, manifestURL, Version)
 	packaged, guidance := packagedInstall()
 
+	if checkErr != nil {
+		// A failed check must never look like "up to date" (INV-12): answer
+		// 502 with the Spanish error contract and no "available" claim.
+		// The raw upstream error stays server-side (log), never in the payload.
+		slog.Warn("update check failed", "error", checkErr)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadGateway)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{
+			"current_version": Version,
+			"packaged":        packaged,
+			"guidance":        guidance,
+			"error":           "No se pudo comprobar las actualizaciones",
+		})
+		return
+	}
+
 	resp := map[string]interface{}{
 		"current_version": Version,
-		"available":       checkErr == nil && info.URL != "",
+		"available":       info.URL != "",
 		"version":         info.Version,
 		"packaged":        packaged,
 		"guidance":        guidance,
-	}
-	if checkErr != nil {
-		resp["error"] = checkErr.Error()
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)

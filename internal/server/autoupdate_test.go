@@ -4,12 +4,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -139,18 +141,18 @@ func TestIsNewerVersion(t *testing.T) {
 	}{
 		{"beta 0.2.0", "beta 0.1.0", true},
 		{"beta 0.2.1", "beta 0.2.0", true},
-		{"beta 0.2.0", "beta 0.2.0", false},   // same version is not an update
-		{"beta 0.2.0", "beta 0.2.1", false},   // no downgrade
-		{"beta 0.1.0", "beta 0.2.0", false},   // no downgrade
-		{"beta 0.2.0", "beta 0.2.0", false},   // repeated check does not re-offer
-		{"beta 0.10.0", "beta 0.9.0", true},   // numeric, not lexicographic
+		{"beta 0.2.0", "beta 0.2.0", false}, // same version is not an update
+		{"beta 0.2.0", "beta 0.2.1", false}, // no downgrade
+		{"beta 0.1.0", "beta 0.2.0", false}, // no downgrade
+		{"beta 0.2.0", "beta 0.2.0", false}, // repeated check does not re-offer
+		{"beta 0.10.0", "beta 0.9.0", true}, // numeric, not lexicographic
 		{"v1.2.3", "1.2.2", true},
 		{"1.2.3", "1.2.3", false},
 		{"1.2", "1.1.0", true},
 		{"1.2", "1.2.0", false},
 		{"1.0.0-rc1", "0.9.9", true},
-		{"beta", "0.1.0", false},              // unparseable candidate
-		{"beta 0.2.0", "", false},             // unparseable current
+		{"beta", "0.1.0", false},  // unparseable candidate
+		{"beta 0.2.0", "", false}, // unparseable current
 		{"", "", false},
 		{"beta 0.2.0", "beta 0.2.0-extra", false}, // numeric part equal
 	}
@@ -366,6 +368,119 @@ func TestApplyNonPackagedProceeds(t *testing.T) {
 	}
 	if string(after) != "ORIGINAL-EXE-BYTES" {
 		t.Fatalf("sentinel exe was mutated: %q", after)
+	}
+}
+
+// TestUpdateCheckRouteGateAndFailureContract (WR-01, 25.5 review): the
+// check-only endpoint goes through the real registerRoutes mux with the real
+// gate cookie. Operator gets 200 on a stub manifest; unauthenticated gets
+// 401 from gateMW; an unreachable manifest must answer 502 with the Spanish
+// error contract and NO "available" claim (a failed check is never
+// "up to date"), and must not leak the raw upstream error. The non-operator
+// case uses the autostart guard-mux seam (validates the real cookie but
+// injects the given user) because GateMiddleware always injects the
+// operator, so a non-operator principal cannot be expressed through it.
+func TestUpdateCheckRouteGateAndFailureContract(t *testing.T) {
+	srv := bootReadinessServer(t)
+	op, err := srv.database.CreateUser("operator", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.database.SetSetting("operator_user_id", strconv.FormatInt(op.ID, 10)); err != nil {
+		t.Fatal(err)
+	}
+	other, err := srv.database.CreateUser("collab", "pass", "user", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mux := http.NewServeMux()
+	if err := srv.registerRoutes(mux); err != nil {
+		t.Fatal(err)
+	}
+	cookie, err := srv.gate.gateSessionCookie()
+	if err != nil {
+		t.Fatal(err)
+	}
+	doGet := func(h http.Handler, withCookie bool) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("GET", "/api/update/check", nil)
+		if withCookie {
+			req.AddCookie(&http.Cookie{Name: gateCookieName, Value: cookie})
+		}
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// Unauthenticated: gateMW refuses before the handler.
+	if rec := doGet(mux, false); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("without gate cookie: got %d, want 401 (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Non-operator with a real cookie: handler's operator check refuses.
+	guard := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			c, cerr := r.Cookie(gateCookieName)
+			if cerr != nil || !srv.gate.validateGateCookie(c.Value) {
+				http.Error(w, `{"error":"gate locked"}`, http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, withUserID(r, other.ID))
+		})
+	}
+	guardMux := http.NewServeMux()
+	guardMux.Handle("/api/update/check", guard(http.HandlerFunc(srv.handleUpdateCheck)))
+	if rec := doGet(guardMux, true); rec.Code != http.StatusForbidden {
+		t.Fatalf("non-operator: got %d, want 403 (%s)", rec.Code, rec.Body.String())
+	}
+
+	// Operator on a stub manifest: 200 with the offered update, no error.
+	manifestSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"version":"beta 9.9.9","assets":[{"os":%q,"arch":%q,"url":"http://example.com/dl","sha256":"abc"}]}`, runtime.GOOS, runtime.GOARCH)
+	}))
+	defer manifestSrv.Close()
+	t.Setenv("ESPEJOSYNC_UPDATE_MANIFEST_URL", manifestSrv.URL)
+	rec := doGet(mux, true)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("operator on stub manifest: got %d, want 200 (%s)", rec.Code, rec.Body.String())
+	}
+	var okBody map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &okBody); err != nil {
+		t.Fatalf("operator body not JSON: %v (%s)", err, rec.Body.String())
+	}
+	if okBody["available"] != true || okBody["version"] != "beta 9.9.9" || okBody["current_version"] != Version {
+		t.Fatalf("operator body must offer the stub update, got %v", okBody)
+	}
+	if _, bad := okBody["error"]; bad {
+		t.Fatalf("successful check must not carry an error field, got %v", okBody)
+	}
+
+	// Unreachable manifest: 502, Spanish error contract, no available claim,
+	// no raw upstream error leaked.
+	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	deadURL := dead.URL
+	dead.Close()
+	t.Setenv("ESPEJOSYNC_UPDATE_MANIFEST_URL", deadURL)
+	rec = doGet(mux, true)
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("unreachable manifest: got %d, want 502 (%s)", rec.Code, rec.Body.String())
+	}
+	var errBody map[string]interface{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &errBody); err != nil {
+		t.Fatalf("failure body not JSON: %v (%s)", err, rec.Body.String())
+	}
+	if errBody["error"] != "No se pudo comprobar las actualizaciones" {
+		t.Fatalf("failure body must carry the Spanish error contract, got %v", errBody)
+	}
+	if _, bad := errBody["available"]; bad {
+		t.Fatalf("failed check must not claim availability either way, got %v", errBody)
+	}
+	if errBody["current_version"] != Version {
+		t.Fatalf("failure body must keep current_version, got %v", errBody)
+	}
+	if strings.Contains(rec.Body.String(), "dial tcp") || strings.Contains(rec.Body.String(), "connection refused") {
+		t.Fatalf("raw upstream error leaked to the client: %s", rec.Body.String())
 	}
 }
 
