@@ -77,7 +77,8 @@ describe('25.6 topbar icon+badge actions (P-03: btn-alertas, btn-transferencias,
   });
 
   it('compacts the 3 topbar actions while keeping a 44px touch target at all widths (25.6-09)', () => {
-    const scoped = css.match(/#btn-alertas,\s*\n#btn-transferencias,\s*\n#btn-pendientes(?:,\s*\n#mobile-user-trigger)?\s*\{[^}]+\}/)?.[0] ?? '';
+    // eb2223f (25.5 polish): #btn-settings joined the same compact chip selector list.
+    const scoped = css.match(/#btn-alertas,\s*\n#btn-transferencias,\s*\n#btn-pendientes(?:,\s*\n#btn-settings)?(?:,\s*\n#mobile-user-trigger)?\s*\{[^}]+\}/)?.[0] ?? '';
     expect(scoped).toMatch(/width:\s*var\(--touch-min\)/);
     expect(scoped).toMatch(/height:\s*var\(--touch-min\)/);
     expect(scoped).toMatch(/min-width:\s*var\(--touch-min\)/);
@@ -175,7 +176,9 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(menu).toContain('aria-pressed="false"');
     expect(menu).toContain('data-action="act_23"');
     // Contact link copy (absorbed from deleted #identity-card).
-    expect(menu).toContain('data-action="act_24"');
+    // 25.5-07 IN-01: the label asks to copy, so the button uses direct-copy act_93;
+    // act_24 (share modal) stays registered in users-actions for share flows.
+    expect(menu).toContain('data-action="act_93"');
     // Logout preserved.
     expect(menu).toContain('data-action="act_2"');
     expect(menu).toContain('data-i18n="nav.logout"');
@@ -185,8 +188,10 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect((html.match(/data-action="act_2"/g) || []).length).toBe(1);
 
     // No width-based rule may hide the menu, its options or the trigger.
+    // (eb2223f two-column desktop window: the <=640px block only collapses the
+    // grid to one column; hiding options at any width stays forbidden.)
     const widthCss = widthMediaBlocks(css).join('\n');
-    expect(widthCss, 'no media query touches the account menu').not.toContain('mobile-user-menu');
+    expect(widthCss, 'no media query hides the account menu or its options').not.toMatch(/\.mobile-user-menu[^{]*\{[^}]*display:\s*none/s);
     expect(widthCss, 'no media query hides the account trigger').not.toMatch(/\.mobile-user-trigger\s*\{[^}]*display:\s*none/s);
   });
 
@@ -225,7 +230,9 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     // Centered window (small modal), not a bottom-sheet giant panel.
     const menuBlocks = [...css.matchAll(/\.mobile-user-menu\s*\{([^}]*)\}/g)].map(m => m[1]).join('\n');
     expect(menuBlocks).toContain('margin: auto');
-    expect(menuBlocks).toMatch(/width:\s*min\(360px/);
+    // eb2223f (25.5 polish): wider two-column desktop window; still a bounded
+    // centered modal (viewport-relative), never a bottom-sheet/full-width panel.
+    expect(menuBlocks).toMatch(/width:\s*min\(720px/);
     expect(menuBlocks).not.toMatch(/bottom:\s*0/);
     expect(menuBlocks).not.toMatch(/transform:\s*translateY/);
     const dialogBlocks = [...css.matchAll(/dialog\.mobile-user-menu\s*\{([^}]*)\}/g)].map(m => m[1]).join('\n');
