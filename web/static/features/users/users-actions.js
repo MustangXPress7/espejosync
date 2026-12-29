@@ -21,6 +21,7 @@ import {
     toggleContactShareOptIn,
     generateContactLink,
     copyContactLink,
+    copyContactLinkDirect,
     loadContacts,
     createUser,
     deleteUser,
@@ -57,7 +58,11 @@ export function initUsersActions() {
         // dispatch via the helper guard, exactly as the central entry did).
         ['act_90', (ev) => toggleContactShareOptIn(ev && ev.target ? ev.target.checked : false)],
         ['act_92', () => generateContactLink()],
-        ['act_93', () => copyContactLink()],
+        // act_93 (account dialog / wizard "Copiar mi enlace de contacto")
+        // builds fresh and copies directly; the share modal's own copy
+        // button keeps the field copy via its semantic action.
+        ['act_93', () => copyContactLinkDirect()],
+        ['contact-share-copy-link', () => copyContactLink()],
         ['user-delete', (ev) => {
             const el = actionEl(ev);
             const id = intDataset(el, 'userId');

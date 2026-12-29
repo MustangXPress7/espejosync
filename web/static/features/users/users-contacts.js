@@ -72,10 +72,10 @@ export function toggleContactShareOptIn(checked) {
     if (cta) cta.disabled = !checked;
 }
 
-export async function generateContactLink() {
-    const optIn = document.getElementById('contact-share-optin');
-    if (!optIn || !optIn.checked) return;
-
+// Builds a fresh contact link from live identity + network status. Returns
+// '' (after toasting the reason) on failure; never reads the share modal's
+// field, so account-dialog/wizard callers always copy current data (INV-12).
+export async function buildContactLink() {
     let did = '';
     let name = '';
     try {
@@ -88,7 +88,7 @@ export async function generateContactLink() {
     } catch (e) { /* handled below */ }
     if (!did) {
         showToast(t('users.identity_read_error'), 'error');
-        return;
+        return '';
     }
 
     let tailcatAddr = '';
@@ -111,7 +111,7 @@ export async function generateContactLink() {
     // entre redes distintas. Sin tailcat_addr, el enlace no sirve fuera de LAN.
     if (!tailcatAddr) {
         showToast(t('users.tailcat_required_for_contact_link'), 'error');
-        return;
+        return '';
     }
 
     // tailcat_port: puerto real al que sirve el servidor HTTP de esta app
@@ -127,7 +127,15 @@ export async function generateContactLink() {
         tailcat_addr: tailcatAddr,
         tailcat_port: tailcatPort,
     };
-    const linkValue = CONTACT_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
+    return CONTACT_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
+}
+
+export async function generateContactLink() {
+    const optIn = document.getElementById('contact-share-optin');
+    if (!optIn || !optIn.checked) return;
+
+    const linkValue = await buildContactLink();
+    if (!linkValue) return;
     const link = document.getElementById('contact-share-link');
     if (link) link.value = linkValue;
     const output = document.getElementById('contact-share-output');
@@ -138,13 +146,29 @@ export async function generateContactLink() {
     if (cta) cta.disabled = true;
 }
 
+// Modal's own copy: copies exactly the generated field the user can see,
+// then closes the share modal. Never called from account/wizard entries.
 export function copyContactLink() {
     const input = document.getElementById('contact-share-link');
-    if (!input || !input.value) return;
+    if (!input || !input.value) {
+        showToast(t('server.link_copy_error'), 'error');
+        return;
+    }
     const doClose = () => { setTimeout(() => closeModal('contact-share-modal'), 300); };
     copyToClipboard(input.value)
         .then(() => { showToast(t('users.contact_link_copied'), 'success'); doClose(); })
         .catch(() => { input.select(); showToast(t('server.link_copy_error'), 'error'); });
+}
+
+// Direct copy for the account dialog / wizard (act_93): builds fresh every
+// time, never reads the modal field, and never returns silently —
+// buildContactLink already toasted the reason when it returns ''.
+export async function copyContactLinkDirect() {
+    const linkValue = await buildContactLink();
+    if (!linkValue) return;
+    await copyToClipboard(linkValue)
+        .then(() => showToast(t('users.contact_link_copied'), 'success'))
+        .catch(() => showToast(t('server.link_copy_error'), 'error'));
 }
 
 export function bindTailcatRowActions(root) {

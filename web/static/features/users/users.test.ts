@@ -44,7 +44,7 @@ const MOVED_BODIES = [
     'loadContacts', 'renderSharedProjects', 'renderContactHub', 'loadUsers',
     'createUser', 'deleteUser', 'deleteContactMutual', 'deleteContact',
     'showContactShareModal', 'toggleContactShareOptIn', 'generateContactLink',
-    'copyContactLink', 'editContactName', 'saveContactName', 'cancelContactEdit',
+    'buildContactLink', 'copyContactLink', 'copyContactLinkDirect', 'editContactName', 'saveContactName', 'cancelContactEdit',
     'showAddContactDidModal', 'submitAddContactDid', 'parseContactLink',
 ];
 const MOVED_ACT_KEYS = ['act_2', 'act_10', 'act_15', 'act_24', 'act_30', 'act_77', 'act_83', 'act_90', 'act_92', 'act_93'];
@@ -182,6 +182,49 @@ describe('24.14-04 users handlers — functional (real ev.target, dataset contex
         box.checked = false;
         box.dispatchEvent(new Event('change', { bubbles: true }));
         expect(cta.disabled).toBe(true);
+    });
+
+    it('act_93 from the account dialog builds a fresh link with an EMPTY modal field (CR-01, no silent return)', async () => {
+        document.body.innerHTML = `
+            <div id="toast-container"></div>
+            <input id="contact-share-link" value="">
+            <button id="account-copy-contact" data-action="act_93">Copiar mi enlace de contacto</button>`;
+        const writeText = vi.fn(async () => undefined);
+        Object.defineProperty(navigator, 'clipboard', {
+            value: { writeText },
+            configurable: true,
+        });
+        const fetchMock = vi.fn(async (url: unknown) => {
+            const u = String(url);
+            if (u.includes('/api/identity')) {
+                return { ok: true, status: 200, json: async () => ({ user_id: 'did:ed25519:cr01test', display_name: 'Yo' }) };
+            }
+            if (u.includes('/api/network/status')) {
+                return { ok: true, status: 200, json: async () => ({ details: { tailcat_addr: 'tailcat.example:9091', lan_ip: '192.168.1.5' } }) };
+            }
+            return { ok: true, status: 200, json: async () => ({}) };
+        });
+        vi.stubGlobal('fetch', fetchMock);
+
+        document.getElementById('account-copy-contact')!
+            .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+        await vi.waitFor(() => expect(writeText).toHaveBeenCalledTimes(1));
+        const copied = String(writeText.mock.calls[0][0]);
+        expect(copied.startsWith('espejosync://contacto/')).toBe(true);
+        // The modal field stays empty: act_93 must never read it.
+        expect((document.getElementById('contact-share-link') as HTMLInputElement).value).toBe('');
+        const urls = fetchMock.mock.calls.map((c) => String(c[0]));
+        expect(urls.some((u) => u.includes('/api/identity'))).toBe(true);
+        expect(urls.some((u) => u.includes('/api/network/status'))).toBe(true);
+        const toast = document.querySelector('.toast-success');
+        expect(toast, 'success toast shown (no silent no-op)').toBeTruthy();
+        expect(toast!.textContent).toContain('Enlace de contacto copiado');
+        // And the copied payload decodes to the fresh identity/tailcat pair.
+        const { parseContactLink } = await import('./contact-link.js');
+        const parsed: any = parseContactLink(copied);
+        expect(parsed.did).toBe('did:ed25519:cr01test');
+        expect(parsed.tailcat_addr).toBe('tailcat.example:9091');
     });
 
     it('user-delete: the escaped data-user-id in the dataset drives the DELETE call', async () => {

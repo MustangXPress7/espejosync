@@ -211,6 +211,12 @@ describe('25.6 unified account menu (P-08: act_0, act_1, act_2)', () => {
     expect(uiMisc).toMatch(/\['act_14'[\s\S]*?openAccountWindow\(\)/);
     expect(uiMisc).toMatch(/\['act_140'[\s\S]*?openAccountWindow\(\)/);
     expect(usersActions).toMatch(/\['act_2'\s*,\s*\(\)\s*=>\s*\{\s*lock\(\);\s*closeMobileUserMenu\(\);\s*\}\]/);
+    // CR-01 (25.5 review): act_93 must build a fresh link (never the empty
+    // share-modal field); the modal's own copy keeps the field via its
+    // semantic action. Behavioral coverage lives in users.test.ts.
+    expect(usersActions).toMatch(/\['act_93'\s*,\s*\(\)\s*=>\s*copyContactLinkDirect\(\)\s*\]/);
+    expect(usersActions).toMatch(/\['contact-share-copy-link'\s*,\s*\(\)\s*=>\s*copyContactLink\(\)\s*\]/);
+    expect(html).toContain('id="contact-share-copy" data-action="contact-share-copy-link"');
     // Exactly one account entry point (trigger). No legacy menu-item actions inside the dialog.
     expect((html.match(/data-action="act_140"/g) || []).length).toBe(0);
     expect((html.match(/data-action="act_1"/g) || []).length).toBe(0);
