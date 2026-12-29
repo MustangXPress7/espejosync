@@ -130,9 +130,6 @@ export function loadTabData(tabId) {
         // app.js; the shell listener runs them synchronously in this same
         // dispatch. 24.14-04 moves the bodies and this branch imports them.
         document.dispatchEvent(new CustomEvent('espejo:load-connections-data'));
-    } else if (tabId === 'actividad') {
-        // 23.17.1-07 (E-4): la pestaña no vuelve a consultar /api/activity;
-        // las alertas se ven en el único panel del bus.
     } else if (tabId.startsWith('project-remote-')) {
         // F-22.10-28: datos desde /api/remote-projects por id remoto, NUNCA
         // /api/projects?id= (colision de ids con proyectos locales).
@@ -490,7 +487,7 @@ export function loadTabs() {
             // realidad se abrieron desde una pastilla remota siguen restaurando
             // la vista de propietario: es una entrada stale tolerada (ver
             // SUMMARY del fix), no se rompe el arranque por ella.
-            const KNOWN_TAB_TYPES = ['project', 'remote-project', 'dashboard', 'conexion', 'actividad'];
+            const KNOWN_TAB_TYPES = ['project', 'remote-project', 'dashboard', 'conexion'];
             openTabs = JSON.parse(raw).filter(t => t && KNOWN_TAB_TYPES.includes(t.type));
             openTabs.forEach(tab => {
                 addTabToBar(tab);

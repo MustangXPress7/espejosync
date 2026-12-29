@@ -355,7 +355,6 @@ export const Routes = {
 	PROJECT_SENTENCIADOR: '/projects/:projectId/sentenciador',
 	FILES: '/projects/:projectId/files/*',
 	CONNECTION: '/conexion',
-	ACTIVITY: '/actividad',
 	USER_PROFILE: '/perfil',
 	SETTINGS: '/configuracion',
 };

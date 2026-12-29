@@ -102,7 +102,7 @@ export async function openCreateProjectModal(page: Page) {
     { timeout: 5_000 },
   );
 
-  await page.click('#new-project-menu .dropdown-item:text-is("proyecto")');
+  await page.click('#new-project-menu .dropdown-item:text-is("Crear proyecto")');
   await expect(modal).toBeVisible();
 }
 

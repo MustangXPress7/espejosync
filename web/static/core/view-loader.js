@@ -4,7 +4,6 @@
 const VIEW_URLS = {
     dashboard: '/static/views/dashboard.html',
     conexion: '/static/views/conexion.html',
-    actividad: '/static/views/actividad.html',
 };
 
 const boundRoots = new WeakSet();
