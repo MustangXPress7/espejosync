@@ -15,15 +15,6 @@
                                 <p class="text-secondary text-xs mt-1" id="autostart-hint" data-i18n="connection.autostart_hint">Actívalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.</p>
                             </div>
 
-                            <div class="net-status-block" id="update-check-block">
-                                <div class="net-status-row">
-                                    <span class="net-status-label" data-i18n="connection.updates">Actualizaciones</span>
-                                </div>
-                                <div class="net-status-detail u-flex-wrap u-gap-2">
-                                    <button class="btn btn-secondary btn-sm" data-action="act_update_check" data-i18n="connection.check_updates">Buscar actualizaciones</button>
-                                </div>
-                                <p id="update-check-status" class="text-secondary text-xs mt-1" aria-live="polite"></p>
-                            </div>
                         </section>
 
         <section class="settings-section" id="settings-almacenamiento" aria-labelledby="settings-almacenamiento-title">
@@ -268,13 +259,23 @@
         <section class="settings-section" id="settings-acerca" aria-labelledby="settings-acerca-title">
                             <h3 class="settings-section-title" id="settings-acerca-title" data-i18n="connection.about">Acerca de</h3>
                             <p class="text-secondary text-xs mt-1" data-i18n="settings.category.info">Información</p>
+
                             <div class="net-status-block">
                                 <div class="net-status-detail u-flex-col u-items-start u-gap-2">
-                                        <span><strong data-i18n="connection.version">Versión:</strong> <span id="acerca-version">---</span></span>
-                                        <span><strong data-i18n="connection.build">Build:</strong> <span id="acerca-build-date">—</span></span>
-                                        <span><strong data-i18n="connection.commit">Commit:</strong> <code id="acerca-commit" class="font-mono text-xs">—</code></span>
+                                    <span><strong data-i18n="connection.version">Versión:</strong> <span id="acerca-version">---</span></span>
+                                    <span><strong data-i18n="connection.build">Build:</strong> <span id="acerca-build-date">—</span></span>
+                                    <span><strong data-i18n="connection.commit">Commit:</strong> <code id="acerca-commit" class="font-mono text-xs">—</code></span>
                                 </div>
-                                <p class="text-secondary text-xs mt-1" data-i18n="connection.about_docs_hint">Los enlaces de documentación y actualización se añadirán junto al motor de actualización (fase futura).</p>
+                            </div>
+
+                            <div class="net-status-block" id="update-check-block">
+                                <div class="net-status-row">
+                                    <span class="net-status-label" data-i18n="connection.updates">Actualizaciones</span>
+                                </div>
+                                <div class="net-status-detail u-flex-wrap u-gap-2">
+                                    <button class="btn btn-secondary btn-sm" data-action="act_update_check" data-i18n="connection.check_updates">Buscar actualizaciones</button>
+                                </div>
+                                <p id="update-check-status" class="text-secondary text-xs mt-1" aria-live="polite"></p>
                             </div>
                         </section>
     </div>

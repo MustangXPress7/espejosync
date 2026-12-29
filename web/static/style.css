@@ -510,6 +510,7 @@ pre code {
 #btn-alertas,
 #btn-transferencias,
 #btn-pendientes,
+#btn-settings,
 #mobile-user-trigger {
     position: relative;
     width: var(--touch-min);
@@ -525,6 +526,7 @@ pre code {
 #btn-alertas::before,
 #btn-transferencias::before,
 #btn-pendientes::before,
+#btn-settings::before,
 #mobile-user-trigger::before {
     content: '';
     position: absolute;
@@ -538,7 +540,8 @@ pre code {
 
 #btn-alertas .tab-action-icon,
 #btn-transferencias .tab-action-icon,
-#btn-pendientes .tab-action-icon {
+#btn-pendientes .tab-action-icon,
+#btn-settings .tab-action-icon {
     position: relative;
     z-index: 1;
     width: var(--space-4);
@@ -566,6 +569,7 @@ pre code {
 #btn-alertas:hover,
 #btn-transferencias:hover,
 #btn-pendientes:hover,
+#btn-settings:hover,
 #mobile-user-trigger:hover {
     border-color: transparent;
 }
@@ -573,6 +577,7 @@ pre code {
 #btn-alertas:hover::before,
 #btn-transferencias:hover::before,
 #btn-pendientes:hover::before,
+#btn-settings:hover::before,
 #mobile-user-trigger:hover::before {
     border-color: var(--accent);
     background: var(--surface-hover);
@@ -4013,8 +4018,8 @@ body:has(.login-container) > *:not(.login-container) {
     border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     border-radius: var(--radius-xl);
     padding: 0;
-    width: min(360px, calc(100vw - 2 * var(--space-6)));
-    max-width: 360px;
+    width: min(720px, calc(100vw - 2rem));
+    max-width: 720px;
     box-shadow: var(--shadow-lg);
     backdrop-filter: blur(12px) saturate(120%);
     -webkit-backdrop-filter: blur(12px) saturate(120%);
@@ -4027,8 +4032,8 @@ body:has(.login-container) > *:not(.login-container) {
 dialog.mobile-user-menu {
     border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
     margin: auto;
-    width: min(360px, calc(100vw - 2 * var(--space-6)));
-    max-width: 360px;
+    width: min(720px, calc(100vw - 2rem));
+    max-width: 720px;
     padding: 0;
     max-height: min(88dvh, calc(100dvh - 2rem));
     overflow-y: auto;
@@ -4048,14 +4053,42 @@ dialog.mobile-user-menu::backdrop {
     overscroll-behavior: contain;
 }
 .mobile-user-menu-content {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
     padding: 20px 16px;
+    align-items: start;
+}
+.mobile-user-menu-content > .mobile-user-menu-header,
+.mobile-user-menu-content > .mobile-user-menu-identity,
+.mobile-user-menu-content > .account-section-full,
+.mobile-user-menu-content > .mobile-user-menu-actions {
+    grid-column: 1 / -1;
+}
+.mobile-user-menu-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+.mobile-user-menu-actions .btn { flex: 1 1 180px; }
+.mobile-user-menu-content .form-group { margin: 0; }
+.mobile-user-menu-content .modal-actions { margin: 0; justify-content: flex-start; }
+@media (max-width: 640px) {
+    .mobile-user-menu-content {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    .mobile-user-menu-content > .mobile-user-menu-header,
+    .mobile-user-menu-content > .mobile-user-menu-identity,
+    .mobile-user-menu-content > .account-section-full,
+    .mobile-user-menu-content > .mobile-user-menu-actions {
+        grid-column: auto;
+    }
 }
 @media (max-height: 560px) {
     .mobile-user-menu-content {
-        gap: 8px;
+        gap: 8px 12px;
         padding: 14px 12px;
     }
     .mobile-user-menu-item {

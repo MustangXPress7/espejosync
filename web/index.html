@@ -64,7 +64,7 @@
     <a href="#main-content" class="skip-link visually-hidden" data-i18n="app.skip_to_content">Saltar al contenido principal</a>
     <!-- 25.5-02 (D-25.5-09..11): single Persona account window. Absorbs name edit,
          one identity token, contact-link copy. Legacy #profile-modal and #identity-card deleted. -->
-    <dialog class="mobile-user-menu hidden" id="mobile-user-menu" aria-labelledby="mobile-user-menu-title">
+        <dialog class="mobile-user-menu hidden" id="mobile-user-menu" aria-labelledby="mobile-user-menu-title">
         <div class="mobile-user-menu-content">
             <div class="mobile-user-menu-header">
                 <h3 id="mobile-user-menu-title" data-i18n="nav.account">Cuenta</h3>
@@ -75,31 +75,35 @@
             <div class="mobile-user-menu-identity">
                 <span id="mobile-user-menu-name">---</span>
             </div>
-            <div class="form-group">
+
+            <div class="form-group account-section-full">
                 <label for="account-name" data-i18n="users.display_name">Nombre visible</label>
-                <input type="text" id="account-name" placeholder="Tu nombre visible" data-i18n-placeholder="users.your_display_name" autocomplete="off">
+                <div class="u-flex u-gap-2 u-items-center u-flex-wrap">
+                    <input type="text" id="account-name" class="u-flex-1 u-min-w-220" placeholder="Tu nombre visible" data-i18n-placeholder="users.your_display_name" autocomplete="off">
+                    <button class="btn btn-secondary btn-sm" data-action="act_74" data-i18n="common.cancel">Cancelar</button>
+                    <button class="btn btn-primary btn-sm" data-action="act_75" data-i18n="common.save">Guardar</button>
+                </div>
             </div>
-            <div class="modal-actions">
-                <button class="btn btn-secondary" data-action="act_74" data-i18n="common.cancel">Cancelar</button>
-                <button class="btn btn-primary" data-action="act_75" data-i18n="common.save">Guardar</button>
-            </div>
-            <div class="form-group">
+
+            <div class="form-group account-section-full">
                 <label data-i18n="profile.identity_token_label">Token de identidad</label>
                 <div class="u-flex u-gap-2 u-items-center">
-                    <input type="password" id="identity-token" name="identity_token" readonly class="form-control form-control-mono" placeholder="did:ed25519:..." aria-label="Token de identidad" data-i18n-aria-label="connection.identity_token_label_aria" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
+                    <input type="password" id="identity-token" name="identity_token" readonly class="form-control form-control-mono u-flex-1 u-min-w-220" placeholder="did:ed25519:..." aria-label="Token de identidad" data-i18n-aria-label="connection.identity_token_label_aria" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off">
                     <button type="button" class="btn btn-secondary btn-icon credential-reveal" data-action="act_133" data-reveal-target="identity-token" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
                     <button type="button" class="btn btn-secondary btn-sm" data-action="act_23" data-i18n="common.copy">Copiar</button>
                 </div>
-                <small class="text-secondary"><span data-i18n="profile.identity_token_desc_before">Este token identifica tu dispositivo (did:ed25519:...).</span> <strong data-i18n="users.name_change_note_1">Cambiar el nombre no lo cambia</strong> <span data-i18n="profile.identity_token_desc_after">ni rompe ninguna conexiÃ³n.</span></small>
+                <small class="text-secondary"><span data-i18n="profile.identity_token_desc_before">Este token identifica tu dispositivo (did:ed25519:...).</span> <strong data-i18n="users.name_change_note_1">Cambiar el nombre no lo cambia</strong> <span data-i18n="profile.identity_token_desc_after">ni rompe ninguna conexión.</span></small>
             </div>
+
             <div class="form-group">
                 <label class="net-status-label" for="ui-language-select" data-i18n="settings.language">Idioma</label>
                 <select id="ui-language-select" name="ui_language" data-action="act_language_change">
                     <option value="es" data-i18n="settings.language_es">Español</option>
                     <option value="en" data-i18n="settings.language_en">English</option>
                 </select>
-                <p class="text-secondary text-xs mt-1" id="ui-language-hint" data-i18n="settings.language_hint">Elige el idioma de la interfaz. Se guarda en este equipo.</p>
+                <p class="text-secondary text-xs mt-1" id="ui-language-hint" data-i18n="settings.language_hint">Se guarda en este equipo.</p>
             </div>
+
             <div class="form-group">
                 <label class="net-status-label" for="ui-theme-select" data-i18n="settings.theme">Apariencia</label>
                 <select id="ui-theme-select" name="ui_theme" data-action="act_theme_change">
@@ -107,12 +111,15 @@
                     <option value="light" data-i18n="settings.theme_light">Claro</option>
                     <option value="dark" data-i18n="settings.theme_dark">Oscuro</option>
                 </select>
-                <p class="text-secondary text-xs mt-1" id="ui-theme-hint" data-i18n="settings.theme_hint">Elige el tema visual. Se guarda en este equipo.</p>
+                <p class="text-secondary text-xs mt-1" id="ui-theme-hint" data-i18n="settings.theme_hint">Se guarda en este equipo.</p>
             </div>
-            <button type="button" class="mobile-user-menu-item" data-action="act_93">
-                <span data-i18n="connection.copy_contact_link">Copiar mi enlace de contacto</span>
-            </button>
-            <button class="btn btn-danger w-full" data-action="act_2" data-i18n="nav.logout">Cerrar sesiÃ³n</button>
+
+            <div class="mobile-user-menu-actions account-section-full">
+                <button type="button" class="btn btn-secondary" data-action="act_93">
+                    <span data-i18n="connection.copy_contact_link">Copiar mi enlace de contacto</span>
+                </button>
+                <button class="btn btn-danger" data-action="act_2" data-i18n="nav.logout">Cerrar sesión</button>
+            </div>
         </div>
     </dialog>
     <dialog class="mobile-user-menu hidden" id="first-run-wizard" aria-labelledby="first-run-wizard-title">
@@ -205,7 +212,7 @@
                 <button class="tab-action-btn" id="btn-alertas" data-action="act_11" title="Alertas" data-i18n-title="nav.alerts" aria-label="Alertas" data-i18n-aria-label="nav.alerts"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"/><path d="M9 17a3 3 0 0 0 6 0"/></svg><span class="tab-action-label" data-i18n="nav.alerts">Alertas</span> <span class="tab-badge" id="activity-badge">0</span></button>
                 <button class="tab-action-btn transfer-pill" id="btn-transferencias" data-action="act_137" title="Mostrar detalle de transferencias" data-i18n-title="transfer.show_details" aria-label="Transferencias" data-i18n-aria-label="nav.transfers" aria-pressed="true" aria-expanded="false" aria-controls="transfer-panel-detail"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16V4m0 0 4 4M7 4 3 8"/><path d="M17 8v12m0 0 4-4m-4 4-4-4"/></svg><span class="transfer-pill-label tab-action-label" id="transfer-topbar-label"></span><span class="tab-badge hidden" id="transfer-topbar-badge">0</span></button>
                 <button class="tab-action-btn" id="btn-pendientes" data-action="act_12" title="Pendientes" data-i18n-title="nav.pending" aria-label="Pendientes" data-i18n-aria-label="nav.pending"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h4l2 3h6l2-3h4"/><path d="M5 14V7a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v7"/></svg><span class="tab-action-label" data-i18n="nav.pending">Pendientes</span> <span class="tab-badge" id="parking-badge">0</span></button>
-                                <button class="tab-action-btn" data-action="act_13" title="Configuración" aria-label="Configuración" data-i18n-title="nav.settings" data-i18n-aria-label="nav.settings"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .3 1.7 1.7 0 0 0-.82 1.46V21a2 2 0 0 1-4 0v-.09A1.7 1.7 0 0 0 8 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.6 15a1.7 1.7 0 0 0-.3-1 1.7 1.7 0 0 0-1.46-.82H2a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 3.6 8a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8 3.6a1.7 1.7 0 0 0 1-.3 1.7 1.7 0 0 0 .82-1.46V2a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 8a1.7 1.7 0 0 0 .3 1 1.7 1.7 0 0 0 1.46.82H22a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>
+                                <button class="tab-action-btn" id="btn-settings" data-action="act_13" title="Configuración" aria-label="Configuración" data-i18n-title="nav.settings" data-i18n-aria-label="nav.settings"><svg class="tab-action-icon" aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .3 1.7 1.7 0 0 0-.82 1.46V21a2 2 0 0 1-4 0v-.09A1.7 1.7 0 0 0 8 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 3.6 15a1.7 1.7 0 0 0-.3-1 1.7 1.7 0 0 0-1.46-.82H2a2 2 0 0 1 0-4h.09A1.7 1.7 0 0 0 3.6 8a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 8 3.6a1.7 1.7 0 0 0 1-.3 1.7 1.7 0 0 0 .82-1.46V2a2 2 0 0 1 4 0v.09a1.7 1.7 0 0 0 1 1.51 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 8a1.7 1.7 0 0 0 .3 1 1.7 1.7 0 0 0 1.46.82H22a2 2 0 0 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1z"/></svg></button>
             </div>
             <span id="user-name" class="visually-hidden">---</span>
             <!-- 25.6-15 (P-08/D-25.6-16): unique account trigger for every width.
