@@ -249,11 +249,33 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 	if did, err := database.GetSetting("identity_user_id"); err == nil && strings.TrimSpace(did) != "" {
 		discovery.SetDID(strings.TrimSpace(did))
 	}
+	// Resolve the effective TLS state once at boot: the persisted tls_enabled
+	// setting overrides config.yaml so the UI toggle can flip HTTPS without
+	// editing the file (decision D-04). No hot-swap: the listener keeps
+	// serving the current protocol until the next Start.
+	effectiveTLS := config.TLS.Enabled
+	if v, err := database.GetSetting("tls_enabled"); err == nil {
+		effectiveTLS = v == "1"
+		slog.Info("tls: settings override applied", "tls_enabled", v, "config_yaml", config.TLS.Enabled)
+	} else {
+		// seed: key does not exist -> persist the config.yaml value so the
+		// settings table becomes the single source of truth from now on
+		seed := "0"
+		if config.TLS.Enabled {
+			seed = "1"
+		}
+		_ = database.SetSetting("tls_enabled", seed)
+	}
+
 	// Phase 23.10, Capa 1: announce this node's reachable HTTP URL so peers
 	// can resolve a DID to a dialable address without a project-share token.
 	lanURL := ""
 	if ip := getLANIP(); ip != "" {
-		lanURL = fmt.Sprintf("http://%s:%d", ip, config.Server.Port)
+		scheme := "http"
+		if effectiveTLS {
+			scheme = "https"
+		}
+		lanURL = fmt.Sprintf("%s://%s:%d", scheme, ip, config.Server.Port)
 		discovery.SetServerURL(lanURL)
 	}
 	// needs joinSecret — not the gate secret. The share flow crosses instances:
@@ -268,7 +290,24 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 	// no DID until restart, and peers can never resolve it.
 	discovery.SetSelfResolver(func() (string, string, string) {
 		did, _ := database.GetSetting("identity_user_id")
-		return strings.TrimSpace(did), lanURL, network.GetTailcatAddr()
+		// Compute the LAN URL dynamically so we never announce a stale scheme.
+		// TLS state is fixed until restart, but using the network handler keeps
+		// the scheme aligned with the effective runtime TLS state.
+		resolvedLAN := ""
+		if ip := getLANIP(); ip != "" {
+			if network != nil {
+				network.mu.RLock()
+				resolvedLAN = network.lanURL(ip, config.Server.Port)
+				network.mu.RUnlock()
+			} else {
+				scheme := "http"
+				if effectiveTLS {
+					scheme = "https"
+				}
+				resolvedLAN = fmt.Sprintf("%s://%s:%d", scheme, ip, config.Server.Port)
+			}
+		}
+		return strings.TrimSpace(did), resolvedLAN, network.GetTailcatAddr()
 	})
 	// Announce the tailcat identity right away when one already exists; the
 	// resolver keeps it fresh if the tunnel starts later.
@@ -295,22 +334,8 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 	}
 
 	// Resolve the effective TLS state once at boot: the persisted tls_enabled
-	// setting overrides config.yaml so the UI toggle can flip HTTPS without
-	// editing the file (decision D-04). No hot-swap — the listener keeps
-	// serving the current protocol until the next Start.
-	effectiveTLS := config.TLS.Enabled
-	if v, err := database.GetSetting("tls_enabled"); err == nil {
-		effectiveTLS = v == "1"
-		slog.Info("tls: settings override applied", "tls_enabled", v, "config_yaml", config.TLS.Enabled)
-	} else {
-		// seed: key does not exist → persist the config.yaml value so the
-		// settings table becomes the single source of truth from now on
-		seed := "0"
-		if config.TLS.Enabled {
-			seed = "1"
-		}
-		_ = database.SetSetting("tls_enabled", seed)
-	}
+	// effectiveTLS was resolved above (before announce) so the announced URL
+	// uses the same scheme as the listener. Apply it to the network handler.
 	if effectiveTLS {
 		certPath, keyPath := resolveTLSPaths(config)
 		network.ConfigureTLS(certPath, keyPath, true)

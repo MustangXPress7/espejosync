@@ -630,7 +630,13 @@ func (h *ProjectMembersHandler) handleAddCrossMachine(w http.ResponseWriter, r *
 		if host == "" {
 			host = "127.0.0.1"
 		}
-		serverURL = fmt.Sprintf("http://%s:%d", host, h.Port)
+		if h.Network != nil {
+			h.Network.mu.RLock()
+			serverURL = h.Network.lanURL(host, h.Port)
+			h.Network.mu.RUnlock()
+		} else {
+			serverURL = localNodeURL(h.Database, host, h.Port)
+		}
 	}
 	if serverURL == "" {
 		http.Error(w, `{"error":"no se pudo resolver la URL de invitación en este equipo"}`, http.StatusInternalServerError)
@@ -1114,7 +1120,13 @@ func (h *ProjectMembersHandler) refuseDegradedCardInvite(w http.ResponseWriter, 
 		if host == "" {
 			host = "127.0.0.1"
 		}
-		serverURL = fmt.Sprintf("http://%s:%d", host, h.Port)
+		if h.Network != nil {
+			h.Network.mu.RLock()
+			serverURL = h.Network.lanURL(host, h.Port)
+			h.Network.mu.RUnlock()
+		} else {
+			serverURL = localNodeURL(h.Database, host, h.Port)
+		}
 	}
 	if serverURL == "" {
 		http.Error(w, `{"error":"no se pudo resolver la URL de invitación en este equipo"}`, http.StatusInternalServerError)
@@ -1693,7 +1705,13 @@ func (h *ProjectInviteHandler) handleCreate(w http.ResponseWriter, r *http.Reque
 		}
 	} else if h.Port > 0 {
 		if host := resolveInviteHostWithDB(h.Database); host != "" {
-			serverURL = fmt.Sprintf("http://%s:%d", host, h.Port)
+			if h.Network != nil {
+				h.Network.mu.RLock()
+				serverURL = h.Network.lanURL(host, h.Port)
+				h.Network.mu.RUnlock()
+			} else {
+				serverURL = localNodeURL(h.Database, host, h.Port)
+			}
 		}
 	}
 
@@ -2722,7 +2740,11 @@ func (h *ContactsHandler) handleCreateByDID(w http.ResponseWriter, userID int64,
 	peerTailcat := firstNonEmpty(tailcatAddr, knownTailcat)
 	if peerURL == "" && peerTailcat == "" && h.Network != nil {
 		if ip, peerPort := h.Network.PeerAddrForDID(did); ip != "" {
-			peerURL = fmt.Sprintf("http://%s:%d", ip, peerPort)
+			knownScheme := ""
+			if u, err := url.Parse(firstNonEmpty(knownServerURL, serverURL)); err == nil && u.Scheme != "" {
+				knownScheme = u.Scheme
+			}
+			peerURL = peerLANAddrURL(ip, peerPort, knownScheme)
 		}
 	}
 	isServerContact := kind == db.ContactKindServer
@@ -2969,7 +2991,7 @@ func deliverContactRequest(
 
 	// Resolve local server URL for the payload.
 	localHost := resolveInviteHostWithDB(database)
-	localServerURL := fmt.Sprintf("http://%s:%d", localHost, port)
+	localServerURL := localNodeURL(database, localHost, port)
 
 	var localTcAddr string
 	var localTcPort int
@@ -3068,7 +3090,11 @@ func peerPostTargets(localPort int, lanIP string, lanPort int, serverURL, tcAddr
 		return out
 	}
 	if ip := strings.TrimSpace(lanIP); ip != "" && lanPort > 0 && lanPort <= 65535 {
-		add(fmt.Sprintf("http://%s:%d", ip, lanPort), peerPostClient)
+		knownScheme := ""
+		if u, err := url.Parse(strings.TrimSpace(serverURL)); err == nil && u.Scheme != "" {
+			knownScheme = u.Scheme
+		}
+		add(peerLANAddrURL(ip, lanPort, knownScheme), peerPostClient)
 	}
 	add(dialablePeerAddress(serverURL), peerPostClient)
 	if tc := strings.TrimSpace(tcAddr); tc != "" {
@@ -3258,6 +3284,33 @@ func resolveLocalOperator(d *db.Database) int64 {
 // contactRequestIdentity resolves what this node stamps on an outgoing contact
 // request: its own DID, its human name, and the addresses the peer can use to
 // answer. Empty values are tolerated — the peer then keeps the request pending.
+// localNodeScheme returns the effective local HTTP scheme. TLS is on when the
+// persisted setting is enabled (the listener is TLS-only in that case).
+func localNodeScheme(database *db.Database) string {
+	if database != nil {
+		if v, err := database.GetSetting("tls_enabled"); err == nil && strings.TrimSpace(v) == "1" {
+			return "https"
+		}
+	}
+	return "http"
+}
+
+// localNodeURL builds this node's local URL with the effective scheme.
+func localNodeURL(database *db.Database, host string, port int) string {
+	return fmt.Sprintf("%s://%s:%d", localNodeScheme(database), host, port)
+}
+
+// peerLANAddrURL builds a LAN URL for a peer, preserving an explicitly known
+// http/https scheme. Unknown schemes default to http (never guessed as https).
+func peerLANAddrURL(ip string, port int, knownScheme string) string {
+	scheme := "http"
+	switch strings.ToLower(strings.TrimSpace(knownScheme)) {
+	case "http", "https":
+		scheme = strings.ToLower(strings.TrimSpace(knownScheme))
+	}
+	return fmt.Sprintf("%s://%s:%d", scheme, ip, port)
+}
+
 func (h *ContactsHandler) contactRequestIdentity() (did, name, serverURL, tcAddr string, tcPort int) {
 	return contactRequestIdentityFor(h.Database, h.Network, h.Port)
 }
@@ -3286,7 +3339,13 @@ func contactRequestIdentityFor(database *db.Database, network *NetworkHandler, p
 		if host == "" {
 			host = "127.0.0.1"
 		}
-		serverURL = fmt.Sprintf("http://%s:%d", host, port)
+		if network != nil {
+			network.mu.RLock()
+			serverURL = network.lanURL(host, port)
+			network.mu.RUnlock()
+		} else {
+			serverURL = localNodeURL(database, host, port)
+		}
 	}
 	return
 }

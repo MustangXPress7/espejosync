@@ -601,20 +601,26 @@ func isPrivateLANHost(host string) bool {
 // its observed ip:port is the fresh LAN address. Prefer that source when both
 // the observed IP and the announced host are private LAN addresses. Keep the
 // announced URL unchanged for public/internet URLs so a NAT/relay source is
-// never dialed instead of the relay itself.
+// never dialed instead of the relay itself. The announced scheme is preserved
+// on LAN rewrites so a TLS-enabled peer (https) is never rewritten to http.
 func (dm *DiscoveryManager) ResolveDialable(did string) (peerURL, tailcatAddr string) {
 	announced, tc, port, ip := dm.ResolvePeerByDID(did)
 	observedLAN := ip != "" && port > 0 && isPrivateLANHost(ip)
+	scheme := "http"
 	if announced != "" {
 		if u, err := url.Parse(announced); err == nil {
+			if u.Scheme != "" {
+				scheme = strings.ToLower(u.Scheme)
+			}
 			host := u.Hostname()
 			if observedLAN && (host == "" || isPrivateLANHost(host)) {
-				return fmt.Sprintf("http://%s:%d", ip, port), tc
+				return fmt.Sprintf("%s://%s:%d", scheme, ip, port), tc
 			}
 		}
 		return announced, tc
 	}
 	if ip != "" && port > 0 {
+		// No announced scheme is known for this peer; default to http.
 		return fmt.Sprintf("http://%s:%d", ip, port), tc
 	}
 	return "", tc
