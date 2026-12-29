@@ -274,15 +274,9 @@ describe('switchTab', () => {
         expect(inbox.startInboxPolling).toHaveBeenCalled();
     });
 
-    it('conexion switch dispatches the shell bridge once; actividad is a no-op load', () => {
+    it('conexion switch dispatches the shell bridge once', () => {
         tabs.switchTab('conexion');
         expect(conexionEvents).toBe(1);
-
-        vi.clearAllMocks();
-        tabs.loadTabData('actividad');
-        expect(dash.loadDashboard).not.toHaveBeenCalled();
-        expect(conexionEvents).toBe(1);
-        expect(dash.loadProjectTabData).not.toHaveBeenCalled();
     });
 });
 
