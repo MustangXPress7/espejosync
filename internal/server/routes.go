@@ -338,6 +338,8 @@ func (s *Server) registerRoutes(mux *http.ServeMux) error {
 	// 24-02 (Q24-03): arranque con el sistema vía HKCU Run, solo operador.
 	// Detrás de gateMW, nunca como ruta pública tipo /api/health.
 	mux.Handle("/api/settings/autostart", gateMW(http.HandlerFunc(s.handleAutostart)))
+	// Comprobación manual de actualizaciones (check-only, sin apply).
+	mux.Handle("/api/update/check", gateMW(http.HandlerFunc(s.handleUpdateCheck)))
 
 	// Abrir carpeta del proyecto en el explorador del SO
 	mux.Handle("/api/projects/open-folder", gateMW(http.HandlerFunc(s.handleProjectOpenFolder)))

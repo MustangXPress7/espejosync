@@ -130,6 +130,49 @@ func Check(ctx context.Context, client *http.Client, manifestURL string) (Update
 	return selectPlatformAsset(manifest, ""), nil
 }
 
+// DefaultUpdateManifestURL is the published manifest used by the in-app update
+// check (parity with tray default). It can be overridden via env for tests.
+const DefaultUpdateManifestURL = "https://github.com/MustangXPress7/espejosync/releases/latest/download/manifest.json"
+
+// handleUpdateCheck is a check-only update endpoint (no download/apply). It
+// reuses the same CheckForUpdate + packaged-install guidance logic as tray.
+func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "method not allowed"})
+		return
+	}
+	userID := GetUserID(r)
+	opID, err := s.database.GetOperatorUserID()
+	if err != nil || opID == 0 || opID != userID {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "solo el operador"})
+		return
+	}
+
+	manifestURL := strings.TrimSpace(os.Getenv("ESPEJOSYNC_UPDATE_MANIFEST_URL"))
+	if manifestURL == "" {
+		manifestURL = DefaultUpdateManifestURL
+	}
+	info, checkErr := CheckForUpdate(r.Context(), &http.Client{Timeout: 15 * time.Second}, manifestURL, Version)
+	packaged, guidance := packagedInstall()
+
+	resp := map[string]interface{}{
+		"current_version": Version,
+		"available":       checkErr == nil && info.URL != "",
+		"version":         info.Version,
+		"packaged":        packaged,
+		"guidance":        guidance,
+	}
+	if checkErr != nil {
+		resp["error"] = checkErr.Error()
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(resp)
+}
+
 // CheckForUpdate is Check plus a version gate: an asset for this platform is
 // returned only when manifest.version is strictly newer than currentVersion.
 // Same, older, or unparseable versions are reported as "no update available";
