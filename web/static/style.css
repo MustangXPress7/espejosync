@@ -4395,10 +4395,18 @@ dialog.mobile-user-menu::backdrop {
     transition: background 0.2s ease, border-color 0.2s ease;
 }
 .splash-subsystem-icon {
-    font-size: var(--fs-lg);
-    width: 24px;
-    text-align: center;
+    width: 18px;
+    height: 18px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
+    color: var(--text-secondary);
+}
+.splash-subsystem-icon svg {
+    width: 18px;
+    height: 18px;
+    display: block;
 }
 .splash-subsystem-label {
     flex: 1;
@@ -5026,6 +5034,9 @@ dialog.mobile-user-menu::backdrop {
     --border-soft: #f1f5f9;
     --text: #0f172a;
     --text-secondary: #475569;
+    /* D-25.7-08: AA-safe primary in light theme (white on darker indigo >=4.5:1) */
+    --accent: #4f46e5;
+    --accent-hover: #4338ca;
     /* MED-02: los alias deben re-resolverse en claro, o quedarían apuntando
        a los valores oscuros. */
     --surface-elevated: #f1f5f9;
@@ -5042,6 +5053,9 @@ dialog.mobile-user-menu::backdrop {
         --border-soft: #f1f5f9;
         --text: #0f172a;
         --text-secondary: #475569;
+        /* D-25.7-08: AA-safe primary in light theme (white on darker indigo >=4.5:1) */
+        --accent: #4f46e5;
+        --accent-hover: #4338ca;
         /* MED-02: los alias deben re-resolverse en claro, o quedarían apuntando
            a los valores oscuros. */
         --surface-elevated: #f1f5f9;
@@ -5049,6 +5063,17 @@ dialog.mobile-user-menu::backdrop {
     }
 }
 
+
+/* D-25.7-08: light-theme primary button AA contrast (white on darker indigo) */
+:root[data-theme="light"] .btn-primary {
+    color: #ffffff;
+}
+
+@media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) .btn-primary {
+        color: #ffffff;
+    }
+}
 
 /* ============ Per-connection blocks (22-04, D-11/D-13) ============ */
 

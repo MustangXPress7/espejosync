@@ -92,6 +92,12 @@ export async function waitForBackendReady() {
     }
 }
 
+const SUBSYSTEM_ICON_SVG = {
+    ready: '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+    failed: '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>',
+    checking: '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+};
+
 export function updateSubsystemStatus(key, ready) {
     const el = document.getElementById('subsystem-' + key);
     const statusEl = document.getElementById('subsystem-' + key + '-status');
@@ -100,15 +106,15 @@ export function updateSubsystemStatus(key, ready) {
     el.classList.remove('ready', 'failed', 'checking');
     if (ready === true) {
         el.classList.add('ready');
-        iconEl.textContent = '✓';
+        iconEl.innerHTML = SUBSYSTEM_ICON_SVG.ready;
         statusEl.textContent = t('backend.ready');
     } else if (ready === false) {
         el.classList.add('failed');
-        iconEl.textContent = '✗';
+        iconEl.innerHTML = SUBSYSTEM_ICON_SVG.failed;
         statusEl.textContent = t('backend.failed');
     } else {
         el.classList.add('checking');
-        iconEl.textContent = '⏳';
+        iconEl.innerHTML = SUBSYSTEM_ICON_SVG.checking;
         statusEl.textContent = t('backend.checking');
     }
 }

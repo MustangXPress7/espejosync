@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="color-scheme" content="light dark">
     <link rel="icon" type="image/png" href="/static/icon.png">
     <title data-i18n="app.title">EspejoSync ? Espejos que se miran</title>
     <script>
@@ -23,29 +24,29 @@
             <div class="splash-spinner" aria-hidden="true"></div>
             <h1 class="splash-title">EspejoSync</h1>
             <p class="splash-message" id="splash-message" data-i18n="app.loading_starting">Iniciando EspejoSync...</p>
-            <div class="splash-subsystems u-mt-6 u-js-hidden" id="splash-subsystems" role="list" aria-label="Estado de subsistemas" data-i18n-aria-label="backend.subsystems_status">
+                        <div class="splash-subsystems u-mt-6 u-js-hidden" id="splash-subsystems" role="list" aria-label="Estado de subsistemas" data-i18n-aria-label="backend.subsystems_status">
                 <div class="splash-subsystem" id="subsystem-db" data-subsystem="db">
-                    <span class="splash-subsystem-icon" aria-hidden="true">â³</span>
+                    <span class="splash-subsystem-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="7" ry="3"/><path d="M5 5v7c0 1.7 3.1 3 7 3s7-1.3 7-3V5"/><path d="M5 12v7c0 1.7 3.1 3 7 3s7-1.3 7-3v-7"/></svg></span>
                     <span class="splash-subsystem-label" data-i18n="backend.database">Base de datos</span>
                     <span class="splash-subsystem-status" id="subsystem-db-status" data-i18n="backend.checking">Comprobando...</span>
                 </div>
                 <div class="splash-subsystem" id="subsystem-storage" data-subsystem="storage">
-                    <span class="splash-subsystem-icon" aria-hidden="true">â³</span>
+                    <span class="splash-subsystem-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6H9l2 2h8.5A1.5 1.5 0 0 1 21 9.5v8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5v-10Z"/></svg></span>
                     <span class="splash-subsystem-label" data-i18n="backend.storage">Almacenamiento</span>
                     <span class="splash-subsystem-status" id="subsystem-storage-status" data-i18n="backend.checking">Comprobando...</span>
                 </div>
                 <div class="splash-subsystem" id="subsystem-network" data-subsystem="network">
-                    <span class="splash-subsystem-icon" aria-hidden="true">â³</span>
+                    <span class="splash-subsystem-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18"/><path d="M12 3a15 15 0 0 0 0 18"/></svg></span>
                     <span class="splash-subsystem-label" data-i18n="network.label">Red</span>
                     <span class="splash-subsystem-status" id="subsystem-network-status" data-i18n="backend.checking">Comprobando...</span>
                 </div>
                 <div class="splash-subsystem" id="subsystem-gate" data-subsystem="gate">
-                    <span class="splash-subsystem-icon" aria-hidden="true">â³</span>
-                    <span class="splash-subsystem-label" data-i18n="auth.label">AutenticaciÃ³n</span>
+                    <span class="splash-subsystem-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 1 1 8 0v3"/><circle cx="12" cy="16" r="1"/></svg></span>
+                    <span class="splash-subsystem-label" data-i18n="auth.label">Autenticaci?n</span>
                     <span class="splash-subsystem-status" id="subsystem-gate-status" data-i18n="backend.checking">Comprobando...</span>
                 </div>
                 <div class="splash-subsystem" id="subsystem-http" data-subsystem="http">
-                    <span class="splash-subsystem-icon" aria-hidden="true">â³</span>
+                    <span class="splash-subsystem-icon" aria-hidden="true"><svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg></span>
                     <span class="splash-subsystem-label" data-i18n="backend.subsystem_http">Servidor HTTP</span>
                     <span class="splash-subsystem-status" id="subsystem-http-status" data-i18n="backend.checking">Comprobando...</span>
                 </div>
