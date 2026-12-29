@@ -2,6 +2,8 @@ package server
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -41,6 +44,10 @@ type SyncClient struct {
 	StorageRoot string
 	TempDir     string
 	HTTPTimeout time.Duration
+
+	// LocalTLSCertPath is this node's TLS cert path (when TLS is enabled).
+	// Used to pin localhost tunnel HTTPS to the local self-signed cert.
+	LocalTLSCertPath string
 
 	// Discovery resolves the owner's fresh LAN address from its announced
 	// DID when the stored server_url points at an old DHCP lease. Nil-safe:
@@ -448,12 +455,260 @@ func (c *SyncClient) applyMemberRevoked(e db.InboxEntry) bool {
 	return true
 }
 
+func flipSchemeURL(raw string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return "", false
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		u.Scheme = "https"
+	case "https":
+		u.Scheme = "http"
+	default:
+		return "", false
+	}
+	return u.String(), true
+}
+
+func isSchemeMismatchErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	// HTTPS client hit a plain-HTTP server.
+	if strings.Contains(msg, "server gave http response to https client") {
+		return true
+	}
+	// HTTP client hit a TLS server (TLS record interpreted as HTTP/plaintext).
+	if strings.Contains(msg, "malformed http response") {
+		return true
+	}
+	if strings.Contains(msg, "first record does not look like a tls handshake") {
+		return true
+	}
+	// Defensive: some TLS-over-HTTP failures surface as oversized record.
+	if strings.Contains(msg, "oversized record received") && strings.Contains(msg, "tls") {
+		return true
+	}
+	return false
+}
+
+func isLoopbackHost(host string) bool {
+	switch strings.ToLower(strings.TrimSpace(host)) {
+	case "localhost", "127.0.0.1", "::1":
+		return true
+	default:
+		return false
+	}
+}
+
+func (c *SyncClient) tlsConfigForRemote(baseURL string, rp *db.RemoteProject) (*tls.Config, error) {
+	u, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil {
+		return nil, err
+	}
+	host := u.Hostname()
+	isHTTPS := strings.EqualFold(u.Scheme, "https")
+	if !isHTTPS && !isLoopbackHost(host) && rp == nil {
+		return nil, nil
+	}
+	if isLoopbackHost(host) {
+		// Trust the local self-signed cert by loading it as a root. No
+		// InsecureSkipVerify: the local cert is explicitly trusted.
+		certPath := strings.TrimSpace(c.LocalTLSCertPath)
+		if certPath == "" {
+			if isHTTPS {
+				return nil, fmt.Errorf("no se puede verificar el certificado TLS local: falta ruta del certificado")
+			}
+			return nil, nil
+		}
+		pemBytes, err := os.ReadFile(certPath)
+		if err != nil {
+			return nil, fmt.Errorf("no se pudo leer el certificado TLS local: %w", err)
+		}
+		pool := x509.NewCertPool()
+		if !pool.AppendCertsFromPEM(pemBytes) {
+			return nil, fmt.Errorf("no se pudo cargar el certificado TLS local")
+		}
+		return &tls.Config{
+			MinVersion: tls.VersionTLS12,
+			RootCAs:    pool,
+			ServerName: host,
+		}, nil
+	}
+
+	if !isHTTPS {
+		// For plain HTTP we only need a config if we might flip to HTTPS.
+		// Try to build one; if cert pinning info is missing, defer the error
+		// to the actual HTTPS attempt.
+	}
+	// Remote peer: require cert fingerprint pinning from the signed invite.
+	if rp == nil || c.Database == nil {
+		if isHTTPS {
+			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: falta contexto del proyecto remoto")
+		}
+		return nil, nil
+	}
+	token, err := c.Database.GetRemoteProjectInviteToken(int64(rp.ID))
+	if err != nil {
+		if isHTTPS {
+			return nil, fmt.Errorf("no se pudo leer la invitación del proyecto remoto: %w", err)
+		}
+		return nil, nil
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		if isHTTPS {
+			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: falta huella en la invitación")
+		}
+		return nil, nil
+	}
+	claims, err := ValidateJoinTokenByDID(token)
+	if err != nil {
+		if isHTTPS {
+			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: invitación inválida")
+		}
+		return nil, nil
+	}
+	wantFP := strings.ToUpper(strings.TrimSpace(claims.CertFingerprint))
+	if wantFP == "" {
+		if isHTTPS {
+			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: falta huella en la invitación")
+		}
+		return nil, nil
+	}
+	return &tls.Config{
+		MinVersion:         tls.VersionTLS12,
+		ServerName:         host,
+		InsecureSkipVerify: true, // required for self-signed fingerprint pinning; VerifyConnection enforces signed cert_fp
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 {
+				return fmt.Errorf("el par TLS no presentó certificado")
+			}
+			got := strings.ToUpper(strings.TrimSpace(certFingerprintFromDER(cs.PeerCertificates[0].Raw)))
+			if got != wantFP {
+				return fmt.Errorf("la huella del certificado TLS no coincide con la invitación")
+			}
+			return nil
+		},
+	}, nil
+}
+func cloneTransport(base http.RoundTripper) *http.Transport {
+	if t, ok := base.(*http.Transport); ok {
+		return t.Clone()
+	}
+	return &http.Transport{ForceAttemptHTTP2: true}
+}
+
+func (c *SyncClient) persistWorkingBaseURL(rp *db.RemoteProject, workingBaseURL string, once *stdSync.Once) {
+	do := func() {
+		if c == nil || c.Database == nil || rp == nil || rp.ID <= 0 || rp.RevokedAt != nil {
+			return
+		}
+		workingBaseURL = strings.TrimRight(strings.TrimSpace(workingBaseURL), "/")
+		if workingBaseURL == "" || strings.EqualFold(workingBaseURL, strings.TrimRight(rp.ServerURL, "/")) {
+			return
+		}
+		if err := c.Database.UpdateRemoteProjectConnection(
+			int64(rp.ID), workingBaseURL, rp.ProjectName, rp.FolderPath,
+			rp.Access, rp.Username, rp.Password,
+			rp.TailcatAddr, rp.TailcatPort); err != nil {
+			slog.Warn("sync: persisting working server_url failed", "rp_id", rp.ID, "error", err)
+			return
+		}
+		slog.Info("sync: working server_url persisted", "rp_id", rp.ID, "from", rp.ServerURL, "to", workingBaseURL)
+		rp.ServerURL = workingBaseURL
+	}
+	if once != nil {
+		once.Do(do)
+		return
+	}
+	do()
+}
+
+type schemeRetryTransport struct {
+	base http.RoundTripper
+	rp   *db.RemoteProject
+	c    *SyncClient
+	once *stdSync.Once
+}
+
+func (t *schemeRetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	resp, err := t.base.RoundTrip(req)
+	if err == nil || req == nil || req.URL == nil || t.rp == nil || t.c == nil {
+		return resp, err
+	}
+	if !isSchemeMismatchErr(err) {
+		return resp, err
+	}
+	flippedURL, ok := flipSchemeURL(req.URL.String())
+	if !ok {
+		return resp, err
+	}
+	u, parseErr := url.Parse(flippedURL)
+	if parseErr != nil {
+		return resp, err
+	}
+	retryReq := req.Clone(req.Context())
+	retryReq.URL = u
+	retryReq.Host = u.Host
+	if req.GetBody != nil {
+		b, bodyErr := req.GetBody()
+		if bodyErr != nil {
+			return resp, err
+		}
+		retryReq.Body = b
+	} else if req.Body != nil && req.Body != http.NoBody {
+		// Cannot safely replay body; return original error.
+		return resp, err
+	}
+	rt := cloneTransport(t.base)
+	tlsCfg, tlsErr := t.c.tlsConfigForRemote(flippedURL, t.rp)
+	if tlsErr != nil {
+		return nil, tlsErr
+	}
+	rt.TLSClientConfig = tlsCfg
+	resp2, err2 := rt.RoundTrip(retryReq)
+	if err2 != nil {
+		return nil, err2
+	}
+	// Persist the working scheme for this same remote row only.
+	t.c.persistWorkingBaseURL(t.rp, (&url.URL{Scheme: u.Scheme, Host: u.Host}).String(), t.once)
+	return resp2, nil
+}
+
+func (c *SyncClient) wrapTransport(base http.RoundTripper, rp *db.RemoteProject, once *stdSync.Once) http.RoundTripper {
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	return &schemeRetryTransport{base: base, rp: rp, c: c, once: once}
+}
+type tlsConfigErrTransport struct{ err error }
+
+func (t *tlsConfigErrTransport) RoundTrip(*http.Request) (*http.Response, error) { return nil, t.err }
+
 func (c *SyncClient) httpClient() *http.Client {
+	return c.httpClientFor(nil, "")
+}
+
+func (c *SyncClient) httpClientFor(rp *db.RemoteProject, baseURL string) *http.Client {
 	timeout := c.HTTPTimeout
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	return &http.Client{Timeout: timeout}
+	tr := cloneTransport(http.DefaultTransport)
+	if rp != nil {
+		if baseURL == "" {
+			baseURL = rp.ServerURL
+		}
+		tlsCfg, err := c.tlsConfigForRemote(baseURL, rp)
+		if err != nil {
+			return &http.Client{Timeout: timeout, Transport: &tlsConfigErrTransport{err: err}}
+		}
+		tr.TLSClientConfig = tlsCfg
+	}
+	return &http.Client{Timeout: timeout, Transport: c.wrapTransport(tr, rp, nil)}
 }
 
 // streamClient returns an HTTP client for bulk data transfers (file downloads,
@@ -462,7 +717,11 @@ func (c *SyncClient) httpClient() *http.Client {
 // wall-clock deadline kills it mid-body. Dial/TLS/header timeouts still bound
 // the connection so a dead peer is detected promptly.
 func (c *SyncClient) streamClient() *http.Client {
-	transport := &http.Transport{
+	return c.streamClientFor(nil, "")
+}
+
+func (c *SyncClient) streamClientFor(rp *db.RemoteProject, baseURL string) *http.Client {
+	tr := &http.Transport{
 		DialContext: (&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
@@ -473,7 +732,17 @@ func (c *SyncClient) streamClient() *http.Client {
 		TLSHandshakeTimeout:   30 * time.Second,
 		ResponseHeaderTimeout: 60 * time.Second,
 	}
-	return &http.Client{Transport: transport}
+	if rp != nil {
+		if baseURL == "" {
+			baseURL = rp.ServerURL
+		}
+		tlsCfg, err := c.tlsConfigForRemote(baseURL, rp)
+		if err != nil {
+			return &http.Client{Transport: &tlsConfigErrTransport{err: err}}
+		}
+		tr.TLSClientConfig = tlsCfg
+	}
+	return &http.Client{Transport: c.wrapTransport(tr, rp, nil)}
 }
 
 // Dial returns the HTTP client to talk to a remote project. It is the single
@@ -554,14 +823,14 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 			}
 			return c.dialTailcat(ctx, node, dialPort)
 		}
-		return c.hybridClient(dial, stream)
+		return c.hybridClientFor(node, dial, stream, node.ServerURL, &persistOnce)
 	}
 	if node.TailcatAddr == "" {
 		// Hostname URL without a tunnel identity keeps the plain path.
 		if stream {
-			return c.streamClient()
+			return c.streamClientFor(node, node.ServerURL)
 		}
-		return c.httpClient()
+		return c.httpClientFor(node, node.ServerURL)
 	}
 	// El puerto a dialar por el túnel es SIEMPRE el puerto TCP que el servidor
 	// tailcat del owner sirve (su puerto HTTP), nunca el puerto del server_url:
@@ -576,7 +845,7 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		return c.dialTailcat(ctx, node, dialPort)
 	}
-	return c.hybridClient(dial, stream)
+	return c.hybridClientFor(node, dial, stream, node.ServerURL, nil)
 }
 
 // persistHealedLANURL records a discovery-healed LAN address back onto the
@@ -700,7 +969,12 @@ func (c *SyncClient) tunnelClientFor(rp *db.RemoteProject, stream bool) *http.Cl
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		return c.dialTailcat(ctx, rp, dialPort)
 	}
-	return c.hybridClient(dial, stream)
+	baseURL := fmt.Sprintf("http://localhost:%d", dialPort)
+	if strings.TrimSpace(c.LocalTLSCertPath) != "" {
+		baseURL = fmt.Sprintf("https://localhost:%d", dialPort)
+	}
+	// rp is nil: localhost tunnel pinning uses LocalTLSCertPath, not invite cert_fp.
+	return c.hybridClientFor(nil, dial, stream, baseURL, nil)
 }
 
 // didResolvedAddr returns the fresh owner address advertised by discovery for
@@ -911,6 +1185,10 @@ func (c *SyncClient) dialTailcat(ctx context.Context, rp *db.RemoteProject, port
 // HTTP/1.1 over the tunnel (fewer round trips on a lossy UDP relay); the
 // client timeout bounds the whole request including the direct probe.
 func (c *SyncClient) hybridClient(dial func(ctx context.Context, network, addr string) (net.Conn, error), stream bool) *http.Client {
+	return c.hybridClientFor(nil, dial, stream, "", nil)
+}
+
+func (c *SyncClient) hybridClientFor(rp *db.RemoteProject, dial func(ctx context.Context, network, addr string) (net.Conn, error), stream bool, baseURL string, once *stdSync.Once) *http.Client {
 	transport := &http.Transport{
 		DialContext:         dial,
 		ForceAttemptHTTP2:   false,
@@ -918,15 +1196,32 @@ func (c *SyncClient) hybridClient(dial func(ctx context.Context, network, addr s
 		IdleConnTimeout:     90 * time.Second,
 		TLSHandshakeTimeout: 30 * time.Second,
 	}
+	if baseURL == "" && rp != nil {
+		baseURL = rp.ServerURL
+	}
+	if baseURL != "" {
+		// Apply TLS config for the base URL (loopback or remote). When rp is
+		// nil (tunnel localhost), tlsConfigForRemote handles loopback by host.
+		tlsCfg, err := c.tlsConfigForRemote(baseURL, rp)
+		if err != nil {
+			timeout := c.HTTPTimeout
+			if timeout <= 0 {
+				timeout = 30 * time.Second
+			}
+			return &http.Client{Timeout: timeout, Transport: &tlsConfigErrTransport{err: err}}
+		}
+		transport.TLSClientConfig = tlsCfg
+	}
+	wrapped := c.wrapTransport(transport, rp, once)
 	if stream {
-		return &http.Client{Transport: transport}
+		return &http.Client{Transport: wrapped}
 	}
 	timeout := c.HTTPTimeout
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
 	transport.ResponseHeaderTimeout = timeout
-	return &http.Client{Timeout: timeout, Transport: transport}
+	return &http.Client{Timeout: timeout, Transport: wrapped}
 }
 
 // directProbeTimeout bounds the direct TCP probe before falling back to the
