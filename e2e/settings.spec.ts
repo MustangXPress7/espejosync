@@ -267,4 +267,3 @@ test.describe('settings: identidad (R11 / D-25.5-09..12)', () => {
     await expect(page.locator('#account-name')).toHaveValue(RENAMED);
   });
 });
-});
