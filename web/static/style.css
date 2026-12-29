@@ -1990,11 +1990,26 @@ dialog.modal::backdrop {
         max-height: min(96dvh, calc(100dvh - 1rem));
     }
 }
+@supports not (height: 100dvh) {
+    @media (max-height: 500px) {
+        .modal-content {
+            max-height: min(96vh, calc(100vh - 1rem));
+        }
+    }
+}
 
 @media (max-height: 500px) and (orientation: landscape) {
     .modal-content {
         max-height: min(96dvh, calc(100dvh - 1rem));
         padding: var(--space-3);
+    }
+}
+@supports not (height: 100dvh) {
+    @media (max-height: 500px) and (orientation: landscape) {
+        .modal-content {
+            max-height: min(96vh, calc(100vh - 1rem));
+            padding: var(--space-3);
+        }
     }
 }
 

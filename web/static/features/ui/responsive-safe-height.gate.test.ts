@@ -22,6 +22,12 @@ describe('D-25.7-09 responsive safe-height (modal dvh + guards)', () => {
     expect(css).toMatch(/@supports\s+not\s*\(height:\s*100dvh\)\s*\{[\s\S]*?\.modal-content\s*\{[\s\S]*?max-height:[\s\S]*?100vh/);
   });
 
+  it('short-height modal guards keep a vh fallback for non-dvh browsers (WR-01)', () => {
+    // Later short-height media rules must not override the base dvh fallback.
+    expect(css).toMatch(/@supports\s+not\s*\(height:\s*100dvh\)\s*\{[\s\S]*?@media\s*\(max-height:\s*500px\)\s*\{[\s\S]*?\.modal-content\s*\{[\s\S]*?max-height:[\s\S]*?96vh/);
+    expect(css).toMatch(/@supports\s+not\s*\(height:\s*100dvh\)\s*\{[\s\S]*?@media\s*\(max-height:\s*500px\)\s*and\s*\(orientation:\s*landscape\)\s*\{[\s\S]*?\.modal-content\s*\{[\s\S]*?max-height:[\s\S]*?96vh/);
+  });
+
   it('has a landscape/short-height guard that keeps modal content within safe viewport height', () => {
     // D-25.7-09 / W1: explicit landscape or short-height guard.
     const hasShortHeightGuard = /@media\s*\([^)]*max-height\s*:\s*\d+px[^)]*\)\s*\{[\s\S]*?(\.modal-content|\.modal|dialog|#panel-dashboard)[\s\S]*?(max-height|dvh|vh)/.test(css);
