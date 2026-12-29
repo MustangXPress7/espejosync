@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -807,5 +808,126 @@ func TestAutoSyncImmediatePullWakesLoop(t *testing.T) {
 			t.Fatal("RequestImmediatePull did not wake autoSyncOne promptly")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+func TestRequestImmediatePullForProjectMatchesGlobalID(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	d, err := db.New(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	owner, err := d.CreateUser("owner", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, err := d.CreateProject("p1", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p2, err := d.CreateProject("p2", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Row A: tracks p1 by global id (correct match). project_id == p1.ID.
+	if err := d.AddRemoteProject("http://owner:9091", "p1-remote", p1.ID, t.TempDir(), "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+	// Row B: tracks p2 (different global) with its own project_id.
+	if err := d.AddRemoteProject("http://owner:9091", "p2-remote", p2.ID, t.TempDir(), "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	// Row C: colliding numeric namespace case - remote project_id equals p1.ID
+	// but global_project_id belongs to p2. Old code would wrongly wake this row.
+	// Different server_url avoids the (server_url, project_id) unique constraint
+	// while preserving the numeric ProjectID collision.
+	raw, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`INSERT INTO remote_projects (server_url, project_id, global_project_id, project_name, folder_path, access, username, password, tailcat_addr, tailcat_port) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		"http://other-owner:9091", p1.ID, p2.GlobalID, "collision", t.TempDir(), "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	rps, err := d.ListRemoteProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rowAID, rowBID, rowCID int64
+	for i := range rps {
+		switch rps[i].ProjectName {
+		case "p1-remote":
+			rowAID = int64(rps[i].ID)
+		case "p2-remote":
+			rowBID = int64(rps[i].ID)
+		case "collision":
+			rowCID = int64(rps[i].ID)
+		}
+	}
+	if rowAID == 0 || rowBID == 0 || rowCID == 0 {
+		t.Fatalf("missing rows: A=%d B=%d C=%d", rowAID, rowBID, rowCID)
+	}
+
+	c := &SyncClient{Database: d, pullNow: make(chan int64, 8)}
+	c.RequestImmediatePullForProject(p1.ID)
+
+	var got []int64
+drain:
+	for {
+		select {
+		case id := <-c.pullNow:
+			got = append(got, id)
+		default:
+			break drain
+		}
+	}
+	if len(got) != 1 || got[0] != rowAID {
+		t.Fatalf("expected only row A (%d) enqueued, got %v (B=%d C=%d)", rowAID, got, rowBID, rowCID)
+	}
+}
+
+func TestRequestImmediatePullForProjectNoGlobalIDNoFallback(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	d, err := db.New(dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+
+	owner, err := d.CreateUser("owner", "pass", "admin", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p1, err := d.CreateProject("p1", "", t.TempDir(), owner.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Add a remote row that collides numerically with p1.
+	if err := d.AddRemoteProject("http://owner:9091", "collider", p1.ID, t.TempDir(), "rw", "u", "p", "", 0); err != nil {
+		t.Fatal(err)
+	}
+
+	// Remove global_id from the local project to force the no-fallback path.
+	raw, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`UPDATE projects SET global_id = '' WHERE id = ?`, p1.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	c := &SyncClient{Database: d, pullNow: make(chan int64, 8)}
+	c.RequestImmediatePullForProject(p1.ID)
+
+	select {
+	case id := <-c.pullNow:
+		t.Fatalf("expected no wakeup without global_id, got rp=%d", id)
+	default:
 	}
 }

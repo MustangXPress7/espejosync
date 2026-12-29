@@ -145,8 +145,15 @@ func (c *SyncClient) RequestImmediatePull(rpID int64) {
 
 // RequestImmediatePullForProject wakes auto-sync for every remote row that
 // tracks the given local project. Used by push-received completion paths.
+// projectID is the LOCAL project id that received the push; match remote rows by
+// GlobalProjectID (remote ProjectID is a different namespace). No numeric
+// fallback is used across namespaces.
 func (c *SyncClient) RequestImmediatePullForProject(projectID int64) {
 	if c == nil || c.Database == nil || projectID <= 0 {
+		return
+	}
+	globalID, err := c.Database.GetProjectGlobalID(projectID)
+	if err != nil || strings.TrimSpace(globalID) == "" {
 		return
 	}
 	rps, err := c.Database.ListRemoteProjects()
@@ -154,7 +161,7 @@ func (c *SyncClient) RequestImmediatePullForProject(projectID int64) {
 		return
 	}
 	for i := range rps {
-		if int64(rps[i].ProjectID) == projectID {
+		if strings.TrimSpace(rps[i].GlobalProjectID) == globalID {
 			c.RequestImmediatePull(int64(rps[i].ID))
 		}
 	}

@@ -535,6 +535,17 @@ func (db *Database) GetProjectByID(id int64) (*Project, error) {
 	return p, nil
 }
 
+// GetProjectGlobalID returns the project's global identity (global_id). It is a
+// narrow helper used when callers need the cross-node identity without widening
+// GetProjectByID's scan shape. An empty string means no global id is set.
+func (db *Database) GetProjectGlobalID(id int64) (string, error) {
+	var globalID string
+	if err := db.conn.QueryRow(`SELECT COALESCE(global_id, '') FROM projects WHERE id = ?`, id).Scan(&globalID); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(globalID), nil
+}
+
 // GetProjectPingStatus returns the last ping timestamp and the count of
 // pending incoming changes for the remote projects that map to this owner
 // project. Collaborators have no local projects row for a remote share, so
