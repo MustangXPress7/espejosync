@@ -267,6 +267,11 @@ func New(config Config, webFS embed.FS) (*Server, error) {
 		_ = database.SetSetting("tls_enabled", seed)
 	}
 
+	if effectiveTLS {
+		certPath, _ := resolveTLSPaths(config)
+		syncClient.LocalTLSCertPath = certPath
+	}
+
 	// Phase 23.10, Capa 1: announce this node's reachable HTTP URL so peers
 	// can resolve a DID to a dialable address without a project-share token.
 	lanURL := ""

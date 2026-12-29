@@ -284,11 +284,20 @@ func (c *SyncClient) PushChangesWithTunnel(rp *db.RemoteProject) (int, error) {
 
 // PushChangesWithTunnelWithNote is like PushChangesWithTunnel but attaches an
 // optional human note (24.19-03).
+func (c *SyncClient) localTunnelBaseURL(dialPort uint16) string {
+	scheme := "http"
+	if c != nil && strings.TrimSpace(c.LocalTLSCertPath) != "" {
+		scheme = "https"
+	}
+	return fmt.Sprintf("%s://localhost:%d", scheme, dialPort)
+}
+
 func (c *SyncClient) PushChangesWithTunnelWithNote(rp *db.RemoteProject, note string) (int, error) {
 	// When using the tunnel, the HTTP request URL must point to the owner's
-	// localhost through the tunnel (not the LAN ServerURL).
+	// localhost through the tunnel (not the LAN ServerURL). When the local
+	// listener is TLS-only, use https and trust the local cert.
 	dialPort := tailcatDialPort(rp)
-	tunnelBaseURL := fmt.Sprintf("http://localhost:%d", dialPort)
+	tunnelBaseURL := c.localTunnelBaseURL(dialPort)
 	return c.pushChangesWithBaseURL(rp, c.tunnelClientFor, tunnelBaseURL, note)
 }
 
