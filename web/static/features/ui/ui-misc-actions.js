@@ -43,7 +43,7 @@ export function initUiMiscActions(){
     ['act_75',()=>updateProfile()],
     ['act_124',()=>closeAlertsPanel()],
     ['act_autostart_toggle',(ev)=>{const el=actionEl(ev);setAutostartToggle(el?el.checked:false);}],
-    ['act_autosync_interval_slide',(ev)=>{const el=actionEl(ev);setAutoSyncInterval(parseInt(el?el.value:'',10));}],
+    ['act_autosync_interval_change',(ev)=>{const el=actionEl(ev);setAutoSyncInterval(parseInt(el?el.value:'',10));}],
     ['act_language_change',(ev)=>{const el=actionEl(ev);setLanguageSetting(el?el.value:'es');}],
     ['act_theme_change',(ev)=>{const el=actionEl(ev);setThemeSetting(el?el.value:'system');}],
     ['act_62',()=>closeModal('share-modal')],
@@ -238,19 +238,32 @@ export async function setAutostartToggle(enabled) {
     }
 }
 
+function ensureAutoSyncPresetOption(select, seconds) {
+    if (!select || !Number.isFinite(seconds)) return;
+    const value = String(Math.trunc(seconds));
+    const exists = Array.from(select.options || []).some((opt) => opt.value === value);
+    if (exists) return;
+    const opt = document.createElement('option');
+    opt.value = value;
+    opt.textContent = `${value}s (actual)`;
+    opt.dataset.custom = '1';
+    select.appendChild(opt);
+}
+
 // Rendimiento del auto-sync: carga y guarda el intervalo (segundos) en settings.
 export async function loadAutoSyncIntervalSetting() {
-    const slider = document.getElementById('autosync-interval-slider');
+    const select = document.getElementById('autosync-interval-select');
     const valueEl = document.getElementById('autosync-interval-value');
     const measurementEl = document.getElementById('autosync-interval-measurement');
-    if (!slider || !valueEl) return;
+    if (!select || !valueEl) return;
     try {
         const resp = await apiRaw('/api/settings/autosync-interval');
         if (!resp.ok) return;
         const data = await resp.json();
         const seconds = Number(data.autosync_interval_seconds) || 30;
-        slider.value = seconds;
-        valueEl.textContent = seconds + 's';
+        ensureAutoSyncPresetOption(select, seconds);
+        select.value = String(Math.trunc(seconds));
+        valueEl.textContent = Math.trunc(seconds) + 's';
         if (measurementEl) {
             const ago = data.last_sweep_ago_seconds;
             const next = data.next_sweep_in_seconds;
@@ -269,7 +282,7 @@ export async function loadAutoSyncIntervalSetting() {
 }
 
 export async function setAutoSyncInterval(seconds) {
-    const slider = document.getElementById('autosync-interval-slider');
+    const select = document.getElementById('autosync-interval-select');
     const valueEl = document.getElementById('autosync-interval-value');
     try {
         const resp = await apiRaw('/api/settings/autosync-interval', {
@@ -279,9 +292,12 @@ export async function setAutoSyncInterval(seconds) {
         if (!resp.ok) throw new Error('autosync interval POST rejected');
         const data = await resp.json();
         const s = Number(data.autosync_interval_seconds) || seconds;
-        if (slider) slider.value = s;
-        if (valueEl) valueEl.textContent = s + 's';
-        showToast(t('settings.autosync_interval_saved', { seconds: s }), 'info');
+        if (select) {
+            ensureAutoSyncPresetOption(select, s);
+            select.value = String(Math.trunc(s));
+        }
+        if (valueEl) valueEl.textContent = Math.trunc(s) + 's';
+        showToast(t('settings.autosync_interval_saved', { seconds: Math.trunc(s) }), 'info');
     } catch (e) {
         console.error('[setAutoSyncInterval]', e);
         showToast(t('settings.autosync_interval_save_error'), 'error');

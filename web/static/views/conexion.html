@@ -6,6 +6,14 @@
         <section class="settings-section" id="settings-general" aria-labelledby="settings-general-title">
                             <h3 class="settings-section-title" id="settings-general-title" data-i18n="connection.general">General</h3>
                             <p class="text-secondary text-xs mt-1" data-i18n="settings.category.adjustment">Ajuste</p>
+
+                            <div class="net-status-block" id="autostart-block">
+                                <div class="net-status-row">
+                                    <label class="net-status-label" for="autostart-toggle" data-i18n="connection.autostart">Arrancar con el sistema</label>
+                                    <input type="checkbox" class="setup-check" id="autostart-toggle" data-action="act_autostart_toggle" aria-describedby="autostart-hint">
+                                </div>
+                                <p class="text-secondary text-xs mt-1" id="autostart-hint" data-i18n="connection.autostart_hint">Actívalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.</p>
+                            </div>
                         </section>
 
         <section class="settings-section" id="settings-almacenamiento" aria-labelledby="settings-almacenamiento-title">
@@ -126,21 +134,23 @@
                             <div id="firewall-hint" class="mt-2 text-sm text-secondary"></div>
                         </div>
 
-                        <div class="net-status-block" id="autostart-block">
-                            <div class="net-status-row">
-                                <label class="net-status-label" for="autostart-toggle" data-i18n="connection.autostart">Arrancar con el sistema</label>
-                                <input type="checkbox" class="setup-check" id="autostart-toggle" data-action="act_autostart_toggle" aria-describedby="autostart-hint">
-                            </div>
-                            <p class="text-secondary text-xs mt-1" id="autostart-hint" data-i18n="connection.autostart_hint">Actívalo para que EspejoSync se inicie al entrar en el sistema, minimizado en la bandeja.</p>
-                        </div>
-
-                        <div class="net-status-block" id="autosync-interval-block">
+                                                <div class="net-status-block" id="autosync-interval-block">
                             <div class="net-status-row">
                                 <span class="net-status-label" data-i18n="connection.autosync_interval">Intervalo de auto-sync del servidor</span>
                                 <span class="net-status-label" id="autosync-interval-value">30s</span>
                             </div>
                             <div class="net-status-detail u-flex-wrap u-items-center u-gap-2">
-                                <input type="range" id="autosync-interval-slider" name="autosync_interval_seconds" min="1" max="3600" step="1" value="30" class="u-flex-1 u-min-w-200" data-action="act_autosync_interval_slide">
+                                <select id="autosync-interval-select" name="autosync_interval_seconds" class="rounded border bg-bg text-sm u-min-w-200 u-p-2" data-action="act_autosync_interval_change">
+                                    <option value="10">10 s</option>
+                                    <option value="30" selected>30 s</option>
+                                    <option value="60">1 min</option>
+                                    <option value="120">2 min</option>
+                                    <option value="300">5 min</option>
+                                    <option value="600">10 min</option>
+                                    <option value="900">15 min</option>
+                                    <option value="1800">30 min</option>
+                                    <option value="3600">1 h</option>
+                                </select>
                                 <span class="text-xs text-secondary" id="autosync-interval-hint" data-i18n="connection.autosync_interval_hint">Cada N segundos el servidor comprueba cambios pendientes para colaborador y propietario.</span>
                             </div>
                             <p class="text-secondary text-xs mt-1" data-i18n="connection.autosync_interval_detail">Valor menor = sincronización más rápida, mayor uso de CPU. Valor mayor = menor uso de CPU, pero cambios tardan más en llegar.</p>

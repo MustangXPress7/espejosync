@@ -168,10 +168,13 @@ describe('settings mosaic gate (D-33, owner decision 2026-11-26, fifth revision)
     // from dashboard into #settings-almacenamiento: +2 buttons (act_18, act_19),
     // +2 data-actions, +1 input (#data-folder-path). <details>/<summary> add no
     // controls. Final: 14 buttons, 18 data-actions, 6 inputs, 1 select, 2 textareas.
+    // 25.5-07 (gap closure): autosync interval control swapped from linear range
+    // input to preset <select> (same data-action slot, no new surface/section):
+    // -1 input, +1 select. Final: 14 buttons, 18 data-actions, 5 inputs, 2 selects, 2 textareas.
     expect([...html.matchAll(/<button\b/g)].length, 'aparecio un boton nuevo').toBe(14);
     expect([...html.matchAll(/data-action=/g)].length, 'aparecio una accion nueva').toBe(18);
-    expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(6);
-    expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(1);
+    expect([...html.matchAll(/<input\b/g)].length, 'aparecio un input nuevo').toBe(5);
+    expect([...html.matchAll(/<select\b/g)].length, 'aparecio un select nuevo').toBe(2);
     expect([...html.matchAll(/<textarea\b/g)].length, 'aparecio un textarea nuevo').toBe(2);
 
     expect(html, 'aparecio un dialogo nuevo').not.toMatch(/<dialog\b/i);
