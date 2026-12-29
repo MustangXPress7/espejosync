@@ -1950,11 +1950,11 @@ dialog.modal::backdrop {
 .modal-content {
     background: color-mix(in srgb, var(--surface) 68%, transparent);
     border: 1px solid color-mix(in srgb, var(--border) 75%, rgba(255, 255, 255, 0.18));
-    border-radius: 12px;
+    border-radius: var(--radius-lg);
     padding: 24px;
     width: 100%;
     max-width: 480px;
-    max-height: 90vh;
+    max-height: min(90dvh, calc(100dvh - 2rem));
     overflow-y: auto;
     box-shadow: var(--shadow-lg);
     backdrop-filter: blur(12px) saturate(120%);
@@ -1962,6 +1962,40 @@ dialog.modal::backdrop {
     animation: slideUp 0.2s ease;
     font-size: var(--fs-base);
     line-height: 1.6;
+}
+
+@supports not (height: 100dvh) {
+    .modal-content {
+        max-height: min(90vh, calc(100vh - 2rem));
+    }
+}
+
+/* D-25.7-09: responsive guards (small, scoped) */
+@media (max-width: 320px) {
+    .dash-column-header {
+        padding: var(--space-2) var(--space-3);
+        gap: var(--space-2);
+        flex-wrap: wrap;
+    }
+    .dash-column-header .u-inline-flex {
+        flex-wrap: wrap;
+    }
+    .modal-content {
+        padding: var(--space-4);
+    }
+}
+
+@media (max-height: 500px) {
+    .modal-content {
+        max-height: min(96dvh, calc(100dvh - 1rem));
+    }
+}
+
+@media (max-height: 500px) and (orientation: landscape) {
+    .modal-content {
+        max-height: min(96dvh, calc(100dvh - 1rem));
+        padding: var(--space-3);
+    }
 }
 
 @keyframes slideUp {
@@ -2559,7 +2593,7 @@ dialog.alerts-panel::backdrop {
     font-weight: 600;
     padding: 2px 8px;
     min-width: 0;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     border-width: 1.5px;
 }
 /* EXTRA3: the "available"/"local" hints are not accents on their own. Lilac
@@ -2810,7 +2844,8 @@ dialog.alerts-panel::backdrop {
     align-items: center;
     justify-content: center;
     line-height: 1;
-    font-size: 14px;
+    font-size: var(--fs-base);
+    border-radius: var(--radius-md);
 }
 .btn.dash-icon-btn.btn-sm,
 .dash-icon-btn.btn-sm {
@@ -4882,7 +4917,7 @@ dialog.mobile-user-menu::backdrop {
     display: inline-block;
     margin-left: 2px;
     padding: 1px 7px;
-    border-radius: 999px;
+    border-radius: var(--radius-full);
     background: var(--warning);
     color: #1c1917;
     font-weight: 700;
