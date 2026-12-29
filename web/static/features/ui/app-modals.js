@@ -59,6 +59,10 @@ function resolveDeps(deps) {
 export function bindDialogClose(panelId, onClose) {
     const panel = document.getElementById(panelId);
     if (!panel) return;
+    // Idempotent per panel: repeated open flows must not stack duplicate
+    // cancel/close/backdrop handlers on the same dialog element.
+    if (panel.dataset.closeBound === '1') return;
+    panel.dataset.closeBound = '1';
     panel.addEventListener("cancel", onClose);
     panel.addEventListener("close", onClose);
     if ("closedby" in panel) panel.setAttribute("closedby", "any");

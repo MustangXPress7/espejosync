@@ -167,6 +167,17 @@ describe('bindDialogClose / handleDialogBackdropClick', () => {
         expect(onClose).toHaveBeenCalledTimes(2);
     });
 
+    it('WR-02: duplicate bindDialogClose does not stack handlers', () => {
+        const panel = document.getElementById('test-dialog') as HTMLElement;
+        const onClose = vi.fn();
+        modals.bindDialogClose('test-dialog', onClose);
+        modals.bindDialogClose('test-dialog', onClose);
+
+        panel.dispatchEvent(new Event('cancel'));
+
+        expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
     it('bindDialogClose is a no-op for a missing panel', () => {
         expect(() => modals.bindDialogClose('no-such-dialog', vi.fn())).not.toThrow();
     });
