@@ -1354,16 +1354,16 @@ var require_dijkstra = __commonJS({
        */
       PriorityQueue: {
         make: function(opts) {
-          var T = dijkstra.PriorityQueue, t8 = {}, key;
+          var T = dijkstra.PriorityQueue, t6 = {}, key;
           opts = opts || {};
           for (key in T) {
             if (T.hasOwnProperty(key)) {
-              t8[key] = T[key];
+              t6[key] = T[key];
             }
           }
-          t8.queue = [];
-          t8.sorter = opts.sorter || T.default_sorter;
-          return t8;
+          t6.queue = [];
+          t6.sorter = opts.sorter || T.default_sorter;
+          return t6;
         },
         default_sorter: function(a, b) {
           return a.cost - b.cost;
@@ -2200,8 +2200,38 @@ var ES = {
   "settings.language_hint": "Elige el idioma de la interfaz. Se guarda en este equipo.",
   "settings.language_es": "Espa\xF1ol",
   "settings.language_en": "English",
+  "settings.theme": "Apariencia",
+  "settings.theme_hint": "Elige el tema visual. Se guarda en este equipo.",
+  "settings.theme_system": "Sistema",
+  "settings.theme_light": "Claro",
+  "settings.theme_dark": "Oscuro",
   "settings.language_saved": "Idioma guardado",
   "settings.language_save_error": "No se pudo guardar el idioma",
+  "wizard.title": "Primeros pasos",
+  "wizard.step1_intro": "Elige c\xF3mo vas a usar este equipo.",
+  "wizard.server_node_message": "Este nodo guarda los proyectos de otros.",
+  "wizard.role_owner": "Tengo un proyecto",
+  "wizard.role_owner_hint": "Creas y compartes tus archivos.",
+  "wizard.role_collaborator": "Me han invitado",
+  "wizard.role_collaborator_hint": "Te unes al proyecto de otra persona.",
+  "wizard.continue": "Continuar",
+  "wizard.step2_owner_intro": "Crea tu primer proyecto o hazlo m\xE1s tarde.",
+  "wizard.create_project": "Crear proyecto",
+  "wizard.do_later": "Lo hago despu\xE9s",
+  "wizard.step2_collaborator_intro": "Usa tu enlace o token de invitaci\xF3n y elige la carpeta de trabajo en este equipo.",
+  "wizard.join_project": "Unirme a un proyecto",
+  "wizard.step3_intro": "Tu nodo, listo. Revisa lo b\xE1sico antes de empezar.",
+  "wizard.ready_label": "Estado",
+  "wizard.tls_label": "HTTPS activo",
+  "wizard.invite_label": "Enlace para compartir",
+  "wizard.copy_contact_link": "Copiar mi enlace de contacto",
+  "wizard.finish": "Empezar",
+  "wizard.ready_yes": "Listo",
+  "wizard.ready_no": "A\xFAn falta configuraci\xF3n",
+  "wizard.tls_yes": "S\xED",
+  "wizard.tls_no": "No",
+  "wizard.invite_missing": "A\xFAn no disponible",
+  "wizard.readiness_unknown": "No disponible ahora",
   "toast.success": "\xC9xito",
   "toast.error": "Error",
   "toast.warning": "Advertencia",
@@ -2301,7 +2331,7 @@ var ES = {
   "profile.identity_token_label": "Token de identidad",
   "profile.identity_token_did_label": "Token de identidad (DID)",
   "profile.identity_token_desc_before": "Este token identifica tu dispositivo (did:ed25519:...).",
-  "profile.identity_token_desc_after": "ni rompe ninguna conexi?n.",
+  "profile.identity_token_desc_after": "ni rompe ninguna conexi\xF3n.",
   "connection.identity_token_label_aria": "Token de identidad",
   "connection.copy_contact_link": "Copiar mi enlace de contacto",
   "connection.contact_link_title": "Mi enlace de contacto",
@@ -2346,6 +2376,16 @@ var ES = {
   "connection.autosync_interval": "Intervalo de auto-sync del servidor",
   "connection.autosync_interval_hint": "Cada N segundos el servidor comprueba cambios pendientes para colaborador y propietario.",
   "connection.autosync_interval_detail": "Valor menor = sincronizaci\xF3n m\xE1s r\xE1pida, mayor uso de CPU. Valor mayor = menor uso de CPU, pero cambios tardan m\xE1s en llegar.",
+  "connection.autosync_interval_measurement": "\xDAltimo barrido hace {{ago}}s \xB7 pr\xF3ximo en {{next}}s",
+  "connection.updates": "Actualizaciones",
+  "connection.check_updates": "Buscar actualizaciones",
+  "connection.update_checking": "Buscando actualizaciones...",
+  "connection.update_none": "No hay actualizaciones disponibles (versi\xF3n actual: {{current}}).",
+  "connection.update_available": "Actualizaci\xF3n disponible: {{version}} (instalada: {{current}}). Inst\xE1lalo desde la bandeja o el instalador.",
+  "connection.update_available_packaged": "Actualizaci\xF3n disponible: {{version}}. {{guidance}}",
+  "connection.update_packaged_guidance": "{{guidance}}",
+  "connection.update_check_error": "No se pudo comprobar: {{error}}",
+  "connection.update_check_error_toast": "No se pudo comprobar actualizaciones",
   "connection.tailcat_tunnel": "T\xFAnel por Tailcat (embebido)",
   "connection.inactive": "Inactivo",
   "connection.tailcat_address_placeholder": "Direcci\xF3n tailcat",
@@ -2361,6 +2401,10 @@ var ES = {
   "connection.security_gate": "Seguridad / Gate",
   "connection.tls_https": "TLS / HTTPS",
   "connection.https_hint": "HTTPS con certificado autofirmado para conexiones seguras.",
+  "settings.category.adjustment": "Ajuste",
+  "settings.category.measurement": "Medici\xF3n",
+  "settings.category.info": "Informaci\xF3n",
+  "connection.advanced": "Conexi\xF3n avanzada",
   "connection.regenerate_cert": "Regenerar cert",
   "connection.download_ca": "Descargar CA",
   "connection.enable_https": "Activar HTTPS",
@@ -2625,13 +2669,13 @@ var ES = {
   "projects.no_incoming_changes": "Sin cambios entrantes",
   "projects.incoming_changes_count": "Cambios entrantes: {{count}}",
   "projects.in_network": "En la red",
-  "projects.in_contacts": "En contactos ?",
+  "projects.in_contacts": "En contactos",
   "projects.people_group": "Personas",
   "projects.request_sent_waiting": "Solicitud:",
-  "projects.request_sent_waiting_detail": "enviada ? esperando que el contacto la acepte",
+  "projects.request_sent_waiting_detail": "enviada \xB7 esperando que el contacto la acepte",
   "projects.view_contact_activity": "Ver actividad de este contacto",
   "projects.edit_name": "Editar nombre",
-  "projects.more_info": "M?s informaci?n",
+  "projects.more_info": "M\xE1s informaci\xF3n",
   "projects.only_owner_transfer_crown": "Solo el propietario puede transferir la corona",
   "projects.already_contact_name": "Ya es contacto: {{name}}",
   "projects.project_blocked_owner_banner": "Proyecto bloqueado por el propietario",
@@ -2653,29 +2697,29 @@ var ES = {
   "projects.lock_title": "Bloquear proyecto",
   "projects.no_peers": "No hay otros PCs detectados en la red.",
   "projects.no_peers_hint": "Aseg\xFArate de que los otros equipos est\xE9n encendidos y en la misma red local.",
-  "projects.locked_badge": "\u{1F512} Bloqueado",
-  "projects.lock_badge": "\u{1F512} Bloquear",
+  "projects.locked_badge": "Bloqueado",
+  "projects.lock_badge": "Bloquear",
   "projects.on_server": "En servidor",
   "projects.on_server_title": "Proyecto en servidor: clic para pasarlo a local",
   "projects.server_available_title": "Servidor disponible: clic para alojar este proyecto",
   "projects.force_send_title": "Forzar env\xEDo (disponible aunque el proyecto est\xE9 bloqueado)",
-  "projects.force_sync_confirm": "Enviar los cambios al colaborador? Los recibir\xE1 en su pr\xF3xima sincronizaci\xF3n.",
-  "projects.delete_confirm": 'Eliminar el proyecto "{{name}}"? Esta acci\xF3n no se puede deshacer.',
+  "projects.force_sync_confirm": "\xBFEnviar los cambios al colaborador? Los recibir\xE1 en su pr\xF3xima sincronizaci\xF3n.",
+  "projects.delete_confirm": '\xBFEliminar el proyecto "{{name}}"? Esta acci\xF3n no se puede deshacer.',
   "projects.no_members": "No hay miembros",
-  "projects.leave_confirm": "Abandonar este proyecto? Perder\xE1s el acceso a sus archivos.",
-  "projects.send_changes_confirm": "Enviar los cambios no persistentes de este proyecto a {{name}} para revisi\xF3n?",
+  "projects.leave_confirm": "\xBFAbandonar este proyecto? Perder\xE1s el acceso a sus archivos.",
+  "projects.send_changes_confirm": "\xBFEnviar los cambios no persistentes de este proyecto a {{name}} para revisi\xF3n?",
   "projects.send_changes_title": "Enviar cambios",
   "projects.invite_delete_confirm": "Esta acci\xF3n retirar\xE1 la invitaci\xF3n de la lista. Si alguien ya la ten\xEDa, el enlace dejar\xE1 de funcionar.",
   "projects.are_you_sure": "\xBFEst\xE1s seguro?",
   "projects.delete_invite_action": "Borrar invitaci\xF3n",
   "projects.no_exclusions": "No hay exclusiones activas.",
-  "projects.reinclude_confirm": "Re-incluir este contenido? Volver\xE1 a pasar por revisi\xF3n en el pr\xF3ximo push.",
+  "projects.reinclude_confirm": "\xBFRe-incluir este contenido? Volver\xE1 a pasar por revisi\xF3n en el pr\xF3ximo push.",
   "projects.trash_empty": "La papelera est\xE1 vac\xEDa.",
-  "projects.trash_purge_confirm": "Eliminar este archivo definitivamente? No se puede deshacer.",
+  "projects.trash_purge_confirm": "\xBFEliminar este archivo definitivamente? No se puede deshacer.",
   "projects.snapshots_empty": "No hay instant\xE1neas todav\xEDa.",
   "projects.snapshot_create_confirm": "Crear una instant\xE1nea copia todo el \xE1rbol del proyecto y puede tardar un rato en proyectos grandes. \xBFContinuar?",
   "projects.snapshot_restore_confirm": "Restaurar esta instant\xE1nea reemplaza el \xE1rbol actual; antes se guarda una copia de seguridad autom\xE1tica. \xBFContinuar?",
-  "projects.snapshot_delete_confirm": "Eliminar esta instant\xE1nea? No se puede deshacer.",
+  "projects.snapshot_delete_confirm": "\xBFEliminar esta instant\xE1nea? No se puede deshacer.",
   "projects.invite_project_title": "Invitar a Proyecto",
   "projects.pick_project_placeholder": "Elige un proyecto\u2026",
   "projects.project_fallback": "Proyecto {{id}}",
@@ -2684,8 +2728,8 @@ var ES = {
   "projects.no_protected_resources": 'No hay recursos protegidos. Selecciona una carpeta y usa el bot\xF3n "Reglas" para marcarla.',
   "projects.project_file_kind": "Archivo de proyecto",
   "projects.persistent_load_hint": "Puede ser un problema temporal de conexi\xF3n.",
-  "projects.mark_persistent_confirm": "Marcar {{path}} como {{kind}}? El contenido llegar\xE1 autom\xE1ticamente al colaborador, sin revisi\xF3n archivo a archivo.",
-  "projects.unmark_persistent_confirm": "Quitar protecci\xF3n de {{path}}?",
+  "projects.mark_persistent_confirm": "\xBFMarcar {{path}} como {{kind}}? El contenido llegar\xE1 autom\xE1ticamente al colaborador, sin revisi\xF3n archivo a archivo.",
+  "projects.unmark_persistent_confirm": "\xBFQuitar protecci\xF3n de {{path}}?",
   "projects.send_server_blocked_aria": "Env\xEDo a servidor bloqueado",
   "projects.send_to_server_aria": "Enviar a servidor",
   "sync.conflict_title": "Conflicto detectado",
@@ -2693,54 +2737,54 @@ var ES = {
   "sync.conflict_diff": "Diff",
   "sync.conflict_keep_both": "Mantener ambos",
   "sync.conflict_overwrite": "Sobrescribir",
-  "sync.conflict_resolution_aria": "Resoluci?n de conflicto",
+  "sync.conflict_resolution_aria": "Resoluci\xF3n de conflicto",
   "sync.conflict_resolved": "Conflicto resuelto",
-  "sync.bulk_action_done": "Acci?n completada",
-  "sync.missing_media_more": " y {{count}} m?s",
-  "sync.missing_media_warning_one": "Este montaje usa {{count}} clip que no est? en la carpeta: {{names}}{{extra}}.",
-  "sync.missing_media_warning_many": "Este montaje usa {{count}} clips que no est?n en la carpeta: {{names}}{{extra}}.",
+  "sync.bulk_action_done": "Acci\xF3n completada",
+  "sync.missing_media_more": " y {{count}} m\xE1s",
+  "sync.missing_media_warning_one": "Este montaje usa {{count}} clip que no est\xE1 en la carpeta: {{names}}{{extra}}.",
+  "sync.missing_media_warning_many": "Este montaje usa {{count}} clips que no est\xE1n en la carpeta: {{names}}{{extra}}.",
   "sync.missing_clips_title": "Faltan clips en la carpeta",
   "sync.send_anyway": "Enviar de todos modos",
-  "sync.cancel_add_clips_first": "Cancelar (a?adir clips primero)",
-  "sync.cancel_send": "Cancelar env?o",
+  "sync.cancel_add_clips_first": "Cancelar (a\xF1adir clips primero)",
+  "sync.cancel_send": "Cancelar env\xEDo",
   "sync.cancel_download": "Cancelar descarga",
   "sync.cancel_transfer": "Cancelar transferencia",
   "sync.send_now": "Enviar ahora",
   "sync.connecting": "Conectando...",
   "sync.transfer_in_progress_keep_open": "Transferencia en curso. Deja esta pantalla abierta hasta que termine.",
   "sync.review_changes_panel_if_different": "Revisa el panel de Cambios. Si el servidor tiene archivos distintos,",
-  "sync.keep_your_changes_note": "dejar? una propuesta para que decidas si conservar tus cambios",
+  "sync.keep_your_changes_note": "dejar\xE1 una propuesta para que decidas si conservar tus cambios",
   "sync.review_before_continue": "Revisa antes de continuar.",
-  "sync.force_sync_started": "Sincronizaci?n forzada iniciada",
-  "sync.server_unavailable_will_send_on_connect": "Servidor no disponible. Se enviar? al conectar.",
-  "sync.could_not_start_send_retry": "No se pudo iniciar el env?o. Int?ntalo de nuevo.",
+  "sync.force_sync_started": "Sincronizaci\xF3n forzada iniciada",
+  "sync.server_unavailable_will_send_on_connect": "Servidor no disponible. Se enviar\xE1 al conectar.",
+  "sync.could_not_start_send_retry": "No se pudo iniciar el env\xEDo. Int\xE9ntalo de nuevo.",
   "sync.cancel_transfer_in_progress": "Cancelar transferencia en curso",
   "sync.no_transfer_in_progress": "No hay ninguna transferencia en curso.",
-  "sync.cancel_send_confirm": "Cancelar?s el env?o en curso.",
-  "sync.cancel_download_confirm": "Cancelar?s la descarga en curso.",
+  "sync.cancel_send_confirm": "Cancelar\xE1s el env\xEDo en curso.",
+  "sync.cancel_download_confirm": "Cancelar\xE1s la descarga en curso.",
   "sync.transfer_canceled": "Transferencia cancelada",
   "sync.retry_download": "Reintentar descarga",
   "share.link_label": "Enlace para compartir",
   "share.create_token": "Crear token",
   "projects.invite_pick_prompt_before": "Vas a invitar a",
-  "projects.invite_pick_prompt_after": ". Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.",
+  "projects.invite_pick_prompt_after": ". Elige ahora el proyecto: la invitaci\xF3n apunta al proyecto que elijas, nunca a uno no compartido.",
   "projects.revoke_access_to": "Revocar acceso a",
   "projects.workspace_copies_aria": "Copias del espacio de trabajo",
   "projects.remove_remote_project_title": 'Quitar "{{name}}"',
   "projects.remote_project_fallback": "Proyecto remoto #{{id}}",
-  "projects.remove_remote_project_body": "Se eliminar? todo el estado interno del proyecto",
-  "projects.remove_remote_project_body2": "Tambi?n se borrar?n las carpetas internas .espejosync y .pending.",
+  "projects.remove_remote_project_body": "Se eliminar\xE1 todo el estado interno del proyecto",
+  "projects.remove_remote_project_body2": "Tambi\xE9n se borrar\xE1n las carpetas internas .espejosync y .pending.",
   "projects.local_folder_label": "Carpeta local",
   "projects.remove_keep_files": "Quitar y conservar mis archivos",
-  "projects.remove_and_park_folder": "Quitar y apartar tambi?n la carpeta",
-  "projects.remove_folder_park_hint": "La carpeta no se borra: se renombra junto a s? misma para que puedas recuperarla si te has equivocado.",
+  "projects.remove_and_park_folder": "Quitar y apartar tambi\xE9n la carpeta",
+  "projects.remove_folder_park_hint": "La carpeta no se borra: se renombra junto a s\xED misma para que puedas recuperarla si te has equivocado.",
   "projects.project_number": "Proyecto #{{id}}",
   "roles.owner": "Propietario",
   "roles.collaborator": "Colaborador",
   "projects.change_location": "Cambiar ubicaci\xF3n",
   "projects.path_not_on_device_pick_suggestion": "Esa ruta no existe en este equipo. Elige una sugerencia de la lista.",
-  "projects.server_blocked_unlock_to_send": "Proyecto bloqueado: desbloqu?alo para enviarlo al servidor",
-  "projects.server_send_blocked": "Env?o a servidor bloqueado",
+  "projects.server_blocked_unlock_to_send": "Proyecto bloqueado: desbloqu\xE9alo para enviarlo al servidor",
+  "projects.server_send_blocked": "Env\xEDo a servidor bloqueado",
   "projects.server_available_click_to_host": "Servidor disponible: clic para alojar este proyecto",
   "projects.send_to_server": "Enviar a servidor",
   "projects.upload_to_custodian": "Subir a custodio",
@@ -2752,7 +2796,7 @@ var ES = {
   "projects.review_incoming_change_one": "Revisar 1 cambio entrante",
   "projects.incoming_change_one": "Cambio entrante: 1",
   "projects.add_pc_to_contacts": "Agregar este PC a tus contactos",
-  "projects.add_contact": "A?adir contacto",
+  "projects.add_contact": "A\xF1adir contacto",
   "projects.new_menu_contact": "Contacto",
   "projects.share_project_with_pc": "Compartir proyecto con este PC",
   "projects.share_project": "Compartir proyecto",
@@ -2761,15 +2805,15 @@ var ES = {
   "projects.path_copied_to_clipboard": "Ruta copiada al portapapeles: {{path}}",
   "projects.copy_path_manually": "Copia esta ruta manualmente:",
   "projects.locked_until_sync": "Los colaboradores no pueden enviar cambios hasta que sincronices",
-  "projects.from_invitation": "De invitaci?n",
+  "projects.from_invitation": "De invitaci\xF3n",
   "projects.invitation_used_at": "usada {{when}}",
-  "projects.send_non_persistent_for_review": "Enviar los cambios no persistentes de este proyecto a {{name}} para su revisi?n",
+  "projects.send_non_persistent_for_review": "Enviar los cambios no persistentes de este proyecto a {{name}} para su revisi\xF3n",
   "projects.leave_project": "Abandonar proyecto",
-  "projects.copy_invite_link": "Copiar enlace de invitaci?n",
+  "projects.copy_invite_link": "Copiar enlace de invitaci\xF3n",
   "projects.copy_link": "Copiar enlace",
-  "projects.delete_pending_invitation": "Borrar esta invitaci?n pendiente",
+  "projects.delete_pending_invitation": "Borrar esta invitaci\xF3n pendiente",
   "projects.user_generic": "usuario",
-  "projects.pending_inclusion": "Pendientes de inclusi?n",
+  "projects.pending_inclusion": "Pendientes de inclusi\xF3n",
   "projects.include_member": "Incluir este miembro",
   "projects.include": "Incluir",
   "projects.exclude_member_reason": "No incluir; rechaza este cambio con motivo",
@@ -2777,8 +2821,8 @@ var ES = {
   "projects.user_from_your_projects": "Usuario de tus proyectos",
   "projects.reinclude": "Re-incluir",
   "projects.invite_to_name": "Invitar a {{name}}",
-  "projects.syncing_with_owner": "Sincronizando con el propietario?",
-  "projects.auto_sync_enabled": "Auto-sincronizaci?n activada",
+  "projects.syncing_with_owner": "Sincronizando con el propietario...",
+  "projects.auto_sync_enabled": "Auto-sincronizaci\xF3n activada",
   "projects.copy_path": "Copiar ruta",
   "projects.could_not_open_folder_path": "No se pudo abrir la carpeta. La ruta es:",
   "projects.open_from_finder": 'Abre el archivo "EspejoSync" desde Finder.',
@@ -2894,22 +2938,22 @@ var ES = {
   "changes.kind_upload": "Subida",
   "changes.no_changes": "Sin cambios",
   "changes.no_pending_project": "No hay cambios pendientes en este proyecto",
-  "changes.empty_hint_owner": "Cuando haya cambios de tus colaboradores aparecer?n aqu?.",
-  "changes.only_read_hint": "Vista de solo lectura: los cambios que enviaste aparecer?n aqu? para que veas su estado.",
+  "changes.empty_hint_owner": "Cuando haya cambios de tus colaboradores aparecer\xE1n aqu\xED.",
+  "changes.only_read_hint": "Vista de solo lectura: los cambios que enviaste aparecer\xE1n aqu\xED para que veas su estado.",
   "changes.select_all": "Seleccionar todo",
   "changes.selected_count": "{{count}} seleccionados",
   "changes.bulk_hint_owner": "Para aplicar: decide por fila, o marca varias y usa los botones de abajo.",
   "changes.clear_selection": "Limpiar",
   "changes.role_owner": "Propietario",
   "changes.role_collaborator": "Colaborador",
-  "changes.role_you_owner": "T? (Propietario actual)",
+  "changes.role_you_owner": "T\xFA (Propietario actual)",
   "changes.choose_collaborator": "Elegir colaborador...",
   "changes.select_new_owner": "Seleccionar nuevo propietario",
   "changes.transfer_ownership_row_title": "Transferir propiedad del proyecto",
   "changes.offered": "Ofrecida",
   "changes.transfer_btn": "Transferir",
   "changes.col_file": "Archivo",
-  "changes.col_you": "T?",
+  "changes.col_you": "T\xFA",
   "changes.col_state": "Estado",
   "changes.col_actions": "Acciones",
   "changes.decision_registered": "Cambio registrado: {{state}}",
@@ -2999,7 +3043,7 @@ var ES = {
   "network.status_updated": "Estado actualizado",
   "network.tunnel_disconnected_lan_fallback": "T\xFAnel desconectado: ahora se usa la ruta LAN. Para volver a Internet, inicia el t\xFAnel desde Conexi\xF3n.",
   "network.tunnel_disconnect_error": "Error al desconectar el t\xFAnel",
-  "network.regenerate_tls_confirm": "\xBFRegenerar certificado TLS autofirmado? Esto invalidar\xE1 el certificado actual.",
+  "network.regenerate_tls_confirm": "\xBFRegenerar certificado TLS? Esto invalida invitaciones firmadas con cert_fp y las CAs instaladas; tendr\xE1s que volver a compartir el enlace/instalar la CA.",
   "network.regenerating": "Regenerando...",
   "network.tls_regenerated": "Certificado TLS regenerado",
   "network.unknown_error": "desconocido",
@@ -3087,6 +3131,26 @@ var ES = {
   "network.relay_ports_label": "Puertos",
   // files (24.17-05)
   "files.empty_folder": "Carpeta vac\xEDa",
+  "files.empty_folder_hint": "Crea una carpeta para empezar.",
+  "files.new_folder": "Nueva carpeta",
+  "files.view_mode_grid": "Vista de cuadr\xEDcula",
+  "files.view_mode_list": "Vista de lista",
+  "files.sort_by": "Ordenar por",
+  "files.sort_name_asc": "Nombre (A-Z)",
+  "files.sort_name_desc": "Nombre (Z-A)",
+  "files.sort_size_asc": "Tama\xF1o (menor)",
+  "files.sort_size_desc": "Tama\xF1o (mayor)",
+  "files.sort_date_asc": "Fecha (antigua)",
+  "files.sort_date_desc": "Fecha (reciente)",
+  "files.rename": "Renombrar",
+  "files.rename_prompt": "Nuevo nombre para {{name}}",
+  "files.rename_error": "No se pudo renombrar",
+  "files.rename_invalid": "El nombre no es v\xE1lido: no puede contener separadores de ruta ni caracteres prohibidos.",
+  "files.rename_exists": "Ya existe un archivo o carpeta con ese nombre",
+  "files.rename_success": "Renombrado",
+  "files.select_row": "Seleccionar {{name}}",
+  "files.filter_placeholder": "Filtrar por nombre\u2026",
+  "files.filter_aria": "Filtrar archivos por nombre",
   "files.download": "Bajar",
   "files.open": "Abrir",
   "files.preview_title": "Vista previa",
@@ -3169,7 +3233,7 @@ var ES = {
   "files.mkdir_prompt": "Nombre de la nueva carpeta:",
   "files.mkdir_placeholder": "Nueva carpeta",
   "files.mkdir_error": "Error al crear carpeta",
-  "files.delete_confirm": 'Eliminar "{{name}}"?',
+  "files.delete_confirm": '\xBFEliminar "{{name}}"?',
   "files.delete_error": "Error al eliminar",
   // users (24.17-05)
   "users.identity_read_error": "No se pudo leer la identidad",
@@ -3183,7 +3247,7 @@ var ES = {
   "users.delete": "Eliminar",
   "users.name_password_required": "Nombre y contrase\xF1a requeridos",
   "users.create_error": "Error al crear usuario",
-  "users.delete_confirm": "Eliminar este usuario?",
+  "users.delete_confirm": "\xBFEliminar este usuario?",
   "users.delete_error": "Error al eliminar",
   "users.no_projects": "Sin proyectos",
   "users.none": "Ninguno",
@@ -3196,8 +3260,8 @@ var ES = {
   "users.owner_of_collab": "Propietario de (colaboro en ellos)",
   "users.collaborator_in": "Colaborador en (sus proyectos)",
   "users.this_project": "este proyecto",
-  "users.revoke_hosted_confirm": "Quitar \xAB{{name}}\xBB del servidor?",
-  "users.leave_shared_confirm": "Desvincularse de \xAB{{name}}\xBB? Dejar\xE1s de colaborar en este proyecto. El contacto se conserva.",
+  "users.revoke_hosted_confirm": "\xBFQuitar \xAB{{name}}\xBB del servidor?",
+  "users.leave_shared_confirm": "\xBFDesvincularse de \xAB{{name}}\xBB? Dejar\xE1s de colaborar en este proyecto. El contacto se conserva.",
   "users.no_contact_address": "Sin direcci\xF3n de contacto: nada se ha tocado",
   "users.remote_project_not_found_local": "No se encontr\xF3 el proyecto remoto en esta instancia; nada se ha tocado",
   "users.multiple_remote_matches": "Varios proyectos coinciden; por seguridad, qu\xEDtalo desde Proyectos remotos",
@@ -3229,7 +3293,7 @@ var ES = {
   "users.contact_saved_deferred": "Contacto guardado. A\xFAn no hay una direcci\xF3n alcanzable: la solicitud se enviar\xE1 cuando el contacto aparezca en tu red; para otra red, a\xF1\xE1delo con su enlace de servidor (incluye URL y t\xFAnel).",
   "users.this_server": "este servidor",
   "users.this_contact": "este contacto",
-  "users.delete_mutual_confirm": "Eliminar contacto en AMBOS lados? Se borrar\xE1n los proyectos sincronizados.{{suffix}}",
+  "users.delete_mutual_confirm": "\xBFEliminar contacto en AMBOS lados? Se borrar\xE1n los proyectos sincronizados.{{suffix}}",
   "users.delete_mutual_title": "Eliminar contacto mutuo",
   "users.contact_deleted_synced": "Contacto y proyectos sincronizados eliminados",
   "users.affected_projects": "Proyectos afectados: {{names}}.",
@@ -3299,7 +3363,7 @@ var ES = {
   "common.delete": "Eliminar",
   "common.remove": "Quitar",
   "common.server": "Servidor",
-  "common.you": "T?",
+  "common.you": "T\xFA",
   "common.all_masc": "todos",
   "common.all_neutral": "todo",
   "common.status": "Estado",
@@ -3318,14 +3382,14 @@ var ES = {
   "backend.subsystem_gate": "puerta de acceso",
   "backend.subsystem_http": "servidor HTTP",
   "backend.ready": "Listo",
-  "backend.failed": "Fall?",
+  "backend.failed": "Fall\xF3",
   "backend.checking": "Comprobando...",
   "backend.database": "Base de datos",
   "backend.storage": "Almacenamiento",
   "backend.subsystems_status": "Estado de subsistemas",
   "time.seconds_ago": "hace {{count}} s",
-  "confirm.dangerous_step2_title": "?Est?s completamente seguro?",
-  "confirm.dangerous_yes_confirm": "S?, confirmar",
+  "confirm.dangerous_step2_title": "\xBFEst\xE1s completamente seguro?",
+  "confirm.dangerous_yes_confirm": "S\xED, confirmar",
   "file_browser.select_folder": "Seleccionar carpeta",
   "file_browser.no_subfolders": "Sin subcarpetas",
   "file_browser.no_subfolders_hint": "Puedes seleccionar esta carpeta aunque no tenga subcarpetas.",
@@ -3401,7 +3465,7 @@ var ES = {
   "server.in_server": "En servidor",
   "server.blocked_unlock_to_send": "Bloqueado: desbloquea para enviar",
   "server.add_server_first": "A\xF1ade primero un servidor en Conexiones",
-  "server.send_project_confirm": 'Enviar proyecto a "{{name}}"?',
+  "server.send_project_confirm": '\xBFEnviar proyecto a "{{name}}"?',
   "server.presence_never_title": "Sin intercambios de sincronizaci\xF3n todav\xEDa. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n real, no de latidos.",
   "server.never_contacted": "Nunca contactado",
   "server.presence_reachable_title": "Alcanzable: el \xFAltimo intercambio real fue {{rel}}. La presencia se deriva del tr\xE1fico de sincronizaci\xF3n, no de latidos.",
@@ -3416,11 +3480,11 @@ var ES = {
   "activity.sync_pull_received": "sirvi\xF3 cambios de",
   "activity.sync_push_skipped": "omiti\xF3 un cambio excluido en",
   "activity.auto_sync_applied": "aplic\xF3 autom\xE1ticamente (auto-sync) en",
-  "activity.upload": "subi? archivos en",
-  "activity.delete": "elimin?",
-  "activity.mkdir": "cre? carpeta en",
-  "activity.move": "movi?",
-  "activity.download": "descarg? de",
+  "activity.upload": "subi\xF3 archivos en",
+  "activity.delete": "elimin\xF3",
+  "activity.mkdir": "cre\xF3 carpeta en",
+  "activity.move": "movi\xF3",
+  "activity.download": "descarg\xF3 de",
   "activity.sync_push_failed": "no pudo enviar cambios en",
   "activity.sync_pull_failed": "no pudo actualizar",
   "activity.changes_published": "public\xF3 nuevos cambios en",
@@ -3587,11 +3651,11 @@ var ES = {
   "network.status_current": "Estado de conexi\xF3n actual",
   "projects.create_local_action": "Crear proyecto",
   "projects.create_local_action_title": "Crear un proyecto local en este equipo",
-  "projects.new_menu_help": "Crea un proyecto local o ?nete a uno remoto con un token.",
+  "projects.new_menu_help": "Crea un proyecto local o \xFAnete a uno remoto con un token.",
   "projects.welcome": "Bienvenido",
   "projects.welcome_name": "Bienvenido, {{name}}",
   "projects.join_remote_action": "Unirse a proyecto remoto",
-  "projects.join_remote_action_title": "Unirse a un proyecto remoto con un token de invitaci?n",
+  "projects.join_remote_action_title": "Unirse a un proyecto remoto con un token de invitaci\xF3n",
   "server.register_with_link_action": "Servidor",
   "server.register_with_link_action_title": "Registrar un servidor EspejoSync con un enlace compartido",
   "projects.new_dropdown_hint": "+ Nuevo: crea un proyecto local en este equipo; proyecto remoto te une con un token de invitaci\xF3n.",
@@ -3701,7 +3765,37 @@ var ES = {
   "users.pending_chip": "\u25CB Pendiente",
   "users.accepted_user_type": "Usuario aceptado",
   "users.pending_request_type": "Solicitud pendiente",
-  "users.verified_accepted": "Verificado/Aceptado"
+  "users.verified_accepted": "Verificado/Aceptado",
+  "common.error": "Error",
+  "dialog.confirm_title": "Confirmar",
+  "dialog.input_required": "Valor requerido",
+  "dialog.render_error": "No se pudo mostrar el di\xE1logo",
+  "dialog.timeout_cancelled": "La confirmaci\xF3n ha caducado",
+  "projects.project": "Proyecto",
+  "projects.unmark_persistent_error": "No se pudo quitar la protecci\xF3n",
+  "server.delete_user": "Eliminar usuario",
+  "server.delete_user_from_server": "Eliminar usuario del servidor",
+  "server.force_sync": "Forzar sincronizaci\xF3n",
+  "server.identity_label": "Identidad",
+  "server.last_activity_label": "\xDAltima actividad",
+  "server.last_signal_label": "\xDAltima se\xF1al",
+  "server.members_label": "Miembros",
+  "server.no_custodian_copy_owner_must_deliver": "El custodio no tiene copia: el propietario debe entregar los archivos",
+  "server.no_recent_signal": "Sin se\xF1al reciente",
+  "server.project_id_label": "ID del proyecto",
+  "server.remove_collaborator": "Quitar colaborador",
+  "server.server_url_label": "URL del servidor",
+  "server.stop_hosting": "Dejar de alojar",
+  "server.unverified": "Sin verificar",
+  "server.verified": "Verificado",
+  "settings.extension_rule_save_error": "No se pudieron guardar las reglas por extensi\xF3n",
+  "sync.decide_all_confirm": "\xBF{{verb}} todos los cambios entrantes?{{note}}",
+  "sync.no_location_assigned": "Sin ubicaci\xF3n asignada",
+  "users.server_prefix": "Servidor",
+  "sync.action_project_locked": "bloque\xF3 el proyecto",
+  "sync.action_project_unlocked": "desbloque\xF3 el proyecto",
+  "sync.action_project_force_sync": "forz\xF3 la sincronizaci\xF3n de",
+  "sync.action_force_push": "forz\xF3 el env\xEDo de"
 };
 var EN = {
   "app.loading": "Loading...",
@@ -3745,8 +3839,38 @@ var EN = {
   "settings.language_hint": "Choose the interface language. It is saved on this device.",
   "settings.language_es": "Espa\xF1ol",
   "settings.language_en": "English",
+  "settings.theme": "Appearance",
+  "settings.theme_hint": "Choose the visual theme. Saved on this device.",
+  "settings.theme_system": "System",
+  "settings.theme_light": "Light",
+  "settings.theme_dark": "Dark",
   "settings.language_saved": "Language saved",
   "settings.language_save_error": "Could not save language",
+  "wizard.title": "Getting started",
+  "wizard.step1_intro": "Choose how you will use this device.",
+  "wizard.server_node_message": "This node stores projects for others.",
+  "wizard.role_owner": "I have a project",
+  "wizard.role_owner_hint": "You create and share your files.",
+  "wizard.role_collaborator": "I was invited",
+  "wizard.role_collaborator_hint": "You join someone else's project.",
+  "wizard.continue": "Continue",
+  "wizard.step2_owner_intro": "Create your first project, or do it later.",
+  "wizard.create_project": "Create project",
+  "wizard.do_later": "I'll do it later",
+  "wizard.step2_collaborator_intro": "Use your invite link or token and choose a local workspace folder on this device.",
+  "wizard.join_project": "Join a project",
+  "wizard.step3_intro": "Your node is ready. Check the basics before you start.",
+  "wizard.ready_label": "Status",
+  "wizard.tls_label": "HTTPS active",
+  "wizard.invite_label": "Share link",
+  "wizard.copy_contact_link": "Copy my contact link",
+  "wizard.finish": "Start",
+  "wizard.ready_yes": "Ready",
+  "wizard.ready_no": "Setup still needed",
+  "wizard.tls_yes": "Yes",
+  "wizard.tls_no": "No",
+  "wizard.invite_missing": "Not available yet",
+  "wizard.readiness_unknown": "Not available now",
   "toast.success": "Success",
   "toast.error": "Error",
   "toast.warning": "Warning",
@@ -3979,6 +4103,16 @@ var EN = {
   "connection.autosync_interval": "Server auto-sync interval",
   "connection.autosync_interval_hint": "Every N seconds the server checks for pending changes for collaborator and owner.",
   "connection.autosync_interval_detail": "Lower value = faster sync, higher CPU use. Higher value = lower CPU use, but changes take longer to arrive.",
+  "connection.autosync_interval_measurement": "Last sweep {{ago}}s ago \xB7 next in {{next}}s",
+  "connection.updates": "Updates",
+  "connection.check_updates": "Check for updates",
+  "connection.update_checking": "Checking for updates...",
+  "connection.update_none": "No updates available (current version: {{current}}).",
+  "connection.update_available": "Update available: {{version}} (installed: {{current}}). Install it from the tray or installer.",
+  "connection.update_available_packaged": "Update available: {{version}}. {{guidance}}",
+  "connection.update_packaged_guidance": "{{guidance}}",
+  "connection.update_check_error": "Could not check: {{error}}",
+  "connection.update_check_error_toast": "Could not check for updates",
   "connection.tailcat_tunnel": "Tailcat tunnel (embedded)",
   "connection.inactive": "Inactive",
   "connection.tailcat_address_placeholder": "Tailcat address",
@@ -3994,6 +4128,10 @@ var EN = {
   "connection.security_gate": "Security / Gate",
   "connection.tls_https": "TLS / HTTPS",
   "connection.https_hint": "HTTPS with a self-signed certificate for secure connections.",
+  "settings.category.adjustment": "Adjustment",
+  "settings.category.measurement": "Measurement",
+  "settings.category.info": "Information",
+  "connection.advanced": "Advanced connection",
   "connection.regenerate_cert": "Regenerate cert",
   "connection.download_ca": "Download CA",
   "connection.enable_https": "Enable HTTPS",
@@ -4169,10 +4307,10 @@ var EN = {
   "projects.no_incoming_changes": "No incoming changes",
   "projects.incoming_changes_count": "Incoming changes: {{count}}",
   "projects.in_network": "On network",
-  "projects.in_contacts": "In contacts ?",
+  "projects.in_contacts": "In contacts",
   "projects.people_group": "People",
   "projects.request_sent_waiting": "Request:",
-  "projects.request_sent_waiting_detail": "sent ? waiting for the contact to accept it",
+  "projects.request_sent_waiting_detail": "sent \xB7 waiting for the contact to accept it",
   "projects.view_contact_activity": "View this contact activity",
   "projects.edit_name": "Edit name",
   "projects.more_info": "More info",
@@ -4197,8 +4335,8 @@ var EN = {
   "projects.lock_title": "Lock project",
   "projects.no_peers": "No other PCs detected on the network.",
   "projects.no_peers_hint": "Make sure the other devices are on and on the same local network.",
-  "projects.locked_badge": "\u{1F512} Locked",
-  "projects.lock_badge": "\u{1F512} Lock",
+  "projects.locked_badge": "Locked",
+  "projects.lock_badge": "Lock",
   "projects.on_server": "On server",
   "projects.on_server_title": "Project on server: click to move to local",
   "projects.server_available_title": "Server available: click to host this project",
@@ -4321,7 +4459,7 @@ var EN = {
   "projects.user_from_your_projects": "User from your projects",
   "projects.reinclude": "Re-include",
   "projects.invite_to_name": "Invite {{name}}",
-  "projects.syncing_with_owner": "Syncing with the owner?",
+  "projects.syncing_with_owner": "Syncing with the owner...",
   "projects.auto_sync_enabled": "Auto-sync enabled",
   "projects.copy_path": "Copy path",
   "projects.could_not_open_folder_path": "Could not open the folder. The path is:",
@@ -4543,7 +4681,7 @@ var EN = {
   "network.status_updated": "Status updated",
   "network.tunnel_disconnected_lan_fallback": "Tunnel disconnected: LAN route is now used. To go back to Internet, start the tunnel from Connection.",
   "network.tunnel_disconnect_error": "Error disconnecting the tunnel",
-  "network.regenerate_tls_confirm": "Regenerate the self-signed TLS certificate? This will invalidate the current certificate.",
+  "network.regenerate_tls_confirm": "Regenerate the TLS certificate? This invalidates invitations signed with cert_fp and installed CAs; you will need to share the link/install the CA again.",
   "network.regenerating": "Regenerating...",
   "network.tls_regenerated": "TLS certificate regenerated",
   "network.unknown_error": "unknown",
@@ -4631,6 +4769,26 @@ var EN = {
   "network.relay_ports_label": "Ports",
   // files (24.17-05)
   "files.empty_folder": "Empty folder",
+  "files.empty_folder_hint": "Create a folder to get started.",
+  "files.new_folder": "New folder",
+  "files.view_mode_grid": "Grid view",
+  "files.view_mode_list": "List view",
+  "files.sort_by": "Sort by",
+  "files.sort_name_asc": "Name (A-Z)",
+  "files.sort_name_desc": "Name (Z-A)",
+  "files.sort_size_asc": "Size (smallest)",
+  "files.sort_size_desc": "Size (largest)",
+  "files.sort_date_asc": "Date (oldest)",
+  "files.sort_date_desc": "Date (newest)",
+  "files.rename": "Rename",
+  "files.rename_prompt": "New name for {{name}}",
+  "files.rename_error": "Could not rename",
+  "files.rename_invalid": "Invalid name: it cannot contain path separators or forbidden characters.",
+  "files.rename_exists": "A file or folder with that name already exists",
+  "files.rename_success": "Renamed",
+  "files.select_row": "Select {{name}}",
+  "files.filter_placeholder": "Filter by name\u2026",
+  "files.filter_aria": "Filter files by name",
   "files.download": "Download",
   "files.open": "Open",
   "files.preview_title": "Preview",
@@ -5245,7 +5403,37 @@ var EN = {
   "users.verified_accepted": "Verified/Accepted",
   "users.your_display_name": "Your display name",
   "sync.contact_activity_hint": "Activity will appear here when they share or sync changes.",
-  "users.create_user": "Create user"
+  "users.create_user": "Create user",
+  "common.error": "Error",
+  "dialog.confirm_title": "Confirm",
+  "dialog.input_required": "Value required",
+  "dialog.render_error": "Could not display the dialog",
+  "dialog.timeout_cancelled": "The confirmation has expired",
+  "projects.project": "Project",
+  "projects.unmark_persistent_error": "Could not remove the protection",
+  "server.delete_user": "Delete user",
+  "server.delete_user_from_server": "Delete user from server",
+  "server.force_sync": "Force sync",
+  "server.identity_label": "Identity",
+  "server.last_activity_label": "Last activity",
+  "server.last_signal_label": "Last signal",
+  "server.members_label": "Members",
+  "server.no_custodian_copy_owner_must_deliver": "The custodian has no copy: the owner must deliver the files",
+  "server.no_recent_signal": "No recent signal",
+  "server.project_id_label": "Project ID",
+  "server.remove_collaborator": "Remove collaborator",
+  "server.server_url_label": "Server URL",
+  "server.stop_hosting": "Stop hosting",
+  "server.unverified": "Unverified",
+  "server.verified": "Verified",
+  "settings.extension_rule_save_error": "Could not save the extension rules",
+  "sync.decide_all_confirm": "{{verb}} all incoming changes?{{note}}",
+  "sync.no_location_assigned": "No location assigned",
+  "users.server_prefix": "Server",
+  "sync.action_project_locked": "locked the project",
+  "sync.action_project_unlocked": "unlocked the project",
+  "sync.action_project_force_sync": "forced a sync of",
+  "sync.action_force_push": "forced a push of"
 };
 var DICTS = { es: ES, en: EN };
 var ERROR_MAP = {
@@ -5766,7 +5954,7 @@ var showInfo = (message, title = "", duration = 4e3) => showToast(message, "info
 function dismissToasts() {
   const container = document.getElementById("toast-container");
   if (!container) return;
-  container.querySelectorAll(".toast").forEach((t8) => t8.remove());
+  container.querySelectorAll(".toast").forEach((t6) => t6.remove());
 }
 
 // web/static/ui/render-helpers.js
@@ -5790,6 +5978,13 @@ function renderEmptyState(options = {}) {
   html += "</div>";
   if (colspan) return `<tr><td colspan="${escapeHtml(colspan)}">${html}</td></tr>`;
   return html;
+}
+function renderSkeletonGrid(cards = 6) {
+  let html = "";
+  for (let i = 0; i < cards; i++) {
+    html += '<div class="file-grid-card skeleton-card"><div class="skeleton skeleton-thumb"></div><div class="skeleton skeleton-text" style="width:70%"></div><div class="skeleton skeleton-text" style="width:45%"></div></div>';
+  }
+  return `<div class="file-grid">${html}</div>`;
 }
 function renderSkeletonTable(rows = 5, cols = 4) {
   let html = "";
@@ -6697,11 +6892,11 @@ function buildConnectionsViewModel({ contacts, sharedByContactId, connectionsByU
 var PRESENCE_WINDOW_MS = 5 * 60 * 1e3;
 function presenceStateFor(lastSeenIso, nowMs, windowMs) {
   if (!lastSeenIso) return { state: "nunca", lastSeen: null };
-  const t8 = Date.parse(lastSeenIso);
-  if (Number.isNaN(t8)) return { state: "nunca", lastSeen: null };
+  const t6 = Date.parse(lastSeenIso);
+  if (Number.isNaN(t6)) return { state: "nunca", lastSeen: null };
   return {
-    state: nowMs - t8 <= windowMs ? "alcanzable" : "sin-senal",
-    lastSeen: new Date(t8)
+    state: nowMs - t6 <= windowMs ? "alcanzable" : "sin-senal",
+    lastSeen: new Date(t6)
   };
 }
 function findContactForRemoteProject(rp, contacts) {
@@ -6751,8 +6946,8 @@ function buildCollaboratorModel(contacts, remoteProjects, nowMs, windowMs, share
     };
     prev.projects.push(rp);
     if (rp.last_seen_at) {
-      const t8 = Date.parse(rp.last_seen_at);
-      if (!Number.isNaN(t8) && t8 > prev.lastSeenMs) prev.lastSeenMs = t8;
+      const t6 = Date.parse(rp.last_seen_at);
+      if (!Number.isNaN(t6) && t6 > prev.lastSeenMs) prev.lastSeenMs = t6;
     }
     if (rp.tailcat_addr) prev.tailcatAddr = rp.tailcat_addr;
     if (contact) prev.contact = contact;
@@ -8959,7 +9154,8 @@ function parkingCancelButtonHtml(entry, escapeHtml5) {
   const stageAttr = escapeHtml5(stage);
   return `<button class="btn btn-danger btn-sm parking-cancel-btn" data-source="${source}" data-id="${numericId}" data-stage="${stageAttr}" aria-label="${escapeHtml5(t("sync.cancel_send_stage_aria", { stage }))}">${escapeHtml5(t("common.cancel"))}</button>`;
 }
-function isCancellableParkingEntry(source, state) {
+function isCancellableParkingEntry(source, state, direction) {
+  if (direction === "to_collaborator") return false;
   return CANCELLABLE_SOURCES.has(source) && CANCELLABLE_STATES.has(state);
 }
 function getParkingDirectionLabel(entry) {
@@ -9070,9 +9266,9 @@ function membershipPendingSummary(pendingMemberships, parkingRows, approvedDIDs)
   return result2;
 }
 function normalizeDidKey(s) {
-  const t8 = (s || "").trim();
-  const m = t8.match(/^did_ed25519_(.*)$/i);
-  return (m ? "did:ed25519:" + m[1] : t8).toLowerCase();
+  const t6 = (s || "").trim();
+  const m = t6.match(/^did_ed25519_(.*)$/i);
+  return (m ? "did:ed25519:" + m[1] : t6).toLowerCase();
 }
 function membershipPendingLinkHtml(summary, escapeHtmlFn) {
   const esc = escapeHtmlFn || ((s) => String(s));
@@ -9097,7 +9293,7 @@ function renderCapacityWarning(info, escapeFn) {
   return `<div class="capacity-warning" role="status" data-capacity-warning="true">${esc(text)}${detail}</div>`;
 }
 function renderCancelButton(entry) {
-  if (!entry || !isCancellableParkingEntry(entry.source, entry.state)) {
+  if (!entry || !isCancellableParkingEntry(entry.source, entry.state, entry.direction)) {
     return "";
   }
   const id = escapeHtml(String(entry.raw_id ?? entry.id ?? ""));
@@ -10018,7 +10214,6 @@ function loadTabData(tabId) {
     }
   } else if (tabId === "conexion") {
     document.dispatchEvent(new CustomEvent("espejo:load-connections-data"));
-  } else if (tabId === "actividad") {
   } else if (tabId.startsWith("project-remote-")) {
     loadRemoteProjectTabData(tabId);
   } else {
@@ -10077,32 +10272,45 @@ function createProjectTabContent(tabId) {
   );
   const ownerRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t("projects.role_own_badge"))}" title="${escapeHtml(t("projects.role_own_badge"))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></span>`;
   div.innerHTML = `
+        <div class="pd-project-top">
         <div class="dash-card project-card pd-project-card-bar" data-role="owner" data-project-id="${projectId}" data-tab-id="${tabId}">
             <div class="dash-card-head dash-owner-row">
                 <div class="dash-card-identity dash-owner-left">
                     <span class="dash-card-name" id="pd-name-${tabId}" title="${escapeHtml(project ? project.name : "")}">${escapeHtml(project ? project.name : "")}</span>
                     ${ownerRoleIcon}
                     ${ownerSyncChip}
-                    <span class="pd-lock-badge-slot" id="pd-lock-badge-${tabId}"></span>
+                    <span class="pd-lock-badge-slot" id="pd-lock-badge-${tabId}" data-lock-badge="${projectId}"></span>
                 </div>
                 <div class="dash-card-actions dash-owner-right">
-                    <button class="btn btn-primary btn-icon dash-icon-btn" id="pd-btn-force-sync-${tabId}" data-force-sync="${project ? project.id : ""}" data-action="projects-force-sync" data-tab-id="${tabId}" data-project-id="${project ? project.id : ""}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
-                    <button class="btn btn-secondary btn-icon dash-icon-btn" id="pd-btn-open-folder-${tabId}" data-action="projects-open-folder" data-project-id="${project ? project.id : ""}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
-                    <button class="btn btn-secondary btn-icon dash-icon-btn" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ""}" data-action="projects-lock" data-project-id="${project ? project.id : ""}" role="switch" aria-checked="false" title="${escapeHtml(t("projects.lock_until_sync"))}" aria-label="${escapeHtml(t("projects.lock_until_sync"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
-                    <button class="dash-cambios-btn dash-changes-control" id="pd-btn-cambios-${tabId}" data-cambios-btn="${projectId}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${projectId}" title="${escapeHtml(t("projects.no_pending_changes"))}" aria-label="${escapeHtml(t("projects.no_pending_changes"))}"><span class="progress-ring" id="conn-bar-owner-${projectId}" aria-hidden="true"></span><span class="dash-changes-core"></span></button>
+                    <button type="button" class="btn btn-primary btn-sm pd-action-btn" id="pd-btn-force-sync-${tabId}" data-force-sync="${projectId}" data-action="projects-force-sync" data-tab-id="${tabId}" data-project-id="${projectId}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg><span>${escapeHtml(t("projects.force_send"))}</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm pd-action-btn" id="pd-btn-open-folder-${tabId}" data-action="projects-open-folder" data-project-id="${projectId}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>${escapeHtml(t("projects.open_folder"))}</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm pd-action-btn" id="pd-btn-lock-${tabId}" data-lock-project="${projectId}" data-action="projects-lock" data-project-id="${projectId}" role="switch" aria-checked="false" title="${escapeHtml(t("projects.lock_until_sync"))}" aria-label="${escapeHtml(t("projects.lock_until_sync"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg><span>${escapeHtml(t("projects.lock_badge"))}</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm dash-cambios-btn dash-changes-control pd-changes-btn" id="pd-btn-cambios-${tabId}" data-cambios-btn="${projectId}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${projectId}" title="${escapeHtml(t("projects.no_pending_changes"))}" aria-label="${escapeHtml(t("projects.no_pending_changes"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/></svg><span class="pd-changes-label">${escapeHtml(t("projects.changes"))}</span><span class="dash-changes-core"></span></button>
                 </div>
             </div>
+            <div id="pd-lock-banner-${tabId}" data-lock-banner="${project ? project.id : ""}"></div>
             <div class="pd-row2-icons" role="group" aria-label="${escapeHtml(t("common.options"))}">
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" id="pd-btn-send-server-${tabId}" data-custodian-icon="1" data-send-server-project="${project ? project.id : ""}" data-action="projects-send-server" data-project-id="${project ? project.id : ""}" title="${escapeHtml(t("projects.upload_to_custodian"))}" aria-label="${escapeHtml(t("projects.upload_to_custodian"))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-invite-${tabId}" data-action="projects-invite" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.invite_member"))}" title="${escapeHtml(t("projects.invite_member"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-relocate-${tabId}" data-action="act_134" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.change_location"))}" title="${escapeHtml(t("projects.change_location"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M12 4v10"/><path d="m8 8 4-4 4 4"/><path d="M6 14h12v6H6z"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.exclusions"))}" title="${escapeHtml(t("projects.exclusions"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/><line x1="4" y1="4" x2="20" y2="20"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-trash-${tabId}" data-action="projects-trash" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.trash"))}" title="${escapeHtml(t("projects.trash"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-rules-global-${tabId}" data-action="projects-rules-global" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.rules_extension_general"))}" title="${escapeHtml(t("projects.rules_extension_general"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-rules-selective-${tabId}" data-action="projects-rules-selective" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.rules_extension_selective"))}" title="${escapeHtml(t("projects.rules_extension_selective"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-rules-collab-${tabId}" data-action="projects-rules-collaborator" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.collaborator_rules_title"))}" title="${escapeHtml(t("projects.collaborator_rules_title"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l7 4v5c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V6z"/><path d="M9 12l2 2 4-5"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.crown"))}" title="${escapeHtml(t("projects.crown"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></button>
-                <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon pd-row2-icon-danger" id="pd-btn-delete-${tabId}" data-action="projects-delete" data-project-id="${projectId}" aria-label="${escapeHtml(t("common.delete"))}" title="${escapeHtml(t("common.delete"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>
+                <div class="pd-row2-group" role="group" aria-label="${escapeHtml(t("projects.invite_member"))}">
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" id="pd-btn-send-server-${tabId}" data-custodian-icon="1" data-send-server-project="${projectId}" data-action="projects-send-server" data-project-id="${projectId}" title="${escapeHtml(t("projects.upload_to_custodian"))}" aria-label="${escapeHtml(t("projects.upload_to_custodian"))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon pd-row2-icon-invite" id="pd-btn-invite-${tabId}" data-action="projects-invite" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.invite_member"))}" title="${escapeHtml(t("projects.invite_member"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-relocate-${tabId}" data-action="act_134" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.change_location"))}" title="${escapeHtml(t("projects.change_location"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M12 4v10"/><path d="m8 8 4-4 4 4"/><path d="M6 14h12v6H6z"/></svg></button>
+                </div>
+                <span class="pd-row2-sep" aria-hidden="true"></span>
+                <div class="pd-row2-group" role="group" aria-label="${escapeHtml(t("files.title"))}">
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-exclusions-${tabId}" data-action="projects-exclusions" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.exclusions"))}" title="${escapeHtml(t("projects.exclusions"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/><line x1="4" y1="4" x2="20" y2="20"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-trash-${tabId}" data-action="projects-trash" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.trash"))}" title="${escapeHtml(t("projects.trash"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-rules-global-${tabId}" data-action="projects-rules-global" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.rules_extension_general"))}" title="${escapeHtml(t("projects.rules_extension_general"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="21" y1="4" x2="14" y2="4"/><line x1="10" y1="4" x2="3" y2="4"/><line x1="21" y1="12" x2="12" y2="12"/><line x1="8" y1="12" x2="3" y2="12"/><line x1="21" y1="20" x2="16" y2="20"/><line x1="12" y1="20" x2="3" y2="20"/><line x1="14" y1="2" x2="14" y2="6"/><line x1="8" y1="10" x2="8" y2="14"/><line x1="16" y1="18" x2="16" y2="22"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-rules-selective-${tabId}" data-action="projects-rules-selective" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.rules_extension_selective"))}" title="${escapeHtml(t("projects.rules_extension_selective"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M7 12h10"/><path d="M10 18h4"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-rules-collab-${tabId}" data-action="projects-rules-collaborator" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.collaborator_rules_title"))}" title="${escapeHtml(t("projects.collaborator_rules_title"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l7 4v5c0 5-3.5 7.5-7 9-3.5-1.5-7-4-7-9V6z"/><path d="M9 12l2 2 4-5"/></svg></button>
+                </div>
+                <span class="pd-row2-sep" aria-hidden="true"></span>
+                <div class="pd-row2-group" role="group" aria-label="${escapeHtml(t("projects.crown"))}">
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-corona-${tabId}" data-action="projects-crown" data-project-id="${projectId}" aria-label="${escapeHtml(t("projects.crown"))}" title="${escapeHtml(t("projects.crown"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l4 4 5-7 5 7 4-4v10H3z"/><path d="M3 17h18"/></svg></button>
+                </div>
+                <span class="pd-row2-sep" aria-hidden="true"></span>
+                <div class="pd-row2-group" role="group" aria-label="${escapeHtml(t("common.delete"))}">
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon pd-row2-icon-danger" id="pd-btn-delete-${tabId}" data-action="projects-delete" data-project-id="${projectId}" aria-label="${escapeHtml(t("common.delete"))}" title="${escapeHtml(t("common.delete"))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m15 9-6 6"/><path d="m9 9 6 6"/></svg></button>
+                </div>
             </div>
             <div class="pd-bar-meta" id="pd-meta-${tabId}" hidden>
                 <span id="pd-desc-${tabId}"></span>
@@ -10111,11 +10319,32 @@ function createProjectTabContent(tabId) {
         </div>
         <div class="project-detail-layout">
             <div class="pd-explorer">
-                <h3>${escapeHtml(t("files.title"))}</h3>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
                     <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
+                    <div class="files-toolbar-left" style="display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary btn-sm file-view-toggle" data-action="files-view-mode" data-view-mode="grid" title="${escapeHtml(t("files.view_mode_grid"))}" aria-label="${escapeHtml(t("files.view_mode_grid"))}" aria-pressed="false">
+                            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm file-view-toggle" data-action="files-view-mode" data-view-mode="list" title="${escapeHtml(t("files.view_mode_list"))}" aria-label="${escapeHtml(t("files.view_mode_list"))}" aria-pressed="false">
+                            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                        </button>
+                        <select id="pd-files-sort-${tabId}" class="btn btn-secondary btn-sm" data-action="files-sort-change" data-tab-id="${tabId}" aria-label="${escapeHtml(t("files.sort_by"))}">
+                            <option value="name-asc">${escapeHtml(t("files.sort_name_asc"))}</option>
+                            <option value="name-desc">${escapeHtml(t("files.sort_name_desc"))}</option>
+                            <option value="size-asc">${escapeHtml(t("files.sort_size_asc"))}</option>
+                            <option value="size-desc">${escapeHtml(t("files.sort_size_desc"))}</option>
+                            <option value="date-asc">${escapeHtml(t("files.sort_date_asc"))}</option>
+                            <option value="date-desc">${escapeHtml(t("files.sort_date_desc"))}</option>
+                        </select>
+                        <input type="search" id="pd-files-filter-${tabId}" class="files-filter-input" data-files-filter="1" data-tab-id="${tabId}" placeholder="${escapeHtml(t("files.filter_placeholder"))}" aria-label="${escapeHtml(t("files.filter_aria"))}" autocomplete="off">
+                        <label class="files-grid-select-all hidden" id="pd-check-all-grid-wrap-${tabId}">
+                            <input type="checkbox" id="pd-check-all-grid-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="${escapeHtml(t("files.select_all"))}">
+                            <span>${escapeHtml(t("files.select_all"))}</span>
+                        </label>
+                        <span class="files-toolbar-sep" style="margin:0 var(--space-2);"></span>
+                    </div>
                     <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="${escapeHtml(t("files.bulk_actions_aria"))}">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
                             <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="${escapeHtml(t("files.search_selection_placeholder"))}" aria-label="${escapeHtml(t("files.search_selection_aria"))}" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
@@ -10136,10 +10365,11 @@ function createProjectTabContent(tabId) {
                 <!-- 22.11-05 (D-06): Exclusiones y Papelera viven en sus ventanas
                      propias (acciones de fila 2 icon-only) y nunca como secciones inline. -->
             </div>
-            <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
-                <h3>${escapeHtml(t("projects.members"))}</h3>
-                <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="${escapeHtml(t("projects.project_members_aria"))}"></div>
-            </aside>
+        </div>
+        <aside class="pd-sidebar" id="pd-sidebar-${tabId}">
+            <h3>${escapeHtml(t("projects.members"))}</h3>
+            <div id="pd-members-${tabId}" class="pd-sidebar-members" aria-label="${escapeHtml(t("projects.project_members_aria"))}"></div>
+        </aside>
         </div>
     `;
   container.appendChild(div);
@@ -10160,6 +10390,7 @@ function createRemoteProjectTabContent(tabId) {
         <div class="project-detail-layout">
             <div class="pd-explorer">
                 <h2 id="rp-name-${tabId}"></h2>
+                <div id="rp-lock-banner-${tabId}"></div>
                 <p id="rp-server-${tabId}" class="dash-card-meta"></p>
                 <p id="rp-local-${tabId}" class="dash-card-meta"></p>
                 <div id="rp-conn-${tabId}" class="dash-card-meta">${escapeHtml(t("projects.remote_connection_status_hint"))}</div>
@@ -10185,9 +10416,16 @@ function renderRemoteProjectTab(tabId, rp) {
   const nameEl = document.getElementById(`rp-name-${tabId}`);
   const serverEl = document.getElementById(`rp-server-${tabId}`);
   const localEl = document.getElementById(`rp-local-${tabId}`);
+  const lockBanner = document.getElementById(`rp-lock-banner-${tabId}`);
   if (nameEl) nameEl.textContent = title;
   if (serverEl) serverEl.textContent = `${rp.server_url || ""}${rp.revoked_at ? " \xB7 " + t("projects.revoked") : ""}`;
   if (localEl) localEl.textContent = rp.local_path ? t("projects.local_folder_value", { path: rp.local_path }) : t("projects.no_location_assigned");
+  if (lockBanner) {
+    lockBanner.innerHTML = rp.locked_until_synced ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
+                <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
+                <strong>${escapeHtml(t("projects.project_blocked_owner_banner"))}</strong> \xB7 ${escapeHtml(t("projects.must_sync_to_continue"))}
+              </div>` : "";
+  }
   const hasSync = rp.local_path && !rp.revoked_at;
   ["push", "pull", "review", "backup"].forEach((k) => {
     const btn = document.getElementById(`rp-btn-${k}-${tabId}`);
@@ -10225,7 +10463,7 @@ function removeTabFromBar(tabId) {
   if (btn) btn.remove();
 }
 function openProjectTab(id, name) {
-  const existing = openTabs.find((t8) => t8.type === "project" && t8.projectId === id);
+  const existing = openTabs.find((t6) => t6.type === "project" && t6.projectId === id);
   if (existing) {
     switchTab(existing.id);
     return;
@@ -10238,7 +10476,7 @@ function openProjectTab(id, name) {
   saveTabs();
 }
 function openRemoteProjectTab(id, name) {
-  const existing = openTabs.find((t8) => t8.type === "remote-project" && t8.remoteId === id);
+  const existing = openTabs.find((t6) => t6.type === "remote-project" && t6.remoteId === id);
   if (existing) {
     switchTab(existing.id);
     return;
@@ -10252,7 +10490,7 @@ function openRemoteProjectTab(id, name) {
 }
 function closeTab(tabId) {
   if (tabId === "dashboard" || tabId === "conexion") return;
-  openTabs = openTabs.filter((t8) => t8.id !== tabId);
+  openTabs = openTabs.filter((t6) => t6.id !== tabId);
   delete tabStates[tabId];
   const content = document.querySelector(`[data-tab-content="${tabId}"]`);
   if (content) content.remove();
@@ -10268,7 +10506,7 @@ function closeTab(tabId) {
 }
 function saveTabs() {
   try {
-    const data = openTabs.map((t8) => ({ id: t8.id, type: t8.type, label: t8.label, projectId: t8.projectId, remoteId: t8.remoteId }));
+    const data = openTabs.map((t6) => ({ id: t6.id, type: t6.type, label: t6.label, projectId: t6.projectId, remoteId: t6.remoteId }));
     localStorage.setItem("espejosync_tabs", JSON.stringify(data));
     localStorage.setItem("espejosync_active_tab", activeTabId);
   } catch (_) {
@@ -10279,8 +10517,8 @@ function loadTabs() {
     const raw = localStorage.getItem("espejosync_tabs");
     const savedActive = localStorage.getItem("espejosync_active_tab");
     if (raw) {
-      const KNOWN_TAB_TYPES = ["project", "remote-project", "dashboard", "conexion", "actividad"];
-      openTabs = JSON.parse(raw).filter((t8) => t8 && KNOWN_TAB_TYPES.includes(t8.type));
+      const KNOWN_TAB_TYPES = ["project", "remote-project", "dashboard", "conexion"];
+      openTabs = JSON.parse(raw).filter((t6) => t6 && KNOWN_TAB_TYPES.includes(t6.type));
       openTabs.forEach((tab) => {
         addTabToBar(tab);
         if (tab.type === "project") {
@@ -10653,8 +10891,8 @@ function activeTransfersForClose(state) {
   return out;
 }
 function buildCloseGuardMessage(active) {
-  const up = active.filter((t8) => t8.direction === "subiendo" || t8.phase === "push" || t8.phase === "upload").length;
-  const down = active.filter((t8) => t8.direction === "bajando" || t8.phase === "pull" || t8.phase === "download").length;
+  const up = active.filter((t6) => t6.direction === "subiendo" || t6.phase === "push" || t6.phase === "upload").length;
+  const down = active.filter((t6) => t6.direction === "bajando" || t6.phase === "pull" || t6.phase === "download").length;
   let msg = getCloseGuardMessage();
   if (up || down) {
     msg = t("sync.close_guard_message_counts", { up, down });
@@ -10722,8 +10960,8 @@ function requestAppClose(message, deps) {
 function guardCloseIntent() {
   const active = activeTransfersForClose(transferStore.state);
   if (!active || active.length === 0) return;
-  for (const t8 of active) {
-    const ctl = transferAborts.get(String(t8.id));
+  for (const t6 of active) {
+    const ctl = transferAborts.get(String(t6.id));
     if (ctl && !ctl.signal.aborted) ctl.abort();
   }
 }
@@ -10767,8 +11005,8 @@ function installCloseGuard() {
 
 // web/static/features/sync/sync-actions.js
 function actionEl(ev) {
-  const t8 = ev && ev.target;
-  return t8 && t8.closest ? t8.closest("[data-action]") : null;
+  const t6 = ev && ev.target;
+  return t6 && t6.closest ? t6.closest("[data-action]") : null;
 }
 function initSyncActions() {
   delegateActions(/* @__PURE__ */ new Map([
@@ -11803,7 +12041,7 @@ function renderParkingEntry(e, options = {}) {
   const attempts = e.attempts ? " \xB7 " + e.attempts + " intento(s)" : "";
   const dest = e.dest_did || e.recipient || "";
   const destText = dest ? " \xB7 " + escapeHtml(t("sync.for_recipient", { name: shortContactDID(String(dest)) })) : "";
-  const cancel = options.allowCancel !== false && isCancellableParkingEntry(e.source, e.state) ? renderCancelButton(e) : "";
+  const cancel = options.allowCancel !== false && isCancellableParkingEntry(e.source, e.state, e.direction) ? renderCancelButton(e) : "";
   return `<div class="parking-row">
         <div class="parking-row-main">
             <div class="parking-row-title">${escapeHtml(project)} \xB7 ${escapeHtml(kind)}${path}</div>
@@ -12465,7 +12703,7 @@ function sendToServerFromProjectTab(deps) {
   let pid = null;
   try {
     const openTabs4 = deps.getOpenTabs();
-    const tab = openTabs4.find((t8) => t8.id === deps.getActiveTabId() && t8.type === "project");
+    const tab = openTabs4.find((t6) => t6.id === deps.getActiveTabId() && t6.type === "project");
     if (tab) pid = tab.projectId;
   } catch (e) {
   }
@@ -12566,7 +12804,7 @@ async function revokeFromServer(projectId, opts = {}, deps) {
   }
   try {
     const openTabs4 = deps.getOpenTabs();
-    const tab = openTabs4.find((t8) => t8.type === "project" && t8.projectId === projectId);
+    const tab = openTabs4.find((t6) => t6.type === "project" && t6.projectId === projectId);
     if (tab) updateProjectServerToggle(tab.id, projectId, deps);
   } catch (e) {
   }
@@ -12577,8 +12815,8 @@ function refreshOpenProjectServerToggles(deps) {
   try {
     const openTabs4 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : deps.openTabs;
     if (!Array.isArray(openTabs4)) return;
-    openTabs4.filter((t8) => t8.type === "project").forEach((t8) => {
-      updateProjectServerToggle(t8.id, t8.projectId, deps);
+    openTabs4.filter((t6) => t6.type === "project").forEach((t6) => {
+      updateProjectServerToggle(t6.id, t6.projectId, deps);
     });
   } catch (e) {
   }
@@ -12870,7 +13108,7 @@ async function pollForServerAcceptAndSync(projectId, serverContactId, deps) {
         }
         try {
           const openTabs4 = typeof deps.getOpenTabs === "function" ? deps.getOpenTabs() : Array.isArray(deps.openTabs) ? deps.openTabs : null;
-          const tab = openTabs4 ? openTabs4.find((t8) => t8.type === "project" && t8.projectId === projectId) : null;
+          const tab = openTabs4 ? openTabs4.find((t6) => t6.type === "project" && t6.projectId === projectId) : null;
           if (tab) {
             updateProjectServerToggle(tab.id, projectId, deps);
           }
@@ -12998,8 +13236,8 @@ var FileBrowserModal = {
 
 // web/static/features/server/server-actions.js
 function actionEl2(ev) {
-  const t8 = ev && ev.target;
-  return t8 && t8.closest ? t8.closest("[data-action]") : null;
+  const t6 = ev && ev.target;
+  return t6 && t6.closest ? t6.closest("[data-action]") : null;
 }
 function initServerActions() {
   delegateActions(/* @__PURE__ */ new Map([
@@ -14463,9 +14701,7 @@ function toggleContactShareOptIn(checked) {
   const cta = document.getElementById("contact-share-generate");
   if (cta) cta.disabled = !checked;
 }
-async function generateContactLink() {
-  const optIn = document.getElementById("contact-share-optin");
-  if (!optIn || !optIn.checked) return;
+async function buildContactLink() {
   let did = "";
   let name = "";
   try {
@@ -14479,7 +14715,7 @@ async function generateContactLink() {
   }
   if (!did) {
     showToast(t("users.identity_read_error"), "error");
-    return;
+    return "";
   }
   let tailcatAddr = "";
   let serverUrl = window.location.origin;
@@ -14498,7 +14734,7 @@ async function generateContactLink() {
   }
   if (!tailcatAddr) {
     showToast(t("users.tailcat_required_for_contact_link"), "error");
-    return;
+    return "";
   }
   const tailcatPort = window.location.port || "9091";
   const payload = {
@@ -14510,7 +14746,13 @@ async function generateContactLink() {
     tailcat_addr: tailcatAddr,
     tailcat_port: tailcatPort
   };
-  const linkValue = CONTACT_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
+  return CONTACT_SHARE_PREFIX + encodeBase64Url(JSON.stringify(payload));
+}
+async function generateContactLink() {
+  const optIn = document.getElementById("contact-share-optin");
+  if (!optIn || !optIn.checked) return;
+  const linkValue = await buildContactLink();
+  if (!linkValue) return;
   const link = document.getElementById("contact-share-link");
   if (link) link.value = linkValue;
   const output = document.getElementById("contact-share-output");
@@ -14524,7 +14766,10 @@ async function generateContactLink() {
 }
 function copyContactLink() {
   const input = document.getElementById("contact-share-link");
-  if (!input || !input.value) return;
+  if (!input || !input.value) {
+    showToast(t("server.link_copy_error"), "error");
+    return;
+  }
   const doClose = () => {
     setTimeout(() => closeModal("contact-share-modal"), 300);
   };
@@ -14535,6 +14780,11 @@ function copyContactLink() {
     input.select();
     showToast(t("server.link_copy_error"), "error");
   });
+}
+async function copyContactLinkDirect() {
+  const linkValue = await buildContactLink();
+  if (!linkValue) return;
+  await copyToClipboard(linkValue).then(() => showToast(t("users.contact_link_copied"), "success")).catch(() => showToast(t("server.link_copy_error"), "error"));
 }
 function bindTailcatRowActions(root) {
   if (!root) return;
@@ -15066,6 +15316,49 @@ async function deleteContactMutual(contactId) {
   }
 }
 
+// web/static/features/files/files-core.js
+function filesParentPathCore(path) {
+  const idx = (path || "").lastIndexOf("/");
+  return idx <= 0 ? "/" : path.slice(0, idx);
+}
+function filesIsValidEntryName(name) {
+  const n = String(name == null ? "" : name).trim();
+  if (!n || n === "." || n === "..") return false;
+  if (n.includes("/") || n.includes("\\")) return false;
+  if (/[\x00-\x1f\x7f]/.test(n)) return false;
+  if (/[<>:"|?*]/.test(n)) return false;
+  if (/[. ]$/.test(n)) return false;
+  const base = n.split(".")[0].toUpperCase();
+  if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(base)) return false;
+  return true;
+}
+function filesHasSiblingCollision(siblingNames, newName) {
+  const target = String(newName || "").trim().toLowerCase();
+  if (!target) return false;
+  return (siblingNames || []).some((n) => String(n || "").trim().toLowerCase() === target);
+}
+function filesApplyCustomOrder(files, order) {
+  if (!Array.isArray(order) || order.length === 0) return files;
+  const index = new Map(order.map((p, i) => [p, i]));
+  return files.slice().sort((a, b) => {
+    if (!!a.is_dir !== !!b.is_dir) return a.is_dir ? -1 : 1;
+    const ai = index.has(a.path) ? index.get(a.path) : Number.MAX_SAFE_INTEGER;
+    const bi = index.has(b.path) ? index.get(b.path) : Number.MAX_SAFE_INTEGER;
+    return ai - bi;
+  });
+}
+function filesEntryVisible({ name, path, filterQuery, bulkQuery, selected }) {
+  const lowerName = String(name || "").toLowerCase();
+  const fq = String(filterQuery || "").trim().toLowerCase();
+  const bq = String(bulkQuery || "").trim().toLowerCase();
+  if (fq && !lowerName.includes(fq)) return false;
+  if (bq) {
+    if (!selected || !selected.has(path)) return false;
+    if (!lowerName.includes(bq)) return false;
+  }
+  return true;
+}
+
 // web/static/features/files/files.js
 function setupFileExplorer() {
 }
@@ -15085,55 +15378,204 @@ function filesNavigateTo(path) {
     tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
     filesResetBulkSearch(activeTabId);
   }
+  filesResetFilter(activeTabId);
   filesLoadDir();
+}
+function filesApplyFilter(tabId, value) {
+  const targetTab = tabId || activeTabId;
+  if (!targetTab) return;
+  if (!tabStates[targetTab]) tabStates[targetTab] = { currentProject: null, filesCurrentPath: "/" };
+  tabStates[targetTab].nameFilter = String(value || "");
+  filesApplyVisibility(targetTab);
+}
+function filesResetFilter(tabId) {
+  const targetTab = tabId || activeTabId;
+  const input = document.getElementById(`pd-files-filter-${targetTab}`);
+  if (input) input.value = "";
+  if (targetTab && tabStates[targetTab]) tabStates[targetTab].nameFilter = "";
+}
+var FILES_VIEW_STORAGE_KEY = "espejosync.files.viewMode";
+var FILES_SORT_STORAGE_KEY = "espejosync.files.sort";
+function filesStorageGet(key, fallback) {
+  try {
+    const v = typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
+    return v || fallback;
+  } catch {
+    return fallback;
+  }
+}
+function filesStorageSet(key, value) {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
+  } catch {
+  }
+}
+function getFilesViewMode() {
+  return filesStorageGet(FILES_VIEW_STORAGE_KEY, "list") === "grid" ? "grid" : "list";
+}
+function getFilesSort() {
+  const v = filesStorageGet(FILES_SORT_STORAGE_KEY, "name-asc");
+  const allowed = ["name-asc", "name-desc", "size-asc", "size-desc", "date-asc", "date-desc"];
+  return allowed.includes(v) ? v : "name-asc";
+}
+function filesSetViewMode(mode) {
+  filesStorageSet(FILES_VIEW_STORAGE_KEY, mode === "grid" ? "grid" : "list");
+  filesLoadDir();
+}
+function filesSetSort(value) {
+  filesStorageSet(FILES_SORT_STORAGE_KEY, value);
+  if (currentProject) filesClearCustomOrder(currentProject.id, filesCurrentPath);
+  filesLoadDir();
+}
+function filesOrderKey(projectId, path) {
+  return `espejosync.files.order.${projectId}:${path}`;
+}
+function getFilesCustomOrder(projectId, path) {
+  if (!projectId) return null;
+  const raw = filesStorageGet(filesOrderKey(projectId, path), "");
+  if (!raw) return null;
+  try {
+    const arr = JSON.parse(raw);
+    return Array.isArray(arr) && arr.length ? arr : null;
+  } catch {
+    return null;
+  }
+}
+function filesSaveCustomOrder(projectId, path, order) {
+  if (!projectId) return;
+  filesStorageSet(filesOrderKey(projectId, path), JSON.stringify(Array.isArray(order) ? order : []));
+}
+function filesClearCustomOrder(projectId, path) {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem(filesOrderKey(projectId, path));
+  } catch {
+  }
+}
+function applyCustomOrder(files, order) {
+  return filesApplyCustomOrder(files, order);
+}
+function filesPersistDomOrder() {
+  if (!currentProject) return false;
+  const tbody = getTabEl("file-list");
+  if (!tbody) return false;
+  const order = Array.from(tbody.querySelectorAll("[data-file-path]")).map((el) => el.dataset.filePath);
+  if (order.length === 0) return false;
+  filesSaveCustomOrder(currentProject.id, filesCurrentPath, order);
+  return true;
+}
+function sortFileEntries(files, sort = getFilesSort()) {
+  const [field, dir] = String(sort || "name-asc").split("-");
+  const mul = dir === "desc" ? -1 : 1;
+  return files.slice().sort((a, b) => {
+    if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+    let cmp = 0;
+    if (field === "size") {
+      cmp = (Number(a.size) || 0) - (Number(b.size) || 0);
+    } else if (field === "date") {
+      cmp = (Date.parse(a.modified) || 0) - (Date.parse(b.modified) || 0);
+    } else {
+      cmp = String(a.name || "").localeCompare(String(b.name || ""));
+    }
+    return cmp * mul;
+  });
+}
+function filesCleanFileData(f) {
+  const icon = f.is_dir ? "\u{1F4C1}" : getFileIcon(f.name);
+  const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: "2-digit", month: "short", year: "numeric" });
+  const kindLabel = f.persistent_kind === "project_file" ? t("server.rule_project") : f.persistent_kind ? t("server.rule_persistent") : "";
+  const typeLabel = kindLabel ? `${getFileType(f)} \xB7 ${kindLabel}` : getFileType(f);
+  const typeCategory = getFileTypeCategory(f);
+  const overwritten = f.overwritten === true || f.has_backup === true;
+  const typeHtml = `<span class="file-type-wrap">${renderFileTypeBadge(typeLabel, typeCategory, kindLabel)}${overwritten ? `<span class="file-type-badge file-type-badge--overwritten">${escapeHtml(t("files.overwritten"))}</span>` : ""}</span>`;
+  const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : f.size || 0}" data-type-label="${escapeHtml(typeLabel)}"`;
+  const canThumb = !f.is_dir && filesCanThumbnail(f.name);
+  const thumbHtml = canThumb ? `<img class="file-thumb" loading="lazy" alt="" src="/api/files?action=thumbnail&project_id=${encodeURIComponent(String(currentProject.id))}&path=${encodeURIComponent(f.path)}">` : `<span class="file-icon">${icon}</span>`;
+  const dblclick = f.is_dir ? ' data-file-dir="1"' : "";
+  const moreBtn = `<button type="button" class="btn btn-secondary btn-sm file-row-action" data-action="files-dir-actions" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(t("common.more_actions"))}" title="${escapeHtml(t("common.more_actions"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>`;
+  return { icon, date, typeLabel, typeHtml, openAttrs, thumbHtml, dblclick, moreBtn };
+}
+function filesListRowHtml(f, selectedFiles) {
+  const c = filesCleanFileData(f);
+  const isSelected = selectedFiles.has(f.path);
+  return `<tr draggable="true" ${c.dblclick} data-file-path="${escapeHtml(f.path)}">
+        <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}" aria-label="${escapeHtml(t("files.select_row", { name: f.name }))}"></td>
+        <td>${f.is_dir ? `<button type="button" class="file-name file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t("files.open"))}"><span class="file-icon">${c.icon}</span>${escapeHtml(f.name)}</button>${c.moreBtn}` : `<button type="button" class="file-name file-open-trigger" ${c.openAttrs} title="${escapeHtml(t("files.open"))}">${c.thumbHtml}${escapeHtml(f.name)}</button>`}</td>
+        <td>${c.typeHtml}</td>
+        <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
+        <td class="file-date">${c.date}</td>
+    </tr>`;
+}
+function filesGridCardHtml(f, selectedFiles) {
+  const c = filesCleanFileData(f);
+  const isSelected = selectedFiles.has(f.path);
+  const titleAttr = escapeHtml(f.name);
+  const openBtn = f.is_dir ? `<button type="button" class="file-grid-open file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t("files.open"))}" aria-label="${titleAttr}">${c.thumbHtml}<span class="file-grid-name">${escapeHtml(f.name)}</span></button>` : `<button type="button" class="file-grid-open file-open-trigger" ${c.openAttrs} title="${escapeHtml(t("files.open"))}" aria-label="${titleAttr}">${c.thumbHtml}<span class="file-grid-name">${escapeHtml(f.name)}</span></button>`;
+  return `<div class="file-grid-card${isSelected ? " selected" : ""}" draggable="true" ${c.dblclick} data-file-path="${escapeHtml(f.path)}">
+        <div class="file-grid-head">
+            <input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}" aria-label="${escapeHtml(t("files.select_row", { name: f.name }))}">
+            ${f.is_dir ? c.moreBtn : ""}
+        </div>
+        ${openBtn}
+        <div class="file-grid-meta">${f.is_dir ? "-" : formatBytes(f.size)} \xB7 ${c.date}</div>
+        <div class="file-grid-type">${c.typeHtml}</div>
+    </div>`;
+}
+function filesSyncToolbarControls() {
+  const mode = getFilesViewMode();
+  const sort = getFilesSort();
+  const select = getTabEl("files-sort");
+  if (select) select.value = sort;
+  document.querySelectorAll(".file-view-toggle").forEach((btn) => {
+    const active = btn.dataset.viewMode === mode;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  const gridSelectWrap = document.getElementById(`pd-check-all-grid-wrap-${activeTabId}`);
+  if (gridSelectWrap) gridSelectWrap.classList.toggle("hidden", mode !== "grid");
+}
+function filesRenderEntries(files, tbody) {
+  const mode = getFilesViewMode();
+  const table = tbody.closest ? tbody.closest("table") : null;
+  if (table) table.classList.toggle("files-grid-mode", mode === "grid");
+  if (!files || files.length === 0) {
+    tbody.innerHTML = renderEmptyState({
+      message: t("files.empty_folder"),
+      hint: t("files.empty_folder_hint"),
+      action: { variant: "primary", dataAction: "files-mkdir", text: t("files.new_folder") },
+      colspan: 5
+    });
+    return;
+  }
+  if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: "/" };
+  if (!tabStates[activeTabId].selectedFiles) tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
+  const selectedFiles = tabStates[activeTabId].selectedFiles;
+  let sorted = sortFileEntries(files);
+  const customOrder = currentProject ? getFilesCustomOrder(currentProject.id, filesCurrentPath) : null;
+  if (customOrder) sorted = applyCustomOrder(sorted, customOrder);
+  if (mode === "grid") {
+    tbody.innerHTML = `<tr class="file-grid-row"><td colspan="5"><div class="file-grid">${sorted.map((f) => filesGridCardHtml(f, selectedFiles)).join("")}</div></td></tr>`;
+  } else {
+    tbody.innerHTML = sorted.map((f) => filesListRowHtml(f, selectedFiles)).join("");
+  }
+  filesBindThumbFallbacks(tbody);
+  filesUpdateBulkBar();
 }
 function filesLoadDir() {
   const tbody = getTabEl("file-list");
   if (!tbody || !currentProject) return;
-  tbody.innerHTML = renderSkeletonTable(5, 6);
+  const mode = getFilesViewMode();
+  const table = tbody.closest ? tbody.closest("table") : null;
+  if (table) table.classList.toggle("files-grid-mode", mode === "grid");
+  tbody.innerHTML = mode === "grid" ? `<tr class="file-grid-row"><td colspan="5">${renderSkeletonGrid(6)}</td></tr>` : renderSkeletonTable(5, 6);
   apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`).then((r) => r.json()).then((files) => {
-    if (!files || files.length === 0) {
-      tbody.innerHTML = renderEmptyState({ message: t("files.empty_folder"), colspan: 5 });
-      return;
-    }
-    files.sort((a, b) => {
-      if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    });
-    if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: "/" };
-    if (!tabStates[activeTabId].selectedFiles) tabStates[activeTabId].selectedFiles = /* @__PURE__ */ new Set();
-    const selectedFiles = tabStates[activeTabId].selectedFiles;
-    tbody.innerHTML = files.map((f) => {
-      const icon = f.is_dir ? "\u{1F4C1}" : getFileIcon(f.name);
-      const dblclick = f.is_dir ? ' data-file-dir="1"' : "";
-      const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: "2-digit", month: "short", year: "numeric" });
-      const isSelected = selectedFiles.has(f.path);
-      const kindLabel = f.persistent_kind === "project_file" ? t("server.rule_project") : f.persistent_kind ? t("server.rule_persistent") : "";
-      const typeLabel = kindLabel ? `${getFileType(f)} \xB7 ${kindLabel}` : getFileType(f);
-      const typeCategory = getFileTypeCategory(f);
-      const overwritten = f.overwritten === true || f.has_backup === true;
-      const typeHtml = `<span class="file-type-wrap">${renderFileTypeBadge(typeLabel, typeCategory, kindLabel)}${overwritten ? `<span class="file-type-badge file-type-badge--overwritten">${escapeHtml(t("files.overwritten"))}</span>` : ""}</span>`;
-      const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : f.size || 0}" data-type-label="${escapeHtml(typeLabel)}"`;
-      const canThumb = !f.is_dir && filesCanThumbnail(f.name);
-      const thumbHtml = canThumb ? `<img class="file-thumb" loading="lazy" alt="" src="/api/files?action=thumbnail&project_id=${encodeURIComponent(String(currentProject.id))}&path=${encodeURIComponent(f.path)}">` : `<span class="file-icon">${icon}</span>`;
-      return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? "checked" : ""} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
-                    <td>${f.is_dir ? `<button type="button" class="file-name file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t("files.open"))}"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</button><button type="button" class="btn btn-secondary btn-sm file-row-action" data-action="files-dir-actions" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(t("common.more_actions"))}" title="${escapeHtml(t("common.more_actions"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>` : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t("files.open"))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
-                    <td>${typeHtml}</td>
-                    <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
-                         media type; the kind reads as a suffix (e.g. "Video - Persistent")
-                         instead of eating it; unmarked files keep the extension label
-                         (never blank - getFileType falls back to files.type_file). -->
-                    <td>${f.is_dir ? "-" : formatBytes(f.size)}</td>
-                    <td class="file-date">${date}</td>
-                </tr>`;
-    }).join("");
-    filesBindThumbFallbacks(tbody);
-    filesUpdateBulkBar();
+    filesRenderEntries(files, tbody);
+    const filterInput = getTabEl("files-filter");
+    if (filterInput && filterInput.value) filesApplyFilter(activeTabId, filterInput.value);
   }).catch((e) => {
     console.error("filesLoadDir error:", e);
     tbody.innerHTML = renderEmptyState({ message: t("files.load_error", { message: e.message || e }), action: { variant: "outline", dataAction: "files-retry", text: t("common.retry") }, colspan: 5 });
   });
+  filesSyncToolbarControls();
   filesUpdateBreadcrumb();
 }
 function getFileIcon(name) {
@@ -15300,14 +15742,18 @@ function filesUpdateBreadcrumb() {
   const container = getTabEl("file-breadcrumb");
   if (!container) return;
   const parts = filesCurrentPath.split("/").filter(Boolean);
-  let html = `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t("files.root"))}">\u{1F3E0}</button>`;
+  let html = `<button class="btn btn-secondary btn-sm dash-icon-btn breadcrumb-home" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t("files.root"))}" aria-label="${escapeHtml(t("files.root"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg></button>`;
   let cumulative = "";
-  for (const part of parts) {
+  let currentPath = "/";
+  parts.forEach((part, idx) => {
     cumulative += "/" + part;
+    currentPath = cumulative;
     const p = cumulative;
-    html += '<span class="breadcrumb-sep" style="margin:0 2px;">&rsaquo;</span>';
-    html += `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="${escapeHtml(p)}" style="padding:2px 6px;">${escapeHtml(part)}</button>`;
-  }
+    const label = part.length > 24 ? part.slice(0, 22) + "\u2026" : part;
+    const isLast = idx === parts.length - 1;
+    html += `<span class="breadcrumb-sep" style="margin:0 2px;" aria-hidden="true">&rsaquo;</span>`;
+    html += `<button class="btn btn-secondary btn-sm breadcrumb-part" data-action="files-nav" data-path="${escapeHtml(p)}" title="${escapeHtml(p)}" aria-label="${escapeHtml(p)}"${isLast ? ' aria-current="page"' : ""} style="padding:2px 6px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(label)}</button>`;
+  });
   if (filesCurrentPath !== "/") {
     const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf("/")) || "/";
     html = `<button class="btn btn-secondary btn-sm breadcrumb-up" data-action="files-nav" data-path="${escapeHtml(parentPath)}" title="${escapeHtml(t("files.up_parent_title"))}" aria-label="${escapeHtml(t("files.up"))}">\u2191 ${escapeHtml(t("files.up"))}</button>` + html;
@@ -15323,6 +15769,7 @@ function filesUpdateBulkBar() {
   const bulkBar = document.getElementById(`pd-bulk-bar-${activeTabId}`);
   const countEl = document.getElementById(`pd-bulk-count-${activeTabId}`);
   const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
+  const gridCheckAll = document.getElementById(`pd-check-all-grid-${activeTabId}`);
   if (!bulkBar || !countEl || !checkAll) return;
   const selected = filesGetSelectedPaths();
   const count = selected.length;
@@ -15336,37 +15783,48 @@ function filesUpdateBulkBar() {
   }
   filesApplyBulkSearch();
   const tbody = getTabEl("file-list");
-  const checkboxes = tbody ? tbody.querySelectorAll(".file-row-checkbox") : [];
-  const visibleCheckboxes = Array.from(checkboxes).filter((cb) => !cb.disabled);
-  checkAll.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every((cb) => cb.checked);
-  checkAll.indeterminate = visibleCheckboxes.length > 0 && !checkAll.checked && Array.from(checkboxes).some((cb) => cb.checked);
+  const checkboxes = tbody ? Array.from(tbody.querySelectorAll(".file-row-checkbox")) : [];
+  const visibleCheckboxes = checkboxes.filter((cb) => {
+    if (cb.disabled) return false;
+    const row = cb.closest("[data-file-path]");
+    return !row || row.style.display !== "none";
+  });
+  const allChecked = visibleCheckboxes.length > 0 && visibleCheckboxes.every((cb) => cb.checked);
+  const someChecked = visibleCheckboxes.length > 0 && !allChecked && visibleCheckboxes.some((cb) => cb.checked);
+  [checkAll, gridCheckAll].forEach((box) => {
+    if (!box) return;
+    box.checked = allChecked;
+    box.indeterminate = someChecked;
+  });
+}
+function filesApplyVisibility(tabId) {
+  const targetTab = tabId || activeTabId;
+  if (!targetTab) return { matched: 0, total: 0 };
+  const state = tabStates[targetTab] || {};
+  const filterQuery = state.nameFilter || "";
+  const bulkQuery = (state.bulkSearch || "").trim();
+  const selected = targetTab === activeTabId ? new Set(filesGetSelectedPaths()) : new Set(Array.from(state.selectedFiles || []));
+  const tbody = targetTab === activeTabId ? getTabEl("file-list") : document.getElementById(`pd-file-list-${targetTab}`);
+  const rows = tbody ? tbody.querySelectorAll("[data-file-path]") : [];
+  let matched = 0;
+  rows.forEach((row) => {
+    const path = row.dataset.filePath || "";
+    const name = path.split("/").pop() || path;
+    const visible = filesEntryVisible({ name, path, filterQuery, bulkQuery, selected });
+    if (bulkQuery && visible) matched++;
+    if (!bulkQuery) row.classList.remove("u-js-hidden");
+    row.style.display = visible ? "" : "none";
+  });
+  const counter = document.getElementById(`pd-bulk-search-count-${targetTab}`);
+  if (counter) {
+    const total = selected.size;
+    counter.textContent = bulkQuery ? t("files.search_match_count", { matched, total }) : "";
+  }
+  return { matched, total: selected.size };
 }
 function filesApplyBulkSearch() {
   if (!activeTabId) return { matched: 0, total: 0 };
-  const state = tabStates[activeTabId] || {};
-  const query = (state.bulkSearch || "").trim().toLowerCase();
-  const selected = new Set(filesGetSelectedPaths());
-  const tbody = getTabEl("file-list");
-  const rows = tbody ? tbody.querySelectorAll("tr[data-file-path]") : [];
-  let matched = 0;
-  rows.forEach((row) => {
-    if (!query) {
-      row.classList.remove("u-js-hidden");
-      row.style.display = "";
-      return;
-    }
-    const path = row.dataset.filePath;
-    const name = path.split("/").pop() || path;
-    const hit = selected.has(path) && name.toLowerCase().includes(query);
-    if (hit) matched++;
-    row.style.display = hit ? "" : "none";
-  });
-  const counter = document.getElementById(`pd-bulk-search-count-${activeTabId}`);
-  if (counter) {
-    const total = selected.size;
-    counter.textContent = query ? t("files.search_match_count", { matched, total }) : "";
-  }
-  return { matched, total: selected.size };
+  return filesApplyVisibility(activeTabId);
 }
 function filesBulkSearch(tabId, value) {
   if (!tabStates[tabId]) return;
@@ -15394,7 +15852,7 @@ function filesBulkSearchClose(tabId) {
   state.bulkSearch = "";
   if (state.bulkSearchSnapshot) {
     const tbody = getTabEl("file-list");
-    const present = new Set(tbody ? Array.from(tbody.querySelectorAll("tr[data-file-path]")).map((r) => r.dataset.filePath) : []);
+    const present = new Set(tbody ? Array.from(tbody.querySelectorAll("[data-file-path]")).map((r) => r.dataset.filePath) : []);
     state.selectedFiles = new Set(state.bulkSearchSnapshot.filter((p) => present.has(p)));
     state.bulkSearchSnapshot = null;
     filesSyncSelectionUI();
@@ -15414,7 +15872,7 @@ function filesSyncSelectionUI() {
   const tbody = getTabEl("file-list");
   if (!tbody) return;
   const selected = new Set(filesGetSelectedPaths());
-  tbody.querySelectorAll("tr[data-file-path]").forEach((row) => {
+  tbody.querySelectorAll("[data-file-path]").forEach((row) => {
     const checkbox = row.querySelector(".file-row-checkbox");
     const isSelected = selected.has(row.dataset.filePath);
     if (checkbox) checkbox.checked = isSelected;
@@ -15430,30 +15888,36 @@ function filesToggleRow(tabId, path, checkbox) {
   } else {
     selectedFiles.delete(path);
   }
-  const row = checkbox.closest("tr");
+  const row = checkbox.closest("[data-file-path]");
   if (row) row.classList.toggle("selected", checkbox.checked);
   filesUpdateBulkBar();
 }
-function filesToggleSelectAll(tabId) {
+function filesToggleSelectAll(tabId, sourceCheckbox) {
   if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: "/" };
   if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = /* @__PURE__ */ new Set();
   const selectedFiles = tabStates[tabId].selectedFiles;
   const checkAll = document.getElementById(`pd-check-all-${tabId}`);
+  const gridCheckAll = document.getElementById(`pd-check-all-grid-${tabId}`);
   if (!checkAll) return;
-  const tbody = getTabEl("file-list");
+  const checked = sourceCheckbox && typeof sourceCheckbox.checked === "boolean" ? sourceCheckbox.checked : checkAll.checked;
+  const tbody = tabId === activeTabId ? getTabEl("file-list") : document.getElementById(`pd-file-list-${tabId}`);
   const checkboxes = tbody ? tbody.querySelectorAll(".file-row-checkbox") : [];
   checkboxes.forEach((cb) => {
-    const row = cb.closest("tr");
+    const row = cb.closest("[data-file-path]");
+    if (row && row.style.display === "none") return;
     const path = row ? row.dataset.filePath : null;
     if (path) {
-      cb.checked = checkAll.checked;
-      if (checkAll.checked) {
+      cb.checked = checked;
+      if (checked) {
         selectedFiles.add(path);
       } else {
         selectedFiles.delete(path);
       }
-      if (row) row.classList.toggle("selected", checkAll.checked);
+      if (row) row.classList.toggle("selected", checked);
     }
+  });
+  [checkAll, gridCheckAll].forEach((box) => {
+    if (box) box.checked = checked;
   });
   filesUpdateBulkBar();
 }
@@ -15463,6 +15927,8 @@ function filesClearSelection() {
   filesResetBulkSearch(activeTabId);
   const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
   if (checkAll) checkAll.checked = false;
+  const gridCheckAll = document.getElementById(`pd-check-all-grid-${activeTabId}`);
+  if (gridCheckAll) gridCheckAll.checked = false;
   filesSyncSelectionUI();
   filesUpdateBulkBar();
 }
@@ -15714,6 +16180,73 @@ async function filesDelete(path, name) {
   if (!await ConfirmationModal.show(t("files.delete_confirm", { name }))) return;
   apiRaw(`/api/files?action=delete&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`, { method: "DELETE" }).then((r) => r.json()).then(() => filesLoadDir()).catch((e) => showToast(translateError(e) || t("files.delete_error"), "error"));
 }
+function filesParentPath(path) {
+  return filesParentPathCore(path);
+}
+async function filesRename(path, currentName) {
+  if (!currentProject) return;
+  const name = currentName || path.split("/").pop() || path;
+  const newName = await PromptModal.show(t("files.rename_prompt", { name }), {
+    title: t("files.rename"),
+    defaultValue: name,
+    confirmText: t("files.rename"),
+    cancelText: t("common.cancel")
+  });
+  if (newName === null || newName === void 0) return;
+  const trimmed = String(newName).trim();
+  if (!trimmed || trimmed === name) return;
+  if (!filesIsValidEntryName(trimmed)) {
+    showToast(t("files.rename_invalid"), "warning");
+    return;
+  }
+  const parent = filesParentPath(path);
+  const target = (parent === "/" ? "" : parent) + "/" + trimmed;
+  const tbody = getTabEl("file-list");
+  const siblingNames = tbody ? Array.from(tbody.querySelectorAll("[data-file-path]")).map((el) => el.dataset.filePath || "").filter((p) => p && p !== path).map((p) => p.split("/").pop() || "") : [];
+  const caseOnlySelf = trimmed.toLowerCase() === name.toLowerCase();
+  if (!caseOnlySelf && filesHasSiblingCollision(siblingNames, trimmed)) {
+    showToast(t("files.rename_exists"), "warning");
+    return;
+  }
+  try {
+    const resp = await apiRaw(`/api/files?action=move&project_id=${currentProject.id}`, {
+      method: "POST",
+      body: JSON.stringify({ source: path, target })
+    });
+    if (!resp.ok) {
+      let msg = t("files.rename_error");
+      try {
+        const data = await resp.json();
+        if (resp.status === 409 || data && data.error === "target already exists") {
+          msg = t("files.rename_exists");
+        } else if (data && data.error) {
+          msg = translateError(data.error) || msg;
+        }
+      } catch (_) {
+      }
+      showToast(msg, "error");
+      return;
+    }
+    const state = activeTabId ? tabStates[activeTabId] : null;
+    if (state && state.selectedFiles && state.selectedFiles.has(path)) {
+      state.selectedFiles.delete(path);
+      state.selectedFiles.add(target);
+    }
+    const order = getFilesCustomOrder(currentProject.id, filesCurrentPath);
+    if (order) {
+      filesSaveCustomOrder(
+        currentProject.id,
+        filesCurrentPath,
+        order.map((p) => p === path ? target : p)
+      );
+    }
+    showToast(t("files.rename_success"), "success");
+    closeModal2();
+    filesLoadDir();
+  } catch (e) {
+    showToast(translateError(e) || t("files.rename_error"), "error");
+  }
+}
 function filesDirActions(path, name) {
   if (!currentProject) return;
   const safeName = name || path.split("/").pop() || path;
@@ -15727,6 +16260,13 @@ function filesDirActions(path, name) {
                 </dl>
             </div>`,
     actions: [
+      {
+        label: t("files.rename"),
+        variant: "secondary",
+        onClick: () => {
+          filesRename(path, safeName);
+        }
+      },
       {
         label: t("common.delete"),
         variant: "danger",
@@ -15765,7 +16305,7 @@ function filesBindThumbFallbacks(container) {
     img.addEventListener("error", () => {
       const fallback = document.createElement("span");
       fallback.className = "file-icon";
-      const row = img.closest("tr");
+      const row = img.closest("[data-file-path]");
       const path = row ? row.dataset.filePath || "" : "";
       const name = path.split("/").pop() || "";
       fallback.textContent = getFileIcon(name);
@@ -15807,6 +16347,13 @@ async function filesOpen(path, name, size = 0, typeLabel = "") {
       size: "lg",
       actions: [
         {
+          label: t("files.rename"),
+          variant: "secondary",
+          onClick: () => {
+            filesRename(path, safeName);
+          }
+        },
+        {
           label: t("files.download"),
           variant: "primary",
           onClick: () => {
@@ -15841,6 +16388,13 @@ async function filesOpen(path, name, size = 0, typeLabel = "") {
       title: `${t("files.preview_title")}: ${safeName}`,
       content: body2,
       actions: [
+        {
+          label: t("files.rename"),
+          variant: "secondary",
+          onClick: () => {
+            filesRename(path, safeName);
+          }
+        },
         {
           label: t("files.download"),
           variant: "primary",
@@ -15901,6 +16455,13 @@ async function filesOpen(path, name, size = 0, typeLabel = "") {
     content: body,
     size: "lg",
     actions: [
+      {
+        label: t("files.rename"),
+        variant: "secondary",
+        onClick: () => {
+          filesRename(path, safeName);
+        }
+      },
       {
         label: t("files.download"),
         variant: "primary",
@@ -16012,7 +16573,7 @@ function cardInviteFeedback(args) {
 function buildLanCardAction(contact, lanPeer) {
   const hasLan = !!lanPeer;
   const title = hasLan ? t("users.invite_general_lan_title") : t("users.invite_general_title");
-  return `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><polyline points="22 6 12 13 2 6"/></svg></button>`;
+  return `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="invite-general" data-contact-id="${contact.id}" title="${title}" aria-label="${title}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></button>`;
 }
 
 // web/static/features/projects/projects-dashboard.js
@@ -16144,6 +16705,8 @@ async function loadProjectTabData(tabId) {
   if (!state) return;
   if (tabId.startsWith("project-remote-")) return;
   const projectId = tabId.replace("project-", "");
+  if (!dashboardDataLoadedCache) loadDashboard().catch(() => {
+  });
   if (state.currentProject) {
     setCurrentProject(state.currentProject);
     setFilesCurrentPath(state.filesCurrentPath || "/");
@@ -16234,6 +16797,7 @@ async function loadProjectTabData(tabId) {
       showToast(t("projects.load_error"), "error");
     }
   }
+  refreshProjectTabSyncChips();
 }
 async function loadRemoteProjectTabData(tabId) {
   const state = tabStates[tabId];
@@ -16357,6 +16921,19 @@ function ownerProjectSyncChipHtml(projectId, attrs = "") {
   const record = getDashboardProjectById(projectId);
   const state = record ? resolveOwnerSyncState(record, Number(record.pending_count) || 0, dashboardDataLoadedCache) : resolveProjectSyncState({ known: false });
   return projectSyncChipHtml(state, attrs);
+}
+function refreshProjectTabSyncChips() {
+  document.querySelectorAll('.pd-project-card-bar[data-role="owner"][data-project-id]').forEach((bar) => {
+    const projectId = Number(bar.dataset.projectId);
+    if (!Number.isFinite(projectId)) return;
+    const host = bar.closest("[data-tab-content]");
+    const chip = host && host.querySelector('.ball-chip[data-action="projects-sync-detail"][data-role="owner"]');
+    if (!chip) return;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = ownerProjectSyncChipHtml(projectId, `data-role="owner" data-project-id="${projectId}"`);
+    const next = tmp.firstElementChild;
+    if (next) chip.replaceWith(next);
+  });
 }
 function resolveProjectTransferEvidence(projectId, scope) {
   const state = transferStore && transferStore.state;
@@ -16501,6 +17078,7 @@ async function loadDashboard() {
     dashboardDataLoadedCache = dashboardDataLoaded;
     const projects = await projectsRes.json().catch(() => []) || [];
     setDashboardProjectsCache(Array.isArray(projects) ? projects : []);
+    refreshProjectTabSyncChips();
     const peers = await peersRes.json().catch(() => []) || [];
     const activityData = await activityRes.json().catch(() => ({ activities: [], unread: 0 })) || {};
     const remoteProjects = await remoteProjectsRes.json().catch(() => []) || [];
@@ -16554,7 +17132,7 @@ async function loadDashboard() {
                         <div class="dash-card-actions dash-owner-right">
                             <button class="btn btn-primary btn-icon dash-icon-btn" data-force-sync="${p.id}" data-action="projects-force-sync" data-project-id="${p.id}" title="${escapeHtml(t("projects.force_send"))}" aria-label="${escapeHtml(t("projects.force_send"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
                             ${p.storage_path ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-open-folder" data-project-id="${p.id}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>` : ""}
-                            <button class="btn ${lockClass} btn-icon dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
+                            <button class="btn ${lockClass} btn-icon dash-icon-btn" data-lock-project="${p.id}" data-action="projects-lock" data-project-id="${p.id}" role="switch" aria-checked="${lockAria}" title="${lockTitle}" aria-label="${lockTitle}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
                             <button class="dash-cambios-btn dash-changes-control ${pendingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${p.id}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${p.id}" title="${pendingCount > 0 ? pendingCount === 1 ? t("projects.review_change_one") : t("projects.review_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}" aria-label="${pendingCount > 0 ? pendingCount === 1 ? t("projects.pending_change_one") : t("projects.pending_changes_count", { count: pendingCount }) : t("projects.no_pending_changes")}">
                                 <span class="progress-ring" id="conn-bar-owner-${p.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${pendingCount > 0 ? pendingCount : ""}</span>
@@ -16565,7 +17143,7 @@ async function loadDashboard() {
       }).join("");
       const remoteProjectsHtml = remoteJoinedProjects.map((rp) => {
         const lockBanner = rp.locked_until_synced ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
-                        <span>\u{1F512}</span>
+                        <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
                         <strong>${escapeHtml(t("projects.project_blocked_owner_banner"))}</strong> ? ${escapeHtml(t("projects.must_sync_to_continue"))}
                         <button class="btn btn-primary btn-sm ml-auto" data-action="projects-remote-pull" data-remote-id="${rp.id}">${escapeHtml(t("projects.sync_now"))}</button>
                       </div>` : "";
@@ -16575,39 +17153,42 @@ async function loadDashboard() {
         const remoteSyncChip = projectSyncChipHtml(resolveRemoteSyncState(rp, dashboardDataLoaded), `data-role="remote" data-remote-id="${rp.id}"`);
         const canSync = rp.local_path && !rp.revoked_at;
         const remoteRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t("projects.role_remote_badge"))}" title="${escapeHtml(t("projects.role_remote_badge"))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"/></svg></span>`;
-        const metaParts = [];
-        if (rp.server_url) metaParts.push(`<span class="dash-meta-path" title="${escapeHtml(rp.server_url)}">${escapeHtml(rp.server_url)}</span>`);
-        if (rp.revoked_at) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t("projects.revoked_label"))}</span>`);
-        const lastSeenRaw = rp.last_seen_at || "";
-        if (lastSeenRaw) metaParts.push(`<span class="dash-meta-item">${escapeHtml(t("projects.status_last_sync"))}: ${escapeHtml(formatSyncDetailValue(lastSeenRaw))}</span>`);
-        const metaHtml = metaParts.length > 0 ? `<div class="dash-card-meta-line">${metaParts.join('<span class="dash-meta-sep" aria-hidden="true">\xB7</span>')}</div>` : "";
-        const overflowItems = [];
-        if (canSync) overflowItems.push(`<button class="btn btn-secondary btn-sm" data-action="projects-remote-backup" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.backups"))}" aria-label="${escapeHtml(t("projects.backups"))}">${escapeHtml(t("projects.backups"))}</button>`);
-        overflowItems.push(`<button class="btn btn-secondary btn-sm" data-action="projects-remote-relocate" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.change_location"))}" aria-label="${escapeHtml(t("projects.change_location"))}">${escapeHtml(t("projects.change_location"))}</button>`);
-        overflowItems.push(`<button class="btn btn-danger btn-sm" data-action="projects-remote-remove" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.remove_remote_project"))}" aria-label="${escapeHtml(t("projects.remove_remote_project"))}">${escapeHtml(t("projects.remove_remote_project"))}</button>`);
-        const overflowHtml = overflowItems.length > 0 ? `<details class="dash-card-overflow"><summary class="btn btn-secondary btn-sm dash-overflow-toggle" data-action="projects-overflow" aria-label="${escapeHtml(t("common.more_actions"))}" title="${escapeHtml(t("common.more_actions"))}">\u22EF</summary><div class="dash-overflow-menu">${overflowItems.join("")}</div></details>` : "";
-        return `<div class="dash-card project-card" data-role="remote" data-project-id="${rp.id}" data-remote-id="${rp.id}" data-action="projects-open-remote-folder">
+        return `
+                <div class="dash-card project-card remote-project" data-role="remote" data-project-id="${rp.id}" style="border-left:4px solid #6c5ce7;cursor:pointer;" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" data-tab-remote-project-id="${rp.id}">
                     ${lockBanner}
-                    <div class="dash-card-head">
-                        <div class="dash-card-head-main">
-                            <div class="dash-card-identity">
-                                <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
-                                ${remoteSyncChip}
-                                ${remoteRoleIcon}
-                                <span class="conn-presence" id="conn-presence-remote-${rp.id}"></span>
-                            </div>
+                    <div class="dash-card-head dash-owner-row">
+                        <div class="dash-card-identity dash-owner-left">
+                            <span class="dash-card-name" title="${escapeHtml(rpTitle)}">${escapeHtml(rpTitle)}</span>
+                            ${remoteRoleIcon}
+                            ${remoteSyncChip}
+                            <span class="status-indicator" id="conn-presence-owner-${rp.id}" data-owner-pill-for="${rp.id}" aria-hidden="true" style="display:none;"></span>
                         </div>
-                        <div class="dash-card-actions">
-                            ${canSync ? `<button class="btn btn-primary btn-icon dash-icon-btn" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.receive_changes"))}" aria-label="${escapeHtml(t("projects.receive_changes"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V9"/><path d="M7 16l5 5 5-5"/><path d="M5 3h14"/></svg></button>` : ""}
-                            ${canSync ? `<button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.send_changes"))}" aria-label="${escapeHtml(t("projects.send_changes"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>` : ""}
+                        <div class="dash-card-actions dash-owner-right">
+                            <button class="btn btn-primary btn-icon dash-icon-btn dash-action-receive" style="display:none;" data-action="projects-remote-pull" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.receive_changes_from_owner"))}" aria-label="${escapeHtml(t("projects.receive"))}">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14"/><path d="m7 12 5 5 5-5"/><path d="M5 19h14"/></svg>
+                            </button>
+                            <button class="btn btn-primary btn-icon dash-icon-btn dash-action-send dash-send-accent" ${canSync ? "" : 'disabled style="opacity:0.45;cursor:not-allowed;"'} data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.send_changes_to_owner"))}" aria-label="${escapeHtml(t("projects.send"))}">
+                                <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>
+                            </button>
+                            <button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" title="${escapeHtml(t("projects.open_folder"))}" aria-label="${escapeHtml(t("projects.open_folder"))}">
+                                <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>
+                            </button>
+                            <details class="dash-card-overflow" data-action="projects-overflow">
+                                <summary class="btn btn-secondary btn-icon dash-overflow-toggle" aria-label="${escapeHtml(t("common.more_actions"))}" title="${escapeHtml(t("common.more_actions"))}">
+                                    <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                                </summary>
+                                <div class="dash-overflow-menu">
+                                    <button class="btn btn-secondary btn-sm" data-action="projects-remote-backup" data-remote-id="${rp.id}">${escapeHtml(t("projects.backups"))}</button>
+                                    <button class="btn btn-secondary btn-sm" data-action="projects-remote-relocate" data-remote-id="${rp.id}">${escapeHtml(t("projects.change_location"))}</button>
+                                    <button class="btn btn-danger btn-sm" data-action="projects-remote-remove" data-remote-id="${rp.id}">${escapeHtml(t("projects.remove_remote_project"))}</button>
+                                </div>
+                            </details>
                             <button class="dash-cambios-btn dash-changes-control ${incomingCount > 0 ? "has-changes" : ""}" data-cambios-btn="${rp.id}" data-cambios-role="remote" data-action="projects-remote-review" data-remote-id="${rp.id}" title="${incomingCount > 0 ? incomingCount === 1 ? t("projects.review_incoming_change_one") : t("projects.review_incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}" aria-label="${incomingCount > 0 ? incomingCount === 1 ? t("projects.incoming_change_one") : t("projects.incoming_changes_count", { count: incomingCount }) : t("projects.no_incoming_changes")}">
                                 <span class="progress-ring" id="conn-bar-remote-${rp.id}" aria-hidden="true"></span>
                                 <span class="dash-changes-core">${incomingCount > 0 ? incomingCount : ""}</span>
                             </button>
-                            ${overflowHtml}
                         </div>
                     </div>
-                    ${metaHtml}
                 </div>`;
       }).join("");
       projContainer.innerHTML = ownProjectsHtml + remoteProjectsHtml;
@@ -16615,6 +17196,8 @@ async function loadDashboard() {
     }
     restoreDashboardDetails(projContainer, projectDetails);
     dashboardProjectsCache.forEach((p) => syncLockedUi(p.id, isProjectLockedState(p.id)));
+    projects.forEach((p) => syncCambiosUi(p.id, p.pending_count || 0, "owner"));
+    remoteJoinedProjects.forEach((rp) => syncCambiosUi(rp.id, Number(rp.incoming_count) || 0, "remote"));
     const peersContainer = document.getElementById("dash-peers");
     const peersStat = document.getElementById("stat-peers");
     const peersByDid = /* @__PURE__ */ new Map();
@@ -16776,8 +17359,8 @@ async function buildConnectionsCards(contacts, peersByDid, peerByContactId) {
                     </div>
                     <div class="dash-card-actions">
                         ${primaryAction}
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ""))}" title="${escapeHtml(t("projects.view_contact_activity"))}" aria-label="${escapeHtml(t("projects.view_contact_activity"))}">\u{1F514}</button>
-                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t("projects.edit_name"))}" aria-label="${escapeHtml(t("projects.edit_name"))}">\u270F\uFE0F</button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-alerts-btn" id="contact-alerts-trigger-${c.id}" data-action="contact-alerts" data-remote-user-id="${escapeHtml(String(c.remote_user_id ?? ""))}" title="${escapeHtml(t("projects.view_contact_activity"))}" aria-label="${escapeHtml(t("projects.view_contact_activity"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 17h5l-1.4-1.4A2 2 0 0 1 18 14.2V11a6 6 0 1 0-12 0v3.2a2 2 0 0 1-.6 1.4L4 17h5"/><path d="M9 17a3 3 0 0 0 6 0"/></svg></button>
+                        <button class="btn btn-secondary btn-sm dash-icon-btn contact-edit-btn" data-action="contact-edit" data-contact-id="${escapeHtml(String(c.id))}" title="${escapeHtml(t("projects.edit_name"))}" aria-label="${escapeHtml(t("projects.edit_name"))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
                         <button class="btn btn-secondary btn-sm dash-icon-btn" data-action="projects-toggle-contact-extra" data-contact-id="${c.id}" title="${escapeHtml(t("projects.more_info"))}" aria-label="${escapeHtml(t("projects.more_info"))}" aria-expanded="false">\u22EF</button>
                     </div>
                 </div>
@@ -17039,11 +17622,23 @@ async function openProject(id, name) {
       btnLock.style.display = authorityOpen && matrixActionAllowed(capsOpen, "lock") ? "" : "none";
       const isLocked = project.LockedUntilSynced || project.locked_until_synced;
       btnLock.setAttribute("aria-checked", isLocked ? "true" : "false");
-      btnLock.innerHTML = isLocked ? t("projects.locked_badge") : t("projects.lock_badge");
+      btnLock.innerHTML = `<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg><span>${isLocked ? t("projects.locked_badge") : t("projects.lock_badge")}</span>`;
       btnLock.title = isLocked ? t("projects.unlock_title") : t("projects.lock_until_sync");
       btnLock.classList.toggle("is-locked", !!isLocked);
       btnLock.classList.toggle("dash-lock-locked", !!isLocked);
-      btnLock.className = `btn ${isLocked ? "btn-warning dash-lock-locked is-locked" : "btn-secondary"} btn-sm`;
+      btnLock.className = `btn ${isLocked ? "btn-warning dash-lock-locked is-locked" : "btn-secondary"} btn-sm pd-action-btn`;
+      const lockBadgeSlot = document.getElementById(`pd-lock-badge-${tabId}`);
+      if (lockBadgeSlot) {
+        lockBadgeSlot.innerHTML = isLocked ? `<span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t("projects.locked_until_sync"))}">${escapeHtml(t("projects.locked"))}</span>` : "";
+      }
+      const lockBanner = document.getElementById(`pd-lock-banner-${tabId}`);
+      if (lockBanner) {
+        lockBanner.innerHTML = isLocked ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
+                <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
+                <strong>${escapeHtml(t("projects.project_blocked_owner_banner"))}</strong> \xB7 ${escapeHtml(t("projects.must_sync_to_continue"))}
+              </div>` : "";
+      }
+      syncCambiosUi(id, Number(project.pending_count ?? project.PendingCount ?? 0) || 0, "owner");
       const cachedProject = dashboardProjectsCache.find((p) => p && Number(p.id) === Number(id));
       if (cachedProject) {
         cachedProject.LockedUntilSynced = !!isLocked;
@@ -17071,6 +17666,25 @@ function isProjectLockedState(projectId) {
     return !!(currentProject.LockedUntilSynced || currentProject.locked_until_synced);
   }
   return false;
+}
+function syncCambiosUi(projectId, pendingCount, role = "owner") {
+  document.querySelectorAll(`[data-cambios-btn="${projectId}"][data-cambios-role="${role}"]`).forEach((btn) => {
+    const n = Number(pendingCount) || 0;
+    btn.classList.toggle("has-changes", n > 0);
+    let title;
+    let aria;
+    if (role === "remote") {
+      title = n > 0 ? n === 1 ? t("projects.review_incoming_change_one") : t("projects.review_incoming_changes_count", { count: n }) : t("projects.no_incoming_changes");
+      aria = n > 0 ? n === 1 ? t("projects.incoming_change_one") : t("projects.incoming_changes_count", { count: n }) : t("projects.no_incoming_changes");
+    } else {
+      title = n > 0 ? n === 1 ? t("projects.review_change_one") : t("projects.review_changes_count", { count: n }) : t("projects.no_pending_changes");
+      aria = n > 0 ? n === 1 ? t("projects.pending_change_one") : t("projects.pending_changes_count", { count: n }) : t("projects.no_pending_changes");
+    }
+    btn.title = title;
+    btn.setAttribute("aria-label", aria);
+    const core = btn.querySelector(".dash-changes-core");
+    if (core) core.textContent = n > 0 ? String(n) : "";
+  });
 }
 function syncLockedUi(projectId, locked, explicitBtn) {
   const pid = Number(projectId);
@@ -17103,10 +17717,16 @@ function syncLockedUi(projectId, locked, explicitBtn) {
     const title = locked ? t("projects.unlock_title") : t("projects.lock_title");
     btn.title = title;
     btn.setAttribute("aria-label", title);
-    btn.innerHTML = btn.id && btn.id.startsWith("pd-btn-lock-") ? locked ? t("projects.locked_badge") : t("projects.lock_badge") : "\u{1F512}";
+    btn.innerHTML = btn.id && btn.id.startsWith("pd-btn-lock-") ? `<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg><span>${locked ? t("projects.locked_badge") : t("projects.lock_badge")}</span>` : '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>';
   });
   document.querySelectorAll(`[data-lock-badge="${pid}"]`).forEach((slot) => {
     slot.innerHTML = locked ? `<span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t("projects.locked_until_sync"))}">${escapeHtml(t("projects.locked"))}</span>` : "";
+  });
+  document.querySelectorAll(`[data-lock-banner="${pid}"]`).forEach((banner) => {
+    banner.innerHTML = locked ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
+                <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
+                <strong>${escapeHtml(t("projects.project_blocked_owner_banner"))}</strong> \xB7 ${escapeHtml(t("projects.must_sync_to_continue"))}
+              </div>` : "";
   });
   document.querySelectorAll(`[data-send-server-project="${pid}"]:not(.dash-host-server)`).forEach((btn) => {
     btn.classList.toggle("is-lock-blocked", locked);
@@ -17171,7 +17791,7 @@ async function lockProject2(projectId, btnEl) {
 async function forceSyncProject2(projectId) {
   const pid = projectId ?? currentProject?.id;
   if (!pid) return;
-  if (!await ConfirmationModal.show(t("projects.force_sync_confirm"))) return;
+  if (!await ConfirmationModal.show(t("projects.force_sync_confirm"), { title: t("projects.force_send"), confirmText: t("projects.force_send") })) return;
   const btn = document.getElementById(`pd-btn-force-sync-${activeTabId}`);
   const original = btn?.innerHTML;
   if (btn) {
@@ -18324,12 +18944,6 @@ async function unmarkPersistent(resourcePath) {
 }
 
 // web/static/features/sync/alerts-view.js
-function humanizeActivityAction(action) {
-  const words = String(action).split(/[_\-.]+/).filter(Boolean).map((part) => part.toLowerCase());
-  if (words.length === 0) return "";
-  const text = words.join(" ");
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
 function activityActionLabel(action) {
   const key = {
     upload: "sync.action_upload",
@@ -18354,6 +18968,12 @@ function activityActionLabel(action) {
     rejected: "sync.action_rejected",
     contact_request_accepted: "sync.contact_request_accepted",
     member_revoked: "projects.member_revoked",
+    // 25.6-25: acciones de bloqueo/envío forzado del backend que antes
+    // caían al fallback "Notificación: Project locked" (texto en inglés).
+    project_locked: "sync.action_project_locked",
+    project_unlocked: "sync.action_project_unlocked",
+    project_force_sync: "sync.action_project_force_sync",
+    force_push: "sync.action_force_push",
     // 24.6-02 membership resolution trace
     membership_included: "sync.action_membership_included",
     membership_excluded: "sync.action_membership_excluded"
@@ -18361,9 +18981,7 @@ function activityActionLabel(action) {
   if (key) return t(key);
   const raw = String(action || "").trim();
   if (!raw) return t("sync.activity_fallback");
-  const readable = humanizeActivityAction(raw);
-  if (!readable) return t("sync.activity_fallback");
-  return t("sync.unknown_activity", { type: readable });
+  return t("sync.activity_fallback");
 }
 function activityActorName(activity) {
   const a = activity || {};
@@ -18459,26 +19077,83 @@ function alertsEmptyHtml(scoped, firstPage) {
   });
 }
 
+// web/static/lib/theme.js
+var THEME_KEY = "espejosync.theme";
+function safeGet() {
+  try {
+    return localStorage.getItem(THEME_KEY);
+  } catch {
+    return null;
+  }
+}
+function safeSet(value) {
+  try {
+    localStorage.setItem(THEME_KEY, value);
+  } catch {
+  }
+}
+function normalizeTheme(value) {
+  return value === "light" || value === "dark" || value === "system" ? value : "system";
+}
+function resolveTheme(pref = getTheme()) {
+  const v = normalizeTheme(pref);
+  if (v === "light" || v === "dark") return v;
+  try {
+    return window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+  } catch {
+    return "dark";
+  }
+}
+function getTheme() {
+  return normalizeTheme(safeGet());
+}
+function applyTheme(pref = getTheme()) {
+  const resolved = resolveTheme(pref);
+  try {
+    document.documentElement.dataset.theme = resolved;
+  } catch {
+  }
+  return resolved;
+}
+function setTheme(pref) {
+  const v = normalizeTheme(pref);
+  safeSet(v);
+  applyTheme(v);
+  return v;
+}
+function initTheme() {
+  const pref = getTheme();
+  applyTheme(pref);
+  try {
+    const mql = window.matchMedia ? window.matchMedia("(prefers-color-scheme: light)") : null;
+    const onChange = () => {
+      if (getTheme() === "system") applyTheme("system");
+    };
+    if (!mql) return pref;
+    if (typeof mql.addEventListener === "function") mql.addEventListener("change", onChange);
+    else if (typeof mql.addListener === "function") mql.addListener(onChange);
+  } catch {
+  }
+  return pref;
+}
+
 // web/static/features/ui/ui-misc-actions.js
 function actionEl3(ev) {
-  const t8 = ev && ev.target;
-  return t8 && t8.closest ? t8.closest("[data-action]") : null;
+  const t6 = ev && ev.target;
+  return t6 && t6.closest ? t6.closest("[data-action]") : null;
 }
 function initUiMiscActions() {
   delegateActions(/* @__PURE__ */ new Map([
-    ["act_1", (ev) => {
-      showProfileModal();
-      closeMobileUserMenu();
+    ["act_1", () => {
+      openAccountWindow();
     }],
     ["act_11", () => openAlertsPanel()],
     ["act_14", () => {
-      showProfileModal();
-      closeMobileUserMenu();
+      openAccountWindow();
     }],
-    // compat alias: open profile (name change)
-    ["act_140", (ev) => {
-      showProfileModal();
-      closeMobileUserMenu();
+    // compat alias: open account window (name focus)
+    ["act_140", () => {
+      openAccountWindow();
     }],
     ["act_22", (ev) => {
       const el = actionEl3(ev);
@@ -18491,20 +19166,25 @@ function initUiMiscActions() {
     }],
     ["act_51", () => resetInstance()],
     ["act_59", () => activityMarkAllSeen()],
-    ["act_74", () => closeModal("profile-modal")],
+    ["act_74", () => closeMobileUserMenu()],
     ["act_75", () => updateProfile()],
     ["act_124", () => closeAlertsPanel()],
     ["act_autostart_toggle", (ev) => {
       const el = actionEl3(ev);
       setAutostartToggle(el ? el.checked : false);
     }],
-    ["act_autosync_interval_slide", (ev) => {
+    ["act_update_check", () => checkForUpdatesUI()],
+    ["act_autosync_interval_change", (ev) => {
       const el = actionEl3(ev);
       setAutoSyncInterval(parseInt(el ? el.value : "", 10));
     }],
     ["act_language_change", (ev) => {
       const el = actionEl3(ev);
       setLanguageSetting(el ? el.value : "es");
+    }],
+    ["act_theme_change", (ev) => {
+      const el = actionEl3(ev);
+      setThemeSetting(el ? el.value : "system");
     }],
     ["act_62", () => closeModal("share-modal")],
     ["act_72", () => closeModal("accept-share-modal")],
@@ -18522,6 +19202,32 @@ function initUiMiscActions() {
     ["act_107", () => closeModal("exclusions-modal")],
     ["act_108", () => closeModal("trash-modal")],
     ["act_110", () => closeModal("relocate-modal")],
+    ["act_wizard_close", () => {
+      closeFirstRunWizard();
+    }],
+    ["act_wizard_role_owner", () => {
+      wizardShowStep("2-owner");
+    }],
+    ["act_wizard_role_collaborator", () => {
+      wizardShowStep("2-collaborator");
+    }],
+    ["act_wizard_server_continue", () => {
+      wizardShowStep("3");
+    }],
+    ["act_wizard_owner_create", () => {
+      closeFirstRunWizard();
+      showCreateProjectModal();
+    }],
+    ["act_wizard_owner_skip", () => {
+      wizardShowStep("3");
+    }],
+    ["act_wizard_skip_to_3", () => {
+      wizardShowStep("3");
+    }],
+    ["act_wizard_collaborator_join", () => {
+      closeFirstRunWizard();
+      showJoinProjectModal();
+    }],
     ["alerts-retry", () => loadAlertsPanelPage(0)]
   ]));
   document.addEventListener("espejo:open-contact-alerts", (ev) => {
@@ -18530,7 +19236,8 @@ function initUiMiscActions() {
   });
 }
 async function updateProfile() {
-  const name = document.getElementById("profile-name").value.trim();
+  const nameEl = document.getElementById("account-name");
+  const name = nameEl ? nameEl.value.trim() : "";
   if (!name) return;
   try {
     const resp = await apiRaw("/api/user/profile/update", {
@@ -18540,8 +19247,9 @@ async function updateProfile() {
     if (resp.ok) {
       currentUser.display_name = name;
       updateUserDisplay();
-      closeModal("profile-modal");
-      loadIdentityCard();
+      const menuName = document.getElementById("mobile-user-menu-name");
+      if (menuName) menuName.textContent = name;
+      closeMobileUserMenu();
     }
   } catch (e) {
   }
@@ -18557,19 +19265,10 @@ async function fetchIdentity() {
     return cachedIdentity;
   }
 }
-async function loadIdentityCard() {
-  const nameEl = document.getElementById("identity-display-name");
-  const tokenEl = document.getElementById("identity-token");
-  if (nameEl) {
-    nameEl.textContent = currentUser ? currentUser.display_name || currentUser.username || "---" : "---";
-  }
-  const identity = await fetchIdentity();
-  if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
-}
 async function copyIdentityToken(ev) {
   const group = ev && ev.target && ev.target.closest ? ev.target.closest(".form-group, .net-status-detail") : null;
   const sibling = group && group.querySelector('input[id$="-identity-token"], #identity-token');
-  const candidates = [sibling, document.getElementById("identity-token"), document.getElementById("profile-identity-token")];
+  const candidates = [sibling, document.getElementById("identity-token")];
   let token = "";
   for (const candidate of candidates) {
     if (candidate && candidate.value) {
@@ -18675,23 +19374,48 @@ async function setAutostartToggle(enabled) {
     showToast(t("settings.autostart_save_error"), "error");
   }
 }
+function ensureAutoSyncPresetOption(select, seconds) {
+  if (!select || !Number.isFinite(seconds)) return;
+  const value = String(Math.trunc(seconds));
+  const exists = Array.from(select.options || []).some((opt2) => opt2.value === value);
+  if (exists) return;
+  const opt = document.createElement("option");
+  opt.value = value;
+  opt.textContent = `${value}s (actual)`;
+  opt.dataset.custom = "1";
+  select.appendChild(opt);
+}
 async function loadAutoSyncIntervalSetting() {
-  const slider = document.getElementById("autosync-interval-slider");
+  const select = document.getElementById("autosync-interval-select");
   const valueEl = document.getElementById("autosync-interval-value");
-  if (!slider || !valueEl) return;
+  const measurementEl = document.getElementById("autosync-interval-measurement");
+  if (!select || !valueEl) return;
   try {
     const resp = await apiRaw("/api/settings/autosync-interval");
     if (!resp.ok) return;
     const data = await resp.json();
-    const seconds = Number(data.autosync_interval_seconds) || 5;
-    slider.value = seconds;
-    valueEl.textContent = seconds + "s";
+    const seconds = Number(data.autosync_interval_seconds) || 30;
+    ensureAutoSyncPresetOption(select, seconds);
+    select.value = String(Math.trunc(seconds));
+    valueEl.textContent = Math.trunc(seconds) + "s";
+    if (measurementEl) {
+      const ago = data.last_sweep_ago_seconds;
+      const next = data.next_sweep_in_seconds;
+      if (Number.isFinite(Number(ago)) && Number.isFinite(Number(next))) {
+        measurementEl.textContent = t("connection.autosync_interval_measurement", {
+          ago: Math.max(0, Math.trunc(Number(ago))),
+          next: Math.max(0, Math.trunc(Number(next)))
+        });
+      } else {
+        measurementEl.textContent = "";
+      }
+    }
   } catch (e) {
     console.error("[loadAutoSyncIntervalSetting]", e);
   }
 }
 async function setAutoSyncInterval(seconds) {
-  const slider = document.getElementById("autosync-interval-slider");
+  const select = document.getElementById("autosync-interval-select");
   const valueEl = document.getElementById("autosync-interval-value");
   try {
     const resp = await apiRaw("/api/settings/autosync-interval", {
@@ -18701,57 +19425,80 @@ async function setAutoSyncInterval(seconds) {
     if (!resp.ok) throw new Error("autosync interval POST rejected");
     const data = await resp.json();
     const s = Number(data.autosync_interval_seconds) || seconds;
-    if (slider) slider.value = s;
-    if (valueEl) valueEl.textContent = s + "s";
-    showToast(t("settings.autosync_interval_saved", { seconds: s }), "info");
+    if (select) {
+      ensureAutoSyncPresetOption(select, s);
+      select.value = String(Math.trunc(s));
+    }
+    if (valueEl) valueEl.textContent = Math.trunc(s) + "s";
+    showToast(t("settings.autosync_interval_saved", { seconds: Math.trunc(s) }), "info");
   } catch (e) {
     console.error("[setAutoSyncInterval]", e);
     showToast(t("settings.autosync_interval_save_error"), "error");
   }
 }
-async function loadLanguageSetting() {
-  const select = document.getElementById("ui-language-select");
+async function checkForUpdatesUI() {
+  const statusEl = document.getElementById("update-check-status");
+  const setStatus = (msg) => {
+    if (statusEl) statusEl.textContent = msg || "";
+  };
+  setStatus(t("connection.update_checking"));
   try {
-    const resp = await apiRaw("/api/settings/language");
-    if (!resp.ok) return;
-    const data = await resp.json().catch(() => ({}));
-    const lang = data && (data.language === "en" || data.language === "es") ? data.language : "es";
-    if (select) select.value = lang;
-    setLang(lang, { persistLocal: true });
-    applyI18n(document);
+    const resp = await apiRaw("/api/update/check");
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch (_) {
+      data = null;
+    }
+    if (data && data.error) {
+      setStatus(t("connection.update_check_error", { error: data.error }));
+      showToast(t("connection.update_check_error_toast"), "error");
+      return;
+    }
+    if (!resp.ok) {
+      const err = data && data.error ? data.error : `HTTP ${resp.status}`;
+      setStatus(t("connection.update_check_error", { error: err }));
+      showToast(t("connection.update_check_error_toast"), "error");
+      return;
+    }
+    const current = data && data.current_version || "";
+    if (data && data.packaged && data.guidance) {
+      const msg = data.available ? t("connection.update_available_packaged", { version: data.version || "", guidance: data.guidance }) : t("connection.update_packaged_guidance", { guidance: data.guidance });
+      setStatus(msg);
+      return;
+    }
+    if (data && data.available) {
+      setStatus(t("connection.update_available", { version: data.version || "", current }));
+    } else {
+      setStatus(t("connection.update_none", { current }));
+    }
   } catch (e) {
-    console.error("[loadLanguageSetting]", e);
+    console.error("[checkForUpdatesUI]", e);
+    setStatus(t("connection.update_check_error", { error: e?.message || "network" }));
+    showToast(t("connection.update_check_error_toast"), "error");
   }
 }
-async function setLanguageSetting(language) {
+function loadLanguageSetting() {
   const select = document.getElementById("ui-language-select");
-  const prev = getLang();
+  const lang = getLang();
+  const next = lang === "en" || lang === "es" ? lang : "es";
+  if (select) select.value = next;
+}
+function setLanguageSetting(language) {
   const next = language === "en" ? "en" : "es";
-  try {
-    const resp = await apiRaw("/api/settings/language", {
-      method: "POST",
-      body: JSON.stringify({ language: next })
-    });
-    if (!resp.ok) {
-      let errMsg = "";
-      try {
-        const d = await resp.json();
-        errMsg = d && d.error ? d.error : "";
-      } catch {
-      }
-      throw new Error(errMsg || "language POST rejected");
-    }
-    const data = await resp.json().catch(() => ({}));
-    const saved = data && (data.language === "en" || data.language === "es") ? data.language : next;
-    if (select) select.value = saved;
-    setLang(saved, { persistLocal: true });
-    applyI18n(document);
-    showToast(t("settings.language_saved"), "success");
-  } catch (e) {
-    console.error("[setLanguageSetting]", e);
-    if (select) select.value = prev;
-    showToast(t("settings.language_save_error"), "error");
-  }
+  setLang(next, { persistLocal: true });
+  applyI18n(document);
+  const select = document.getElementById("ui-language-select");
+  if (select) select.value = next;
+}
+function loadThemeSetting() {
+  const select = document.getElementById("ui-theme-select");
+  if (select) select.value = getTheme();
+}
+function setThemeSetting(theme) {
+  const next = setTheme(theme);
+  const select = document.getElementById("ui-theme-select");
+  if (select) select.value = next;
 }
 function mountAppExtensionRulesSetting() {
   const section = document.getElementById("settings-general");
@@ -18997,8 +19744,8 @@ async function loadAlertsPanelPage() {
     const lastRead = alertsLastReadAt();
     let locallyRead = 0;
     const shownActivities = activities.map((a) => {
-      const t8 = a && a.created_at ? Date.parse(a.created_at) : NaN;
-      if (lastRead && !Number.isNaN(t8) && t8 <= lastRead) {
+      const t6 = a && a.created_at ? Date.parse(a.created_at) : NaN;
+      if (lastRead && !Number.isNaN(t6) && t6 <= lastRead) {
         locallyRead++;
         return { ...a, is_new: false };
       }
@@ -19075,6 +19822,8 @@ function resolveDeps4(deps) {
 function bindDialogClose(panelId, onClose) {
   const panel = document.getElementById(panelId);
   if (!panel) return;
+  if (panel.dataset.closeBound === "1") return;
+  panel.dataset.closeBound = "1";
   panel.addEventListener("cancel", onClose);
   panel.addEventListener("close", onClose);
   if ("closedby" in panel) panel.setAttribute("closedby", "any");
@@ -19086,18 +19835,11 @@ function handleDialogBackdropClick(e) {
 function toggleMobileUserMenu2() {
   const menu = document.getElementById("mobile-user-menu");
   if (!menu) return;
-  const name = document.getElementById("user-name");
-  const menuName = document.getElementById("mobile-user-menu-name");
-  if (menuName) menuName.textContent = name ? name.textContent || "" : "";
   if (menu.open) {
     closeMobileUserMenu();
     return;
   }
-  menu.classList.remove("hidden");
-  bindDialogClose("mobile-user-menu", handleMobileUserMenuClose);
-  menu.showModal();
-  const closeBtn = menu.querySelector(".mobile-user-menu-close") || menu.querySelector("button");
-  if (closeBtn) closeBtn.focus();
+  openAccountWindow();
 }
 function closeMobileUserMenu() {
   const menu = document.getElementById("mobile-user-menu");
@@ -19107,21 +19849,32 @@ function handleMobileUserMenuClose() {
   const menu = document.getElementById("mobile-user-menu");
   if (menu) menu.classList.add("hidden");
 }
-function showProfileModal(deps) {
+function openAccountWindow(deps) {
   deps = resolveDeps4(deps);
   if (typeof deps.getCurrentUser !== "function" || typeof deps.trapFocus !== "function" || typeof deps.fetchIdentity !== "function") {
-    throw new TypeError("showProfileModal requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)");
+    throw new TypeError("openAccountWindow requires a complete modals deps bag (getCurrentUser, trapFocus, fetchIdentity)");
   }
   const currentUser3 = deps.getCurrentUser();
-  document.getElementById("profile-name").value = currentUser3 ? currentUser3.display_name || currentUser3.username : "";
-  const modal = document.getElementById("profile-modal");
-  const trigger = document.activeElement;
-  if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  deps.trapFocus(modal);
-  document.getElementById("profile-name").focus();
+  const nameInput = document.getElementById("account-name");
+  if (nameInput) nameInput.value = currentUser3 ? currentUser3.display_name || currentUser3.username : "";
+  const langSelect = document.getElementById("ui-language-select");
+  if (langSelect) langSelect.value = getLang();
+  const themeSelect = document.getElementById("ui-theme-select");
+  if (themeSelect) themeSelect.value = getTheme();
+  const menu = document.getElementById("mobile-user-menu");
+  if (!menu) return;
+  const name = document.getElementById("user-name");
+  const menuName = document.getElementById("mobile-user-menu-name");
+  if (menuName) menuName.textContent = name ? name.textContent || "" : "";
+  menu.classList.remove("hidden");
+  bindDialogClose("mobile-user-menu", handleMobileUserMenuClose);
+  if (!menu.open) {
+    menu.showModal();
+  }
+  deps.trapFocus(menu);
+  if (nameInput) nameInput.focus();
   deps.fetchIdentity().then((identity) => {
-    const tokenEl = document.getElementById("profile-identity-token");
+    const tokenEl = document.getElementById("identity-token");
     if (tokenEl) tokenEl.value = identity && identity.user_id ? identity.user_id : "";
   });
 }
@@ -19354,6 +20107,71 @@ async function refreshProjectStorageSuggestions() {
   } catch (e) {
     if (e && e.name === "AbortError") return;
     markProjectStorageExists(false);
+  }
+}
+function wizardEl(id) {
+  return document.getElementById(id);
+}
+function closeFirstRunWizard() {
+  const dlg = wizardEl("first-run-wizard");
+  if (dlg) {
+    try {
+      if (dlg.open) dlg.close();
+    } catch (_) {
+    }
+    dlg.classList.add("hidden");
+  }
+}
+function wizardShowStep(step) {
+  const steps = ["1", "2-owner", "2-collaborator", "3"];
+  for (const s of steps) {
+    const el = wizardEl("first-run-wizard-step-" + s);
+    if (el) el.classList.toggle("hidden", s !== step);
+  }
+  if (step === "3") {
+    void loadWizardReadiness();
+  }
+}
+async function loadWizardReadiness() {
+  const readyEl = wizardEl("wizard-readiness-ready");
+  const tlsEl = wizardEl("wizard-readiness-tls");
+  const inviteEl = wizardEl("wizard-readiness-invite-url");
+  if (!readyEl || !tlsEl || !inviteEl) return;
+  readyEl.textContent = "...";
+  tlsEl.textContent = "...";
+  inviteEl.textContent = "...";
+  try {
+    const resp = await apiRaw("/api/network/readiness");
+    if (!resp || !resp.ok) throw new Error("readiness unavailable");
+    const data = await resp.json();
+    readyEl.textContent = data.ready ? t("wizard.ready_yes") : t("wizard.ready_no");
+    tlsEl.textContent = data.tls_active ? t("wizard.tls_yes") : t("wizard.tls_no");
+    inviteEl.textContent = data.invite_url ? String(data.invite_url) : t("wizard.invite_missing");
+  } catch (_) {
+    readyEl.textContent = t("wizard.readiness_unknown");
+    tlsEl.textContent = t("wizard.readiness_unknown");
+    inviteEl.textContent = t("wizard.readiness_unknown");
+  }
+}
+function openFirstRunWizard() {
+  const dlg = wizardEl("first-run-wizard");
+  if (!dlg) return;
+  const serverMode4 = document.body && document.body.dataset && document.body.dataset.serverMode === "true";
+  const serverMsg = wizardEl("wizard-server-mode-message");
+  const roleChoices = wizardEl("wizard-role-choices");
+  const serverActions = wizardEl("wizard-server-mode-actions");
+  if (serverMsg) serverMsg.classList.toggle("hidden", !serverMode4);
+  if (roleChoices) roleChoices.classList.toggle("hidden", serverMode4);
+  if (serverActions) serverActions.classList.toggle("hidden", !serverMode4);
+  wizardShowStep("1");
+  dlg.classList.remove("hidden");
+  bindDialogClose("first-run-wizard", closeFirstRunWizard);
+  if (!dlg.open) {
+    try {
+      dlg.showModal();
+    } catch (_) {
+      dlg.setAttribute("open", "");
+    }
   }
 }
 
@@ -21442,8 +22260,8 @@ function onCancel() {
 }
 var transferActionsStarted = false;
 function transferActionEl(ev) {
-  const t8 = ev && ev.target;
-  return t8 && t8.closest ? t8.closest("[data-action]") : null;
+  const t6 = ev && ev.target;
+  return t6 && t6.closest ? t6.closest("[data-action]") : null;
 }
 function transferIntDataset(el, key) {
   const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
@@ -21543,6 +22361,7 @@ async function waitForBackendReady() {
   const delays = [1e3, 2e3, 4e3, 8e3];
   const maxDelay = 3e4;
   const deadline = Date.now() + 6e4;
+  const attemptTimeoutMs = 1e4;
   let attempt = 0;
   let subsystemsShown = false;
   while (true) {
@@ -21551,8 +22370,10 @@ async function waitForBackendReady() {
       if (splash) splash.classList.add("hidden");
       return;
     }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
     try {
-      const resp = await fetch("/api/health", { credentials: "same-origin" });
+      const resp = await fetch("/api/health", { credentials: "same-origin", signal: controller.signal });
       if (resp.ok) {
         updateSubsystemStatus("db", true);
         updateSubsystemStatus("storage", true);
@@ -21605,12 +22426,19 @@ async function waitForBackendReady() {
       updateSubsystemStatus("network", null);
       updateSubsystemStatus("gate", null);
       updateSubsystemStatus("http", null);
+    } finally {
+      clearTimeout(timer);
     }
     const delay = attempt < delays.length ? delays[attempt] : maxDelay;
     await new Promise((r) => setTimeout(r, delay));
     attempt++;
   }
 }
+var SUBSYSTEM_ICON_SVG = {
+  ready: '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
+  failed: '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6M15 9l-6 6"/></svg>',
+  checking: '<svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+};
 function updateSubsystemStatus(key, ready) {
   const el = document.getElementById("subsystem-" + key);
   const statusEl = document.getElementById("subsystem-" + key + "-status");
@@ -21619,15 +22447,15 @@ function updateSubsystemStatus(key, ready) {
   el.classList.remove("ready", "failed", "checking");
   if (ready === true) {
     el.classList.add("ready");
-    iconEl.textContent = "\u2713";
+    iconEl.innerHTML = SUBSYSTEM_ICON_SVG.ready;
     statusEl.textContent = t("backend.ready");
   } else if (ready === false) {
     el.classList.add("failed");
-    iconEl.textContent = "\u2717";
+    iconEl.innerHTML = SUBSYSTEM_ICON_SVG.failed;
     statusEl.textContent = t("backend.failed");
   } else {
     el.classList.add("checking");
-    iconEl.textContent = "\u23F3";
+    iconEl.innerHTML = SUBSYSTEM_ICON_SVG.checking;
     statusEl.textContent = t("backend.checking");
   }
 }
@@ -21735,8 +22563,8 @@ var DOM_ACTIONS = /* @__PURE__ */ new Map([
 // web/static/features/files/files-actions.js
 var extraBindersStarted = false;
 function actionEl4(ev) {
-  const t8 = ev && ev.target;
-  return t8 && t8.closest ? t8.closest("[data-action]") : null;
+  const t6 = ev && ev.target;
+  return t6 && t6.closest ? t6.closest("[data-action]") : null;
 }
 function initFilesActions() {
   delegateActions(/* @__PURE__ */ new Map([
@@ -21746,6 +22574,16 @@ function initFilesActions() {
       submitBulkEdit();
     }],
     ["files-retry", () => filesLoadDir()],
+    ["files-mkdir", () => filesMkdir()],
+    ["files-view-mode", (ev) => {
+      const el = actionEl4(ev);
+      if (el) filesSetViewMode(el.dataset.viewMode || "list");
+    }],
+    ["files-sort-change", (ev) => {
+      if (ev.type !== "change") return;
+      const el = actionEl4(ev);
+      if (el) filesSetSort(el.value || "name-asc");
+    }],
     ["files-nav", (ev) => {
       const el = actionEl4(ev);
       if (el) filesNavigateTo(el.dataset.path || "/");
@@ -21776,7 +22614,7 @@ function initFilesActions() {
     }],
     ["files-toggle-select-all", (ev) => {
       const el = actionEl4(ev);
-      if (el) filesToggleSelectAll(el.dataset.tabId || activeTabId);
+      if (el) filesToggleSelectAll(el.dataset.tabId || activeTabId, el);
     }],
     ["files-bulk-edit", (ev) => {
       const el = actionEl4(ev);
@@ -21790,10 +22628,106 @@ function initFilesActions() {
   if (extraBindersStarted) return;
   extraBindersStarted = true;
   document.addEventListener("dblclick", (ev) => {
-    const t8 = ev && ev.target;
-    if (t8 && t8.closest && t8.closest("[data-action], button, input, a, label, summary, details")) return;
-    const row = t8 && t8.closest ? t8.closest("tr[data-file-dir]") : null;
+    const t6 = ev && ev.target;
+    if (t6 && t6.closest && t6.closest("[data-action], button, input, a, label, summary, details")) return;
+    const row = t6 && t6.closest ? t6.closest("tr[data-file-dir]") || t6.closest(".file-grid-card[data-file-dir]") : null;
     if (row) filesNavigateTo(row.dataset.filePath || "/");
+  });
+  document.addEventListener("input", (ev) => {
+    const target = ev && ev.target;
+    if (!target || !target.matches || !target.matches("[data-files-filter]")) return;
+    const tabId = target.dataset.tabId || activeTabId;
+    filesApplyFilter(tabId, target.value || "");
+  });
+  let dragSourcePath = null;
+  document.addEventListener("dragstart", (ev) => {
+    const t6 = ev && ev.target;
+    const item = t6 && t6.closest ? t6.closest('[data-file-path][draggable="true"]') : null;
+    if (!item) return;
+    dragSourcePath = item.dataset.filePath || "";
+    if (ev.dataTransfer) {
+      ev.dataTransfer.effectAllowed = "move";
+      try {
+        ev.dataTransfer.setData("text/plain", dragSourcePath);
+      } catch (_) {
+      }
+    }
+    item.classList.add("dragging");
+  });
+  document.addEventListener("dragend", () => {
+    dragSourcePath = null;
+    document.querySelectorAll(".dragging").forEach((el) => el.classList.remove("dragging"));
+    document.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+  });
+  document.addEventListener("dragover", (ev) => {
+    const t6 = ev && ev.target;
+    const item = t6 && t6.closest ? t6.closest('[data-file-path][draggable="true"]') : null;
+    if (!item || !dragSourcePath) return;
+    if (item.dataset.filePath === dragSourcePath) return;
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+    item.classList.add("drag-over");
+  });
+  document.addEventListener("dragleave", (ev) => {
+    const t6 = ev && ev.target;
+    const item = t6 && t6.closest ? t6.closest('[data-file-path][draggable="true"]') : null;
+    if (item) item.classList.remove("drag-over");
+  });
+  document.addEventListener("drop", (ev) => {
+    const t6 = ev && ev.target;
+    const item = t6 && t6.closest ? t6.closest('[data-file-path][draggable="true"]') : null;
+    if (!item || !dragSourcePath) return;
+    ev.preventDefault();
+    const targetPath = item.dataset.filePath || "";
+    const sourcePath = dragSourcePath;
+    dragSourcePath = null;
+    document.querySelectorAll(".dragging").forEach((el) => el.classList.remove("dragging"));
+    document.querySelectorAll(".drag-over").forEach((el) => el.classList.remove("drag-over"));
+    if (!targetPath || targetPath === sourcePath) return;
+    const list = item.closest('tbody[id^="pd-file-list-"]') || item.closest("#file-list");
+    if (!list) return;
+    const items = Array.from(list.querySelectorAll("[data-file-path]"));
+    const moved = items.find((el) => el.dataset.filePath === sourcePath);
+    if (!moved) return;
+    const fromIdx = items.indexOf(moved);
+    const toIdx = items.indexOf(item);
+    if (fromIdx < 0 || toIdx < 0) return;
+    if (fromIdx < toIdx) item.after(moved);
+    else item.before(moved);
+    normalizeDirsFirst(list);
+    filesPersistDomOrder();
+  });
+  function normalizeDirsFirst(list) {
+    const all = Array.from(list.querySelectorAll("[data-file-path]"));
+    if (all.length === 0) return;
+    const parent = all[0].parentNode;
+    if (!parent) return;
+    const ordered = all.filter((el) => el.hasAttribute("data-file-dir")).concat(all.filter((el) => !el.hasAttribute("data-file-dir")));
+    ordered.forEach((el) => parent.appendChild(el));
+  }
+  document.addEventListener("keydown", (ev) => {
+    if (!ev || !ev.altKey || ev.key !== "ArrowUp" && ev.key !== "ArrowDown") return;
+    const t6 = ev.target;
+    const item = t6 && t6.closest ? t6.closest('[data-file-path][draggable="true"]') : null;
+    if (!item) return;
+    const list = item.closest('tbody[id^="pd-file-list-"]') || item.closest("#file-list");
+    if (!list) return;
+    const isDir = item.hasAttribute("data-file-dir");
+    const siblings = Array.from(list.querySelectorAll("[data-file-path]")).filter((el) => el.hasAttribute("data-file-dir") === isDir);
+    const idx = siblings.indexOf(item);
+    if (idx < 0) return;
+    const nextIdx = ev.key === "ArrowUp" ? idx - 1 : idx + 1;
+    if (nextIdx < 0 || nextIdx >= siblings.length) return;
+    ev.preventDefault();
+    const other = siblings[nextIdx];
+    if (nextIdx > idx) other.after(item);
+    else other.before(item);
+    normalizeDirsFirst(list);
+    filesPersistDomOrder();
+    if (typeof item.querySelector === "function") {
+      const focusable = item.querySelector("button, input");
+      if (focusable && typeof focusable.focus === "function") focusable.focus();
+    }
   });
 }
 
@@ -21847,8 +22781,8 @@ async function resolveMembershipFromButton(ev, decision) {
 // web/static/features/projects/projects-actions.js
 var bulkSearchStarted = false;
 function actionEl5(ev) {
-  const t8 = ev && ev.target;
-  return t8 && t8.closest ? t8.closest("[data-action]") : null;
+  const t6 = ev && ev.target;
+  return t6 && t6.closest ? t6.closest("[data-action]") : null;
 }
 function intDataset(el, key) {
   const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
@@ -21962,6 +22896,114 @@ function initProjectsActions() {
     }],
     ["projects-overflow", (ev) => {
       if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
+      const details = ev && ev.target && ev.target.closest ? ev.target.closest("details.dash-card-overflow") : null;
+      if (!details) return;
+      const restoreMenu = (menu) => {
+        if (!menu) return;
+        menu.style.position = "";
+        menu.style.top = "";
+        menu.style.left = "";
+        menu.style.right = "";
+        menu.style.bottom = "";
+        menu.style.zIndex = "";
+        menu.style.minWidth = "";
+        menu.style.display = "";
+        const home = menu.__overflowHome;
+        if (home && home.parent && home.parent.isConnected) {
+          home.parent.insertBefore(menu, home.next);
+        }
+        delete menu.__overflowHome;
+      };
+      const positionMenu = (menu, summary) => {
+        const r = summary.getBoundingClientRect();
+        menu.style.position = "fixed";
+        menu.style.zIndex = "9999";
+        menu.style.left = "auto";
+        menu.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+        menu.style.bottom = "auto";
+        menu.style.top = r.bottom + 4 + "px";
+        menu.style.minWidth = "200px";
+        menu.style.display = "flex";
+        const mh = menu.offsetHeight || 140;
+        if (r.bottom + 4 + mh > window.innerHeight - 8 && r.top - 4 - mh > 8) {
+          menu.style.top = "auto";
+          menu.style.bottom = window.innerHeight - r.top + 4 + "px";
+        }
+      };
+      if (!details.__overflowToggleBound) {
+        details.__overflowToggleBound = true;
+        details.addEventListener("toggle", () => {
+          if (details.open) return;
+          const m = document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (details.dataset.overflowId || "") + '"]');
+          if (m && m.__overflowHome) {
+            const home = m.__overflowHome;
+            m.style.position = "";
+            m.style.top = "";
+            m.style.left = "";
+            m.style.right = "";
+            m.style.bottom = "";
+            m.style.zIndex = "";
+            m.style.minWidth = "";
+            m.style.display = "";
+            if (home.parent && home.parent.isConnected) home.parent.insertBefore(m, home.next);
+            delete m.__overflowHome;
+          }
+          if (details.__overflowDocDown) {
+            document.removeEventListener("mousedown", details.__overflowDocDown, true);
+            details.__overflowDocDown = null;
+          }
+        });
+      }
+      requestAnimationFrame(() => {
+        const menu = details.querySelector(".dash-overflow-menu") || document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (details.dataset.overflowId || "") + '"]');
+        const summary = details.querySelector("summary");
+        if (!summary) return;
+        document.querySelectorAll("details.dash-card-overflow[open]").forEach((d) => {
+          if (d === details) return;
+          const m = d.querySelector(".dash-overflow-menu") || document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (d.dataset.overflowId || "") + '"]');
+          if (m && m.__overflowHome) restoreMenu(m);
+          d.open = false;
+        });
+        if (details.open) {
+          let m = details.querySelector(".dash-overflow-menu");
+          if (!m) return;
+          if (!details.dataset.overflowId) details.dataset.overflowId = "ov-" + Math.random().toString(36).slice(2);
+          m.dataset.overflowOwner = details.dataset.overflowId;
+          m.__overflowHome = { parent: details, next: m.nextSibling };
+          document.body.appendChild(m);
+          positionMenu(m, summary);
+          m.addEventListener("click", (ce) => {
+            const action = ce.target && ce.target.closest ? ce.target.closest("[data-action]") : null;
+            if (!action) return;
+            setTimeout(() => {
+              if (m.__overflowHome) restoreMenu(m);
+              details.open = false;
+              if (details.__overflowDocDown) {
+                document.removeEventListener("mousedown", details.__overflowDocDown, true);
+                details.__overflowDocDown = null;
+              }
+            }, 0);
+          });
+          const onDocDown = (e) => {
+            const t6 = e.target;
+            if (details.contains(t6) || m.contains(t6)) return;
+            if (m.__overflowHome) restoreMenu(m);
+            details.open = false;
+            document.removeEventListener("mousedown", onDocDown, true);
+            details.__overflowDocDown = null;
+          };
+          if (details.__overflowDocDown) document.removeEventListener("mousedown", details.__overflowDocDown, true);
+          details.__overflowDocDown = onDocDown;
+          document.addEventListener("mousedown", onDocDown, true);
+        } else {
+          const m = document.body.querySelector('.dash-overflow-menu[data-overflow-owner="' + (details.dataset.overflowId || "") + '"]');
+          if (m && m.__overflowHome) restoreMenu(m);
+          if (details.__overflowDocDown) {
+            document.removeEventListener("mousedown", details.__overflowDocDown, true);
+            details.__overflowDocDown = null;
+          }
+        }
+      });
     }],
     ["projects-open-changes", (ev) => {
       const el = actionEl5(ev);
@@ -22055,14 +23097,14 @@ function initProjectsActions() {
   if (bulkSearchStarted) return;
   bulkSearchStarted = true;
   document.addEventListener("input", (ev) => {
-    const t8 = ev && ev.target;
-    const el = t8 && t8.closest ? t8.closest("[data-bulk-search]") : null;
-    if (el) filesBulkSearch(el.dataset.tabId || activeTabId, t8.value);
+    const t6 = ev && ev.target;
+    const el = t6 && t6.closest ? t6.closest("[data-bulk-search]") : null;
+    if (el) filesBulkSearch(el.dataset.tabId || activeTabId, t6.value);
   });
   document.addEventListener("keydown", (ev) => {
     if (!ev || ev.key !== "Escape") return;
-    const t8 = ev.target;
-    const el = t8 && t8.closest ? t8.closest("[data-bulk-search]") : null;
+    const t6 = ev.target;
+    const el = t6 && t6.closest ? t6.closest("[data-bulk-search]") : null;
     if (el) filesBulkSearchKey(ev, el.dataset.tabId || activeTabId);
   });
 }
@@ -22377,7 +23419,6 @@ async function loadTLSStatus() {
   }
 }
 async function regenerateTLSCert() {
-  if (!await ConfirmationModal.show(t("network.regenerate_tls_confirm"))) return;
   const btn = document.getElementById("btn-tls-regenerate");
   const orig = btn.textContent;
   btn.textContent = t("network.regenerating");
@@ -22752,7 +23793,11 @@ function initNetworkActions() {
     ["act_28", () => toggleTailcat()],
     ["act_52", () => saveLanInviteHost()],
     ["act_53", () => networkAction("firewall")],
-    ["act_54", () => regenerateTLSCert()],
+    ["act_54", async () => {
+      const ok = await ConfirmationModal.show(t("network.regenerate_tls_confirm"));
+      if (!ok) return;
+      await regenerateTLSCert();
+    }],
     ["act_55", () => downloadCACert()],
     ["act_56", () => networkAction("tls_enable")],
     ["act_57", () => networkAction("tls_disable")],
@@ -22765,8 +23810,8 @@ function initNetworkActions() {
 
 // web/static/features/users/users-actions.js
 function actionEl6(ev) {
-  const t8 = ev && ev.target;
-  return t8 && t8.closest ? t8.closest("[data-action]") : null;
+  const t6 = ev && ev.target;
+  return t6 && t6.closest ? t6.closest("[data-action]") : null;
 }
 function intDataset2(el, key) {
   const n = parseInt(el && el.dataset ? el.dataset[key] : "", 10);
@@ -22791,7 +23836,11 @@ function initUsersActions() {
     // dispatch via the helper guard, exactly as the central entry did).
     ["act_90", (ev) => toggleContactShareOptIn(ev && ev.target ? ev.target.checked : false)],
     ["act_92", () => generateContactLink()],
-    ["act_93", () => copyContactLink()],
+    // act_93 (account dialog / wizard "Copiar mi enlace de contacto")
+    // builds fresh and copies directly; the share modal's own copy
+    // button keeps the field copy via its semantic action.
+    ["act_93", () => copyContactLinkDirect()],
+    ["contact-share-copy-link", () => copyContactLink()],
     ["user-delete", (ev) => {
       const el = actionEl6(ev);
       const id = intDataset2(el, "userId");
@@ -22830,8 +23879,7 @@ function initUsersActions() {
 // web/static/core/view-loader.js
 var VIEW_URLS = {
   dashboard: "/static/views/dashboard.html",
-  conexion: "/static/views/conexion.html",
-  actividad: "/static/views/actividad.html"
+  conexion: "/static/views/conexion.html"
 };
 var boundRoots = /* @__PURE__ */ new WeakSet();
 function bindActions(root) {
@@ -22873,7 +23921,6 @@ installCloseGuard();
 document.addEventListener("espejo:load-connections-data", () => {
   loadNetwork();
   loadAcercaDe();
-  loadIdentityCard();
   loadContacts();
   loadIncomingShares().catch(() => {
   });
@@ -22925,6 +23972,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupFileExplorer();
   await initI18n();
   applyI18n(document);
+  initTheme();
   await loadViews();
   applyI18n(document);
   bindActions(document.getElementById("main-content"));
@@ -22932,6 +23980,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   mountAppExtensionRulesSetting();
   bindParkingCleanup();
   await syncServerMode();
+  try {
+    const wizardMarker = sessionStorage.getItem("espejosync_wizard_seen_v1");
+    if (wizardMarker) {
+      sessionStorage.removeItem("espejosync_wizard_seen_v1");
+      openFirstRunWizard();
+    }
+  } catch (_) {
+  }
   loadUnifiedStatus().catch(() => {
   });
   const initialTab = loadTabs();
