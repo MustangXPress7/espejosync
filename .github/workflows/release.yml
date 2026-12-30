@@ -463,6 +463,7 @@ jobs:
         env:
           VERSION_TAG: ${{ needs.meta.outputs.version_tag }}
           VERSION: ${{ needs.meta.outputs.version }}
+          RELEASE_REF: ${{ needs.meta.outputs.version_tag }}
         run: |
           set -euo pipefail
           cd dist
@@ -473,7 +474,7 @@ jobs:
           version = os.environ["VERSION"]
           prefix = f"espejosync-{tag}-"
           repo = os.environ["GITHUB_REPOSITORY"]
-          ref = os.environ["GITHUB_REF_NAME"]
+          ref = os.environ["RELEASE_REF"]
 
           def digest(path):
               h = hashlib.sha256()
@@ -624,31 +625,34 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" \
+          gh release create "${{ needs.meta.outputs.version_tag }}" --repo "${{ github.repository }}" \
             --title "EspejoSync ${{ needs.meta.outputs.version }}" \
             --notes "$(cat <<'EOF'
           EspejoSync ${{ needs.meta.outputs.version }} (red de custodia para equipos audiovisuales).
 
-          ## Cambios respecto a beta-0.2.4
-          - **Invitación directa LAN:** la invitación de proyecto a un contacto conectado por LAN se entrega al peer (share-incoming firmado) cuando el custodio es el propio nodo local, evitando que quedara aparcada sin notificación inmediata.
-          - **UI/i18n:** claves faltantes en ES/EN (aceptar proyecto compartido, acciones comunes), restauración de iconos corruptos en tarjetas, y selector de idioma solo en configuración inicial del gate (sin aparecer en splash/login).
-          - **Reglas de extensión (24.21):** cohesión de la ventana de reglas, guardado real de reglas globales, preselección al reabrir y limpieza de opciones redundantes.
+          ## Cambios principales
+          - **Explorador de archivos:** subida por chunks reanudable, vista previa de video inline, copiar ruta y mejoras de vistas/acciones.
+          - **Modales/UI:** unificacion a <dialog> top-layer (evita ventanas por detras), cierre/X coherente, confirmaciones y file-browser como modales top-layer.
+          - **Reglas:** separacion clara entre reglas de extension general, selectiva y restricciones por colaborador.
+          - **Cuenta/contacto:** "Conectar" abre el flujo seguro (opt-in + generar + copiar) en lugar de copiar el enlace directamente.
+          - **Sync/TLS:** retry por esquema y fallback TLS-aware, pinning/probe local de cert, endurecimiento de move, cancelacion de parking y refresco de estado/auto-sync.
+          - **Calidad interna:** consolidacion de pathguard canonico, limpieza de fase 25.9, inventario de modales y gate de consistencia.
 
           ## Descargas
           - **Windows (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-windows-amd64.exe`, doble clic.
           - **macOS (amd64/arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-darwin-*.dmg`, arrastra `EspejoSync.app` a Aplicaciones y haz doble clic.
           - **macOS (Homebrew, canal principal):** `brew install --cask mustangxpress7/tap/espejosync`
-          - **Linux (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y ejecútalo.
-          - **Linux (arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-arm64.AppImage`, `chmod +x` y ejecútalo.
+          - **Linux (amd64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-amd64.AppImage`, `chmod +x` y ejecutalo.
+          - **Linux (arm64):** `espejosync-${{ needs.meta.outputs.version_tag }}-linux-arm64.AppImage`, `chmod +x` y ejecutalo.
 
-          Los binarios sin extensión (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
+          Los binarios sin extension (`espejosync-...-darwin-*` y `espejosync-...-linux-*`) son el payload del actualizador interno: `manifest.json` apunta a ellos para reemplazar el ejecutable en marcha. No los descargues para instalar.
 
           ## Notas
           - Beta privada: el repositorio permanece privado.
           - Esta release no publica paquetes `.tar.gz` de macOS/Linux; usa el `.dmg`/cask en macOS y AppImage en Linux.
-          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho > Abrir la primera vez; es la limitación conocida, no un fallo.
-          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa guía en vez de tocar el binario empaquetado.
-          - Linux: el `.AppImage` requiere GTK3/AppIndicator3 del sistema anfitrión. Sin `/dev/fuse` o sin libfuse2, arranca con `--appimage-extract-and-run` o instala `libfuse2t64`. El AppImage amd64 se construye en Ubuntu reciente (glibc >= 2.39); el AppImage arm64 se construye en runner arm64 y requiere entorno arm64 compatible.
+          - macOS sin notarizar (firma ad-hoc, sin certificado Apple Developer): un `.dmg` descargado por navegador puede pedir clic derecho > Abrir la primera vez; es la limitacion conocida, no un fallo.
+          - Las instalaciones empaquetadas se actualizan con el paquete completo (`brew upgrade --cask espejosync` en macOS; descargar el nuevo `.AppImage` en Linux): el actualizador interno se niega con esa guia en vez de tocar el binario empaquetado.
+          - Linux: el `.AppImage` requiere GTK3/AppIndicator3 del sistema anfitrion. Sin `/dev/fuse` o sin libfuse2, arranca con `--appimage-extract-and-run` o instala `libfuse2t64`. El AppImage amd64 se construye en Ubuntu reciente (glibc >= 2.39); el AppImage arm64 se construye en runner arm64 y requiere entorno arm64 compatible.
           - Android y Windows ARM quedan fuera de esta release.
           - Verifica las descargas con `SHA256SUMS` o con el campo `sha256` de `manifest.json`.
           EOF
@@ -661,7 +665,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist
-          gh release upload "${{ github.ref_name }}" --repo "${{ github.repository }}" \
+          gh release upload "${{ needs.meta.outputs.version_tag }}" --repo "${{ github.repository }}" \
             espejosync-${{ needs.meta.outputs.version_tag }}-* \
             manifest.json \
             SHA256SUMS \
