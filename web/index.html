@@ -504,8 +504,8 @@
 
     <!-- 22.11-05 (D-07): pending-modal deleted Ã¢â‚¬â€ the sentenciador absorbs. -->
 
-    <div class="modal" id="persistent-modal">
-        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="persistent-title">
+    <dialog class="modal" id="persistent-modal" aria-labelledby="persistent-title">
+        <div class="modal-content">
             <div class="modal-header">
                 <h3 id="persistent-title">Archivos protegidos</h3>
                 <button type="button" class="modal-close" data-action="act_106" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
@@ -535,7 +535,7 @@
                 <button class="btn btn-primary" data-action="act_105" data-i18n="files.mark_action">Marcar</button>
             </div>
         </div>
-    </div>
+    </dialog>
 
     <!-- 22.11-05 (D-06): Exclusiones y Papelera como ventanas propias desde el
          toolbar de la pestana (showExclusionsWindow / showTrashWindow). -->

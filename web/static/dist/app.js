@@ -18916,11 +18916,16 @@ async function refreshProject() {
 async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
   if (!currentProject) return;
   const modal = document.getElementById("persistent-modal");
+  if (!modal) return;
   const trigger = document.activeElement;
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    trapFocus(modal);
+  }
   loadProjectExtensionRules(`project-${currentProject.id}`);
   const capsPersistent = await projectActionCapabilities(currentProject.id);
   const authorityPersistent = hasMatrixAuthority(capsPersistent, currentProject.id);

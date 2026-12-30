@@ -2786,11 +2786,16 @@ export async function refreshProject() {
 export async function showPersistentPanel(showMarkForm = false, resourcePath = null) {
     if (!currentProject) return;
     const modal = document.getElementById('persistent-modal');
+    if (!modal) return;
     const trigger = document.activeElement;
     const content = modal.querySelector('.modal-content');
     if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    modal.classList.add('active');
-    trapFocus(modal);
+    if (modal instanceof HTMLDialogElement) {
+        if (!modal.open) modal.showModal();
+    } else {
+        modal.classList.add('active');
+        trapFocus(modal);
+    }
     // 23.19-fix: refresh the extension-rule chips for THIS project every time
     // the merged window opens; the shared container was last initialised by
     // whichever project tab was loaded before.
