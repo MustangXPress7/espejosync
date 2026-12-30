@@ -11441,8 +11441,12 @@ function openRelocateModal(kind, id, currentPath) {
   const currentEl = document.getElementById("relocate-current");
   if (currentEl) currentEl.textContent = currentPath || t("sync.no_location_assigned");
   setupServerPathPicker("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
-  modal.classList.add("active");
-  trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    trapFocus(modal);
+  }
   refreshBrowseSuggestions("relocate-path", "relocate-path-list", "relocate-path-mark");
   input.focus();
   input.select();
@@ -11646,8 +11650,12 @@ function showAcceptShareModal(id, projectName, fromName) {
     const ac = acceptModal.querySelector(".modal-content");
     if (ac) ac.dataset.triggerId = acceptTrigger.id;
   }
-  acceptModal.classList.add("active");
-  trapFocus(acceptModal);
+  if (acceptModal instanceof HTMLDialogElement) {
+    if (!acceptModal.open) acceptModal.showModal();
+  } else {
+    acceptModal.classList.add("active");
+    trapFocus(acceptModal);
+  }
 }
 async function acceptShareDirect(shareId, projectName) {
   const isContactRequest = !projectName || projectName === "Contacto";
@@ -13004,7 +13012,13 @@ async function sendToServer(projectId, deps) {
     const mc = modal.querySelector(".modal-content");
     if (mc) mc.dataset.triggerId = sendTrigger.id;
   }
-  requestAnimationFrame(() => modal.classList.add("active"));
+  requestAnimationFrame(() => {
+    if (modal instanceof HTMLDialogElement) {
+      if (!modal.open) modal.showModal();
+    } else {
+      modal.classList.add("active");
+    }
+  });
   deps.trapFocus(modal);
 }
 function closeSendToServerModal(deps) {
@@ -13017,7 +13031,11 @@ function closeSendToServerModal(deps) {
   const modal = document.getElementById("send-to-server-modal");
   if (modal) {
     deps.releaseFocusTrap(modal);
-    modal.classList.remove("active");
+    if (modal instanceof HTMLDialogElement) {
+      if (modal.open) modal.close();
+    } else {
+      modal.classList.remove("active");
+    }
     const content = modal.querySelector(".modal-content");
     const triggerId = content && content.dataset && content.dataset.triggerId;
     if (triggerId) {
@@ -13434,7 +13452,11 @@ function showJoinProjectModal() {
   const modal = document.getElementById("join-project-modal");
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+  }
   trapFocus(modal);
   document.getElementById("join-token").value = "";
   document.getElementById("join-local").value = "";
@@ -13789,7 +13811,11 @@ async function showShareModal(ip, port, hostname) {
   }
   shareModal.dataset.peerIp = ip;
   shareModal.dataset.peerPort = port;
-  shareModal.classList.add("active");
+  if (shareModal instanceof HTMLDialogElement) {
+    if (!shareModal.open) shareModal.showModal();
+  } else {
+    shareModal.classList.add("active");
+  }
   trapFocus(shareModal);
 }
 async function confirmShare() {
@@ -14583,7 +14609,11 @@ function showAddServerModal(deps) {
     err.textContent = "";
     err.classList.add("hidden");
   }
-  modal.classList.add("active");
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+  }
   deps.trapFocus(modal);
   if (input) input.focus();
 }
@@ -14738,8 +14768,12 @@ function showContactShareModal() {
   if (output) output.style.display = "none";
   if (copyBtn) copyBtn.style.display = "none";
   if (link) link.value = "";
-  modal.classList.add("active");
-  trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    trapFocus(modal);
+  }
 }
 function toggleContactShareOptIn(checked) {
   const cta = document.getElementById("contact-share-generate");
@@ -16107,7 +16141,11 @@ function showBulkEditModal(tabId) {
   modal.dataset.tabId = targetTabId;
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+  }
   trapFocus(modal);
 }
 function filesBulkEditKindChanged() {
@@ -18157,7 +18195,11 @@ async function loadMembersSidebar2(tabId) {
           const rc = revokeModal.querySelector(".modal-content");
           if (rc) rc.dataset.triggerId = revokeTrigger.id;
         }
-        revokeModal.classList.add("active");
+        if (revokeModal instanceof HTMLDialogElement) {
+          if (!revokeModal.open) revokeModal.showModal();
+        } else {
+          revokeModal.classList.add("active");
+        }
         trapFocus(revokeModal);
       });
     });
@@ -18293,8 +18335,12 @@ function showExclusionsWindow() {
   const trigger = document.activeElement;
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    trapFocus(modal);
+  }
   loadProjectExclusions();
 }
 async function loadProjectExclusions() {
@@ -18355,8 +18401,12 @@ function showTrashWindow() {
   const trigger = document.activeElement;
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    trapFocus(modal);
+  }
   loadProjectTrash();
   loadProjectSnapshots();
 }
@@ -19984,8 +20034,12 @@ function showCreateProjectModal(deps) {
   const modal = document.getElementById("create-project-modal");
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  deps.trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    deps.trapFocus(modal);
+  }
   document.getElementById("project-storage").value = "";
   setupProjectStoragePicker(deps);
   document.getElementById("project-name").focus();
@@ -20039,8 +20093,12 @@ function showServerShareModal(deps) {
   if (output) output.style.display = "none";
   if (copyBtn) copyBtn.style.display = "none";
   if (link) link.value = "";
-  modal.classList.add("active");
-  deps.trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    deps.trapFocus(modal);
+  }
 }
 async function showInviteToProjectModal(deps) {
   deps = resolveDeps4(deps);
@@ -20053,8 +20111,12 @@ async function showInviteToProjectModal(deps) {
   const modal = document.getElementById("invite-project-modal");
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  modal.classList.add("active");
-  deps.trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    deps.trapFocus(modal);
+  }
 }
 function renderInviteLinkModal(invite, deps) {
   deps = resolveDeps4(deps);
@@ -20095,8 +20157,12 @@ function renderInviteLinkModal(invite, deps) {
     if (c) c.dataset.triggerId = inviteTrigger.id;
   }
   if (inviteModal) {
-    inviteModal.classList.add("active");
-    deps.trapFocus(inviteModal);
+    if (inviteModal instanceof HTMLDialogElement) {
+      if (!inviteModal.open) inviteModal.showModal();
+    } else {
+      inviteModal.classList.add("active");
+      deps.trapFocus(inviteModal);
+    }
   }
 }
 var RemotePurgeModal = {
@@ -23457,7 +23523,11 @@ function showNetworkStatusModal() {
     detailsEl.textContent = reason;
     detailsEl.style.display = reason ? "block" : "none";
   }
-  modal.classList.add("active");
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+  }
   trapFocus(modal);
 }
 async function refreshNetworkStatus() {

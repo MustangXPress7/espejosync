@@ -5335,8 +5335,12 @@ function requestCrownTransfer() {
 function closeChangesFromReceiver() {
   document.dispatchEvent(new CustomEvent("espejo:close-changes"));
   const modal = document.getElementById("changes-modal");
-  if (modal && modal.classList.contains("active")) {
-    modal.classList.remove("active");
+  if (modal && (modal.classList.contains("active") || modal instanceof HTMLDialogElement && modal.open)) {
+    if (modal instanceof HTMLDialogElement) {
+      if (modal.open) modal.close();
+    } else {
+      modal.classList.remove("active");
+    }
     destroy();
   }
 }
@@ -5366,8 +5370,12 @@ function openChangesFromDetail(detail) {
     });
     modal.dataset.escBound = "1";
   }
-  modal.classList.add("active");
-  trapFocus(modal);
+  if (modal instanceof HTMLDialogElement) {
+    if (!modal.open) modal.showModal();
+  } else {
+    modal.classList.add("active");
+    trapFocus(modal);
+  }
   initChanges(projectId, role, detail && detail.globalProjectId).catch((err) => {
     console.error("changes panel open failed:", err);
     publishToast("error", t("changes.panel_unavailable"));

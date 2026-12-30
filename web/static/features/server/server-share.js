@@ -577,7 +577,7 @@ export async function sendToServer(projectId, deps) {
         const mc = modal.querySelector('.modal-content');
         if (mc) mc.dataset.triggerId = sendTrigger.id;
     }
-    requestAnimationFrame(() => modal.classList.add('active'));
+    requestAnimationFrame(() => { if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); } });
     deps.trapFocus(modal);
 }
 
@@ -594,7 +594,7 @@ export function closeSendToServerModal(deps) {
     const modal = document.getElementById('send-to-server-modal');
     if (modal) {
         deps.releaseFocusTrap(modal);
-        modal.classList.remove('active');
+        if (modal instanceof HTMLDialogElement) { if (modal.open) modal.close(); } else { modal.classList.remove('active'); }
         const content = modal.querySelector('.modal-content');
         const triggerId = content && content.dataset && content.dataset.triggerId;
         if (triggerId) {

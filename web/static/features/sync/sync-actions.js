@@ -485,8 +485,7 @@ export function openRelocateModal(kind, id, currentPath) {
     // The destination does not exist yet (manual move after close), so the
     // mark stays informational and the save rides the relocate flag.
     setupServerPathPicker('relocate-path', 'relocate-path-list', 'relocate-path-mark', { allowMissing: true });
-    modal.classList.add('active');
-    trapFocus(modal);
+    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
     refreshBrowseSuggestions('relocate-path', 'relocate-path-list', 'relocate-path-mark');
     input.focus();
     input.select();
@@ -774,8 +773,7 @@ export function showAcceptShareModal(id, projectName, fromName) {
         const ac = acceptModal.querySelector('.modal-content');
         if (ac) ac.dataset.triggerId = acceptTrigger.id;
     }
-    acceptModal.classList.add('active');
-    trapFocus(acceptModal);
+    if (acceptModal instanceof HTMLDialogElement) { if (!acceptModal.open) acceptModal.showModal(); } else { acceptModal.classList.add('active'); trapFocus(acceptModal); }
 }
 
 export async function acceptShareDirect(shareId, projectName) {
