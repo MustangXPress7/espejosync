@@ -1189,14 +1189,16 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
         const body = document.createElement('div');
         body.className = 'change-preview-body file-preview-body';
         body.innerHTML = `
-            <div class="file-preview-meta">
+            <div class="file-preview-meta file-preview-meta--compact">
                 <div class="file-preview-video-icon" aria-hidden="true">${getFileIcon(safeName)}</div>
-                <dl class="file-preview-meta-list">
-                    <dt>${escapeHtml(t('files.preview_meta_name'))}</dt><dd>${escapeHtml(safeName)}</dd>
-                    <dt>${escapeHtml(t('files.preview_meta_size'))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
-                    <dt>${escapeHtml(t('files.preview_meta_type'))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
-                </dl>
-                <p class="text-secondary" style="margin-top:8px;">${escapeHtml(t('files.preview_unavailable'))}</p>
+                <div style="flex:1;min-width:0;">
+                    <dl class="file-preview-meta-list" style="margin-top:0;">
+                        <dt>${escapeHtml(t('files.preview_meta_name'))}</dt><dd>${escapeHtml(safeName)}</dd>
+                        <dt>${escapeHtml(t('files.preview_meta_size'))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
+                        <dt>${escapeHtml(t('files.preview_meta_type'))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
+                    </dl>
+                    <p class="text-secondary" style="margin-top:8px;">${escapeHtml(t('files.preview_unavailable'))}</p>
+                </div>
             </div>`;
         openModal({
             title: `${t('files.preview_title')}: ${safeName}`,

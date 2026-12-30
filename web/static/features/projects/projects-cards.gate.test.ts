@@ -321,10 +321,9 @@ describe('25.6-14/17 project tab row 1 replica + row 2 secondary icon-only actio
       expect(actions, `no delegated handler for ${action}`).toContain(`['${action}'`);
     }
     expect(actions).toContain('openExtensionRulesScanModal');
-    expect(actions).toContain("openProjectRulesSection('rules-per-file-title')");
+    expect(actions).toContain("showPersistentPanel(true)");
+    expect(actions).toContain('openCollaboratorRulesModalForProject');
     expect(actions).toContain("openProjectRulesSection('rules-collab-title')");
-    expect(actions).toContain('loadProjectExtensionRules');
-    expect(actions).toContain('openProjectRulesModal');
     // no fabricated actions
     expect(row2Block).not.toContain("'projects-relocate'");
     expect(row2Block).not.toContain("'projects-change-location'");

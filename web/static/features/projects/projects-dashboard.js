@@ -2794,10 +2794,7 @@ export async function showPersistentPanel(showMarkForm = false, resourcePath = n
         modal.classList.add('active');
         trapFocus(modal);
     }
-    // 23.19-fix: refresh the extension-rule chips for THIS project every time
-    // the merged window opens; the shared container was last initialised by
-    // whichever project tab was loaded before.
-    loadProjectExtensionRules(`project-${currentProject.id}`);
+    // Removed: legacy project-rules modal coupling (kept persistent panel independent).
     // 22-14: the kind choice is an owner decision; auto-sync is always on,
     // so there is no control for it. The server refuses a non-owner mark,
     // so the form stays gated by the backend's owner verdict.
