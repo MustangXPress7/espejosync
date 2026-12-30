@@ -170,8 +170,28 @@ export function initProjectsActions() {
 		}],
 		// 25.6-08: reglas selectivas y restricciones por colaborador comparten
 		// la ventana «Reglas del proyecto» real, cada una enfocada en su sección.
-		['projects-rules-selective', () => openProjectRulesSection('rules-per-file-title')],
-		['projects-rules-collaborator', () => openProjectRulesSection('rules-collab-title')],
+				// Reglas selectivas: own window (extension rules modal), not obsolete rules window.
+		['projects-rules-selective', async () => {
+			await openExtensionRulesScanModal({
+				api: apiRaw,
+				onSaved: () => showToast(t('settings.extension_rules_saved'), 'success'),
+				onError: (phase) => showToast(
+					phase === 'none'
+						? t('settings.extension_rule_scan_none')
+						: t('settings.extension_rule_save_error'),
+					'error'),
+			});
+		}],
+		// Restricciones por colaborador: own modal.
+		['projects-rules-collaborator', async () => {
+			const tabId = activeTabId;
+			if (!tabId || !tabId.startsWith('project-')) return;
+			const projectId = parseInt(tabId.replace('project-', ''), 10);
+			if (!Number.isFinite(projectId)) return;
+			const fn = window.openCollaboratorRulesModalForProject;
+			if (typeof fn === 'function') return fn(projectId);
+			await openProjectRulesSection('rules-collab-title');
+		}],
 		['projects-unmark-persistent', (ev) => {
 			const el = actionEl(ev);
 			if (el) unmarkPersistent(el.dataset.attrPath || '');
