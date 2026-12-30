@@ -240,7 +240,7 @@
 
     <!-- Share Modal -->
     <dialog class="modal" id="share-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
             <h3 id="share-modal-title" data-i18n="server.share_project_title">Compartir proyecto</h3>
             <p id="share-modal-peer" class="text-secondary mb-3"></p>
             <div class="form-group">
@@ -253,7 +253,7 @@
                 <datalist id="share-folder-list"></datalist>
                 <small class="text-secondary text-xs" data-i18n="server.folder_in_project_hint">Ruta dentro del proyecto (p. ej. / o /footage). Elige una sugerencia o escrÃ­bela: debe existir en el proyecto.</small>
             </div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_62" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_63" data-i18n="server.send_invitation">Enviar InvitaciÃ³n</button>
             </div>
@@ -262,7 +262,7 @@
 
     <!-- Accept incoming share modal -->
     <dialog class="modal" id="accept-share-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="accept-share-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="accept-share-title">
             <h3 id="accept-share-title" data-i18n="sync.accept_shared_project_title">Aceptar proyecto compartido</h3>
             <p id="accept-share-msg" class="text-secondary mb-3"></p>
             <div class="form-group">
@@ -272,7 +272,7 @@
                 <span id="accept-share-local-mark" class="text-xs" aria-live="polite"></span>
                 <small class="text-secondary text-xs" data-i18n="server.local_folder_required_hint">Donde se guardarÃ¡ la copia local del proyecto. La carpeta debe existir en este equipo.</small>
             </div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_72" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_73" data-i18n="server.accept_and_sync">Aceptar y sincronizar</button>
             </div>
@@ -281,11 +281,11 @@
 
     <!-- Modals -->
     <dialog class="modal" id="create-user-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
             <h3 id="create-user-title" data-i18n="users.create_user">Crear Usuario</h3>
             <div class="form-group"><label for="new-username" data-i18n="users.user">Usuario</label><input type="text" id="new-username" name="new_username" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
             <div class="form-group"><label for="new-password" data-i18n="users.password_label">Contrasena</label><input type="password" id="new-password"></div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_76" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_77" data-i18n="common.create">Crear</button>
             </div>
@@ -293,12 +293,12 @@
     </dialog>
 
     <dialog class="modal" id="create-project-modal" data-client-surface="project-create">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-project-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-project-title">
             <h3 id="create-project-title" data-i18n="projects.create_project">Crear Proyecto</h3>
             <div class="form-group"><label for="project-name" data-i18n="common.name">Nombre</label><input type="text" id="project-name" data-testid="project-name-input"></div>
             <div class="form-group"><label for="project-desc" data-i18n="common.description">DescripciÃ³n</label><input type="text" id="project-desc"></div>
             <div class="form-group"><label for="project-storage" data-i18n="projects.physical_location_required">UbicaciÃ³n fÃ­sica (obligatorio)</label><input type="text" id="project-storage" name="project_storage" list="project-storage-list" placeholder="C:\Proyectos\MiProyecto" data-i18n-placeholder="placeholders.project_path" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"><datalist id="project-storage-list"></datalist><span id="project-storage-mark" class="text-xs" aria-live="polite"></span><small class="text-secondary text-xs" data-i18n="projects.folder_must_exist_hint">La carpeta debe existir en este equipo. EscrÃ­bela o elige una sugerencia de la lista.</small></div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_78" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-testid="create-project-btn" data-action="act_79" data-i18n="common.create">Crear</button>
             </div>
@@ -306,12 +306,12 @@
     </dialog>
 
     <dialog class="modal" id="join-project-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="join-project-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="join-project-title">
             <h3 id="join-project-title" data-i18n="projects.join_project">Unirse a Proyecto</h3>
             <div class="form-group"><label for="join-token" data-i18n="projects.invitation_token">Token de InvitaciÃ³n</label><input type="text" id="join-token" name="join_token" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
             <div class="form-group"><label for="join-display-name" data-i18n="projects.display_name_optional">Nombre visible (opcional)</label><input type="text" id="join-display-name" maxlength="64" placeholder="CÃ³mo quieres que te vean los demÃ¡s miembros" data-i18n-placeholder="projects.how_others_see_you"><small class="text-secondary text-xs" data-i18n="projects.display_name_optional_hint">Este nombre serÃ¡ visible para los demÃ¡s miembros del proyecto. Si lo dejas vacÃ­o, se usarÃ¡ tu nombre de usuario tÃ©cnico.</small></div>
             <div class="form-group"><label for="join-local" data-i18n="server.local_folder_required_label">Carpeta local (obligatorio)</label><input type="text" id="join-local" name="join_local" list="join-local-list" placeholder="C:\Proyectos\MiProyectoLocal" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"><datalist id="join-local-list"></datalist><span id="join-local-mark" class="text-xs" aria-live="polite"></span><small class="text-secondary text-xs" data-i18n="projects.join_local_folder_hint">Donde se guardarÃ¡ la copia local. La carpeta debe existir en este equipo. Solo se usa al unirte a un proyecto de otro servidor.</small></div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_80" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" id="join-submit" data-action="act_81" data-i18n="join.submit">Unirse</button>
             </div>
@@ -319,11 +319,11 @@
     </dialog>
 
     <dialog class="modal" id="add-contact-did-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-contact-did-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-contact-did-title">
             <h3 id="add-contact-did-title" data-i18n="users.new_contact">Nuevo contacto</h3>
             <div class="form-group"><label for="add-contact-did" data-i18n="profile.identity_token_did_label">Token de identidad (DID)</label><input type="text" id="add-contact-did" name="add_contact_did" placeholder="did:ed25519:..." class="form-control-mono" aria-describedby="add-contact-did-error" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"><small class="text-secondary text-xs" data-i18n="users.new_contact_hint">Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le envÃ­a una solicitud de contacto; el contacto queda verificado cuando la acepta.</small></div>
             <p id="add-contact-did-error" class="text-danger text-xs hidden" role="alert"></p>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_82" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_83" data-i18n="common.add">Agregar</button>
             </div>
@@ -332,7 +332,7 @@
 
     <!-- 23.2-06 (G4): registrar un servidor compartido por enlace -->
     <dialog class="modal" id="add-server-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-server-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-server-title">
             <h3 id="add-server-title" data-i18n="server.add_server">Agregar servidor</h3>
             <p class="text-secondary text-sm mb-3" data-i18n="server.add_server_hint">Pega el enlace que te compartiÃ³ el operador del servidor. Se comprobarÃ¡ que el destino es un servidor EspejoSync y se aÃ±adirÃ¡ a tus Conexiones.</p>
             <div class="form-group">
@@ -340,7 +340,7 @@
                 <input type="text" id="add-server-link" name="add_server_link" placeholder="espejosync://server/... o https://host:puerto" class="form-control-mono" aria-describedby="add-server-error" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="url">
             </div>
             <p id="add-server-error" class="text-danger text-xs hidden" role="alert"></p>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_84" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_85" data-i18n="server.add_server">Agregar servidor</button>
             </div>
@@ -349,7 +349,7 @@
 
     <!-- 23.2-06 (G4): compartir servidor con advertencia fuerte + opt-in -->
     <dialog class="modal" id="server-share-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="server-share-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="server-share-title">
             <h3 id="server-share-title" data-i18n="server.share_server">Compartir servidor</h3>
             <p class="text-warning u-fs-base u-fw-600 u-mb-3" data-i18n="server.share_server_danger">Compartir tu servidor con desconocidos es peligroso.</p>
             <p class="text-secondary text-sm mb-3" data-i18n="server.share_server_link_hint">El enlace incluye la URL de este servidor y su token de identidad. Quien lo reciba podrÃ¡ aÃ±adir este servidor a sus Conexiones. <strong data-i18n="server.share_server_role_hint">Rol en el enlace: Servidor.</strong></p>
@@ -364,7 +364,7 @@
                     <button type="button" class="btn btn-secondary btn-icon credential-reveal" data-action="act_133" data-reveal-target="server-share-link" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
                 </div>
             </div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_87" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" id="server-share-generate" disabled data-action="act_88" data-i18n="server.share_server">Compartir servidor</button>
                 <button class="btn btn-primary u-js-hidden" id="server-share-copy" data-action="act_89" data-i18n="common.copy_link">Copiar enlace</button>
@@ -374,7 +374,7 @@
 
     <!-- 23.10-02 T1: compartir el enlace de contacto personal (opt-in) -->
     <dialog class="modal" id="contact-share-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="contact-share-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="contact-share-title">
             <h3 id="contact-share-title" data-i18n="connection.contact_link_title">Mi enlace de contacto</h3>
             <p class="text-secondary text-sm mb-3" data-i18n="users.share_contact_hint">El enlace lleva tu DID, nombre visible, URL y direcciÃ³n tailcat. Quien lo reciba podrÃ¡ aÃ±adirte como contacto desde Â«+ Nuevo contactoÂ» sin servidor comÃºn. <strong>Rol en el enlace: Contacto.</strong></p>
             <label class="setup-option">
@@ -388,7 +388,7 @@
                     <button type="button" class="btn btn-secondary btn-icon credential-reveal" data-action="act_133" data-reveal-target="contact-share-link" aria-label="Ver" title="Ver" data-i18n-aria-label="common.view" data-i18n-title="common.view" aria-pressed="false"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
                 </div>
             </div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_91" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" id="contact-share-generate" disabled data-action="act_92" data-i18n="connection.contact_link_generate">Generar enlace</button>
                 <button class="btn btn-primary u-js-hidden" id="contact-share-copy" data-action="contact-share-copy-link" data-i18n="common.copy_link">Copiar enlace</button>
@@ -397,11 +397,11 @@
     </dialog>
 
     <dialog class="modal" id="invite-pick-project-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-pick-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-pick-title">
             <h3 id="invite-pick-title" data-i18n="projects.invite_to_project">Invitar a un proyecto</h3>
             <p class="text-secondary text-sm mb-3"><span data-i18n="projects.invite_pick_prompt_before">Vas a invitar a</span> <strong id="invite-pick-person"></strong><span data-i18n="projects.invite_pick_prompt_after">. Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.</span></p>
             <div class="form-group"><label for="invite-pick-project" data-i18n="common.project">Proyecto</label><select id="invite-pick-project"></select></div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_94" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_95" data-i18n="common.continue">Continuar</button>
             </div>
@@ -409,7 +409,7 @@
     </dialog>
 
     <dialog class="modal" id="invite-project-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-project-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-project-title">
             <h3 id="invite-project-title" data-i18n="projects.invite_to_project_title">Invitar a Proyecto</h3>
             <p class="text-secondary text-sm mb-3" data-i18n="projects.invite_token_hint">Se generarÃ¡ un token que el colaborador deberÃ¡ pegar en su propia instancia de EspejoSync.</p>
             <div class="form-group u-js-hidden" id="invite-known-user-wrap">
@@ -419,7 +419,7 @@
                 <small class="text-secondary text-xs" data-i18n="projects.existing_user_member_hint">Este usuario ya existe en esta instancia: se aÃ±adirÃ¡ como miembro directamente, sin token.</small>
             </div>
             <div class="form-group"><label for="invite-folder" data-i18n="common.folder">Carpeta</label><input type="text" id="invite-folder" name="invite_folder" value="/" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"></div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_96" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_97" data-i18n="projects.create_token">Crear token</button>
             </div>
@@ -427,8 +427,8 @@
     </dialog>
 
     <dialog class="modal" id="invite-link-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-link-title">
-            <dialog class="modal-header">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-link-title">
+            <div class="modal-header">
                 <h3 id="invite-link-title" data-i18n="projects.invitation_created">InvitaciÃ³n Creada</h3>
                 <button type="button" class="modal-close" data-action="act_98" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
@@ -438,7 +438,7 @@
                 <div id="invite-qr" style="width:144px;height:144px"></div>
                 <p class="text-secondary text-xs" data-i18n="projects.scan_qr_hint">Escanea este cÃ³digo para abrir el enlace en otro dispositivo</p>
             </div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-primary" data-action="act_99" data-i18n="common.copy_link">Copiar enlace</button>
             </div>
         </div>
@@ -449,7 +449,7 @@
 
     <!-- Revoke member modal with granular cleanup options (22-17) -->
     <dialog class="modal" id="revoke-member-modal">
-        <dialog class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="revoke-member-title">
+        <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="revoke-member-title">
             <h3 id="revoke-member-title"><span data-i18n="projects.revoke_access_to">Revocar acceso a</span> <span id="revoke-member-name"></span></h3>
             <p class="text-secondary u-mb-4" data-i18n="projects.revoke_intro">Esta acciÃ³n eliminarÃ¡ la membresÃ­a del proyecto. Selecciona que datos adicionales limpiar:</p>
             <div class="revoke-options u-flex u-flex-col u-gap-3">
@@ -471,7 +471,7 @@
                 </label>
             </div>
             <p class="text-warning u-fs-base u-mt-3 u-mb-0" data-i18n="projects.revoke_default_hint">Por defecto solo se revoca la membresÃ­a (todas las opciones desmarcadas). La cuenta del usuario y el historial de actividad se conservan.</p>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_100" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-danger" data-action="act_101" data-i18n="common.revoke">Revocar</button>
             </div>
@@ -480,7 +480,7 @@
 
     <!-- Bulk edit modal: apply a persistent kind to a selection (22-21-gap) -->
     <dialog class="modal" id="bulk-edit-modal">
-        <dialog class="modal-content u-max-w-520" role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title">
+        <div class="modal-content u-max-w-520" role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title">
             <h3 id="bulk-edit-title" data-i18n="files.edit_selected_files">Editar archivos seleccionados</h3>
             <p class="text-secondary text-sm mb-3" id="bulk-edit-summary"></p>
             <div class="form-group">
@@ -495,7 +495,7 @@
                 <label>Aplicar a</label>
                 <div class="u-flex u-flex-col u-gap-2 u-max-h-240 u-overflow-y-auto u-border u-radius-md u-p-3" id="bulk-edit-list"></div>
             </div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_103" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" id="bulk-edit-submit" data-action="act_104">Convertir a persistente</button>
             </div>
@@ -505,8 +505,8 @@
     <!-- 22.11-05 (D-07): pending-modal deleted â€” the sentenciador absorbs. -->
 
     <dialog class="modal" id="persistent-modal" aria-labelledby="persistent-title">
-        <dialog class="modal-content">
-            <dialog class="modal-header">
+        <div class="modal-content">
+            <div class="modal-header">
                 <h3 id="persistent-title">Archivos protegidos</h3>
                 <button type="button" class="modal-close" data-action="act_106" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
@@ -540,8 +540,8 @@
     <!-- 22.11-05 (D-06): Exclusiones y Papelera como ventanas propias desde el
          toolbar de la pestana (showExclusionsWindow / showTrashWindow). -->
     <dialog class="modal" id="exclusions-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="exclusions-title">
-            <dialog class="modal-header">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="exclusions-title">
+            <div class="modal-header">
                 <h3 id="exclusions-title" data-i18n="projects.exclusions">Exclusiones</h3>
                 <button type="button" class="modal-close" data-action="act_107" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
@@ -551,8 +551,8 @@
     </dialog>
 
     <dialog class="modal" id="trash-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="trash-title">
-            <dialog class="modal-header">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="trash-title">
+            <div class="modal-header">
                 <h3 id="trash-title"><span data-i18n="files.trash_title">Papelera</span> <span id="trash-count"></span></h3>
                 <button type="button" class="modal-close" data-action="act_108" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
@@ -570,8 +570,8 @@
     <!-- 23.17.1-07 (F-5): la ventana propia de Copias se fusiona en la vista
          Â«CopiasÂ» del espacio de trabajo. Mismo diÃ¡logo nativo, sin id legacy. -->
     <dialog id="copies-panel-modal" class="modal" aria-labelledby="copies-title">
-        <dialog class="modal-content" role="document">
-            <dialog class="modal-header">
+        <div class="modal-content" role="document">
+            <div class="modal-header">
                 <h3 id="copies-title">Copias <span id="copies-count"></span></h3>
                 <button type="button" class="modal-close" data-action="act_109" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
@@ -584,8 +584,8 @@
          -> aviso de mover manual -> la app se cierra -> mover -> reabrir.
          Vale para propios y remotos (openRelocateModal). -->
     <dialog class="modal" id="relocate-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="relocate-title">
-            <dialog class="modal-header">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="relocate-title">
+            <div class="modal-header">
                 <h3 id="relocate-title" data-i18n="projects.change_location_title">Cambiar ubicaciÃ³n del proyecto</h3>
                 <button type="button" class="modal-close" data-action="act_110" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
@@ -597,7 +597,7 @@
                 <span id="relocate-path-mark" class="text-xs" aria-live="polite"></span>
                 <small class="text-secondary text-xs" data-i18n="projects.new_path_hint">Pega la ruta donde moverÃ¡s la carpeta. No tiene que existir todavÃ­a: la crearÃ¡s tÃº a mano con la app cerrada.</small>
             </div>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_110" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_111" data-i18n="common.continue">Continuar</button>
             </div>
@@ -606,8 +606,8 @@
 
     <!-- Network Status Modal (27c-gap) -->
     <dialog class="modal" id="network-status-modal">
-        <dialog class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="network-status-title">
-            <dialog class="modal-header">
+        <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="network-status-title">
+            <div class="modal-header">
                 <h3 id="network-status-title" data-i18n="network.status_title">Estado de Red</h3>
                 <button type="button" class="modal-close" data-action="act_123" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
             </div>
@@ -630,7 +630,7 @@
                 </div>
                 <div class="net-status-modal-details u-mt-3 u-p-3 u-bg-surface u-border u-radius-md u-fs-base u-js-hidden" id="net-modal-details"></div>
             </div>
-            <dialog class="modal-actions u-mt-4 u-flex u-gap-2 u-flex-wrap">
+            <div class="modal-actions u-mt-4 u-flex u-gap-2 u-flex-wrap">
                 <button class="btn btn-primary btn-sm" id="net-modal-refresh" data-action="act_120" data-i18n="common.refresh">Actualizar</button>
                 <button class="btn btn-secondary btn-sm" id="net-modal-force-reconnect" data-action="act_121" data-i18n="network.disconnect_tunnel_lan">Desconectar tÃºnel (volver a LAN)</button>
             </div>
@@ -708,11 +708,11 @@
 
     <!-- Conflict Modal (22.7-A3) -->
     <dialog class="modal" id="conflict-modal">
-        <dialog class="modal-content" role="dialog" aria-modal="true" aria-labelledby="conflict-modal-title">
+        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="conflict-modal-title">
             <h3 id="conflict-modal-title">âš  Conflicto</h3>
             <p class="text-secondary mb-3" id="conflict-modal-message"></p>
             <p class="text-secondary text-sm" id="conflict-modal-detail"></p>
-            <dialog class="modal-actions">
+            <div class="modal-actions">
                 <button class="btn btn-secondary" data-action="act_129" data-i18n="common.cancel">Cancelar</button>
                 <button class="btn btn-primary" data-action="act_130" data-i18n="sync.conflict_keep_both">Mantener ambos</button>
                 <button class="btn btn-danger" data-action="act_131" data-i18n="sync.conflict_overwrite">Sobrescribir</button>
@@ -728,7 +728,7 @@
          rol se pinta en la cabecera. Cerrar destruye el estado del panel
          (destroy() del modulo) para no arrastrar el proyecto anterior. -->
     <dialog class="modal changes-modal" id="changes-modal">
-        <dialog class="modal-content changes-modal-content" role="dialog" aria-modal="true" aria-labelledby="changes-modal-title">
+        <div class="modal-content changes-modal-content" role="dialog" aria-modal="true" aria-labelledby="changes-modal-title">
             <div class="changes-modal-header">
                 <h3 id="changes-modal-title" data-i18n="projects.changes">Cambios</h3>
                 <span class="changes-modal-role" id="changes-modal-role" aria-label="Tu rol en este proyecto" data-i18n-aria-label="projects.your_role_in_project"></span>

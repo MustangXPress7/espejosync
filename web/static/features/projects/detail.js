@@ -191,8 +191,6 @@ async function renderCollaboratorRestrictions(projectId, container) {
     '<p class="ext-rule-hint">' + escapeChip(t('projects.rules_per_file_hint')) + '</p>' +
     '<div class="project-rules-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">' +
       '<button type="button" class="btn btn-secondary btn-sm" data-action="open-collab-rules-modal">' + escapeChip(t('projects.collaborator_rules_title')) + '</button>' +
-      '<button type="button" class="btn btn-secondary btn-sm" data-action="projects-persistent" data-show-mark="1">' + escapeChip(t('projects.rules_manage_protected_files')) + '</button>' +
-      '<button type="button" class="btn btn-primary btn-sm" data-action="ext-rules-global">' + escapeChip(t('projects.rules_global_title')) + '</button>' +
     '</div>' +
   '</div>';
 
