@@ -529,6 +529,9 @@ func (s *Server) DashboardURL() string {
 	return fmt.Sprintf("%s://localhost:%d/", scheme, s.config.Server.Port)
 }
 
+// TLSEnabled reports whether the server is configured to serve HTTPS.
+func (s *Server) TLSEnabled() bool { return s.tlsEnabled }
+
 // IsServerMode reports whether this instance is running in server mode.
 // R1-rev (2026-10-30): the persisted server_mode setting is the single source
 // of truth — read per request, so the explicit toggle applies without restart.

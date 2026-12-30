@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/tls"
 	"embed"
 	"flag"
 	"fmt"
@@ -280,15 +281,19 @@ func main() {
 	fmt.Println("╚═══════════════════════════════════════════╝")
 	fmt.Println()
 
-	healthURL := fmt.Sprintf("http://%s:%d/api/health", config.Server.Host, config.Server.Port)
-	if config.Server.Host == "0.0.0.0" {
-		healthURL = fmt.Sprintf("http://localhost:%d/api/health", config.Server.Port)
-	}
+	healthURL := strings.TrimRight(srv.DashboardURL(), "/") + "/api/health"
 
 	// Single-instance guard: probe before starting our own server. A 200 means
 	// another EspejoSync already owns this port, so open its dashboard and exit
 	// instead of binding a second server on a different port (Q24-02, T-24-03).
-	probeClient := &http.Client{Timeout: 500 * time.Millisecond}
+	// When TLS is enabled the local server uses a self-signed cert, so the
+	// localhost probe must skip cert verification (this is a local-only probe).
+	probeClient := &http.Client{
+		Timeout: 500 * time.Millisecond,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, //nolint:gosec // localhost-only health probe
+		},
+	}
 	alreadyRunning := false
 	if resp, err := probeClient.Get(healthURL); err == nil {
 		alreadyRunning = resp.StatusCode == http.StatusOK
@@ -312,7 +317,7 @@ func main() {
 
 	// Wait for /api/health to return 200 (all subsystems ready)
 	for i := 0; i < 60; i++ { // up to 30s
-		resp, err := http.Get(healthURL)
+		resp, err := probeClient.Get(healthURL)
 		if err == nil && resp.StatusCode == http.StatusOK {
 			resp.Body.Close()
 			break

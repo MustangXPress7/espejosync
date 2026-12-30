@@ -104,7 +104,9 @@ export function parkingCancelButtonHtml(entry, escapeHtml) {
  * tránsito (parked/delivered). Cualquier otra combinación → false.
  * Puro: no lee el DOM, no hace fetch, mismo input => mismo output.
  */
-export function isCancellableParkingEntry(source, state) {
+export function isCancellableParkingEntry(source, state, direction) {
+    // Never cancel received items: only outgoing sends can be cancelled.
+    if (direction === 'to_collaborator') return false;
     return CANCELLABLE_SOURCES.has(source) && CANCELLABLE_STATES.has(state);
 }
 
@@ -362,7 +364,7 @@ export function renderCapacityWarning(info, escapeFn) {
  * @returns {string} HTML del boton, o '' si no aplica.
  */
 export function renderCancelButton(entry) {
-    if (!entry || !isCancellableParkingEntry(entry.source, entry.state)) {
+    if (!entry || !isCancellableParkingEntry(entry.source, entry.state, entry.direction)) {
         return '';
     }
     // raw_id is the numeric parking row id the backend expects; id is the

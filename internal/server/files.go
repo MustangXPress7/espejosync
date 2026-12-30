@@ -554,13 +554,16 @@ func (h *FilesHandler) handleMove(w http.ResponseWriter, r *http.Request, userID
 		return
 	}
 
-	srcRel, _, root, err := h.resolveAndOpenRoot(projectDir, req.Source)
+	_, srcRel, root, err := h.resolveAndOpenRoot(projectDir, req.Source)
 	if err != nil {
 		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
 		return
 	}
 
-	dstRel, _, _, err := h.resolveAndOpenRoot(projectDir, req.Target)
+	_, dstRel, dstRoot, err := h.resolveAndOpenRoot(projectDir, req.Target)
+	if dstRoot != nil {
+		dstRoot.Close()
+	}
 	if err != nil {
 		root.Close()
 		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
@@ -571,6 +574,16 @@ func (h *FilesHandler) handleMove(w http.ResponseWriter, r *http.Request, userID
 	if !h.Database.CheckProjectAccess(userID, projectID, req.Source, true) || !h.Database.CheckProjectAccess(userID, projectID, req.Target, true) {
 		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
 		return
+	}
+
+	// CR-01: never overwrite an existing destination entry. os.Rename replaces
+	// files on both Unix and Windows, so refuse with 409 unless source and
+	// destination resolve to the same file (case-only rename on Windows).
+	if dstInfo, err := root.Stat(dstRel); err == nil {
+		if srcInfo, serr := root.Stat(srcRel); serr != nil || !os.SameFile(srcInfo, dstInfo) {
+			http.Error(w, `{"error":"target already exists"}`, http.StatusConflict)
+			return
+		}
 	}
 
 	// Create parent directory for target

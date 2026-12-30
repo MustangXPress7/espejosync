@@ -166,7 +166,7 @@ export function renderParkingEntry(e, options = {}) {
     // The custodian panel passes allowCancel:false: it is a read-only view,
     // so no action control is ever rendered for the custodian (INV-01/02).
     const cancel = options.allowCancel !== false
-        && isCancellableParkingEntry(e.source, e.state)
+        && isCancellableParkingEntry(e.source, e.state, e.direction)
         ? renderCancelButton(e)
         : '';
     // Panel de parking: filas en tránsito (parked/delivered). Las filas no

@@ -35,6 +35,14 @@ export function renderEmptyState(options = {}) {
     return html;
 }
 
+export function renderSkeletonGrid(cards = 6) {
+    let html = '';
+    for (let i = 0; i < cards; i++) {
+        html += '<div class="file-grid-card skeleton-card"><div class="skeleton skeleton-thumb"></div><div class="skeleton skeleton-text" style="width:70%"></div><div class="skeleton skeleton-text" style="width:45%"></div></div>';
+    }
+    return `<div class="file-grid">${html}</div>`;
+}
+
 export function renderSkeletonTable(rows = 5, cols = 4) {
     let html = '';
     for (let r = 0; r < rows; r++) {

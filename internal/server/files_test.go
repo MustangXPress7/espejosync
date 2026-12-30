@@ -447,3 +447,56 @@ func TestListHiddenDirsStillReachable(t *testing.T) {
 		t.Fatalf("staging area must stay listable by direct path, got %v", names(files))
 	}
 }
+
+// move posts one /api/files?action=move request as userID.
+func (f *filesFixture) move(t *testing.T, userID int64, source, target string) (int, string) {
+	t.Helper()
+	raw, err := json.Marshal(map[string]string{"source": source, "target": target})
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "/api/files?action=move&project_id=" + strconv.FormatInt(f.project.ID, 10)
+	req := httptest.NewRequest("POST", url, bytes.NewReader(raw))
+	req.Header.Set("Content-Type", "application/json")
+	req = withUserID(req, userID)
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+// TestFilesMoveRejectsExistingTarget guards CR-01 from the 25.8 review: a
+// rename/move must never overwrite an existing sibling (os.Rename replaces the
+// destination on Unix and Windows).
+func TestFilesMoveRejectsExistingTarget(t *testing.T) {
+	f := newFilesFixture(t)
+	f.writeFile(t, "a.txt")
+	f.writeFile(t, "b.txt")
+
+	code, body := f.move(t, f.ownerID, "a.txt", "b.txt")
+	if code != http.StatusConflict {
+		t.Fatalf("expected 409 conflict, got %d: %s", code, body)
+	}
+	if _, err := os.Stat(filepath.Join(f.projDir, "a.txt")); err != nil {
+		t.Fatalf("source a.txt must survive the rejected move: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(f.projDir, "b.txt")); err != nil {
+		t.Fatalf("destination b.txt must survive the rejected move: %v", err)
+	}
+}
+
+// TestFilesMoveToNewTargetSucceeds keeps the normal rename path working.
+func TestFilesMoveToNewTargetSucceeds(t *testing.T) {
+	f := newFilesFixture(t)
+	f.writeFile(t, "a.txt")
+
+	code, body := f.move(t, f.ownerID, "a.txt", "c.txt")
+	if code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", code, body)
+	}
+	if _, err := os.Stat(filepath.Join(f.projDir, "c.txt")); err != nil {
+		t.Fatalf("renamed c.txt missing: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(f.projDir, "a.txt")); !os.IsNotExist(err) {
+		t.Fatalf("old a.txt should be gone, got err=%v", err)
+	}
+}

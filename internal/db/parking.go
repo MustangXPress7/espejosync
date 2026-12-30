@@ -716,8 +716,8 @@ func (db *Database) DeleteResolvedParkingRows() (int64, error) {
 	return n, nil
 }
 
-// ParkingTTLDays devuelve el TTL configurado para el parking (en días),
-// clampado a [1,30]. Default 7 si ausente/inválido.
+// ParkingTTLDays devuelve el TTL configurado para el parking (en dÃ­as),
+// clampado a [1,30]. Default 7 si ausente/invÃ¡lido.
 func (db *Database) ParkingTTLDays() int {
 	v, err := db.GetSetting("parking_ttl_days")
 	if err != nil {
@@ -766,6 +766,18 @@ func (db *Database) GetParkingRowRef(id int64, source string) (projectID int64, 
 	return projectID, true, nil
 }
 
+// GetParkingRowDirection returns the direction of a parking row ("to_authority" or "to_collaborator").
+func (db *Database) GetParkingRowDirection(id int64, source string) (direction string, ok bool, err error) {
+	err = db.conn.QueryRow(`SELECT COALESCE(direction,'') FROM parking WHERE id = ? AND source = ?`, id, source).Scan(&direction)
+	if err == sql.ErrNoRows {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	return direction, true, nil
+}
+
 // GetParkingRowMeta devuelve project_id y legacy_id para una fila de parking.
 func (db *Database) GetParkingRowMeta(id int64, source string) (projectID, legacyID int64, ok bool, err error) {
 	err = db.conn.QueryRow(
@@ -780,7 +792,7 @@ func (db *Database) GetParkingRowMeta(id int64, source string) (projectID, legac
 	return projectID, legacyID, true, nil
 }
 
-// DeleteForcePushIntent borra la intención de force-push de un colaborador en
+// DeleteForcePushIntent borra la intenciÃ³n de force-push de un colaborador en
 // un proyecto.
 func (db *Database) DeleteForcePushIntent(projectID, userID int64) error {
 	_, err := db.conn.Exec(
@@ -807,7 +819,7 @@ func (db *Database) MarkParkingDelivered(id int64, source string) error {
 	return err
 }
 
-// AcknowledgeParkingRow es el ack implícito del destinatario. Devuelve el
+// AcknowledgeParkingRow es el ack implÃ­cito del destinatario. Devuelve el
 // timestamp del ack.
 func (db *Database) AcknowledgeParkingRow(id int64, source string) (string, error) {
 	ackAt := time.Now().UTC().Format(time.RFC3339)
@@ -1005,7 +1017,7 @@ func (db *Database) ActivePendingChangeStagedKeys() (map[string]struct{}, error)
 
 // SetParkingStateApproved marca la fila de parking como `approved` (estado
 // real de cambio, fase intermedia observable entre `parked` y `applied`).
-// Es llamado por handleDecide tras la decisión de la autoridad, antes de
+// Es llamado por handleDecide tras la decisiÃ³n de la autoridad, antes de
 // pasar a `applied` (24.7-05, D-24.7-05).
 func (db *Database) SetParkingStateApproved(id int64, txs ...*sql.Tx) error {
 	tx := firstTx(txs)

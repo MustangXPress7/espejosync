@@ -27,7 +27,12 @@ export default defineConfig({
   // Only run .spec.ts files in the e2e directory
   testMatch: '**/*.spec.ts',
   webServer: {
-    command: `..\\espejosync.exe -port ${PORT} -storage ./data-e2e -db ./data-e2e/e2e.db`,
+    // 25.1: -data-root is the flag that wins in ResolveDataRoot (main.go /
+    // server.go). The old -storage/-db pair is overwritten from the resolved
+    // root at boot (config.Database.Path = <root>/database/espejosync.db), so
+    // without -data-root the server fell back to the repo-root dev DB and
+    // every gate login failed with "invalid credentials".
+    command: `..\\espejosync.exe -port ${PORT} -data-root ./data-e2e`,
     url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: true,
     timeout: 60_000,
