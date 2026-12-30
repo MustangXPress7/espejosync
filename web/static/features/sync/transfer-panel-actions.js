@@ -1720,7 +1720,8 @@ export function showBackupWindow(id) {
     if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
     modal.dataset.remoteId = String(id);
     bindDialogClose('copies-panel-modal', handleCopiesPanelClose);
-    if (!modal.open) modal.showModal();
+    if (modal.open) modal.close();
+    modal.showModal();
     loadBackupList(id);
 }
 

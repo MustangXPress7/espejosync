@@ -123,17 +123,17 @@ describe('files preview (24.19-06)', () => {
 		expect(filesActions).toContain('filesOpen(');
 	});
 
-	it('la vista previa reutiliza el modal y soporta imagen/texto/PDF y vÃ­deo sin reproducciÃ³n', () => {
+		it('la vista previa reutiliza el modal y soporta imagen/texto/PDF y v?deo inline', () => {
 		expect(files).toContain("import { openModal } from '../../ui/modal.js'");
 		expect(files).toContain('export async function filesOpen(');
 		expect(files).toContain("action=download&project_id=");
 		expect(files).toContain("className = 'change-preview-text'");
 		expect(files).toContain("className = kind === 'pdf' ? 'change-preview-pdf' : 'change-preview-image'");
-		expect(files).toContain("t('files.preview_video_note')");
 		expect(files).toContain("t('files.download')");
-		// sin reproductor de vÃ­deo embebido
+		// v?deo embebido inline (owner override)
 		expect(files).toContain('<video');
-		expect(files).not.toContain('createElement(\'video\')');
+		expect(files).toContain('controls');
+		expect(files).not.toContain("createElement('video')");
 	});
 
 	it('fila de archivo de imagen/vídeo muestra miniatura o placeholder', () => {

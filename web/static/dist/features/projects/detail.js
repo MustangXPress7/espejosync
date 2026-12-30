@@ -3922,6 +3922,158 @@ events.debug = (enabled) => {
   console.log(`Event debugging ${enabled ? "enabled" : "disabled"}`);
 };
 
+// web/static/lib/escape.js
+function escapeText(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function escapeAttr(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+function escapeHtml(value) {
+  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// web/static/ui/modal.js
+var openModals = [];
+function createModalElement(options) {
+  const modal = document.createElement("dialog");
+  const modalId = "modal-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+  const titleId = `${modalId}-title`;
+  modal.className = "modal";
+  modal.setAttribute("aria-labelledby", titleId);
+  const sizeClass = options.size ? `modal-${options.size}` : "modal-md";
+  modal.innerHTML = `
+		<div class="modal-content ${sizeClass}" role="document">
+			<div class="modal-header">
+				<h3 id="${titleId}" class="modal-title">${escapeHtml(options.title)}</h3>
+				<button type="button" class="modal-close" aria-label="${escapeHtml(t("common.close"))}" title="${escapeHtml(t("common.close"))}">
+					<svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+				</button>
+			</div>
+			<div class="modal-body"></div>
+			<div class="modal-footer"></div>
+		</div>
+	`;
+  const body = modal.querySelector(".modal-body");
+  if (typeof options.content === "string") {
+    body.innerHTML = options.content;
+  } else {
+    body.appendChild(options.content);
+  }
+  const footer = modal.querySelector(".modal-footer");
+  if (options.actions && options.actions.length > 0) {
+    for (const action of options.actions) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `btn btn-${action.variant}`;
+      btn.textContent = action.label;
+      btn.addEventListener("click", () => {
+        action.onClick();
+      });
+      footer.appendChild(btn);
+    }
+  }
+  if ("closedby" in modal) modal.setAttribute("closedby", "any");
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) removeModal(modal, true);
+  });
+  modal.querySelector(".modal-close")?.addEventListener("click", () => removeModal(modal, true));
+  const handle = {
+    userOnClose: options.onClose,
+    notifyClose: true,
+    cleaned: false,
+    // Escape fires `cancel` before `close`. Keep the user-close default in
+    // case a platform closes without emitting `close` only after `cancel`.
+    cancel: () => {
+      handle.notifyClose = true;
+    },
+    closeEvent: () => finalizeModal(modal)
+  };
+  modal.__handle = handle;
+  modal.addEventListener("cancel", handle.cancel);
+  modal.addEventListener("close", handle.closeEvent);
+  openModals.push({ id: modalId, close: () => removeModal(modal, true), modal });
+  return modal;
+}
+function finalizeModal(modal) {
+  const handle = modal.__handle;
+  if (!handle || handle.cleaned) return;
+  handle.cleaned = true;
+  modal.removeEventListener("cancel", handle.cancel);
+  modal.removeEventListener("close", handle.closeEvent);
+  if (modal.parentNode) modal.remove();
+  const idx = openModals.findIndex((m) => m.modal === modal);
+  if (idx >= 0) openModals.splice(idx, 1);
+  if (handle.notifyClose && typeof handle.userOnClose === "function") handle.userOnClose();
+}
+function removeModal(modal, notifyClose) {
+  const handle = modal.__handle;
+  if (handle) handle.notifyClose = notifyClose;
+  if (modal.open) {
+    modal.close();
+  } else {
+    finalizeModal(modal);
+  }
+}
+function resolveModalTarget(modal) {
+  if (!modal) return openModals[openModals.length - 1]?.modal || null;
+  if (typeof modal === "string") {
+    const byId = document.getElementById(modal);
+    if (byId) return byId;
+    return openModals.find((m) => m.id === modal)?.modal || null;
+  }
+  return modal;
+}
+var closeModal = (modal) => {
+  const target = resolveModalTarget(modal);
+  if (!target) return;
+  if (!(target instanceof HTMLDialogElement)) {
+    target.classList.remove("active");
+    target.removeAttribute("open");
+    return;
+  }
+  removeModal(target, false);
+};
+function openModal(options) {
+  const modal = createModalElement(options);
+  document.body.appendChild(modal);
+  modal.showModal();
+  const firstFocusable = modal.querySelector(
+    '.modal-content button, .modal-content [href], .modal-content input, .modal-content select, .modal-content textarea, .modal-content [tabindex]:not([tabindex="-1"])'
+  );
+  (firstFocusable || modal).focus();
+  return {
+    close: () => removeModal(modal, true)
+  };
+}
+function closeAllModals() {
+  for (const { close } of [...openModals]) close();
+}
+function isModalOpen() {
+  return openModals.length > 0;
+}
+function alertModal(title, message) {
+  return new Promise((resolve) => {
+    openModal({
+      title,
+      content: message,
+      actions: [{ label: t("common.ok"), variant: "primary", onClick: resolve }]
+    });
+  });
+}
+function confirmModal(title, message, options = {}) {
+  return new Promise((resolve) => {
+    openModal({
+      title,
+      content: message,
+      actions: [
+        { label: options.cancelLabel || t("common.cancel"), variant: "secondary", onClick: () => resolve(false) },
+        { label: options.confirmLabel || t("common.confirm"), variant: "primary", onClick: () => resolve(true) }
+      ]
+    });
+  });
+}
+
 // web/static/core/store.ts
 var activeComputation = null;
 function signal(initialValue) {
@@ -4244,17 +4396,6 @@ function createPersistedStore(key, initialState) {
       }
     }
   };
-}
-
-// web/static/lib/escape.js
-function escapeText(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-}
-function escapeAttr(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-}
-function escapeHtml(value) {
-  return String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
 // web/static/features/projects/extension-rules-settings.js
@@ -4658,8 +4799,8 @@ async function renderCollaboratorRestrictions(projectId, container) {
   const options = memberList.map((m) => {
     const id = Number(m.user_id);
     const name = m.display_name || m.username || "#" + id;
-    const sel2 = id === collabSelectedUserId ? " selected" : "";
-    return '<option value="' + id + '"' + sel2 + ">" + escapeChip(name) + "</option>";
+    const sel = id === collabSelectedUserId ? " selected" : "";
+    return '<option value="' + id + '"' + sel + ">" + escapeChip(name) + "</option>";
   }).join("");
   const rulesHtml = selectedRules.length ? selectedRules.map(
     (r) => '<div class="ext-rule-row" data-collab-rule-id="' + escapeChip(r.id) + '"><span class="ext-rule-ext">' + escapeChip(collabRulesKindLabel(r.kind)) + '</span><span class="ext-rule-count">' + escapeChip(formatCollabRuleValue(r)) + '</span><span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-collab-rule-delete="' + escapeChip(r.id) + '">' + escapeChip(t("projects.rule_remove")) + "</button></span></div>"
@@ -4670,56 +4811,82 @@ async function renderCollaboratorRestrictions(projectId, container) {
     const attrPath = escapeChip(String(r.resource_path || "")).replace(/'/g, "&#39;");
     return '<div class="ext-rule-row" data-protected-path="' + escapeChip(r.resource_path) + '"><span class="ext-rule-ext"><code>' + escapeChip(r.resource_path) + '</code></span><span class="ext-rule-count">' + escapeChip(kindLabel) + '</span><span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-action="projects-unmark-persistent" data-attr-path="' + attrPath + '">' + escapeChip(t("common.remove")) + "</button></span></div>";
   }).join("") : '<p class="ext-rule-empty">' + escapeChip(t("settings.extension_rule_none_project_files")) + "</p>";
-  host.innerHTML = '<div class="project-rules-window"><section class="rules-section" aria-labelledby="rules-collab-title"><h4 id="rules-collab-title">' + escapeChip(t("projects.collaborator_rules_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.collaborator_rules_hint")) + "</p>" + err + '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_select")) + '</label><select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList.length ? "" : "disabled") + ">" + (options || '<option value="0">' + escapeChip(t("projects.collaborator_rules_empty")) + "</option>") + '</select></div><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_kind")) + '</label><select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2"><option value="deny_ext">' + escapeChip(t("projects.collaborator_rule_deny_ext")) + '</option><option value="max_size_bytes">' + escapeChip(t("projects.collaborator_rule_max_size")) + '</option><option value="deny_folder">' + escapeChip(t("projects.collaborator_rule_deny_folder")) + '</option></select><input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t("projects.collaborator_rule_value_ext_placeholder")) + '" style="min-width:140px" /><button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId ? "" : "disabled") + ">" + escapeChip(t("projects.collaborator_rules_add")) + '</button></div><div class="ext-rule-list" style="margin-top:8px">' + rulesHtml + '</div></section><hr class="u-my-3" style="opacity:.25" /><section class="rules-section" aria-labelledby="rules-per-file-title"><h4 id="rules-per-file-title">' + escapeChip(t("projects.rules_per_file_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.rules_per_file_hint")) + '</p><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-secondary btn-sm" data-action="projects-persistent" data-show-mark="1">' + escapeChip(t("projects.rules_manage_protected_files")) + '</button></div><div class="ext-rule-list" style="margin-top:8px" id="project-protected-files-list">' + protectedHtml + '</div></section><hr class="u-my-3" style="opacity:.25" /><section class="rules-section" aria-labelledby="rules-global-title"><h4 id="rules-global-title">' + escapeChip(t("projects.rules_global_title")) + '</h4><p class="ext-rule-hint">' + escapeChip(t("projects.rules_global_hint")) + '</p><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-primary btn-sm" data-action="ext-rules-global">' + escapeChip(t("settings.extension_rule_scan")) + "</button></div></section></div>";
-  const sel = host.querySelector("#collab-rules-user");
-  if (sel) sel.addEventListener("change", () => {
-    collabSelectedUserId = Number(sel.value || 0);
-    void renderCollaboratorRestrictions(projectId, target);
-  });
-  const kindSel = host.querySelector("#collab-rules-kind");
-  const valInp = host.querySelector("#collab-rules-value");
-  if (kindSel && valInp) kindSel.addEventListener("change", () => {
-    const k = kindSel.value;
-    valInp.placeholder = k === "deny_ext" ? t("projects.collaborator_rule_value_ext_placeholder") : k === "max_size_bytes" ? t("projects.collaborator_rule_value_size_placeholder") : t("projects.collaborator_rule_value_folder_placeholder");
-  });
-  const addBtn = host.querySelector("#collab-rules-add");
-  if (addBtn) addBtn.addEventListener("click", async () => {
-    collabRulesError = "";
-    const kind = kindSel ? kindSel.value : "deny_ext";
-    let value = valInp ? String(valInp.value || "").trim() : "";
-    if (kind === "max_size_bytes") {
-      const mb = Number(value);
-      if (!Number.isFinite(mb) || mb <= 0) {
-        collabRulesError = t("projects.collaborator_rule_saved_error");
-        await renderCollaboratorRestrictions(projectId, target);
-        return;
-      }
-      value = String(Math.round(mb * 1024 * 1024));
-    }
-    try {
-      await api.post("/projects/exclusions", { project_id: projectId, collaborator_user_id: collabSelectedUserId, collab_kind: kind, collab_value: value });
-      if (valInp) valInp.value = "";
-      await loadCollaboratorRules(projectId);
-    } catch (e) {
-      console.error("Failed to save collaborator rule:", e);
-      collabRulesError = t("projects.collaborator_rule_saved_error");
-    }
-    await renderCollaboratorRestrictions(projectId, target);
-  });
-  host.querySelectorAll("[data-collab-rule-delete]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      collabRulesError = "";
-      const ruleId = Number(btn.getAttribute("data-collab-rule-delete") || 0);
-      try {
-        await api.delete(`/projects/exclusions?project_id=${projectId}&collaborator_rule_id=${ruleId}`);
+  host.innerHTML = '<div class="project-rules-window project-rules-window--split"><p class="ext-rule-hint">' + escapeChip(t("projects.rules_per_file_hint")) + '</p><div class="project-rules-actions" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;"><button type="button" class="btn btn-secondary btn-sm" data-action="open-collab-rules-modal">' + escapeChip(t("projects.collaborator_rules_title")) + '</button><button type="button" class="btn btn-secondary btn-sm" data-action="projects-persistent" data-show-mark="1">' + escapeChip(t("projects.rules_manage_protected_files")) + '</button><button type="button" class="btn btn-primary btn-sm" data-action="ext-rules-global">' + escapeChip(t("projects.rules_global_title")) + "</button></div></div>";
+  const openCollabBtn = host.querySelector('[data-action="open-collab-rules-modal"]');
+  if (openCollabBtn) {
+    openCollabBtn.addEventListener("click", () => {
+      const content = document.createElement("div");
+      const render = async () => {
         await loadCollaboratorRules(projectId);
-      } catch (e) {
-        console.error("Failed to delete collaborator rule:", e);
-        collabRulesError = t("projects.collaborator_rule_delete_error");
-      }
-      await renderCollaboratorRestrictions(projectId, target);
+        const memberList2 = (typeof getMembers === "function" ? getMembers()() || [] : []).filter((m) => m && !m.remote && Number(m.user_id) > 0);
+        if (!collabSelectedUserId && memberList2.length > 0) collabSelectedUserId = Number(memberList2[0].user_id);
+        if (collabSelectedUserId && !memberList2.some((m) => Number(m.user_id) === collabSelectedUserId)) collabSelectedUserId = memberList2.length > 0 ? Number(memberList2[0].user_id) : 0;
+        const selectedRules2 = collabRules.filter((r) => Number(r.user_id) === Number(collabSelectedUserId));
+        const options2 = memberList2.map((m) => {
+          const id = Number(m.user_id);
+          const name = m.display_name || m.username || "#" + id;
+          const sel2 = id === collabSelectedUserId ? " selected" : "";
+          return '<option value="' + id + '"' + sel2 + ">" + escapeChip(name) + "</option>";
+        }).join("");
+        const rulesHtml2 = selectedRules2.length ? selectedRules2.map(
+          (r) => '<div class="ext-rule-row" data-collab-rule-id="' + escapeChip(r.id) + '"><span class="ext-rule-ext">' + escapeChip(collabRulesKindLabel(r.kind)) + '</span><span class="ext-rule-count">' + escapeChip(formatCollabRuleValue(r)) + '</span><span class="ext-rule-chips"><button type="button" class="btn btn-secondary btn-sm" data-collab-rule-delete="' + escapeChip(r.id) + '">' + escapeChip(t("projects.rule_remove")) + "</button></span></div>"
+        ).join("") : '<p class="ext-rule-empty">' + escapeChip(memberList2.length ? t("projects.collaborator_rules_none") : t("projects.collaborator_rules_empty")) + "</p>";
+        const err2 = collabRulesError ? '<p class="ext-rule-error" role="alert">' + escapeChip(collabRulesError) + "</p>" : "";
+        content.innerHTML = '<p class="ext-rule-hint">' + escapeChip(t("projects.collaborator_rules_hint")) + "</p>" + err2 + '<div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_select")) + '</label><select id="collab-rules-user" class="rounded border bg-bg text-sm u-p-2" ' + (memberList2.length ? "" : "disabled") + ">" + (options2 || '<option value="0">' + escapeChip(t("projects.collaborator_rules_empty")) + "</option>") + '</select></div><div class="u-flex u-items-center u-gap-2 mt-2" style="gap:8px;display:flex;align-items:center;flex-wrap:wrap;margin-top:8px"><label class="text-secondary text-xs">' + escapeChip(t("projects.collaborator_rules_kind")) + '</label><select id="collab-rules-kind" class="rounded border bg-bg text-sm u-p-2"><option value="deny_ext">' + escapeChip(t("projects.collaborator_rule_deny_ext")) + '</option><option value="max_size_bytes">' + escapeChip(t("projects.collaborator_rule_max_size")) + '</option><option value="deny_folder">' + escapeChip(t("projects.collaborator_rule_deny_folder")) + '</option></select><input id="collab-rules-value" class="rounded border bg-bg text-sm u-p-2" placeholder="' + escapeChip(t("projects.collaborator_rule_value_ext_placeholder")) + '" style="min-width:140px" /><button type="button" class="btn btn-secondary btn-sm" id="collab-rules-add" ' + (collabSelectedUserId ? "" : "disabled") + ">" + escapeChip(t("projects.collaborator_rules_add")) + '</button></div><div class="ext-rule-list" style="margin-top:8px">' + rulesHtml2 + "</div>";
+        const sel = content.querySelector("#collab-rules-user");
+        if (sel) sel.addEventListener("change", () => {
+          collabSelectedUserId = Number(sel.value || 0);
+          void render();
+        });
+        const kindSel = content.querySelector("#collab-rules-kind");
+        const valInp = content.querySelector("#collab-rules-value");
+        if (kindSel && valInp) kindSel.addEventListener("change", () => {
+          const k = kindSel.value;
+          valInp.placeholder = k === "deny_ext" ? t("projects.collaborator_rule_value_ext_placeholder") : k === "max_size_bytes" ? t("projects.collaborator_rule_value_size_placeholder") : t("projects.collaborator_rule_value_folder_placeholder");
+        });
+        const addBtn = content.querySelector("#collab-rules-add");
+        if (addBtn) addBtn.addEventListener("click", async () => {
+          collabRulesError = "";
+          const kind = kindSel ? kindSel.value : "deny_ext";
+          let value = valInp ? String(valInp.value || "").trim() : "";
+          if (kind === "max_size_bytes") {
+            const mb = Number(value);
+            if (!Number.isFinite(mb) || mb <= 0) {
+              collabRulesError = t("projects.collaborator_rule_saved_error");
+              await render();
+              return;
+            }
+            value = String(Math.round(mb * 1024 * 1024));
+          }
+          try {
+            await api.post("/projects/exclusions", { project_id: projectId, collaborator_user_id: collabSelectedUserId, collab_kind: kind, collab_value: value });
+            if (valInp) valInp.value = "";
+            await loadCollaboratorRules(projectId);
+          } catch (e) {
+            console.error("Failed to save collaborator rule:", e);
+            collabRulesError = t("projects.collaborator_rule_saved_error");
+          }
+          await render();
+        });
+        content.querySelectorAll("[data-collab-rule-delete]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            collabRulesError = "";
+            const ruleId = Number(btn.getAttribute("data-collab-rule-delete") || 0);
+            try {
+              await api.delete(`/projects/exclusions?project_id=${projectId}&collaborator_rule_id=${ruleId}`);
+              await loadCollaboratorRules(projectId);
+            } catch (e) {
+              console.error("Failed to delete collaborator rule:", e);
+              collabRulesError = t("projects.collaborator_rule_delete_error");
+            }
+            await render();
+          });
+        });
+      };
+      void render();
+      openModal({ title: t("projects.collaborator_rules_title"), content, size: "md" });
     });
-  });
+  }
   const globalBtn = host.querySelector('[data-action="ext-rules-global"]');
   if (globalBtn) {
     globalBtn.addEventListener("click", async () => {
