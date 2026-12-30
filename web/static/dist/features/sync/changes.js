@@ -4529,6 +4529,25 @@ function restoreFocus() {
   previousActiveElement = null;
 }
 function closeModalFromElement(modal) {
+  if (!modal) return;
+  if (modal instanceof HTMLDialogElement) {
+    const content2 = modal.querySelector ? modal.querySelector(".modal-content") : modal;
+    const triggerId2 = (content2 || modal).dataset && (content2 || modal).dataset.triggerId;
+    try {
+      releaseFocusTrap(modal);
+    } catch {
+    }
+    if (modal.open) modal.close();
+    if (triggerId2) {
+      const trigger = document.getElementById(triggerId2);
+      if (trigger) {
+        trigger.focus();
+        return;
+      }
+    }
+    restoreFocus();
+    return;
+  }
   releaseFocusTrap(modal);
   modal.classList.remove("active");
   const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
