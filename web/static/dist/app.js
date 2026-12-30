@@ -13070,9 +13070,12 @@ async function sendToServer(projectId, deps) {
   const disabledAttr = canHost ? "" : "disabled";
   const serverOptions = serverContacts.map((c) => serverOptionHtml(c)).join("");
   const modalHtml = `
-        <div class="modal" id="send-to-server-modal" role="dialog" aria-modal="true" aria-labelledby="send-to-server-title" style="z-index:200">
+        <dialog class="modal" id="send-to-server-modal" aria-labelledby="send-to-server-title" style="z-index:200">
             <div class="modal-content">
-                <h3 id="send-to-server-title">${t("server.send_title")}</h3>
+                <div class="modal-header">
+                    <h3 id="send-to-server-title">${t("server.send_title")}</h3>
+                    <button type="button" class="modal-close" data-action="server-share-cancel" aria-label="${t("common.close")}" title="${t("common.close")}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+                </div>
                 <p style="color:var(--text-secondary);margin:var(--space-4) 0;">${t("server.send_pick")}</p>
                 ${capacityWarningHtml}
                 <div class="form-group">
@@ -13086,7 +13089,7 @@ async function sendToServer(projectId, deps) {
                     <button class="btn btn-primary" data-action="server-share-confirm" data-project-id="${projectId}" ${disabledAttr} title="${canHost ? t("server.send_action") : deps.escapeHtml(reason)}">${t("server.send_action")}</button>
                 </div>
             </div>
-        </div>
+        </dialog>
     `;
   const existing = document.getElementById("send-to-server-modal");
   if (existing) existing.remove();
@@ -13102,9 +13105,9 @@ async function sendToServer(projectId, deps) {
       if (!modal.open) modal.showModal();
     } else {
       modal.classList.add("active");
+      if (typeof deps.trapFocus === "function") deps.trapFocus(modal);
     }
   });
-  deps.trapFocus(modal);
 }
 function closeSendToServerModal(deps) {
   deps = resolveDeps(deps);
@@ -13115,7 +13118,12 @@ function closeSendToServerModal(deps) {
   }
   const modal = document.getElementById("send-to-server-modal");
   if (modal) {
-    deps.releaseFocusTrap(modal);
+    if (!(modal instanceof HTMLDialogElement)) {
+      try {
+        deps.releaseFocusTrap(modal);
+      } catch {
+      }
+    }
     if (modal instanceof HTMLDialogElement) {
       if (modal.open) modal.close();
     } else {
@@ -13127,7 +13135,10 @@ function closeSendToServerModal(deps) {
       const trigger = document.getElementById(triggerId);
       if (trigger) trigger.focus();
     } else {
-      deps.restoreFocus();
+      try {
+        deps.restoreFocus();
+      } catch {
+      }
     }
     setTimeout(() => modal.remove(), 150);
   }
