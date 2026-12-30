@@ -161,7 +161,7 @@ function resolveModalTarget(modal) {
 export const closeModal = (modal) => {
 	const target = resolveModalTarget(modal);
 	if (!target) return;
-	// Static legacy modals (<div class="modal">) are toggled with .active.
+	// Static modals use <dialog class="modal"> and are closed via dialog.close().
 	if (!(target instanceof HTMLDialogElement)) {
 		target.classList.remove('active');
 		target.removeAttribute('open');
