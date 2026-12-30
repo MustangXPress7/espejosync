@@ -35,7 +35,7 @@ export async function initInvitations() {
 	await loadSentInvites();
 	
 	// Listen for invite events
-	events.on(EventType.NETWORK_INVITE_RECEIVED, async (data: any) => {
+	events.on(EventType.NETWORK_INVITE_RECEIVED, async (data) => {
 		await loadPendingInvites();
 	});
 }
@@ -82,16 +82,12 @@ export function getCreateForm() {
 	return createForm;
 }
 
-export function setCreateForm(form: Partial<typeof createForm.value>) {
+export function setCreateForm(form) {
 	createForm.set({ ...createForm(), ...form });
 }
 
 // Create invitation
-export async function createInvitation(projectId: number, options: {
-	folderPath?: string;
-	access?: 'rw' | 'ro';
-	targetUserId?: string;
-} = {}) {
+export async function createInvitation(projectId, options = {}) {
 	const { folderPath = '/', access = 'rw', targetUserId } = options;
 	
 	isCreating.set(true);
@@ -135,7 +131,7 @@ export async function createInvitation(projectId: number, options: {
 		emitToast('success', t('users.invite_created'));
 		
 		return { token, url: inviteUrl, serverInvite };
-	} catch (error: any) {
+	} catch (error) {
 		console.error('Failed to create invitation:', error);
 		emitToast('error', translateError(error.data?.error || error) || t('users.invite_create_error'));
 		throw error;
@@ -146,7 +142,7 @@ export async function createInvitation(projectId: number, options: {
 
 // Copy invitation URL through the single clipboard helper (INV-12). The toast
 // follows the real outcome: no ack, no "copiado" claim.
-export async function copyInvitationUrl(url: string) {
+export async function copyInvitationUrl(url) {
 	try {
 		await copyToClipboard(url);
 		emitToast('success', t('users.invite_link_copied'));
@@ -156,7 +152,7 @@ export async function copyInvitationUrl(url: string) {
 }
 
 // Accept invitation
-export async function acceptInvitation(token: string, displayName?: string) {
+export async function acceptInvitation(token, displayName) {
 	try {
 		// Verify token locally first
 		const parsed = parseInvitationUrl(`espejosync://join?token=${token}&peer_id=check`);
@@ -175,7 +171,7 @@ export async function acceptInvitation(token: string, displayName?: string) {
 		events.emit(EventType.NETWORK_INVITE_RECEIVED, { token });
 		
 		return response;
-	} catch (error: any) {
+	} catch (error) {
 		console.error('Failed to accept invitation:', error);
 		emitToast('error', translateError(error.data?.error || error) || t('users.invite_accept_error'));
 		throw error;
@@ -183,7 +179,7 @@ export async function acceptInvitation(token: string, displayName?: string) {
 }
 
 // Reject invitation
-export async function rejectInvitation(token: string) {
+export async function rejectInvitation(token) {
 	emitConfirm({
 		title: t('users.reject_invite_title'),
 		message: t('users.reject_invite_confirm'),
@@ -193,7 +189,7 @@ export async function rejectInvitation(token: string) {
 				await api.invites.reject(token);
 				emitToast('success', t('users.invite_rejected'));
 				await loadPendingInvites();
-			} catch (error: any) {
+			} catch (error) {
 				emitToast('error', translateError(error.data?.error || error) || t('users.invite_reject_error'));
 			}
 		},
@@ -201,17 +197,17 @@ export async function rejectInvitation(token: string) {
 }
 
 // Accept pending invite from list
-export async function acceptPendingInvite(invite: any) {
+export async function acceptPendingInvite(invite) {
 	await acceptInvitation(invite.token);
 }
 
 // Reject pending invite from list
-export async function rejectPendingInvite(invite: any) {
+export async function rejectPendingInvite(invite) {
 	await rejectInvitation(invite.token);
 }
 
 // Verify invitation token (local verification)
-export async function verifyInvitationToken(token: string, issuerPublicKey: CryptoKey): Promise<any> {
+export async function verifyInvitationToken(token, issuerPublicKey) {
 	try {
 		const payload = await verifyJWT(token, issuerPublicKey);
 		return payload;
@@ -221,17 +217,17 @@ export async function verifyInvitationToken(token: string, issuerPublicKey: Cryp
 }
 
 // Get invitation URL for sharing
-export function getInvitationUrl(token: string, issuerUserId: string): string {
+export function getInvitationUrl(token, issuerUserId) {
 	return buildInvitationUrl(token, issuerUserId);
 }
 
 // Parse invitation from URL (e.g., from deep link)
-export function parseInvitationFromUrl(url: string) {
+export function parseInvitationFromUrl(url) {
 	return parseInvitationUrl(url);
 }
 
 // Handle deep link
-export async function handleDeepLink(url: string) {
+export async function handleDeepLink(url) {
 	const parsed = parseInvitationUrl(url);
 	if (!parsed) return false;
 	
@@ -247,7 +243,7 @@ export async function handleDeepLink(url: string) {
 }
 
 // Check if URL is an invitation link
-export function isInvitationUrl(url: string): boolean {
+export function isInvitationUrl(url) {
 	return parseInvitationUrl(url) !== null;
 }
 

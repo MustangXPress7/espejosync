@@ -12,6 +12,10 @@ import (
 // mtime and hash carry the owner's fingerprint for conflict detection
 // (RP-05): compare against the local file at decision time to surface a
 // conflict instead of blind overwrite.
+//
+// state/raw_status are stored as (derived parking projection, source raw). For a
+// new pending review row that means ('delivered','pending') by design: "delivered
+// to the collaborator for review" is not the same as a raw "pending" decision.
 func (db *Database) CreateIncomingChange(remoteProjectID int64, action, path, targetPath string, size, mtime int64, hash string, txs ...*sql.Tx) (int64, error) {
 	var existing int64
 	exec := db.exec
@@ -106,6 +110,8 @@ func (db *Database) GetIncomingChange(id int64) (*IncomingChange, error) {
 
 func (db *Database) SetIncomingChangeStatus(id int64, status string, txs ...*sql.Tx) error {
 	tx := firstTx(txs)
+	// state stores the derived parking projection; raw_status keeps the source
+	// status. The pair is intentionally (projection, raw) as in CreateIncomingChange.
 	_, err := db.exec(tx,
 		`UPDATE parking SET state = ?, raw_status = ?, updated_at = CURRENT_TIMESTAMP
 		 WHERE id = ? AND source = 'incoming_changes'`,

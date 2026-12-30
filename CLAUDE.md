@@ -217,7 +217,7 @@ e2e/ ─► Playwright
 
   qué borra o fusiona (ver `docs/internal/DELETE.md`).
 
-- **Pathguard siempre.** Valida rutas con `pathguard.ResolvePath` / `isUnderRoot`.
+- **Pathguard siempre.** Valida rutas con `ResolvePath` + `OpenRoot` + `VerifyHandleIdentity` (package `internal/server`, delegando al can?nico en `internal/sync`). Nunca abras rutas de usuario con `os.Open` directo.
 
   Nunca expongas rutas absolutas al frontend.
 

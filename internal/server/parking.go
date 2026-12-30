@@ -576,6 +576,11 @@ func parkingForCollaboratorPushPipeline(database *db.Database, rp *db.RemoteProj
 	return entries
 }
 
+// parkingStateFromIncoming maps collaborator-side incoming_changes raw statuses
+// to the canonical parking projection. It mirrors db.incomingParkingState
+// (kept in sync manually: db and server do not import each other).
+// Source-specific mappers below are intentionally separate because each queue has
+// different raw states/semantics; do not collapse them without a product decision.
 func parkingStateFromIncoming(status string) string {
 	switch status {
 	case "pending", "downloading":
@@ -715,6 +720,13 @@ func (s *Server) handleParkingCancel(w http.ResponseWriter, r *http.Request) {
 	case "pending_inbox", "bridge_queues", "owner_push", "server_pending":
 	default:
 		http.Error(w, `{"error":"source not cancellable"}`, http.StatusBadRequest)
+		return
+	}
+
+	// Never cancel incoming/received packages (to_collaborator). Only the
+	// sender-side queued shipments may be cancelled.
+	if dir, ok, dirErr := s.database.GetParkingRowDirection(req.ID, req.Source); dirErr == nil && ok && dir == "to_collaborator" {
+		http.Error(w, `{"error":"no se puede cancelar un envío entrante"}`, http.StatusBadRequest)
 		return
 	}
 

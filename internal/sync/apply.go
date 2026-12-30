@@ -1,10 +1,11 @@
-package sync
+﻿package sync
 
 import (
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 )
 
@@ -77,8 +78,7 @@ func OpenRoot(root string) (*os.Root, error) {
 
 // VerifyHandleIdentity performs a post-open identity check to ensure
 // the opened file handle resolves to the expected path under the root.
-// This is a simplified version for the sync package - in production,
-// the server package has platform-specific implementations.
+// On Windows, uses GetFinalPathNameByHandleW. On Unix, uses os.SameFile.
 func VerifyHandleIdentity(root *os.Root, f *os.File, rootPath, relPath string) bool {
 	canonRoot, err := filepath.EvalSymlinks(rootPath)
 	if err != nil {
@@ -86,6 +86,15 @@ func VerifyHandleIdentity(root *os.Root, f *os.File, rootPath, relPath string) b
 	}
 	expectedPath := filepath.Join(canonRoot, relPath)
 
+	if runtime.GOOS == "windows" {
+		return verifyHandleIdentityPlatform(f, expectedPath)
+	}
+	return verifyHandleIdentityUnix(f, expectedPath)
+}
+
+// verifyHandleIdentityUnix uses os.SameFile to compare the opened file
+// with the expected path resolved from the root.
+func verifyHandleIdentityUnix(f *os.File, expectedPath string) bool {
 	fi, err := f.Stat()
 	if err != nil {
 		return false
@@ -135,7 +144,7 @@ func opTypeRank(typ string) int {
 // Both ComputeDelta and ApplyDelta call it: the caller's op list and the
 // applier's op list are built independently, and a caller that hand-builds the
 // slice in the wrong order (the pull path does) must be protected as well. The
-// call sites are outside the write loop on purpose — ordering is a property of
+// call sites are outside the write loop on purpose â€” ordering is a property of
 // the whole batch, not of each op.
 //
 // It returns a sorted copy so the caller's slice is never mutated.
@@ -215,7 +224,7 @@ func ApplyDelta(root, sourceDir string, ops []Op) error {
 // bytes: the file moves to <root>/.espejosync/trash and the caller registers
 // each entry so the Papelera can offer it back inside the retention window.
 //
-// A delete op for a path that is already gone yields no entry — the op is
+// A delete op for a path that is already gone yields no entry â€” the op is
 // satisfied and there is nothing to restore.
 func ApplyDeltaWithTrash(root, sourceDir string, ops []Op) ([]TrashedFile, error) {
 	_, trashed, err := applyDeltaFull(root, sourceDir, ops)
@@ -228,7 +237,7 @@ func ApplyDeltaWithTrash(root, sourceDir string, ops []Op) ([]TrashedFile, error
 // content relocation the batch performs it records where that content is
 // supposed to live once the write loop finishes (move: TargetPath -> Path,
 // upload: staged Path -> Path). Op carries no hash, so the content's origin
-// path is the bookkeeping key — the audit guarantees no entry survives
+// path is the bookkeeping key â€” the audit guarantees no entry survives
 // pointing at a path with no file on disk.
 func applyDeltaTracked(root, sourceDir string, ops []Op) (map[string]string, error) {
 	contentLocation, _, err := applyDeltaFull(root, sourceDir, ops)
@@ -269,7 +278,7 @@ func applyDeltaFull(root, sourceDir string, ops []Op) (map[string]string, []Tras
 
 	// Post-write audit: the bookkeeping must never claim content lives at a
 	// path the batch did not leave a file at. A hand-built op list (the pull
-	// path builds one) can delete a path another op just wrote into — the
+	// path builds one) can delete a path another op just wrote into â€” the
 	// entry then describes content that is no longer on disk, which is
 	// exactly the "partial path in the local maps that was never written"
 	// this package must not leave behind. Drop the stale entry and continue
@@ -392,3 +401,4 @@ func pruneEmptyParents(root, relPath string) {
 		dir = filepath.Dir(dir)
 	}
 }
+

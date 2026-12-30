@@ -23,7 +23,7 @@ import { t, getLocale, translateError } from '../../lib/i18n.js';
 // 23.17.1-07 (D-6/INV-12): `apiFetch` ya lanza en 4xx/5xx, así que una
 // respuesta sin cuerpo es un 2xx confirmado. Si un llamador entrega una
 // Response real, comprobamos `response.ok`/`status` antes de anunciar éxito.
-function confirmedByServer(response: any): boolean {
+function confirmedByServer(response) {
 	if (response === undefined || response === null) return true;
 	if (typeof response.ok === 'boolean') return response.ok;
 	if (typeof response.status === 'number') return response.status >= 200 && response.status < 300;
@@ -31,14 +31,14 @@ function confirmedByServer(response: any): boolean {
 }
 
 // State
-const contacts = reactiveArray<any>([]);
+const contacts = reactiveArray([]);
 
 // Sustituye el contenido entero conservando la identidad del array.
 //
 // No es cosmetico: `reactiveArray` NO tiene `replace`, y `contacts = [...]` dejaria al
 // Proxy apuntando a la lista vieja, con lo que los que ya lo tengan capturado nunca verian
 // el cambio. `splice` si esta interceptado (store.js:302) y es lo que marca la signal.
-function setContacts(items: Contact[]) {
+function setContacts(items) {
 	contacts.splice(0, contacts.length, ...items);
 }
 const isLoading = signal(false);
@@ -49,52 +49,22 @@ const syncError = signal<string | null>(null);
 // Local storage key
 const CONTACTS_STORAGE_KEY = 'espejosync:contacts';
 
-interface Contact {
-	id: string;              // did:ed25519:... or numeric ID for legacy
-	display_name: string;
-	avatar_hash?: string;
-	last_seen: number;
-	projects_shared: number[];
-	added_at: number;
-	verified: boolean;
-	// Legacy fields for migration
-	local_user_id?: number;
-	remote_user_id?: number;
-	tailcat_addr?: string;
-	// Database contact ID (primary key from contacts table) for API calls
-	db_id?: number;
-}
 
-// Shared projects from both sides
-interface SharedProjects {
-	their_projects_where_i_collaborate: ProjectSummary[];
-	my_projects_where_they_collaborate: ProjectSummary[];
-}
-
-interface ProjectSummary {
-	id: number;
-	name: string;
-	owner_id: number;
-	owner_name: string;
-	last_ping_at: string | null;
-	pending_count: number;
-	member_count: number;
-}
 
 // UI state for expanded contact
 const expandedContactId = signal<string | null>(null);
-const sharedProjectsCache = new Map<string, SharedProjects>();
-const sharedProjectsLoading = signal<Set<string>>(new Set());
+const sharedProjectsCache = new Map();
+const sharedProjectsLoading = signal(new Set());
 
 export function getExpandedContactId() {
 	return expandedContactId;
 }
 
-export function getSharedProjects(contactId: string): SharedProjects | null {
+export function getSharedProjects(contactId) {
 	return sharedProjectsCache.get(contactId) || null;
 }
 
-export function isLoadingSharedProjects(contactId: string): boolean {
+export function isLoadingSharedProjects(contactId) {
 	return sharedProjectsLoading().has(contactId);
 }
 
@@ -104,14 +74,14 @@ export async function initContacts() {
 	await syncContacts();
 	
 	// Listen for sync events
-	events.on(EventType.NETWORK_STATUS_CHANGE, async (data: any) => {
+	events.on(EventType.NETWORK_STATUS_CHANGE, async (data) => {
 		if (data.healthy) {
 			await syncContacts();
 		}
 	});
 	
 	// Listen for invite acceptance (new contact)
-	events.on(EventType.NETWORK_INVITE_RECEIVED, async (data: any) => {
+	events.on(EventType.NETWORK_INVITE_RECEIVED, async (data) => {
 		// New contact from invite - will be synced
 		await syncContacts();
 	});
@@ -147,7 +117,7 @@ function saveLocalContacts() {
 	}
 }
 
-function normalizeContact(contact: any): Contact {
+function normalizeContact(contact) {
 	// Migrate from old format if needed
 	if (contact.remote_user_id && !contact.id) {
 		// Old format used numeric IDs - we can't convert to User ID without the public key
@@ -167,7 +137,7 @@ function normalizeContact(contact: any): Contact {
 	return contact;
 }
 
-function upsertContact(contact: Contact) {
+function upsertContact(contact) {
 	const existingIndex = contacts.findIndex(c => c.id === contact.id);
 	if (existingIndex >= 0) {
 		const updated = contacts;
@@ -179,7 +149,7 @@ function upsertContact(contact: Contact) {
 	saveLocalContacts();
 }
 
-function removeContact(contactId: string) {
+function removeContact(contactId) {
 	const filtered = contacts.filter(c => c.id !== contactId);
 	setContacts(filtered);
 	saveLocalContacts();
@@ -206,7 +176,7 @@ export function getSyncError() {
 	return syncError;
 }
 
-export function getContactById(id: string) {
+export function getContactById(id) {
 	return computed(() => contacts.find(c => c.id === id));
 }
 
@@ -247,7 +217,7 @@ export async function syncContacts() {
 				// Render the real stored display_name when present; only fall back to the
 			// neutral "Usuario <id>" label when the name is truly empty (symptom 3).
 			const displayName = (dbContact.display_name || '').trim() || t('users.user_fallback_id', { id: remoteUserId });
-				const newContact: Contact = {
+				const newContact = {
 					id: `legacy:${remoteUserId}`,
 					display_name: displayName,
 					last_seen: dbContact.last_seen ? new Date(dbContact.last_seen).getTime() : Date.now(),
@@ -266,7 +236,7 @@ export async function syncContacts() {
 		setContacts([...contacts]);
 		
 		lastSyncTime.set(Date.now());
-	} catch (error: any) {
+	} catch (error) {
 		console.error('Failed to sync contacts:', error);
 		syncError.set(translateError(error.data?.error || error) || t('users.sync_contacts_error'));
 	} finally {
@@ -274,7 +244,7 @@ export async function syncContacts() {
 	}
 }
 
-export async function addContact(userId: string, displayName?: string) {
+export async function addContact(userId, displayName) {
 	if (!verifyUserId(userId)) {
 		emitToast('error', t('users.invalid_user_id'));
 		return false;
@@ -286,7 +256,7 @@ export async function addContact(userId: string, displayName?: string) {
 		return true;
 	}
 	
-	const contact: Contact = {
+	const contact = {
 		id: userId,
 		display_name: displayName || t('users.user_fallback', { suffix: userId.slice(-8) }),
 		last_seen: Date.now(),
@@ -314,16 +284,16 @@ export async function addContact(userId: string, displayName?: string) {
 	return true;
 }
 
-export async function removeContactById(contactId: string) {
+export async function removeContactById(contactId) {
 	// D-6/INV-12: borrar en el custodio primero; solo entonces quitar la fila
 	// local y anunciar éxito. Un fallo deja el contacto intacto.
 	try {
-		const response: any = await contactsApi.delete(contactId);
+		const response = await contactsApi.delete(contactId);
 		if (!confirmedByServer(response)) {
 			emitToast('error', t('users.custodian_delete_not_confirmed'));
 			return;
 		}
-	} catch (error: any) {
+	} catch (error) {
 		console.warn('Failed to remove contact from server:', error);
 		emitToast('error', translateError(error?.data?.error || error) || t('users.delete_contact_error'));
 		return;
@@ -333,7 +303,7 @@ export async function removeContactById(contactId: string) {
 	emitToast('success', t('users.contact_deleted'));
 }
 
-export async function updateContactName(contactId: string, displayName: string) {
+export async function updateContactName(contactId, displayName) {
 	const contact = contacts.find(c => c.id === contactId);
 	if (!contact) return;
 
@@ -342,12 +312,12 @@ export async function updateContactName(contactId: string, displayName: string) 
 	const hasCustodian = verifyUserId(contactId);
 	if (hasCustodian) {
 		try {
-			const response: any = await contactsApi.update(contactId, displayName);
+			const response = await contactsApi.update(contactId, displayName);
 			if (!confirmedByServer(response)) {
 				emitToast('error', t('users.custodian_rename_not_confirmed'));
 				return;
 			}
-		} catch (error: any) {
+		} catch (error) {
 			console.warn('Failed to update contact name on server:', error);
 			emitToast('error', translateError(error?.data?.error || error) || t('users.rename_error'));
 			return;
@@ -364,17 +334,17 @@ export async function updateContactName(contactId: string, displayName: string) 
 	emitToast(outcome.toastType, outcome.toastText);
 }
 
-export function getContactDisplayName(contactId: string): string {
+export function getContactDisplayName(contactId) {
 	const contact = contacts.find(c => c.id === contactId);
 	return contact?.display_name || contactId;
 }
 
-export function getContactProjects(contactId: string): number[] {
+export function getContactProjects(contactId) {
 	const contact = contacts.find(c => c.id === contactId);
 	return contact?.projects_shared || [];
 }
 
-export function addProjectToContact(contactId: string, projectId: number) {
+export function addProjectToContact(contactId, projectId) {
 	const contact = contacts.find(c => c.id === contactId);
 	if (!contact) return;
 	
@@ -384,7 +354,7 @@ export function addProjectToContact(contactId: string, projectId: number) {
 	}
 }
 
-export function updateContactLastSeen(contactId: string) {
+export function updateContactLastSeen(contactId) {
 	const contact = contacts.find(c => c.id === contactId);
 	if (!contact) return;
 	
@@ -392,7 +362,7 @@ export function updateContactLastSeen(contactId: string) {
 	upsertContact(contact);
 }
 
-export async function verifyContact(contact: Contact): Promise<{ verified: boolean; contact?: Contact; error?: string }> {
+export async function verifyContact(contact) {
 	if (!contact) {
 		return { verified: false, error: 'Contact not found' };
 	}
@@ -436,17 +406,17 @@ export async function verifyContact(contact: Contact): Promise<{ verified: boole
 		upsertContact(contact);
 		
 		return { verified: true, contact };
-	} catch (error: any) {
+	} catch (error) {
 		console.error('verifyContact failed:', error);
 		return { verified: false, error: error.message || 'Verification failed' };
 	}
 }
 
 // Load shared projects for a contact from the server
-export async function loadSharedProjects(contactId: string): Promise<SharedProjects | null> {
+export async function loadSharedProjects(contactId) {
 	// Check if already cached
 	if (sharedProjectsCache.has(contactId)) {
-		return sharedProjectsCache.get(contactId)!;
+		return sharedProjectsCache.get(contactId);
 	}
 
 	const contact = contacts.find(c => c.id === contactId);
@@ -461,7 +431,7 @@ export async function loadSharedProjects(contactId: string): Promise<SharedProje
 	sharedProjectsLoading.set(loadingSet);
 
 	try {
-		const data: SharedProjects = await contactsApi.getSharedProjects(dbId);
+		const data = await contactsApi.getSharedProjects(dbId);
 		
 		sharedProjectsCache.set(contactId, data);
 		return data;
@@ -476,7 +446,7 @@ export async function loadSharedProjects(contactId: string): Promise<SharedProje
 }
 
 // Toggle contact expanded state and load shared projects if expanding
-export async function toggleContactExpanded(contactId: string): Promise<void> {
+export async function toggleContactExpanded(contactId) {
 	if (expandedContactId() === contactId) {
 		expandedContactId.set(null);
 		return;
@@ -490,7 +460,7 @@ export async function toggleContactExpanded(contactId: string): Promise<void> {
 }
 
 // Format LastPingAt for display: "activo ahora" / "hace X min" / "hace X h" / "hace X días"
-export function formatLastPingAt(lastPingAt: string | null): string {
+export function formatLastPingAt(lastPingAt) {
 	if (!lastPingAt) return t('users.never');
 	
 	const lastPing = new Date(lastPingAt).getTime();
@@ -515,7 +485,7 @@ export function formatLastPingAt(lastPingAt: string | null): string {
 }
 
 // Legacy function for backward compatibility
-export function verifyContactLegacy(contactId: string) {
+export function verifyContactLegacy(contactId) {
 	const contact = contacts.find(c => c.id === contactId);
 	if (!contact) return;
 	

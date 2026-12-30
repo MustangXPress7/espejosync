@@ -150,8 +150,7 @@ silencioso.
 
 ### D10 — Path traversal siempre validado
 
-Cada handler que toca disco usa `isUnderRoot(absRoot, absPath)` (server) o
-`ensureWithin(root, target)` (sync).
+Cada handler que toca disco usa `ResolvePath` + `OpenRoot` + `VerifyHandleIdentity` (can?nico en `internal/sync`; `internal/server` delega).
 
 **Por qué**:
 - El frontend podría (por bug o por usuario malicioso) mandar `path=../../etc/passwd`.
