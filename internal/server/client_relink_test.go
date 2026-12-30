@@ -108,7 +108,11 @@ func TestClientForTriesDIDAddressBeforeTunnelWithoutFullProbe(t *testing.T) {
 	c, rp, events, mu, tunnelCalls := relinkTestClient(t, staleAddr, freshAddr)
 
 	start := time.Now()
-	transport := c.clientFor(rp, false).Transport.(*http.Transport)
+	tr := c.clientFor(rp, false).Transport
+	if srt, ok := tr.(*schemeRetryTransport); ok {
+		tr = srt.base
+	}
+	transport := tr.(*http.Transport)
 	conn, err := transport.DialContext(context.Background(), "tcp", staleAddr)
 	elapsed := time.Since(start)
 	if err != nil {
@@ -154,7 +158,11 @@ func TestClientForLANHealedDoesNotLogTunnelFailure(t *testing.T) {
 	freshAddr := "127.0.0.1:19092"
 	c, rp, _, _, tunnelCalls := relinkTestClient(t, staleAddr, freshAddr)
 
-	transport := c.clientFor(rp, false).Transport.(*http.Transport)
+	tr := c.clientFor(rp, false).Transport
+	if srt, ok := tr.(*schemeRetryTransport); ok {
+		tr = srt.base
+	}
+	transport := tr.(*http.Transport)
 	conn, err := transport.DialContext(context.Background(), "tcp", staleAddr)
 	if err != nil {
 		t.Fatalf("DID-resolved dial failed: %v", err)
@@ -194,7 +202,11 @@ func TestClientForTriesDIDBeforeTunnelWhenLANIsDead(t *testing.T) {
 		return nil, errors.New("LAN unreachable")
 	}
 
-	transport := c.clientFor(rp, false).Transport.(*http.Transport)
+	tr := c.clientFor(rp, false).Transport
+	if srt, ok := tr.(*schemeRetryTransport); ok {
+		tr = srt.base
+	}
+	transport := tr.(*http.Transport)
 	conn, err := transport.DialContext(context.Background(), "tcp", staleAddr)
 	if err != nil {
 		t.Fatalf("tunnel fallback failed: %v", err)
@@ -235,7 +247,11 @@ func TestTunnelFailureIsMarkedAndLoggedOnlyWhenGenuinelyNeeded(t *testing.T) {
 		return nil, errors.New("stale tunnel peer")
 	}
 
-	transport := c.clientFor(rp, false).Transport.(*http.Transport)
+	tr := c.clientFor(rp, false).Transport
+	if srt, ok := tr.(*schemeRetryTransport); ok {
+		tr = srt.base
+	}
+	transport := tr.(*http.Transport)
 	_, err := transport.DialContext(context.Background(), "tcp", "192.0.2.1:9091")
 	if err == nil {
 		t.Fatal("expected a tunnel failure")

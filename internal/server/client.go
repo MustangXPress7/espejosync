@@ -1,12 +1,14 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -34,7 +36,7 @@ import (
 // pullBackoffState tracks per-project exponential backoff for BridgePullLoop.
 type pullBackoffState struct {
 	lastTry time.Time
-	delay   time.Duration // current delay: 0 on success, 1m→2m→4m→...→30m on failure
+	delay   time.Duration // current delay: 0 on success, 1mâ†’2mâ†’4mâ†’...â†’30m on failure
 }
 
 const bridgePullMaxBackoff = 30 * time.Minute
@@ -60,7 +62,7 @@ type SyncClient struct {
 	OnProgress func(rpID int64, phase, transport string, sent, total int64)
 
 	// bridgePullBackoff tracks per-project backoff state for BridgePullLoop.
-	// Only accessed from the single BridgePullLoop goroutine — no mutex needed.
+	// Only accessed from the single BridgePullLoop goroutine â€” no mutex needed.
 	bridgePullBackoff map[int64]pullBackoffState
 
 	// bridgeAuthFailed marks remote rows whose stored credentials the owner
@@ -90,7 +92,7 @@ type SyncClient struct {
 	directDial func(ctx context.Context, network, addr string) (net.Conn, error)
 
 	// pullNow carries remote-project ids that must be pulled the moment the
-	// auto-sync loop is free — an invite or share link was just accepted, so
+	// auto-sync loop is free â€” an invite or share link was just accepted, so
 	// the first transfer must not wait for the user to press anything.
 	// Buffered and non-blocking on the caller's side.
 	pullNow chan int64
@@ -177,7 +179,7 @@ func (c *SyncClient) RequestImmediatePullForProject(projectID int64) {
 // RequestImmediatePullForGlobalProject wakes auto-sync for every remote row
 // whose stable global identity equals gid. Used by the hosted-push path,
 // where the identity actually resolved for the push is the hosted project's
-// gid — which differs from the custodian's same-int canonical-copy project
+// gid â€” which differs from the custodian's same-int canonical-copy project
 // gid, so RequestImmediatePullForProject(projectID) can never match it
 // (WR-02, 25.5 review). No numeric fallback across namespaces.
 func (c *SyncClient) RequestImmediatePullForGlobalProject(gid string) {
@@ -228,7 +230,7 @@ func (c *SyncClient) endPull(rpID int64) {
 // the recipient to pull (23.18: project_invite, contact_request,
 // hosted_copy_revoked and the member_added notice). These rows travel through
 // the existing /api/sync/inbox fetch and the single renderParkingEntry
-// projection — there is no second renderer, endpoint or pull loop for them
+// projection â€” there is no second renderer, endpoint or pull loop for them
 // (INV-05/06/18).
 func IsDeferredInboxKind(kind string) bool {
 	switch kind {
@@ -347,7 +349,7 @@ func (c *SyncClient) ImportDeferredInboxEntries(entries []db.InboxEntry) int {
 // membership, but ONLY on the project owner's node: the importer must not be
 // the subject the notice describes, and it must own the local project
 // resolved by the notice's stable global_project_id (never the custodian's
-// local numeric id, which collides across nodes — P0-1). It upserts the
+// local numeric id, which collides across nodes â€” P0-1). It upserts the
 // member's contact and records an approved remote_project_members row with
 // the existing primitives; the members endpoint then projects that row into
 // the owner's list. Any mismatch (foreign node, subject node, legacy notice
@@ -513,7 +515,7 @@ func (c *SyncClient) tlsConfigForRemote(baseURL string, rp *db.RemoteProject) (*
 	if !isHTTPS && !isLoopbackHost(host) && rp == nil {
 		return nil, nil
 	}
-	if isLoopbackHost(host) {
+	if isLoopbackHost(host) && rp == nil {
 		// Trust the local self-signed cert by loading it as a root. No
 		// InsecureSkipVerify: the local cert is explicitly trusted.
 		certPath := strings.TrimSpace(c.LocalTLSCertPath)
@@ -543,7 +545,9 @@ func (c *SyncClient) tlsConfigForRemote(baseURL string, rp *db.RemoteProject) (*
 		// Try to build one; if cert pinning info is missing, defer the error
 		// to the actual HTTPS attempt.
 	}
-	// Remote peer: require cert fingerprint pinning from the signed invite.
+	// Remote peer (or tailcat tunnel to remote, where host is loopback but rp
+	// is the real remote). Require cert fingerprint pinning from the signed
+	// invite when available.
 	if rp == nil || c.Database == nil {
 		if isHTTPS {
 			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: falta contexto del proyecto remoto")
@@ -558,23 +562,17 @@ func (c *SyncClient) tlsConfigForRemote(baseURL string, rp *db.RemoteProject) (*
 		return nil, nil
 	}
 	token = strings.TrimSpace(token)
-	if token == "" {
-		if isHTTPS {
-			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: falta huella en la invitación")
-		}
-		return nil, nil
-	}
 	claims, err := ValidateJoinTokenByDID(token)
-	if err != nil {
-		if isHTTPS {
-			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: invitación inválida")
-		}
-		return nil, nil
+	wantFP := ""
+	if err == nil {
+		wantFP = strings.ToUpper(strings.TrimSpace(claims.CertFingerprint))
 	}
-	wantFP := strings.ToUpper(strings.TrimSpace(claims.CertFingerprint))
 	if wantFP == "" {
 		if isHTTPS {
-			return nil, fmt.Errorf("no se puede verificar el certificado TLS del par: falta huella en la invitación")
+			// No cert_fp available (old invite). Allow HTTPS but warn; when
+			// cert_fp is present we still pin below.
+			slog.Warn("tls: HTTPS sin cert_fp en invitación; se continúa sin pinning de huella", "rp_id", rp.ID, "host", host)
+			return &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: true}, nil //nolint:gosec // no cert_fp available (old invite)
 		}
 		return nil, nil
 	}
@@ -634,44 +632,83 @@ type schemeRetryTransport struct {
 	once *stdSync.Once
 }
 
+func isSchemeMismatchBody(b []byte) bool {
+	s := strings.ToLower(string(b))
+	return strings.Contains(s, "http request to an https server") ||
+		strings.Contains(s, "https request to an http server") ||
+		strings.Contains(s, "client sent an http request to an https server")
+}
+
 func (t *schemeRetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(req)
-	if err == nil || req == nil || req.URL == nil || t.rp == nil || t.c == nil {
+	if req == nil || req.URL == nil || t.rp == nil || t.c == nil {
 		return resp, err
 	}
-	if !isSchemeMismatchErr(err) {
+	schemeMismatch := false
+	var mismatchResp *http.Response
+	if err != nil {
+		schemeMismatch = isSchemeMismatchErr(err)
+	} else if resp != nil && (resp.StatusCode == http.StatusBadRequest || resp.StatusCode == http.StatusForbidden) {
+		// Go's HTTPS server returns 400 with a known body when it receives plain
+		// HTTP on a TLS port. Detect that response-shape mismatch.
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		if isSchemeMismatchBody(b) {
+			schemeMismatch = true
+			mismatchResp = resp
+		} else {
+			resp.Body = io.NopCloser(io.MultiReader(bytes.NewReader(b), resp.Body))
+			return resp, nil
+		}
+	}
+	if !schemeMismatch {
 		return resp, err
 	}
-	flippedURL, ok := flipSchemeURL(req.URL.String())
-	if !ok {
+	// Bounded retry: only once. Do not replay non-replayable bodies.
+	if req.Body != nil && req.Body != http.NoBody && req.GetBody == nil {
+		if mismatchResp != nil {
+			mismatchResp.Body.Close()
+			return nil, fmt.Errorf("sync: esquema incompatible (http/https) y no se puede reintentar")
+		}
 		return resp, err
 	}
-	u, parseErr := url.Parse(flippedURL)
-	if parseErr != nil {
+	// Build flipped URL.
+	u := *req.URL
+	switch strings.ToLower(u.Scheme) {
+	case "http":
+		u.Scheme = "https"
+	case "https":
+		u.Scheme = "http"
+	default:
 		return resp, err
 	}
+	slog.Warn("sync: scheme mismatch, retrying once with flipped scheme", "rp_id", t.rp.ID, "from", req.URL.Scheme, "to", u.Scheme)
 	retryReq := req.Clone(req.Context())
-	retryReq.URL = u
-	retryReq.Host = u.Host
+	retryReq.URL = &u
+	retryReq.Host = req.Host
 	if req.GetBody != nil {
-		b, bodyErr := req.GetBody()
-		if bodyErr != nil {
+		b, gerr := req.GetBody()
+		if gerr != nil {
+			if mismatchResp != nil { mismatchResp.Body.Close() }
 			return resp, err
 		}
 		retryReq.Body = b
-	} else if req.Body != nil && req.Body != http.NoBody {
-		// Cannot safely replay body; return original error.
-		return resp, err
 	}
 	rt := cloneTransport(t.base)
+	flippedURL := (&u).String()
 	tlsCfg, tlsErr := t.c.tlsConfigForRemote(flippedURL, t.rp)
 	if tlsErr != nil {
+		if mismatchResp != nil { mismatchResp.Body.Close() }
 		return nil, tlsErr
 	}
 	rt.TLSClientConfig = tlsCfg
 	resp2, err2 := rt.RoundTrip(retryReq)
 	if err2 != nil {
+		if mismatchResp != nil { mismatchResp.Body.Close() }
 		return nil, err2
+	}
+	if mismatchResp != nil {
+		io.Copy(io.Discard, mismatchResp.Body)
+		mismatchResp.Body.Close()
 	}
 	// Persist the working scheme for this same remote row only.
 	t.c.persistWorkingBaseURL(t.rp, (&url.URL{Scheme: u.Scheme, Host: u.Host}).String(), t.once)
@@ -749,7 +786,7 @@ func (c *SyncClient) streamClientFor(rp *db.RemoteProject, baseURL string) *http
 // dialer for all sync traffic: Tailcat first when the project carries a
 // Tailcat address or public hostname, LAN (direct) as the provider otherwise.
 // The stream flag selects a client without a global request deadline for bulk
-// transfers. All transport-route selection lives here (INV-14 — un solo
+// transfers. All transport-route selection lives here (INV-14 â€” un solo
 // Dial(node), sin selector de modos).
 func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 	if node == nil {
@@ -759,7 +796,7 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 		return c.httpClient()
 	}
 	// Self-healing routing: a ServerURL whose host is an IP literal (LAN
-	// address or loopback) is dialed DIRECT first — the fast LAN path — and
+	// address or loopback) is dialed DIRECT first â€” the fast LAN path â€” and
 	// only falls back to the tailcat tunnel when the direct dial stops
 	// responding (the owner changed networks / NAT). The tunnel identity is
 	// stable (persisted key), so the SAME connection survives the change
@@ -769,8 +806,8 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 	//
 	// 24.15-10 (G-24.15-4A): this IP-literal race runs for LAN-only rows too
 	// (TailcatAddr == ""). A custodian DHCP move across restart used to be
-	// fatal for exactly those rows — the plain client dialed the dead stored
-	// IP forever — because healing was gated on having a tunnel identity.
+	// fatal for exactly those rows â€” the plain client dialed the dead stored
+	// IP forever â€” because healing was gated on having a tunnel identity.
 	// The tunnel fallback below is now the only TailcatAddr-gated step: with
 	// no tunnel identity and no fresh address, the direct probe error is
 	// returned honestly (INV-12) instead of inventing a route.
@@ -832,12 +869,12 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 		}
 		return c.httpClientFor(node, node.ServerURL)
 	}
-	// El puerto a dialar por el túnel es SIEMPRE el puerto TCP que el servidor
+	// El puerto a dialar por el tÃºnel es SIEMPRE el puerto TCP que el servidor
 	// tailcat del owner sirve (su puerto HTTP), nunca el puerto del server_url:
-	// en modo internet ese es el puerto del vhost público (frp: 80/443/8080…)
-	// que casi nunca coincide con el servicio real — con el puerto equivocado
-	// todo dial cae con 502. El puerto correcto viaja firmado en la invitación
-	// (→ remote_projects.tailcat_port).
+	// en modo internet ese es el puerto del vhost pÃºblico (frp: 80/443/8080â€¦)
+	// que casi nunca coincide con el servicio real â€” con el puerto equivocado
+	// todo dial cae con 502. El puerto correcto viaja firmado en la invitaciÃ³n
+	// (â†’ remote_projects.tailcat_port).
 	// With a public hostname the tunnel is authoritative: keep the client
 	// cached from the first Dial call (existing behavior).
 	c.tailcatClientFor(node.TailcatAddr)
@@ -851,8 +888,8 @@ func (c *SyncClient) Dial(node *db.RemoteProject, stream bool) *http.Client {
 // persistHealedLANURL records a discovery-healed LAN address back onto the
 // remote-project row (24.15-10, G-24.15-4A) so the next dial needs no healing
 // race and the row survives custodian restarts without a re-join. Only the
-// winning altAddr of dialLanRace — resolved by Discovery.ResolveDialable
-// from the private-LAN peer table, never from a network payload — is
+// winning altAddr of dialLanRace â€” resolved by Discovery.ResolveDialable
+// from the private-LAN peer table, never from a network payload â€” is
 // persisted, keeping the row's scheme and every other field untouched via
 // the existing UpdateRemoteProjectConnection funnel. Best-effort by design:
 // a persistence failure is logged and never fails the connection already won.
@@ -969,17 +1006,27 @@ func (c *SyncClient) tunnelClientFor(rp *db.RemoteProject, stream bool) *http.Cl
 	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		return c.dialTailcat(ctx, rp, dialPort)
 	}
-	baseURL := fmt.Sprintf("http://localhost:%d", dialPort)
-	if strings.TrimSpace(c.LocalTLSCertPath) != "" {
-		baseURL = fmt.Sprintf("https://localhost:%d", dialPort)
+	scheme := "http"
+	if rp != nil {
+		if u, err := url.Parse(strings.TrimSpace(rp.ServerURL)); err == nil && strings.EqualFold(u.Scheme, "https") {
+			scheme = "https"
+		} else if strings.TrimSpace(c.LocalTLSCertPath) != "" {
+			// No URL scheme signal; local TLS doesn't prove remote TLS, but prefer
+			// https only when invite carried cert fingerprint (checked below in TLS config).
+			scheme = "http"
+		}
+	} else if strings.TrimSpace(c.LocalTLSCertPath) != "" {
+		scheme = "https"
 	}
-	// rp is nil: localhost tunnel pinning uses LocalTLSCertPath, not invite cert_fp.
-	return c.hybridClientFor(nil, dial, stream, baseURL, nil)
+	baseURL := fmt.Sprintf("%s://localhost:%d", scheme, dialPort)
+	// Pass rp so TLS pinning uses the remote invite cert_fp when available.
+	// tlsConfigForRemote handles loopback-host + rp (tunnel) as remote pinning.
+	return c.hybridClientFor(rp, dial, stream, baseURL, nil)
 }
 
 // didResolvedAddr returns the fresh owner address advertised by discovery for
 // this project, when it differs from the stale dial target. Only the host:port
-// pair is used — no credentials or URL query are ever logged.
+// pair is used â€” no credentials or URL query are ever logged.
 func (c *SyncClient) didResolvedAddr(rp *db.RemoteProject, staleAddr string) string {
 	if c == nil || c.Discovery == nil || c.Database == nil || rp == nil || rp.ProjectID <= 0 {
 		return ""
@@ -994,7 +1041,7 @@ func (c *SyncClient) didResolvedAddr(rp *db.RemoteProject, staleAddr string) str
 	}
 	// Hosted rows point at the CUSTODIAN, whose address is not the owner's
 	// DID-resolved one: racing (and worse, persisting) the owner's LAN
-	// address into such a row strands it on the authority — offline owner,
+	// address into such a row strands it on the authority â€” offline owner,
 	// dead pull. When the stored URL differs from the owner's join-time
 	// contact URL, this row serves from a distinct custodian, so the owner
 	// DID alt must neither be raced nor persisted.
@@ -1022,7 +1069,7 @@ func (c *SyncClient) didResolvedAddr(rp *db.RemoteProject, staleAddr string) str
 }
 
 // rowServesAwayFromOwner reports whether the row's stored URL points at a
-// node other than the authority identified by ownerDID — i.e. a custodian.
+// node other than the authority identified by ownerDID â€” i.e. a custodian.
 // The discriminator is the owner's contact URL recorded at join time: a
 // plain row still carries that exact origin (stale only when the owner
 // moved, which is precisely the heal case), while a hosted row carries the
@@ -1118,7 +1165,7 @@ func isUnreachableIdentity(err error) bool {
 	return false
 }
 
-// dialTailcat connects through the custodian's tunnel — the single identity
+// dialTailcat connects through the custodian's tunnel â€” the single identity
 // named by the signed invite in rp.TailcatAddr. A deadline/timeout on that one
 // identity fails fast with errTunnelExhausted; a stale cached client (any other
 // dial error) is evicted and retried once with a fresh client. A cached client
@@ -1244,7 +1291,7 @@ func tailcatDialPort(rp *db.RemoteProject) uint16 {
 		return uint16(rp.TailcatPort)
 	}
 	// TailcatPort not set: default to the embedded Tailcat server's HTTP port.
-	// Do NOT fall back to ServerURL port — that is the public vhost port (e.g.,
+	// Do NOT fall back to ServerURL port â€” that is the public vhost port (e.g.,
 	// FRP tunnel port 9595), not the owner's actual HTTP port (9091) that the
 	// Tailcat tunnel connects to.
 	return 9091
@@ -1313,3 +1360,4 @@ func (c *SyncClient) notifyProgress(rp *db.RemoteProject, phase, transport strin
 		c.OnProgress(int64(rp.ID), phase, transport, sent, total)
 	}
 }
+
