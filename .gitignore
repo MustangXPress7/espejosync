@@ -116,3 +116,6 @@ temp/
 # Planning interno/local (no publicar en el repo limpio)
 .planning/
 
+
+# Codegraph local index (no publicar)
+.codegraph/

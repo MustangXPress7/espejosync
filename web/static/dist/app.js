@@ -16279,6 +16279,14 @@ async function filesRename(path, currentName) {
     showToast(translateError(e) || t("files.rename_error"), "error");
   }
 }
+async function filesCopyPath(path) {
+  try {
+    await navigator.clipboard.writeText(path);
+    showToast(t("files.path_copied"), "success");
+  } catch {
+    showToast(t("files.path_copy_error"), "error");
+  }
+}
 function filesDirActions(path, name) {
   if (!currentProject) return;
   const safeName = name || path.split("/").pop() || path;
@@ -16378,6 +16386,13 @@ async function filesOpen(path, name, size = 0, typeLabel = "") {
       content: body2,
       size: "lg",
       actions: [
+        {
+          label: t("files.copy_path"),
+          variant: "secondary",
+          onClick: () => {
+            filesCopyPath(path);
+          }
+        },
         {
           label: t("files.rename"),
           variant: "secondary",
