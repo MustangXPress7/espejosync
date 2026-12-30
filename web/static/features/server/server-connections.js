@@ -236,7 +236,7 @@ export function showAddServerModal(deps) {
     }
     const err = document.getElementById('add-server-error');
     if (err) { err.textContent = ''; err.classList.add('hidden'); }
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); }
     deps.trapFocus(modal);
     if (input) input.focus();
 }

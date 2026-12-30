@@ -40,7 +40,9 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
         const dispatcher = slice(app, "['act_8'", "['act_9'");
         expect(dispatcher).toContain('showJoinProjectModal()');
 
-        const modal = slice(html, '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
+        const modalStart = html.includes('<dialog class="modal" id="join-project-modal">') ? '<dialog class="modal" id="join-project-modal">' : '<div class="modal" id="join-project-modal">';
+const modalEnd = html.includes('<dialog class="modal" id="add-contact-did-modal">') ? '<dialog class="modal" id="add-contact-did-modal">' : '<div class="modal" id="add-contact-did-modal">';
+const modal = slice(html, modalStart, modalEnd);
         expect(modal).not.toContain('join-tailcat');
         expect(modal).not.toContain('Conectar vía Tailcat');
         expect(modal).not.toContain('Tailcat');
@@ -56,7 +58,10 @@ describe('G-23.18-2: el modal de unión no pide transporte', () => {
     });
 
     it('el botón Unirse muestra Uniéndose mientras conecta y se restaura siempre', async () => {
-        const modal = slice(indexHtml(), '<div class="modal" id="join-project-modal">', '<div class="modal" id="add-contact-did-modal">');
+        const ih = indexHtml();
+const ms = ih.includes('<dialog class="modal" id="join-project-modal">') ? '<dialog class="modal" id="join-project-modal">' : '<div class="modal" id="join-project-modal">';
+const me = ih.includes('<dialog class="modal" id="add-contact-did-modal">') ? '<dialog class="modal" id="add-contact-did-modal">' : '<div class="modal" id="add-contact-did-modal">';
+const modal = slice(ih, ms, me);
         expect(modal).toContain('id="join-submit"');
         // 24.17: label is localized; the join button id is the stable contract.
         expect(modal).toMatch(/id="join-submit"/);
@@ -150,7 +155,7 @@ describe('G-23.18-1: la triple del custodio se propaga sin salto al propietario'
             <span id="invite-link-title"></span>
             <span id="invite-link-msg"></span>
             <input id="invite-link-url" />
-            <div class="modal" id="invite-link-modal"><div class="modal-content"></div></div>
+            <dialog class="modal" id="invite-link-modal"><div class="modal-content"></div></dialog>
         `;
         const deps = { trapFocus: () => {} };
         renderInviteLinkModal({ token: 'abc', server_url: 'http://propietario:9091', custodian_url: 'http://custodio:9091' }, deps);

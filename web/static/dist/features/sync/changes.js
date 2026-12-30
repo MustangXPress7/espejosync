@@ -996,6 +996,9 @@ var ES = {
   "files.filter_placeholder": "Filtrar por nombre\u2026",
   "files.filter_aria": "Filtrar archivos por nombre",
   "files.download": "Bajar",
+  "files.copy_path": "Copiar ruta",
+  "files.path_copied": "Ruta copiada",
+  "files.path_copy_error": "No se pudo copiar la ruta",
   "files.open": "Abrir",
   "files.preview_title": "Vista previa",
   "files.preview_error": "No se pudo abrir la vista previa",
@@ -1004,6 +1007,7 @@ var ES = {
   "files.preview_meta_size": "Tama\xF1o",
   "files.preview_meta_type": "Tipo",
   "files.preview_video_note": "La reproducci\xF3n de v\xEDdeo no est\xE1 disponible dentro de la aplicaci\xF3n.",
+  "files.preview_video_unsupported": "Tu navegador no puede reproducir este v?deo aqu?. Usa Descargar.",
   "files.delete_short": "X",
   "files.load_error": "Error al cargar: {{message}}",
   "files.root": "Ra\xEDz",
@@ -2645,6 +2649,7 @@ var EN = {
   "files.preview_meta_size": "Size",
   "files.preview_meta_type": "Type",
   "files.preview_video_note": "Video playback is not available inside the app.",
+  "files.preview_video_unsupported": "Your browser cannot play this video here. Use Download.",
   "files.delete_short": "X",
   "files.load_error": "Error loading: {{message}}",
   "files.root": "Root",
@@ -5370,7 +5375,7 @@ function openChangesFromDetail(detail) {
     });
     modal.dataset.escBound = "1";
   }
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");

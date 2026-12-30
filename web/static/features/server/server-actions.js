@@ -142,7 +142,7 @@ export function showJoinProjectModal() {
     const modal = document.getElementById('join-project-modal');
     const trigger = document.activeElement;
     if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); }
     trapFocus(modal);
     document.getElementById('join-token').value = '';
     document.getElementById('join-local').value = '';
@@ -549,7 +549,7 @@ export async function showShareModal(ip, port, hostname) {
     }
     shareModal.dataset.peerIp = ip;
     shareModal.dataset.peerPort = port;
-    if (shareModal instanceof HTMLDialogElement) { if (!shareModal.open) shareModal.showModal(); } else { shareModal.classList.add('active'); }
+    if (shareModal instanceof HTMLDialogElement && typeof shareModal.showModal === 'function') { if (!shareModal.open) shareModal.showModal(); } else { shareModal.classList.add('active'); }
     trapFocus(shareModal);
 }
 

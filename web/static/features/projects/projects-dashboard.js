@@ -1961,7 +1961,7 @@ export async function loadMembersSidebar(tabId) {
                     const rc = revokeModal.querySelector('.modal-content');
                     if (rc) rc.dataset.triggerId = revokeTrigger.id;
                 }
-                if (revokeModal instanceof HTMLDialogElement) { if (!revokeModal.open) revokeModal.showModal(); } else { revokeModal.classList.add('active'); }
+                if (revokeModal instanceof HTMLDialogElement && typeof revokeModal.showModal === 'function') { if (!revokeModal.open) revokeModal.showModal(); } else { revokeModal.classList.add('active'); }
                 trapFocus(revokeModal);
             });
         });
@@ -2109,7 +2109,7 @@ export function showExclusionsWindow() {
     const trigger = document.activeElement;
     const content = modal.querySelector('.modal-content');
     if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
     loadProjectExclusions();
 }
 
@@ -2172,7 +2172,7 @@ export function showTrashWindow() {
     const trigger = document.activeElement;
     const content = modal.querySelector('.modal-content');
     if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
     loadProjectTrash();
     loadProjectSnapshots();
 }

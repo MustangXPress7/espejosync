@@ -63,7 +63,7 @@ export function showContactShareModal() {
     if (output) output.style.display = 'none';
     if (copyBtn) copyBtn.style.display = 'none';
     if (link) link.value = '';
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
 }
 
 export function toggleContactShareOptIn(checked) {

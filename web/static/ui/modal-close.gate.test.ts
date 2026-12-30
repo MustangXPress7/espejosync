@@ -44,7 +44,7 @@ describe('25.6 modal close normalization (P-09)', () => {
       ['network-status-modal', 'act_123'],
     ];
     for (const [id, action] of cases) {
-      const block = id === 'copies-panel-modal' ? dialogBlockById(html, id) : blockById(html, id);
+      const block = blockById(html, id) || dialogBlockById(html, id);
       expect(block, `${id} block missing`).not.toBe('');
       expect(block, `${id} action`).toContain(`data-action="${action}"`);
       expect(block, `${id} modal-close`).toMatch(/class="[^"]*modal-close[^"]*"/);
@@ -112,7 +112,7 @@ describe('25.6 modal close normalization (P-09)', () => {
 
   it('keeps modal header sticky/tokenized so close control stays reachable (E8)', () => {
     expect(css).toMatch(/\.modal-header\s*\{[\s\S]*position:\s*sticky/);
-    expect(css).toMatch(/\.modal-header\s*\{[\s\S]*background:\s*color-mix\(in srgb,\s*var\(--surface\)/);
+    expect(css).toMatch(/\.modal-header\s*\{[\s\S]*background:\s*transparent/);
     const headerRule = css.match(/\.modal-header\s*\{[^}]+\}/)?.[0] ?? '';
     expect(headerRule).not.toContain('backdrop-filter');
   });

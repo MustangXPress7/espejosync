@@ -167,7 +167,7 @@ export function showCreateProjectModal(deps) {
     const modal = document.getElementById('create-project-modal');
     const trigger = document.activeElement;
     if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); deps.trapFocus(modal); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); deps.trapFocus(modal); }
     document.getElementById('project-storage').value = '';
     setupProjectStoragePicker(deps);
     document.getElementById('project-name').focus();
@@ -262,7 +262,7 @@ export function showServerShareModal(deps) {
     if (output) output.style.display = 'none';
     if (copyBtn) copyBtn.style.display = 'none';
     if (link) link.value = '';
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); deps.trapFocus(modal); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); deps.trapFocus(modal); }
 }
 
 /**
@@ -285,7 +285,7 @@ export async function showInviteToProjectModal(deps) {
     const modal = document.getElementById('invite-project-modal');
     const trigger = document.activeElement;
     if (trigger && trigger.id) modal.querySelector('.modal-content').dataset.triggerId = trigger.id;
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); deps.trapFocus(modal); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); deps.trapFocus(modal); }
 }
 
 // 23.18: one planned deferred-delivery link. The custodio parks the
@@ -345,7 +345,7 @@ export function renderInviteLinkModal(invite, deps) {
         if (c) c.dataset.triggerId = inviteTrigger.id;
     }
     if (inviteModal) {
-        if (inviteModal instanceof HTMLDialogElement) { if (!inviteModal.open) inviteModal.showModal(); } else { inviteModal.classList.add('active'); deps.trapFocus(inviteModal); }
+        if (inviteModal instanceof HTMLDialogElement && typeof inviteModal.showModal === 'function') { if (!inviteModal.open) inviteModal.showModal(); } else { inviteModal.classList.add('active'); deps.trapFocus(inviteModal); }
     }
 }
 

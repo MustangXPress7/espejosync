@@ -577,7 +577,7 @@ export async function sendToServer(projectId, deps) {
         const mc = modal.querySelector('.modal-content');
         if (mc) mc.dataset.triggerId = sendTrigger.id;
     }
-    requestAnimationFrame(() => { if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); } });
+    requestAnimationFrame(() => { if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); } });
     deps.trapFocus(modal);
 }
 

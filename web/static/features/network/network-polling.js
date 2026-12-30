@@ -203,7 +203,7 @@ export function showNetworkStatusModal() {
         detailsEl.style.display = reason ? 'block' : 'none';
     }
 
-    if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); }
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); }
     trapFocus(modal);
 }
 

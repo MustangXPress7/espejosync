@@ -209,7 +209,7 @@ describe('D-31 — credenciales ocultas, ojo y copiador único (INV-12)', () => 
     // and its renderer from drifting apart again.
     it('el modal de invitación tiene un único enlace y ningún campo Tailcat', () => {
         const html = readFileSync(resolve(process.cwd(), 'web/index.html'), 'utf8');
-        const start = html.indexOf('<div class="modal" id="invite-link-modal">');
+        const start = Math.max(html.indexOf('<div class="modal" id="invite-link-modal">'), html.indexOf('<dialog class="modal" id="invite-link-modal"'));
         expect(start, 'el modal de invitación debe existir').toBeGreaterThan(-1);
         const end = html.indexOf('id="revoke-member-modal"', start);
         expect(end).toBeGreaterThan(start);

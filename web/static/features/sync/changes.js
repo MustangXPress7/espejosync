@@ -523,7 +523,7 @@ function openChangesFromDetail(detail) {
 		});
 		modal.dataset.escBound = '1';
 	}
-	if (modal instanceof HTMLDialogElement) { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
+	if (modal instanceof HTMLDialogElement && typeof modal.showModal === 'function') { if (!modal.open) modal.showModal(); } else { modal.classList.add('active'); trapFocus(modal); }
 	initChanges(projectId, role, detail && detail.globalProjectId).catch((err) => {
 		console.error('changes panel open failed:', err);
 		emitToast('error', t('changes.panel_unavailable'));

@@ -3152,6 +3152,9 @@ var ES = {
   "files.filter_placeholder": "Filtrar por nombre\u2026",
   "files.filter_aria": "Filtrar archivos por nombre",
   "files.download": "Bajar",
+  "files.copy_path": "Copiar ruta",
+  "files.path_copied": "Ruta copiada",
+  "files.path_copy_error": "No se pudo copiar la ruta",
   "files.open": "Abrir",
   "files.preview_title": "Vista previa",
   "files.preview_error": "No se pudo abrir la vista previa",
@@ -3160,6 +3163,7 @@ var ES = {
   "files.preview_meta_size": "Tama\xF1o",
   "files.preview_meta_type": "Tipo",
   "files.preview_video_note": "La reproducci\xF3n de v\xEDdeo no est\xE1 disponible dentro de la aplicaci\xF3n.",
+  "files.preview_video_unsupported": "Tu navegador no puede reproducir este v?deo aqu?. Usa Descargar.",
   "files.delete_short": "X",
   "files.load_error": "Error al cargar: {{message}}",
   "files.root": "Ra\xEDz",
@@ -4801,6 +4805,7 @@ var EN = {
   "files.preview_meta_size": "Size",
   "files.preview_meta_type": "Type",
   "files.preview_video_note": "Video playback is not available inside the app.",
+  "files.preview_video_unsupported": "Your browser cannot play this video here. Use Download.",
   "files.delete_short": "X",
   "files.load_error": "Error loading: {{message}}",
   "files.root": "Root",
@@ -11441,7 +11446,7 @@ function openRelocateModal(kind, id, currentPath) {
   const currentEl = document.getElementById("relocate-current");
   if (currentEl) currentEl.textContent = currentPath || t("sync.no_location_assigned");
   setupServerPathPicker("relocate-path", "relocate-path-list", "relocate-path-mark", { allowMissing: true });
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -11650,7 +11655,7 @@ function showAcceptShareModal(id, projectName, fromName) {
     const ac = acceptModal.querySelector(".modal-content");
     if (ac) ac.dataset.triggerId = acceptTrigger.id;
   }
-  if (acceptModal instanceof HTMLDialogElement) {
+  if (acceptModal instanceof HTMLDialogElement && typeof acceptModal.showModal === "function") {
     if (!acceptModal.open) acceptModal.showModal();
   } else {
     acceptModal.classList.add("active");
@@ -13013,7 +13018,7 @@ async function sendToServer(projectId, deps) {
     if (mc) mc.dataset.triggerId = sendTrigger.id;
   }
   requestAnimationFrame(() => {
-    if (modal instanceof HTMLDialogElement) {
+    if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
       if (!modal.open) modal.showModal();
     } else {
       modal.classList.add("active");
@@ -13452,7 +13457,7 @@ function showJoinProjectModal() {
   const modal = document.getElementById("join-project-modal");
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -13811,7 +13816,7 @@ async function showShareModal(ip, port, hostname) {
   }
   shareModal.dataset.peerIp = ip;
   shareModal.dataset.peerPort = port;
-  if (shareModal instanceof HTMLDialogElement) {
+  if (shareModal instanceof HTMLDialogElement && typeof shareModal.showModal === "function") {
     if (!shareModal.open) shareModal.showModal();
   } else {
     shareModal.classList.add("active");
@@ -14609,7 +14614,7 @@ function showAddServerModal(deps) {
     err.textContent = "";
     err.classList.add("hidden");
   }
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -14768,7 +14773,7 @@ function showContactShareModal() {
   if (output) output.style.display = "none";
   if (copyBtn) copyBtn.style.display = "none";
   if (link) link.value = "";
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -16141,7 +16146,7 @@ function showBulkEditModal(tabId) {
   modal.dataset.tabId = targetTabId;
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -18195,7 +18200,7 @@ async function loadMembersSidebar2(tabId) {
           const rc = revokeModal.querySelector(".modal-content");
           if (rc) rc.dataset.triggerId = revokeTrigger.id;
         }
-        if (revokeModal instanceof HTMLDialogElement) {
+        if (revokeModal instanceof HTMLDialogElement && typeof revokeModal.showModal === "function") {
           if (!revokeModal.open) revokeModal.showModal();
         } else {
           revokeModal.classList.add("active");
@@ -18335,7 +18340,7 @@ function showExclusionsWindow() {
   const trigger = document.activeElement;
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -18401,7 +18406,7 @@ function showTrashWindow() {
   const trigger = document.activeElement;
   const content = modal.querySelector(".modal-content");
   if (trigger && trigger.id && content) content.dataset.triggerId = trigger.id;
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -20034,7 +20039,7 @@ function showCreateProjectModal(deps) {
   const modal = document.getElementById("create-project-modal");
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -20093,7 +20098,7 @@ function showServerShareModal(deps) {
   if (output) output.style.display = "none";
   if (copyBtn) copyBtn.style.display = "none";
   if (link) link.value = "";
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -20111,7 +20116,7 @@ async function showInviteToProjectModal(deps) {
   const modal = document.getElementById("invite-project-modal");
   const trigger = document.activeElement;
   if (trigger && trigger.id) modal.querySelector(".modal-content").dataset.triggerId = trigger.id;
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
@@ -20157,7 +20162,7 @@ function renderInviteLinkModal(invite, deps) {
     if (c) c.dataset.triggerId = inviteTrigger.id;
   }
   if (inviteModal) {
-    if (inviteModal instanceof HTMLDialogElement) {
+    if (inviteModal instanceof HTMLDialogElement && typeof inviteModal.showModal === "function") {
       if (!inviteModal.open) inviteModal.showModal();
     } else {
       inviteModal.classList.add("active");
@@ -23523,7 +23528,7 @@ function showNetworkStatusModal() {
     detailsEl.textContent = reason;
     detailsEl.style.display = reason ? "block" : "none";
   }
-  if (modal instanceof HTMLDialogElement) {
+  if (modal instanceof HTMLDialogElement && typeof modal.showModal === "function") {
     if (!modal.open) modal.showModal();
   } else {
     modal.classList.add("active");
