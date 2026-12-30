@@ -170,18 +170,8 @@ export function initProjectsActions() {
 		}],
 		// 25.6-08: reglas selectivas y restricciones por colaborador comparten
 		// la ventana «Reglas del proyecto» real, cada una enfocada en su sección.
-				// Reglas selectivas: own window (extension rules modal), not obsolete rules window.
-		['projects-rules-selective', async () => {
-			await openExtensionRulesScanModal({
-				api: apiRaw,
-				onSaved: () => showToast(t('settings.extension_rules_saved'), 'success'),
-				onError: (phase) => showToast(
-					phase === 'none'
-						? t('settings.extension_rule_scan_none')
-						: t('settings.extension_rule_save_error'),
-					'error'),
-			});
-		}],
+				// Reglas selectivas: own window (protected/persistent files), not general extension rules.
+		['projects-rules-selective', () => showPersistentPanel(true)],
 		// Restricciones por colaborador: own modal.
 		['projects-rules-collaborator', async () => {
 			const tabId = activeTabId;

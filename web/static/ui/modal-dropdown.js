@@ -70,6 +70,19 @@ export function restoreFocus() {
  * trigger if data-trigger-id is set, otherwise restore previous focus.
  */
 export function closeModalFromElement(modal) {
+	if (!modal) return;
+	if (modal instanceof HTMLDialogElement) {
+		const content = modal.querySelector ? modal.querySelector('.modal-content') : modal;
+		const triggerId = (content || modal).dataset && (content || modal).dataset.triggerId;
+		try { releaseFocusTrap(modal); } catch {}
+		if (modal.open) modal.close();
+		if (triggerId) {
+			const trigger = document.getElementById(triggerId);
+			if (trigger) { trigger.focus(); return; }
+		}
+		restoreFocus();
+		return;
+	}
 	releaseFocusTrap(modal);
 	modal.classList.remove('active');
 	const content = modal.querySelector ? modal.querySelector('.modal-content') : modal;

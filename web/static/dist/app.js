@@ -6097,6 +6097,25 @@ function restoreFocus() {
   previousActiveElement = null;
 }
 function closeModalFromElement(modal) {
+  if (!modal) return;
+  if (modal instanceof HTMLDialogElement) {
+    const content2 = modal.querySelector ? modal.querySelector(".modal-content") : modal;
+    const triggerId2 = (content2 || modal).dataset && (content2 || modal).dataset.triggerId;
+    try {
+      releaseFocusTrap(modal);
+    } catch {
+    }
+    if (modal.open) modal.close();
+    if (triggerId2) {
+      const trigger = document.getElementById(triggerId2);
+      if (trigger) {
+        trigger.focus();
+        return;
+      }
+    }
+    restoreFocus();
+    return;
+  }
   releaseFocusTrap(modal);
   modal.classList.remove("active");
   const content = modal.querySelector ? modal.querySelector(".modal-content") : modal;
@@ -23128,17 +23147,8 @@ function initProjectsActions() {
     }],
     // 25.6-08: reglas selectivas y restricciones por colaborador comparten
     // la ventana «Reglas del proyecto» real, cada una enfocada en su sección.
-    // Reglas selectivas: own window (extension rules modal), not obsolete rules window.
-    ["projects-rules-selective", async () => {
-      await openExtensionRulesScanModal({
-        api: apiRaw,
-        onSaved: () => showToast(t("settings.extension_rules_saved"), "success"),
-        onError: (phase) => showToast(
-          phase === "none" ? t("settings.extension_rule_scan_none") : t("settings.extension_rule_save_error"),
-          "error"
-        )
-      });
-    }],
+    // Reglas selectivas: own window (protected/persistent files), not general extension rules.
+    ["projects-rules-selective", () => showPersistentPanel(true)],
     // Restricciones por colaborador: own modal.
     ["projects-rules-collaborator", async () => {
       const tabId = activeTabId;
