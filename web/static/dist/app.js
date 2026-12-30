@@ -6236,11 +6236,9 @@ var PromptModal = {
       if (active && active.id) this._triggerId = active.id;
       else this._triggerId = null;
       this._resolve = resolve;
-      this._overlay = document.createElement("div");
+      this._overlay = document.createElement("dialog");
       this._overlay.className = "modal";
       this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
       this._overlay.setAttribute("aria-labelledby", "prompt-title");
       const contentEl = document.createElement("div");
       contentEl.className = "modal-content";
@@ -6266,7 +6264,12 @@ var PromptModal = {
         if (e.target === this._overlay) this.hide(null);
       });
       document.body.appendChild(this._overlay);
-      requestAnimationFrame(() => this._overlay.classList.add("active"));
+      requestAnimationFrame(() => {
+        if (!this._overlay) return;
+        if (typeof this._overlay.showModal === "function") {
+          if (!this._overlay.open) this._overlay.showModal();
+        } else this._overlay.classList.add("active");
+      });
       const input = this._overlay.querySelector("#prompt-input");
       input.focus();
       input.select();
@@ -6274,14 +6277,21 @@ var PromptModal = {
         if (e.key === "Enter") confirmBtn.click();
         if (e.key === "Escape") this.hide(null);
       });
-      trapFocus(this._overlay);
+      this._overlay.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        this.hide(null);
+      });
     });
   },
   hide(result2) {
     if (this._overlay) {
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
+      try {
+        releaseFocusTrap(this._overlay);
+      } catch {
+      }
       const overlay = this._overlay;
+      if (typeof overlay.close === "function" && overlay.open) overlay.close();
+      overlay.classList.remove("active");
       setTimeout(() => overlay.remove(), 150);
       this._overlay = null;
     }
@@ -6310,11 +6320,9 @@ var ConfirmationModal = {
       if (active && active.id) this._triggerId = active.id;
       else this._triggerId = null;
       this._resolve = resolve;
-      this._overlay = document.createElement("div");
+      this._overlay = document.createElement("dialog");
       this._overlay.className = "modal";
       this._overlay.style.zIndex = "200";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
       this._overlay.setAttribute("aria-labelledby", "confirm-title");
       const titleEl = document.createElement("div");
       titleEl.className = "modal-content";
@@ -6380,7 +6388,10 @@ var ConfirmationModal = {
       });
       document.body.appendChild(this._overlay);
       requestAnimationFrame(() => {
-        if (this._overlay) this._overlay.classList.add("active");
+        if (!this._overlay) return;
+        if (typeof this._overlay.showModal === "function") {
+          if (!this._overlay.open) this._overlay.showModal();
+        } else this._overlay.classList.add("active");
       });
       this._overlay._confirmTimer = setTimeout(() => {
         if (this._resolve) {
@@ -6394,7 +6405,10 @@ var ConfirmationModal = {
       } else {
         confirmBtn.focus();
       }
-      trapFocus(this._overlay);
+      this._overlay.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        this.hide(false, null);
+      });
     });
   },
   hide(result2, noteValue) {
@@ -6403,9 +6417,13 @@ var ConfirmationModal = {
         clearTimeout(this._overlay._confirmTimer);
         this._overlay._confirmTimer = null;
       }
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
+      try {
+        releaseFocusTrap(this._overlay);
+      } catch {
+      }
       const overlay = this._overlay;
+      if (typeof overlay.close === "function" && overlay.open) overlay.close();
+      overlay.classList.remove("active");
       setTimeout(() => overlay.remove(), 150);
       this._overlay = null;
     }
@@ -13315,11 +13333,9 @@ var FileBrowserModal = {
       const active = document.activeElement;
       if (active && active.id) this._triggerId = active.id;
       else this._triggerId = null;
-      this._overlay = document.createElement("div");
-      this._overlay.className = "modal active";
+      this._overlay = document.createElement("dialog");
+      this._overlay.className = "modal";
       this._overlay.style.zIndex = "250";
-      this._overlay.setAttribute("role", "dialog");
-      this._overlay.setAttribute("aria-modal", "true");
       this._overlay.setAttribute("aria-labelledby", "browse-title");
       this._overlay.innerHTML = `
                 <div class="modal-content" style="max-width:500px;max-height:70vh;display:flex;flex-direction:column;">
@@ -13341,7 +13357,19 @@ var FileBrowserModal = {
         if (e.target === this._overlay) this.hide(null);
       });
       document.body.appendChild(this._overlay);
-      trapFocus(this._overlay);
+      if (typeof this._overlay.showModal === "function") {
+        if (!this._overlay.open) this._overlay.showModal();
+      } else {
+        this._overlay.classList.add("active");
+        try {
+          trapFocus(this._overlay);
+        } catch {
+        }
+      }
+      this._overlay.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        this.hide(null);
+      });
       this._loadBrowse(initialPath || "");
     });
   },
@@ -13393,9 +13421,13 @@ var FileBrowserModal = {
   },
   hide(result2) {
     if (this._overlay) {
-      releaseFocusTrap(this._overlay);
-      this._overlay.classList.remove("active");
+      try {
+        releaseFocusTrap(this._overlay);
+      } catch {
+      }
       const overlay = this._overlay;
+      if (typeof overlay.close === "function" && overlay.open) overlay.close();
+      overlay.classList.remove("active");
       setTimeout(() => overlay.remove(), 150);
       this._overlay = null;
     }

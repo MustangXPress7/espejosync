@@ -25,11 +25,9 @@ export const FileBrowserModal = {
             if (active && active.id) this._triggerId = active.id;
             else this._triggerId = null;
 
-            this._overlay = document.createElement('div');
-            this._overlay.className = 'modal active';
+            this._overlay = document.createElement('dialog');
+            this._overlay.className = 'modal';
             this._overlay.style.zIndex = '250';
-            this._overlay.setAttribute('role', 'dialog');
-            this._overlay.setAttribute('aria-modal', 'true');
             this._overlay.setAttribute('aria-labelledby', 'browse-title');
 
             this._overlay.innerHTML = `
@@ -54,7 +52,9 @@ export const FileBrowserModal = {
             });
 
             document.body.appendChild(this._overlay);
-            trapFocus(this._overlay);
+            if (typeof this._overlay.showModal === 'function') { if (!this._overlay.open) this._overlay.showModal(); }
+            else { this._overlay.classList.add('active'); try { trapFocus(this._overlay); } catch {} }
+            this._overlay.addEventListener('cancel', (e) => { e.preventDefault(); this.hide(null); });
 
             this._loadBrowse(initialPath || '');
         });
@@ -114,9 +114,10 @@ export const FileBrowserModal = {
 
     hide(result) {
         if (this._overlay) {
-            releaseFocusTrap(this._overlay);
-            this._overlay.classList.remove('active');
+            try { releaseFocusTrap(this._overlay); } catch {}
             const overlay = this._overlay;
+            if (typeof overlay.close === 'function' && overlay.open) overlay.close();
+            overlay.classList.remove('active');
             setTimeout(() => overlay.remove(), 150);
             this._overlay = null;
         }

@@ -26,11 +26,9 @@ export const PromptModal = {
 
             this._resolve = resolve;
 
-            this._overlay = document.createElement('div');
+            this._overlay = document.createElement('dialog');
             this._overlay.className = 'modal';
             this._overlay.style.zIndex = '200';
-            this._overlay.setAttribute('role', 'dialog');
-            this._overlay.setAttribute('aria-modal', 'true');
             this._overlay.setAttribute('aria-labelledby', 'prompt-title');
 
             const contentEl = document.createElement('div');
@@ -60,7 +58,11 @@ export const PromptModal = {
             });
 
             document.body.appendChild(this._overlay);
-            requestAnimationFrame(() => this._overlay.classList.add('active'));
+            requestAnimationFrame(() => {
+                if (!this._overlay) return;
+                if (typeof this._overlay.showModal === 'function') { if (!this._overlay.open) this._overlay.showModal(); }
+                else this._overlay.classList.add('active');
+            });
 
             // Focus and select input
             const input = this._overlay.querySelector('#prompt-input');
@@ -72,16 +74,16 @@ export const PromptModal = {
                 if (e.key === 'Enter') confirmBtn.click();
                 if (e.key === 'Escape') this.hide(null);
             });
-
-            trapFocus(this._overlay);
+            this._overlay.addEventListener('cancel', (e) => { e.preventDefault(); this.hide(null); });
         });
     },
 
     hide(result) {
         if (this._overlay) {
-            releaseFocusTrap(this._overlay);
-            this._overlay.classList.remove('active');
+            try { releaseFocusTrap(this._overlay); } catch {}
             const overlay = this._overlay;
+            if (typeof overlay.close === 'function' && overlay.open) overlay.close();
+            overlay.classList.remove('active');
             setTimeout(() => overlay.remove(), 150);
             this._overlay = null;
         }
@@ -119,11 +121,9 @@ export const ConfirmationModal = {
 
             this._resolve = resolve;
 
-            this._overlay = document.createElement('div');
+            this._overlay = document.createElement('dialog');
             this._overlay.className = 'modal';
             this._overlay.style.zIndex = '200';
-            this._overlay.setAttribute('role', 'dialog');
-            this._overlay.setAttribute('aria-modal', 'true');
             this._overlay.setAttribute('aria-labelledby', 'confirm-title');
 
             const titleEl = document.createElement('div');
@@ -195,7 +195,9 @@ export const ConfirmationModal = {
 
             document.body.appendChild(this._overlay);
             requestAnimationFrame(() => {
-                if (this._overlay) this._overlay.classList.add('active');
+                if (!this._overlay) return;
+                if (typeof this._overlay.showModal === 'function') { if (!this._overlay.open) this._overlay.showModal(); }
+                else this._overlay.classList.add('active');
             });
 
             this._overlay._confirmTimer = setTimeout(() => {
@@ -211,7 +213,7 @@ export const ConfirmationModal = {
             } else {
                 confirmBtn.focus();
             }
-            trapFocus(this._overlay);
+            this._overlay.addEventListener('cancel', (e) => { e.preventDefault(); this.hide(false, null); });
         });
     },
 
@@ -221,9 +223,10 @@ export const ConfirmationModal = {
                 clearTimeout(this._overlay._confirmTimer);
                 this._overlay._confirmTimer = null;
             }
-            releaseFocusTrap(this._overlay);
-            this._overlay.classList.remove('active');
+            try { releaseFocusTrap(this._overlay); } catch {}
             const overlay = this._overlay;
+            if (typeof overlay.close === 'function' && overlay.open) overlay.close();
+            overlay.classList.remove('active');
             setTimeout(() => overlay.remove(), 150);
             this._overlay = null;
         }
