@@ -1,5 +1,20 @@
 # Changelog
 
+## beta 0.2.7 - 2026-12-30
+
+Pulido de UI, hardening de sync/TLS y limpieza interna.
+
+### Cambios
+
+- **Explorador de archivos:** subida por chunks reanudable, vista previa de v?deo inline en el navegador, acci?n de copiar ruta y mejoras de vistas/acciones.
+- **Modales/ventanas:** unificaci?n a `<dialog>` top-layer (evita ventanas por detr?s), correcci?n de la X/cierre en modales est?ticos (incl. Exclusiones/Sentenciador), confirmaciones/file-browser como modales top-layer, normalizaci?n de `aria-labelledby` y botones de cierre.
+- **Reglas:** ?Reglas de extensi?n general?, ?Reglas de extensi?n selectiva? y ?Restricciones por colaborador? abren ventanas separadas (selectiva abre Archivos protegidos; general abre reglas de extensi?n).
+- **Cuenta/contacto:** el men? de cuenta elimina la copia directa del DID y sustituye la copia directa del enlace de contacto por **Conectar**, que abre el flujo seguro (opt-in + generar + copiar).
+- **Sync/TLS:** retry por esquema y fallback de cliente TLS-aware, pinning/probe local de cert, endurecimiento de `move`, cancelaci?n de parking y refresco de estado/auto-sync.
+- **Calidad interna:** consolidaci?n de pathguard can?nico, limpieza de incoherencias de la fase 25.9, inventario de modales (`docs/internal/MODALS.md`) y gate de consistencia.
+- **Distribuci?n:** release por tag `beta-*` genera assets Windows/macOS/Linux (raw + `.dmg` + `.AppImage`) y checksums v?a `.github/workflows/release.yml`.
+
+
 ## beta 0.2.6 - 2026-12-27
 
 Pulido de interfaz y correcciones de i18n.

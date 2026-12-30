@@ -24,7 +24,7 @@ permissions:
 env:
   GO_VERSION: '1.27.4'
   # workflow_dispatch runs without a tag; manual runs use this fallback.
-  DEFAULT_VERSION_TAG: beta-0.2.6
+  DEFAULT_VERSION_TAG: beta-0.2.7
 
 jobs:
   meta:
