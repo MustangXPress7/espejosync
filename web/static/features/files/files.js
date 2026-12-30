@@ -888,37 +888,66 @@ export function updateManualTransferProgress(id, bytes, total) {
     document.dispatchEvent(new CustomEvent('espejo:manual-transfer', { detail: { type: 'progress', id, bytes, total } }));
 }
 
-export function filesHandleUpload(fileList) {
-    if (!currentProject) return;
-    const formData = new FormData();
-    formData.append('path', filesCurrentPath);
-    for (let i = 0; i < fileList.length; i++) formData.append('files', fileList[i]);
-    const xhr = new XMLHttpRequest();
-    xhr.open('POST', `/api/files?action=upload&project_id=${currentProject.id}`);
-    showToast(t('files.uploading'), 'info', t('files.transfer_title'), 30000);
-    registerManualTransfer(currentProject.id, 'push', currentProject.name || t('transfer.project_fallback', { id: currentProject.id }));
-    xhr.upload.onprogress = (ev) => {
-        if (ev.lengthComputable) updateManualTransferProgress(currentProject.id, ev.loaded, ev.total);
-    };
-    xhr.onload = () => {
-        if (xhr.status === 200) {
-            showToast(t('files.upload_success'), 'success');
-            document.dispatchEvent(new CustomEvent('espejo:manual-transfer', { detail: { type: 'finish', id: currentProject.id, status: 'completado' } }));
-            filesLoadDir();
-            return;
-        }
-        let msg = t('files.upload_error');
-        try { const data = JSON.parse(xhr.responseText || ''); if (data && (data.error || data.message)) msg = translateError(data); } catch (_) { /* keep generic */ }
-        showToast(msg, 'error');
-        document.dispatchEvent(new CustomEvent('espejo:manual-transfer', { detail: { type: 'finish', id: currentProject.id, status: 'fallido' } }));
-    };
-    xhr.onerror = () => {
-        showToast(t('files.upload_connection_error'), 'error');
-        document.dispatchEvent(new CustomEvent('espejo:manual-transfer', { detail: { type: 'finish', id: currentProject.id, status: 'fallido' } }));
-    };
-    xhr.send(formData);
+async function uploadFileChunked(file) {
+	const initResp = await fetch(`/api/files?action=upload_init&project_id=${currentProject.id}`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', ...(typeof getAuthHeaders === 'function' ? getAuthHeaders() : {}) },
+		body: JSON.stringify({ path: filesCurrentPath, name: file.name, size: file.size })
+	});
+	const initData = await initResp.json().catch(() => ({}));
+	if (!initResp.ok) throw new Error(initData.error || t('files.upload_error'));
+	let uploadId = initData.upload_id;
+	let offset = Number(initData.received || 0);
+	try {
+		const st = await fetch(`/api/files?action=upload_status&project_id=${currentProject.id}&upload_id=${encodeURIComponent(uploadId)}`, {
+			headers: (typeof getAuthHeaders === 'function' ? getAuthHeaders() : {})
+		});
+		if (st.ok) {
+			const sd = await st.json().catch(() => ({}));
+			if (typeof sd.received === 'number') offset = sd.received;
+		}
+	} catch {}
+	const chunkSize = 8 * 1024 * 1024;
+	while (offset < file.size) {
+		const end = Math.min(offset + chunkSize, file.size);
+		const chunk = file.slice(offset, end);
+		const resp = await fetch(`/api/files?action=upload_chunk&project_id=${currentProject.id}&upload_id=${encodeURIComponent(uploadId)}&offset=${offset}`, {
+			method: 'PUT',
+			headers: { 'Content-Type': 'application/octet-stream', ...(typeof getAuthHeaders === 'function' ? getAuthHeaders() : {}) },
+			body: chunk
+		});
+		const data = await resp.json().catch(() => ({}));
+		if (resp.status === 409 && typeof data.received === 'number') { offset = data.received; continue; }
+		if (!resp.ok) throw new Error(data.error || t('files.upload_error'));
+		offset = typeof data.received === 'number' ? data.received : end;
+	}
+	const completeResp = await fetch(`/api/files?action=upload_complete&project_id=${currentProject.id}`, {
+		method: 'POST',
+		headers: { 'Content-Type': 'application/json', ...(typeof getAuthHeaders === 'function' ? getAuthHeaders() : {}) },
+		body: JSON.stringify({ upload_id: uploadId })
+	});
+	const completeData = await completeResp.json().catch(() => ({}));
+	if (!completeResp.ok) throw new Error(completeData.error || t('files.upload_error'));
+	return completeData;
 }
 
+export async function filesHandleUpload(fileList) {
+	if (!fileList || fileList.length === 0) return;
+	const files = Array.from(fileList);
+	showToast(t('files.uploading'), 'info', t('files.transfer_title'), 30000);
+	try {
+		for (let i = 0; i < files.length; i++) {
+			await uploadFileChunked(files[i]);
+		}
+		showToast(t('files.upload_success'), 'success');
+		loadFiles(filesCurrentPath);
+		loadPendingUploads();
+		loadPendingSummary();
+	} catch (e) {
+		const msg = (e && e.message) ? e.message : t('files.upload_error');
+		showToast(msg, 'error');
+	}
+}
 export function filesMkdir() {
     if (!currentProject) return;
     PromptModal.show(t('files.mkdir_prompt'), { placeholder: t('files.mkdir_placeholder') }).then(name => {
@@ -1102,46 +1131,45 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
     const sizeLabel = Number(size) > 0 ? formatBytes(Number(size)) : '-';
 
     if (kind === 'video') {
-        const body = document.createElement('div');
-        body.className = 'change-preview-body file-preview-body';
+		const body = document.createElement('div');
+		body.className = 'change-preview-body file-preview-body';
+		const src = `/api/files?action=download&project_id=${currentProject.id}&path=${encodeURIComponent(path)}`;
+		body.innerHTML = `
+			<div class="file-preview-meta" style="width:100%;">
+				<video controls preload="metadata" style="width:100%;max-height:70vh;border-radius:8px;background:#000;" src="${src}">
+					${escapeHtml(t('files.preview_video_unsupported'))}
+				</video>
+				<dl class="file-preview-meta-list" style="margin-top:12px;">
+					<dt>${escapeHtml(t('files.preview_meta_name'))}</dt><dd>${escapeHtml(safeName)}</dd>
+					<dt>${escapeHtml(t('files.preview_meta_size'))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
+					<dt>${escapeHtml(t('files.preview_meta_type'))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
+				</dl>
+			</div>`;
 
-        const meta = document.createElement('div');
-        meta.className = 'file-preview-meta';
-        meta.innerHTML = `
-            <div class="file-preview-video-icon" aria-hidden="true">🎬</div>
-            <dl class="file-preview-meta-list">
-                <dt>${escapeHtml(t('files.preview_meta_name'))}</dt><dd>${escapeHtml(safeName)}</dd>
-                <dt>${escapeHtml(t('files.preview_meta_size'))}</dt><dd>${escapeHtml(sizeLabel)}</dd>
-                <dt>${escapeHtml(t('files.preview_meta_type'))}</dt><dd>${escapeHtml(typeLabel || getFileType({ is_dir: false, name: safeName }))}</dd>
-            </dl>
-            <p class="text-secondary" style="margin-top:8px;">${escapeHtml(t('files.preview_video_note'))}</p>
-        `;
-        body.appendChild(meta);
-
-        openModal({
-            title: `${t('files.preview_title')}: ${safeName}`,
-            content: body,
-            size: 'lg',
-            actions: [
-                {
-                    label: t('files.rename'),
-                    variant: 'secondary',
-                    onClick: () => { filesRename(path, safeName); },
-                },
-                {
-                    label: t('files.download'),
-                    variant: 'primary',
-                    onClick: () => { filesDownload(path, safeName); },
-                },
-                {
-                    label: t('files.delete_short'),
-                    variant: 'danger',
-                    onClick: () => { filesDelete(path, safeName); },
-                },
-            ],
-        });
-        return;
-    }
+		openModal({
+			title: `${t('files.preview_title')}: ${safeName}`,
+			content: body,
+			size: 'lg',
+			actions: [
+				{
+					label: t('files.rename'),
+					variant: 'secondary',
+					onClick: () => { filesRename(path, safeName); },
+				},
+				{
+					label: t('files.download'),
+					variant: 'primary',
+					onClick: () => { filesDownload(path, safeName); },
+				},
+				{
+					label: t('files.delete_short'),
+					variant: 'danger',
+					onClick: () => { filesDelete(path, safeName); },
+				},
+			],
+		});
+		return;
+	}
 
     if (kind === 'other') {
         const body = document.createElement('div');

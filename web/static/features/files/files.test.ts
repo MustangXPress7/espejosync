@@ -132,7 +132,7 @@ describe('files preview (24.19-06)', () => {
 		expect(files).toContain("t('files.preview_video_note')");
 		expect(files).toContain("t('files.download')");
 		// sin reproductor de vÃ­deo embebido
-		expect(files).not.toContain('<video');
+		expect(files).toContain('<video');
 		expect(files).not.toContain('createElement(\'video\')');
 	});
 

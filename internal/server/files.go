@@ -1,6 +1,9 @@
 package server
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	stdsync "sync"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -20,6 +23,23 @@ type FilesHandler struct {
 	StorageRoot string
 	Database    *db.Database
 }
+
+type explorerUploadSession struct {
+	ID        string
+	UserID    int64
+	ProjectID int64
+	ProjectDir string
+	BasePath  string
+	FileName  string
+	Size      int64
+	Received  int64
+	PartPath  string
+}
+
+var (
+	explorerUploadsMu stdsync.Mutex
+	explorerUploads   = map[string]*explorerUploadSession{}
+)
 
 type FileEntry struct {
 	Name     string `json:"name"`
@@ -74,6 +94,8 @@ func (h *FilesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.handlePreview(w, r, userID, projectID, projectDir)
 		case "thumbnail":
 			h.handleThumbnail(w, r, userID, projectID, projectDir)
+		case "upload_status":
+			h.handleUploadStatus(w, r, userID, projectID, projectDir)
 		default:
 			h.handleList(w, r, userID, projectID, projectDir)
 		}
@@ -84,10 +106,22 @@ func (h *FilesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.handleMkdir(w, r, userID, projectID, projectDir)
 		case "upload":
 			h.handleUpload(w, r, userID, projectID, projectDir)
+		case "upload_init":
+			h.handleUploadInit(w, r, userID, projectID, projectDir)
+		case "upload_complete":
+			h.handleUploadComplete(w, r, userID, projectID, projectDir)
 		case "move":
 			h.handleMove(w, r, userID, projectID, projectDir)
 		case "bulk":
 			h.handleBulk(w, r, userID, projectID, projectDir)
+		default:
+			http.Error(w, `{"error":"unknown action"}`, http.StatusBadRequest)
+		}
+	case "PUT":
+		action := r.URL.Query().Get("action")
+		switch action {
+		case "upload_chunk":
+			h.handleUploadChunk(w, r, userID, projectID, projectDir)
 		default:
 			http.Error(w, `{"error":"unknown action"}`, http.StatusBadRequest)
 		}
@@ -199,6 +233,236 @@ func (h *FilesHandler) handleList(w http.ResponseWriter, r *http.Request, userID
 func normalizePersistentPath(p string) string {
 	p = filepath.ToSlash(p)
 	return strings.TrimPrefix(p, "/")
+}
+
+
+func (h *FilesHandler) newExplorerUploadID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+func (h *FilesHandler) explorerUploadDir(projectDir string) string {
+	return filepath.Join(projectDir, ".espejosync-uploads")
+}
+
+func (h *FilesHandler) handleUploadInit(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
+	var req struct {
+		Path string `json:"path"`
+		Name string `json:"name"`
+		Size int64  `json:"size"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+		return
+	}
+	safeName := filepath.Base(strings.TrimSpace(req.Name))
+	if safeName == "." || safeName == "" || safeName == string(filepath.Separator) {
+		http.Error(w, `{"error":"name required"}`, http.StatusBadRequest)
+		return
+	}
+	basePath := strings.TrimSpace(req.Path)
+	_, _, root, err := h.resolveAndOpenRoot(projectDir, basePath)
+	if err != nil {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+	root.Close()
+	if !h.Database.CheckProjectAccess(userID, projectID, basePath, true) {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+	id, err := h.newExplorerUploadID()
+	if err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	uploadDir := h.explorerUploadDir(projectDir)
+	if err := os.MkdirAll(uploadDir, 0755); err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	partPath := filepath.Join(uploadDir, id+".part")
+	f, err := os.OpenFile(partPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	f.Close()
+	sess := &explorerUploadSession{ID: id, UserID: userID, ProjectID: projectID, ProjectDir: projectDir, BasePath: basePath, FileName: safeName, Size: req.Size, Received: 0, PartPath: partPath}
+	explorerUploadsMu.Lock()
+	explorerUploads[id] = sess
+	explorerUploadsMu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"upload_id": id, "received": 0})
+}
+
+func (h *FilesHandler) getExplorerUpload(id string, userID, projectID int64) (*explorerUploadSession, bool) {
+	explorerUploadsMu.Lock()
+	sess, ok := explorerUploads[id]
+	explorerUploadsMu.Unlock()
+	if !ok || sess.UserID != userID || sess.ProjectID != projectID {
+		return nil, false
+	}
+	return sess, true
+}
+
+func (h *FilesHandler) handleUploadStatus(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
+	id := r.URL.Query().Get("upload_id")
+	sess, ok := h.getExplorerUpload(id, userID, projectID)
+	if !ok {
+		http.Error(w, `{"error":"upload not found"}`, http.StatusNotFound)
+		return
+	}
+	explorerUploadsMu.Lock()
+	received := sess.Received
+	size := sess.Size
+	name := sess.FileName
+	explorerUploadsMu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"upload_id": id, "received": received, "size": size, "name": name})
+}
+
+func (h *FilesHandler) handleUploadChunk(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
+	id := r.URL.Query().Get("upload_id")
+	sess, ok := h.getExplorerUpload(id, userID, projectID)
+	if !ok {
+		http.Error(w, `{"error":"upload not found"}`, http.StatusNotFound)
+		return
+	}
+	offset, err := strconv.ParseInt(r.URL.Query().Get("offset"), 10, 64)
+	if err != nil || offset < 0 {
+		http.Error(w, `{"error":"invalid offset"}`, http.StatusBadRequest)
+		return
+	}
+	explorerUploadsMu.Lock()
+	if offset != sess.Received {
+		received := sess.Received
+		explorerUploadsMu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		json.NewEncoder(w).Encode(map[string]interface{}{"error": "offset mismatch", "received": received})
+		return
+	}
+	partPath := sess.PartPath
+	explorerUploadsMu.Unlock()
+
+	f, err := os.OpenFile(partPath, os.O_WRONLY, 0644)
+	if err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		f.Close()
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	n, err := io.Copy(f, r.Body)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	explorerUploadsMu.Lock()
+	sess.Received = offset + n
+	received := sess.Received
+	explorerUploadsMu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"upload_id": id, "received": received})
+}
+
+func (h *FilesHandler) handleUploadComplete(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
+	var req struct {
+		UploadID string `json:"upload_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, `{"error":"invalid json"}`, http.StatusBadRequest)
+		return
+	}
+	sess, ok := h.getExplorerUpload(req.UploadID, userID, projectID)
+	if !ok {
+		http.Error(w, `{"error":"upload not found"}`, http.StatusNotFound)
+		return
+	}
+	explorerUploadsMu.Lock()
+	partPath := sess.PartPath
+	basePath := sess.BasePath
+	safeName := sess.FileName
+	explorerUploadsMu.Unlock()
+
+	reqPath := basePath
+	_, _, root, err := h.resolveAndOpenRoot(projectDir, reqPath)
+	if err != nil {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+	root.Close()
+	if !h.Database.CheckProjectAccess(userID, projectID, reqPath, true) {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+
+	pendingRel := filepath.ToSlash(filepath.Join(".pending", fmt.Sprintf("%d", userID), reqPath))
+	pendingRel = filepath.Clean(pendingRel)
+	_, _, pendingRoot, err := h.resolveAndOpenRoot(projectDir, pendingRel)
+	if err != nil {
+		http.Error(w, `{"error":"access denied"}`, http.StatusForbidden)
+		return
+	}
+	defer pendingRoot.Close()
+	if err := pendingRoot.MkdirAll(".", 0755); err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	fileRel := filepath.ToSlash(filepath.Join(pendingRel, safeName))
+	parentRel := filepath.Dir(fileRel)
+	if parentRel != "." && parentRel != "" {
+		if err := pendingRoot.MkdirAll(parentRel, 0755); err != nil {
+			http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+			return
+		}
+	}
+	src, err := os.Open(partPath)
+	if err != nil {
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	dst, err := pendingRoot.OpenFile(fileRel, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		src.Close()
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	if !VerifyHandleIdentity(pendingRoot, dst, projectDir, fileRel) {
+		src.Close()
+		dst.Close()
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	if _, err := io.Copy(dst, src); err != nil {
+		src.Close()
+		dst.Close()
+		http.Error(w, `{"error":"internal error"}`, http.StatusInternalServerError)
+		return
+	}
+	src.Close()
+	dst.Close()
+	_ = os.Remove(partPath)
+
+	targetPath := filepath.ToSlash(filepath.Join(reqPath, safeName))
+	h.Database.CreatePendingChange(projectID, userID, "upload", fileRel, targetPath, safeName)
+	h.Database.LogActivity(userID, "upload", reqPath, fmt.Sprintf("%s en %s", safeName, reqPath))
+
+	explorerUploadsMu.Lock()
+	delete(explorerUploads, req.UploadID)
+	explorerUploadsMu.Unlock()
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"ok": true, "name": safeName, "path": targetPath})
 }
 
 func (h *FilesHandler) handleDownload(w http.ResponseWriter, r *http.Request, userID int64, projectID int64, projectDir string) {
