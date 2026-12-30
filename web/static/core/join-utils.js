@@ -9,7 +9,7 @@
 // Decode a base64url-encoded JWT-style token payload (no signature verification).
 // HMAC-only links have 2 segments; authority-signed invitations add a third
 // Ed25519 signature segment. The preview only needs the payload.
-export function decodeJoinToken(token: string): any | null {
+export function decodeJoinToken(token) {
 	try {
 		const parts = token.split('.');
 		if (parts.length < 2) return null;
@@ -26,7 +26,7 @@ export function decodeJoinToken(token: string): any | null {
 
 // Extract a join token from either the raw token (payload.sig) or a full
 // join link https://host:port/join?join_token=<token> sent by the owner.
-export function extractJoinToken(input: string): string {
+export function extractJoinToken(input) {
 	const raw = (input || '').trim();
 	if (!raw) return '';
 	// Acepta tanto el token crudo como el enlace completo.

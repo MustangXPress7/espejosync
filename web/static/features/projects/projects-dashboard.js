@@ -841,7 +841,7 @@ export async function loadDashboard() {
                 const canSync = rp.local_path && !rp.revoked_at;
                 const remoteRoleIcon = `<span class="dash-role-icon dash-role-circle" aria-label="${escapeHtml(t('projects.role_remote_badge'))}" title="${escapeHtml(t('projects.role_remote_badge'))}"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18z"/></svg></span>`;
                 return `
-                <div class="dash-card project-card remote-project" style="border-left:4px solid #6c5ce7;cursor:pointer;" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" data-tab-remote-project-id="${rp.id}">
+                <div class="dash-card project-card remote-project" data-role="remote" data-project-id="${rp.id}" style="border-left:4px solid #6c5ce7;cursor:pointer;" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" data-tab-remote-project-id="${rp.id}">
                     ${lockBanner}
                     <div class="dash-card-head dash-owner-row">
                         <div class="dash-card-identity dash-owner-left">
@@ -855,7 +855,7 @@ export async function loadDashboard() {
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v14"/><path d="m7 12 5 5 5-5"/><path d="M5 19h14"/></svg>
                             </button>
                             <button class="btn btn-primary btn-icon dash-icon-btn dash-action-send dash-send-accent" ${canSync ? '' : 'disabled style="opacity:0.45;cursor:not-allowed;"'} data-action="projects-remote-push" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.send_changes_to_owner'))}" aria-label="${escapeHtml(t('projects.send'))}">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21V7"/><path d="m7 12 5-5 5 5"/><path d="M5 19h14"/></svg>
+                                <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg>
                             </button>
                             <button class="btn btn-secondary btn-icon dash-icon-btn" data-action="projects-open-remote-folder" data-remote-id="${rp.id}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}">
                                 <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M3 10h18"/></svg>
@@ -891,6 +891,10 @@ export async function loadDashboard() {
         // emits dash-send-accent, and this keeps it honest for persisted locks
         // on the very first render (EXTRA3 / INV-13).
         dashboardProjectsCache.forEach(p => syncLockedUi(p.id, isProjectLockedState(p.id)));
+
+        // Sync Cambios badges on open project tabs too (not just dashboard cards).
+        projects.forEach(p => syncCambiosUi(p.id, p.pending_count || 0, 'owner'));
+        remoteJoinedProjects.forEach(rp => syncCambiosUi(rp.id, Number(rp.incoming_count) || 0, 'remote'));
 
         const peersContainer = document.getElementById('dash-peers');
         const peersStat = document.getElementById('stat-peers');
@@ -1395,13 +1399,29 @@ export async function openProject(id, name) {
             // EXTRA3: la etiqueta, el aria-checked y la clase del icono salen
             // del MISMO dato hidratado; antes el texto se quedaba desfasado.
             btnLock.setAttribute('aria-checked', isLocked ? 'true' : 'false');
-            btnLock.innerHTML = isLocked ? t('projects.locked_badge') : t('projects.lock_badge');
+            btnLock.innerHTML = `<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg><span>${isLocked ? t('projects.locked_badge') : t('projects.lock_badge')}</span>`;
             btnLock.title = isLocked ? t('projects.unlock_title') : t('projects.lock_until_sync');
             btnLock.classList.toggle('is-locked', !!isLocked);
             btnLock.classList.toggle('dash-lock-locked', !!isLocked);
             // EXTRA3: same initialiser as syncLockedUi — locked → btn-warning,
             // unlocked → btn-secondary. No lilac/yellow overlap on first render.
-            btnLock.className = `btn ${isLocked ? 'btn-warning dash-lock-locked is-locked' : 'btn-secondary'} btn-sm`;
+            btnLock.className = `btn ${isLocked ? 'btn-warning dash-lock-locked is-locked' : 'btn-secondary'} btn-sm pd-action-btn`;
+            const lockBadgeSlot = document.getElementById(`pd-lock-badge-${tabId}`);
+            if (lockBadgeSlot) {
+                lockBadgeSlot.innerHTML = isLocked
+                    ? `<span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t('projects.locked_until_sync'))}">${escapeHtml(t('projects.locked'))}</span>`
+                    : '';
+            }
+            const lockBanner = document.getElementById(`pd-lock-banner-${tabId}`);
+            if (lockBanner) {
+                lockBanner.innerHTML = isLocked
+                    ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
+                <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
+                <strong>${escapeHtml(t('projects.project_blocked_owner_banner'))}</strong> · ${escapeHtml(t('projects.must_sync_to_continue'))}
+              </div>`
+                    : '';
+            }
+            syncCambiosUi(id, Number(project.pending_count ?? project.PendingCount ?? 0) || 0, 'owner');
             const cachedProject = dashboardProjectsCache.find(p => p && Number(p.id) === Number(id));
             if (cachedProject) { cachedProject.LockedUntilSynced = !!isLocked; cachedProject.locked_until_synced = !!isLocked; }
         }
@@ -1427,6 +1447,26 @@ export function isProjectLockedState(projectId) {
         return !!(currentProject.LockedUntilSynced || currentProject.locked_until_synced);
     }
     return false;
+}
+
+export function syncCambiosUi(projectId, pendingCount, role = 'owner') {
+    document.querySelectorAll(`[data-cambios-btn="${projectId}"][data-cambios-role="${role}"]`).forEach(btn => {
+        const n = Number(pendingCount) || 0;
+        btn.classList.toggle('has-changes', n > 0);
+        let title;
+        let aria;
+        if (role === 'remote') {
+            title = n > 0 ? (n === 1 ? t('projects.review_incoming_change_one') : t('projects.review_incoming_changes_count', { count: n })) : t('projects.no_incoming_changes');
+            aria = n > 0 ? (n === 1 ? t('projects.incoming_change_one') : t('projects.incoming_changes_count', { count: n })) : t('projects.no_incoming_changes');
+        } else {
+            title = n > 0 ? (n === 1 ? t('projects.review_change_one') : t('projects.review_changes_count', { count: n })) : t('projects.no_pending_changes');
+            aria = n > 0 ? (n === 1 ? t('projects.pending_change_one') : t('projects.pending_changes_count', { count: n })) : t('projects.no_pending_changes');
+        }
+        btn.title = title;
+        btn.setAttribute('aria-label', aria);
+        const core = btn.querySelector('.dash-changes-core');
+        if (core) core.textContent = n > 0 ? String(n) : '';
+    });
 }
 
 export function syncLockedUi(projectId, locked, explicitBtn) {
@@ -1463,13 +1503,21 @@ export function syncLockedUi(projectId, locked, explicitBtn) {
         // standard SVG outline padlock (same markup as the owner-card template),
         // never an emoji glyph — this hydrator repaints the card every poll.
         btn.innerHTML = (btn.id && btn.id.startsWith('pd-btn-lock-'))
-            ? (locked ? t('projects.locked_badge') : t('projects.lock_badge'))
+            ? `<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg><span>${locked ? t('projects.locked_badge') : t('projects.lock_badge')}</span>`
             : '<svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg>';
     });
 
     document.querySelectorAll(`[data-lock-badge="${pid}"]`).forEach(slot => {
         slot.innerHTML = locked
             ? `<span class="badge badge-warning dash-lock-badge" title="${escapeHtml(t('projects.locked_until_sync'))}">${escapeHtml(t('projects.locked'))}</span>`
+            : '';
+    });
+    document.querySelectorAll(`[data-lock-banner="${pid}"]`).forEach(banner => {
+        banner.innerHTML = locked
+            ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
+                <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
+                <strong>${escapeHtml(t('projects.project_blocked_owner_banner'))}</strong> · ${escapeHtml(t('projects.must_sync_to_continue'))}
+              </div>`
             : '';
     });
 

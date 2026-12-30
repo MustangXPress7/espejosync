@@ -153,6 +153,9 @@ function blankKeepNewlines(s) {
  */
 function maskString(text) {
   let t = text.replace(/<!--[\s\S]*?-->/g, (m) => blankKeepNewlines(m));
+  // i18n interpolation placeholders ({{version}}, {{current}}...) are code
+  // keys, not visible prose; do not flag their ASCII names as missing accents.
+  t = t.replace(/\{\{[^{}]*\}\}/g, (m) => blankKeepNewlines(m));
   t = t.replace(
     /\b(?:class|id|for|name|role|style|type|href|src|data-[a-z0-9-]+|aria-(?!label)[a-z0-9-]+|on[a-z]+)\s*=\s*(?:"[^"]*"|'[^']*'|`[^`]*`)/gi,
     (m) => blankKeepNewlines(m),

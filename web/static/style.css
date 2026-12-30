@@ -3243,16 +3243,14 @@ button.ball-chip.ball-chip-btn:focus-visible {
 /* ============ Dashboard greeting + columns ============ */
 
 /* D-25.7-06: dashboard panel uses normal flow + dvh-safe sizing (no 25% band /
-   centering hack). Greeting and columns keep natural DOM order; the panel
-   scrolls within the viewport-safe height. No wrapper, ARIA, or DOM order
-   changes. */
+   centering hack). Greeting sits at 1/4 from top; columns are centered at 1/2
+   (independent of greeting). When content overflows, the fr tracks collapse and
+   the panel scrolls from the top. */
 #panel-dashboard {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    justify-content: flex-start;
-    gap: var(--space-4);
-    /* D-25.7-06: normal flow + dvh-safe sizing (no 25% band / 100vh hack). */
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 2fr);
+    align-items: start;
+    gap: 0;
     min-height: calc(100dvh - 5rem);
     max-height: calc(100dvh - 5rem);
     overflow-y: auto;
@@ -3268,19 +3266,17 @@ button.ball-chip.ball-chip-btn:focus-visible {
 
 /* Natural order, no `order` overrides. The two column blocks share this
    rule because only one of them is visible at a time. */
-#panel-dashboard > .dash-columns {
-    flex: 0 0 auto;
-}
-
-#panel-dashboard > #dashboard-server-mgmt {
-    flex: 0 0 auto;
-}
-
 #panel-dashboard > #dash-greeting {
-    flex: 0 0 auto;
+    grid-row: 2;
     width: 100%;
     margin-top: 0;
     text-align: center;
+}
+
+#panel-dashboard > .dash-columns,
+#panel-dashboard > #dashboard-server-mgmt {
+    grid-row: 4;
+    align-self: start;
 }
 
 .dash-greeting {
@@ -4120,7 +4116,7 @@ dialog.mobile-user-menu::backdrop {
 .mobile-user-menu-actions .btn { flex: 1 1 180px; }
 .mobile-user-menu-content .form-group { margin: 0; }
 .mobile-user-menu-content .modal-actions { margin: 0; justify-content: flex-start; }
-@media (max-width: 640px) {
+@media (max-width: 768px) {
     .mobile-user-menu-content {
         grid-template-columns: 1fr;
         gap: 10px;
@@ -4737,7 +4733,9 @@ dialog.mobile-user-menu::backdrop {
 .pd-project-top {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--space-4);
+    /* Owner 2026-12-30: the action bar and the explorer read as one block;
+       the redundant "Archivos" heading was removed and the gap tightened. */
+    row-gap: var(--space-2);
     min-width: 0;
 }
 .pd-project-top > .pd-project-card-bar {
@@ -4820,7 +4818,7 @@ dialog.mobile-user-menu::backdrop {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin: 12px 0;
+    margin: 8px 0;
 }
 
 /* --- 22.8-04 (R9): quitado el overlay provisional de "Cambios" (22.8-03
@@ -4946,6 +4944,102 @@ dialog.mobile-user-menu::backdrop {
 .dash-cambios-btn:hover {
     border-color: var(--warning);
     background: var(--warning-soft);
+}
+
+/* Owner 2026-12-30: the project tab's Cambios action is a plain labeled
+   button with an icon + optional count badge (the dashboard card keeps the
+   ring-only control). Overrides .dash-changes-control's 30px icon sizing. */
+.pd-changes-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    height: auto;
+    min-height: 30px;
+    padding: 3px 10px;
+    flex: 0 0 auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text-secondary);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.pd-changes-btn svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+}
+.pd-changes-btn .dash-changes-core {
+    position: static;
+    width: auto;
+    height: auto;
+    min-width: 18px;
+    padding: 1px 6px;
+    border-radius: var(--radius-full);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--text-secondary);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: none;
+    pointer-events: none;
+}
+.pd-changes-btn .dash-changes-core:empty {
+    display: none;
+}
+.pd-changes-btn:hover {
+    border-color: var(--warning);
+    background: var(--warning-soft);
+    color: var(--text);
+}
+.pd-changes-btn.has-changes {
+    border-color: var(--warning);
+    color: var(--warning);
+}
+.pd-changes-btn.has-changes .dash-changes-core {
+    color: #fff;
+    background: var(--warning, #f59e0b);
+    border-color: var(--warning, #f59e0b);
+}
+
+/* Owner 2026-12-30: row 1 project-tab actions are full buttons with icon +
+   visible label (force send, open folder, lock). */
+.pd-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    height: auto;
+    min-width: 0;
+    min-height: 30px;
+    padding: 3px 10px;
+    flex: 0 0 auto;
+    border-radius: var(--radius-md);
+    font-size: var(--fs-sm);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+}
+.pd-action-btn > svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    pointer-events: none;
+}
+/* Owner 2026-12-30: the project-tab action bar wraps when the labeled row
+   buttons do not fit, without adding a non-canonical breakpoint. */
+.pd-project-card-bar[data-role="owner"] .dash-card-head.dash-owner-row,
+.pd-project-card-bar[data-role="owner"] .dash-card-actions.dash-owner-right {
+    flex-wrap: wrap;
 }
 
 .dash-cambios-count {
@@ -6284,7 +6378,7 @@ body[data-server-mode="pending"] .dash-columns {
 .lang-toggle-sep { opacity: 0.6; }
 
 /* 24.19-06: vista previa de archivos en pestaña de proyecto */
-.file-open-trigger { background: none; border: none; padding: 0; margin: 0; color: var(--text-primary); cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
+.file-open-trigger { background: none; border: none; padding: 0; margin: 0; color: var(--text); cursor: pointer; font: inherit; display: inline-flex; align-items: center; gap: 6px; text-align: left; }
 .file-thumb { width: 28px; height: 28px; object-fit: cover; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); flex: 0 0 auto; }
 .file-open-trigger:hover { color: var(--primary); text-decoration: underline; }
 .file-row-action { margin-left: 8px; min-width: var(--touch-min); min-height: var(--touch-min); padding: 4px 8px; line-height: 1.2; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; }
@@ -6319,3 +6413,93 @@ body[data-server-mode="pending"] .dash-columns {
 .change-preview-text { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; background: var(--surface); padding: 12px; border-radius: 8px; border: 1px solid var(--border); }
 .change-preview-image { max-width: 100%; max-height: 60vh; display: block; margin: 0 auto; border-radius: 8px; }
 .change-preview-pdf { width: 100%; height: 60vh; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+
+/* 25.8-1: explorador de archivos — selector de vista lista/cuadrícula,
+   ordenación y estados (skeleton/empty/error) bajo un mismo lenguaje visual. */
+.file-view-toggle { min-width: var(--touch-min); min-height: var(--touch-min); display: inline-flex; align-items: center; justify-content: center; }
+.file-view-toggle.active { border-color: var(--primary); color: var(--primary); background: var(--accent-soft); }
+.files-toolbar-left { flex-wrap: wrap; }
+
+/* Tabla transformada en cuadrícula (thead visualmente oculto pero presente
+   para lectores de pantalla; la selección total vive en la barra). */
+table.files-grid-mode thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+table.files-grid-mode .file-grid-row > td { border: none; padding: 0; }
+.file-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-2);
+}
+.file-grid-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  min-width: 0;
+  cursor: default;
+}
+.file-grid-card.selected { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.file-grid-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.file-grid-open {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text);
+  cursor: pointer;
+  font: inherit;
+  text-align: center;
+}
+.file-grid-open:hover .file-grid-name { color: var(--primary); text-decoration: underline; }
+.file-grid-open .file-icon { font-size: 32px; line-height: 1; }
+.file-grid-open .file-thumb { width: 96px; height: 72px; object-fit: cover; }
+.file-grid-name { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); }
+.file-grid-meta { font-size: var(--fs-xs); color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.file-grid-type { display: flex; justify-content: center; }
+.skeleton-thumb { width: 100%; height: 72px; border-radius: var(--radius-md); margin-bottom: var(--space-2); }
+
+/* 25.8-2: reordenación local por arrastre (orden visual, sin cambio en servidor). */
+[data-file-path][draggable="true"] { cursor: grab; }
+[data-file-path].dragging { opacity: 0.5; }
+[data-file-path].drag-over { outline: 2px dashed var(--primary); outline-offset: -2px; }
+
+/* 25.8-3: filtro por nombre del explorador (vista local, sin cambios en servidor). */
+.files-filter-input {
+  min-width: 160px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+.files-filter-input:focus { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* 25.8 review fixes: selección total visible en cuadrícula y accesibilidad. */
+.files-grid-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  font-size: var(--fs-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+[data-file-path][draggable="true"]:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }

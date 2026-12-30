@@ -229,6 +229,10 @@ export function createProjectTabContent(tabId) {
     // "Papelera", "Reglas extensi?n general", "Reglas extensi?n selectiva",
     // "Restricciones por colaborador", "Corona", "Eliminar" as text bars) and fuses
     // them into row 2 icon-only actions; keeps real handlers.
+    // 2026-12-30 (owner): the project tab's Cambios action is a plain labeled
+    // button with icon + count badge instead of the ring-only control (the
+    // dashboard owner card keeps the ring). The redundant explorer <h3> was
+    // removed so the action bar and file explorer sit closer together.
     // 25.6-22 (owner 2026-12-27): .pd-project-top is the horizontal split of
     // the project tab. Desktop (>=769px) gives 2/3 to the block that holds
     // the options row (.pd-project-card-bar) and 1/3 to the members panel
@@ -243,18 +247,19 @@ export function createProjectTabContent(tabId) {
                     <span class="dash-card-name" id="pd-name-${tabId}" title="${escapeHtml(project ? project.name : '')}">${escapeHtml(project ? project.name : '')}</span>
                     ${ownerRoleIcon}
                     ${ownerSyncChip}
-                    <span class="pd-lock-badge-slot" id="pd-lock-badge-${tabId}"></span>
+                    <span class="pd-lock-badge-slot" id="pd-lock-badge-${tabId}" data-lock-badge="${projectId}"></span>
                 </div>
                 <div class="dash-card-actions dash-owner-right">
-                    <button class="btn btn-primary btn-icon dash-icon-btn" id="pd-btn-force-sync-${tabId}" data-force-sync="${project ? project.id : ''}" data-action="projects-force-sync" data-tab-id="${tabId}" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('projects.force_send'))}" aria-label="${escapeHtml(t('projects.force_send'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
-                    <button class="btn btn-secondary btn-icon dash-icon-btn" id="pd-btn-open-folder-${tabId}" data-action="projects-open-folder" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></button>
-                    <button class="btn btn-secondary btn-icon dash-icon-btn" id="pd-btn-lock-${tabId}" data-lock-project="${project ? project.id : ''}" data-action="projects-lock" data-project-id="${project ? project.id : ''}" role="switch" aria-checked="false" title="${escapeHtml(t('projects.lock_until_sync'))}" aria-label="${escapeHtml(t('projects.lock_until_sync'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></button>
-                    <button class="dash-cambios-btn dash-changes-control" id="pd-btn-cambios-${tabId}" data-cambios-btn="${projectId}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${projectId}" title="${escapeHtml(t('projects.no_pending_changes'))}" aria-label="${escapeHtml(t('projects.no_pending_changes'))}"><span class="progress-ring" id="conn-bar-owner-${projectId}" aria-hidden="true"></span><span class="dash-changes-core"></span></button>
+                    <button type="button" class="btn btn-primary btn-sm pd-action-btn" id="pd-btn-force-sync-${tabId}" data-force-sync="${projectId}" data-action="projects-force-sync" data-tab-id="${tabId}" data-project-id="${projectId}" title="${escapeHtml(t('projects.force_send'))}" aria-label="${escapeHtml(t('projects.force_send'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg><span>${escapeHtml(t('projects.force_send'))}</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm pd-action-btn" id="pd-btn-open-folder-${tabId}" data-action="projects-open-folder" data-project-id="${projectId}" title="${escapeHtml(t('projects.open_folder'))}" aria-label="${escapeHtml(t('projects.open_folder'))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h5l2 2h11v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>${escapeHtml(t('projects.open_folder'))}</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm pd-action-btn" id="pd-btn-lock-${tabId}" data-lock-project="${projectId}" data-action="projects-lock" data-project-id="${projectId}" role="switch" aria-checked="false" title="${escapeHtml(t('projects.lock_until_sync'))}" aria-label="${escapeHtml(t('projects.lock_until_sync'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg><span>${escapeHtml(t('projects.lock_badge'))}</span></button>
+                    <button type="button" class="btn btn-secondary btn-sm dash-cambios-btn dash-changes-control pd-changes-btn" id="pd-btn-cambios-${tabId}" data-cambios-btn="${projectId}" data-cambios-role="owner" data-action="projects-open-changes" data-project-id="${projectId}" title="${escapeHtml(t('projects.no_pending_changes'))}" aria-label="${escapeHtml(t('projects.no_pending_changes'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11"/><path d="M9 12h11"/><path d="M9 18h11"/><path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/></svg><span class="pd-changes-label">${escapeHtml(t('projects.changes'))}</span><span class="dash-changes-core"></span></button>
                 </div>
             </div>
+            <div id="pd-lock-banner-${tabId}" data-lock-banner="${project ? project.id : ''}"></div>
             <div class="pd-row2-icons" role="group" aria-label="${escapeHtml(t('common.options'))}">
                 <div class="pd-row2-group" role="group" aria-label="${escapeHtml(t('projects.invite_member'))}">
-                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" id="pd-btn-send-server-${tabId}" data-custodian-icon="1" data-send-server-project="${project ? project.id : ''}" data-action="projects-send-server" data-project-id="${project ? project.id : ''}" title="${escapeHtml(t('projects.upload_to_custodian'))}" aria-label="${escapeHtml(t('projects.upload_to_custodian'))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
+                    <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon dash-host-toggle dash-host-available dash-host-local dash-send-accent dash-upload-custodian" id="pd-btn-send-server-${tabId}" data-custodian-icon="1" data-send-server-project="${projectId}" data-action="projects-send-server" data-project-id="${projectId}" title="${escapeHtml(t('projects.upload_to_custodian'))}" aria-label="${escapeHtml(t('projects.upload_to_custodian'))}" style="display:none;"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/></svg></button>
                     <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon pd-row2-icon-invite" id="pd-btn-invite-${tabId}" data-action="projects-invite" data-project-id="${projectId}" aria-label="${escapeHtml(t('projects.invite_member'))}" title="${escapeHtml(t('projects.invite_member'))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg></button>
                     <button type="button" class="btn btn-secondary btn-icon dash-icon-btn pd-row2-icon" id="pd-btn-relocate-${tabId}" data-action="act_134" data-project-id="${projectId}" aria-label="${escapeHtml(t('projects.change_location'))}" title="${escapeHtml(t('projects.change_location'))}"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M12 4v10"/><path d="m8 8 4-4 4 4"/><path d="M6 14h12v6H6z"/></svg></button>
                 </div>
@@ -282,11 +287,32 @@ export function createProjectTabContent(tabId) {
         </div>
         <div class="project-detail-layout">
             <div class="pd-explorer">
-                <h3>${escapeHtml(t('files.title'))}</h3>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">
                     <span id="pd-breadcrumb-${tabId}" style="display:inline-flex;gap:4px;align-items:center;"></span>
                 </div>
                 <div class="explorer-toolbar" id="pd-explorer-toolbar-${tabId}" style="margin-bottom:8px;">
+                    <div class="files-toolbar-left" style="display:flex;gap:var(--space-2);align-items:center;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-secondary btn-sm file-view-toggle" data-action="files-view-mode" data-view-mode="grid" title="${escapeHtml(t('files.view_mode_grid'))}" aria-label="${escapeHtml(t('files.view_mode_grid'))}" aria-pressed="false">
+                            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm file-view-toggle" data-action="files-view-mode" data-view-mode="list" title="${escapeHtml(t('files.view_mode_list'))}" aria-label="${escapeHtml(t('files.view_mode_list'))}" aria-pressed="false">
+                            <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                        </button>
+                        <select id="pd-files-sort-${tabId}" class="btn btn-secondary btn-sm" data-action="files-sort-change" data-tab-id="${tabId}" aria-label="${escapeHtml(t('files.sort_by'))}">
+                            <option value="name-asc">${escapeHtml(t('files.sort_name_asc'))}</option>
+                            <option value="name-desc">${escapeHtml(t('files.sort_name_desc'))}</option>
+                            <option value="size-asc">${escapeHtml(t('files.sort_size_asc'))}</option>
+                            <option value="size-desc">${escapeHtml(t('files.sort_size_desc'))}</option>
+                            <option value="date-asc">${escapeHtml(t('files.sort_date_asc'))}</option>
+                            <option value="date-desc">${escapeHtml(t('files.sort_date_desc'))}</option>
+                        </select>
+                        <input type="search" id="pd-files-filter-${tabId}" class="files-filter-input" data-files-filter="1" data-tab-id="${tabId}" placeholder="${escapeHtml(t('files.filter_placeholder'))}" aria-label="${escapeHtml(t('files.filter_aria'))}" autocomplete="off">
+                        <label class="files-grid-select-all hidden" id="pd-check-all-grid-wrap-${tabId}">
+                            <input type="checkbox" id="pd-check-all-grid-${tabId}" data-action="files-toggle-select-all" data-tab-id="${tabId}" aria-label="${escapeHtml(t('files.select_all'))}">
+                            <span>${escapeHtml(t('files.select_all'))}</span>
+                        </label>
+                        <span class="files-toolbar-sep" style="margin:0 var(--space-2);"></span>
+                    </div>
                     <div class="bulk-action-bar hidden" id="pd-bulk-bar-${tabId}" aria-label="${escapeHtml(t('files.bulk_actions_aria'))}">
                         <div class="bulk-search" style="display:flex;align-items:center;gap:var(--space-2);">
                             <input type="text" class="bulk-search-input" id="pd-bulk-search-${tabId}" placeholder="${escapeHtml(t('files.search_selection_placeholder'))}" aria-label="${escapeHtml(t('files.search_selection_aria'))}" autocomplete="off" data-bulk-search="1" data-tab-id="${tabId}">
@@ -337,6 +363,7 @@ export function createRemoteProjectTabContent(tabId) {
         <div class="project-detail-layout">
             <div class="pd-explorer">
                 <h2 id="rp-name-${tabId}"></h2>
+                <div id="rp-lock-banner-${tabId}"></div>
                 <p id="rp-server-${tabId}" class="dash-card-meta"></p>
                 <p id="rp-local-${tabId}" class="dash-card-meta"></p>
                 <div id="rp-conn-${tabId}" class="dash-card-meta">${escapeHtml(t('projects.remote_connection_status_hint'))}</div>
@@ -363,9 +390,18 @@ export function renderRemoteProjectTab(tabId, rp) {
     const nameEl = document.getElementById(`rp-name-${tabId}`);
     const serverEl = document.getElementById(`rp-server-${tabId}`);
     const localEl = document.getElementById(`rp-local-${tabId}`);
+    const lockBanner = document.getElementById(`rp-lock-banner-${tabId}`);
     if (nameEl) nameEl.textContent = title;
     if (serverEl) serverEl.textContent = `${rp.server_url || ''}${rp.revoked_at ? ' · ' + t('projects.revoked') : ''}`;
     if (localEl) localEl.textContent = rp.local_path ? t('projects.local_folder_value', { path: rp.local_path }) : t('projects.no_location_assigned');
+    if (lockBanner) {
+        lockBanner.innerHTML = rp.locked_until_synced
+            ? `<div class="lock-banner" style="background:var(--warning);color:var(--warning-text);padding:var(--space-2) var(--space-3);border-radius:var(--radius-md);margin-bottom:var(--space-3);display:flex;align-items:center;gap:var(--space-2);">
+                <span aria-hidden="true" style="display:inline-flex;align-items:center;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 1 1 8 0v4"/></svg></span>
+                <strong>${escapeHtml(t('projects.project_blocked_owner_banner'))}</strong> · ${escapeHtml(t('projects.must_sync_to_continue'))}
+              </div>`
+            : '';
+    }
     const hasSync = rp.local_path && !rp.revoked_at;
     ['push', 'pull', 'review', 'backup'].forEach(k => {
         const btn = document.getElementById(`rp-btn-${k}-${tabId}`);

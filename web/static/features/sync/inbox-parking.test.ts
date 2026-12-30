@@ -56,7 +56,6 @@ import { loadTabData } from '../ui/app-tabs.js';
 // esbuild's loader transpiles, so this suite stubs that seam (the inbox
 // branch under test never opens project detail rules).
 vi.mock('../projects/detail.js', () => ({ initProjectDetailRules: vi.fn() }));
-
 // 24.14-05: the scoped chain imports apiRaw and cancelParkingEntry directly.
 // Mock both at the module level; tests drive apiRaw via the hoisted spy.
 const apiMocks = vi.hoisted(() => ({
@@ -82,6 +81,7 @@ vi.mock('../projects/projects-dashboard.js', () => ({
     stopPingStatusPolling: vi.fn(),
     shortContactDID: (d: string) => String(d || '').slice(0, 12),
     cancelParkingEntry: vi.fn(),
+    ownerProjectSyncChipHtml: vi.fn(() => ''),
 }));
 
 // 24.14-06 etapa 1a: the pending-shares renderers import the accept/reject

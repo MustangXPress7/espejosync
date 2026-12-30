@@ -16,10 +16,18 @@ import { escapeHtml } from '../../lib/escape.js';
 import { showToast } from '../../ui/toast.js';
 import { closeModal, trapFocus } from '../../ui/modal-dropdown.js';
 import { openModal } from '../../ui/modal.js';
-import { renderEmptyState, renderSkeletonTable, formatBytes } from '../../ui/render-helpers.js';
+import { closeModal as closeTopModal } from '../../ui/modal.js';
+import { renderEmptyState, renderSkeletonTable, renderSkeletonGrid, formatBytes } from '../../ui/render-helpers.js';
 import { ConfirmationModal, PromptModal } from '../../ui/dialogs.js';
 import { activeTabId, tabStates } from '../ui/app-tabs.js';
 import { currentProject, filesCurrentPath, setFilesCurrentPath } from '../shell/app-state.js';
+import {
+    filesApplyCustomOrder,
+    filesEntryVisible,
+    filesHasSiblingCollision,
+    filesIsValidEntryName,
+    filesParentPathCore,
+} from './files-core.js';
 
 export function setupFileExplorer() {
     // Per-tab drag-drop is set up in openProjectTab flow
@@ -48,59 +56,241 @@ export function filesNavigateTo(path) {
         // survive into the next folder.
         filesResetBulkSearch(activeTabId);
     }
+    filesResetFilter(activeTabId);
     filesLoadDir();
+}
+
+// filesApplyFilter updates the per-tab name filter and recomputes visibility
+// through the shared combined predicate (name filter AND bulk search), so the
+// two filters never overwrite each other's style.display. It never touches
+// selection or server state and works for list rows and grid cards alike.
+export function filesApplyFilter(tabId, value) {
+    const targetTab = tabId || activeTabId;
+    if (!targetTab) return;
+    if (!tabStates[targetTab]) tabStates[targetTab] = { currentProject: null, filesCurrentPath: '/' };
+    tabStates[targetTab].nameFilter = String(value || '');
+    filesApplyVisibility(targetTab);
+}
+
+export function filesResetFilter(tabId) {
+    const targetTab = tabId || activeTabId;
+    const input = document.getElementById(`pd-files-filter-${targetTab}`);
+    if (input) input.value = '';
+    if (targetTab && tabStates[targetTab]) tabStates[targetTab].nameFilter = '';
+}
+
+const FILES_VIEW_STORAGE_KEY = 'espejosync.files.viewMode';
+const FILES_SORT_STORAGE_KEY = 'espejosync.files.sort';
+
+function filesStorageGet(key, fallback) {
+    try {
+        const v = typeof localStorage !== 'undefined' ? localStorage.getItem(key) : null;
+        return v || fallback;
+    } catch { return fallback; }
+}
+
+function filesStorageSet(key, value) {
+    try {
+        if (typeof localStorage !== 'undefined') localStorage.setItem(key, value);
+    } catch { /* storage unavailable: session-only */ }
+}
+
+export function getFilesViewMode() {
+    return filesStorageGet(FILES_VIEW_STORAGE_KEY, 'list') === 'grid' ? 'grid' : 'list';
+}
+
+export function getFilesSort() {
+    const v = filesStorageGet(FILES_SORT_STORAGE_KEY, 'name-asc');
+    const allowed = ['name-asc', 'name-desc', 'size-asc', 'size-desc', 'date-asc', 'date-desc'];
+    return allowed.includes(v) ? v : 'name-asc';
+}
+
+export function filesSetViewMode(mode) {
+    filesStorageSet(FILES_VIEW_STORAGE_KEY, mode === 'grid' ? 'grid' : 'list');
+    filesLoadDir();
+}
+
+export function filesSetSort(value) {
+    filesStorageSet(FILES_SORT_STORAGE_KEY, value);
+    // An explicit sort choice overrides any manual drag order for this folder.
+    if (currentProject) filesClearCustomOrder(currentProject.id, filesCurrentPath);
+    filesLoadDir();
+}
+
+function filesOrderKey(projectId, path) {
+    return `espejosync.files.order.${projectId}:${path}`;
+}
+
+export function getFilesCustomOrder(projectId, path) {
+    if (!projectId) return null;
+    const raw = filesStorageGet(filesOrderKey(projectId, path), '');
+    if (!raw) return null;
+    try {
+        const arr = JSON.parse(raw);
+        return Array.isArray(arr) && arr.length ? arr : null;
+    } catch { return null; }
+}
+
+export function filesSaveCustomOrder(projectId, path, order) {
+    if (!projectId) return;
+    filesStorageSet(filesOrderKey(projectId, path), JSON.stringify(Array.isArray(order) ? order : []));
+}
+
+export function filesClearCustomOrder(projectId, path) {
+    try {
+        if (typeof localStorage !== 'undefined') localStorage.removeItem(filesOrderKey(projectId, path));
+    } catch { /* ignore */ }
+}
+
+export function applyCustomOrder(files, order) {
+    return filesApplyCustomOrder(files, order);
+}
+
+// filesPersistDomOrder saves the current DOM order of the active folder as a
+// local (visual) custom order. Nothing is written to the server: reordering
+// is a per-node view preference, not a change to the canonical tree.
+export function filesPersistDomOrder() {
+    if (!currentProject) return false;
+    const tbody = getTabEl('file-list');
+    if (!tbody) return false;
+    const order = Array.from(tbody.querySelectorAll('[data-file-path]')).map(el => el.dataset.filePath);
+    if (order.length === 0) return false;
+    filesSaveCustomOrder(currentProject.id, filesCurrentPath, order);
+    return true;
+}
+
+export function sortFileEntries(files, sort = getFilesSort()) {
+    const [field, dir] = String(sort || 'name-asc').split('-');
+    const mul = dir === 'desc' ? -1 : 1;
+    return files.slice().sort((a, b) => {
+        // Directories always stay above files regardless of the sort field.
+        if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1;
+        let cmp = 0;
+        if (field === 'size') {
+            cmp = (Number(a.size) || 0) - (Number(b.size) || 0);
+        } else if (field === 'date') {
+            cmp = (Date.parse(a.modified) || 0) - (Date.parse(b.modified) || 0);
+        } else {
+            cmp = String(a.name || '').localeCompare(String(b.name || ''));
+        }
+        return cmp * mul;
+    });
+}
+
+function filesCleanFileData(f) {
+    const icon = f.is_dir ? '\uD83D\uDCC1' : getFileIcon(f.name);
+    const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
+    const kindLabel = f.persistent_kind === 'project_file' ? t('server.rule_project') : f.persistent_kind ? t('server.rule_persistent') : '';
+    const typeLabel = kindLabel ? `${getFileType(f)} · ${kindLabel}` : getFileType(f);
+    const typeCategory = getFileTypeCategory(f);
+    // D-25.6-13/INV-12: "Sobreescrito" only with real per-path evidence.
+    // /api/files?action=list payload (FileEntry in internal/server/files.go)
+    // exposes no overwritten/backup flag and this view loads no backup
+    // records, so no honest mark can be rendered here.
+    const overwritten = f.overwritten === true || f.has_backup === true;
+    const typeHtml = `<span class="file-type-wrap">${renderFileTypeBadge(typeLabel, typeCategory, kindLabel)}${overwritten ? `<span class="file-type-badge file-type-badge--overwritten">${escapeHtml(t('files.overwritten'))}</span>` : ''}</span>`;
+    const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : (f.size || 0)}" data-type-label="${escapeHtml(typeLabel)}"`;
+    const canThumb = !f.is_dir && filesCanThumbnail(f.name);
+    const thumbHtml = canThumb
+        ? `<img class="file-thumb" loading="lazy" alt="" src="/api/files?action=thumbnail&project_id=${encodeURIComponent(String(currentProject.id))}&path=${encodeURIComponent(f.path)}">`
+        : `<span class="file-icon">${icon}</span>`;
+    const dblclick = f.is_dir ? ' data-file-dir="1"' : '';
+    const moreBtn = `<button type="button" class="btn btn-secondary btn-sm file-row-action" data-action="files-dir-actions" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>`;
+    return { icon, date, typeLabel, typeHtml, openAttrs, thumbHtml, dblclick, moreBtn };
+}
+
+function filesListRowHtml(f, selectedFiles) {
+    const c = filesCleanFileData(f);
+    const isSelected = selectedFiles.has(f.path);
+    return `<tr draggable="true" ${c.dblclick} data-file-path="${escapeHtml(f.path)}">
+        <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}" aria-label="${escapeHtml(t('files.select_row', { name: f.name }))}"></td>
+        <td>${f.is_dir
+            ? `<button type="button" class="file-name file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t('files.open'))}"><span class="file-icon">${c.icon}</span>${escapeHtml(f.name)}</button>${c.moreBtn}`
+            : `<button type="button" class="file-name file-open-trigger" ${c.openAttrs} title="${escapeHtml(t('files.open'))}">${c.thumbHtml}${escapeHtml(f.name)}</button>`}</td>
+        <td>${c.typeHtml}</td>
+        <td>${f.is_dir ? '-' : formatBytes(f.size)}</td>
+        <td class="file-date">${c.date}</td>
+    </tr>`;
+}
+
+function filesGridCardHtml(f, selectedFiles) {
+    const c = filesCleanFileData(f);
+    const isSelected = selectedFiles.has(f.path);
+    const titleAttr = escapeHtml(f.name);
+    const openBtn = f.is_dir
+        ? `<button type="button" class="file-grid-open file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t('files.open'))}" aria-label="${titleAttr}">${c.thumbHtml}<span class="file-grid-name">${escapeHtml(f.name)}</span></button>`
+        : `<button type="button" class="file-grid-open file-open-trigger" ${c.openAttrs} title="${escapeHtml(t('files.open'))}" aria-label="${titleAttr}">${c.thumbHtml}<span class="file-grid-name">${escapeHtml(f.name)}</span></button>`;
+    return `<div class="file-grid-card${isSelected ? ' selected' : ''}" draggable="true" ${c.dblclick} data-file-path="${escapeHtml(f.path)}">
+        <div class="file-grid-head">
+            <input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}" aria-label="${escapeHtml(t('files.select_row', { name: f.name }))}">
+            ${f.is_dir ? c.moreBtn : ''}
+        </div>
+        ${openBtn}
+        <div class="file-grid-meta">${f.is_dir ? '-' : formatBytes(f.size)} · ${c.date}</div>
+        <div class="file-grid-type">${c.typeHtml}</div>
+    </div>`;
+}
+
+function filesSyncToolbarControls() {
+    const mode = getFilesViewMode();
+    const sort = getFilesSort();
+    const select = getTabEl('files-sort');
+    if (select) select.value = sort;
+    document.querySelectorAll('.file-view-toggle').forEach(btn => {
+        const active = btn.dataset.viewMode === mode;
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const gridSelectWrap = document.getElementById(`pd-check-all-grid-wrap-${activeTabId}`);
+    if (gridSelectWrap) gridSelectWrap.classList.toggle('hidden', mode !== 'grid');
+}
+
+export function filesRenderEntries(files, tbody) {
+    const mode = getFilesViewMode();
+    const table = tbody.closest ? tbody.closest('table') : null;
+    if (table) table.classList.toggle('files-grid-mode', mode === 'grid');
+    if (!files || files.length === 0) {
+        tbody.innerHTML = renderEmptyState({
+            message: t('files.empty_folder'),
+            hint: t('files.empty_folder_hint'),
+            action: { variant: 'primary', dataAction: 'files-mkdir', text: t('files.new_folder') },
+            colspan: 5,
+        });
+        return;
+    }
+    if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: '/' };
+    if (!tabStates[activeTabId].selectedFiles) tabStates[activeTabId].selectedFiles = new Set();
+    const selectedFiles = tabStates[activeTabId].selectedFiles;
+    let sorted = sortFileEntries(files);
+    const customOrder = currentProject ? getFilesCustomOrder(currentProject.id, filesCurrentPath) : null;
+    if (customOrder) sorted = applyCustomOrder(sorted, customOrder);
+    if (mode === 'grid') {
+        tbody.innerHTML = `<tr class="file-grid-row"><td colspan="5"><div class="file-grid">${sorted.map(f => filesGridCardHtml(f, selectedFiles)).join('')}</div></td></tr>`;
+    } else {
+        tbody.innerHTML = sorted.map(f => filesListRowHtml(f, selectedFiles)).join('');
+    }
+    filesBindThumbFallbacks(tbody);
+    filesUpdateBulkBar();
 }
 
 export function filesLoadDir() {
     const tbody = getTabEl('file-list');
     if (!tbody || !currentProject) return;
-    tbody.innerHTML = renderSkeletonTable(5, 6);
+    const mode = getFilesViewMode();
+    const table = tbody.closest ? tbody.closest('table') : null;
+    if (table) table.classList.toggle('files-grid-mode', mode === 'grid');
+    tbody.innerHTML = mode === 'grid'
+        ? `<tr class="file-grid-row"><td colspan="5">${renderSkeletonGrid(6)}</td></tr>`
+        : renderSkeletonTable(5, 6);
     apiRaw(`/api/files?action=list&project_id=${currentProject.id}&path=${encodeURIComponent(filesCurrentPath)}`)
         .then(r => r.json())
         .then(files => {
-            if (!files || files.length === 0) { tbody.innerHTML = renderEmptyState({ message: t('files.empty_folder'), colspan: 5 }); return; }
-            files.sort((a, b) => { if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1; return a.name.localeCompare(b.name); });
-            // Ensure selectedFiles exists for this tab
-            if (!tabStates[activeTabId]) tabStates[activeTabId] = { currentProject: null, filesCurrentPath: '/' };
-            if (!tabStates[activeTabId].selectedFiles) tabStates[activeTabId].selectedFiles = new Set();
-            const selectedFiles = tabStates[activeTabId].selectedFiles;
-            tbody.innerHTML = files.map(f => {
-                const icon = f.is_dir ? '\uD83D\uDCC1' : getFileIcon(f.name);
-                const dblclick = f.is_dir ? ' data-file-dir="1"' : '';
-                const date = new Date(f.modified).toLocaleDateString(getLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
-                const isSelected = selectedFiles.has(f.path);
-                const kindLabel = f.persistent_kind === 'project_file' ? t('server.rule_project') : f.persistent_kind ? t('server.rule_persistent') : '';
-                const typeLabel = kindLabel ? `${getFileType(f)} · ${kindLabel}` : getFileType(f);
-                const typeCategory = getFileTypeCategory(f);
-                // D-25.6-13/INV-12: "Sobreescrito" only with real per-path evidence.
-                // /api/files?action=list payload (FileEntry in internal/server/files.go)
-                // exposes no overwritten/backup flag and this view loads no backup
-                // records, so no honest mark can be rendered here.
-                const overwritten = f.overwritten === true || f.has_backup === true;
-                const typeHtml = `<span class="file-type-wrap">${renderFileTypeBadge(typeLabel, typeCategory, kindLabel)}${overwritten ? `<span class="file-type-badge file-type-badge--overwritten">${escapeHtml(t('files.overwritten'))}</span>` : ''}</span>`;
-                const openAttrs = `data-action="files-open" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" data-size="${f.is_dir ? 0 : (f.size || 0)}" data-type-label="${escapeHtml(typeLabel)}"`;
-                const canThumb = !f.is_dir && filesCanThumbnail(f.name);
-                const thumbHtml = canThumb
-                    ? `<img class="file-thumb" loading="lazy" alt="" src="/api/files?action=thumbnail&project_id=${encodeURIComponent(String(currentProject.id))}&path=${encodeURIComponent(f.path)}">`
-                    : `<span class="file-icon">${icon}</span>`;
-                return `<tr ${dblclick} data-file-path="${escapeHtml(f.path)}">
-                    <td><input type="checkbox" class="file-row-checkbox" ${isSelected ? 'checked' : ''} data-action="files-toggle-row" data-path="${escapeHtml(f.path)}"></td>
-                    <td>${f.is_dir
-                        ? `<button type="button" class="file-name file-open-trigger" data-action="files-nav" data-path="${escapeHtml(f.path)}" title="${escapeHtml(t('files.open'))}"><span class="file-icon">${icon}</span>${escapeHtml(f.name)}</button><button type="button" class="btn btn-secondary btn-sm file-row-action" data-action="files-dir-actions" data-path="${escapeHtml(f.path)}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(t('common.more_actions'))}" title="${escapeHtml(t('common.more_actions'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg></button>`
-                        : `<button type="button" class="file-name file-open-trigger" ${openAttrs} title="${escapeHtml(t('files.open'))}">${thumbHtml}${escapeHtml(f.name)}</button>`}</td>
-                    <td>${typeHtml}</td>
-                    <!-- F-UAT-04 (owner 2026-10-12): a marked file keeps its
-                         media type; the kind reads as a suffix (e.g. "Video - Persistent")
-                         instead of eating it; unmarked files keep the extension label
-                         (never blank - getFileType falls back to files.type_file). -->
-                    <td>${f.is_dir ? '-' : formatBytes(f.size)}</td>
-                    <td class="file-date">${date}</td>
-                </tr>`;
-            }).join('');
-            filesBindThumbFallbacks(tbody);
-            filesUpdateBulkBar();
+            filesRenderEntries(files, tbody);
+            const filterInput = getTabEl('files-filter');
+            if (filterInput && filterInput.value) filesApplyFilter(activeTabId, filterInput.value);
         })
         .catch(e => { console.error('filesLoadDir error:', e); tbody.innerHTML = renderEmptyState({ message: t('files.load_error', { message: (e.message || e) }), action: { variant: 'outline', dataAction: 'files-retry', text: t('common.retry') }, colspan: 5 }); });
+    filesSyncToolbarControls();
     filesUpdateBreadcrumb();
 }
 
@@ -186,14 +376,18 @@ export function filesUpdateBreadcrumb() {
     const container = getTabEl('file-breadcrumb');
     if (!container) return;
     const parts = filesCurrentPath.split('/').filter(Boolean);
-    let html = `<button class="btn btn-secondary btn-sm dash-icon-btn" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t('files.root'))}" aria-label="${escapeHtml(t('files.root'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg></button>`;
+    let html = `<button class="btn btn-secondary btn-sm dash-icon-btn breadcrumb-home" data-action="files-nav" data-path="/" style="padding:2px 6px;" title="${escapeHtml(t('files.root'))}" aria-label="${escapeHtml(t('files.root'))}"><svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M9 21v-6h6v6"/></svg></button>`;
     let cumulative = '';
-    for (const part of parts) {
+    let currentPath = '/';
+    parts.forEach((part, idx) => {
         cumulative += '/' + part;
+        currentPath = cumulative;
         const p = cumulative;
-        html += '<span class="breadcrumb-sep" style="margin:0 2px;">&rsaquo;</span>';
-        html += `<button class="btn btn-secondary btn-sm" data-action="files-nav" data-path="${escapeHtml(p)}" style="padding:2px 6px;">${escapeHtml(part)}</button>`;
-    }
+        const label = part.length > 24 ? part.slice(0, 22) + '…' : part;
+        const isLast = idx === parts.length - 1;
+        html += `<span class="breadcrumb-sep" style="margin:0 2px;" aria-hidden="true">&rsaquo;</span>`;
+        html += `<button class="btn btn-secondary btn-sm breadcrumb-part" data-action="files-nav" data-path="${escapeHtml(p)}" title="${escapeHtml(p)}" aria-label="${escapeHtml(p)}"${isLast ? ' aria-current="page"' : ''} style="padding:2px 6px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(label)}</button>`;
+    });
     // Add "Subir" button when not at root
     if (filesCurrentPath !== '/') {
         const parentPath = filesCurrentPath.substring(0, filesCurrentPath.lastIndexOf('/')) || '/';
@@ -212,6 +406,7 @@ export function filesUpdateBulkBar() {
     const bulkBar = document.getElementById(`pd-bulk-bar-${activeTabId}`);
     const countEl = document.getElementById(`pd-bulk-count-${activeTabId}`);
     const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
+    const gridCheckAll = document.getElementById(`pd-check-all-grid-${activeTabId}`);
     if (!bulkBar || !countEl || !checkAll) return;
     const selected = filesGetSelectedPaths();
     const count = selected.length;
@@ -226,48 +421,70 @@ export function filesUpdateBulkBar() {
         filesResetBulkSearch(activeTabId);
     }
     filesApplyBulkSearch();
-    // Update select-all checkbox state
+    // Update select-all checkbox state (both table header and grid toolbar
+    // controls), counting only entries that are actually visible.
     const tbody = getTabEl('file-list');
-    const checkboxes = tbody ? tbody.querySelectorAll('.file-row-checkbox') : [];
-    const visibleCheckboxes = Array.from(checkboxes).filter(cb => !cb.disabled);
-    checkAll.checked = visibleCheckboxes.length > 0 && visibleCheckboxes.every(cb => cb.checked);
-    checkAll.indeterminate = visibleCheckboxes.length > 0 && !checkAll.checked && Array.from(checkboxes).some(cb => cb.checked);
+    const checkboxes = tbody ? Array.from(tbody.querySelectorAll('.file-row-checkbox')) : [];
+    const visibleCheckboxes = checkboxes.filter(cb => {
+        if (cb.disabled) return false;
+        const row = cb.closest('[data-file-path]');
+        return !row || row.style.display !== 'none';
+    });
+    const allChecked = visibleCheckboxes.length > 0 && visibleCheckboxes.every(cb => cb.checked);
+    const someChecked = visibleCheckboxes.length > 0 && !allChecked && visibleCheckboxes.some(cb => cb.checked);
+    [checkAll, gridCheckAll].forEach(box => {
+        if (!box) return;
+        box.checked = allChecked;
+        box.indeterminate = someChecked;
+    });
 }
 
-// filesApplyBulkSearch hides every row that the active query does not match,
-// so the visible table is exactly the selection the bulk actions will apply
-// to. Matching is a case-insensitive substring test on the file name, not the
-// full path: typing "pecka" finds "Peekaboo (Instrumental).m4a" wherever it
-// sits in the tree. Returns the match count for the "x de y" readout.
-export function filesApplyBulkSearch() {
-    if (!activeTabId) return { matched: 0, total: 0 };
-    const state = tabStates[activeTabId] || {};
-    const query = (state.bulkSearch || '').trim().toLowerCase();
-    const selected = new Set(filesGetSelectedPaths());
-    const tbody = getTabEl('file-list');
-    const rows = tbody ? tbody.querySelectorAll('tr[data-file-path]') : [];
+// filesApplyVisibility is the single writer of row/card visibility. It ANDs
+// the view-only name filter with the selection-scoped bulk search so neither
+// overwrites the other's style.display.
+export function filesApplyVisibility(tabId) {
+    const targetTab = tabId || activeTabId;
+    if (!targetTab) return { matched: 0, total: 0 };
+    const state = tabStates[targetTab] || {};
+    const filterQuery = state.nameFilter || '';
+    const bulkQuery = (state.bulkSearch || '').trim();
+    const selected = targetTab === activeTabId
+        ? new Set(filesGetSelectedPaths())
+        : new Set(Array.from(state.selectedFiles || []));
+    const tbody = targetTab === activeTabId
+        ? getTabEl('file-list')
+        : document.getElementById(`pd-file-list-${targetTab}`);
+    const rows = tbody ? tbody.querySelectorAll('[data-file-path]') : [];
 
     let matched = 0;
     rows.forEach(row => {
-        if (!query) {
-            row.classList.remove('u-js-hidden'); row.style.display = '';
-            return;
-        }
-        const path = row.dataset.filePath;
+        const path = row.dataset.filePath || '';
         const name = path.split('/').pop() || path;
-        const hit = selected.has(path) && name.toLowerCase().includes(query);
-        if (hit) matched++;
-        row.style.display = hit ? '' : 'none';
+        const visible = filesEntryVisible({ name, path, filterQuery, bulkQuery, selected });
+        if (bulkQuery && visible) matched++;
+        if (!bulkQuery) row.classList.remove('u-js-hidden');
+        row.style.display = visible ? '' : 'none';
     });
 
-    const counter = document.getElementById(`pd-bulk-search-count-${activeTabId}`);
+    const counter = document.getElementById(`pd-bulk-search-count-${targetTab}`);
     if (counter) {
         const total = selected.size;
-        counter.textContent = query
+        counter.textContent = bulkQuery
             ? t('files.search_match_count', { matched, total })
             : '';
     }
     return { matched, total: selected.size };
+}
+
+// filesApplyBulkSearch hides every row that the active query does not match
+// (while still honoring the active name filter), so the visible table is
+// exactly the selection the bulk actions will apply to. Matching is a
+// case-insensitive substring test on the file name, not the full path: typing
+// "pecka" finds "Peekaboo (Instrumental).m4a" wherever it sits in the tree.
+// Returns the match count for the "x de y" readout.
+export function filesApplyBulkSearch() {
+    if (!activeTabId) return { matched: 0, total: 0 };
+    return filesApplyVisibility(activeTabId);
 }
 
 // filesBulkSearch narrows the selection as the user types. The selection
@@ -310,7 +527,7 @@ export function filesBulkSearchClose(tabId) {
         // would otherwise leave phantom entries in the count.
         const tbody = getTabEl('file-list');
         const present = new Set(tbody
-            ? Array.from(tbody.querySelectorAll('tr[data-file-path]')).map(r => r.dataset.filePath)
+            ? Array.from(tbody.querySelectorAll('[data-file-path]')).map(r => r.dataset.filePath)
             : []);
         state.selectedFiles = new Set(state.bulkSearchSnapshot.filter(p => present.has(p)));
         state.bulkSearchSnapshot = null;
@@ -336,7 +553,7 @@ export function filesSyncSelectionUI() {
     const tbody = getTabEl('file-list');
     if (!tbody) return;
     const selected = new Set(filesGetSelectedPaths());
-    tbody.querySelectorAll('tr[data-file-path]').forEach(row => {
+    tbody.querySelectorAll('[data-file-path]').forEach(row => {
         const checkbox = row.querySelector('.file-row-checkbox');
         const isSelected = selected.has(row.dataset.filePath);
         if (checkbox) checkbox.checked = isSelected;
@@ -353,33 +570,43 @@ export function filesToggleRow(tabId, path, checkbox) {
     } else {
         selectedFiles.delete(path);
     }
-    // Update row visual state
-    const row = checkbox.closest('tr');
+    // Update row/card visual state
+    const row = checkbox.closest('[data-file-path]');
     if (row) row.classList.toggle('selected', checkbox.checked);
     filesUpdateBulkBar();
 }
 
-export function filesToggleSelectAll(tabId) {
+export function filesToggleSelectAll(tabId, sourceCheckbox) {
     if (!tabStates[tabId]) tabStates[tabId] = { currentProject: null, filesCurrentPath: '/' };
     if (!tabStates[tabId].selectedFiles) tabStates[tabId].selectedFiles = new Set();
     const selectedFiles = tabStates[tabId].selectedFiles;
     const checkAll = document.getElementById(`pd-check-all-${tabId}`);
+    const gridCheckAll = document.getElementById(`pd-check-all-grid-${tabId}`);
     if (!checkAll) return;
-    const tbody = getTabEl('file-list');
+    const checked = sourceCheckbox && typeof sourceCheckbox.checked === 'boolean'
+        ? sourceCheckbox.checked
+        : checkAll.checked;
+    const tbody = tabId === activeTabId
+        ? getTabEl('file-list')
+        : document.getElementById(`pd-file-list-${tabId}`);
     const checkboxes = tbody ? tbody.querySelectorAll('.file-row-checkbox') : [];
+    // Only act on entries the user can actually see: hidden rows (name filter
+    // or bulk search) must never be swept into the selection by select-all.
     checkboxes.forEach(cb => {
-        const row = cb.closest('tr');
+        const row = cb.closest('[data-file-path]');
+        if (row && row.style.display === 'none') return;
         const path = row ? row.dataset.filePath : null;
         if (path) {
-            cb.checked = checkAll.checked;
-            if (checkAll.checked) {
+            cb.checked = checked;
+            if (checked) {
                 selectedFiles.add(path);
             } else {
                 selectedFiles.delete(path);
             }
-            if (row) row.classList.toggle('selected', checkAll.checked);
+            if (row) row.classList.toggle('selected', checked);
         }
     });
+    [checkAll, gridCheckAll].forEach(box => { if (box) box.checked = checked; });
     filesUpdateBulkBar();
 }
 
@@ -389,6 +616,8 @@ export function filesClearSelection() {
     filesResetBulkSearch(activeTabId);
     const checkAll = document.getElementById(`pd-check-all-${activeTabId}`);
     if (checkAll) checkAll.checked = false;
+    const gridCheckAll = document.getElementById(`pd-check-all-grid-${activeTabId}`);
+    if (gridCheckAll) gridCheckAll.checked = false;
     filesSyncSelectionUI();
     filesUpdateBulkBar();
 }
@@ -708,6 +937,90 @@ export async function filesDelete(path, name) {
         .then(r => r.json()).then(() => filesLoadDir()).catch((e) => showToast(translateError(e) || t('files.delete_error'), 'error'));
 }
 
+export function filesParentPath(path) {
+    return filesParentPathCore(path);
+}
+
+// filesRename renames/moves an entry via the existing /api/files?action=move
+// endpoint (source -> sibling target). It never sends an absolute path: the
+// target is the same server-relative folder plus the new leaf name.
+export async function filesRename(path, currentName) {
+    if (!currentProject) return;
+    const name = currentName || path.split('/').pop() || path;
+    const newName = await PromptModal.show(t('files.rename_prompt', { name }), {
+        title: t('files.rename'),
+        defaultValue: name,
+        confirmText: t('files.rename'),
+        cancelText: t('common.cancel'),
+    });
+    if (newName === null || newName === undefined) return;
+    const trimmed = String(newName).trim();
+    if (!trimmed || trimmed === name) return;
+    if (!filesIsValidEntryName(trimmed)) {
+        showToast(t('files.rename_invalid'), 'warning');
+        return;
+    }
+    const parent = filesParentPath(path);
+    const target = (parent === '/' ? '' : parent) + '/' + trimmed;
+    // CR-01: never issue a move onto an existing sibling. Compare against the
+    // currently rendered folder entries case-insensitively and exclude the
+    // source itself so a case-only rename remains allowed. The backend also
+    // rejects an existing destination with 409.
+    const tbody = getTabEl('file-list');
+    const siblingNames = tbody
+        ? Array.from(tbody.querySelectorAll('[data-file-path]'))
+            .map(el => el.dataset.filePath || '')
+            .filter(p => p && p !== path)
+            .map(p => p.split('/').pop() || '')
+        : [];
+    const caseOnlySelf = trimmed.toLowerCase() === name.toLowerCase();
+    if (!caseOnlySelf && filesHasSiblingCollision(siblingNames, trimmed)) {
+        showToast(t('files.rename_exists'), 'warning');
+        return;
+    }
+    try {
+        const resp = await apiRaw(`/api/files?action=move&project_id=${currentProject.id}`, {
+            method: 'POST',
+            body: JSON.stringify({ source: path, target }),
+        });
+        if (!resp.ok) {
+            let msg = t('files.rename_error');
+            try {
+                const data = await resp.json();
+                if (resp.status === 409 || (data && data.error === 'target already exists')) {
+                    msg = t('files.rename_exists');
+                } else if (data && data.error) {
+                    msg = translateError(data.error) || msg;
+                }
+            } catch (_) { /* keep generic */ }
+            showToast(msg, 'error');
+            return;
+        }
+        // MJ-03: point any selection at the new path and remap the local
+        // custom order so the renamed entry keeps its position.
+        const state = activeTabId ? tabStates[activeTabId] : null;
+        if (state && state.selectedFiles && state.selectedFiles.has(path)) {
+            state.selectedFiles.delete(path);
+            state.selectedFiles.add(target);
+        }
+        const order = getFilesCustomOrder(currentProject.id, filesCurrentPath);
+        if (order) {
+            filesSaveCustomOrder(
+                currentProject.id,
+                filesCurrentPath,
+                order.map(p => (p === path ? target : p)),
+            );
+        }
+        showToast(t('files.rename_success'), 'success');
+        // MN-07: close the preview/folder modal that launched the rename so
+        // its stale captured paths cannot be reused after the move.
+        closeTopModal();
+        filesLoadDir();
+    } catch (e) {
+        showToast(translateError(e) || t('files.rename_error'), 'error');
+    }
+}
+
 export function filesDirActions(path, name) {
     if (!currentProject) return;
     const safeName = name || path.split('/').pop() || path;
@@ -721,6 +1034,11 @@ export function filesDirActions(path, name) {
                 </dl>
             </div>`,
         actions: [
+            {
+                label: t('files.rename'),
+                variant: 'secondary',
+                onClick: () => { filesRename(path, safeName); },
+            },
             {
                 label: t('common.delete'),
                 variant: 'danger',
@@ -759,7 +1077,7 @@ export function filesBindThumbFallbacks(container) {
         img.addEventListener('error', () => {
             const fallback = document.createElement('span');
             fallback.className = 'file-icon';
-            const row = img.closest('tr');
+            const row = img.closest('[data-file-path]');
             const path = row ? (row.dataset.filePath || '') : '';
             const name = path.split('/').pop() || '';
             fallback.textContent = getFileIcon(name);
@@ -806,6 +1124,11 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
             size: 'lg',
             actions: [
                 {
+                    label: t('files.rename'),
+                    variant: 'secondary',
+                    onClick: () => { filesRename(path, safeName); },
+                },
+                {
                     label: t('files.download'),
                     variant: 'primary',
                     onClick: () => { filesDownload(path, safeName); },
@@ -837,6 +1160,11 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
             title: `${t('files.preview_title')}: ${safeName}`,
             content: body,
             actions: [
+                {
+                    label: t('files.rename'),
+                    variant: 'secondary',
+                    onClick: () => { filesRename(path, safeName); },
+                },
                 {
                     label: t('files.download'),
                     variant: 'primary',
@@ -898,6 +1226,11 @@ export async function filesOpen(path, name, size = 0, typeLabel = '') {
         content: body,
         size: 'lg',
         actions: [
+            {
+                label: t('files.rename'),
+                variant: 'secondary',
+                onClick: () => { filesRename(path, safeName); },
+            },
             {
                 label: t('files.download'),
                 variant: 'primary',

@@ -19,24 +19,26 @@
 
 import { delegateActions } from '../../core/actions.js';
 import { closeModal } from '../../ui/modal-dropdown.js';
-import { t, translateError, getLocale } from '../../lib/i18n.js';
 import { activeTabId } from '../ui/app-tabs.js';
 import {
+	filesApplyFilter,
 	filesBulkAction,
 	filesBulkEditKindChanged,
 	filesDelete,
 	filesDirActions,
 	filesDownload,
 	filesLoadDir,
+	filesMkdir,
 	filesNavigateTo,
 	filesOpen,
+	filesPersistDomOrder,
+	filesSetSort,
+	filesSetViewMode,
 	filesToggleRow,
 	filesToggleSelectAll,
 	showBulkEditModal,
 	submitBulkEdit,
 } from './files.js';
-
-void (false && (t('common.close') || translateError('') || getLocale()));
 
 let extraBindersStarted = false;
 
@@ -51,6 +53,16 @@ export function initFilesActions() {
 		['act_103', () => closeModal('bulk-edit-modal')],
 		['act_104', () => { submitBulkEdit(); }],
 		['files-retry', () => filesLoadDir()],
+		['files-mkdir', () => filesMkdir()],
+		['files-view-mode', (ev) => {
+			const el = actionEl(ev);
+			if (el) filesSetViewMode(el.dataset.viewMode || 'list');
+		}],
+		['files-sort-change', (ev) => {
+			if (ev.type !== 'change') return;
+			const el = actionEl(ev);
+			if (el) filesSetSort(el.value || 'name-asc');
+		}],
 		['files-nav', (ev) => {
 			const el = actionEl(ev);
 			if (el) filesNavigateTo(el.dataset.path || '/');
@@ -83,7 +95,7 @@ export function initFilesActions() {
 		}],
 		['files-toggle-select-all', (ev) => {
 			const el = actionEl(ev);
-			if (el) filesToggleSelectAll(el.dataset.tabId || activeTabId);
+			if (el) filesToggleSelectAll(el.dataset.tabId || activeTabId, el);
 		}],
 		['files-bulk-edit', (ev) => {
 			const el = actionEl(ev);
@@ -104,7 +116,113 @@ export function initFilesActions() {
 	document.addEventListener('dblclick', (ev) => {
 		const t = ev && ev.target;
 		if (t && t.closest && t.closest('[data-action], button, input, a, label, summary, details')) return;
-		const row = t && t.closest ? t.closest('tr[data-file-dir]') : null;
+		const row = t && t.closest
+			? (t.closest('tr[data-file-dir]') || t.closest('.file-grid-card[data-file-dir]'))
+			: null;
 		if (row) filesNavigateTo(row.dataset.filePath || '/');
+	});
+
+	// 25.8-3: client-side name filter for the current folder (view only).
+	document.addEventListener('input', (ev) => {
+		const target = ev && ev.target;
+		if (!target || !target.matches || !target.matches('[data-files-filter]')) return;
+		const tabId = target.dataset.tabId || activeTabId;
+		filesApplyFilter(tabId, target.value || '');
+	});
+
+	// 25.8-2: local drag & drop reordering (visual order only, persisted in
+	// localStorage per folder; nothing is written to the server).
+	let dragSourcePath = null;
+	document.addEventListener('dragstart', (ev) => {
+		const t = ev && ev.target;
+		const item = t && t.closest ? t.closest('[data-file-path][draggable="true"]') : null;
+		if (!item) return;
+		dragSourcePath = item.dataset.filePath || '';
+		if (ev.dataTransfer) {
+			ev.dataTransfer.effectAllowed = 'move';
+			try { ev.dataTransfer.setData('text/plain', dragSourcePath); } catch (_) { /* ignore */ }
+		}
+		item.classList.add('dragging');
+	});
+	document.addEventListener('dragend', () => {
+		dragSourcePath = null;
+		document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+		document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+	});
+	document.addEventListener('dragover', (ev) => {
+		const t = ev && ev.target;
+		const item = t && t.closest ? t.closest('[data-file-path][draggable="true"]') : null;
+		if (!item || !dragSourcePath) return;
+		if (item.dataset.filePath === dragSourcePath) return;
+		ev.preventDefault();
+		if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move';
+		item.classList.add('drag-over');
+	});
+	document.addEventListener('dragleave', (ev) => {
+		const t = ev && ev.target;
+		const item = t && t.closest ? t.closest('[data-file-path][draggable="true"]') : null;
+		if (item) item.classList.remove('drag-over');
+	});
+	document.addEventListener('drop', (ev) => {
+		const t = ev && ev.target;
+		const item = t && t.closest ? t.closest('[data-file-path][draggable="true"]') : null;
+		if (!item || !dragSourcePath) return;
+		ev.preventDefault();
+		const targetPath = item.dataset.filePath || '';
+		const sourcePath = dragSourcePath;
+		dragSourcePath = null;
+		document.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging'));
+		document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+		if (!targetPath || targetPath === sourcePath) return;
+		const list = item.closest('tbody[id^="pd-file-list-"]') || item.closest('#file-list');
+		if (!list) return;
+		const items = Array.from(list.querySelectorAll('[data-file-path]'));
+		const moved = items.find(el => el.dataset.filePath === sourcePath);
+		if (!moved) return;
+		const fromIdx = items.indexOf(moved);
+		const toIdx = items.indexOf(item);
+		if (fromIdx < 0 || toIdx < 0) return;
+		if (fromIdx < toIdx) item.after(moved); else item.before(moved);
+		normalizeDirsFirst(list);
+		filesPersistDomOrder();
+	});
+
+	// MN-05: directories always stay above files in the visual order.
+	function normalizeDirsFirst(list) {
+		const all = Array.from(list.querySelectorAll('[data-file-path]'));
+		if (all.length === 0) return;
+		const parent = all[0].parentNode;
+		if (!parent) return;
+		const ordered = all.filter(el => el.hasAttribute('data-file-dir'))
+			.concat(all.filter(el => !el.hasAttribute('data-file-dir')));
+		ordered.forEach(el => parent.appendChild(el));
+	}
+
+	// MN-06: keyboard alternative to pointer drag reordering. Alt+ArrowUp /
+	// Alt+ArrowDown moves the focused entry one step within its type group
+	// (directories and files each keep their relative order) and persists it.
+	document.addEventListener('keydown', (ev) => {
+		if (!ev || !ev.altKey || (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown')) return;
+		const t = ev.target;
+		const item = t && t.closest ? t.closest('[data-file-path][draggable="true"]') : null;
+		if (!item) return;
+		const list = item.closest('tbody[id^="pd-file-list-"]') || item.closest('#file-list');
+		if (!list) return;
+		const isDir = item.hasAttribute('data-file-dir');
+		const siblings = Array.from(list.querySelectorAll('[data-file-path]'))
+			.filter(el => el.hasAttribute('data-file-dir') === isDir);
+		const idx = siblings.indexOf(item);
+		if (idx < 0) return;
+		const nextIdx = ev.key === 'ArrowUp' ? idx - 1 : idx + 1;
+		if (nextIdx < 0 || nextIdx >= siblings.length) return;
+		ev.preventDefault();
+		const other = siblings[nextIdx];
+		if (nextIdx > idx) other.after(item); else other.before(item);
+		normalizeDirsFirst(list);
+		filesPersistDomOrder();
+		if (typeof item.querySelector === 'function') {
+			const focusable = item.querySelector('button, input');
+			if (focusable && typeof focusable.focus === 'function') focusable.focus();
+		}
 	});
 }

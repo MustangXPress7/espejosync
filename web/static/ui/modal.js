@@ -147,7 +147,7 @@ function removeModal(modal, notifyClose) {
  *
  * No modal argument means "close whatever is on top".
  */
-export const closeModal = (modal?: HTMLElement) => {
+export const closeModal = (modal) => {
 	const target = (modal || openModals[openModals.length - 1]?.modal);
 	if (target) removeModal(target, false);
 };
@@ -183,14 +183,14 @@ export function closeAllModals() {
 /**
  * Check if any modal is open
  */
-export function isModalOpen(): boolean {
+export function isModalOpen() {
 	return openModals.length > 0;
 }
 
 /**
  * Alert modal (simple message with OK button)
  */
-export function alertModal(title: string, message: string): Promise<void> {
+export function alertModal(title, message) {
 	return new Promise(resolve => {
 		openModal({
 			title,
@@ -203,11 +203,7 @@ export function alertModal(title: string, message: string): Promise<void> {
 /**
  * Confirm modal (message with OK/Cancel buttons)
  */
-export function confirmModal(title: string, message: string, options: {
-	confirmLabel?: string;
-	cancelLabel?: string;
-	variant?: 'primary' | 'danger'
-} = {}): Promise<boolean> {
+export function confirmModal(title, message, options = {}) {
 	return new Promise(resolve => {
 		openModal({
 			title,

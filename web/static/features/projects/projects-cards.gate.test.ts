@@ -255,6 +255,25 @@ describe('25.6-14/17 project tab row 1 replica + row 2 secondary icon-only actio
     expect(row1Block).not.toContain('pd-bar-btn');
   });
 
+  it('project tab Cambios is a labeled button with icon and count badge (owner 2026-12-30)', () => {
+    const changesBtn = sliceBetween(row1Block, 'id="pd-btn-cambios-${tabId}"', '</button>');
+    expect(row1Block).toContain('pd-changes-btn');
+    expect(row1Block).toContain('pd-action-btn');
+    expect(row1Block).toContain("t('projects.force_send')");
+    expect(row1Block).toContain("t('projects.open_folder')");
+    expect(changesBtn).toContain("t('projects.changes')");
+    expect(changesBtn).toContain('<svg');
+    expect(changesBtn).toContain('dash-changes-core');
+    expect(changesBtn).not.toContain('progress-ring');
+    expect(changesBtn).toContain('data-action="projects-open-changes"');
+    expect(css).toContain('.pd-changes-btn');
+  });
+
+  it('fuses the action bar and explorer without the redundant files heading (owner 2026-12-30)', () => {
+    expect(tabBlock).not.toContain("<h3>${escapeHtml(t('files.title'))}</h3>");
+    expect(css).toMatch(/\.pd-project-top\s*\{[\s\S]*row-gap:\s*var\(--space-2\)/);
+  });
+
   it('row 2 is ONLY discrete icon buttons (no visible text) for secondary owner actions with aria-label/title and real handlers (INV-13)', () => {
     const expected = [
       ['projects-send-server', "t('projects.upload_to_custodian')"], // 25.6-17: custodio in secondary row 2 (not dashboard, not row 1)

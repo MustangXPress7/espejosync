@@ -84,7 +84,8 @@ describe('layout portrait gate (25-UI-SPEC base de interfaz, fase 25.0)', () => 
     // outside the canonical set fails. Preference queries are exempt.
     const conditions = [...css.matchAll(/@media\s*\(([^)]+)\)/g)].map((m) => m[1].trim());
     const widthConditions = conditions.filter((c) => /(?:min|max)-width\s*:/.test(c));
-    const allowed = new Set(['max-width: 560px', 'max-width: 768px', 'max-width: 900px', 'min-width: 769px']);
+    // 320px is the explicit narrow-width guard required by D-25.7-09 (W1).
+    const allowed = new Set(['max-width: 320px', 'max-width: 560px', 'max-width: 768px', 'max-width: 900px', 'min-width: 769px']);
     const unexpected = widthConditions.filter((c) => !allowed.has(c.replace(/\s+/g, ' ')));
     expect(unexpected, `breakpoint por ancho no canonico detectado (mapa cerrado 560/768/900/769): ${unexpected.join(', ')}`).toEqual([]);
     // Sanity: canonical boundary present (769 min-width enhancement) and mosaic consumers present.
