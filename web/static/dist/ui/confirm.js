@@ -3524,9 +3524,24 @@ function removeModal(modal, notifyClose) {
     finalizeModal(modal);
   }
 }
+function resolveModalTarget(modal) {
+  if (!modal) return openModals[openModals.length - 1]?.modal || null;
+  if (typeof modal === "string") {
+    const byId = document.getElementById(modal);
+    if (byId) return byId;
+    return openModals.find((m) => m.id === modal)?.modal || null;
+  }
+  return modal;
+}
 var closeModal = (modal) => {
-  const target = modal || openModals[openModals.length - 1]?.modal;
-  if (target) removeModal(target, false);
+  const target = resolveModalTarget(modal);
+  if (!target) return;
+  if (!(target instanceof HTMLDialogElement)) {
+    target.classList.remove("active");
+    target.removeAttribute("open");
+    return;
+  }
+  removeModal(target, false);
 };
 function openModal(options) {
   const modal = createModalElement(options);

@@ -141,15 +141,33 @@ function removeModal(modal, notifyClose) {
 	}
 }
 
+function resolveModalTarget(modal) {
+	if (!modal) return openModals[openModals.length - 1]?.modal || null;
+	if (typeof modal === 'string') {
+		const byId = document.getElementById(modal);
+		if (byId) return byId;
+		return openModals.find(m => m.id === modal)?.modal || null;
+	}
+	return modal;
+}
+
 /**
  * Close a modal programmatically. Callers resolve their own promise right
  * after, so unlike a user-initiated close this path never fires `onClose`.
  *
- * No modal argument means "close whatever is on top".
+ * No modal argument means "close whatever is on top". Accepts a modal
+ * element, a modal id string, or no argument.
  */
 export const closeModal = (modal) => {
-	const target = (modal || openModals[openModals.length - 1]?.modal);
-	if (target) removeModal(target, false);
+	const target = resolveModalTarget(modal);
+	if (!target) return;
+	// Static legacy modals (<div class="modal">) are toggled with .active.
+	if (!(target instanceof HTMLDialogElement)) {
+		target.classList.remove('active');
+		target.removeAttribute('open');
+		return;
+	}
+	removeModal(target, false);
 };
 
 /**
