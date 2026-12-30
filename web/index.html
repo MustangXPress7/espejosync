@@ -239,7 +239,7 @@
     </div>
 
     <!-- Share Modal -->
-    <dialog class="modal" id="share-modal">
+    <dialog class="modal" id="share-modal" aria-labelledby="share-modal-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="share-modal-title">
             <h3 id="share-modal-title" data-i18n="server.share_project_title">Compartir proyecto</h3>
             <p id="share-modal-peer" class="text-secondary mb-3"></p>
@@ -261,7 +261,7 @@
     </dialog>
 
     <!-- Accept incoming share modal -->
-    <dialog class="modal" id="accept-share-modal">
+    <dialog class="modal" id="accept-share-modal" aria-labelledby="accept-share-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="accept-share-title">
             <h3 id="accept-share-title" data-i18n="sync.accept_shared_project_title">Aceptar proyecto compartido</h3>
             <p id="accept-share-msg" class="text-secondary mb-3"></p>
@@ -280,7 +280,7 @@
     </dialog>
 
     <!-- Modals -->
-    <dialog class="modal" id="create-user-modal">
+    <dialog class="modal" id="create-user-modal" aria-labelledby="create-user-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-user-title">
             <h3 id="create-user-title" data-i18n="users.create_user">Crear Usuario</h3>
             <div class="form-group"><label for="new-username" data-i18n="users.user">Usuario</label><input type="text" id="new-username" name="new_username" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
@@ -292,7 +292,7 @@
         </div>
     </dialog>
 
-    <dialog class="modal" id="create-project-modal" data-client-surface="project-create">
+    <dialog class="modal" id="create-project-modal" data-client-surface="project-create" aria-labelledby="create-project-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="create-project-title">
             <h3 id="create-project-title" data-i18n="projects.create_project">Crear Proyecto</h3>
             <div class="form-group"><label for="project-name" data-i18n="common.name">Nombre</label><input type="text" id="project-name" data-testid="project-name-input"></div>
@@ -305,7 +305,7 @@
         </div>
     </dialog>
 
-    <dialog class="modal" id="join-project-modal">
+    <dialog class="modal" id="join-project-modal" aria-labelledby="join-project-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="join-project-title">
             <h3 id="join-project-title" data-i18n="projects.join_project">Unirse a Proyecto</h3>
             <div class="form-group"><label for="join-token" data-i18n="projects.invitation_token">Token de InvitaciÃ³n</label><input type="text" id="join-token" name="join_token" autocomplete="off" inputmode="text" spellcheck="false" autocapitalize="off" autocorrect="off"></div>
@@ -318,7 +318,7 @@
         </div>
     </dialog>
 
-    <dialog class="modal" id="add-contact-did-modal">
+    <dialog class="modal" id="add-contact-did-modal" aria-labelledby="add-contact-did-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-contact-did-title">
             <h3 id="add-contact-did-title" data-i18n="users.new_contact">Nuevo contacto</h3>
             <div class="form-group"><label for="add-contact-did" data-i18n="profile.identity_token_did_label">Token de identidad (DID)</label><input type="text" id="add-contact-did" name="add_contact_did" placeholder="did:ed25519:..." class="form-control-mono" aria-describedby="add-contact-did-error" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" inputmode="text"><small class="text-secondary text-xs" data-i18n="users.new_contact_hint">Pega el token tal como aparece en el perfil del otro dispositivo. Se valida al instante y se le envÃ­a una solicitud de contacto; el contacto queda verificado cuando la acepta.</small></div>
@@ -331,7 +331,7 @@
     </dialog>
 
     <!-- 23.2-06 (G4): registrar un servidor compartido por enlace -->
-    <dialog class="modal" id="add-server-modal">
+    <dialog class="modal" id="add-server-modal" aria-labelledby="add-server-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="add-server-title">
             <h3 id="add-server-title" data-i18n="server.add_server">Agregar servidor</h3>
             <p class="text-secondary text-sm mb-3" data-i18n="server.add_server_hint">Pega el enlace que te compartiÃ³ el operador del servidor. Se comprobarÃ¡ que el destino es un servidor EspejoSync y se aÃ±adirÃ¡ a tus Conexiones.</p>
@@ -348,9 +348,12 @@
     </dialog>
 
     <!-- 23.2-06 (G4): compartir servidor con advertencia fuerte + opt-in -->
-    <dialog class="modal" id="server-share-modal">
+    <dialog class="modal" id="server-share-modal" aria-labelledby="server-share-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="server-share-title">
-            <h3 id="server-share-title" data-i18n="server.share_server">Compartir servidor</h3>
+            <div class="modal-header">
+                <h3 id="server-share-title" data-i18n="server.share_server">Compartir servidor</h3>
+                <button type="button" class="modal-close" data-action="act_86" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
             <p class="text-warning u-fs-base u-fw-600 u-mb-3" data-i18n="server.share_server_danger">Compartir tu servidor con desconocidos es peligroso.</p>
             <p class="text-secondary text-sm mb-3" data-i18n="server.share_server_link_hint">El enlace incluye la URL de este servidor y su token de identidad. Quien lo reciba podrÃ¡ aÃ±adir este servidor a sus Conexiones. <strong data-i18n="server.share_server_role_hint">Rol en el enlace: Servidor.</strong></p>
             <label class="setup-option">
@@ -373,7 +376,7 @@
     </dialog>
 
     <!-- 23.10-02 T1: compartir el enlace de contacto personal (opt-in) -->
-    <dialog class="modal" id="contact-share-modal">
+    <dialog class="modal" id="contact-share-modal" aria-labelledby="contact-share-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="contact-share-title">
             <h3 id="contact-share-title" data-i18n="connection.contact_link_title">Mi enlace de contacto</h3>
             <p class="text-secondary text-sm mb-3" data-i18n="users.share_contact_hint">El enlace lleva tu DID, nombre visible, URL y direcciÃ³n tailcat. Quien lo reciba podrÃ¡ aÃ±adirte como contacto desde Â«+ Nuevo contactoÂ» sin servidor comÃºn. <strong>Rol en el enlace: Contacto.</strong></p>
@@ -396,7 +399,7 @@
         </div>
     </dialog>
 
-    <dialog class="modal" id="invite-pick-project-modal">
+    <dialog class="modal" id="invite-pick-project-modal" aria-labelledby="invite-pick-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-pick-title">
             <h3 id="invite-pick-title" data-i18n="projects.invite_to_project">Invitar a un proyecto</h3>
             <p class="text-secondary text-sm mb-3"><span data-i18n="projects.invite_pick_prompt_before">Vas a invitar a</span> <strong id="invite-pick-person"></strong><span data-i18n="projects.invite_pick_prompt_after">. Elige ahora el proyecto: la invitaci?n apunta al proyecto que elijas, nunca a uno no compartido.</span></p>
@@ -408,9 +411,12 @@
         </div>
     </dialog>
 
-    <dialog class="modal" id="invite-project-modal">
+    <dialog class="modal" id="invite-project-modal" aria-labelledby="invite-project-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-project-title">
-            <h3 id="invite-project-title" data-i18n="projects.invite_to_project_title">Invitar a Proyecto</h3>
+            <div class="modal-header">
+                <h3 id="invite-project-title" data-i18n="projects.invite_to_project_title">Invitar a Proyecto</h3>
+                <button type="button" class="modal-close" data-action="act_96" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
             <p class="text-secondary text-sm mb-3" data-i18n="projects.invite_token_hint">Se generarÃ¡ un token que el colaborador deberÃ¡ pegar en su propia instancia de EspejoSync.</p>
             <div class="form-group u-js-hidden" id="invite-known-user-wrap">
                 <label for="invite-known-user-label">Invitando a</label>
@@ -426,7 +432,7 @@
         </div>
     </dialog>
 
-    <dialog class="modal" id="invite-link-modal">
+    <dialog class="modal" id="invite-link-modal" aria-labelledby="invite-link-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="invite-link-title">
             <div class="modal-header">
                 <h3 id="invite-link-title" data-i18n="projects.invitation_created">InvitaciÃ³n Creada</h3>
@@ -448,9 +454,12 @@
          un modal. loadMembersSidebar (app.js) pinta #pd-members-<tabId>. -->
 
     <!-- Revoke member modal with granular cleanup options (22-17) -->
-    <dialog class="modal" id="revoke-member-modal">
+    <dialog class="modal" id="revoke-member-modal" aria-labelledby="revoke-member-title">
         <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="revoke-member-title">
-            <h3 id="revoke-member-title"><span data-i18n="projects.revoke_access_to">Revocar acceso a</span> <span id="revoke-member-name"></span></h3>
+            <div class="modal-header">
+                <h3 id="revoke-member-title"><span data-i18n="projects.revoke_access_to">Revocar acceso a</span> <span id="revoke-member-name"></span></h3>
+                <button type="button" class="modal-close" data-action="act_100" aria-label="Cerrar" title="Cerrar" data-i18n-aria-label="common.close" data-i18n-title="common.close"><svg aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+            </div>
             <p class="text-secondary u-mb-4" data-i18n="projects.revoke_intro">Esta acciÃ³n eliminarÃ¡ la membresÃ­a del proyecto. Selecciona que datos adicionales limpiar:</p>
             <div class="revoke-options u-flex u-flex-col u-gap-3">
                 <label class="setup-option revoke-option">
@@ -479,7 +488,7 @@
     </dialog>
 
     <!-- Bulk edit modal: apply a persistent kind to a selection (22-21-gap) -->
-    <dialog class="modal" id="bulk-edit-modal">
+    <dialog class="modal" id="bulk-edit-modal" aria-labelledby="bulk-edit-title">
         <div class="modal-content u-max-w-520" role="dialog" aria-modal="true" aria-labelledby="bulk-edit-title">
             <h3 id="bulk-edit-title" data-i18n="files.edit_selected_files">Editar archivos seleccionados</h3>
             <p class="text-secondary text-sm mb-3" id="bulk-edit-summary"></p>
@@ -539,7 +548,7 @@
 
     <!-- 22.11-05 (D-06): Exclusiones y Papelera como ventanas propias desde el
          toolbar de la pestana (showExclusionsWindow / showTrashWindow). -->
-    <dialog class="modal" id="exclusions-modal">
+    <dialog class="modal" id="exclusions-modal" aria-labelledby="exclusions-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="exclusions-title">
             <div class="modal-header">
                 <h3 id="exclusions-title" data-i18n="projects.exclusions">Exclusiones</h3>
@@ -550,7 +559,7 @@
         </div>
     </dialog>
 
-    <dialog class="modal" id="trash-modal">
+    <dialog class="modal" id="trash-modal" aria-labelledby="trash-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="trash-title">
             <div class="modal-header">
                 <h3 id="trash-title"><span data-i18n="files.trash_title">Papelera</span> <span id="trash-count"></span></h3>
@@ -583,7 +592,7 @@
     <!-- 22.11-05 (D-11): reubicacion rustica con cierre obligado. Pegar ruta
          -> aviso de mover manual -> la app se cierra -> mover -> reabrir.
          Vale para propios y remotos (openRelocateModal). -->
-    <dialog class="modal" id="relocate-modal">
+    <dialog class="modal" id="relocate-modal" aria-labelledby="relocate-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="relocate-title">
             <div class="modal-header">
                 <h3 id="relocate-title" data-i18n="projects.change_location_title">Cambiar ubicaciÃ³n del proyecto</h3>
@@ -605,7 +614,7 @@
     </dialog>
 
     <!-- Network Status Modal (27c-gap) -->
-    <dialog class="modal" id="network-status-modal">
+    <dialog class="modal" id="network-status-modal" aria-labelledby="network-status-title">
         <div class="modal-content u-max-w-480" role="dialog" aria-modal="true" aria-labelledby="network-status-title">
             <div class="modal-header">
                 <h3 id="network-status-title" data-i18n="network.status_title">Estado de Red</h3>
@@ -707,7 +716,7 @@
     </div>
 
     <!-- Conflict Modal (22.7-A3) -->
-    <dialog class="modal" id="conflict-modal">
+    <dialog class="modal" id="conflict-modal" aria-labelledby="conflict-modal-title">
         <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="conflict-modal-title">
             <h3 id="conflict-modal-title">âš  Conflicto</h3>
             <p class="text-secondary mb-3" id="conflict-modal-message"></p>
@@ -727,7 +736,7 @@
          derecha es la columna muerta; la de la izquierda es la funcional). El
          rol se pinta en la cabecera. Cerrar destruye el estado del panel
          (destroy() del modulo) para no arrastrar el proyecto anterior. -->
-    <dialog class="modal changes-modal" id="changes-modal">
+    <dialog class="modal changes-modal" id="changes-modal" aria-labelledby="changes-modal-title">
         <div class="modal-content changes-modal-content" role="dialog" aria-modal="true" aria-labelledby="changes-modal-title">
             <div class="changes-modal-header">
                 <h3 id="changes-modal-title" data-i18n="projects.changes">Cambios</h3>

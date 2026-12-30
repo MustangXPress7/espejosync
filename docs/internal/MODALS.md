@@ -24,12 +24,12 @@
 | `join-project-modal` | Unirse a Proyecto | static-html | proyectos | `act_81` / `act_82` |
 | `add-contact-did-modal` | Nuevo contacto | static-html | contactos | `act_83` / `act_84` |
 | `add-server-modal` | Agregar servidor | static-html | conexiones/servidor | `act_85` / `act_87` |
-| `server-share-modal` | Compartir servidor | static-html | servidor | `act_86` |
+| `server-share-modal` | Compartir servidor | static-html | servidor | `act_86` / X |
 | `contact-share-modal` | Mi enlace de contacto | static-html | contactos | `contact-share-close` |
 | `invite-pick-project-modal` | Invitar a un proyecto | static-html | invitar contacto | `invite-pick-project-close` / `act_91` |
-| `invite-project-modal` | Invitar a Proyecto | static-html | proyecto | `act_96` / `act_97` |
+| `invite-project-modal` | Invitar a Proyecto | static-html | proyecto | `act_96` / X + `act_97` |
 | `invite-link-modal` | Invitaci?n Creada | static-html | invitaci?n | `act_98` / `act_99` |
-| `revoke-member-modal` | Revocar acceso | static-html | miembros | `act_100` / `act_101` |
+| `revoke-member-modal` | Revocar acceso | static-html | miembros | `act_100` / X + `act_101` |
 | `bulk-edit-modal` | Editar archivos seleccionados | static-html | archivos | `act_103` / `act_104` |
 | `persistent-modal` | Archivos protegidos | static-html | proyecto/archivos | `act_105` |
 | `exclusions-modal` | Exclusiones | static-html | proyecto | `act_107` / `act_108` |
@@ -58,6 +58,6 @@
 
 ## Notas de consistencia a vigilar
 
-- Algunos modales est?ticos no tienen X visible arriba a la derecha (tienen cancelar/acci?n): `server-share-modal`, `invite-project-modal`, `revoke-member-modal`, `pending-panel-modal`. Decidir si estandarizar con `.modal-close`.
-- Algunos modales no exponen `aria-labelledby` en el contenedor (tienen t?tulo, pero falta el atributo). Candidato a endurecer en gate.
+- `pending-panel-modal` usa X con estilo `btn-icon` (no `.modal-close` est?ndar) por ser panel tipo alerts; funcional pero patr?n visual distinto.
+- `first-run-wizard` est? como excepci?n de clase (`mobile-user-menu hidden`, no `modal`); `alerts-panel-modal` usa `alerts-panel`.
 - Al a?adir una ventana nueva: registrar aqu? o actualizar el gate y nombrar m?dulo/acci?n de apertura.
