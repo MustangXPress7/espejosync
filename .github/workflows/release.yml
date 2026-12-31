@@ -104,7 +104,7 @@ jobs:
         include:
           - target: darwin/amd64
             goarch: amd64
-            runner: macos-13
+            runner: macos-15-intel
           - target: darwin/arm64
             goarch: arm64
             runner: macos-latest
