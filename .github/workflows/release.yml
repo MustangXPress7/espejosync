@@ -104,10 +104,10 @@ jobs:
         include:
           - target: darwin/amd64
             goarch: amd64
-            runner: macos-15
+            runner: macos-13
           - target: darwin/arm64
             goarch: arm64
-            runner: macos-15-arm
+            runner: macos-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
