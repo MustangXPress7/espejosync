@@ -4,7 +4,7 @@
 
 | Versi?n | Soporte |
 |---|---|
-| `beta 0.2.6` | S? (beta activa) |
+| `beta 0.2.7` | S? (beta activa) |
 | Versiones anteriores | No |
 
 ## Reportar una vulnerabilidad
